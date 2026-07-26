@@ -6,7 +6,9 @@ import openfl.display.GradientType;
 import openfl.display.Graphics;
 import openfl.display.GraphicsBitmapFill;
 import openfl.display.GraphicsGradientFill;
+#if (lime && !flash)
 import openfl.display.GraphicsShader;
+#end
 import openfl.display.Shape;
 import openfl.display.LineScaleMode;
 import openfl.display.JointStyle;
@@ -55,11 +57,9 @@ class GraphicsTest extends Test
 		Assert.notNull(graphics.__renderTransform);
 		Assert.notNull(graphics.__worldTransform);
 	}
-	#end
 
 	public function testShaderStateIsLazy()
 	{
-		#if !flash
 		var graphics = new Shape().graphics;
 
 		Assert.isNull(graphics.__shaderBufferPool);
@@ -69,12 +69,12 @@ class GraphicsTest extends Test
 
 		Assert.isNull(graphics.__shaderBufferPool);
 		Assert.isNull(graphics.__usedShaderBuffers);
-		#end
 	}
+	#end
 
+	#if (lime && !flash)
 	public function testBeginShaderFillInitializesShaderState()
 	{
-		#if (lime && !flash)
 		var graphics = new Shape().graphics;
 
 		graphics.beginShaderFill(new GraphicsShader());
@@ -93,8 +93,8 @@ class GraphicsTest extends Test
 
 		Assert.equals(shaderBufferPool, graphics.__shaderBufferPool);
 		Assert.equals(1, graphics.__usedShaderBuffers.length);
-		#end
 	}
+	#end
 
 	#if flash
 	@Ignored
