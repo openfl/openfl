@@ -6,6 +6,7 @@ import openfl.display.GradientType;
 import openfl.display.Graphics;
 import openfl.display.GraphicsBitmapFill;
 import openfl.display.GraphicsGradientFill;
+import openfl.display.GraphicsShader;
 import openfl.display.Shape;
 import openfl.display.LineScaleMode;
 import openfl.display.JointStyle;
@@ -14,7 +15,9 @@ import openfl.geom.Matrix;
 import utest.Assert;
 import utest.Test;
 
+#if !flash
 @:access(openfl.display.Graphics)
+#end
 class GraphicsTest extends Test
 {
 	public function test_new_()
@@ -53,6 +56,46 @@ class GraphicsTest extends Test
 		Assert.notNull(graphics.__worldTransform);
 	}
 	#end
+
+	public function testShaderStateIsLazy()
+	{
+		#if !flash
+		var graphics = new Shape().graphics;
+
+		Assert.isNull(graphics.__shaderBufferPool);
+		Assert.isNull(graphics.__usedShaderBuffers);
+
+		graphics.clear();
+
+		Assert.isNull(graphics.__shaderBufferPool);
+		Assert.isNull(graphics.__usedShaderBuffers);
+		#end
+	}
+
+	public function testBeginShaderFillInitializesShaderState()
+	{
+		#if (lime && !flash)
+		var graphics = new Shape().graphics;
+
+		graphics.beginShaderFill(new GraphicsShader());
+
+		Assert.notNull(graphics.__shaderBufferPool);
+		Assert.notNull(graphics.__usedShaderBuffers);
+		Assert.equals(1, graphics.__usedShaderBuffers.length);
+
+		var shaderBufferPool = graphics.__shaderBufferPool;
+		graphics.clear();
+
+		Assert.equals(shaderBufferPool, graphics.__shaderBufferPool);
+		Assert.equals(0, graphics.__usedShaderBuffers.length);
+
+		graphics.beginShaderFill(new GraphicsShader());
+
+		Assert.equals(shaderBufferPool, graphics.__shaderBufferPool);
+		Assert.equals(1, graphics.__usedShaderBuffers.length);
+		#end
+	}
+
 	#if flash
 	@Ignored
 	#end
