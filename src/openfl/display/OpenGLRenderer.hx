@@ -367,8 +367,16 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	{
 		__currentShaderBuffer = null;
 
-		// The shader may have been drawn by another window's renderer since, with its context
-		if (__currentShader == shader && (shader == null || shader.__context == __context3D)) return;
+		// The shader may have been drawn by another window's renderer since, with its context, or another
+		// renderer of this context, such as the one BitmapData.draw() makes, may have set its own program
+		if (__currentShader == shader
+			&& (shader == null
+				|| (shader.__context == __context3D
+					&& __context3D.__state.program == shader.program
+					&& __context3D.__contextState.program == shader.program)))
+		{
+			return;
+		}
 
 		if (__currentShader != null)
 		{
