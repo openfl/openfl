@@ -3,9 +3,11 @@ package;
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BitmapDataChannel;
+import openfl.display.DisplayObject;
 import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
+import openfl.display.Tilemap;
 import openfl.filters.GlowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
@@ -16,6 +18,7 @@ import utest.Assert;
 import utest.Test;
 
 @:access(openfl.display.BitmapData)
+@:access(openfl.display.DisplayObject)
 class BitmapDataTest extends Test
 {
 	#if flash
@@ -525,6 +528,26 @@ class BitmapDataTest extends Test
 			bitmapData.draw(bar);
 			Assert.equals(hex(0xFF0000FF), hex(bitmapData.getPixel32(30, 5)), "scale " + scale);
 		}
+	}
+
+	public function test_drawFilteredChildAtTheMatrixScale()
+	{
+		// as in Flash, a filtered object is cached at the scale it is drawn at, not cached and then stretched
+		var square = new Shape();
+		square.graphics.beginFill(0xFF0000);
+		square.graphics.drawRect(0, 0, 10, 10);
+		square.filters = [new GlowFilter(0x0000FF, 0, 2, 2)];
+		var container = new Sprite();
+		container.addChild(square);
+
+		var bitmapData = new BitmapData(64, 64, true, 0);
+		bitmapData.draw(container, new Matrix(4, 0, 0, 4, 8, 8), null, null, null, true);
+
+		Assert.equals(hex(0xFFFF0000), hex(bitmapData.getPixel32(46, 20)));
+		Assert.equals(hex(0xFFFF0000), hex(bitmapData.getPixel32(47, 20)));
+		Assert.equals(hex(0), hex(bitmapData.getPixel32(48, 20)));
+		Assert.equals(hex(0xFFFF0000), hex(bitmapData.getPixel32(20, 47)));
+		Assert.equals(hex(0), hex(bitmapData.getPixel32(20, 48)));
 	}
 
 	#if neko
