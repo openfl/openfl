@@ -2079,8 +2079,11 @@ class File extends FileReference
 
 	@:noCompletion private function __winGetHiddenAttr():Bool
 	{
-		// TODO don't use the command line for this.... instead we should add support in Lime to use
-		// the win api.
+		#if (lime >= "8.4.0" && lime_cffi && !macro)
+		// The hidden attribute, which Lime reads with GetFileAttributesW
+		return System.isHidden(nativePath);
+		#else
+		// Lime before 8.4.0 cannot read the attributes, so attrib runs in a new process for each call
 		var process:Process = new Process('attrib "$nativePath"');
 		var r:String = process.stdout.readLine();
 
@@ -2090,6 +2093,7 @@ class File extends FileReference
 		var flag:Bool = s.indexOf(" H ") > -1;
 
 		return flag;
+		#end
 	}
 
 	@:noCompletion private function __updateFileStats(?path:String):Void
