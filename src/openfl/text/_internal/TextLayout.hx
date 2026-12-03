@@ -29,27 +29,28 @@ import openfl.text.Font;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class TextLayout
 {
+	// FreeType's load flags, with the values of freetype.h
 	private static inline var FT_LOAD_DEFAULT:Int = 0;
-	private static inline var FT_LOAD_NO_SCALE:Int = 1;
-	private static inline var FT_LOAD_NO_HINTING:Int = 2;
-	private static inline var FT_LOAD_RENDER:Int = 4;
-	private static inline var FT_LOAD_NO_BITMAP:Int = 8;
-	private static inline var FT_LOAD_VERTICAL_LAYOUT:Int = 16;
-	private static inline var FT_LOAD_FORCE_AUTOHINT:Int = 32;
-	private static inline var FT_LOAD_CROP_BITMAP:Int = 64;
-	private static inline var FT_LOAD_PEDANTIC:Int = 128;
-	private static inline var FT_LOAD_IGNORE_GLOBAL_ADVANCE_WIDTH:Int = 256;
-	private static inline var FT_LOAD_NO_RECURSE:Int = 512;
-	private static inline var FT_LOAD_IGNORE_TRANSFORM:Int = 1024;
-	private static inline var FT_LOAD_MONOCHROME:Int = 2048;
-	private static inline var FT_LOAD_LINEAR_DESIGN:Int = 4096;
-	private static inline var FT_LOAD_NO_AUTOHINT:Int = 8192;
-	private static inline var FT_LOAD_COLOR:Int = 16384;
-	private static inline var FT_LOAD_COMPUTE_METRICS:Int = 32768;
-	private static inline var FT_LOAD_BITMAP_METRICS_ONLY:Int = 65536;
+	private static inline var FT_LOAD_NO_SCALE:Int = 1 << 0;
+	private static inline var FT_LOAD_NO_HINTING:Int = 1 << 1;
+	private static inline var FT_LOAD_RENDER:Int = 1 << 2;
+	private static inline var FT_LOAD_NO_BITMAP:Int = 1 << 3;
+	private static inline var FT_LOAD_VERTICAL_LAYOUT:Int = 1 << 4;
+	private static inline var FT_LOAD_FORCE_AUTOHINT:Int = 1 << 5;
+	private static inline var FT_LOAD_CROP_BITMAP:Int = 1 << 6;
+	private static inline var FT_LOAD_PEDANTIC:Int = 1 << 7;
+	private static inline var FT_LOAD_IGNORE_GLOBAL_ADVANCE_WIDTH:Int = 1 << 9;
+	private static inline var FT_LOAD_NO_RECURSE:Int = 1 << 10;
+	private static inline var FT_LOAD_IGNORE_TRANSFORM:Int = 1 << 11;
+	private static inline var FT_LOAD_MONOCHROME:Int = 1 << 12;
+	private static inline var FT_LOAD_LINEAR_DESIGN:Int = 1 << 13;
+	private static inline var FT_LOAD_NO_AUTOHINT:Int = 1 << 15;
+	private static inline var FT_LOAD_COLOR:Int = 1 << 20;
+	private static inline var FT_LOAD_COMPUTE_METRICS:Int = 1 << 21;
+	private static inline var FT_LOAD_BITMAP_METRICS_ONLY:Int = 1 << 22;
 	// define FT_LOAD_TARGET_( x )   ( (FT_Int32)( (x) & 15 ) << 16 )
 	private static inline var FT_LOAD_TARGET_NORMAL:Int = (0 & 15) << 16; // FT_LOAD_TARGET_( FT_RENDER_MODE_NORMAL )
-	private static inline var FT_LOAD_TARGET_LIGHT:Int = ((((0 & 15) << 16) & 15) << 16); //  FT_LOAD_TARGET_( FT_RENDER_MODE_LIGHT  )
+	private static inline var FT_LOAD_TARGET_LIGHT:Int = (1 & 15) << 16; // FT_LOAD_TARGET_( FT_RENDER_MODE_LIGHT  )
 
 	// private static inline var FT_LOAD_TARGET_MONO    FT_LOAD_TARGET_( FT_RENDER_MODE_MONO   )
 	// private static inline var FT_LOAD_TARGET_LCD     FT_LOAD_TARGET_( FT_RENDER_MODE_LCD    )
