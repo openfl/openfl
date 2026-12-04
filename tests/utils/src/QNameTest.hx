@@ -71,4 +71,12 @@ class QNameTest extends Test
 		Assert.equals("123.4", qname.uri);
 		Assert.equals("567.8", qname.localName);
 	}
+
+	public function test_toString()
+	{
+		Assert.equals("example", Std.string(new QName("", "example")));
+		Assert.equals("example", Std.string(new QName("example")));
+		Assert.equals("http://example.com/::example", Std.string(new QName("http://example.com/", "example")));
+		Assert.equals("*::example", Std.string(new QName(null, "example")));
+	}
 }
