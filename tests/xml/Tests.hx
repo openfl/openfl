@@ -8,6 +8,9 @@ class Tests
 		var runner = new Runner();
 		runner.addCase(new XMLNodeTest());
 		runner.addCase(new XMLDocumentTest());
+		runner.addCase(new XMLDeleteTest());
+		runner.addCase(new XMLTest());
+		runner.addCase(new XMLListTest());
 		Report.create(runner);
 		runner.run();
 	}
