@@ -17,7 +17,7 @@ import openfl.utils.QName;
 @:access(openfl.xml._internal.E4XParser)
 @:noCompletion
 @SuppressWarnings(["checkstyle:FieldDocComment", "checkstyle:Dynamic"])
-class E4XNode
+class E4XNode implements IE4XObject
 {
 	public static inline var ELEMENT:Int = 1;
 	public static inline var ATTRIBUTE:Int = 2;
@@ -124,35 +124,6 @@ class E4XNode
 			prettyIndent: 2,
 			prettyPrinting: true
 		};
-	}
-
-	/**
-		The `delete` operator of section 11.4.1, for `openfl.xml.E4X.delete()`.
-		An object that is not XML loses the field of that name.
-	**/
-	public static function deleteProperty(object:Dynamic, name:Dynamic):Bool
-	{
-		if ((object is E4XNode))
-		{
-			var node:E4XNode = cast object;
-			node.__deleteProperty(E4XName.from(name));
-			return true;
-		}
-		if ((object is E4XList))
-		{
-			var list:E4XList = cast object;
-			var index = E4XName.toIndex(name);
-			if (index >= 0)
-			{
-				list.__deleteByIndex(index);
-			}
-			else
-			{
-				list.__deleteProperty(E4XName.from(name));
-			}
-			return true;
-		}
-		return Reflect.deleteField(object, Std.string(name));
 	}
 
 	/**
@@ -354,6 +325,12 @@ class E4XNode
 			}
 		}
 		return node;
+	}
+
+	public function deleteProperty(name:Dynamic):Bool
+	{
+		__deleteProperty(E4XName.from(name));
+		return true;
 	}
 
 	public function descendants(?name:Dynamic):E4XList

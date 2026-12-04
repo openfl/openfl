@@ -16,7 +16,7 @@ import openfl.utils.QName;
 @:access(openfl.xml._internal.E4XNode)
 @:noCompletion
 @SuppressWarnings(["checkstyle:FieldDocComment", "checkstyle:Dynamic"])
-class E4XList
+class E4XList implements IE4XObject
 {
 	@:noCompletion private var __nodes:Array<E4XNode>;
 
@@ -128,6 +128,20 @@ class E4XList
 			list.__nodes.push(node.copy());
 		}
 		return list;
+	}
+
+	public function deleteProperty(name:Dynamic):Bool
+	{
+		var index = E4XName.toIndex(name);
+		if (index >= 0)
+		{
+			__deleteByIndex(index);
+		}
+		else
+		{
+			__deleteProperty(E4XName.from(name));
+		}
+		return true;
 	}
 
 	public function descendants(?name:Dynamic):E4XList

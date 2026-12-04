@@ -31,7 +31,7 @@ import openfl.xml._internal.E4XNode;
 	| `xml.item = value` | `xml.item = value` (Haxe 4 or newer) |
 	| `xml.item.(@id == "1")` | a loop over `xml.item` |
 	| `for each (var item:XML in xml.item)` | `for (item in xml.item)` |
-	| `delete xml.item` | `E4X.delete(xml.item)` |
+	| `delete xml.item` | `Lib.delete(xml, "item")` |
 
 	A name that is also the name of a method, such as `name` or `text`, refers
 	to the method. Use `child()` to read the elements of that name.
@@ -48,7 +48,7 @@ import openfl.xml._internal.E4XNode;
 	should prefer Haxe's `Xml` class to parse and generate XML data.
 
 	@see `openfl.xml.XMLList`
-	@see `openfl.xml.E4X`
+	@see `openfl.Lib.delete()`
 	@see `openfl.utils.Namespace`
 	@see `openfl.utils.QName`
 	@see [Haxe Manual: Getting started with Xml](https://haxe.org/manual/std-Xml-getting-started.html)
