@@ -14,6 +14,18 @@ class E4XName
 {
 	public var attribute:Bool;
 	public var localName:String;
+
+	/**
+		Set when the name can match no node at all.
+	**/
+	public var nothing:Bool;
+
+	/**
+		Set when the name matches a node in no namespace as well as one in
+		`uri`.
+	**/
+	public var orNoNamespace:Bool;
+
 	public var uri:String;
 
 	public function new(uri:String, localName:String, attribute:Bool)
@@ -21,6 +33,8 @@ class E4XName
 		this.uri = uri;
 		this.localName = localName;
 		this.attribute = attribute;
+		this.nothing = false;
+		this.orNoNamespace = false;
 	}
 
 	public static function any():E4XName
@@ -64,6 +78,57 @@ class E4XName
 		return new E4XName(name == "*" ? null : "", name, true);
 	}
 
+	/**
+		The name that `child()`, `attribute()` and `descendants()` look for.
+
+		Flash Player does not treat a QName given to these methods as a
+		qualified name: it finds the nodes in the QName's namespace and the
+		nodes in no namespace alike, a QName without a namespace only finds the
+		nodes in no namespace, and a local name of `"*"` finds every node.
+	**/
+	public static function fromArgument(value:Dynamic, attribute:Bool):E4XName
+	{
+		if (!(value is QName))
+		{
+			return attribute ? fromAttribute(value) : from(value);
+		}
+
+		var qname:QName = cast value;
+		if (qname.localName == "*")
+		{
+			return new E4XName(null, "*", attribute);
+		}
+		var name = new E4XName(qname.uri == null ? "" : qname.uri, qname.localName, attribute);
+		name.orNoNamespace = true;
+		return name;
+	}
+
+	/**
+		The name that `elements()` and `processingInstructions()` look for.
+
+		Flash Player compares the namespace of a QName here, so that a QName
+		without a namespace finds nothing, but a local name of `"*"` still
+		finds every node.
+	**/
+	public static function fromElementArgument(value:Dynamic):E4XName
+	{
+		var name = from(value);
+		name.attribute = false;
+		if ((value is QName))
+		{
+			if (name.localName == "*")
+			{
+				name.uri = null;
+			}
+			else if (name.uri == null)
+			{
+				name.uri = "";
+				name.nothing = true;
+			}
+		}
+		return name;
+	}
+
 	public static function ofNode(node:E4XNode):E4XName
 	{
 		return new E4XName(node.__uri, node.__localName, node.__kind == E4XNode.ATTRIBUTE);
@@ -103,18 +168,33 @@ class E4XName
 
 	public function matchesAttribute(node:E4XNode):Bool
 	{
-		return (localName == "*" || localName == node.__localName) && (uri == null || uri == node.__uri);
+		return (localName == "*" || localName == node.__localName) && matchesURI(node.__uri);
 	}
 
 	public function matchesChild(node:E4XNode):Bool
 	{
 		var element = node.__kind == E4XNode.ELEMENT;
-		return (localName == "*" || (element && localName == node.__localName)) && (uri == null || (element && uri == node.__uri));
+		return (localName == "*" || (element && localName == node.__localName)) && (uri == null || (element && matchesURI(node.__uri)));
 	}
 
 	public function matchesElement(node:E4XNode):Bool
 	{
-		return node.__kind == E4XNode.ELEMENT && (localName == "*" || localName == node.__localName) && (uri == null || uri == node.__uri);
+		return node.__kind == E4XNode.ELEMENT && (localName == "*" || localName == node.__localName) && matchesURI(node.__uri);
+	}
+
+	/**
+		Whether a processing instruction has this name. Its name is in no
+		namespace.
+	**/
+	public function matchesProcessingInstruction(node:E4XNode):Bool
+	{
+		return node.__kind == E4XNode.PROCESSING_INSTRUCTION && (localName == "*" || localName == node.__localName) && matchesURI("");
+	}
+
+	private function matchesURI(nodeURI:String):Bool
+	{
+		if (nothing) return false;
+		return uri == null || uri == nodeURI || (orNoNamespace && nodeURI == "");
 	}
 }
 #end

@@ -169,6 +169,13 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 		An XML object is appended as it is, not as a copy. Call `copy()`
 		first to keep the two apart.
 
+		A value that is converted to a String is appended as a text node,
+		unless the last child of the XML object is an element. In that case
+		it becomes the content of a new element with the name of that last
+		child, as it does in Flash Player: `<a><b/></a>` with `"one"` appended
+		is `<a><b/><b>one</b></a>`. Append `new XML("one")` to add a text
+		node there.
+
 		@param child The XML object to append.
 		@return The XML object.
 	**/
@@ -181,6 +188,9 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 		Returns the XML value of the attribute that has the name matching the
 		`attributeName` parameter. This is the method to use where
 		ActionScript 3.0 uses the attribute identifier (`@`) operator.
+
+		A QName object matches the attributes in its namespace and the ones
+		in no namespace alike, as it does in Flash Player.
 
 		@param attributeName The name of the attribute, as a string or a
 		QName object. `"*"` matches every attribute.
@@ -211,6 +221,10 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 		using the child's index number: `child(0)` returns the first child.
 
 		Use an asterisk (`*`) to output all the children in an XML document.
+
+		A QName object matches the elements in its namespace and the ones in
+		no namespace alike, as it does in Flash Player. Use `elements()` to
+		match the namespace only.
 
 		@param propertyName The element name or integer of the XML child.
 		@return An XMLList object of child nodes that match the parameter.
@@ -289,6 +303,9 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 		This is the method to use where ActionScript 3.0 uses the descendant
 		accessor (`..`) operator.
 
+		A QName object matches the elements in its namespace and the ones in
+		no namespace alike, as it does in Flash Player.
+
 		@param name The name of the element to match.
 		@return An XMLList object of matching descendants. If there are no
 		descendants, returns an empty XMLList object.
@@ -307,6 +324,9 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 
 		To list all elements, use the asterisk (`*`) as the parameter. The
 		asterisk is also the default parameter.
+
+		A QName object matches the elements in its namespace only, and a
+		QName object without a namespace matches none, as in Flash Player.
 
 		@param name The name of the element.
 		@return An XMLList object of the element's content.
@@ -543,6 +563,12 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 		referenced by the object's qualified name or the qualified name of the
 		object's attributes.
 
+		As in Flash Player, that only holds for the Namespace object that is
+		in scope, the one `namespace()` and `namespaceDeclarations()` return.
+		A Namespace object that is equal to it is removed, and the names that
+		used its prefix are then written in the default namespace or with a
+		generated prefix.
+
 		@param ns The namespace to remove.
 		@return A copy of the resulting XML object.
 	**/
@@ -662,6 +688,13 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 		`toString()` method, the `toXMLString()` method always returns the
 		start tag, attributes, and end tag of the XML object, regardless of
 		whether the XML object has simple content or complex content.
+
+		Namespaces are written as Flash Player writes them. An element in no
+		namespace is never given `xmlns=""`, so one that is inside an element
+		with a default namespace is read back in that namespace. A namespace
+		without a prefix in scope is declared as the default namespace, or
+		with a generated prefix such as `aaa` when a default namespace is
+		in scope already.
 	**/
 	public inline function toXMLString():String
 	{

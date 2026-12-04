@@ -362,13 +362,51 @@ class XMLTest extends Test
 
 	public function test_child_byQName():Void
 	{
+		// child() finds the elements in the namespace of a QName, and the ones in no namespace with them
 		var xml = new XML("<a xmlns:p=\"http://p\"><b>1</b><p:b>2</p:b></a>");
 		Assert.equals(1, xml.child("b").length());
 		Assert.equals("1", xml.child("b").toString());
-		Assert.equals(1, xml.child(new QName("http://p", "b")).length());
-		Assert.equals("2", xml.child(new QName("http://p", "b")).toString());
-		Assert.equals(2, xml.child(new QName(null, "b")).length());
-		Assert.equals(0, xml.child(new QName("http://other", "b")).length());
+		var both = xml.child(new QName("http://p", "b"));
+		Assert.equals(2, both.length());
+		Assert.equals("b", Std.string(both[0].name()));
+		Assert.equals("http://p::b", Std.string(both[1].name()));
+		Assert.equals("1", xml.child(new QName(null, "b")).toString());
+		Assert.equals("1", xml.child(new QName("http://other", "b")).toString());
+		Assert.equals("1", xml.child(new QName("", "b")).toString());
+		Assert.equals(2, xml.child(new QName("http://p", "*")).length());
+		Assert.equals(2, xml.child(new QName(null, "*")).length());
+	}
+
+	public function test_elements_byQName():Void
+	{
+		// elements() compares the namespace of a QName
+		var xml = new XML("<a xmlns:p=\"http://p\"><b>1</b><p:b>2</p:b><c/></a>");
+		Assert.equals("2", xml.elements(new QName("http://p", "b")).toString());
+		Assert.equals("1", xml.elements(new QName("", "b")).toString());
+		Assert.equals(0, xml.elements(new QName(null, "b")).length());
+		Assert.equals(0, xml.elements(new QName("http://other", "b")).length());
+		Assert.equals(3, xml.elements(new QName("http://p", "*")).length());
+		Assert.equals(3, xml.elements(new QName("", "*")).length());
+		Assert.equals(3, xml.elements(new QName(null, "*")).length());
+	}
+
+	public function test_descendants_byQName():Void
+	{
+		var xml = new XML("<a xmlns:p=\"http://p\"><b>1</b><p:b>2</p:b><c><b>3</b><p:b>4</p:b></c></a>");
+		Assert.equals(4, xml.descendants(new QName("http://p", "b")).length());
+		Assert.equals(2, xml.descendants(new QName(null, "b")).length());
+		Assert.equals(2, xml.descendants(new QName("http://other", "b")).length());
+		Assert.equals(2, xml.descendants(new QName("", "b")).length());
+		Assert.equals(9, xml.descendants(new QName("http://p", "*")).length());
+		Assert.equals(9, xml.descendants(new QName(null, "*")).length());
+	}
+
+	public function test_processingInstructions_byQName():Void
+	{
+		XML.ignoreProcessingInstructions = false;
+		var xml = new XML("<a><?one x?><?two y?></a>");
+		Assert.equals(1, xml.processingInstructions(new QName("", "two")).length());
+		Assert.equals(0, xml.processingInstructions(new QName("http://p", "two")).length());
 	}
 
 	public function test_child_withDefaultNamespace_needsQName():Void
@@ -435,11 +473,17 @@ class XMLTest extends Test
 
 	public function test_attribute_withNamespace():Void
 	{
+		// attribute() finds the attributes in the namespace of a QName, and the ones in no namespace with them
 		var xml = new XML("<a xmlns:p=\"http://p\" id=\"1\" p:id=\"2\"/>");
 		Assert.equals("1", xml.attribute("id").toString());
-		Assert.equals("2", xml.attribute(new QName("http://p", "id")).toString());
-		Assert.equals(2, xml.attribute(new QName(null, "id")).length());
-		Assert.equals("http://p::id", Std.string(xml.attribute(new QName("http://p", "id"))[0].name()));
+		var both = xml.attribute(new QName("http://p", "id"));
+		Assert.equals(2, both.length());
+		Assert.equals("id", Std.string(both[0].name()));
+		Assert.equals("http://p::id", Std.string(both[1].name()));
+		Assert.equals("1", xml.attribute(new QName(null, "id")).toString());
+		Assert.equals("1", xml.attribute(new QName("http://other", "id")).toString());
+		Assert.equals(2, xml.attribute(new QName("http://p", "*")).length());
+		Assert.equals(2, xml.attribute(new QName(null, "*")).length());
 	}
 
 	public function test_attribute_ignoresDefaultNamespace():Void
@@ -699,8 +743,30 @@ class XMLTest extends Test
 
 	public function test_toXMLString_keepsNamespaces():Void
 	{
-		var source = "<a xmlns=\"http://d\" xmlns:p=\"http://p\"><p:b p:c=\"1\"/><d><e xmlns=\"\"/></d></a>";
+		var source = "<a xmlns=\"http://d\" xmlns:p=\"http://p\"><p:b p:c=\"1\"/><d><e/></d></a>";
 		Assert.equals(source, new XML(source).toXMLString());
+	}
+
+	public function test_toXMLString_doesNotWriteAnEmptyDefaultNamespace():Void
+	{
+		// an element in no namespace is written without xmlns="", as Flash Player writes it
+		var xml = new XML("<a xmlns=\"http://d\"><e xmlns=\"\"/><f/></a>");
+		Assert.equals("", qname(xml.children()[0].name()).uri);
+		Assert.equals("http://d", qname(xml.children()[1].name()).uri);
+		Assert.equals(0, xml.children()[0].namespaceDeclarations().length);
+		Assert.equals("<a xmlns=\"http://d\"><e/><f/></a>", xml.toXMLString());
+		Assert.equals("<e/>", xml.children()[0].toXMLString());
+
+		// xmlns="" still hides the default namespace from what it encloses
+		xml = new XML("<a><b xmlns=\"http://d\"><c xmlns=\"\"><d xmlns=\"http://d\"/></c></b></a>");
+		Assert.equals("<a><b xmlns=\"http://d\"><c><d xmlns=\"http://d\"/></c></b></a>", xml.toXMLString());
+
+		// a child in no namespace, added under a default namespace
+		xml = new XML("<a xmlns=\"http://d\"><b/></a>");
+		xml.appendChild(new XML("<c><d/></c>"));
+		Assert.equals("", qname(xml.children()[1].name()).uri);
+		Assert.equals("<a xmlns=\"http://d\"><b/><c><d/></c></a>", xml.toXMLString());
+		Assert.equals("<c xmlns=\"http://d\"><d/></c>", xml.children()[1].toXMLString());
 	}
 
 	public function test_toXMLString_writesAttributesBeforeNamespaces():Void
@@ -738,11 +804,42 @@ class XMLTest extends Test
 		Assert.equals("<a xmlns:p=\"http://p\"><p:b/></a>", xml.toXMLString());
 	}
 
-	public function test_removeNamespace_keepsNamespaceOfOwnName():Void
+	public function test_removeNamespace_ofOwnName():Void
 	{
+		// the namespace object that is in scope stays while the name uses it
 		var xml = new XML("<p:a xmlns:p=\"http://p\"><b/></p:a>");
-		xml.removeNamespace(new Namespace("p", "http://p"));
+		xml.removeNamespace(xml.namespace());
+		Assert.equals(1, xml.namespaceDeclarations().length);
 		Assert.equals("<p:a xmlns:p=\"http://p\"><b/></p:a>", xml.toXMLString());
+
+		// an equal namespace is removed, and the name takes the default namespace when it is written
+		xml = new XML("<p:a xmlns:p=\"http://p\"><b/></p:a>");
+		xml.removeNamespace(new Namespace("p", "http://p"));
+		Assert.equals(0, xml.namespaceDeclarations().length);
+		Assert.equals("http://p", qname(xml.name()).uri);
+		Assert.equals("<a xmlns=\"http://p\"><b/></a>", xml.toXMLString());
+
+		xml = new XML("<p:a xmlns:p=\"http://p\"><b/></p:a>");
+		xml.removeNamespace(new Namespace("http://p"));
+		Assert.equals("<a xmlns=\"http://p\"><b/></a>", xml.toXMLString());
+	}
+
+	public function test_removeNamespace_withAnotherPrefix_doesNothing():Void
+	{
+		var xml = new XML("<a xmlns:p=\"http://p\"><d/></a>");
+		xml.removeNamespace(new Namespace("zzz", "http://p"));
+		Assert.equals(1, xml.namespaceDeclarations().length);
+		Assert.equals("<a xmlns:p=\"http://p\"><d/></a>", xml.toXMLString());
+	}
+
+	public function test_removeNamespace_usedBelow():Void
+	{
+		// the names below keep their namespace and lose the prefix
+		var xml = new XML("<a xmlns:p=\"http://p\"><p:b/><c p:x=\"1\"/><d/></a>");
+		xml.removeNamespace(new Namespace("p", "http://p"));
+		Assert.equals(0, xml.namespaceDeclarations().length);
+		Assert.equals("http://p", qname(xml.children()[0].name()).uri);
+		Assert.equals("<a><b xmlns=\"http://p\"/><c x=\"1\" xmlns=\"http://p\"/><d/></a>", xml.toXMLString());
 	}
 
 	public function test_setNamespace():Void
@@ -793,21 +890,36 @@ class XMLTest extends Test
 		Assert.equals("<a xmlns:p=\"http://p\"><p:c/></a>", xml.toXMLString());
 	}
 
-	public function test_toXMLString_readsBackEqual_afterNamespaceChanges():Void
+	public function test_toXMLString_afterNamespaceChanges():Void
 	{
-		// the name leaves the default namespace that its element declares
+		// a name that leaves the default namespace its element declares
 		var xml = new XML("<a xmlns=\"http://d\"><b/></a>");
 		xml.setName("z");
 		Assert.equals("", qname(xml.name()).uri);
-		assertReadsBackEqual(xml);
+		Assert.equals("<z xmlns=\"http://d\"><b/></z>", xml.toXMLString());
 
-		// a namespace without a prefix, on an element and on attributes
+		// a namespace without a prefix becomes the default namespace
+		xml = new XML("<a><b/></a>");
+		xml.setNamespace(new Namespace("http://x"));
+		Assert.equals("<a xmlns=\"http://x\"><b/></a>", xml.toXMLString());
+
+		// and gets a generated prefix when there is a default namespace already
 		xml = new XML("<a id=\"1\" kind=\"2\"><b/><c id=\"3\"/></a>");
 		xml.setNamespace(new Namespace("http://x"));
 		xml.attributes()[0].setNamespace(new Namespace("http://y"));
 		xml.attributes()[1].setNamespace(new Namespace("http://z"));
 		xml.child("c")[0].attributes()[0].setNamespace(new Namespace("http://y"));
-		assertReadsBackEqual(xml);
+		Assert.equals("<a aaa:id=\"1\" aab:kind=\"2\" xmlns=\"http://x\" xmlns:aaa=\"http://y\" xmlns:aab=\"http://z\"><b/><c aaa:id=\"3\"/></a>",
+			xml.toXMLString());
+
+		xml = new XML("<a xmlns=\"http://d\"><b/></a>");
+		xml.children()[0].setNamespace(new Namespace("http://e"));
+		Assert.equals("<a xmlns=\"http://d\"><aaa:b xmlns:aaa=\"http://e\"/></a>", xml.toXMLString());
+
+		// an attribute in the default namespace is written without a prefix
+		xml = new XML("<a xmlns=\"http://d\" id=\"1\"><b/></a>");
+		xml.attributes()[0].setNamespace(new Namespace("http://d"));
+		Assert.equals("<a id=\"1\" xmlns=\"http://d\"><b/></a>", xml.toXMLString());
 
 		// a prefix that the parent binds to another namespace
 		xml = new XML("<p:a xmlns:p=\"http://p\"><p:b/></p:a>");
@@ -817,8 +929,8 @@ class XMLTest extends Test
 		// a child that moved under another default namespace
 		xml = new XML("<a xmlns=\"http://d\"><b/></a>");
 		xml.appendChild(new XML("<c><d xmlns=\"http://e\"/></c>"));
-		assertReadsBackEqual(xml);
 		Assert.equals("", qname(xml.children()[1].name()).uri);
+		Assert.equals("<a xmlns=\"http://d\"><b/><c><d xmlns=\"http://e\"/></c></a>", xml.toXMLString());
 	}
 
 	public function test_toXMLString_readsBackEqual():Void
@@ -827,7 +939,7 @@ class XMLTest extends Test
 		XML.ignoreProcessingInstructions = false;
 		XML.ignoreWhitespace = false;
 		var xml = new XML("<a xmlns=\"http://d\" xmlns:p=\"http://p\" id=\"1 &lt; 2 &amp; &quot;3&quot;\">\n\t<!-- note -->\n\t<p:b p:c=\"x\"> one &amp; two </p:b>"
-			+ "<?job run?><c xmlns=\"\"><![CDATA[<raw> & ]]></c>\n</a>");
+			+ "<?job run?><c><![CDATA[<raw> & ]]></c>\n</a>");
 		assertReadsBackEqual(xml);
 		XML.prettyPrinting = true;
 		Assert.equals("<a id=\"1 &lt; 2 &amp; &quot;3&quot;\" xmlns=\"http://d\" xmlns:p=\"http://p\">",
@@ -862,6 +974,42 @@ class XMLTest extends Test
 		xml.appendChild("hello");
 		Assert.equals("<a>hello</a>", xml.toXMLString());
 		Assert.equals("text", xml.children()[0].nodeKind());
+
+		// after a text node, a comment or a processing instruction it is a text node too
+		Assert.equals(2, new XML("<a>text</a>").appendChild("one").children().length());
+		Assert.equals("<a><b/>textone</a>", new XML("<a><b/>text</a>").appendChild("one").toXMLString());
+		XML.ignoreComments = false;
+		XML.ignoreProcessingInstructions = false;
+		Assert.equals("text", new XML("<a><b/><!--c--></a>").appendChild("one").children()[2].nodeKind());
+		Assert.equals("text", new XML("<a><b/><?pi x?></a>").appendChild("one").children()[2].nodeKind());
+	}
+
+	public function test_appendChild_withString_afterAnElement():Void
+	{
+		// Flash Player puts the string in a new element with the name of the last child
+		Assert.equals("<a><b/><b>one</b></a>", new XML("<a><b/></a>").appendChild("one").toXMLString());
+		Assert.equals("<a><b>x</b><c/><c>one</c></a>", new XML("<a><b>x</b><c/></a>").appendChild("one").toXMLString());
+		Assert.equals("<a xmlns:p=\"http://p\"><b/><p:b id=\"1\"><c/></p:b><p:b>one</p:b></a>",
+			new XML("<a xmlns:p=\"http://p\"><b/><p:b id=\"1\"><c/></p:b></a>").appendChild("one").toXMLString());
+		Assert.equals("<a><b/><b>5</b><b>true</b></a>", new XML("<a><b/></a>").appendChild(5).appendChild(true).toXMLString());
+		Assert.equals("<a><b/><b>&lt;c/&gt;</b></a>", new XML("<a><b/></a>").appendChild("<c/>").toXMLString());
+		Assert.equals("<b></b>", new XML("<a><b/></a>").appendChild("").children()[1].toXMLString());
+		Assert.equals("<b>one</b>", new XML("<a><b/></a>").appendChild(new XMLList("one")).children()[1].toXMLString());
+
+		// a text node stays a text node
+		var xml = new XML("<a><b/></a>").appendChild(new XML("one"));
+		Assert.equals("text", xml.children()[1].nodeKind());
+		Assert.equals("<a><b/>one</a>", xml.toXMLString());
+	}
+
+	public function test_prependChild_and_insertChild_withString_addText():Void
+	{
+		var xml = new XML("<a><b/><c/></a>");
+		xml.prependChild("one");
+		xml.insertChildAfter(xml.children()[1], "two");
+		xml.insertChildBefore(xml.children()[3], "three");
+		Assert.equals("<a>one<b/>twothree<c/></a>", xml.toXMLString());
+		Assert.equals(5, xml.children().length());
 	}
 
 	public function test_appendChild_withMarkupString_isText():Void
@@ -1014,18 +1162,19 @@ class XMLTest extends Test
 	public function test_normalize():Void
 	{
 		var xml = new XML("<a><b/></a>");
-		xml.appendChild("one");
-		xml.appendChild("two");
-		xml.child("b")[0].appendChild("");
-		xml.child("b")[0].appendChild("three");
-		xml.child("b")[0].appendChild("four");
+		xml.appendChild(new XML("one"));
+		xml.appendChild(new XML("two"));
+		var b = xml.child("b")[0];
+		b.appendChild("");
+		b.appendChild("three");
+		b.appendChild("four");
 		Assert.equals(3, xml.children().length());
-		Assert.equals(3, xml.child("b").children().length());
+		Assert.equals(3, b.children().length());
 
 		var result = xml.normalize();
 		Assert.equals(2, xml.children().length());
 		Assert.equals("onetwo", xml.children()[1].toString());
-		Assert.equals(1, xml.child("b").children().length());
+		Assert.equals(1, b.children().length());
 		Assert.equals("<a><b>threefour</b>onetwo</a>", result.toXMLString());
 	}
 

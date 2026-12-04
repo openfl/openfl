@@ -450,6 +450,29 @@ class XMLListTest extends Test
 		Assert.equals(2, xml.child("b").length());
 	}
 
+	public function test_arrayWrite_withString_pastTheEndOfChildren():Void
+	{
+		// Flash Player names the new item after the element the list ends with
+		var xml = new XML("<a><b/><c/></a>");
+		var list = xml.children();
+		#if flash
+		untyped list[list.length()] = "one";
+		#else
+		list[list.length()] = "one";
+		#end
+		Assert.equals("<a><b/><c/><c>one</c></a>", xml.toXMLString());
+		Assert.equals(3, list.length());
+
+		xml = new XML("<a><b/>text</a>");
+		list = xml.children();
+		#if flash
+		untyped list[list.length()] = "one";
+		#else
+		list[list.length()] = "one";
+		#end
+		Assert.equals("<a><b/>textone</a>", xml.toXMLString());
+	}
+
 	public function test_arrayWrite_withoutTarget():Void
 	{
 		var list = new XMLList("<a/><b/>");

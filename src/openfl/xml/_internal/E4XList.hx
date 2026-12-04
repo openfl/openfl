@@ -65,7 +65,7 @@ class E4XList
 
 	public function attribute(arg:Dynamic):E4XList
 	{
-		return __getProperty(E4XName.fromAttribute(arg));
+		return __getProperty(E4XName.fromArgument(arg, true));
 	}
 
 	public function attributes():E4XList
@@ -133,7 +133,7 @@ class E4XList
 	public function descendants(?name:Dynamic):E4XList
 	{
 		var list = new E4XList();
-		var descendantName = name == null ? E4XName.any() : E4XName.from(name);
+		var descendantName = name == null ? E4XName.any() : E4XName.fromArgument(name, false);
 		for (node in __nodes)
 		{
 			node.__descendants(descendantName, list.__nodes);
@@ -507,6 +507,14 @@ class E4XList
 	{
 		if (index < 0) return;
 
+		if ((value is E4XList))
+		{
+			// a list that holds one text or attribute node is assigned as its string
+			var list:E4XList = cast value;
+			var single = list.__nodes.length == 1 ? list.__nodes[0] : null;
+			if (single != null && (single.__kind == E4XNode.TEXT || single.__kind == E4XNode.ATTRIBUTE)) value = single.toString();
+		}
+
 		var base:E4XNode = null;
 		if (__targetObject != null)
 		{
@@ -545,7 +553,23 @@ class E4XList
 			}
 			else if (property == null || property.localName == "*")
 			{
-				created = E4XNode.__createText("");
+				// Flash Player names the new item after the element the list ends
+				// with, unless the value is a text or attribute node
+				var last = __nodes.length > 0 ? __nodes[__nodes.length - 1] : null;
+				var text = false;
+				if ((value is E4XNode))
+				{
+					var node:E4XNode = cast value;
+					text = node.__kind == E4XNode.TEXT || node.__kind == E4XNode.ATTRIBUTE;
+				}
+				if (last != null && last.__kind == E4XNode.ELEMENT && !text)
+				{
+					created = E4XNode.__createElement(last.__uri, last.__localName, last.__prefix);
+				}
+				else
+				{
+					created = E4XNode.__createText("");
+				}
 			}
 			else
 			{

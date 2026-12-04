@@ -231,14 +231,29 @@ class E4XNode
 			{
 				child = node.toString();
 			}
+			__insert(__children.length, child);
+			return this;
 		}
-		__insert(__children.length, child);
+
+		if ((child is E4XList))
+		{
+			var list:E4XList = cast child;
+			var single = list.__nodes.length == 1 ? list.__nodes[0] : null;
+			if (single == null || (single.__kind != TEXT && single.__kind != ATTRIBUTE))
+			{
+				__insert(__children.length, child);
+				return this;
+			}
+			child = single.toString();
+		}
+
+		__appendPrimitive(Std.string(child));
 		return this;
 	}
 
 	public function attribute(arg:Dynamic):E4XList
 	{
-		return __getProperty(E4XName.fromAttribute(arg));
+		return __getProperty(E4XName.fromArgument(arg, true));
 	}
 
 	public function attributes():E4XList
@@ -258,7 +273,7 @@ class E4XNode
 			}
 			return list;
 		}
-		return __getProperty(E4XName.from(propertyName));
+		return __getProperty(E4XName.fromArgument(propertyName, false));
 	}
 
 	public function childIndex():Int
@@ -315,14 +330,13 @@ class E4XNode
 	public function descendants(?name:Dynamic):E4XList
 	{
 		var list = new E4XList();
-		__descendants(name == null ? E4XName.any() : E4XName.from(name), list.__nodes);
+		__descendants(name == null ? E4XName.any() : E4XName.fromArgument(name, false), list.__nodes);
 		return list;
 	}
 
 	public function elements(?name:Dynamic):E4XList
 	{
-		var elementName = name == null ? E4XName.any() : E4XName.from(name);
-		elementName.attribute = false;
+		var elementName = name == null ? E4XName.any() : E4XName.fromElementArgument(name);
 
 		var list = new E4XList();
 		list.__targetObject = this;
@@ -463,6 +477,9 @@ class E4XNode
 
 		for (ns in __namespaces)
 		{
+			// Flash Player does not list xmlns=""
+			if (ns.__uri == "") continue;
+
 			// a declaration that only repeats what the parent has in scope is not one
 			var inherited = __parent != null ? __parent.__lookupPrefix(ns.__prefix) : (ns.__prefix == "" ? "" : null);
 			if (inherited != ns.__uri) result.push(ns);
@@ -529,7 +546,7 @@ class E4XNode
 
 	public function processingInstructions(?name:Dynamic):E4XList
 	{
-		return __childrenOfKind(PROCESSING_INSTRUCTION, name == null ? E4XName.any() : E4XName.from(name));
+		return __childrenOfKind(PROCESSING_INSTRUCTION, name == null ? E4XName.any() : E4XName.fromElementArgument(name));
 	}
 
 	public function propertyIsEnumerable(name:Dynamic):Bool
@@ -803,9 +820,8 @@ class E4XNode
 
 	/**
 		A prefix that is bound to a namespace in a serializer scope, or null.
-		Attributes cannot use the default namespace.
 	**/
-	@:noCompletion private static function __scopePrefix(scope:Array<Namespace>, uri:String, attribute:Bool, preferred:String):String
+	@:noCompletion private static function __scopePrefix(scope:Array<Namespace>, uri:String, preferred:String):String
 	{
 		var seen:Array<String> = [];
 		var found:String = null;
@@ -816,7 +832,7 @@ class E4XNode
 			i--;
 			if (seen.indexOf(ns.__prefix) != -1) continue;
 			seen.push(ns.__prefix);
-			if (ns.__uri != uri || (attribute && ns.__prefix == "")) continue;
+			if (ns.__uri != uri) continue;
 			if (ns.__prefix == preferred) return preferred;
 			if (found == null) found = ns.__prefix;
 		}
@@ -862,6 +878,28 @@ class E4XNode
 		}
 	}
 
+	/**
+		Appends a value that is not XML. Flash Player assigns it past the end
+		of the list of children, and a list that ends with an element creates
+		the new item with that element's name, so the string becomes the
+		content of a new element when the last child is one, and a text node
+		when it is not.
+	**/
+	@:noCompletion private function __appendPrimitive(value:String):Void
+	{
+		var last = __children.length > 0 ? __children[__children.length - 1] : null;
+		if (last == null || last.__kind != ELEMENT)
+		{
+			__insert(__children.length, value);
+			return;
+		}
+
+		var element = __createElement(last.__uri, last.__localName, last.__prefix);
+		element.__insert(0, value);
+		element.__parent = this;
+		__children.push(element);
+	}
+
 	@:noCompletion private function __checkCycle(node:E4XNode):Void
 	{
 		if (node.__kind != ELEMENT) return;
@@ -884,7 +922,7 @@ class E4XNode
 		{
 			for (child in __children)
 			{
-				if (child.__kind == kind && (name == null || name.localName == "*" || name.localName == child.__localName))
+				if (child.__kind == kind && (name == null || kind != PROCESSING_INSTRUCTION || name.matchesProcessingInstruction(child)))
 				{
 					list.__nodes.push(child);
 				}
@@ -1293,11 +1331,13 @@ class E4XNode
 
 	@:noCompletion private function __removeNamespace(ns:Namespace):Void
 	{
-		// a namespace that a name still uses stays
-		if (__uri == ns.__uri) return;
+		// Flash Player keeps a namespace that a name here uses only when it is
+		// given the very object that is in scope, the one namespace() and
+		// namespaceDeclarations() return, and removes an equal one
+		if (__uri != "" && __getNamespace() == ns) return;
 		for (attribute in __attributes)
 		{
-			if (attribute.__uri == ns.__uri) return;
+			if (attribute.__uri != "" && attribute.__getNamespace() == ns) return;
 		}
 
 		if (__namespaces != null)
@@ -1444,11 +1484,11 @@ class E4XNode
 			}
 		}
 
-		var prefix = __writePrefix(this, visible, declared);
+		var prefix = __writePrefix(this, visible);
 		var attributeNames = [];
 		for (attribute in __attributes)
 		{
-			attributeNames.push(__qualify(__writePrefix(attribute, visible, declared), attribute.__localName));
+			attributeNames.push(__qualify(__writePrefix(attribute, visible), attribute.__localName));
 		}
 		var name = __qualify(prefix, __localName);
 
@@ -1465,6 +1505,8 @@ class E4XNode
 		for (i in declared...visible.length)
 		{
 			var ns = visible[i];
+			// xmlns="" is in scope without being written, as in Flash Player
+			if (ns.__uri == "") continue;
 			buffer.add(ns.__prefix == "" ? " xmlns" : " xmlns:" + ns.__prefix);
 			buffer.add("=\"");
 			buffer.add(__escapeAttribute(ns.__uri));
@@ -1499,48 +1541,32 @@ class E4XNode
 	}
 
 	/**
-		The prefix a name is written with. Declares the namespace on the
-		element being written when nothing visible binds it.
+		The prefix a name is written with: section 10.2.1, step 11, as Flash
+		Player applies it. A name in no namespace has no prefix and never has
+		xmlns="" written for it. A namespace that nothing visible binds is
+		declared on the element being written, as the default namespace when
+		no default is visible yet, and with a generated prefix when one is.
+		This holds for the name of an attribute too.
 	**/
-	@:noCompletion private function __writePrefix(node:E4XNode, visible:Array<Namespace>, declared:Int):String
+	@:noCompletion private function __writePrefix(node:E4XNode, visible:Array<Namespace>):String
 	{
-		var attribute = node.__kind == ATTRIBUTE;
 		var uri = node.__uri;
 		if (uri == XML_NAMESPACE) return "xml";
-		if (uri == "")
-		{
-			if (!attribute)
-			{
-				// an element in no namespace cannot declare a default namespace itself
-				var i = visible.length - 1;
-				while (i >= declared)
-				{
-					if (visible[i].__prefix == "") visible.splice(i, 1);
-					i--;
-				}
-				if (__scopeURI(visible, "") != "")
-				{
-					visible.push(__createNamespace("", ""));
-				}
-			}
-			return "";
-		}
+		if (uri == "") return "";
 
-		var prefix = __scopePrefix(visible, uri, attribute, node.__prefix);
+		var prefix = __scopePrefix(visible, uri, node.__prefix);
 		if (prefix != null) return prefix;
 
-		// an element without a prefix of its own takes the default namespace
-		prefix = node.__prefix;
-		if (prefix == null && !attribute) prefix = "";
-		var taken = prefix == null || (attribute && prefix == "");
-		if (!taken)
+		prefix = "";
+		for (ns in visible)
 		{
-			for (i in declared...visible.length)
+			if (ns.__prefix == "")
 			{
-				if (visible[i].__prefix == prefix) taken = true;
+				prefix = null;
+				break;
 			}
 		}
-		if (taken)
+		if (prefix == null)
 		{
 			var count = 0;
 			do
