@@ -119,6 +119,33 @@ class QName
 		}
 	}
 
+	/**
+		Returns a string composed of the URI and the local name for the QName
+		object, separated by "::".
+
+		The format depends on the `uri` property of the QName object:
+
+		- If `uri` is an empty string, the result is the local name.
+		- If `uri` is `null`, the result is `*::` followed by the local name.
+		- Otherwise, the result is the URI, `::`, and the local name.
+	**/
+	public function toString():String
+	{
+		if (__uri == "")
+		{
+			return __localName;
+		}
+		return (__uri == null ? "*" : __uri) + "::" + __localName;
+	}
+
+	/**
+		Returns the QName object.
+	**/
+	public function valueOf():QName
+	{
+		return this;
+	}
+
 	// Getters & Setters
 	@:noCompletion private function get_uri():String
 	{

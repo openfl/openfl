@@ -135,6 +135,22 @@ class Namespace
 		}
 	}
 
+	/**
+		Equivalent to the `Namespace.uri` property.
+	**/
+	public function toString():String
+	{
+		return __uri;
+	}
+
+	/**
+		Returns the URI value of the specified object.
+	**/
+	public function valueOf():String
+	{
+		return __uri;
+	}
+
 	// Getters & Setters
 	@:noCompletion private function get_uri():String
 	{

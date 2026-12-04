@@ -8,6 +8,9 @@ import openfl.errors.Error;
 import openfl.errors.TypeError;
 import openfl.utils._internal.Log;
 import openfl.utils._internal.Lib as InternalLib;
+#if !flash
+import openfl.xml._internal.IE4XObject;
+#end
 import openfl.display.Application;
 import openfl.display.MovieClip;
 import openfl.net.URLLoader;
@@ -234,6 +237,40 @@ class Lib
 		#end
 		#else
 		return 0;
+		#end
+	}
+
+	/**
+		Removes a property of an XML or XMLList object, as the `delete`
+		operator of ActionScript 3.0 does. Haxe does not have the operator.
+
+		```haxe
+		Lib.delete(xml, "item");       // delete xml.item
+		Lib.delete(xml, "@id");        // delete xml.@id
+		Lib.delete(xml, "*");          // delete xml.*
+		Lib.delete(xml.item, 0);       // delete xml.item[0]
+		Lib.delete(xml, qname);        // delete xml[qname]
+		```
+
+		@param object The XML or XMLList object that has the property.
+		@param name The name of the property, as a String or a QName object,
+		or the index of an item of an XMLList object. A String that starts
+		with `@` names an attribute, and `"*"` and `"@*"` name every child
+		and every attribute.
+		@return `true`. For an object that is not XML, whether the field was
+		there to remove.
+	**/
+	public static function delete(object:Dynamic, name:Dynamic):Bool
+	{
+		#if flash
+		return untyped __delete__(object, name);
+		#else
+		if ((object is IE4XObject))
+		{
+			var value:IE4XObject = cast object;
+			return value.deleteProperty(name);
+		}
+		return Reflect.deleteField(object, Std.string(name));
 		#end
 	}
 

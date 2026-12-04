@@ -1,0 +1,1594 @@
+package openfl.xml._internal;
+
+#if !flash
+import openfl.errors.TypeError;
+import openfl.utils.Namespace;
+import openfl.utils.QName;
+
+/**
+	One node of an E4X tree, and the object an `openfl.xml.XML` value holds.
+
+	The public methods are the ones `XML` has in ActionScript 3.0, and they
+	follow ECMA-357 (ECMAScript for XML), second edition. Section numbers in
+	the comments below refer to it.
+**/
+@:access(openfl.utils.Namespace)
+@:access(openfl.xml._internal.E4XList)
+@:access(openfl.xml._internal.E4XParser)
+@:noCompletion
+@SuppressWarnings(["checkstyle:FieldDocComment", "checkstyle:Dynamic"])
+class E4XNode implements IE4XObject
+{
+	public static inline var ELEMENT:Int = 1;
+	public static inline var ATTRIBUTE:Int = 2;
+	public static inline var TEXT:Int = 3;
+	public static inline var COMMENT:Int = 4;
+	public static inline var PROCESSING_INSTRUCTION:Int = 5;
+	public static inline var XML_NAMESPACE:String = "http://www.w3.org/XML/1998/namespace";
+
+	public static var ignoreComments:Bool = true;
+	public static var ignoreProcessingInstructions:Bool = true;
+	public static var ignoreWhitespace:Bool = true;
+	public static var prettyIndent:Int = 2;
+	public static var prettyPrinting:Bool = true;
+
+	@:noCompletion private var __attributes:Array<E4XNode>;
+	@:noCompletion private var __cdata:Bool;
+	@:noCompletion private var __children:Array<E4XNode>;
+	@:noCompletion private var __kind:Int;
+	@:noCompletion private var __localName:String;
+
+	// the namespaces this element declares, in the order they were declared
+	@:noCompletion private var __namespaces:Array<Namespace>;
+	@:noCompletion private var __parent:E4XNode;
+
+	// null when the name has no prefix of its own, so one is looked up or made
+	@:noCompletion private var __prefix:String;
+	@:noCompletion private var __uri:String;
+	@:noCompletion private var __value:String;
+
+	@:noCompletion private function new(kind:Int)
+	{
+		__kind = kind;
+		if (kind == ELEMENT)
+		{
+			__attributes = [];
+			__children = [];
+		}
+	}
+
+	/**
+		`new XML(value)`: section 13.4.2.
+	**/
+	public static function create(?value:Dynamic):E4XNode
+	{
+		if (value == null)
+		{
+			return __createText("");
+		}
+		if ((value is E4XNode))
+		{
+			var node:E4XNode = cast value;
+			return node.copy();
+		}
+		if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			if (list.__nodes.length == 1)
+			{
+				return list.__nodes[0].copy();
+			}
+			throw __markupError();
+		}
+
+		var nodes = E4XParser.parse(Std.string(value));
+		if (nodes.length > 1)
+		{
+			// what stands beside the root element is not part of the XML object
+			var elements = [];
+			for (node in nodes)
+			{
+				if (node.__kind == ELEMENT) elements.push(node);
+			}
+			if (elements.length == 1)
+			{
+				return elements[0];
+			}
+			if (elements.length == 0)
+			{
+				var others = [];
+				for (node in nodes)
+				{
+					if (node.__kind != TEXT || node.__cdata || !__isWhitespace(node.__value)) others.push(node);
+				}
+				nodes = others;
+			}
+			if (nodes.length > 1)
+			{
+				throw __markupError();
+			}
+		}
+		if (nodes.length == 0)
+		{
+			return __createText("");
+		}
+		return nodes[0];
+	}
+
+	public static function defaultSettings():Dynamic
+	{
+		return {
+			ignoreComments: true,
+			ignoreProcessingInstructions: true,
+			ignoreWhitespace: true,
+			prettyIndent: 2,
+			prettyPrinting: true
+		};
+	}
+
+	/**
+		The `==` operator of section 11.5.1, for any pair of values.
+	**/
+	public static function equals(a:Dynamic, b:Dynamic):Bool
+	{
+		if (a == null || b == null)
+		{
+			return a == null && b == null;
+		}
+		if ((a is E4XList))
+		{
+			var list:E4XList = cast a;
+			return list.__equals(b);
+		}
+		if ((b is E4XList))
+		{
+			var list:E4XList = cast b;
+			return list.__equals(a);
+		}
+
+		var aIsNode = (a is E4XNode);
+		var bIsNode = (b is E4XNode);
+		if (aIsNode && bIsNode)
+		{
+			var x:E4XNode = cast a;
+			var y:E4XNode = cast b;
+			if (x == y) return true;
+			var xIsValue = x.__kind == TEXT || x.__kind == ATTRIBUTE;
+			var yIsValue = y.__kind == TEXT || y.__kind == ATTRIBUTE;
+			if ((xIsValue && y.hasSimpleContent()) || (yIsValue && x.hasSimpleContent()))
+			{
+				return x.toString() == y.toString();
+			}
+			return x.__deepEquals(y);
+		}
+		if (aIsNode)
+		{
+			var x:E4XNode = cast a;
+			return x.hasSimpleContent() && x.toString() == Std.string(b);
+		}
+		if (bIsNode)
+		{
+			var y:E4XNode = cast b;
+			return y.hasSimpleContent() && y.toString() == Std.string(a);
+		}
+		return a == b;
+	}
+
+	public static function setSettings(?settings:Dynamic):Void
+	{
+		if (settings == null)
+		{
+			settings = defaultSettings();
+		}
+		if ((Reflect.field(settings, "ignoreComments") is Bool))
+		{
+			ignoreComments = Reflect.field(settings, "ignoreComments");
+		}
+		if ((Reflect.field(settings, "ignoreProcessingInstructions") is Bool))
+		{
+			ignoreProcessingInstructions = Reflect.field(settings, "ignoreProcessingInstructions");
+		}
+		if ((Reflect.field(settings, "ignoreWhitespace") is Bool))
+		{
+			ignoreWhitespace = Reflect.field(settings, "ignoreWhitespace");
+		}
+		if ((Reflect.field(settings, "prettyIndent") is Int))
+		{
+			prettyIndent = Reflect.field(settings, "prettyIndent");
+		}
+		if ((Reflect.field(settings, "prettyPrinting") is Bool))
+		{
+			prettyPrinting = Reflect.field(settings, "prettyPrinting");
+		}
+	}
+
+	public static function settings():Dynamic
+	{
+		return {
+			ignoreComments: ignoreComments,
+			ignoreProcessingInstructions: ignoreProcessingInstructions,
+			ignoreWhitespace: ignoreWhitespace,
+			prettyIndent: prettyIndent,
+			prettyPrinting: prettyPrinting
+		};
+	}
+
+	public function addNamespace(ns:Dynamic):E4XNode
+	{
+		__addInScopeNamespace(__toNamespace(ns));
+		return this;
+	}
+
+	public function appendChild(child:Dynamic):E4XNode
+	{
+		if (__kind != ELEMENT) return this;
+
+		if ((child is E4XNode))
+		{
+			// a text or attribute node is appended as its string: section 9.2.1.2, step 2d
+			var node:E4XNode = cast child;
+			if (node.__kind == TEXT || node.__kind == ATTRIBUTE)
+			{
+				child = node.toString();
+			}
+			__insert(__children.length, child);
+			return this;
+		}
+
+		if ((child is E4XList))
+		{
+			var list:E4XList = cast child;
+			var single = list.__nodes.length == 1 ? list.__nodes[0] : null;
+			if (single == null || (single.__kind != TEXT && single.__kind != ATTRIBUTE))
+			{
+				__insert(__children.length, child);
+				return this;
+			}
+			child = single.toString();
+		}
+
+		__appendPrimitive(Std.string(child));
+		return this;
+	}
+
+	public function attribute(arg:Dynamic):E4XList
+	{
+		return __getProperty(E4XName.fromArgument(arg, true));
+	}
+
+	public function attributes():E4XList
+	{
+		return __getProperty(new E4XName(null, "*", true));
+	}
+
+	public function child(propertyName:Dynamic):E4XList
+	{
+		var index = E4XName.toIndex(propertyName);
+		if (index >= 0)
+		{
+			var list = new E4XList();
+			if (__kind == ELEMENT && index < __children.length)
+			{
+				list.__nodes.push(__children[index]);
+			}
+			return list;
+		}
+		return __getProperty(E4XName.fromArgument(propertyName, false));
+	}
+
+	public function childIndex():Int
+	{
+		if (__parent == null || __kind == ATTRIBUTE) return -1;
+		return __parent.__children.indexOf(this);
+	}
+
+	public function children():E4XList
+	{
+		return __getProperty(E4XName.any());
+	}
+
+	public function comments():E4XList
+	{
+		return __childrenOfKind(COMMENT, null);
+	}
+
+	public function contains(value:Dynamic):Bool
+	{
+		return equals(this, value);
+	}
+
+	public function copy():E4XNode
+	{
+		var node = new E4XNode(__kind);
+		node.__uri = __uri;
+		node.__localName = __localName;
+		node.__prefix = __prefix;
+		node.__value = __value;
+		node.__cdata = __cdata;
+		if (__namespaces != null)
+		{
+			node.__namespaces = __namespaces.copy();
+		}
+		if (__kind == ELEMENT)
+		{
+			for (attribute in __attributes)
+			{
+				var copied = attribute.copy();
+				copied.__parent = node;
+				node.__attributes.push(copied);
+			}
+			for (child in __children)
+			{
+				var copied = child.copy();
+				copied.__parent = node;
+				node.__children.push(copied);
+			}
+		}
+		return node;
+	}
+
+	public function deleteProperty(name:Dynamic):Bool
+	{
+		__deleteProperty(E4XName.from(name));
+		return true;
+	}
+
+	public function descendants(?name:Dynamic):E4XList
+	{
+		var list = new E4XList();
+		__descendants(name == null ? E4XName.any() : E4XName.fromArgument(name, false), list.__nodes);
+		return list;
+	}
+
+	public function elements(?name:Dynamic):E4XList
+	{
+		var elementName = name == null ? E4XName.any() : E4XName.fromElementArgument(name);
+
+		var list = new E4XList();
+		list.__targetObject = this;
+		list.__targetProperty = elementName;
+		if (__kind == ELEMENT)
+		{
+			for (child in __children)
+			{
+				if (elementName.matchesElement(child)) list.__nodes.push(child);
+			}
+		}
+		return list;
+	}
+
+	public function hasComplexContent():Bool
+	{
+		if (__kind != ELEMENT) return false;
+		for (child in __children)
+		{
+			if (child.__kind == ELEMENT) return true;
+		}
+		return false;
+	}
+
+	public function hasOwnProperty(name:Dynamic):Bool
+	{
+		var index = E4XName.toIndex(name);
+		if (index >= 0) return index == 0;
+		if (__kind != ELEMENT) return false;
+
+		var propertyName = E4XName.from(name);
+		if (propertyName.attribute)
+		{
+			for (attribute in __attributes)
+			{
+				if (propertyName.matchesAttribute(attribute)) return true;
+			}
+			return false;
+		}
+		for (child in __children)
+		{
+			if (propertyName.matchesChild(child)) return true;
+		}
+		return false;
+	}
+
+	public function hasSimpleContent():Bool
+	{
+		if (__kind == COMMENT || __kind == PROCESSING_INSTRUCTION) return false;
+		if (__kind != ELEMENT) return true;
+		for (child in __children)
+		{
+			if (child.__kind == ELEMENT) return false;
+		}
+		return true;
+	}
+
+	public function inScopeNamespaces():Array<Namespace>
+	{
+		var result = __collectInScopeNamespaces();
+		for (ns in result)
+		{
+			if (ns.__prefix == "") return result;
+		}
+		// the default namespace is in scope when nothing replaces it
+		result.push(__createNamespace("", ""));
+		return result;
+	}
+
+	public function insertChildAfter(child1:Dynamic, child2:Dynamic):Dynamic
+	{
+		if (__kind != ELEMENT) return null;
+		if (child1 == null)
+		{
+			__insert(0, child2);
+			return this;
+		}
+		var index = __indexOfChild(child1);
+		if (index == -1) return null;
+		__insert(index + 1, child2);
+		return this;
+	}
+
+	public function insertChildBefore(child1:Dynamic, child2:Dynamic):Dynamic
+	{
+		if (__kind != ELEMENT) return null;
+		if (child1 == null)
+		{
+			__insert(__children.length, child2);
+			return this;
+		}
+		var index = __indexOfChild(child1);
+		if (index == -1) return null;
+		__insert(index, child2);
+		return this;
+	}
+
+	public function length():Int
+	{
+		return 1;
+	}
+
+	public function localName():String
+	{
+		return __localName;
+	}
+
+	public function name():QName
+	{
+		if (__kind == TEXT || __kind == COMMENT) return null;
+		return new QName(__uri, __localName);
+	}
+
+	public function namespace(?prefix:Dynamic):Namespace
+	{
+		if (prefix == null)
+		{
+			if (__kind != ELEMENT && __kind != ATTRIBUTE) return null;
+			return __getNamespace();
+		}
+
+		var wanted = Std.string(prefix);
+		var scope = __kind == ELEMENT ? this : __parent;
+		if (scope != null)
+		{
+			for (ns in scope.__collectInScopeNamespaces())
+			{
+				if (ns.__prefix == wanted) return ns;
+			}
+		}
+		return null;
+	}
+
+	public function namespaceDeclarations():Array<Namespace>
+	{
+		var result = [];
+		if (__kind != ELEMENT || __namespaces == null) return result;
+
+		for (ns in __namespaces)
+		{
+			// Flash Player does not list xmlns=""
+			if (ns.__uri == "") continue;
+
+			// a declaration that only repeats what the parent has in scope is not one
+			var inherited = __parent != null ? __parent.__lookupPrefix(ns.__prefix) : (ns.__prefix == "" ? "" : null);
+			if (inherited != ns.__uri) result.push(ns);
+		}
+		return result;
+	}
+
+	public function nodeKind():String
+	{
+		if (__kind == ELEMENT) return "element";
+		if (__kind == ATTRIBUTE) return "attribute";
+		if (__kind == COMMENT) return "comment";
+		if (__kind == PROCESSING_INSTRUCTION) return "processing-instruction";
+		return "text";
+	}
+
+	public function normalize():E4XNode
+	{
+		if (__kind != ELEMENT) return this;
+
+		var i = 0;
+		while (i < __children.length)
+		{
+			var child = __children[i];
+			if (child.__kind == ELEMENT)
+			{
+				child.normalize();
+				i++;
+			}
+			else if (child.__kind == TEXT)
+			{
+				while (i + 1 < __children.length && __children[i + 1].__kind == TEXT)
+				{
+					child.__value += __children[i + 1].__value;
+					__deleteByIndex(i + 1);
+				}
+				if (child.__value.length == 0)
+				{
+					__deleteByIndex(i);
+				}
+				else
+				{
+					i++;
+				}
+			}
+			else
+			{
+				i++;
+			}
+		}
+		return this;
+	}
+
+	public function parent():E4XNode
+	{
+		return __parent;
+	}
+
+	public function prependChild(value:Dynamic):E4XNode
+	{
+		__insert(0, value);
+		return this;
+	}
+
+	public function processingInstructions(?name:Dynamic):E4XList
+	{
+		return __childrenOfKind(PROCESSING_INSTRUCTION, name == null ? E4XName.any() : E4XName.fromElementArgument(name));
+	}
+
+	public function propertyIsEnumerable(name:Dynamic):Bool
+	{
+		return E4XName.toIndex(name) == 0;
+	}
+
+	public function removeNamespace(ns:Dynamic):E4XNode
+	{
+		if (__kind != ELEMENT) return this;
+		__removeNamespace(__toNamespace(ns));
+		return this;
+	}
+
+	public function replace(propertyName:Dynamic, value:Dynamic):E4XNode
+	{
+		if (__kind != ELEMENT) return this;
+
+		var content:Dynamic;
+		if ((value is E4XNode))
+		{
+			var node:E4XNode = cast value;
+			content = node.copy();
+		}
+		else if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			content = list.copy();
+		}
+		else
+		{
+			content = Std.string(value);
+		}
+
+		var index = E4XName.toIndex(propertyName);
+		if (index >= 0)
+		{
+			__replace(index, content);
+			return this;
+		}
+
+		var name = E4XName.from(propertyName);
+		name.attribute = false;
+		var found = -1;
+		var k = __children.length - 1;
+		while (k >= 0)
+		{
+			if (name.matchesChild(__children[k]))
+			{
+				if (found != -1) __deleteByIndex(found);
+				found = k;
+			}
+			k--;
+		}
+		if (found != -1)
+		{
+			__replace(found, content);
+		}
+		return this;
+	}
+
+	public function setChildren(value:Dynamic):E4XNode
+	{
+		__setProperty(E4XName.any(), value);
+		return this;
+	}
+
+	public function setLocalName(name:Dynamic):Void
+	{
+		if (__kind == TEXT || __kind == COMMENT) return;
+		if ((name is QName))
+		{
+			var qname:QName = cast name;
+			__localName = qname.localName;
+		}
+		else
+		{
+			__localName = Std.string(name);
+		}
+	}
+
+	public function setName(name:Dynamic):Void
+	{
+		if (__kind == TEXT || __kind == COMMENT) return;
+
+		var uri = "";
+		if ((name is QName))
+		{
+			var qname:QName = cast name;
+			if (qname.uri != null) uri = qname.uri;
+			__localName = qname.localName;
+		}
+		else
+		{
+			__localName = Std.string(name);
+		}
+		if (__kind == PROCESSING_INSTRUCTION) uri = "";
+
+		__uri = uri;
+		__prefix = uri == "" ? "" : null;
+	}
+
+	public function setNamespace(ns:Dynamic):Void
+	{
+		if (__kind != ELEMENT && __kind != ATTRIBUTE) return;
+
+		var value = __toNamespace(ns);
+		__uri = value.__uri;
+		__prefix = value.__prefix;
+		if (__kind == ELEMENT)
+		{
+			__addInScopeNamespace(value);
+		}
+		else if (__parent != null)
+		{
+			__parent.__addInScopeNamespace(value);
+		}
+	}
+
+	public function text():E4XList
+	{
+		return __childrenOfKind(TEXT, null);
+	}
+
+	public function toJSON(k:String):Dynamic
+	{
+		return "XML";
+	}
+
+	public function toString():String
+	{
+		if (__kind == TEXT || __kind == ATTRIBUTE)
+		{
+			return __value;
+		}
+		if (hasSimpleContent())
+		{
+			var result = "";
+			for (child in __children)
+			{
+				if (child.__kind == TEXT) result += child.__value;
+			}
+			return result;
+		}
+		return toXMLString();
+	}
+
+	public function toXMLString():String
+	{
+		var buffer = new StringBuf();
+		__write(buffer, null, 0);
+		return buffer.toString();
+	}
+
+	public function valueOf():E4XNode
+	{
+		return this;
+	}
+
+	@:noCompletion private static function __createElement(uri:String, localName:String, prefix:String):E4XNode
+	{
+		var node = new E4XNode(ELEMENT);
+		node.__uri = uri;
+		node.__localName = localName;
+		node.__prefix = prefix;
+		return node;
+	}
+
+	@:noCompletion private static function __createNamespace(prefix:String, uri:String):Namespace
+	{
+		var ns = new Namespace();
+		ns.__prefix = prefix;
+		ns.__uri = uri;
+		return ns;
+	}
+
+	@:noCompletion private static function __createText(value:String):E4XNode
+	{
+		var node = new E4XNode(TEXT);
+		node.__value = value;
+		return node;
+	}
+
+	@:noCompletion private static function __escapeAttribute(value:String):String
+	{
+		var result:StringBuf = null;
+		var start = 0;
+		for (i in 0...value.length)
+		{
+			var code = StringTools.fastCodeAt(value, i);
+			var escaped:String = null;
+			if (code == "&".code) escaped = "&amp;";
+			else if (code == "\"".code) escaped = "&quot;";
+			else if (code == "<".code) escaped = "&lt;";
+			else if (code == 10) escaped = "&#xA;";
+			else if (code == 13) escaped = "&#xD;";
+			else if (code == 9) escaped = "&#x9;";
+			if (escaped != null)
+			{
+				if (result == null) result = new StringBuf();
+				result.add(value.substring(start, i));
+				result.add(escaped);
+				start = i + 1;
+			}
+		}
+		if (result == null) return value;
+		result.add(value.substr(start));
+		return result.toString();
+	}
+
+	@:noCompletion private static function __escapeText(value:String):String
+	{
+		if (value.indexOf("&") == -1 && value.indexOf("<") == -1 && value.indexOf(">") == -1) return value;
+		value = StringTools.replace(value, "&", "&amp;");
+		value = StringTools.replace(value, "<", "&lt;");
+		return StringTools.replace(value, ">", "&gt;");
+	}
+
+	@:noCompletion private static function __isWhitespace(value:String):Bool
+	{
+		for (i in 0...value.length)
+		{
+			var code = StringTools.fastCodeAt(value, i);
+			if (code != 32 && code != 9 && code != 10 && code != 13) return false;
+		}
+		return true;
+	}
+
+	/**
+		Whether a property can be created under this name: an XML name without
+		a colon.
+	**/
+	@:noCompletion private static function __isValidName(name:String):Bool
+	{
+		if (name == null || name.length == 0) return false;
+		for (i in 0...name.length)
+		{
+			var code = StringTools.fastCodeAt(name, i);
+			var letter = (code >= "a".code && code <= "z".code)
+				|| (code >= "A".code && code <= "Z".code)
+				|| code == "_".code
+				|| code > 127;
+			if (letter) continue;
+			var other = (code >= "0".code && code <= "9".code) || code == "-".code || code == ".".code;
+			if (i == 0 || !other) return false;
+		}
+		return true;
+	}
+
+	@:noCompletion private static function __markupError():TypeError
+	{
+		return new TypeError("Error #1088: The markup in the document following the root element must be well-formed.", 1088);
+	}
+
+	@:noCompletion private static function __qualify(prefix:String, localName:String):String
+	{
+		return (prefix == null || prefix == "") ? localName : prefix + ":" + localName;
+	}
+
+	/**
+		The namespace bound to a prefix in a serializer scope, or null.
+		Later entries hide earlier ones.
+	**/
+	@:noCompletion private static function __scopeURI(scope:Array<Namespace>, prefix:String):String
+	{
+		var i = scope.length - 1;
+		while (i >= 0)
+		{
+			if (scope[i].__prefix == prefix) return scope[i].__uri;
+			i--;
+		}
+		return prefix == "" ? "" : null;
+	}
+
+	/**
+		A prefix that is bound to a namespace in a serializer scope, or null.
+	**/
+	@:noCompletion private static function __scopePrefix(scope:Array<Namespace>, uri:String, preferred:String):String
+	{
+		var seen:Array<String> = [];
+		var found:String = null;
+		var i = scope.length - 1;
+		while (i >= 0)
+		{
+			var ns = scope[i];
+			i--;
+			if (seen.indexOf(ns.__prefix) != -1) continue;
+			seen.push(ns.__prefix);
+			if (ns.__uri != uri) continue;
+			if (ns.__prefix == preferred) return preferred;
+			if (found == null) found = ns.__prefix;
+		}
+		return found;
+	}
+
+	@:noCompletion private static function __toNamespace(value:Dynamic):Namespace
+	{
+		if ((value is Namespace))
+		{
+			return cast value;
+		}
+		return new Namespace(value);
+	}
+
+	/**
+		[[AddInScopeNamespace]]: section 9.1.1.13.
+	**/
+	@:noCompletion private function __addInScopeNamespace(ns:Namespace):Void
+	{
+		if (__kind != ELEMENT || ns.__prefix == null) return;
+		if (ns.__prefix == "" && __uri == "") return;
+
+		if (__namespaces == null) __namespaces = [];
+		var i = __namespaces.length - 1;
+		while (i >= 0)
+		{
+			var existing = __namespaces[i];
+			if (existing.__prefix == ns.__prefix)
+			{
+				if (existing.__uri == ns.__uri) return;
+				__namespaces.splice(i, 1);
+			}
+			i--;
+		}
+		__namespaces.push(ns);
+
+		// a name that used this prefix for another namespace gets a new prefix
+		if (__prefix == ns.__prefix && __uri != ns.__uri) __prefix = null;
+		for (attribute in __attributes)
+		{
+			if (attribute.__prefix == ns.__prefix && attribute.__uri != ns.__uri) attribute.__prefix = null;
+		}
+	}
+
+	/**
+		Appends a value that is not XML. Flash Player assigns it past the end
+		of the list of children, and a list that ends with an element creates
+		the new item with that element's name, so the string becomes the
+		content of a new element when the last child is one, and a text node
+		when it is not.
+	**/
+	@:noCompletion private function __appendPrimitive(value:String):Void
+	{
+		var last = __children.length > 0 ? __children[__children.length - 1] : null;
+		if (last == null || last.__kind != ELEMENT)
+		{
+			__insert(__children.length, value);
+			return;
+		}
+
+		var element = __createElement(last.__uri, last.__localName, last.__prefix);
+		element.__insert(0, value);
+		element.__parent = this;
+		__children.push(element);
+	}
+
+	@:noCompletion private function __checkCycle(node:E4XNode):Void
+	{
+		if (node.__kind != ELEMENT) return;
+		var ancestor = this;
+		while (ancestor != null)
+		{
+			if (ancestor == node)
+			{
+				throw new TypeError("Error #1118: Illegal cyclical loop between nodes.", 1118);
+			}
+			ancestor = ancestor.__parent;
+		}
+	}
+
+	@:noCompletion private function __childrenOfKind(kind:Int, name:E4XName):E4XList
+	{
+		var list = new E4XList();
+		list.__targetObject = this;
+		if (__kind == ELEMENT)
+		{
+			for (child in __children)
+			{
+				if (child.__kind == kind && (name == null || kind != PROCESSING_INSTRUCTION || name.matchesProcessingInstruction(child)))
+				{
+					list.__nodes.push(child);
+				}
+			}
+		}
+		return list;
+	}
+
+	/**
+		The namespaces in scope here, the nearest declaration of each prefix
+		first.
+	**/
+	@:noCompletion private function __collectInScopeNamespaces():Array<Namespace>
+	{
+		var result:Array<Namespace> = [];
+		var node = __kind == ELEMENT ? this : __parent;
+		while (node != null)
+		{
+			if (node.__namespaces != null)
+			{
+				var i = node.__namespaces.length - 1;
+				var first = result.length;
+				while (i >= 0)
+				{
+					var ns = node.__namespaces[i];
+					i--;
+					var hidden = false;
+					for (other in result)
+					{
+						if (other.__prefix == ns.__prefix)
+						{
+							hidden = true;
+							break;
+						}
+					}
+					// keeps the order of the declarations of one element
+					if (!hidden) result.insert(first, ns);
+				}
+			}
+			node = node.__parent;
+		}
+		return result;
+	}
+
+	/**
+		[[Equals]]: section 9.1.1.9.
+	**/
+	@:noCompletion private function __deepEquals(other:E4XNode):Bool
+	{
+		if (__kind != other.__kind) return false;
+		if (__localName != other.__localName || __uri != other.__uri) return false;
+		if (__kind != ELEMENT)
+		{
+			return __value == other.__value;
+		}
+
+		if (__attributes.length != other.__attributes.length) return false;
+		if (__children.length != other.__children.length) return false;
+		for (attribute in __attributes)
+		{
+			var found = false;
+			for (candidate in other.__attributes)
+			{
+				if (candidate.__localName == attribute.__localName && candidate.__uri == attribute.__uri)
+				{
+					found = candidate.__value == attribute.__value;
+					break;
+				}
+			}
+			if (!found) return false;
+		}
+		for (i in 0...__children.length)
+		{
+			if (!__children[i].__deepEquals(other.__children[i])) return false;
+		}
+		return true;
+	}
+
+	/**
+		[[Delete]]: section 9.1.1.3. Stands in for the `delete` operator.
+	**/
+	@:noCompletion private function __deleteProperty(name:E4XName):Void
+	{
+		if (__kind != ELEMENT) return;
+
+		if (name.attribute)
+		{
+			var i = __attributes.length - 1;
+			while (i >= 0)
+			{
+				if (name.matchesAttribute(__attributes[i]))
+				{
+					__attributes[i].__parent = null;
+					__attributes.splice(i, 1);
+				}
+				i--;
+			}
+			return;
+		}
+
+		var i = __children.length - 1;
+		while (i >= 0)
+		{
+			if (name.matchesChild(__children[i])) __deleteByIndex(i);
+			i--;
+		}
+	}
+
+	/**
+		[[DeleteByIndex]]: section 9.1.1.11.
+	**/
+	@:noCompletion private function __deleteByIndex(index:Int):Void
+	{
+		if (__kind != ELEMENT || index < 0 || index >= __children.length) return;
+		var child = __children[index];
+		if (child.__parent == this) child.__parent = null;
+		__children.splice(index, 1);
+	}
+
+	/**
+		[[Descendants]]: section 9.1.1.8.
+	**/
+	@:noCompletion private function __descendants(name:E4XName, result:Array<E4XNode>):Void
+	{
+		if (__kind != ELEMENT) return;
+
+		if (name.attribute)
+		{
+			for (attribute in __attributes)
+			{
+				if (name.matchesAttribute(attribute)) result.push(attribute);
+			}
+		}
+		for (child in __children)
+		{
+			if (!name.attribute && name.matchesChild(child)) result.push(child);
+			child.__descendants(name, result);
+		}
+	}
+
+	/**
+		[[Get]]: section 9.1.1.1.
+	**/
+	@:noCompletion private function __getProperty(name:E4XName):E4XList
+	{
+		var list = new E4XList();
+		list.__targetObject = this;
+		list.__targetProperty = name;
+		if (__kind != ELEMENT) return list;
+
+		if (name.attribute)
+		{
+			for (attribute in __attributes)
+			{
+				if (name.matchesAttribute(attribute)) list.__nodes.push(attribute);
+			}
+		}
+		else
+		{
+			for (child in __children)
+			{
+				if (name.matchesChild(child)) list.__nodes.push(child);
+			}
+		}
+		return list;
+	}
+
+	/**
+		The namespace of this node's name, with the prefix it has in scope.
+	**/
+	@:noCompletion private function __getNamespace():Namespace
+	{
+		if (__uri == "") return __createNamespace("", "");
+		if (__uri == XML_NAMESPACE) return __createNamespace("xml", __uri);
+
+		var attribute = __kind == ATTRIBUTE;
+		var found:Namespace = null;
+		var scope = attribute ? __parent : this;
+		if (scope != null)
+		{
+			for (ns in scope.__collectInScopeNamespaces())
+			{
+				if (ns.__uri != __uri || (attribute && ns.__prefix == "")) continue;
+				if (ns.__prefix == __prefix) return ns;
+				if (found == null) found = ns;
+			}
+		}
+		if (found != null) return found;
+		return __createNamespace(__prefix, __uri);
+	}
+
+	@:noCompletion private function __indexOfChild(child:Dynamic):Int
+	{
+		var node:E4XNode = null;
+		if ((child is E4XNode))
+		{
+			node = cast child;
+		}
+		else if ((child is E4XList))
+		{
+			var list:E4XList = cast child;
+			if (list.__nodes.length == 1) node = list.__nodes[0];
+		}
+		return node == null ? -1 : __children.indexOf(node);
+	}
+
+	/**
+		[[Insert]]: section 9.1.1.11. An XML value goes in as it is, not as a
+		copy.
+	**/
+	@:noCompletion private function __insert(index:Int, value:Dynamic):Void
+	{
+		if (__kind != ELEMENT) return;
+		if (index > __children.length) index = __children.length;
+
+		if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			var nodes = list.__nodes.copy();
+			for (node in nodes)
+			{
+				__checkCycle(node);
+			}
+			for (node in nodes)
+			{
+				if (node.__kind == ATTRIBUTE) node = __createText(node.__value);
+				node.__parent = this;
+				__children.insert(index++, node);
+			}
+			return;
+		}
+
+		var node:E4XNode;
+		if ((value is E4XNode))
+		{
+			node = cast value;
+			if (node.__kind == ATTRIBUTE)
+			{
+				node = __createText(node.__value);
+			}
+			else
+			{
+				__checkCycle(node);
+			}
+		}
+		else
+		{
+			node = __createText(Std.string(value));
+		}
+		node.__parent = this;
+		__children.insert(index, node);
+	}
+
+	/**
+		The namespace a prefix stands for here, or null when it is not bound.
+	**/
+	@:noCompletion private function __lookupPrefix(prefix:String):String
+	{
+		if (prefix == "xml") return XML_NAMESPACE;
+		var node = this;
+		while (node != null)
+		{
+			if (node.__namespaces != null)
+			{
+				var i = node.__namespaces.length - 1;
+				while (i >= 0)
+				{
+					if (node.__namespaces[i].__prefix == prefix) return node.__namespaces[i].__uri;
+					i--;
+				}
+			}
+			node = node.__parent;
+		}
+		return prefix == "" ? "" : null;
+	}
+
+	/**
+		[[Put]]: section 9.1.1.2.
+	**/
+	@:noCompletion private function __setProperty(name:E4XName, value:Dynamic):Void
+	{
+		if (__kind != ELEMENT) return;
+
+		var content:Dynamic;
+		var isXML = false;
+		if ((value is E4XNode))
+		{
+			var node:E4XNode = cast value;
+			if (node.__kind == TEXT || node.__kind == ATTRIBUTE)
+			{
+				content = node.toString();
+			}
+			else
+			{
+				content = node.copy();
+				isXML = true;
+			}
+		}
+		else if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			content = list.copy();
+			isXML = true;
+		}
+		else
+		{
+			content = Std.string(value);
+		}
+
+		if (name.attribute)
+		{
+			if (!__isValidName(name.localName)) return;
+
+			var string:String;
+			if ((content is E4XList))
+			{
+				var list:E4XList = cast content;
+				var parts = [];
+				for (node in list.__nodes)
+				{
+					parts.push(node.toString());
+				}
+				string = parts.join(" ");
+			}
+			else
+			{
+				string = Std.string(content);
+			}
+
+			var target:E4XNode = null;
+			var i = 0;
+			while (i < __attributes.length)
+			{
+				var attribute = __attributes[i];
+				if (name.matchesAttribute(attribute))
+				{
+					if (target == null)
+					{
+						target = attribute;
+					}
+					else
+					{
+						attribute.__parent = null;
+						__attributes.splice(i, 1);
+						continue;
+					}
+				}
+				i++;
+			}
+			if (target == null)
+			{
+				target = new E4XNode(ATTRIBUTE);
+				target.__uri = name.uri == null ? "" : name.uri;
+				target.__localName = name.localName;
+				target.__prefix = target.__uri == "" ? "" : null;
+				target.__parent = this;
+				__attributes.push(target);
+			}
+			target.__value = string;
+			return;
+		}
+
+		if (!__isValidName(name.localName) && name.localName != "*") return;
+
+		var primitive = !isXML && name.localName != "*";
+		var found = -1;
+		var k = __children.length - 1;
+		while (k >= 0)
+		{
+			if (name.matchesChild(__children[k]))
+			{
+				if (found != -1) __deleteByIndex(found);
+				found = k;
+			}
+			k--;
+		}
+		if (found == -1)
+		{
+			found = __children.length;
+			if (primitive)
+			{
+				var uri = name.uri == null ? "" : name.uri;
+				var element = __createElement(uri, name.localName, uri == "" ? "" : null);
+				element.__parent = this;
+				__children.push(element);
+			}
+		}
+		if (primitive)
+		{
+			var element = __children[found];
+			if (element.__kind == ELEMENT)
+			{
+				while (element.__children.length > 0)
+				{
+					element.__deleteByIndex(element.__children.length - 1);
+				}
+				var string:String = cast content;
+				if (string != "") element.__replace(0, string);
+			}
+		}
+		else
+		{
+			__replace(found, content);
+		}
+	}
+
+	@:noCompletion private function __removeNamespace(ns:Namespace):Void
+	{
+		// Flash Player keeps a namespace that a name here uses only when it is
+		// given the very object that is in scope, the one namespace() and
+		// namespaceDeclarations() return, and removes an equal one
+		if (__uri != "" && __getNamespace() == ns) return;
+		for (attribute in __attributes)
+		{
+			if (attribute.__uri != "" && attribute.__getNamespace() == ns) return;
+		}
+
+		if (__namespaces != null)
+		{
+			var i = __namespaces.length - 1;
+			while (i >= 0)
+			{
+				var existing = __namespaces[i];
+				if (existing.__uri == ns.__uri && (ns.__prefix == null || existing.__prefix == ns.__prefix))
+				{
+					__namespaces.splice(i, 1);
+				}
+				i--;
+			}
+		}
+		for (child in __children)
+		{
+			if (child.__kind == ELEMENT) child.__removeNamespace(ns);
+		}
+	}
+
+	/**
+		[[Replace]]: section 9.1.1.12. An XML value goes in as it is, not as a
+		copy.
+	**/
+	@:noCompletion private function __replace(index:Int, value:Dynamic):Void
+	{
+		if (__kind != ELEMENT) return;
+		if (index > __children.length) index = __children.length;
+
+		if ((value is E4XList))
+		{
+			__deleteByIndex(index);
+			__insert(index, value);
+			return;
+		}
+
+		var node:E4XNode = null;
+		if ((value is E4XNode))
+		{
+			node = cast value;
+			if (node.__kind == ATTRIBUTE)
+			{
+				node = __createText(node.__value);
+			}
+			else
+			{
+				__checkCycle(node);
+			}
+		}
+		else
+		{
+			node = __createText(Std.string(value));
+		}
+
+		node.__parent = this;
+		if (index < __children.length)
+		{
+			var old = __children[index];
+			if (old != node && old.__parent == this) old.__parent = null;
+			node.__parent = this;
+			__children[index] = node;
+		}
+		else
+		{
+			__children.push(node);
+		}
+	}
+
+	/**
+		ToXMLString: section 10.2.1. `scope` holds the namespaces the
+		enclosing output has declared, or is null at the start of the output.
+	**/
+	@:noCompletion private function __write(buffer:StringBuf, scope:Array<Namespace>, indentLevel:Int):Void
+	{
+		if (prettyPrinting)
+		{
+			for (i in 0...indentLevel)
+			{
+				buffer.add(" ");
+			}
+		}
+
+		if (__kind == ELEMENT)
+		{
+			__writeElement(buffer, scope, indentLevel);
+		}
+		else if (__kind == TEXT)
+		{
+			if (__cdata)
+			{
+				buffer.add("<![CDATA[");
+				buffer.add(__value);
+				buffer.add("]]>");
+			}
+			else
+			{
+				buffer.add(__escapeText(prettyPrinting ? StringTools.trim(__value) : __value));
+			}
+		}
+		else if (__kind == ATTRIBUTE)
+		{
+			buffer.add(__escapeAttribute(__value));
+		}
+		else if (__kind == COMMENT)
+		{
+			buffer.add("<!--");
+			buffer.add(__value);
+			buffer.add("-->");
+		}
+		else
+		{
+			buffer.add("<?");
+			buffer.add(__localName);
+			buffer.add(" ");
+			buffer.add(__value);
+			buffer.add("?>");
+		}
+	}
+
+	@:noCompletion private function __writeElement(buffer:StringBuf, scope:Array<Namespace>, indentLevel:Int):Void
+	{
+		// the namespaces visible in the output: the enclosing ones, then this element's
+		var visible:Array<Namespace>;
+		var own:Array<Namespace>;
+		if (scope == null)
+		{
+			// nothing encloses the output, so it declares what the ancestors declared
+			visible = [];
+			own = __collectInScopeNamespaces();
+		}
+		else
+		{
+			visible = scope.copy();
+			own = __namespaces;
+		}
+
+		var declared = visible.length;
+		if (own != null)
+		{
+			for (ns in own)
+			{
+				if (__scopeURI(visible, ns.__prefix) != ns.__uri) visible.push(ns);
+			}
+		}
+
+		var prefix = __writePrefix(this, visible);
+		var attributeNames = [];
+		for (attribute in __attributes)
+		{
+			attributeNames.push(__qualify(__writePrefix(attribute, visible), attribute.__localName));
+		}
+		var name = __qualify(prefix, __localName);
+
+		buffer.add("<");
+		buffer.add(name);
+		for (i in 0...__attributes.length)
+		{
+			buffer.add(" ");
+			buffer.add(attributeNames[i]);
+			buffer.add("=\"");
+			buffer.add(__escapeAttribute(__attributes[i].__value));
+			buffer.add("\"");
+		}
+		for (i in declared...visible.length)
+		{
+			var ns = visible[i];
+			// xmlns="" is in scope without being written, as in Flash Player
+			if (ns.__uri == "") continue;
+			buffer.add(ns.__prefix == "" ? " xmlns" : " xmlns:" + ns.__prefix);
+			buffer.add("=\"");
+			buffer.add(__escapeAttribute(ns.__uri));
+			buffer.add("\"");
+		}
+
+		if (__children.length == 0)
+		{
+			buffer.add("/>");
+			return;
+		}
+		buffer.add(">");
+
+		var indentChildren = prettyPrinting && (__children.length > 1 || __children[0].__kind != TEXT);
+		var nextIndent = indentChildren ? indentLevel + prettyIndent : 0;
+		for (child in __children)
+		{
+			if (indentChildren) buffer.add("\n");
+			child.__write(buffer, visible, nextIndent);
+		}
+		if (indentChildren)
+		{
+			buffer.add("\n");
+			for (i in 0...indentLevel)
+			{
+				buffer.add(" ");
+			}
+		}
+		buffer.add("</");
+		buffer.add(name);
+		buffer.add(">");
+	}
+
+	/**
+		The prefix a name is written with: section 10.2.1, step 11, as Flash
+		Player applies it. A name in no namespace has no prefix and never has
+		xmlns="" written for it. A namespace that nothing visible binds is
+		declared on the element being written, as the default namespace when
+		no default is visible yet, and with a generated prefix when one is.
+		This holds for the name of an attribute too.
+	**/
+	@:noCompletion private function __writePrefix(node:E4XNode, visible:Array<Namespace>):String
+	{
+		var uri = node.__uri;
+		if (uri == XML_NAMESPACE) return "xml";
+		if (uri == "") return "";
+
+		var prefix = __scopePrefix(visible, uri, node.__prefix);
+		if (prefix != null) return prefix;
+
+		prefix = "";
+		for (ns in visible)
+		{
+			if (ns.__prefix == "")
+			{
+				prefix = null;
+				break;
+			}
+		}
+		if (prefix == null)
+		{
+			var count = 0;
+			do
+			{
+				prefix = String.fromCharCode("a".code + Std.int(count / 676) % 26)
+					+ String.fromCharCode("a".code + Std.int(count / 26) % 26)
+					+ String.fromCharCode("a".code + count % 26);
+				count++;
+			}
+			while (__scopeURI(visible, prefix) != null);
+		}
+		visible.push(__createNamespace(prefix, uri));
+		return prefix;
+	}
+}
+#end

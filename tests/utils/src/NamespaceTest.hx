@@ -92,4 +92,11 @@ class NamespaceTest extends Test
 		Assert.isNull(ns.prefix);
 		Assert.equals("567.8", ns.uri);
 	}
+
+	public function test_toString()
+	{
+		Assert.equals("http://example.com/", Std.string(new Namespace("abc", "http://example.com/")));
+		Assert.equals("http://example.com/", Std.string(new Namespace("http://example.com/")));
+		Assert.equals("", Std.string(new Namespace()));
+	}
 }
