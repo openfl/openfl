@@ -127,6 +127,35 @@ class E4XNode
 	}
 
 	/**
+		The `delete` operator of section 11.4.1, for `openfl.xml.E4X.delete()`.
+		An object that is not XML loses the field of that name.
+	**/
+	public static function deleteProperty(object:Dynamic, name:Dynamic):Bool
+	{
+		if ((object is E4XNode))
+		{
+			var node:E4XNode = cast object;
+			node.__deleteProperty(E4XName.from(name));
+			return true;
+		}
+		if ((object is E4XList))
+		{
+			var list:E4XList = cast object;
+			var index = E4XName.toIndex(name);
+			if (index >= 0)
+			{
+				list.__deleteByIndex(index);
+			}
+			else
+			{
+				list.__deleteProperty(E4XName.from(name));
+			}
+			return true;
+		}
+		return Reflect.deleteField(object, Std.string(name));
+	}
+
+	/**
 		The `==` operator of section 11.5.1, for any pair of values.
 	**/
 	public static function equals(a:Dynamic, b:Dynamic):Bool
