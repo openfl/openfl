@@ -814,7 +814,10 @@ class E4XNode
 		for (i in 0...name.length)
 		{
 			var code = StringTools.fastCodeAt(name, i);
-			var letter = (code >= "a".code && code <= "z".code) || (code >= "A".code && code <= "Z".code) || code == "_".code || code > 127;
+			var letter = (code >= "a".code && code <= "z".code)
+				|| (code >= "A".code && code <= "Z".code)
+				|| code == "_".code
+				|| code > 127;
 			if (letter) continue;
 			var other = (code >= "0".code && code <= "9".code) || code == "-".code || code == ".".code;
 			if (i == 0 || !other) return false;
@@ -1600,7 +1603,8 @@ class E4XNode
 			var count = 0;
 			do
 			{
-				prefix = String.fromCharCode("a".code + Std.int(count / 676) % 26) + String.fromCharCode("a".code + Std.int(count / 26) % 26)
+				prefix = String.fromCharCode("a".code + Std.int(count / 676) % 26)
+					+ String.fromCharCode("a".code + Std.int(count / 26) % 26)
 					+ String.fromCharCode("a".code + count % 26);
 				count++;
 			}

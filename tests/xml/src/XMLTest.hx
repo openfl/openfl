@@ -942,8 +942,7 @@ class XMLTest extends Test
 			+ "<?job run?><c><![CDATA[<raw> & ]]></c>\n</a>");
 		assertReadsBackEqual(xml);
 		XML.prettyPrinting = true;
-		Assert.equals("<a id=\"1 &lt; 2 &amp; &quot;3&quot;\" xmlns=\"http://d\" xmlns:p=\"http://p\">",
-			xml.toXMLString().split("\n")[0]);
+		Assert.equals("<a id=\"1 &lt; 2 &amp; &quot;3&quot;\" xmlns=\"http://d\" xmlns:p=\"http://p\">", xml.toXMLString().split("\n")[0]);
 	}
 
 	// Changing
