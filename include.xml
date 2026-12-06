@@ -135,8 +135,10 @@
 
 		</section>
 
-		<set name="openfl-has-default-fonts" if="windows || mac || linux || ios || android || flash || html5 || emscripten || tvos" />
-		<assets path="assets/fonts" unless="openfl-has-default-fonts || openfl-no-default-fonts" />
+		<set name="openfl-has-default-fonts" if="windows || mac || linux || ios || android || flash || html5 || tvos" />
+		<assets path="assets/fonts" unless="openfl-has-default-fonts || openfl-no-default-fonts || emscripten" />
+		<!-- emscripten cannot open a font from a file beside the page, so the fonts are embedded -->
+		<assets path="assets/fonts" embed="true" if="emscripten" unless="openfl-has-default-fonts || openfl-no-default-fonts" />
 
 	</section>
 
