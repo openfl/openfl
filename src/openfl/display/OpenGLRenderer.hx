@@ -1054,7 +1054,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 				__context3D.setBlendFactors(ONE, ONE);
 				__context3D.__setGLBlendEquation(__gl.FUNC_REVERSE_SUBTRACT);
 
-			#if desktop
+			#if (desktop || webassembly)
 			case DARKEN:
 				__context3D.setBlendFactors(ONE, ONE);
 				__context3D.__setGLBlendEquation(0x8007); // GL_MIN
