@@ -500,6 +500,36 @@ class Context3DTest extends Test
 	#if !integration
 	@Ignored
 	#end
+	public function test_setRenderToTexture_enablesDepthAndStencilOnSameTexture()
+	{
+		#if integration
+		var context3D = Stage3DTest.__getContext3D();
+
+		if (context3D != null)
+		{
+			var texture = context3D.createRectangleTexture(64, 64, BGRA, true);
+
+			context3D.setRenderToTexture(texture, false);
+			context3D.clear(0, 0, 0, 0);
+
+			Assert.notNull(@:privateAccess texture.__glFramebuffer);
+			Assert.isNull(@:privateAccess texture.__glDepthRenderbuffer);
+
+			context3D.setRenderToTexture(texture, true);
+			context3D.clear(0, 0, 0, 0);
+
+			Assert.notNull(@:privateAccess texture.__glDepthRenderbuffer);
+			Assert.isTrue(@:privateAccess context3D.__contextState.renderToTextureDepthStencil);
+
+			context3D.setRenderToBackBuffer();
+			texture.dispose();
+		}
+		#end
+	}
+
+	#if !integration
+	@Ignored
+	#end
 	public function test_setSamplerStateAt()
 	{
 		// TODO: Confirm functionality
