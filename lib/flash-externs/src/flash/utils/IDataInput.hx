@@ -23,9 +23,9 @@ extern interface IDataInput
 	public function readMultiByte(length:UInt, charSet:String):String;
 	public function readObject():Dynamic;
 	public function readShort():Int;
-	public function readUnsignedByte():Int;
-	public function readUnsignedInt():Int;
-	public function readUnsignedShort():Int;
+	public function readUnsignedByte():UInt;
+	public function readUnsignedInt():UInt;
+	public function readUnsignedShort():UInt;
 	public function readUTF():String;
 	public function readUTFBytes(length:Int):String;
 	#if (haxe_ver >= 4.3)
