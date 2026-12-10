@@ -27,7 +27,7 @@ extern interface IDataInput
 	public function readUnsignedInt():UInt;
 	public function readUnsignedShort():UInt;
 	public function readUTF():String;
-	public function readUTFBytes(length:Int):String;
+	public function readUTFBytes(length:UInt):String;
 	#if (haxe_ver >= 4.3)
 	private function get_bytesAvailable():UInt;
 	private function get_endian():Endian;
