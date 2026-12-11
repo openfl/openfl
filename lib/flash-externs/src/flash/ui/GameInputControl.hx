@@ -19,7 +19,7 @@ extern class GameInputControl extends EventDispatcher implements Dynamic
 	@:flash.property var value(get, never):Float;
 	#end
 
-	private function new(device:GameInputDevice, id:String, minValue:Float, maxValue:Float, value:Float = 0);
+	private function new();
 
 	#if (haxe_ver >= 4.3)
 	private function get_device():GameInputDevice;

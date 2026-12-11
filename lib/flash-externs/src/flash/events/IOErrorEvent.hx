@@ -14,7 +14,7 @@ extern class IOErrorEvent extends ErrorEvent
 	public static var STANDARD_INPUT_IO_ERROR(default, never):EventType<IOErrorEvent>;
 	public static var STANDARD_OUTPUT_IO_ERROR(default, never):EventType<IOErrorEvent>;
 	#end
-	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, text:String = "", id:Int = 0);
+	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, text:String = "", id:Int = 0);
 	public override function clone():IOErrorEvent;
 }
 #else

@@ -13,7 +13,7 @@ extern class UncaughtErrorEvent extends ErrorEvent
 	@:flash.property var error(get, never):Dynamic;
 	#end
 
-	public function new(type:String, bubbles:Bool = true, cancelable:Bool = true, error:Dynamic = null);
+	public function new(type:String = "uncaughtError", bubbles:Bool = true, cancelable:Bool = true, error:Dynamic = null);
 	public override function clone():UncaughtErrorEvent;
 
 	#if (haxe_ver >= 4.3)

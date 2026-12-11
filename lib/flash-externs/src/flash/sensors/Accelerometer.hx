@@ -15,7 +15,7 @@ extern class Accelerometer extends EventDispatcher
 	#end
 
 	public function new();
-	public function setRequestedUpdateInterval(interval:Int):Void;
+	public function setRequestedUpdateInterval(interval:Float):Void;
 
 	#if (haxe_ver >= 4.3)
 	private function get_muted():Bool;

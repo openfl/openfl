@@ -19,7 +19,7 @@ extern class ShaderFilter extends BitmapFilter
 	@:flash.property var topExtension(get, set):Int;
 	#end
 
-	public function new(shader:Shader);
+	public function new(shader:Shader = null);
 
 	#if (haxe_ver >= 4.3)
 	private function get_bottomExtension():Int;

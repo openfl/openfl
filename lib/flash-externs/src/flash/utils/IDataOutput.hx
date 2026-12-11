@@ -14,7 +14,7 @@ extern interface IDataOutput
 	#end
 	public function writeBoolean(value:Bool):Void;
 	public function writeByte(value:Int):Void;
-	public function writeBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void;
+	public function writeBytes(bytes:ByteArray, offset:UInt = 0, length:UInt = 0):Void;
 	public function writeDouble(value:Float):Void;
 	public function writeFloat(value:Float):Void;
 	public function writeInt(value:Int):Void;
@@ -23,7 +23,7 @@ extern interface IDataOutput
 	public function writeShort(value:Int):Void;
 	public function writeUTF(value:String):Void;
 	public function writeUTFBytes(value:String):Void;
-	public function writeUnsignedInt(value:Int):Void;
+	public function writeUnsignedInt(value:UInt):Void;
 
 	#if (haxe_ver >= 4.3)
 	private function get_endian():Endian;

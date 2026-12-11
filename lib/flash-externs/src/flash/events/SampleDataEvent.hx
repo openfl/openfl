@@ -16,7 +16,7 @@ extern class SampleDataEvent extends Event
 	@:flash.property var position(get, set):Float;
 	#end
 
-	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false);
+	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, theposition:Float = 0, thedata:ByteArray = null);
 	public override function clone():SampleDataEvent;
 
 	#if (haxe_ver >= 4.3)

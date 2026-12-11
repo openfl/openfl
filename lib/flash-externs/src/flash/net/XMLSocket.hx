@@ -13,7 +13,7 @@ extern class XMLSocket extends EventDispatcher
 	@:flash.property @:require(flash10) var timeout(get, set):Int;
 	#end
 
-	public function new(host:String = null, port:Int = 80);
+	public function new(host:String = null, port:Int = 0);
 	public function close():Void;
 	public function connect(host:String, port:Int):Void;
 	public function send(object:Dynamic):Void;

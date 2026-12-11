@@ -8,9 +8,9 @@ import openfl.geom.Point;
 {
 	#if (haxe_ver < 4.3)
 	public var alpha:Float;
-	public var color:Int;
-	public var componentX:Int;
-	public var componentY:Int;
+	public var color:UInt;
+	public var componentX:UInt;
+	public var componentY:UInt;
 	public var mapBitmap:BitmapData;
 	public var mapPoint:Point;
 	public var mode:DisplacementMapFilterMode;
@@ -28,8 +28,8 @@ import openfl.geom.Point;
 	@:flash.property var scaleY(get, set):Float;
 	#end
 
-	public function new(mapBitmap:BitmapData = null, mapPoint:Point = null, componentX:Int = 0, componentY:Int = 0, scaleX:Float = 0.0, scaleY:Float = 0.0,
-		mode:DisplacementMapFilterMode = WRAP, color:Int = 0, alpha:Float = 0.0);
+	public function new(mapBitmap:BitmapData = null, mapPoint:Point = null, componentX:UInt = 0, componentY:UInt = 0, scaleX:Float = 0.0, scaleY:Float = 0.0,
+		mode:DisplacementMapFilterMode = WRAP, color:UInt = 0, alpha:Float = 0.0);
 
 	#if (haxe_ver >= 4.3)
 	private function get_alpha():Float;
