@@ -14,7 +14,7 @@ package flash.profiler;
 
 	public static function registerCommandHandler(commandName:String, handler:Dynamic):Bool;
 	public static function sendMetric(metric:String, value:Dynamic):Void;
-	public static function sendSpanMetric(metric:String, startSpanMarker:Float, value:Dynamic):Void;
+	public static function sendSpanMetric(metric:String, startSpanMarker:Float, value:Dynamic = null):Void;
 	public static function unregisterCommandHandler(commandName:String):Bool;
 
 	#if (haxe_ver >= 4.3)

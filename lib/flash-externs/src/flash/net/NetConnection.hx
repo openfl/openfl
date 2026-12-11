@@ -67,7 +67,7 @@ extern class NetConnection extends EventDispatcher
 	private static function set_defaultObjectEncoding(value:ObjectEncoding):ObjectEncoding;
 	private function set_client(value:Dynamic):Dynamic;
 	private function set_maxPeerConnections(value:UInt):UInt;
-	private function set_objectEncoding(value:UInt):UInt;
+	private function set_objectEncoding(value:ObjectEncoding):ObjectEncoding;
 	private function set_proxyType(value:String):String;
 	#end
 }

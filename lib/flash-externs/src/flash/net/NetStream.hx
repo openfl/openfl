@@ -11,7 +11,7 @@ extern class NetStream extends EventDispatcher
 	@:require(flash10) public static var DIRECT_CONNECTIONS(default, never):String;
 
 	#if (haxe_ver < 4.3)
-	public var audioCodec(default, never):Int;
+	public var audioCodec(default, never):UInt;
 	@:require(flash10_1) public var audioReliable:Bool;
 	@:require(flash10_1) public var audioSampleAccess:Bool;
 	@:require(flash10_1) public var backBufferLength(default, never):Float;

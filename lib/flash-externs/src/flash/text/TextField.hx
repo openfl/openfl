@@ -12,9 +12,9 @@ extern class TextField extends InteractiveObject
 	public var antiAliasType:AntiAliasType;
 	public var autoSize:TextFieldAutoSize;
 	public var background:Bool;
-	public var backgroundColor:Int;
+	public var backgroundColor:UInt;
 	public var border:Bool;
-	public var borderColor:Int;
+	public var borderColor:UInt;
 	public var bottomScrollV(default, never):Int;
 	public var caretIndex(default, never):Int;
 	public var condenseWhite:Bool;
@@ -34,14 +34,15 @@ extern class TextField extends InteractiveObject
 	public var scrollH:Int;
 	public var scrollV:Int;
 	public var selectable:Bool;
+	public var selectedText(default, never):String;
 	public var selectionBeginIndex(default, never):Int;
-	public var selectionEndIndex:Int;
+	public var selectionEndIndex(default, never):Int;
 	public var sharpness:Float;
 	public var styleSheet:StyleSheet;
 	public var text:String;
-	public var textColor:Int;
+	public var textColor:UInt;
 	public var textHeight(default, never):Float;
-	@:require(flash11) public var textInteractionMode:String;
+	@:require(flash11) public var textInteractionMode(default, never):TextInteractionMode;
 	public var textWidth(default, never):Float;
 	public var thickness:Float;
 	public var type:TextFieldType;
@@ -103,12 +104,12 @@ extern class TextField extends InteractiveObject
 	public function getLineOffset(lineIndex:Int):Int;
 	public function getLineText(lineIndex:Int):String;
 	public function getParagraphLength(charIndex:Int):Int;
-	public function getTextFormat(beginIndex:Int = 0, endIndex:Int = 0):TextFormat;
+	public function getTextFormat(beginIndex:Int = -1, endIndex:Int = -1):TextFormat;
 	@:require(flash10) public static function isFontCompatible(fontName:String, fontStyle:FontStyle):Bool;
 	public function replaceSelectedText(value:String):Void;
 	public function replaceText(beginIndex:Int, endIndex:Int, newText:String):Void;
 	public function setSelection(beginIndex:Int, endIndex:Int):Void;
-	public function setTextFormat(format:TextFormat, beginIndex:Int = 0, endIndex:Int = 0):Void;
+	public function setTextFormat(format:TextFormat, beginIndex:Int = -1, endIndex:Int = -1):Void;
 
 	#if (haxe_ver >= 4.3)
 	private function get_alwaysShowSelection():Bool;

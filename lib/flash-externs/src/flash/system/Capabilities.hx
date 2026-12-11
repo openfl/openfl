@@ -25,7 +25,7 @@ package flash.system;
 	public static var language(default, never):String;
 	public static var localFileReadDisable(default, never):Bool;
 	public static var manufacturer(default, never):String;
-	@:require(flash10) public static var maxLevelIDC(default, never):Int;
+	@:require(flash10) public static var maxLevelIDC(default, never):String;
 	public static var os(default, never):String;
 	public static var pixelAspectRatio(default, never):Float;
 	public static var playerType(default, never):String;

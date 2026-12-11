@@ -15,7 +15,7 @@ import openfl.utils.ByteArray;
 extern class Sound extends EventDispatcher
 {
 	#if (haxe_ver < 4.3)
-	public var bytesLoaded(default, never):Int;
+	public var bytesLoaded(default, never):UInt;
 	public var bytesTotal(default, never):Int;
 	public var id3(default, never):ID3Info;
 	public var isBuffering(default, never):Bool;
@@ -51,7 +51,7 @@ extern class Sound extends EventDispatcher
 		return null;
 	}
 	public function load(stream:URLRequest, context:SoundLoaderContext = null):Void;
-	@:require(flash11) public function loadCompressedDataFromByteArray(bytes:ByteArray, bytesLength:Int, forcePlayAsMusic:Bool = false):Void;
+	@:require(flash11) public function loadCompressedDataFromByteArray(bytes:ByteArray, bytesLength:UInt):Void;
 	public static inline function loadFromFile(path:String):Future<Sound>
 	{
 		var promise = new Promise<Sound>();
@@ -73,7 +73,7 @@ extern class Sound extends EventDispatcher
 
 		return promise.future;
 	}
-	@:require(flash11) public function loadPCMFromByteArray(bytes:ByteArray, samples:Int, format:String = null, stereo:Bool = true,
+	@:require(flash11) public function loadPCMFromByteArray(bytes:ByteArray, samples:UInt, format:String = "float", stereo:Bool = true,
 		sampleRate:Float = 44100):Void;
 	public function play(startTime:Float = 0.0, loops:Int = 0, sndTransform:SoundTransform = null):SoundChannel;
 

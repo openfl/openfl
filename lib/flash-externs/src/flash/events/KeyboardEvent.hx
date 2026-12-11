@@ -77,9 +77,9 @@ extern class KeyboardEvent extends Event
 	}
 	#end
 	#end
-	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, charCodeValue:UInt = 0, keyCodeValue:UInt = 0,
-		keyLocationValue:KeyLocation = null, ctrlKeyValue:Bool = false, altKeyValue:Bool = false, shiftKeyValue:Bool = false, controlKeyValue:Bool = false,
-		commandKeyValue:Bool = false);
+	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, charCodeValue:UInt = 0, keyCodeValue:UInt = 0,
+		keyLocationValue:KeyLocation = null, ctrlKeyValue:Bool = false, altKeyValue:Bool = false, shiftKeyValue:Bool = false #if air, controlKeyValue:Bool = false,
+		commandKeyValue:Bool = false #end);
 	public override function clone():KeyboardEvent;
 
 	public function updateAfterEvent():Void;

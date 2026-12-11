@@ -7,7 +7,7 @@ package flash;
 	public function new(?length:UInt, ?fixed:Bool):Void;
 	public function concat(?a:Vector<T>):Vector<T>;
 	public function indexOf(x:T, ?from:Int):Int;
-	@:require(flash19) public function insertAt(index:Int, element:T):Int;
+	@:require(flash19) public function insertAt(index:Int, element:T):Void;
 	public function join(sep:String = ","):String;
 	public function lastIndexOf(x:T, ?from:Int):Int;
 	public function pop():Null<T>;

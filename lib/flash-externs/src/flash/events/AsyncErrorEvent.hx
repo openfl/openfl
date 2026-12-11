@@ -1,7 +1,7 @@
 package flash.events;
 
 #if flash
-import haxe.io.Error;
+import openfl.errors.Error;
 import openfl.events.EventType;
 
 extern class AsyncErrorEvent extends ErrorEvent

@@ -16,7 +16,7 @@ extern interface IDataInput
 	#end
 	public function readBoolean():Bool;
 	public function readByte():Int;
-	public function readBytes(bytes:ByteArray, offset:UInt = 0, length:Int = 0):Void;
+	public function readBytes(bytes:ByteArray, offset:UInt = 0, length:UInt = 0):Void;
 	public function readDouble():Float;
 	public function readFloat():Float;
 	public function readInt():Int;

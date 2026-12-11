@@ -9,8 +9,8 @@ extern class FullScreenEvent extends ActivityEvent
 	@:require(flash11_3) public static var FULL_SCREEN_INTERACTIVE_ACCEPTED(default, never):EventType<FullScreenEvent>;
 
 	#if (haxe_ver < 4.3)
-	public var fullScreen:Bool;
-	@:require(flash11_3) public var interactive:Bool;
+	public var fullScreen(default, never):Bool;
+	@:require(flash11_3) public var interactive(default, never):Bool;
 	#else
 	@:flash.property var fullScreen(get, never):Bool;
 	@:flash.property @:require(flash11_3) var interactive(get, never):Bool;
