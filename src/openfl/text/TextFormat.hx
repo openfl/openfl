@@ -314,7 +314,7 @@ class TextFormat
 
 	@:noCompletion private function __merge(format:TextFormat):Void
 	{
-		if (format.font != null) font = format.font;
+		if (format.font != null && format.font.length > 0) font = format.font;
 		if (format.size != null) size = format.size;
 		if (format.color != null) color = format.color;
 		if (format.bold != null) bold = format.bold;
