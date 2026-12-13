@@ -4,6 +4,7 @@ import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BitmapDataChannel;
 import openfl.display.Shape;
+import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.filters.GlowFilter;
 import openfl.geom.ColorTransform;
@@ -343,6 +344,36 @@ class BitmapDataTest extends Test
 
 		// TODO: Look into software renderer to find why alpha is off by one
 		Assert.isTrue(hex(bitmapData.getPixel32(50, 50)) == hex(0xFFFF0000) || hex(bitmapData.getPixel32(50, 50)) == hex(0xFEFF0000));
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_drawStencilOnlyForMasks()
+	{
+		#if !flash
+		var sprite = new Sprite();
+		var shape = new Shape();
+		sprite.addChild(shape);
+
+		Assert.isFalse(BitmapData.__requiresRTTDepthStencil(new BitmapData(1, 1)));
+		Assert.isFalse(BitmapData.__requiresRTTDepthStencil(sprite));
+
+		var container = new Sprite();
+		var mask = new Shape();
+		container.addChild(mask);
+		sprite.addChild(container);
+		shape.mask = mask;
+
+		Assert.isTrue(BitmapData.__requiresRTTDepthStencil(sprite));
+		Assert.isFalse(BitmapData.__requiresRTTDepthStencil(container));
+
+		var button = new SimpleButton(new Shape());
+		Assert.isFalse(BitmapData.__requiresRTTDepthStencil(button));
+
+		button.upState = sprite;
+		Assert.isTrue(BitmapData.__requiresRTTDepthStencil(button));
+		#end
 	}
 
 	#if flash

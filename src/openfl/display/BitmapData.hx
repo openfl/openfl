@@ -127,6 +127,7 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display.DisplayObjectShader)
 @:access(openfl.display.Graphics)
 @:access(openfl.display.Shader)
+@:access(openfl.display.SimpleButton)
 @:access(openfl.display.Stage)
 @:access(openfl.filters.BitmapFilter)
 @:access(openfl.geom.ColorTransform)
@@ -3456,7 +3457,7 @@ class BitmapData implements IBitmapDrawable
 		var cacheRTTAntiAlias = context.__state.renderToTextureAntiAlias;
 		var cacheRTTSurfaceSelector = context.__state.renderToTextureSurfaceSelector;
 
-		context.setRenderToTexture(getTexture(context), true);
+		context.setRenderToTexture(getTexture(context), __requiresRTTDepthStencil(source));
 
 		renderer.__render(source);
 
@@ -3468,6 +3469,39 @@ class BitmapData implements IBitmapDrawable
 		{
 			context.setRenderToBackBuffer();
 		}
+	}
+
+	// The stencil buffer clips masks, and scroll rects the renderer cannot clip with a scissor test
+	@:noCompletion private static function __requiresRTTDepthStencil(source:IBitmapDrawable):Bool
+	{
+		return source != null && source.__drawableType != BITMAP_DATA && __displayObjectRequiresRTTDepthStencil(cast source);
+	}
+
+	@:noCompletion private static function __displayObjectRequiresRTTDepthStencil(displayObject:DisplayObject):Bool
+	{
+		if (displayObject == null) return false;
+		if (displayObject.__mask != null) return true;
+
+		if (displayObject.__scrollRect != null)
+		{
+			var renderTransform = displayObject.__renderTransform;
+			if (renderTransform != null && (renderTransform.b != 0 || renderTransform.c != 0)) return true;
+		}
+
+		if (displayObject.__drawableType == SIMPLE_BUTTON)
+		{
+			return __displayObjectRequiresRTTDepthStencil((cast displayObject : SimpleButton).__currentState);
+		}
+
+		var children = displayObject.__children;
+		if (children == null) return false;
+
+		for (child in children)
+		{
+			if (__displayObjectRequiresRTTDepthStencil(child)) return true;
+		}
+
+		return false;
 	}
 
 	@:noCompletion private function __fillRect(rect:Rectangle, color:Int, allowFramebuffer:Bool):Void
