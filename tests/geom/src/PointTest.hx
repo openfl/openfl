@@ -213,7 +213,10 @@ class PointTest extends Test
 		Assert.isFalse(point.equals(new Point(5, 2)));
 		Assert.isFalse(point.equals(new Point(1, 5)));
 		Assert.isFalse(point.equals(new Point(5, 5)));
+		#if !flash
+		// Flash's Point.equals(null) throws a TypeError
 		Assert.isFalse(point.equals(null));
+		#end
 	}
 
 	// OpenFL only: Flash has no *ToOutput methods

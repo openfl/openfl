@@ -496,9 +496,10 @@ class MatrixTest extends Test
 		Assert.equals(15.0, matrix.tx);
 		Assert.equals(56.0, matrix.ty);
 	}
+	// The #if is around the function, as a test with no assertions gives a warning, which fails the run
+	#if !flash
 	public function test_copyColumnFrom_out_of_bounds()
 	{
-		#if !flash
 		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
 		var vector3D = new Vector3D(10, 11, 12, 13);
 
@@ -511,12 +512,13 @@ class MatrixTest extends Test
 		Assert.equals(4, matrix.d);
 		Assert.equals(5, matrix.tx);
 		Assert.equals(6, matrix.ty);
-		#end
 	}
+	#end
 
+	// The #if is around the function, as a test with no assertions gives a warning, which fails the run
+	#if !flash
 	public function test_copyColumnTo_out_of_bounds()
 	{
-		#if !flash
 		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
 		var vector3D = new Vector3D(10, 11, 12, 13);
 
@@ -527,12 +529,13 @@ class MatrixTest extends Test
 		Assert.equals(11, vector3D.y);
 		Assert.equals(12, vector3D.z);
 		Assert.equals(13, vector3D.w);
-		#end
 	}
+	#end
 
+	// The #if is around the function, as a test with no assertions gives a warning, which fails the run
+	#if !flash
 	public function test_copyRowFrom_out_of_bounds()
 	{
-		#if !flash
 		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
 		var vector3D = new Vector3D(10, 11, 12, 13);
 
@@ -545,12 +548,13 @@ class MatrixTest extends Test
 		Assert.equals(4, matrix.d);
 		Assert.equals(5, matrix.tx);
 		Assert.equals(6, matrix.ty);
-		#end
 	}
+	#end
 
+	// The #if is around the function, as a test with no assertions gives a warning, which fails the run
+	#if !flash
 	public function test_copyRowTo_out_of_bounds()
 	{
-		#if !flash
 		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
 		var vector3D = new Vector3D(10, 11, 12, 13);
 
@@ -561,8 +565,8 @@ class MatrixTest extends Test
 		Assert.equals(11, vector3D.y);
 		Assert.equals(12, vector3D.z);
 		Assert.equals(13, vector3D.w);
-		#end
 	}
+	#end
 
 	public function test_createGradientBox_values()
 	{

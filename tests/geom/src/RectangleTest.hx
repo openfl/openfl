@@ -478,7 +478,10 @@ class RectangleTest extends Test
 		var rect = new Rectangle(1, 2, 3, 4);
 
 		Assert.isTrue(rect.equals(rect));
+		#if !flash
+		// Flash's Rectangle.equals(null) throws a TypeError
 		Assert.isFalse(rect.equals(null));
+		#end
 		Assert.isFalse(rect.equals(new Rectangle(1, 2, 3, 5)));
 	}
 
