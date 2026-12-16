@@ -10,6 +10,8 @@ import openfl.utils.IExternalizable;
 import openfl.utils.Object;
 import haxe.Int64;
 import openfl.net.ObjectEncoding;
+import openfl.errors.EOFError;
+import openfl.errors.RangeError;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils.CompressionAlgorithm;
@@ -1166,6 +1168,494 @@ class ByteArrayTest extends Test
 		Assert.equals("Hello World", testExternal.string);
 	}
 	#end
+
+	private function bytesOf(values:Array<Int>):ByteArray
+	{
+		var byteArray = new ByteArray();
+		for (value in values)
+		{
+			byteArray.writeByte(value);
+		}
+		byteArray.position = 0;
+		return byteArray;
+	}
+
+	private function assertBytes(expected:Array<Int>, byteArray:ByteArray, ?pos:haxe.PosInfos)
+	{
+		Assert.equals(expected.length, byteArray.length, null, pos);
+		for (i in 0...expected.length)
+		{
+			Assert.equals(expected[i], byteArray[i], 'byte $i', pos);
+		}
+	}
+
+	public function test_new_length()
+	{
+		var byteArray = new ByteArray(1024);
+
+		Assert.equals(1024, byteArray.length);
+		Assert.equals(0, byteArray.position);
+
+		for (i in 0...1024)
+		{
+			if (byteArray[i] != 0)
+			{
+				Assert.fail('byte $i is ${byteArray[i]}');
+				break;
+			}
+		}
+
+		Assert.equals(0, new ByteArray().length);
+		Assert.equals(1, new ByteArray(1).length);
+	}
+
+	public function test_length_shrink_moves_position()
+	{
+		var byteArray = bytesOf([1, 2, 3, 4, 5, 6, 7, 8]);
+
+		// a position inside the new length stays
+		byteArray.position = 3;
+		byteArray.length = 6;
+
+		Assert.equals(6, byteArray.length);
+		Assert.equals(3, byteArray.position);
+
+		// a position past the new length is moved to the end
+		byteArray.position = 6;
+		byteArray.length = 4;
+
+		Assert.equals(4, byteArray.length);
+		Assert.equals(4, byteArray.position);
+
+		byteArray.position = 4;
+		byteArray.length = 2;
+
+		Assert.equals(2, byteArray.position);
+
+		// growing leaves the position alone
+		byteArray.length = 10;
+
+		Assert.equals(10, byteArray.length);
+		Assert.equals(2, byteArray.position);
+
+		// the same length leaves it alone as well
+		byteArray.position = 10;
+		byteArray.length = 10;
+
+		Assert.equals(10, byteArray.position);
+
+		// an empty array
+		byteArray.length = 0;
+
+		Assert.equals(0, byteArray.length);
+		Assert.equals(0, byteArray.position);
+
+		byteArray.length = 3;
+		assertBytes([0, 0, 0], byteArray);
+		Assert.equals(0, byteArray.position);
+	}
+
+	#if lime
+	public function test_fromArrayBuffer()
+	{
+		Assert.isNull(ByteArray.fromArrayBuffer(null));
+
+		var buffer:lime.utils.ArrayBuffer = haxe.io.Bytes.ofString("abc");
+		var byteArray = ByteArray.fromArrayBuffer(buffer);
+
+		assertBytes([97, 98, 99], byteArray);
+	}
+	#end
+
+	public function test_readUnsignedByte_end()
+	{
+		var byteArray = bytesOf([1, 200]);
+
+		Assert.equals(1, byteArray.readUnsignedByte());
+		Assert.equals(200, byteArray.readUnsignedByte());
+		Assert.equals(2, byteArray.position);
+		Assert.raises(function() byteArray.readUnsignedByte(), EOFError);
+		Assert.raises(function() byteArray.readByte(), EOFError);
+		Assert.equals(2, byteArray.position);
+
+		byteArray.position = 5;
+		Assert.raises(function() byteArray.readUnsignedByte(), EOFError);
+
+		Assert.raises(function() new ByteArray().readUnsignedByte(), EOFError);
+	}
+
+	public function test_readBoolean_end()
+	{
+		var byteArray = bytesOf([0, 1, 7]);
+
+		Assert.isFalse(byteArray.readBoolean());
+		Assert.isTrue(byteArray.readBoolean());
+		Assert.isTrue(byteArray.readBoolean());
+		Assert.raises(function() byteArray.readBoolean(), EOFError);
+
+		Assert.raises(function() new ByteArray().readBoolean(), EOFError);
+	}
+
+	public function test_readBytes_defaults_and_end()
+	{
+		var source = bytesOf([1, 2, 3, 4, 5]);
+		source.position = 1;
+
+		// with no length, everything that is left is read
+		var destination = new ByteArray();
+		source.readBytes(destination);
+
+		assertBytes([2, 3, 4, 5], destination);
+		Assert.equals(5, source.position);
+		Assert.equals(0, destination.position);
+
+		// with a length and an offset
+		source.position = 0;
+		destination = bytesOf([9, 9, 9, 9]);
+		source.readBytes(destination, 2, 3);
+
+		assertBytes([9, 9, 1, 2, 3], destination);
+		Assert.equals(3, source.position);
+
+		// to the last byte
+		source.position = 3;
+		destination = new ByteArray();
+		source.readBytes(destination, 0, 2);
+
+		assertBytes([4, 5], destination);
+		Assert.equals(5, source.position);
+
+		// past the end
+		source.position = 3;
+		destination = new ByteArray();
+
+		Assert.raises(function() source.readBytes(destination, 0, 3), EOFError);
+		Assert.equals(3, source.position);
+		Assert.equals(0, destination.length);
+
+		// nothing left, nothing to read
+		source.position = 5;
+		source.readBytes(destination);
+
+		Assert.equals(0, destination.length);
+		Assert.equals(5, source.position);
+	}
+
+	public function test_readUTFBytes_end()
+	{
+		var byteArray = new ByteArray();
+		byteArray.writeUTFBytes("abc");
+		byteArray.position = 0;
+
+		Assert.raises(function() byteArray.readUTFBytes(4), EOFError);
+		Assert.equals(0, byteArray.position);
+		Assert.equals("abc", byteArray.readUTFBytes(3));
+		Assert.equals(3, byteArray.position);
+		Assert.equals("", byteArray.readUTFBytes(0));
+		Assert.raises(function() byteArray.readUTFBytes(1), EOFError);
+	}
+
+	public function test_readWriteMultiByte_values()
+	{
+		var byteArray = new ByteArray();
+		byteArray.writeMultiByte("hello", "utf-8");
+
+		Assert.equals(5, byteArray.length);
+		Assert.equals(5, byteArray.position);
+
+		byteArray.position = 0;
+
+		Assert.equals("hello", byteArray.readMultiByte(5, "utf-8"));
+		Assert.raises(function() byteArray.readMultiByte(1, "utf-8"), EOFError);
+	}
+
+	public function test_writeUTF_limit()
+	{
+		var byteArray = new ByteArray();
+		byteArray.endian = BIG_ENDIAN;
+		byteArray.writeUTF("hi");
+
+		assertBytes([0, 2, 104, 105], byteArray);
+
+		byteArray = new ByteArray();
+		byteArray.writeUTF(StringTools.rpad("", "a", 65535));
+
+		Assert.equals(65537, byteArray.length);
+
+		byteArray.position = 0;
+
+		Assert.equals(65535, byteArray.readUTF().length);
+
+		byteArray = new ByteArray();
+
+		Assert.raises(function() byteArray.writeUTF(StringTools.rpad("", "a", 65536)), RangeError);
+		Assert.equals(0, byteArray.length);
+	}
+
+	public function test_writeBytes_empty()
+	{
+		var byteArray = bytesOf([1, 2]);
+		byteArray.position = 10;
+		byteArray.writeBytes(new ByteArray());
+
+		Assert.equals(2, byteArray.length);
+		Assert.equals(10, byteArray.position);
+
+		// with a length and an offset
+		byteArray = new ByteArray();
+		byteArray.writeBytes(bytesOf([1, 2, 3, 4, 5]), 1, 3);
+
+		assertBytes([2, 3, 4], byteArray);
+		Assert.equals(3, byteArray.position);
+
+		byteArray.writeBytes(bytesOf([7, 8, 9]), 1);
+
+		assertBytes([2, 3, 4, 8, 9], byteArray);
+		Assert.equals(5, byteArray.position);
+	}
+
+	public function test_readWriteFloat_bytes()
+	{
+		// 3.14159274 is 0x40490FDB, 1.5 is 0x3FC00000 and -2.5 is 0xC0200000
+		var byteArray = new ByteArray();
+		byteArray.endian = BIG_ENDIAN;
+		byteArray.writeFloat(1.5);
+		byteArray.writeFloat(-2.5);
+		byteArray.writeFloat(3.14159274);
+
+		assertBytes([0x3F, 0xC0, 0, 0, 0xC0, 0x20, 0, 0, 0x40, 0x49, 0x0F, 0xDB], byteArray);
+
+		byteArray.position = 0;
+
+		Assert.equals(1.5, byteArray.readFloat());
+		Assert.equals(-2.5, byteArray.readFloat());
+		Assert.floatEquals(3.14159274, byteArray.readFloat(), 0.00000001);
+		Assert.equals(12, byteArray.position);
+		Assert.raises(function() byteArray.readFloat(), EOFError);
+
+		byteArray = new ByteArray();
+		byteArray.endian = LITTLE_ENDIAN;
+		byteArray.writeFloat(1.5);
+		byteArray.writeFloat(-2.5);
+		byteArray.writeFloat(3.14159274);
+
+		assertBytes([0, 0, 0xC0, 0x3F, 0, 0, 0x20, 0xC0, 0xDB, 0x0F, 0x49, 0x40], byteArray);
+
+		byteArray.position = 0;
+
+		Assert.equals(1.5, byteArray.readFloat());
+		Assert.equals(-2.5, byteArray.readFloat());
+		Assert.floatEquals(3.14159274, byteArray.readFloat(), 0.00000001);
+		Assert.equals(12, byteArray.position);
+		Assert.raises(function() byteArray.readFloat(), EOFError);
+
+		// reading from the bytes, with the byte order set after writing
+		byteArray = bytesOf([0x40, 0x49, 0x0F, 0xDB]);
+		byteArray.endian = BIG_ENDIAN;
+
+		Assert.floatEquals(3.14159274, byteArray.readFloat(), 0.00000001);
+
+		byteArray.position = 0;
+		byteArray.endian = LITTLE_ENDIAN;
+
+		Assert.floatEquals(-4.03314608963584e+16, byteArray.readFloat(), 1e+6);
+
+		// not enough bytes
+		byteArray = bytesOf([0, 0, 0]);
+		byteArray.endian = LITTLE_ENDIAN;
+		Assert.raises(function() byteArray.readFloat(), EOFError);
+		Assert.equals(0, byteArray.position);
+		byteArray.endian = BIG_ENDIAN;
+		Assert.raises(function() byteArray.readFloat(), EOFError);
+	}
+
+	public function test_readWriteDouble_bytes()
+	{
+		// Math.PI is 0x400921FB54442D18 and 1.5 is 0x3FF8000000000000
+		var pi = [0x40, 0x09, 0x21, 0xFB, 0x54, 0x44, 0x2D, 0x18];
+		var one_and_a_half = [0x3F, 0xF8, 0, 0, 0, 0, 0, 0];
+
+		var byteArray = new ByteArray();
+		byteArray.endian = BIG_ENDIAN;
+		byteArray.writeDouble(Math.PI);
+		byteArray.writeDouble(1.5);
+
+		assertBytes(pi.concat(one_and_a_half), byteArray);
+
+		byteArray.position = 0;
+
+		Assert.equals(Math.PI, byteArray.readDouble());
+		Assert.equals(1.5, byteArray.readDouble());
+		Assert.equals(16, byteArray.position);
+		Assert.raises(function() byteArray.readDouble(), EOFError);
+
+		var reversed = pi.copy();
+		reversed.reverse();
+		var reversed2 = one_and_a_half.copy();
+		reversed2.reverse();
+
+		byteArray = new ByteArray();
+		byteArray.endian = LITTLE_ENDIAN;
+		byteArray.writeDouble(Math.PI);
+		byteArray.writeDouble(1.5);
+
+		assertBytes(reversed.concat(reversed2), byteArray);
+
+		byteArray.position = 0;
+
+		Assert.equals(Math.PI, byteArray.readDouble());
+		Assert.equals(1.5, byteArray.readDouble());
+		Assert.equals(16, byteArray.position);
+		Assert.raises(function() byteArray.readDouble(), EOFError);
+
+		// not enough bytes
+		byteArray = bytesOf([0, 0, 0, 0, 0, 0, 0]);
+		byteArray.endian = LITTLE_ENDIAN;
+		Assert.raises(function() byteArray.readDouble(), EOFError);
+		Assert.equals(0, byteArray.position);
+		byteArray.endian = BIG_ENDIAN;
+		Assert.raises(function() byteArray.readDouble(), EOFError);
+	}
+
+	public function test_readWriteUnsignedInt_bytes()
+	{
+		var byteArray = new ByteArray();
+		byteArray.endian = BIG_ENDIAN;
+		byteArray.writeUnsignedInt(0x12345678);
+
+		assertBytes([0x12, 0x34, 0x56, 0x78], byteArray);
+
+		byteArray.position = 0;
+
+		Assert.equals(0x12345678, byteArray.readUnsignedInt());
+		Assert.equals(4, byteArray.position);
+
+		byteArray.position = 0;
+		byteArray.endian = LITTLE_ENDIAN;
+
+		Assert.equals(0x78563412, byteArray.readUnsignedInt());
+
+		byteArray = new ByteArray();
+		byteArray.endian = LITTLE_ENDIAN;
+		byteArray.writeUnsignedInt(0x12345678);
+
+		assertBytes([0x78, 0x56, 0x34, 0x12], byteArray);
+
+		byteArray.position = 0;
+
+		Assert.equals(0x12345678, byteArray.readUnsignedInt());
+		Assert.raises(function() byteArray.readUnsignedInt(), EOFError);
+	}
+
+	public function test_readWriteInt64()
+	{
+		var value = Int64.make(0x01020304, 0x05060708);
+
+		var byteArray = new ByteArray();
+		byteArray.endian = BIG_ENDIAN;
+		byteArray.writeInt64(value);
+
+		assertBytes([1, 2, 3, 4, 5, 6, 7, 8], byteArray);
+
+		byteArray.position = 0;
+		var result = byteArray.readInt64();
+
+		Assert.equals(0x01020304, result.high);
+		Assert.equals(0x05060708, result.low);
+		Assert.equals(8, byteArray.position);
+
+		byteArray = new ByteArray();
+		byteArray.endian = LITTLE_ENDIAN;
+		byteArray.writeInt64(value);
+
+		assertBytes([8, 7, 6, 5, 4, 3, 2, 1], byteArray);
+
+		byteArray.position = 0;
+		result = byteArray.readInt64();
+
+		Assert.equals(0x01020304, result.high);
+		Assert.equals(0x05060708, result.low);
+		Assert.equals(8, byteArray.position);
+
+		// reading the eight bytes, and not one more
+		Assert.raises(function() byteArray.readInt64(), EOFError);
+
+		byteArray = bytesOf([1, 2, 3, 4, 5, 6, 7]);
+
+		Assert.raises(function() byteArray.readInt64(), EOFError);
+		Assert.equals(0, byteArray.position);
+
+		byteArray.position = 1;
+		Assert.raises(function() byteArray.readInt64(), EOFError);
+		Assert.equals(1, byteArray.position);
+	}
+
+	public function test_compress_uncompress_roundtrip()
+	{
+		var values = [for (i in 0...100) i % 7];
+
+		for (algorithm in [CompressionAlgorithm.ZLIB, CompressionAlgorithm.DEFLATE])
+		{
+			var byteArray = bytesOf(values);
+			byteArray.compress(algorithm);
+
+			Assert.isTrue(byteArray.length > 0);
+			Assert.isTrue(byteArray.length < values.length);
+			Assert.equals(byteArray.length, byteArray.position);
+
+			byteArray.uncompress(algorithm);
+
+			assertBytes(values, byteArray);
+			Assert.equals(0, byteArray.position);
+		}
+
+		var byteArray = bytesOf(values);
+		byteArray.deflate();
+		Assert.isTrue(byteArray.length < values.length);
+		byteArray.inflate();
+
+		assertBytes(values, byteArray);
+		Assert.equals(0, byteArray.position);
+
+		// ZLIB is the default
+		byteArray = bytesOf(values);
+		byteArray.compress();
+		byteArray.uncompress(ZLIB);
+
+		assertBytes(values, byteArray);
+	}
+
+	public function test_compress_zlib_bytes()
+	{
+		var byteArray = bytesOf([100, 100, 100, 100]);
+		byteArray.compress();
+
+		// the zlib header, then the deflated data and the Adler-32 checksum
+		// (the second header byte depends on the compression level)
+		Assert.equals(12, byteArray.length);
+		Assert.equals(120, byteArray[0]);
+
+		for (i => value in [75, 73, 73, 73, 1, 0, 3, 236, 1, 145])
+		{
+			Assert.equals(value, byteArray[i + 2]);
+		}
+
+		byteArray.uncompress();
+
+		assertBytes([100, 100, 100, 100], byteArray);
+	}
+
+	public function test_writeObject_ByteArray()
+	{
+		var byteArray = new ByteArray();
+		byteArray.objectEncoding = AMF3;
+		byteArray.writeObject(bytesOf([1, 2, 3]));
+		byteArray.position = 0;
+
+		var result:ByteArray = byteArray.readObject();
+
+		assertBytes([1, 2, 3], result);
+	}
 }
 
 private class TestExternal implements IExternalizable

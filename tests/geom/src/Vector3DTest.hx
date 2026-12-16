@@ -339,4 +339,96 @@ class Vector3DTest extends Test
 		Assert.equals(55.9317, Math.round(Vector3D.distance(a, b) * 10000.0) / 10000.0);
 		Assert.equals(55.9317, Math.round(Vector3D.distance(a, c) * 10000.0) / 10000.0);
 	}
+	public function test_addToOutput()
+	{
+		var a = new Vector3D(1, 2, 3, 4);
+		var b = new Vector3D(10, 20, 30, 40);
+		var output = new Vector3D(-1, -1, -1, -1);
+
+		Assert.equals(output, a.addToOutput(b, output));
+		Assert.equals(11, output.x);
+		Assert.equals(22, output.y);
+		Assert.equals(33, output.z);
+
+		var result = a.addToOutput(b, null);
+		Assert.equals(11, result.x);
+		Assert.equals(22, result.y);
+		Assert.equals(33, result.z);
+		Assert.notEquals(a, result);
+		Assert.notEquals(b, result);
+	}
+
+	public function test_crossProductToOutput()
+	{
+		var a = new Vector3D(1, 0, 0);
+		var b = new Vector3D(0, 1, 0);
+		var output = new Vector3D(-1, -1, -1, 7);
+
+		Assert.equals(output, a.crossProductToOutput(b, output));
+		Assert.equals(0, output.x);
+		Assert.equals(0, output.y);
+		Assert.equals(1, output.z);
+		Assert.equals(1, output.w);
+
+		var result = new Vector3D(1, 2, 3).crossProductToOutput(new Vector3D(4, 5, 6), null);
+		Assert.equals(-3, result.x);
+		Assert.equals(6, result.y);
+		Assert.equals(-3, result.z);
+		Assert.equals(1, result.w);
+	}
+
+	public function test_equals_differs_on_one_component()
+	{
+		var a = new Vector3D(1, 2, 3, 4);
+
+		Assert.isTrue(a.equals(new Vector3D(1, 2, 3, 9)));
+		Assert.isFalse(a.equals(new Vector3D(9, 2, 3, 4)));
+		Assert.isFalse(a.equals(new Vector3D(1, 9, 3, 4)));
+		Assert.isFalse(a.equals(new Vector3D(1, 2, 9, 4)));
+
+		Assert.isTrue(a.equals(new Vector3D(1, 2, 3, 4), true));
+		Assert.isFalse(a.equals(new Vector3D(1, 2, 3, 9), true));
+	}
+
+	public function test_nearEquals_tolerance()
+	{
+		var a = new Vector3D(1, 2, 3, 4);
+
+		Assert.isTrue(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 9), 1));
+		Assert.isFalse(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 9), 1, true));
+		Assert.isTrue(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 4.5), 1, true));
+
+		// the difference must be less than the tolerance, not equal to it
+		Assert.isFalse(a.nearEquals(new Vector3D(2, 2, 3, 4), 1));
+		Assert.isFalse(a.nearEquals(new Vector3D(1, 3, 3, 4), 1));
+		Assert.isFalse(a.nearEquals(new Vector3D(1, 2, 4, 4), 1));
+		Assert.isFalse(a.nearEquals(new Vector3D(0, 2, 3, 4), 1));
+		Assert.isFalse(a.nearEquals(new Vector3D(1, 2, 3, 5), 1, true));
+		Assert.isFalse(a.nearEquals(a, 0));
+		Assert.isTrue(a.nearEquals(a, 0.0001));
+
+		// every component must be within the tolerance
+		Assert.isFalse(a.nearEquals(new Vector3D(3, 2, 3, 4), 1));
+		Assert.isFalse(a.nearEquals(new Vector3D(1, 4, 3, 4), 1));
+		Assert.isFalse(a.nearEquals(new Vector3D(1, 2, 5, 4), 1));
+		Assert.isFalse(a.nearEquals(new Vector3D(3, 4, 3, 4), 1));
+	}
+
+	public function test_subtractToOutput()
+	{
+		var a = new Vector3D(10, 20, 30, 40);
+		var b = new Vector3D(1, 2, 3, 4);
+		var output = new Vector3D(-1, -1, -1, -1);
+
+		Assert.equals(output, a.subtractToOutput(b, output));
+		Assert.equals(9, output.x);
+		Assert.equals(18, output.y);
+		Assert.equals(27, output.z);
+
+		var result = a.subtractToOutput(b, null);
+		Assert.equals(9, result.x);
+		Assert.equals(18, result.y);
+		Assert.equals(27, result.z);
+		Assert.notEquals(a, result);
+	}
 }

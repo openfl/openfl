@@ -496,4 +496,143 @@ class MatrixTest extends Test
 		Assert.equals(15.0, matrix.tx);
 		Assert.equals(56.0, matrix.ty);
 	}
+	public function test_copyColumnFrom_out_of_bounds()
+	{
+		#if !flash
+		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
+		var vector3D = new Vector3D(10, 11, 12, 13);
+
+		Assert.raises(function() matrix.copyColumnFrom(3, vector3D));
+		Assert.raises(function() matrix.copyColumnFrom(10, vector3D));
+
+		Assert.equals(1, matrix.a);
+		Assert.equals(2, matrix.b);
+		Assert.equals(3, matrix.c);
+		Assert.equals(4, matrix.d);
+		Assert.equals(5, matrix.tx);
+		Assert.equals(6, matrix.ty);
+		#end
+	}
+
+	public function test_copyColumnTo_out_of_bounds()
+	{
+		#if !flash
+		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
+		var vector3D = new Vector3D(10, 11, 12, 13);
+
+		Assert.raises(function() matrix.copyColumnTo(3, vector3D));
+		Assert.raises(function() matrix.copyColumnTo(10, vector3D));
+
+		Assert.equals(10, vector3D.x);
+		Assert.equals(11, vector3D.y);
+		Assert.equals(12, vector3D.z);
+		Assert.equals(13, vector3D.w);
+		#end
+	}
+
+	public function test_copyRowFrom_out_of_bounds()
+	{
+		#if !flash
+		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
+		var vector3D = new Vector3D(10, 11, 12, 13);
+
+		Assert.raises(function() matrix.copyRowFrom(3, vector3D));
+		Assert.raises(function() matrix.copyRowFrom(10, vector3D));
+
+		Assert.equals(1, matrix.a);
+		Assert.equals(2, matrix.b);
+		Assert.equals(3, matrix.c);
+		Assert.equals(4, matrix.d);
+		Assert.equals(5, matrix.tx);
+		Assert.equals(6, matrix.ty);
+		#end
+	}
+
+	public function test_copyRowTo_out_of_bounds()
+	{
+		#if !flash
+		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
+		var vector3D = new Vector3D(10, 11, 12, 13);
+
+		Assert.raises(function() matrix.copyRowTo(3, vector3D));
+		Assert.raises(function() matrix.copyRowTo(10, vector3D));
+
+		Assert.equals(10, vector3D.x);
+		Assert.equals(11, vector3D.y);
+		Assert.equals(12, vector3D.z);
+		Assert.equals(13, vector3D.w);
+		#end
+	}
+
+	public function test_createGradientBox_values()
+	{
+		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
+		matrix.createGradientBox(200, 100, 0, 10, 20);
+
+		Assert.floatEquals(200 / 1638.4, matrix.a, 0.0000001);
+		Assert.equals(0, matrix.b);
+		Assert.equals(0, matrix.c);
+		Assert.floatEquals(100 / 1638.4, matrix.d, 0.0000001);
+		Assert.equals(110, matrix.tx);
+		Assert.equals(70, matrix.ty);
+
+		// the rotation is clockwise
+		matrix.createGradientBox(200, 100, Math.PI / 2, 10, 20);
+
+		Assert.floatEquals(0, matrix.a, 0.0000001);
+		Assert.floatEquals(100 / 1638.4, matrix.b, 0.0000001);
+		Assert.floatEquals(-200 / 1638.4, matrix.c, 0.0000001);
+		Assert.floatEquals(0, matrix.d, 0.0000001);
+		Assert.equals(110, matrix.tx);
+		Assert.equals(70, matrix.ty);
+
+		matrix.createGradientBox(200, 100, Math.PI / 4);
+
+		Assert.floatEquals(Math.cos(Math.PI / 4) * 200 / 1638.4, matrix.a, 0.0000001);
+		Assert.floatEquals(Math.sin(Math.PI / 4) * 100 / 1638.4, matrix.b, 0.0000001);
+		Assert.floatEquals(-Math.sin(Math.PI / 4) * 200 / 1638.4, matrix.c, 0.0000001);
+		Assert.floatEquals(Math.cos(Math.PI / 4) * 100 / 1638.4, matrix.d, 0.0000001);
+	}
+
+	public function test_createBox_rotation()
+	{
+		var matrix = new Matrix();
+		matrix.createBox(2, 3, Math.PI / 2, 10, 20);
+
+		Assert.floatEquals(0, matrix.a, 0.000001);
+		Assert.floatEquals(3, matrix.b, 0.000001);
+		Assert.floatEquals(-2, matrix.c, 0.000001);
+		Assert.floatEquals(0, matrix.d, 0.000001);
+		Assert.equals(10, matrix.tx);
+		Assert.equals(20, matrix.ty);
+	}
+
+	public function test_deltaTransformPointToOutput()
+	{
+		var matrix = new Matrix(2, 3, 4, 5, 100, 200);
+		var output = new Point(-1, -1);
+
+		Assert.equals(output, matrix.deltaTransformPointToOutput(new Point(1, 10), output));
+		Assert.equals(42, output.x);
+		Assert.equals(53, output.y);
+
+		var result = matrix.deltaTransformPointToOutput(new Point(1, 10), null);
+		Assert.equals(42, result.x);
+		Assert.equals(53, result.y);
+	}
+
+	public function test_transformPointToOutput()
+	{
+		var matrix = new Matrix(2, 3, 4, 5, 100, 200);
+		var output = new Point(-1, -1);
+
+		Assert.equals(output, matrix.transformPointToOutput(new Point(1, 10), output));
+		Assert.equals(142, output.x);
+		Assert.equals(253, output.y);
+
+		var result = matrix.transformPointToOutput(new Point(1, 10), null);
+		Assert.equals(142, result.x);
+		Assert.equals(253, result.y);
+	}
+
 }

@@ -173,4 +173,111 @@ class PointTest extends Test
 		Assert.isTrue(Point.polar(1, 0).equals(new Point(1, 0)));
 		Assert.equals(-10, Point.polar(10, -Math.PI).x);
 	}
+	public function test_addToOutput()
+	{
+		var point = new Point(1, 2);
+		var other = new Point(10, 20);
+		var output = new Point(-1, -1);
+
+		Assert.equals(output, point.addToOutput(other, output));
+		Assert.equals(11, output.x);
+		Assert.equals(22, output.y);
+
+		var result = point.addToOutput(other, null);
+		Assert.equals(11, result.x);
+		Assert.equals(22, result.y);
+		Assert.notEquals(point, result);
+		Assert.notEquals(other, result);
+	}
+
+	public function test_copyFrom()
+	{
+		var point = new Point(1, 2);
+		var source = new Point(10, 20);
+		point.copyFrom(source);
+
+		Assert.equals(10, point.x);
+		Assert.equals(20, point.y);
+		Assert.equals(10, source.x);
+		Assert.equals(20, source.y);
+	}
+
+	public function test_equals_differs_on_one_axis()
+	{
+		var point = new Point(1, 2);
+
+		Assert.isTrue(point.equals(new Point(1, 2)));
+		Assert.isFalse(point.equals(new Point(5, 2)));
+		Assert.isFalse(point.equals(new Point(1, 5)));
+		Assert.isFalse(point.equals(new Point(5, 5)));
+		Assert.isFalse(point.equals(null));
+	}
+
+	public function test_interpolateToOutput()
+	{
+		var pt1 = new Point(10, 20);
+		var pt2 = new Point(2, 4);
+		var output = new Point(-1, -1);
+
+		Assert.equals(output, Point.interpolateToOutput(pt1, pt2, 0.25, output));
+		Assert.equals(4, output.x);
+		Assert.equals(8, output.y);
+
+		Point.interpolateToOutput(pt1, pt2, 1, output);
+		Assert.equals(10, output.x);
+		Assert.equals(20, output.y);
+
+		Point.interpolateToOutput(pt1, pt2, 0, output);
+		Assert.equals(2, output.x);
+		Assert.equals(4, output.y);
+
+		var result = Point.interpolateToOutput(pt1, pt2, 0.25, null);
+		Assert.equals(4, result.x);
+		Assert.equals(8, result.y);
+	}
+
+	public function test_normalize_zero_point()
+	{
+		var point = new Point();
+		point.normalize(5);
+
+		Assert.equals(0, point.x);
+		Assert.equals(0, point.y);
+
+		point = new Point(3, 4);
+		point.normalize(10);
+
+		Assert.floatEquals(6, point.x, 0.000001);
+		Assert.floatEquals(8, point.y, 0.000001);
+	}
+
+	public function test_polarToOutput()
+	{
+		var output = new Point(-1, -1);
+
+		Assert.equals(output, Point.polarToOutput(2, Math.PI / 2, output));
+		Assert.floatEquals(0, output.x, 0.000001);
+		Assert.floatEquals(2, output.y, 0.000001);
+
+		var result = Point.polarToOutput(2, Math.PI, null);
+		Assert.floatEquals(-2, result.x, 0.000001);
+		Assert.floatEquals(0, result.y, 0.000001);
+	}
+
+	public function test_subtractToOutput()
+	{
+		var point = new Point(10, 20);
+		var other = new Point(1, 2);
+		var output = new Point(-1, -1);
+
+		Assert.equals(output, point.subtractToOutput(other, output));
+		Assert.equals(9, output.x);
+		Assert.equals(18, output.y);
+
+		var result = point.subtractToOutput(other, null);
+		Assert.equals(9, result.x);
+		Assert.equals(18, result.y);
+		Assert.notEquals(point, result);
+	}
+
 }
