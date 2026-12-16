@@ -20,7 +20,10 @@ package flash.media;
 	#end
 
 	public function new(vol:Float = 1, panning:Float = 0);
-	public function clone():SoundTransform;
+	public inline function clone():SoundTransform
+	{
+		return new SoundTransform(volume, pan);
+	}
 
 	#if (haxe_ver >= 4.3)
 	private function get_leftToLeft():Float;

@@ -3603,6 +3603,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		var windowWidth = Math.ceil(window.width * window.scale);
 		var windowHeight = Math.ceil(window.height * window.scale);
 
+		__contentsScaleFactor = window.scale;
+
 		__displayMatrix.identity();
 
 		// Assuming `fullScreenSourceRect` ignores `stageScaleMode`

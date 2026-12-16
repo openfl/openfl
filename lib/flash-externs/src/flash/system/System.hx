@@ -8,7 +8,7 @@ package flash.system;
 	public static var ime(default, never):flash.system.IME;
 	@:require(flash10_1) public static var privateMemory(default, never):Float;
 	@:require(flash11) public static var processCPUUsage(default, never):Float;
-	public static var totalMemory(default, never):Int;
+	public static var totalMemory(default, never):UInt;
 	@:require(flash10_1) public static var totalMemoryNumber(default, never):Float;
 	public static var useCodePage:Bool;
 	public static var vmVersion(default, never):String;

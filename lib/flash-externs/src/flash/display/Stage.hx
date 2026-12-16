@@ -44,9 +44,9 @@ extern class Stage extends DisplayObjectContainer implements IModule
 	@:require(flash11) public var softKeyboardRect(default, never):Rectangle;
 	public var stage3Ds(default, never):Vector<Stage3D>;
 	public var stageFocusRect:Bool;
-	public var stageHeight(default, never):Int;
+	public var stageHeight:Int;
 	@:require(flash10_2) public var stageVideos(default, never):Vector<flash.media.StageVideo>;
-	public var stageWidth(default, never):Int;
+	public var stageWidth:Int;
 	@:require(flash10_1) public var wmodeGPU(default, never):Bool;
 	#if air
 	public static var supportsOrientationChange(default, never):Bool;

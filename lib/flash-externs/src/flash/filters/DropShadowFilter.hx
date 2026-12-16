@@ -8,7 +8,7 @@ package flash.filters;
 	public var angle:Float;
 	public var blurX:Float;
 	public var blurY:Float;
-	public var color:Int;
+	public var color:UInt;
 	public var distance:Float;
 	public var hideObject:Bool;
 	public var inner:Bool;
@@ -29,7 +29,7 @@ package flash.filters;
 	@:flash.property var strength(get, set):Float;
 	#end
 
-	public function new(distance:Float = 4, angle:Float = 45, color:Int = 0, alpha:Float = 1, blurX:Float = 4, blurY:Float = 4, strength:Float = 1,
+	public function new(distance:Float = 4, angle:Float = 45, color:UInt = 0, alpha:Float = 1, blurX:Float = 4, blurY:Float = 4, strength:Float = 1,
 		quality:Int = 1, inner:Bool = false, knockout:Bool = false, hideObject:Bool = false);
 
 	#if (haxe_ver >= 4.3)

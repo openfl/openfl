@@ -16,18 +16,18 @@ extern interface IDataInput
 	#end
 	public function readBoolean():Bool;
 	public function readByte():Int;
-	public function readBytes(bytes:ByteArray, offset:UInt = 0, length:Int = 0):Void;
+	public function readBytes(bytes:ByteArray, offset:UInt = 0, length:UInt = 0):Void;
 	public function readDouble():Float;
 	public function readFloat():Float;
 	public function readInt():Int;
 	public function readMultiByte(length:UInt, charSet:String):String;
 	public function readObject():Dynamic;
 	public function readShort():Int;
-	public function readUnsignedByte():Int;
-	public function readUnsignedInt():Int;
-	public function readUnsignedShort():Int;
+	public function readUnsignedByte():UInt;
+	public function readUnsignedInt():UInt;
+	public function readUnsignedShort():UInt;
 	public function readUTF():String;
-	public function readUTFBytes(length:Int):String;
+	public function readUTFBytes(length:UInt):String;
 	#if (haxe_ver >= 4.3)
 	private function get_bytesAvailable():UInt;
 	private function get_endian():Endian;

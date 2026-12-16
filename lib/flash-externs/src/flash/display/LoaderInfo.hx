@@ -12,8 +12,8 @@ extern class LoaderInfo extends EventDispatcher
 	public var actionScriptVersion(default, never):flash.display.ActionScriptVersion;
 	public var applicationDomain(default, never):ApplicationDomain;
 	public var bytes(default, never):ByteArray;
-	public var bytesLoaded(default, never):Int;
-	public var bytesTotal(default, never):Int;
+	public var bytesLoaded(default, never):UInt;
+	public var bytesTotal(default, never):UInt;
 	public var childAllowsParent(default, never):Bool;
 	@:require(flash11_4) public var childSandboxBridge:Dynamic;
 	public var content(default, never):DisplayObject;
