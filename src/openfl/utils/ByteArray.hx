@@ -1106,13 +1106,13 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 			this.__resize(value);
 			if (value > oldLength) this.fill(oldLength, value - oldLength, 0);
 			if (value < this.position) this.position = value;
-		}
 
-		#if openfljs
-		this.__length = value;
-		#else
-		this.length = value;
-		#end
+			#if openfljs
+			this.__length = value;
+			#else
+			this.length = value;
+			#end
+		}
 		#end
 
 		return value;

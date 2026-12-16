@@ -51,6 +51,30 @@ class ByteArrayTest extends Test
 		#end
 	}
 
+	public function test_lengthNegativeIsIgnored():Void
+	{
+		var byteArray = new ByteArray();
+		byteArray.writeUnsignedInt(0x04030201);
+		byteArray.position = 2;
+
+		byteArray.length = -1;
+
+		Assert.equals(4, byteArray.length);
+		Assert.equals(2, byteArray.position);
+
+		for (i in 0...4)
+		{
+			Assert.equals(i + 1, byteArray[i]);
+		}
+
+		// the array still works
+		byteArray.position = 4;
+		byteArray.writeByte(5);
+
+		Assert.equals(5, byteArray.length);
+		Assert.equals(5, byteArray[4]);
+	}
+
 	// Is this right?
 	private static var uncompressedValues = [100, 100, 100, 100];
 	private static var compressedValues = [120, 156, 75, 73, 73, 73, 1, 0, 3, 236, 1, 145];
