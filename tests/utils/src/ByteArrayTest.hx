@@ -152,9 +152,11 @@ class ByteArrayTest extends Test
 		#end
 	}
 
+	// Only where OpenFL's ByteArray is used. The #if is around the functions, as a test with no assertions gives a
+	// warning, which fails the run
+	#if (!flash && lime)
 	public function test_uncompressInvalidDataThrows():Void
 	{
-		#if (!flash && lime)
 		for (algorithm in [CompressionAlgorithm.ZLIB, CompressionAlgorithm.DEFLATE])
 		{
 			var byteArray = new ByteArray();
@@ -181,12 +183,10 @@ class ByteArrayTest extends Test
 
 		Assert.raises(function() byteArray.inflate(), IOError);
 		Assert.equals(1, byteArray.length);
-		#end
 	}
 
 	public function test_compressUncompressRoundTrip():Void
 	{
-		#if (!flash && lime)
 		var values = [for (i in 0...100) i % 7];
 
 		for (algorithm in [CompressionAlgorithm.ZLIB, CompressionAlgorithm.DEFLATE])
@@ -211,8 +211,8 @@ class ByteArrayTest extends Test
 				Assert.equals(values[i], byteArray[i]);
 			}
 		}
-		#end
 	}
+	#end
 
 	public function test_testWritePos()
 	{
