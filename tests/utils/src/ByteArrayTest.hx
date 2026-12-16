@@ -9,6 +9,7 @@ import openfl.utils.IDataInput;
 import openfl.utils.IExternalizable;
 import openfl.utils.Object;
 import haxe.Int64;
+import openfl.errors.IOError;
 import openfl.net.ObjectEncoding;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
@@ -147,6 +148,68 @@ class ByteArrayTest extends Test
 		for (value in uncompressedValues)
 		{
 			Assert.equals(value, byteArray.readUnsignedByte());
+		}
+		#end
+	}
+
+	public function test_uncompressInvalidDataThrows():Void
+	{
+		#if (!flash && lime)
+		for (algorithm in [CompressionAlgorithm.ZLIB, CompressionAlgorithm.DEFLATE])
+		{
+			var byteArray = new ByteArray();
+			for (value in [1, 2, 3, 4, 5])
+			{
+				byteArray.writeByte(value);
+			}
+			byteArray.position = 3;
+
+			Assert.raises(function() byteArray.uncompress(algorithm), IOError);
+
+			// the data and the position are left as they were
+			Assert.equals(5, byteArray.length);
+			Assert.equals(3, byteArray.position);
+
+			for (i in 0...5)
+			{
+				Assert.equals(i + 1, byteArray[i]);
+			}
+		}
+
+		var byteArray = new ByteArray();
+		byteArray.writeByte(1);
+
+		Assert.raises(function() byteArray.inflate(), IOError);
+		Assert.equals(1, byteArray.length);
+		#end
+	}
+
+	public function test_compressUncompressRoundTrip():Void
+	{
+		#if (!flash && lime)
+		var values = [for (i in 0...100) i % 7];
+
+		for (algorithm in [CompressionAlgorithm.ZLIB, CompressionAlgorithm.DEFLATE])
+		{
+			var byteArray = new ByteArray();
+			for (value in values)
+			{
+				byteArray.writeByte(value);
+			}
+
+			byteArray.compress(algorithm);
+
+			Assert.isTrue(byteArray.length < values.length);
+
+			byteArray.uncompress(algorithm);
+
+			Assert.equals(values.length, byteArray.length);
+			Assert.equals(0, byteArray.position);
+
+			for (i in 0...values.length)
+			{
+				Assert.equals(values[i], byteArray[i]);
+			}
 		}
 		#end
 	}
