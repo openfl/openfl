@@ -127,6 +127,18 @@ class CanvasTextField
 			}
 			else
 			{
+				// graphics.__update might return before it allocates these
+				// matrices. CairoTextField doesn't need this, but its
+				// implementation is a bit different
+				if (graphics.__renderTransform == null)
+				{
+					graphics.__renderTransform = new Matrix();
+				}
+				if (graphics.__worldTransform == null)
+				{
+					graphics.__worldTransform = new Matrix();
+				}
+
 				if (textField.__graphics.__canvas == null)
 				{
 					textField.__graphics.__canvas = cast Browser.document.createElement("canvas");
