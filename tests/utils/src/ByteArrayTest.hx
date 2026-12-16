@@ -51,6 +51,8 @@ class ByteArrayTest extends Test
 		#end
 	}
 
+	// Flash's length is a uint, so it reads -1 as 4294967295 and throws Error #1000 when it can't allocate that
+	#if !flash
 	public function test_lengthNegativeIsIgnored():Void
 	{
 		var byteArray = new ByteArray();
@@ -74,6 +76,7 @@ class ByteArrayTest extends Test
 		Assert.equals(5, byteArray.length);
 		Assert.equals(5, byteArray[4]);
 	}
+	#end
 
 	// Is this right?
 	private static var uncompressedValues = [100, 100, 100, 100];
