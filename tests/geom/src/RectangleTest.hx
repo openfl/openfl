@@ -531,6 +531,8 @@ class RectangleTest extends Test
 		assertRect(0, 0, 0, 0, new Rectangle(10, 70, 30, 10).intersection(a));
 	}
 
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_intersectionToOutput()
 	{
 		var a = new Rectangle(10, 20, 30, 40);
@@ -570,6 +572,7 @@ class RectangleTest extends Test
 			assertRect(0, 0, 0, 0, a.intersectionToOutput(other, null));
 		}
 	}
+	#end
 
 	public function test_intersects_edges()
 	{
@@ -654,6 +657,8 @@ class RectangleTest extends Test
 		Assert.notEquals(rect, rect.union(new Rectangle()));
 	}
 
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_unionToOutput()
 	{
 		var a = new Rectangle(0, 0, 10, 10);
@@ -686,5 +691,6 @@ class RectangleTest extends Test
 		assertRect(5, 5, 10, 10, full.unionToOutput(thin, output));
 		assertRect(5, 5, 10, 10, full.unionToOutput(flat, null));
 	}
+	#end
 
 }

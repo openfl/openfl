@@ -607,6 +607,8 @@ class MatrixTest extends Test
 		Assert.equals(20, matrix.ty);
 	}
 
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_deltaTransformPointToOutput()
 	{
 		var matrix = new Matrix(2, 3, 4, 5, 100, 200);
@@ -620,7 +622,10 @@ class MatrixTest extends Test
 		Assert.equals(42, result.x);
 		Assert.equals(53, result.y);
 	}
+	#end
 
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_transformPointToOutput()
 	{
 		var matrix = new Matrix(2, 3, 4, 5, 100, 200);
@@ -634,5 +639,6 @@ class MatrixTest extends Test
 		Assert.equals(142, result.x);
 		Assert.equals(253, result.y);
 	}
+	#end
 
 }

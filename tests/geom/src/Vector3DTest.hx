@@ -339,6 +339,8 @@ class Vector3DTest extends Test
 		Assert.equals(55.9317, Math.round(Vector3D.distance(a, b) * 10000.0) / 10000.0);
 		Assert.equals(55.9317, Math.round(Vector3D.distance(a, c) * 10000.0) / 10000.0);
 	}
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_addToOutput()
 	{
 		var a = new Vector3D(1, 2, 3, 4);
@@ -357,7 +359,10 @@ class Vector3DTest extends Test
 		Assert.notEquals(a, result);
 		Assert.notEquals(b, result);
 	}
+	#end
 
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_crossProductToOutput()
 	{
 		var a = new Vector3D(1, 0, 0);
@@ -376,6 +381,7 @@ class Vector3DTest extends Test
 		Assert.equals(-3, result.z);
 		Assert.equals(1, result.w);
 	}
+	#end
 
 	public function test_equals_differs_on_one_component()
 	{
@@ -414,6 +420,8 @@ class Vector3DTest extends Test
 		Assert.isFalse(a.nearEquals(new Vector3D(3, 4, 3, 4), 1));
 	}
 
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_subtractToOutput()
 	{
 		var a = new Vector3D(10, 20, 30, 40);
@@ -431,4 +439,5 @@ class Vector3DTest extends Test
 		Assert.equals(27, result.z);
 		Assert.notEquals(a, result);
 	}
+	#end
 }

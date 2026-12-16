@@ -173,6 +173,8 @@ class PointTest extends Test
 		Assert.isTrue(Point.polar(1, 0).equals(new Point(1, 0)));
 		Assert.equals(-10, Point.polar(10, -Math.PI).x);
 	}
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_addToOutput()
 	{
 		var point = new Point(1, 2);
@@ -189,6 +191,7 @@ class PointTest extends Test
 		Assert.notEquals(point, result);
 		Assert.notEquals(other, result);
 	}
+	#end
 
 	public function test_copyFrom()
 	{
@@ -213,6 +216,8 @@ class PointTest extends Test
 		Assert.isFalse(point.equals(null));
 	}
 
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_interpolateToOutput()
 	{
 		var pt1 = new Point(10, 20);
@@ -235,6 +240,7 @@ class PointTest extends Test
 		Assert.equals(4, result.x);
 		Assert.equals(8, result.y);
 	}
+	#end
 
 	public function test_normalize_zero_point()
 	{
@@ -251,6 +257,8 @@ class PointTest extends Test
 		Assert.floatEquals(8, point.y, 0.000001);
 	}
 
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_polarToOutput()
 	{
 		var output = new Point(-1, -1);
@@ -263,7 +271,10 @@ class PointTest extends Test
 		Assert.floatEquals(-2, result.x, 0.000001);
 		Assert.floatEquals(0, result.y, 0.000001);
 	}
+	#end
 
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
 	public function test_subtractToOutput()
 	{
 		var point = new Point(10, 20);
@@ -279,5 +290,6 @@ class PointTest extends Test
 		Assert.equals(18, result.y);
 		Assert.notEquals(point, result);
 	}
+	#end
 
 }

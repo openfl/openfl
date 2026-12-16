@@ -1600,7 +1600,7 @@ class ByteArrayTest extends Test
 			byteArray.compress(algorithm);
 
 			Assert.isTrue(byteArray.length > 0);
-			Assert.isTrue(byteArray.length < values.length);
+			Assert.isTrue((byteArray.length : Int) < values.length);
 			Assert.equals(byteArray.length, byteArray.position);
 
 			byteArray.uncompress(algorithm);
@@ -1611,7 +1611,7 @@ class ByteArrayTest extends Test
 
 		var byteArray = bytesOf(values);
 		byteArray.deflate();
-		Assert.isTrue(byteArray.length < values.length);
+		Assert.isTrue((byteArray.length : Int) < values.length);
 		byteArray.inflate();
 
 		assertBytes(values, byteArray);
@@ -1625,6 +1625,8 @@ class ByteArrayTest extends Test
 		assertBytes(values, byteArray);
 	}
 
+	// The exact bytes are Lime's zlib output, which Flash's needn't match
+	#if !flash
 	public function test_compress_zlib_bytes()
 	{
 		var byteArray = bytesOf([100, 100, 100, 100]);
@@ -1635,15 +1637,17 @@ class ByteArrayTest extends Test
 		Assert.equals(12, byteArray.length);
 		Assert.equals(120, byteArray[0]);
 
-		for (i => value in [75, 73, 73, 73, 1, 0, 3, 236, 1, 145])
+		var expected = [75, 73, 73, 73, 1, 0, 3, 236, 1, 145];
+		for (i in 0...expected.length)
 		{
-			Assert.equals(value, byteArray[i + 2]);
+			Assert.equals(expected[i], byteArray[i + 2]);
 		}
 
 		byteArray.uncompress();
 
 		assertBytes([100, 100, 100, 100], byteArray);
 	}
+	#end
 
 	public function test_writeObject_ByteArray()
 	{
