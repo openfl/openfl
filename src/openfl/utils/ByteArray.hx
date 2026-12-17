@@ -10,6 +10,7 @@ import haxe.Json;
 import haxe.Serializer;
 import haxe.Unserializer;
 import openfl.errors.EOFError;
+import openfl.errors.IOError;
 import openfl.errors.RangeError;
 import openfl.net.ObjectEncoding;
 #if !flash
@@ -1604,6 +1605,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 			__setData(bytes);
 
 			__length = __allocated;
+		}
+		else
+		{
+			throw new IOError("Error #2058: There was an error decompressing the data.");
 		}
 		#end
 
