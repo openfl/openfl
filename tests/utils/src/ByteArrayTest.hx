@@ -155,6 +155,8 @@ class ByteArrayTest extends Test
 	// Only where OpenFL's ByteArray is used. The #if is around the functions, as a test with no assertions gives a
 	// warning, which fails the run
 	#if (!flash && lime)
+	// On HashLink, Lime before 8.4.0 gives back empty bytes rather than null for data it can't decompress
+	#if !hl
 	public function test_uncompressInvalidDataThrows():Void
 	{
 		for (algorithm in [CompressionAlgorithm.ZLIB, CompressionAlgorithm.DEFLATE])
@@ -184,6 +186,7 @@ class ByteArrayTest extends Test
 		Assert.raises(function() byteArray.inflate(), IOError);
 		Assert.equals(1, byteArray.length);
 	}
+	#end
 
 	public function test_compressUncompressRoundTrip():Void
 	{
