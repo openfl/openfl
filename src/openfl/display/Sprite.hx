@@ -152,6 +152,27 @@ class Sprite extends DisplayObjectContainer
 	#end
 
 	/**
+	 * Scales the Sprite, inspired by FlxBasic.scale.
+	 * ### Example:
+	 * ```haxe
+	 * import openfl.geom.Point;
+	 * sprite.scale = new Point(scaleX, scaleY);
+	 * ```
+	 * @default (1, 1)
+	 * @see #scaleX
+	 * @see #scaleY
+	 */
+	public var scale(default, set):Point = new Point(1, 1);
+
+	private function set_scale(value:Point):Point
+	{
+		scaleX = value.x;
+		scaleY = value.y;
+		scale = value;
+		return value;
+	}
+
+	/**
 		Creates a new Sprite instance. After you create the Sprite instance, call
 		the `DisplayObjectContainer.addChild()` or
 		`DisplayObjectContainer.addChildAt()` method to add the Sprite
