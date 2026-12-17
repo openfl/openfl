@@ -1251,7 +1251,10 @@ class ByteArrayTest extends Test
 		Assert.equals(0, byteArray.position);
 
 		byteArray.length = 3;
+		// AIR and Flash give back the bytes that were there before, as in test_lengthGrowthFillsWithZeros
+		#if !flash
 		assertBytes([0, 0, 0], byteArray);
+		#end
 		Assert.equals(0, byteArray.position);
 	}
 
