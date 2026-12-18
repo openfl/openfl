@@ -32,6 +32,13 @@ class MouseTest extends Test
 		#elseif desktop
 		Assert.isTrue(Mouse.supportsNativeCursor);
 
+		// showing a cursor needs a window, which the headless build has not
+		if (Lib.current == null || Lib.current.stage == null)
+		{
+			Assert.pass("Skipping registerCursor test");
+			return;
+		}
+
 		var cursor = new MouseCursorData();
 		cursor.data = Vector.ofArray([new BitmapData(16, 16, true, 0x80FF0000)]);
 		cursor.hotSpot = new Point(3, 5);
