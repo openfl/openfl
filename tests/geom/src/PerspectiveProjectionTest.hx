@@ -1,136 +1,243 @@
 package;
 
+import openfl.errors.ArgumentError;
+import openfl.errors.TypeError;
 import openfl.geom.PerspectiveProjection;
+import openfl.geom.Point;
 import utest.Assert;
 import utest.Test;
 
-// TODO: Width/Height is 500/500 in tests for FLASH target - is SWF 500x500 ?
+// The expected values are Flash Player's output in Ruffle's perspective_projection and
+// perspective_projection_center tests. A PerspectiveProjection that belongs to no display object
+// measures its focal length against a width of 500, whatever the stage size.
 class PerspectiveProjectionTest extends Test
 {
 	public function test_new_()
 	{
 		var projection = new PerspectiveProjection();
 
-		// TODO: Looks like Flash's default value is 55.0
-		#if flash
 		Assert.equals(55.0, projection.fieldOfView);
-		#else
-		Assert.equals(0.0, projection.fieldOfView);
-		#end
-
-		// TODO: Flash's focalLength has some round/ceil I cannot reproduce
-		#if flash
-		var focalLength = (500.0 * 0.5) * (Math.cos((0.5 * projection.fieldOfView * Math.PI) / 180.0) / Math.sin((0.5 * projection.fieldOfView * Math.PI) / 180.0));
-
-		Assert.equals(Math.round(focalLength * 1000.0) / 1000.0, Math.round(projection.focalLength * 1000.0) / 1000.0);
-		#else
-		Assert.equals(0.0, projection.focalLength);
-		#end
-
-		// TODO: Isolate so integration is not needed
-
-		#if integration
-		#if flash
-		Assert.equals(500 / 2, projection.projectionCenter.x);
-		Assert.equals(500 / 2, projection.projectionCenter.y);
-		#else
-		Assert.equals(openfl.Lib.current.stage.stageWidth / 2, projection.projectionCenter.x);
-		Assert.equals(openfl.Lib.current.stage.stageHeight / 2, projection.projectionCenter.y);
-		#end
-		#end
+		assertFloat32(480.24554443359375, projection.focalLength);
+		Assert.equals(250.0, projection.projectionCenter.x);
+		Assert.equals(250.0, projection.projectionCenter.y);
 	}
 
 	public function test_fieldOfView()
 	{
 		var projection = new PerspectiveProjection();
 
-		// TODO: Looks like Flash's default value is 55.0
-		#if flash
-		Assert.equals(55.0, projection.fieldOfView);
-		#else
-		Assert.equals(0.0, projection.fieldOfView);
-		#end
+		projection.fieldOfView = 1;
+		Assert.equals(1.0, projection.fieldOfView);
+		assertFloat32(28647.1640625, projection.focalLength);
 
-		projection.fieldOfView = 40;
+		projection.fieldOfView = 2;
+		assertFloat32(14322.490234375, projection.focalLength);
 
-		// TODO: Flash is in Degrees, Others are in Radians
-		#if flash
-		Assert.equals(40.0, projection.fieldOfView);
-		#else
-		Assert.equals(40.0 * Math.PI / 180.0, projection.fieldOfView);
-		#end
+		projection.fieldOfView = 60;
+		assertFloat32(433.0126953125, projection.focalLength);
 
-		// TODO: Flash's focalLength has some round/ceil I cannot reproduce
-		#if flash
-		var focalLength = (500.0 * 0.5) * (Math.cos((0.5 * projection.fieldOfView * Math.PI) / 180.0) / Math.sin((0.5 * projection.fieldOfView * Math.PI) / 180.0));
+		projection.fieldOfView = 100;
+		Assert.equals(100.0, projection.fieldOfView);
+		assertFloat32(209.77491760253906, projection.focalLength);
 
-		Assert.equals(Math.round(focalLength * 1000.0) / 1000.0, Math.round(projection.focalLength * 1000.0) / 1000.0);
-		#else
-		var focalLength = (500 * 0.5) * (1.0 / Math.tan(40.0 * PerspectiveProjection.TO_RADIAN * 0.5));
+		projection.fieldOfView = 179;
+		Assert.equals(179.0, projection.fieldOfView);
+		assertFloat32(2.1817169189453125, projection.focalLength);
+	}
 
-		Assert.equals(focalLength, projection.focalLength);
-		#end
+	public function test_fieldOfView_range()
+	{
+		// Flash's limits: more than 0 and less than 180 (ArgumentError #2182, from Flash's error table)
+		var projection = new PerspectiveProjection();
+
+		projection.fieldOfView = 0.001;
+		Assert.equals(0.001, projection.fieldOfView);
+		projection.fieldOfView = 179.999;
+		Assert.equals(179.999, projection.fieldOfView);
+
+		assertArgumentError(2182, function() projection.fieldOfView = 0);
+		assertArgumentError(2182, function() projection.fieldOfView = 180);
+		assertArgumentError(2182, function() projection.fieldOfView = -10);
+		Assert.equals(179.999, projection.fieldOfView);
 	}
 
 	public function test_focalLength()
 	{
 		var projection = new PerspectiveProjection();
-		projection.fieldOfView = 40;
 
-		// TODO: Flash's focalLength has some round/ceil I cannot reproduce
-		#if flash
-		var focalLength = (500.0 * 0.5) * (Math.cos((0.5 * projection.fieldOfView * Math.PI) / 180.0) / Math.sin((0.5 * projection.fieldOfView * Math.PI) / 180.0));
+		projection.focalLength = 1;
+		assertDouble(179.54163620849178, projection.fieldOfView);
+		Assert.equals(1.0, projection.focalLength);
 
-		Assert.equals(Math.round(focalLength * 1000.0) / 1000.0, Math.round(projection.focalLength * 1000.0) / 1000.0);
-		#else
-		var focalLength = (500 * 0.5) * (1.0 / Math.tan(40.0 * PerspectiveProjection.TO_RADIAN * 0.5));
+		projection.focalLength = 10;
+		assertDouble(175.41877991472293, projection.fieldOfView);
+		Assert.equals(10.0, projection.focalLength);
 
-		Assert.equals(focalLength, projection.focalLength);
-		#end
+		projection.focalLength = 480;
+		assertDouble(55.02400524770291, projection.fieldOfView);
+
+		projection.focalLength = 999;
+		assertDouble(28.099475055708687, projection.fieldOfView);
+
+		projection.focalLength = 10000;
+		assertDouble(2.864192368329286, projection.fieldOfView);
+		Assert.equals(10000.0, projection.focalLength);
 	}
 
-	#if !integration
-	@Ignored
-	#end
+	public function test_focalLength_range()
+	{
+		// More than 0 (ArgumentError #2186, from Flash's error table)
+		var projection = new PerspectiveProjection();
+
+		projection.focalLength = 0.001;
+		assertFloat32(0.001, projection.focalLength);
+
+		assertArgumentError(2186, function() projection.focalLength = 0);
+		assertArgumentError(2186, function() projection.focalLength = -1);
+		assertFloat32(0.001, projection.focalLength);
+	}
+
 	public function test_projectionCenter()
 	{
 		var projection = new PerspectiveProjection();
 
-		// TODO: Isolate so integration is not needed
+		projection.projectionCenter = new Point(0, 0);
+		Assert.equals(0.0, projection.projectionCenter.x);
+		Assert.equals(0.0, projection.projectionCenter.y);
 
-		#if integration
-		#if flash
-		Assert.equals(500 / 2, projection.projectionCenter.x);
-		Assert.equals(500 / 2, projection.projectionCenter.y);
-		#else
-		Assert.equals(openfl.Lib.current.stage.stageWidth / 2, projection.projectionCenter.x);
-		Assert.equals(openfl.Lib.current.stage.stageHeight / 2, projection.projectionCenter.y);
-		#end
-		#end
+		projection.projectionCenter = new Point(100, -100);
+		Assert.equals(100.0, projection.projectionCenter.x);
+		Assert.equals(-100.0, projection.projectionCenter.y);
+
+		projection.projectionCenter = new Point(1000, 10);
+		Assert.equals(1000.0, projection.projectionCenter.x);
+		Assert.equals(10.0, projection.projectionCenter.y);
+
+		// The center changes neither the field of view nor the focal length
+		projection.focalLength = 10000;
+		projection.projectionCenter = new Point(0, 0);
+		assertDouble(2.864192368329286, projection.fieldOfView);
+		Assert.equals(10000.0, projection.focalLength);
+	}
+
+	public function test_projectionCenter_copies()
+	{
+		var projection = new PerspectiveProjection();
+
+		var input = new Point(10, 20);
+		projection.projectionCenter = input;
+		assertPoint(10, 20, projection.projectionCenter);
+
+		input.x = 100;
+		input.y = 200;
+		assertPoint(10, 20, projection.projectionCenter);
+
+		var first = projection.projectionCenter;
+		var second = projection.projectionCenter;
+		Assert.isFalse(first == second);
+		Assert.isFalse(first == input);
+
+		first.x = 300;
+		first.y = 400;
+		assertPoint(10, 20, projection.projectionCenter);
+	}
+
+	public function test_projectionCenter_null()
+	{
+		var projection = new PerspectiveProjection();
+		projection.projectionCenter = new Point(10, 20);
+
+		var errorID = 0;
+		try
+		{
+			projection.projectionCenter = null;
+		}
+		catch (e:TypeError)
+		{
+			errorID = e.errorID;
+		}
+
+		Assert.equals(2007, errorID);
+		assertPoint(10, 20, projection.projectionCenter);
+
+		projection.fieldOfView = 60;
+		assertPoint(10, 20, projection.projectionCenter);
 	}
 
 	public function test_toMatrix3D()
 	{
 		var projection = new PerspectiveProjection();
-		projection.fieldOfView = 40.0;
 
-		var matrix = projection.toMatrix3D();
+		assertRawData([480.24554443359375, 0, 0, 0, 0, 480.24554443359375, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
 
-		// TODO: Check why values are different. SWF is 800x600 but 500.0 is the correct value
-		#if flash
-		Assert.equals(686.86938, Math.round(matrix.rawData[0] * 100000.0) / 100000.0);
-		#else
-		Assert.equals(686.86935, Math.round(matrix.rawData[0] * 100000.0) / 100000.0);
-		#end
+		projection.fieldOfView = 1;
+		assertRawData([28647.1640625, 0, 0, 0, 0, 28647.1640625, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
 
-		// TODO: Check why values are different
-		#if flash
-		Assert.equals(686.86938, Math.round(matrix.rawData[5] * 100000.0) / 100000.0);
-		#else
-		Assert.equals(686.86935, Math.round(matrix.rawData[5] * 100000.0) / 100000.0);
-		#end
+		projection.fieldOfView = 100;
+		assertRawData([209.77491760253906, 0, 0, 0, 0, 209.77491760253906, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
 
-		Assert.equals(1.0, matrix.rawData[11]);
-		Assert.equals(0.0, matrix.rawData[15]);
+		projection.fieldOfView = 179;
+		assertRawData([2.1817169189453125, 0, 0, 0, 0, 2.1817169189453125, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
+
+		projection.focalLength = 1;
+		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
+
+		projection.focalLength = 10;
+		assertRawData([10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
+
+		projection.focalLength = 10000;
+		assertRawData([10000, 0, 0, 0, 0, 10000, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
+	}
+
+	public function test_toMatrix3D_center()
+	{
+		// Flash's output is for the default center, (250, 250), in a 300x200 movie: rawData[12] and
+		// rawData[13] stay 0, so the matrix does not hold the center against the stage size
+		var projection = new PerspectiveProjection();
+		var rawData = projection.toMatrix3D().rawData;
+		Assert.equals(0.0, rawData[12]);
+		Assert.equals(0.0, rawData[13]);
+	}
+
+	// A 32-bit float step of `expected`: Flash rounds the focal length to a 32-bit float, and its result
+	// can be one step away from the rounded double formula
+	private static function assertFloat32(expected:Float, actual:Float, ?pos:haxe.PosInfos):Void
+	{
+		Assert.floatEquals(expected, actual, Math.abs(expected) * 1.2e-7, null, pos);
+	}
+
+	private static function assertDouble(expected:Float, actual:Float, ?pos:haxe.PosInfos):Void
+	{
+		Assert.floatEquals(expected, actual, Math.abs(expected) * 1e-13, null, pos);
+	}
+
+	private static function assertPoint(x:Float, y:Float, point:Point, ?pos:haxe.PosInfos):Void
+	{
+		Assert.equals(x, point.x, null, pos);
+		Assert.equals(y, point.y, null, pos);
+	}
+
+	private static function assertRawData(expected:Array<Float>, actual:openfl.Vector<Float>, ?pos:haxe.PosInfos):Void
+	{
+		Assert.equals(16, actual.length, null, pos);
+		for (i in 0...16)
+		{
+			Assert.floatEquals(expected[i], actual[i], Math.abs(expected[i]) * 1.2e-7, "rawData[" + i + "]", pos);
+		}
+	}
+
+	private static function assertArgumentError(errorID:Int, f:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		var thrownID = 0;
+		try
+		{
+			f();
+		}
+		catch (e:ArgumentError)
+		{
+			thrownID = e.errorID;
+		}
+
+		Assert.equals(errorID, thrownID, "the ArgumentError's errorID", pos);
 	}
 }

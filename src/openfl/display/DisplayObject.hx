@@ -15,6 +15,7 @@ import openfl.events.TouchEvent;
 import openfl.filters.BitmapFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
+import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.geom.Transform;
@@ -194,6 +195,7 @@ import js.html.CSSStyleDeclaration;
 @:access(openfl.filters.BitmapFilter)
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
+@:access(openfl.geom.PerspectiveProjection)
 @:access(openfl.geom.Rectangle)
 @:access(openfl.geom.Transform)
 class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (openfl_dynamic && haxe_ver < "4.0.0") implements Dynamic<DisplayObject> #end
@@ -986,6 +988,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __metaData:Dynamic;
 	@:noCompletion private var __name:String;
 	@:noCompletion private var __objectTransform:Transform;
+	@:noCompletion private var __perspectiveProjection:PerspectiveProjection;
 	@:noCompletion private var __renderable:Bool;
 	@:noCompletion private var __renderDirty:Bool;
 	@:noCompletion private var __renderParent:DisplayObject;
@@ -2035,6 +2038,41 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		{
 			__renderTransform.__translateTransformed(-__scrollRect.x, -__scrollRect.y);
 		}
+	}
+
+	// The projection this object sets, or the default that the stage and the root have; with `create`,
+	// that default is stored so that it can be changed
+	@:noCompletion private function __getPerspectiveProjection(create:Bool):PerspectiveProjection
+	{
+		if (__perspectiveProjection != null || !__hasDefaultPerspectiveProjection())
+		{
+			return __perspectiveProjection;
+		}
+
+		var projection = new PerspectiveProjection();
+
+		if (stage != this)
+		{
+			// The root's projection is centered on the stage
+			var stage = this.stage != null ? this.stage : (Lib.current != null ? Lib.current.stage : null);
+
+			if (stage != null)
+			{
+				projection.__projectionCenter.setTo(stage.stageWidth / 2, stage.stageHeight / 2);
+			}
+		}
+
+		if (create)
+		{
+			__perspectiveProjection = projection;
+		}
+
+		return projection;
+	}
+
+	@:noCompletion private inline function __hasDefaultPerspectiveProjection():Bool
+	{
+		return stage == this || this == Lib.current;
 	}
 
 	@:noCompletion private function __setMask(value:DisplayObject):Void

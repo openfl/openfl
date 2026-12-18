@@ -63,6 +63,7 @@ import openfl.display.DisplayObject;
 #end
 @:access(openfl.display.DisplayObject)
 @:access(openfl.geom.ColorTransform)
+@:access(openfl.geom.PerspectiveProjection)
 class Transform
 {
 	/**
@@ -127,7 +128,21 @@ class Transform
 	**/
 	public var matrix3D(get, set):Matrix3D;
 
-	// @:noCompletion @:dox(hide) @:require(flash10) public var perspectiveProjection:PerspectiveProjection;
+	/**
+		Provides access to the PerspectiveProjection object of a three-dimensional display object.
+		The PerspectiveProjection object can be used to modify the perspective transformation of the
+		stage or to assign a perspective transformation to all the three-dimensional children of a
+		display object.
+
+		Based on the field of view and aspect ratio (dimensions) of the stage, a default
+		PerspectiveProjection object is assigned to the root object. An ordinary display object has
+		none, and reads `null`, until one is set; setting `null` on the root or the stage gives it
+		its default back.
+
+		Setting the property copies the given object. Reading it returns a new object each time, but
+		one that changes the display object's projection when its properties are set.
+	**/
+	public var perspectiveProjection(get, set):PerspectiveProjection;
 
 	/**
 		A Rectangle object that defines the bounding rectangle of the display
@@ -159,6 +174,10 @@ class Transform
 			"matrix3D": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_matrix3D (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_matrix3D (v); }")
+			},
+			"perspectiveProjection": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_perspectiveProjection (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_perspectiveProjection (v); }")
 			},
 		});
 	}
@@ -326,6 +345,38 @@ class Transform
 		__hasMatrix3D = true;
 
 		__setTransform(value.rawData[0], value.rawData[1], value.rawData[4], value.rawData[5], value.rawData[12], value.rawData[13]);
+
+		return value;
+	}
+
+	@:noCompletion private function get_perspectiveProjection():PerspectiveProjection
+	{
+		if (__displayObject.__getPerspectiveProjection(false) == null)
+		{
+			return null;
+		}
+
+		var projection = new PerspectiveProjection();
+		projection.__displayObject = __displayObject;
+		return projection;
+	}
+
+	@:noCompletion private function set_perspectiveProjection(value:PerspectiveProjection):PerspectiveProjection
+	{
+		if (value == null)
+		{
+			// The stage and the root fall back to their default
+			__displayObject.__perspectiveProjection = null;
+		}
+		else
+		{
+			var projection = new PerspectiveProjection();
+			projection.__fieldOfView = value.fieldOfView;
+			projection.__projectionCenter = value.projectionCenter;
+			__displayObject.__perspectiveProjection = projection;
+		}
+
+		__displayObject.__setRenderDirty();
 
 		return value;
 	}

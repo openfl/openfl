@@ -1,6 +1,12 @@
 package openfl.geom;
 
 #if !flash
+import haxe.io.FPHelper;
+import openfl.display.DisplayObject;
+import openfl.errors.ArgumentError;
+import openfl.errors.TypeError;
+import openfl.utils._internal.Lib;
+
 /**
 	The `PerspectiveProjection` class provides an easy way to assign or modify the perspective
 	transformations of a display object and all of its children. For more complex or custom
@@ -38,6 +44,7 @@ package openfl.geom;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.display.DisplayObject)
 class PerspectiveProjection
 {
 	@SuppressWarnings("checkstyle:FieldDocComment")
@@ -57,15 +64,23 @@ class PerspectiveProjection
 		than 0 are magnified, while positions with a z value larger than 0 are minimized. With a
 		large angle, a display object moving down the z axis appears to change size quickly and moves
 		a great distance. If the field of view is set to 0 or 180, nothing is seen on the screen.
+
+		The default value is 55.
+
+		@throws ArgumentError The value is not greater than 0 and less than 180.
 	**/
 	public var fieldOfView(get, set):Float;
 
 	/**
 		The distance between the eye or the viewpoint's origin (0,0,0) and the display object located
 		in the z axis. During the perspective transformation, the `focalLength` is calculated dynamically
-		using the angle of the field of view and the stage's aspect ratio (stage width divided by stage height).
+		using the angle of the field of view and a width: the stage width for the projection of a
+		display object other than the stage, 500 otherwise. Setting `focalLength` changes
+		`fieldOfView` to match.
+
+		@throws ArgumentError The value is not greater than 0.
 	**/
-	public var focalLength:Float;
+	public var focalLength(get, set):Float;
 
 	/**
 		A two-dimensional point representing the center of the projection, the vanishing point for the display object.
@@ -73,32 +88,48 @@ class PerspectiveProjection
 		The projectionCenter property is an offset to the default registration point that is the upper left of the stage,
 		point (0,0). The default projection transformation center is in the middle of the stage, which means the
 		three-dimensional display objects disappear toward the center of the stage as they move backwards in the z axis.
-	**/
-	public var projectionCenter:Point; // FIXME: does this do anything at all?
+		A new `PerspectiveProjection` has its center at (250, 250); the root's default is the center of the stage.
 
+		Reading the property returns a copy, and setting it copies the given point.
+
+		@throws TypeError The value is `null`.
+	**/
+	public var projectionCenter(get, set):Point;
+
+	// Set on the objects that Transform.perspectiveProjection returns: they read and write the
+	// display object's projection, as in Flash, instead of their own values
+	@:noCompletion private var __displayObject:DisplayObject;
 	@:noCompletion private var __fieldOfView:Float;
-	@:noCompletion private var matrix3D:Matrix3D;
+	@:noCompletion private var __projectionCenter:Point;
 
 	#if openfljs
 	@:noCompletion private static function __init__()
 	{
-		untyped Object.defineProperty(PerspectiveProjection.prototype, "fieldOfView", {
-			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_fieldOfView (); }"),
-			set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_fieldOfView (v); }")
+		untyped Object.defineProperties(PerspectiveProjection.prototype, {
+			"fieldOfView": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_fieldOfView (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_fieldOfView (v); }")
+			},
+			"focalLength": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_focalLength (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_focalLength (v); }")
+			},
+			"projectionCenter": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_projectionCenter (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_projectionCenter (v); }")
+			},
 		});
 	}
 	#end
 
 	/**
-		Creates an instance of a PerspectiveProjection object.
+		Creates an instance of a PerspectiveProjection object, with a field of view of 55 degrees and
+		its projection center at (250, 250).
 	**/
 	public function new()
 	{
-		__fieldOfView = 0;
-		this.focalLength = 0;
-
-		matrix3D = new Matrix3D();
-		projectionCenter = new Point(#if !openfl_unit_testing Lib.current.stage.stageWidth / 2, Lib.current.stage.stageHeight / 2 #end);
+		__fieldOfView = 55;
+		__projectionCenter = new Point(250, 250);
 	}
 
 	/**
@@ -109,20 +140,14 @@ class PerspectiveProjection
 		to specify the perspective transformation. If when using the `PerspectiveProjection` object, a `Matrix3D`
 		object was needed, the `toMatrix3D()` method can retrieve the underlying `Matrix3D` object of the display object.
 		For example, the `toMatrix3D()` method can be used with the `Utils3D.projectVectors()` method.
+
+		The matrix scales x and y by `focalLength` and copies z into w. It does not include `projectionCenter`.
+
 		@return The underlying `Matrix3D` object.
 	**/
 	public function toMatrix3D():Matrix3D
 	{
-		if (#if neko __fieldOfView == null || #end projectionCenter == null) return null;
-
-		var _mp = matrix3D.rawData;
-		_mp[0] = focalLength;
-		_mp[5] = focalLength;
-		_mp[11] = 1.0;
-		_mp[15] = 0;
-
-		// matrix3D.rawData = [357.0370178222656,0,0,0,0,357.0370178222656,0,0,0,0,1,1,0,0,0,0];
-		return matrix3D;
+		return toMatrix3DToOutput(null);
 	}
 
 	/**
@@ -139,36 +164,146 @@ class PerspectiveProjection
 	**/
 	public function toMatrix3DToOutput(output:Matrix3D):Matrix3D
 	{
-		if (#if neko __fieldOfView == null || #end projectionCenter == null) return null;
-
 		if (output == null)
 		{
 			output = new Matrix3D();
 		}
 
-		var _mp = output.rawData;
-		_mp[0] = focalLength;
-		_mp[5] = focalLength;
-		_mp[11] = 1.0;
-		_mp[15] = 0;
+		var focalLength = get_focalLength();
+		var rawData = output.rawData;
 
-		// output.rawData = [357.0370178222656,0,0,0,0,357.0370178222656,0,0,0,0,1,1,0,0,0,0];
+		for (i in 0...16)
+		{
+			rawData[i] = 0;
+		}
+
+		rawData[0] = focalLength;
+		rawData[5] = focalLength;
+		rawData[10] = 1;
+		rawData[11] = 1;
+
 		return output;
+	}
+
+	// The projection holding the values: this one, or the display object's. A display object that has
+	// none reads as the default and ignores changes, unless it is the stage or the root, whose default
+	// is stored when `create` is set so that it can be changed.
+	@:noCompletion private function __getSource(create:Bool):PerspectiveProjection
+	{
+		if (__displayObject == null)
+		{
+			return this;
+		}
+
+		return __displayObject.__getPerspectiveProjection(create);
+	}
+
+	// Flash measures the focal length against the stage width for a display object's projection, but
+	// against 500 for the stage's own and for one that belongs to no display object
+	@:noCompletion private function __getWidth():Float
+	{
+		if (__displayObject != null && __displayObject.stage != __displayObject)
+		{
+			var stage = __displayObject.stage;
+
+			if (stage == null && Lib.current != null)
+			{
+				stage = Lib.current.stage;
+			}
+
+			if (stage != null)
+			{
+				return stage.stageWidth;
+			}
+		}
+
+		return 500;
+	}
+
+	@:noCompletion private function __setRenderDirty():Void
+	{
+		if (__displayObject != null)
+		{
+			__displayObject.__setRenderDirty();
+		}
+	}
+
+	// Flash stores the focal length as a 32-bit float
+	@:noCompletion private static inline function __toFloat32(value:Float):Float
+	{
+		return FPHelper.i32ToFloat(FPHelper.floatToI32(value));
 	}
 
 	// Getters & Setters
 	@:noCompletion private function get_fieldOfView():Float
 	{
-		return __fieldOfView;
+		var source = __getSource(false);
+		return source != null ? source.__fieldOfView : 55;
 	}
 
-	@:noCompletion private function set_fieldOfView(fieldOfView:Float):Float
+	@:noCompletion private function set_fieldOfView(value:Float):Float
 	{
-		__fieldOfView = fieldOfView * TO_RADIAN;
+		if (value <= 0 || value >= 180)
+		{
+			throw new ArgumentError("Error #2182: Invalid fieldOfView value.  The value must be greater than 0 and less than 180.", 2182);
+		}
 
-		this.focalLength = 250.0 * (1.0 / Math.tan(__fieldOfView * 0.5));
+		var source = __getSource(true);
 
-		return __fieldOfView;
+		if (source != null)
+		{
+			source.__fieldOfView = value;
+			__setRenderDirty();
+		}
+
+		return value;
+	}
+
+	@:noCompletion private function get_focalLength():Float
+	{
+		return __toFloat32((__getWidth() / 2) / Math.tan(get_fieldOfView() * TO_RADIAN / 2));
+	}
+
+	@:noCompletion private function set_focalLength(value:Float):Float
+	{
+		if (value <= 0)
+		{
+			throw new ArgumentError("Error #2186: Invalid focalLength " + value + ".", 2186);
+		}
+
+		var source = __getSource(true);
+
+		if (source != null)
+		{
+			source.__fieldOfView = 2 * Math.atan((__getWidth() / 2) / value) * 180 / Math.PI;
+			__setRenderDirty();
+		}
+
+		return value;
+	}
+
+	@:noCompletion private function get_projectionCenter():Point
+	{
+		var source = __getSource(false);
+		return source != null ? source.__projectionCenter.clone() : new Point(250, 250);
+	}
+
+	@:noCompletion private function set_projectionCenter(value:Point):Point
+	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter point must be non-null.", 2007);
+		}
+
+		var source = __getSource(true);
+
+		if (source != null)
+		{
+			source.__projectionCenter.setTo(value.x, value.y);
+			__setRenderDirty();
+		}
+
+		return value;
 	}
 }
 #else

@@ -14,6 +14,7 @@ class Tests
 		runner.addCase(new PointTest());
 		runner.addCase(new RectangleTest());
 		runner.addCase(new TransformTest());
+		runner.addCase(new Transform3DTest());
 		runner.addCase(new Utils3DTest());
 		runner.addCase(new Vector3DTest());
 		Report.create(runner);
