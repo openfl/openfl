@@ -2,14 +2,15 @@ package flash.printing;
 
 #if flash
 import openfl.display.Sprite;
+import openfl.events.EventDispatcher;
 import openfl.geom.Rectangle;
 import openfl.Vector;
 
-extern class PrintJob
+extern class PrintJob extends EventDispatcher
 {
 	#if (haxe_ver < 4.3)
 	@:require(flash10_1) public static var isSupported(default, never):Bool;
-	public var orientation:PrintJobOrientation;
+	public var orientation#if !air (default, never) #end:PrintJobOrientation;
 	public var pageHeight(default, never):Int;
 	public var pageWidth(default, never):Int;
 	public var paperHeight(default, never):Int;
@@ -44,16 +45,18 @@ extern class PrintJob
 	@:flash.property var printer(get, set):String;
 	#end
 	#end
+	#if air
 	public static var active(default, never):Bool;
 	public static var printers(default, never):Vector<String>;
 	public static var supportsPageSetupDialog(default, never):Bool;
+	#end
 
 	public function new();
 	public function addPage(sprite:Sprite, printArea:Rectangle = null, options:PrintJobOptions = null, frameNum:Int = 0):Void;
+	public function send():Void;
 	public function start():Bool;
 	#if air
 	public function selectPaperSize(paperSize:PaperSize):Void;
-	public function send():Void;
 	public function showPageSetupDialog():Bool;
 	public function start2(?uiOptions:PrintUIOptions, showPrintDialog:Bool = true):Bool;
 	public function terminate():Void;

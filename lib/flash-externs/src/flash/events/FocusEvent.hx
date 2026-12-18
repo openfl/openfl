@@ -16,7 +16,7 @@ extern class FocusEvent extends Event
 	public var direction:flash.display.FocusDirection;
 	#end
 	@:require(flash10) public var isRelatedObjectInaccessible:Bool;
-	public var keyCode:Int;
+	public var keyCode:UInt;
 	public var relatedObject:InteractiveObject;
 	public var shiftKey:Bool;
 	#else
@@ -29,8 +29,8 @@ extern class FocusEvent extends Event
 	@:flash.property var shiftKey(get, set):Bool;
 	#end
 
-	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, relatedObject:InteractiveObject = null, shiftKey:Bool = false,
-		keyCode:Int = 0);
+	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, relatedObject:InteractiveObject = null, shiftKey:Bool = false,
+		keyCode:UInt = 0);
 	public override function clone():FocusEvent;
 
 	#if (haxe_ver >= 4.3)

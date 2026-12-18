@@ -9,7 +9,7 @@ package flash.errors;
 	@:flash.property var errorID(get, never):Int;
 	#end
 
-	public static var length:Int;
+	public static var length(default, never):Int;
 	public var message:String; // Dynamic
 	public var name:String; // Dynamic
 	public function new(message:String = "", id:Int = 0);

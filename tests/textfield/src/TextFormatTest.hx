@@ -179,4 +179,40 @@ class TextFormatTest extends Test
 		var textFormat = new TextFormat();
 		Assert.isNull(textFormat.url);
 	}
+
+	#if !flash
+	public function test_mergeWithDifferentFontName()
+	{
+		var fontName1:String = "Verdana";
+		var fontName2:String = "Arial";
+		var textFormat1 = new TextFormat();
+		textFormat1.font = fontName1;
+		var textFormat2 = new TextFormat();
+		textFormat2.font = fontName2;
+		@:privateAccess textFormat1.__merge(textFormat2);
+		Assert.equals(fontName2, textFormat1.font);
+	}
+
+	public function test_mergeWithNullFontName()
+	{
+		var fontName:String = "Verdana";
+		var textFormat1 = new TextFormat();
+		textFormat1.font = fontName;
+		var textFormat2 = new TextFormat();
+		textFormat2.font = null;
+		@:privateAccess textFormat1.__merge(textFormat2);
+		Assert.equals(fontName, textFormat1.font);
+	}
+
+	public function test_mergeWithEmptyFontName()
+	{
+		var fontName:String = "Verdana";
+		var textFormat1 = new TextFormat();
+		textFormat1.font = fontName;
+		var textFormat2 = new TextFormat();
+		textFormat2.font = "";
+		@:privateAccess textFormat1.__merge(textFormat2);
+		Assert.equals(fontName, textFormat1.font);
+	}
+	#end
 }

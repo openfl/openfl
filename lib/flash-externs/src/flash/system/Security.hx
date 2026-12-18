@@ -1,7 +1,7 @@
 package flash.system;
 
 #if flash
-extern class Security
+@:final extern class Security
 {
 	#if (haxe_ver < 4.3)
 	@:require(flash10_1) public static var APPLICATION(default, never):String;

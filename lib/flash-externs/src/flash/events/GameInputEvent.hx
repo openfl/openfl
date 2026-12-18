@@ -16,7 +16,7 @@ import openfl.ui.GameInputDevice;
 	@:flash.property var device(get, never):GameInputDevice;
 	#end
 
-	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, device:GameInputDevice = null);
+	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, device:GameInputDevice = null);
 	public override function clone():GameInputEvent;
 
 	#if (haxe_ver >= 4.3)
