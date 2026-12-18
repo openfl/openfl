@@ -63,6 +63,7 @@ import openfl.display.DisplayObject;
 #end
 @:access(openfl.display.DisplayObject)
 @:access(openfl.geom.ColorTransform)
+@:access(openfl.geom.PerspectiveProjection)
 class Transform
 {
 	/**
@@ -107,7 +108,10 @@ class Transform
 		value (not `null`), the `matrix` property is
 		`null`.
 
-		@throws TypeError The matrix is null when being set
+		Reading the property returns a copy. Setting it gives a three-dimensional
+		display object back a two-dimensional transform. Setting it to `null`, as
+		Flash Player does, gives a two-dimensional display object a
+		three-dimensional transform made of its current matrix.
 
 		@see [Using Matrix objects](https://books.openfl.org/openfl-developers-guide/working-with-geometry/using-matrix-objects.html)
 	**/
@@ -124,10 +128,31 @@ class Transform
 		`null`. And if the `matrix3D` property is set to a
 		value (not `null`), the `matrix` property is
 		`null`.
+
+		As in Flash Player, the Matrix3D object is the display object's own, not a
+		copy: reading the property returns the same object each time, a Matrix3D
+		object that is set stays linked to the display object, and changing it,
+		for example with `appendRotation()`, changes the display object. Setting
+		the property to `null` gives the display object back a two-dimensional
+		transform, reset to the identity matrix.
 	**/
 	public var matrix3D(get, set):Matrix3D;
 
-	// @:noCompletion @:dox(hide) @:require(flash10) public var perspectiveProjection:PerspectiveProjection;
+	/**
+		Provides access to the PerspectiveProjection object of a three-dimensional display object.
+		The PerspectiveProjection object can be used to modify the perspective transformation of the
+		stage or to assign a perspective transformation to all the three-dimensional children of a
+		display object.
+
+		Based on the field of view and aspect ratio (dimensions) of the stage, a default
+		PerspectiveProjection object is assigned to the root object. An ordinary display object has
+		none, and reads `null`, until one is set; setting `null` on the root or the stage gives it
+		its default back.
+
+		Setting the property copies the given object. Reading it returns a new object each time, but
+		one that changes the display object's projection when its properties are set.
+	**/
+	public var perspectiveProjection(get, set):PerspectiveProjection;
 
 	/**
 		A Rectangle object that defines the bounding rectangle of the display
@@ -137,8 +162,6 @@ class Transform
 
 	@:noCompletion private var __colorTransform:ColorTransform;
 	@:noCompletion private var __displayObject:DisplayObject;
-	@:noCompletion private var __hasMatrix:Bool;
-	@:noCompletion private var __hasMatrix3D:Bool;
 
 	#if openfljs
 	@:noCompletion private static function __init__()
@@ -160,6 +183,10 @@ class Transform
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_matrix3D (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_matrix3D (v); }")
 			},
+			"perspectiveProjection": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_perspectiveProjection (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_perspectiveProjection (v); }")
+			},
 		});
 	}
 	#end
@@ -171,7 +198,6 @@ class Transform
 		pixelBounds = new Rectangle();
 
 		__displayObject = displayObject;
-		__hasMatrix = true;
 	}
 
 	/**
@@ -181,10 +207,8 @@ class Transform
 		three-dimensional display object relative to another three-dimensional
 		display object.
 
-		OpenFL display objects are two-dimensional, so the returned matrix
-		contains the two-dimensional transformation from this display object's
-		space to the space of `relativeTo`, with no z translation, scale or
-		rotation.
+		The matrix combines the transforms of both display objects and of their
+		ancestors, three-dimensional or not, without any perspective projection.
 
 		@param relativeTo The display object relative to which the
 						  transformation occurs. To get a Matrix3D object
@@ -198,29 +222,11 @@ class Transform
 	{
 		if (__displayObject == null || relativeTo == null) return null;
 
-		var matrix = __displayObject.__getWorldTransform().clone();
-		var inverse = relativeTo.__getWorldTransform().clone();
+		var matrix = __displayObject.__getTransform3DTo(null);
+		var inverse = relativeTo.__getTransform3DTo(null);
 		inverse.invert();
-		matrix.concat(inverse);
-
-		return new Matrix3D(new Vector<Float>([
-			matrix.a,
-			matrix.b,
-			0.0,
-			0.0,
-			matrix.c,
-			matrix.d,
-			0.0,
-			0.0,
-			0.0,
-			0.0,
-			1.0,
-			0.0,
-			matrix.tx,
-			matrix.ty,
-			0.0,
-			1.0
-		]));
+		matrix.append(inverse);
+		return matrix;
 	}
 
 	// Get & Set Methods
@@ -249,7 +255,7 @@ class Transform
 
 	@:noCompletion private function get_concatenatedMatrix():Matrix
 	{
-		if (__hasMatrix)
+		if (__displayObject.__transform3D == null)
 		{
 			return __displayObject.__getWorldTransform().clone();
 		}
@@ -259,7 +265,7 @@ class Transform
 
 	@:noCompletion private function get_matrix():Matrix
 	{
-		if (__hasMatrix)
+		if (__displayObject.__transform3D == null)
 		{
 			return __displayObject.__transform.clone();
 		}
@@ -269,46 +275,33 @@ class Transform
 
 	@:noCompletion private function set_matrix(value:Matrix):Matrix
 	{
+		if (__displayObject == null)
+		{
+			return value;
+		}
+
 		if (value == null)
 		{
-			__hasMatrix = false;
+			// Flash keeps the matrix and makes the object 3D
+			__displayObject.__enable3D();
 			return null;
 		}
 
-		__hasMatrix = true;
-		__hasMatrix3D = false;
-
-		if (__displayObject != null)
-		{
-			__setTransform(value.a, value.b, value.c, value.d, value.tx, value.ty);
-		}
+		var was3D = __displayObject.__transform3D != null;
+		__displayObject.__disable3D();
+		__setTransform(value.a, value.b, value.c, value.d, value.tx, value.ty, was3D);
 
 		return value;
 	}
 
 	@:noCompletion private function get_matrix3D():Matrix3D
 	{
-		if (__hasMatrix3D)
+		var displayObject = __displayObject;
+
+		if (displayObject.__transform3D != null)
 		{
-			var matrix = __displayObject.__transform;
-			return new Matrix3D(new Vector<Float>([
-				matrix.a,
-				matrix.b,
-				0.0,
-				0.0,
-				matrix.c,
-				matrix.d,
-				0.0,
-				0.0,
-				0.0,
-				0.0,
-				1.0,
-				0.0,
-				matrix.tx,
-				matrix.ty,
-				0.0,
-				1.0
-			]));
+			displayObject.__syncTransform3D();
+			return displayObject.__transform3D;
 		}
 
 		return null;
@@ -316,26 +309,67 @@ class Transform
 
 	@:noCompletion private function set_matrix3D(value:Matrix3D):Matrix3D
 	{
+		var displayObject = __displayObject;
+
+		if (displayObject == null)
+		{
+			return value;
+		}
+
 		if (value == null)
 		{
-			__hasMatrix3D = false;
+			// Flash resets a 3D object to the identity matrix; a 2D object is left as it is
+			if (displayObject.__transform3D != null)
+			{
+				displayObject.__disable3D();
+				__setTransform(1, 0, 0, 1, 0, 0, true);
+			}
+
 			return null;
 		}
 
-		__hasMatrix = false;
-		__hasMatrix3D = true;
-
-		__setTransform(value.rawData[0], value.rawData[1], value.rawData[4], value.rawData[5], value.rawData[12], value.rawData[13]);
+		displayObject.__setTransform3D(value);
+		displayObject.__decomposeTransform3D();
 
 		return value;
 	}
 
-	@:noCompletion private function __setTransform(a:Float, b:Float, c:Float, d:Float, tx:Float, ty:Float):Void
+	@:noCompletion private function get_perspectiveProjection():PerspectiveProjection
+	{
+		if (__displayObject.__getPerspectiveProjection(false) == null)
+		{
+			return null;
+		}
+
+		var projection = new PerspectiveProjection();
+		projection.__displayObject = __displayObject;
+		return projection;
+	}
+
+	@:noCompletion private function set_perspectiveProjection(value:PerspectiveProjection):PerspectiveProjection
+	{
+		if (value == null)
+		{
+			// The stage and the root fall back to their default
+			__displayObject.__perspectiveProjection = null;
+		}
+		else
+		{
+			var projection = new PerspectiveProjection();
+			projection.__fieldOfView = value.fieldOfView;
+			projection.__projectionCenter = value.projectionCenter;
+			__displayObject.__perspectiveProjection = projection;
+		}
+
+		return value;
+	}
+
+	@:noCompletion private function __setTransform(a:Float, b:Float, c:Float, d:Float, tx:Float, ty:Float, force:Bool = false):Void
 	{
 		if (__displayObject != null)
 		{
 			var transform = __displayObject.__transform;
-			if (transform.a == a && transform.b == b && transform.c == c && transform.d == d && transform.tx == tx && transform.ty == ty)
+			if (!force && transform.a == a && transform.b == b && transform.c == c && transform.d == d && transform.tx == tx && transform.ty == ty)
 			{
 				return;
 			}
@@ -366,7 +400,8 @@ class Transform
 
 			var rotation = (180 / Math.PI) * Math.atan2(d, c) - 90;
 
-			if (rotation != __displayObject.__rotation)
+			// The setters of a 3D object leave the sine and cosine alone, so leaving 3D recomputes them
+			if (force || rotation != __displayObject.__rotation)
 			{
 				__displayObject.__rotation = rotation;
 				var radians = rotation * (Math.PI / 180);

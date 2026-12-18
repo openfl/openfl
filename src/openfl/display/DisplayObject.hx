@@ -15,9 +15,12 @@ import openfl.events.TouchEvent;
 import openfl.filters.BitmapFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
+import openfl.geom.Matrix3D;
+import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.geom.Transform;
+import openfl.geom.Vector3D;
 import openfl.ui.MouseCursor;
 import openfl.Vector;
 #if lime
@@ -194,6 +197,7 @@ import js.html.CSSStyleDeclaration;
 @:access(openfl.filters.BitmapFilter)
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
+@:access(openfl.geom.PerspectiveProjection)
 @:access(openfl.geom.Rectangle)
 @:access(openfl.geom.Transform)
 class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (openfl_dynamic && haxe_ver < "4.0.0") implements Dynamic<DisplayObject> #end
@@ -696,33 +700,29 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	@:keep public var rotation(get, set):Float;
 
-	#if false
 	/**
 		Indicates the x-axis rotation of the DisplayObject instance, in degrees, from its original orientation
 		relative to the 3D parent container. Values from 0 to 180 represent clockwise rotation; values from 0 to
 		-180 represent counterclockwise rotation. Values outside this range are added to or subtracted from 360 to
 		obtain a value within the range.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var rotationX:Float;
-	#end
-	#if false
+	@:keep public var rotationX(get, set):Float;
+
 	/**
 		Indicates the y-axis rotation of the DisplayObject instance, in degrees, from its original orientation
 		relative to the 3D parent container. Values from 0 to 180 represent clockwise rotation; values from 0 to
 		-180 represent counterclockwise rotation. Values outside this range are added to or subtracted from 360 to
 		obtain a value within the range.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var rotationY:Float;
-	#end
-	#if false
+	@:keep public var rotationY(get, set):Float;
+
 	/**
 		Indicates the z-axis rotation of the DisplayObject instance, in degrees, from its original orientation
 		relative to the 3D parent container. Values from 0 to 180 represent clockwise rotation; values from 0 to
 		-180 represent counterclockwise rotation. Values outside this range are added to or subtracted from 360 to
 		obtain a value within the range.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var rotationZ:Float;
-	#end
+	@:keep public var rotationZ(get, set):Float;
 
 	/**
 		The current scaling grid that is in effect. If set to `null`,
@@ -813,7 +813,6 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	@:keep public var scaleY(get, set):Float;
 
-	#if false
 	/**
 		Indicates the depth scale (percentage) of an object as applied from the registration point of the object.
 		The default registration point is (0,0). 1.0 is 100% scale.
@@ -821,8 +820,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		Scaling the local coordinate system changes the `x`, `y` and `z` property values, which are defined in whole
 		pixels.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var scaleZ:Float;
-	#end
+	@:keep public var scaleZ(get, set):Float;
 
 	/**
 		The scroll rectangle bounds of the display object. The display object is
@@ -963,7 +961,19 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	@:keep public var y(get, set):Float;
 
-	// @:noCompletion @:dox(hide) @:require(flash10) var z:Float;
+	/**
+		Indicates the z coordinate position along the z-axis of the DisplayObject instance relative to
+		the 3D parent container. The z property is used for 3D coordinates, not screen or pixel
+		coordinates. Positive values move the object away from the viewer.
+
+		Setting `z`, `rotationX`, `rotationY`, `rotationZ` or `scaleZ`, even to its current value,
+		gives the display object a 3D transform, held in a Matrix3D object: `transform.matrix3D`
+		returns it and `transform.matrix` returns `null`. The x and y properties are then positions
+		relative to the 3D parent container. Setting `transform.matrix` gives the display object back
+		a 2D transform.
+	**/
+	@:keep public var z(get, set):Float;
+
 	@:noCompletion private var __alpha:Float;
 	@:noCompletion private var __blendMode:BlendMode;
 	@:noCompletion private var __cacheAsBitmap:Bool;
@@ -992,6 +1002,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __metaData:Dynamic;
 	@:noCompletion private var __name:String;
 	@:noCompletion private var __objectTransform:Transform;
+	@:noCompletion private var __perspectiveProjection:PerspectiveProjection;
 	@:noCompletion private var __renderable:Bool;
 	@:noCompletion private var __renderDirty:Bool;
 	@:noCompletion private var __renderParent:DisplayObject;
@@ -1000,14 +1011,21 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __renderTransformChanged:Bool;
 	@:noCompletion private var __rotation:Float;
 	@:noCompletion private var __rotationCosine:Float;
+	@:noCompletion private var __rotationX:Float;
+	@:noCompletion private var __rotationY:Float;
 	@:noCompletion private var __rotationSine:Float;
 	@:noCompletion private var __scale9Grid:Rectangle;
 	@:noCompletion private var __scaleX:Float;
 	@:noCompletion private var __scaleY:Float;
+	@:noCompletion private var __scaleZ:Float;
 	@:noCompletion private var __scrollRect:Rectangle;
 	@:noCompletion private var __shader:Shader;
 	@:noCompletion private var __tempPoint:Point;
 	@:noCompletion private var __transform:Matrix;
+	// null while the object is 2D; when 3D, __transform holds its x-y part, which 2D code uses
+	@:noCompletion private var __transform3D:Matrix3D;
+	// __transform3D's values when last read, to notice changes made through its own methods
+	@:noCompletion private var __transform3DData:Vector<Float>;
 	@:noCompletion private var __transformDirty:Bool;
 	@:noCompletion private var __visible:Bool;
 	@:noCompletion private var __worldAlpha:Float;
@@ -1085,6 +1103,18 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_rotation (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_rotation (v); }")
 			},
+			"rotationX": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_rotationX (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_rotationX (v); }")
+			},
+			"rotationY": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_rotationY (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_rotationY (v); }")
+			},
+			"rotationZ": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_rotationZ (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_rotationZ (v); }")
+			},
 			"scale9Grid": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_scale9Grid (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_scale9Grid (v); }")
@@ -1096,6 +1126,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			"scaleY": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_scaleY (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_scaleY (v); }")
+			},
+			"scaleZ": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_scaleZ (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_scaleZ (v); }")
 			},
 			"scrollRect": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_scrollRect (); }"),
@@ -1125,6 +1159,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_y (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_y (v); }")
 			},
+			"z": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_z (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_z (v); }")
+			},
 		});
 	}
 	#end
@@ -1144,8 +1182,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		__rotation = 0;
 		__rotationSine = 0;
 		__rotationCosine = 1;
+		__rotationX = 0;
+		__rotationY = 0;
 		__scaleX = 1;
 		__scaleY = 1;
+		__scaleZ = 1;
 
 		__worldAlpha = 1;
 		__worldBlendMode = NORMAL;
@@ -1332,7 +1373,55 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return __globalToLocal(pos, new Point());
 	}
 
-	// @:noCompletion @:dox(hide) @:require(flash10) public function globalToLocal3D (point:Point):Vector3D;
+	/**
+		Converts a two-dimensional point from the Stage (global) coordinates to a three-dimensional
+		display object's (local) coordinates.
+
+		The result is where the line of sight through the point, from the viewpoint of the perspective
+		projection that applies to this display object, meets the display object's own plane (its
+		local z of 0). The projection is the one set on the nearest ancestor, otherwise the root's.
+
+		@param point A two dimensional Point object representing global x and y coordinates.
+		@return A Vector3D object with coordinates relative to the three-dimensional display object.
+	**/
+	public function globalToLocal3D(point:Point):Vector3D
+	{
+		var container = __getProjectionContainer();
+		var projection = __getProjectionView(container);
+		var center = projection.projectionCenter;
+		var focalLength = projection.focalLength;
+
+		var x = point.x;
+		var y = point.y;
+
+		if (container != null)
+		{
+			var renderTransform = container.__getRenderTransform();
+			x = renderTransform.__transformInverseX(point.x, point.y);
+			y = renderTransform.__transformInverseY(point.x, point.y);
+		}
+
+		var matrix = __getTransform3DTo(container);
+
+		if (!matrix.invert())
+		{
+			return new Vector3D();
+		}
+
+		// The line of sight runs from the eye, focalLength in front of the projection center, through the
+		// point on the screen; both ends are taken into local space, where the plane is z = 0
+		var eye = matrix.transformVector(new Vector3D(center.x, center.y, -focalLength));
+		var screen = matrix.transformVector(new Vector3D(x, y, 0));
+		var deltaZ = screen.z - eye.z;
+
+		if (deltaZ == 0)
+		{
+			return new Vector3D(screen.x, screen.y, 0);
+		}
+
+		var t = -eye.z / deltaZ;
+		return new Vector3D(eye.x + (screen.x - eye.x) * t, eye.y + (screen.y - eye.y) * t, 0);
+	}
 
 	/**
 		Evaluates the bounding box of the display object to see if it overlaps or
@@ -1420,7 +1509,45 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return __getRenderTransform().transformPoint(point);
 	}
 
-	// @:noCompletion @:dox(hide) @:require(flash10) public function local3DToGlobal (point3d:Vector3D):Point;
+	/**
+		Converts a three-dimensional point of the three-dimensional display object's (local)
+		coordinates to a two-dimensional point in the Stage (global) coordinates.
+
+		For example, you can only use two-dimensional coordinates (x,y) to draw with the
+		`display.Graphics` methods. To draw a three-dimensional object, you need to map the
+		three-dimensional coordinates of a display object to two-dimensional coordinates. First, create
+		a Vector3D object that holds the x-, y-, and z- coordinates of the three-dimensional display
+		object. Then pass the Vector3D object to the `local3DToGlobal()` method as the `point3d`
+		parameter. The method returns a two-dimensional Point object that can be used with the Graphics
+		API to draw the three-dimensional object.
+
+		The point is projected with the perspective projection set on the nearest ancestor, otherwise
+		the root's.
+
+		@param point3d A Vector3D object containing either a three-dimensional point or the coordinates
+		of the three-dimensional display object.
+		@return A two-dimensional point representing a three-dimensional point in two-dimensional space.
+	**/
+	public function local3DToGlobal(point3d:Vector3D):Point
+	{
+		var container = __getProjectionContainer();
+		var projection = __getProjectionView(container);
+		var center = projection.projectionCenter;
+		var focalLength = projection.focalLength;
+
+		var position = __getTransform3DTo(container).transformVector(point3d);
+
+		// The eye is focalLength in front of the projection center, so z = 0 is drawn at its own size
+		var scale = focalLength / (focalLength + position.z);
+		var global = new Point(center.x + (position.x - center.x) * scale, center.y + (position.y - center.y) * scale);
+
+		if (container != null)
+		{
+			container.__getRenderTransform().__transformPoint(global);
+		}
+
+		return global;
+	}
 
 	@SuppressWarnings("checkstyle:Dynamic")
 	public override function removeEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false):Void
@@ -1825,6 +1952,13 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function __setStageReference(stage:Stage):Void
 	{
+		if (__transform3D != null && this.stage != stage)
+		{
+			__removeTransform3DObject();
+			this.stage = stage;
+			__addTransform3DObject();
+		}
+
 		this.stage = stage;
 
 		if (stage != null)
@@ -1875,6 +2009,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function __update(transformOnly:Bool, updateChildren:Bool):Void
 	{
+		if (__transform3D != null) __syncTransform3D();
+
 		var renderParent = __renderParent != null ? __renderParent : parent;
 		if (__isMask && renderParent == null) renderParent = __maskTarget;
 		__renderable = (__visible && __scaleX != 0 && __scaleY != 0 && !__isMask && (renderParent == null || !renderParent.__isMask));
@@ -2034,6 +2170,340 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		if (__scrollRect != null)
 		{
 			__renderTransform.__translateTransformed(-__scrollRect.x, -__scrollRect.y);
+		}
+	}
+
+	// The stage looks at the 3D matrices of its objects before each frame, since a matrix can be changed
+	// through its own methods, which do not mark anything dirty
+	@:noCompletion private function __addTransform3DObject():Void
+	{
+		if (stage != null)
+		{
+			if (stage.__transform3DObjects == null)
+			{
+				stage.__transform3DObjects = [];
+			}
+
+			stage.__transform3DObjects.push(this);
+		}
+	}
+
+	@:noCompletion private function __removeTransform3DObject():Void
+	{
+		if (stage != null && stage.__transform3DObjects != null)
+		{
+			stage.__transform3DObjects.remove(this);
+		}
+	}
+
+	// Reads the 3D properties back from the 3D matrix, with Euler angles. Like Flash's Matrix3D.decompose(),
+	// it makes the axes perpendicular first (Gram-Schmidt), so a skew goes into the scales, not the angles.
+	// The third axis is the cross product of the first two, and scaleZ is the z column's part along it:
+	// the same as Gram-Schmidt, negative for a mirrored matrix, and the angles never depend on a z
+	// column that lies in the x-y plane.
+	@:noCompletion private function __decomposeTransform3D():Void
+	{
+		var rawData = __transform3D.rawData;
+		var x0 = rawData[0], x1 = rawData[1], x2 = rawData[2];
+		var y0 = rawData[4], y1 = rawData[5], y2 = rawData[6];
+
+		var scaleX = Math.sqrt(x0 * x0 + x1 * x1 + x2 * x2);
+		if (scaleX != 0)
+		{
+			x0 /= scaleX;
+			x1 /= scaleX;
+			x2 /= scaleX;
+		}
+
+		var dot = y0 * x0 + y1 * x1 + y2 * x2;
+		y0 -= dot * x0;
+		y1 -= dot * x1;
+		y2 -= dot * x2;
+		var scaleY = Math.sqrt(y0 * y0 + y1 * y1 + y2 * y2);
+
+		__scaleX = scaleX;
+		__scaleY = scaleY;
+
+		if (scaleX == 0 || scaleY == 0)
+		{
+			// Without both of the first axes there is no frame: the angles keep their values, and scaleZ
+			// is the length of the z column
+			__scaleZ = Math.sqrt(rawData[8] * rawData[8] + rawData[9] * rawData[9] + rawData[10] * rawData[10]);
+			return;
+		}
+
+		y0 /= scaleY;
+		y1 /= scaleY;
+		y2 /= scaleY;
+
+		var z0 = x1 * y2 - x2 * y1;
+		var z1 = x2 * y0 - x0 * y2;
+		var z2 = x0 * y1 - x1 * y0;
+		__scaleZ = rawData[8] * z0 + rawData[9] * z1 + rawData[10] * z2;
+
+		// Rounding can take a tiny axis past 1 once normalized
+		if (x2 > 1) x2 = 1;
+		else if (x2 < -1) x2 = -1;
+
+		var rotationX = 0.0;
+		var rotationY = Math.asin(-x2);
+		var rotationZ = 0.0;
+
+		if (x2 != 1 && x2 != -1)
+		{
+			rotationX = Math.atan2(y2, z2);
+			rotationZ = Math.atan2(x1, x0);
+		}
+		else
+		{
+			// Looking along x, only the sum or the difference of rotationX and rotationZ shows: it goes
+			// into rotationX, signed so that the matrix rebuilds as it was
+			rotationX = Math.atan2(-x2 * y0, y1);
+		}
+
+		__rotationX = rotationX * 180 / Math.PI;
+		__rotationY = rotationY * 180 / Math.PI;
+		__rotation = rotationZ * 180 / Math.PI;
+	}
+
+	// Gives back a 2D transform: __transform already holds its x-y part
+	@:noCompletion private function __disable3D():Void
+	{
+		if (__transform3D == null) return;
+
+		__removeTransform3DObject();
+		__transform3D = null;
+		__transform3DData = null;
+		__rotationX = 0;
+		__rotationY = 0;
+		__scaleZ = 1;
+		__setTransformDirty();
+	}
+
+	// Gives the object a 3D transform made of its 2D one, keeping a skew, as setting z does in Flash
+	@:noCompletion private function __enable3D():Void
+	{
+		if (__transform3D != null)
+		{
+			__syncTransform3D();
+			return;
+		}
+
+		var matrix = new Matrix3D();
+		var rawData = matrix.rawData;
+		rawData[0] = __transform.a;
+		rawData[1] = __transform.b;
+		rawData[4] = __transform.c;
+		rawData[5] = __transform.d;
+		rawData[12] = __transform.tx;
+		rawData[13] = __transform.ty;
+
+		__rotationX = 0;
+		__rotationY = 0;
+		__scaleZ = 1;
+		__setTransform3D(matrix);
+	}
+
+	// Copies the x-y part of the 3D matrix to the 2D transform, which bounds, hit tests and the
+	// renderers use
+	@:noCompletion private function __flattenTransform3D():Void
+	{
+		var rawData = __transform3D.rawData;
+		__transform.a = rawData[0];
+		__transform.b = rawData[1];
+		__transform.c = rawData[4];
+		__transform.d = rawData[5];
+		__transform.tx = rawData[12];
+		__transform.ty = rawData[13];
+	}
+
+	// This object's transform as a 3D matrix, a 2D one taken as it is in the x-y plane
+	@:noCompletion private function __getLocalTransform3D():Matrix3D
+	{
+		if (__transform3D != null)
+		{
+			__syncTransform3D();
+			return __transform3D.clone();
+		}
+
+		var matrix = new Matrix3D();
+		var rawData = matrix.rawData;
+		rawData[0] = __transform.a;
+		rawData[1] = __transform.b;
+		rawData[4] = __transform.c;
+		rawData[5] = __transform.d;
+		rawData[12] = __transform.tx;
+		rawData[13] = __transform.ty;
+		return matrix;
+	}
+
+	// The projection this object sets, or the default that the stage and the root have; with `create`,
+	// that default is stored so that it can be changed
+	@:noCompletion private function __getPerspectiveProjection(create:Bool):PerspectiveProjection
+	{
+		if (__perspectiveProjection != null || !__hasDefaultPerspectiveProjection())
+		{
+			return __perspectiveProjection;
+		}
+
+		var projection = new PerspectiveProjection();
+
+		if (stage != this)
+		{
+			// The root's projection is centered on the stage
+			var stage = this.stage != null ? this.stage : (Lib.current != null ? Lib.current.stage : null);
+
+			if (stage != null)
+			{
+				projection.__projectionCenter.setTo(stage.stageWidth / 2, stage.stageHeight / 2);
+			}
+		}
+
+		if (create)
+		{
+			__perspectiveProjection = projection;
+		}
+
+		return projection;
+	}
+
+	// The ancestor whose perspective projection applies to this object: the nearest that sets one, or
+	// the root; null when there is neither, and then the root's projection applies in stage coordinates
+	@:noCompletion private function __getProjectionContainer():DisplayObject
+	{
+		var current:DisplayObject = parent;
+
+		while (current != null)
+		{
+			if (current.__perspectiveProjection != null || current == Lib.current)
+			{
+				return current;
+			}
+
+			current = current.parent;
+		}
+
+		return null;
+	}
+
+	// A PerspectiveProjection that reads the projection of `container`, measured as Flash measures a
+	// display object's
+	@:noCompletion private function __getProjectionView(container:DisplayObject):PerspectiveProjection
+	{
+		var projection = new PerspectiveProjection();
+		projection.__displayObject = container != null ? container : Lib.current;
+		return projection;
+	}
+
+	// Concatenates the transforms from this object up to `container`, which is left out, or to the top
+	@:noCompletion private function __getTransform3DTo(container:DisplayObject):Matrix3D
+	{
+		var matrix = new Matrix3D();
+		var current = this;
+
+		while (current != null && current != container)
+		{
+			matrix.append(current.__getLocalTransform3D());
+			current = current.parent;
+		}
+
+		return matrix;
+	}
+
+	@:noCompletion private inline function __hasDefaultPerspectiveProjection():Bool
+	{
+		return stage == this || this == Lib.current;
+	}
+
+	// Rebuilds the 3D matrix from the 3D properties, keeping its translation: scale, then rotation about
+	// x, y and z, as Matrix3D.recompose() does with Euler angles
+	@:noCompletion private function __recomposeTransform3D():Void
+	{
+		var radiansX = __rotationX * (Math.PI / 180);
+		var radiansY = __rotationY * (Math.PI / 180);
+		var radiansZ = __rotation * (Math.PI / 180);
+		var cosX = Math.cos(radiansX), sinX = Math.sin(radiansX);
+		var cosY = Math.cos(radiansY), sinY = Math.sin(radiansY);
+		var cosZ = Math.cos(radiansZ), sinZ = Math.sin(radiansZ);
+
+		var rawData = __transform3D.rawData;
+		rawData[0] = cosY * cosZ * __scaleX;
+		rawData[1] = cosY * sinZ * __scaleX;
+		rawData[2] = -sinY * __scaleX;
+		rawData[3] = 0;
+		rawData[4] = (sinX * sinY * cosZ - cosX * sinZ) * __scaleY;
+		rawData[5] = (sinX * sinY * sinZ + cosX * cosZ) * __scaleY;
+		rawData[6] = sinX * cosY * __scaleY;
+		rawData[7] = 0;
+		rawData[8] = (cosX * sinY * cosZ + sinX * sinZ) * __scaleZ;
+		rawData[9] = (cosX * sinY * sinZ - sinX * cosZ) * __scaleZ;
+		rawData[10] = cosX * cosY * __scaleZ;
+		rawData[11] = 0;
+		rawData[15] = 1;
+
+		__saveTransform3D();
+		__flattenTransform3D();
+		__setTransformDirty();
+	}
+
+	@:noCompletion private function __saveTransform3D():Void
+	{
+		var rawData = __transform3D.rawData;
+
+		if (__transform3DData == null)
+		{
+			__transform3DData = rawData.concat();
+		}
+		else
+		{
+			for (i in 0...16)
+			{
+				__transform3DData[i] = rawData[i];
+			}
+		}
+	}
+
+	// Makes `matrix`, which stays linked as in Flash, the object's 3D transform
+	@:noCompletion private function __setTransform3D(matrix:Matrix3D):Void
+	{
+		var added = __transform3D == null;
+		__transform3D = matrix;
+		if (added) __addTransform3DObject();
+
+		__saveTransform3D();
+		__flattenTransform3D();
+		__setTransformDirty();
+	}
+
+	@:noCompletion private inline function __setTransform3DElement(index:Int, value:Float):Void
+	{
+		__transform3D.rawData[index] = value;
+		__transform3DData[index] = value;
+	}
+
+	// Takes in changes made to the 3D matrix through its own methods, or to x and y through the 2D
+	// transform, as TextField does
+	@:noCompletion private function __syncTransform3D():Void
+	{
+		var rawData = __transform3D.rawData;
+		var data = __transform3DData;
+
+		for (i in 0...16)
+		{
+			if (rawData[i] != data[i])
+			{
+				__saveTransform3D();
+				__decomposeTransform3D();
+				__flattenTransform3D();
+				__setTransformDirty();
+				return;
+			}
+		}
+
+		if (rawData[12] != __transform.tx || rawData[13] != __transform.ty)
+		{
+			__setTransform3DElement(12, __transform.tx);
+			__setTransform3DElement(13, __transform.ty);
 		}
 	}
 
@@ -2300,11 +2770,29 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:keep @:noCompletion private function get_rotation():Float
 	{
+		if (__transform3D != null) __syncTransform3D();
 		return __rotation;
+	}
+
+	@:noCompletion private function __normalizeRotation(value:Float):Float
+	{
+		value = value % 360.0;
+		if (value > 180.0)
+		{
+			value -= 360.0;
+		}
+		else if (value < -180.0)
+		{
+			value += 360.0;
+		}
+		return value;
 	}
 
 	@:keep @:noCompletion private function set_rotation(value:Float):Float
 	{
+		// A 3D object's rotation is its rotationZ
+		if (__transform3D != null) return set_rotationZ(value);
+
 		if (value != __rotation)
 		{
 			value = value % 360.0;
@@ -2330,6 +2818,60 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__setTransformDirty();
 		}
 
+		return value;
+	}
+
+	@:keep @:noCompletion private function get_rotationX():Float
+	{
+		if (__transform3D != null) __syncTransform3D();
+		return __rotationX;
+	}
+
+	@:keep @:noCompletion private function set_rotationX(value:Float):Float
+	{
+		__enable3D();
+		value = __normalizeRotation(value);
+		if (value != __rotationX)
+		{
+			__rotationX = value;
+			__recomposeTransform3D();
+		}
+		return value;
+	}
+
+	@:keep @:noCompletion private function get_rotationY():Float
+	{
+		if (__transform3D != null) __syncTransform3D();
+		return __rotationY;
+	}
+
+	@:keep @:noCompletion private function set_rotationY(value:Float):Float
+	{
+		__enable3D();
+		value = __normalizeRotation(value);
+		if (value != __rotationY)
+		{
+			__rotationY = value;
+			__recomposeTransform3D();
+		}
+		return value;
+	}
+
+	@:keep @:noCompletion private function get_rotationZ():Float
+	{
+		if (__transform3D != null) __syncTransform3D();
+		return __rotation;
+	}
+
+	@:keep @:noCompletion private function set_rotationZ(value:Float):Float
+	{
+		__enable3D();
+		value = __normalizeRotation(value);
+		if (value != __rotation)
+		{
+			__rotation = value;
+			__recomposeTransform3D();
+		}
 		return value;
 	}
 
@@ -2365,11 +2907,23 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:keep @:noCompletion private function get_scaleX():Float
 	{
+		if (__transform3D != null) __syncTransform3D();
 		return __scaleX;
 	}
 
 	@:keep @:noCompletion private function set_scaleX(value:Float):Float
 	{
+		if (__transform3D != null)
+		{
+			__syncTransform3D();
+			if (value != __scaleX)
+			{
+				__scaleX = value;
+				__recomposeTransform3D();
+			}
+			return value;
+		}
+
 		if (value != __scaleX)
 		{
 			__scaleX = value;
@@ -2399,11 +2953,23 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:keep @:noCompletion private function get_scaleY():Float
 	{
+		if (__transform3D != null) __syncTransform3D();
 		return __scaleY;
 	}
 
 	@:keep @:noCompletion private function set_scaleY(value:Float):Float
 	{
+		if (__transform3D != null)
+		{
+			__syncTransform3D();
+			if (value != __scaleY)
+			{
+				__scaleY = value;
+				__recomposeTransform3D();
+			}
+			return value;
+		}
+
 		if (value != __scaleY)
 		{
 			__scaleY = value;
@@ -2428,6 +2994,23 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			}
 		}
 
+		return value;
+	}
+
+	@:keep @:noCompletion private function get_scaleZ():Float
+	{
+		if (__transform3D != null) __syncTransform3D();
+		return __scaleZ;
+	}
+
+	@:keep @:noCompletion private function set_scaleZ(value:Float):Float
+	{
+		__enable3D();
+		if (value != __scaleZ)
+		{
+			__scaleZ = value;
+			__recomposeTransform3D();
+		}
 		return value;
 	}
 
@@ -2510,14 +3093,19 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		__setTransformDirty();
 
-		if (value.__hasMatrix)
+		var source = value.__displayObject;
+
+		if (source.__transform3D != null)
 		{
-			var other = value.__displayObject.__transform;
-			__objectTransform.__setTransform(other.a, other.b, other.c, other.d, other.tx, other.ty);
+			source.__syncTransform3D();
+			__objectTransform.set_matrix3D(source.__transform3D.clone());
 		}
 		else
 		{
-			__objectTransform.__hasMatrix = false;
+			var was3D = __transform3D != null;
+			__disable3D();
+			var other = source.__transform;
+			__objectTransform.__setTransform(other.a, other.b, other.c, other.d, other.tx, other.ty, was3D);
 		}
 
 		if (!__objectTransform.__colorTransform.__equals(value.__colorTransform, true)
@@ -2575,6 +3163,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:keep @:noCompletion private function get_x():Float
 	{
+		if (__transform3D != null) __syncTransform3D();
 		return __transform.tx;
 	}
 
@@ -2582,11 +3171,14 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	{
 		if (value != value) value = 0.0; // flash converts NaN to 0.0
 		if (value != __transform.tx) __setTransformDirty();
+		// Flash writes x into the 3D matrix at once, also into one the code still holds
+		if (__transform3D != null) __setTransform3DElement(12, value);
 		return __transform.tx = value;
 	}
 
 	@:keep @:noCompletion private function get_y():Float
 	{
+		if (__transform3D != null) __syncTransform3D();
 		return __transform.ty;
 	}
 
@@ -2594,7 +3186,27 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	{
 		if (value != value) value = 0.0; // flash converts NaN to 0.0
 		if (value != __transform.ty) __setTransformDirty();
+		if (__transform3D != null) __setTransform3DElement(13, value);
 		return __transform.ty = value;
+	}
+
+	@:keep @:noCompletion private function get_z():Float
+	{
+		if (__transform3D == null) return 0;
+		__syncTransform3D();
+		return __transform3D.rawData[14];
+	}
+
+	@:keep @:noCompletion private function set_z(value:Float):Float
+	{
+		if (value != value) value = 0.0;
+		__enable3D();
+		if (value != __transform3D.rawData[14])
+		{
+			__setTransform3DElement(14, value);
+			__setTransformDirty();
+		}
+		return value;
 	}
 }
 #else

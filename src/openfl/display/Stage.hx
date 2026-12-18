@@ -1067,6 +1067,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __scaleMode:StageScaleMode;
 	@:noCompletion private var __stack:Array<DisplayObject>;
 	@:noCompletion private var __touchData:Map<Int, TouchData>;
+	@:noCompletion private var __transform3DObjects:Array<DisplayObject>;
 	@:noCompletion private var __transparent:Bool;
 	@:noCompletion private var __uncaughtErrorEvents:UncaughtErrorEvents;
 	@:noCompletion private var __wasDirty:Bool;
@@ -2533,6 +2534,15 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		var cancelled = false;
 
 		var event:Event = null;
+
+		if (__transform3DObjects != null)
+		{
+			// A 3D matrix changed through its own methods marks its object dirty here
+			for (displayObject in __transform3DObjects)
+			{
+				displayObject.__syncTransform3D();
+			}
+		}
 
 		var shouldRender = #if !openfl_disable_display_render (__renderer != null #if !openfl_always_render && (__renderDirty || __forceRender) #end) #else false #end;
 
@@ -4474,6 +4484,21 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		return 0;
 	}
 
+	@:noCompletion private override function set_rotationX(value:Float):Float
+	{
+		return 0;
+	}
+
+	@:noCompletion private override function set_rotationY(value:Float):Float
+	{
+		return 0;
+	}
+
+	@:noCompletion private override function set_rotationZ(value:Float):Float
+	{
+		return 0;
+	}
+
 	@:noCompletion private function get_scaleMode():StageScaleMode
 	{
 		return __scaleMode;
@@ -4496,6 +4521,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	}
 
 	@:noCompletion private override function set_scaleY(value:Float):Float
+	{
+		return 0;
+	}
+
+	@:noCompletion private override function set_scaleZ(value:Float):Float
 	{
 		return 0;
 	}
@@ -4552,6 +4582,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	}
 
 	@:noCompletion private override function set_y(value:Float):Float
+	{
+		return 0;
+	}
+
+	@:noCompletion private override function set_z(value:Float):Float
 	{
 		return 0;
 	}
