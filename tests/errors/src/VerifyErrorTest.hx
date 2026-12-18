@@ -25,14 +25,12 @@ class VerifyErrorTest extends Test
 		Assert.equals("boom", new VerifyError("boom").message);
 	}
 
-	#if !flash
-	// Flash's own VerifyError takes only a message
+	// Flash Player gives errorID 42 for new VerifyError("My Error", 42) (Ruffle's error_tostring_more test)
 	public function test_errorID()
 	{
 		Assert.equals(0, new VerifyError().errorID);
 		Assert.equals(1014, new VerifyError("boom", 1014).errorID);
 	}
-	#end
 
 	public function test_toString()
 	{

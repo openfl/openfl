@@ -25,14 +25,12 @@ class EvalErrorTest extends Test
 		Assert.equals("boom", new EvalError("boom").message);
 	}
 
-	#if !flash
-	// Flash's own EvalError takes only a message
+	// Flash Player gives errorID 42 for new EvalError("My Error", 42) (Ruffle's error_tostring_more test)
 	public function test_errorID()
 	{
 		Assert.equals(0, new EvalError().errorID);
 		Assert.equals(1066, new EvalError("boom", 1066).errorID);
 	}
-	#end
 
 	public function test_toString()
 	{

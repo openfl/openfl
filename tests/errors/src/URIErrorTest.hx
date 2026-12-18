@@ -25,14 +25,12 @@ class URIErrorTest extends Test
 		Assert.equals("boom", new URIError("boom").message);
 	}
 
-	#if !flash
-	// Flash's own URIError takes only a message
+	// Flash Player gives errorID 42 for new URIError("My Error", 42) (Ruffle's error_tostring_more test)
 	public function test_errorID()
 	{
 		Assert.equals(0, new URIError().errorID);
 		Assert.equals(1052, new URIError("boom", 1052).errorID);
 	}
-	#end
 
 	public function test_toString()
 	{

@@ -25,14 +25,12 @@ class DefinitionErrorTest extends Test
 		Assert.equals("boom", new DefinitionError("boom").message);
 	}
 
-	#if !flash
-	// Flash's own DefinitionError takes only a message
+	// Flash Player gives errorID 42 for new DefinitionError("My Error", 42) (Ruffle's error_tostring_more test)
 	public function test_errorID()
 	{
 		Assert.equals(0, new DefinitionError().errorID);
 		Assert.equals(1021, new DefinitionError("boom", 1021).errorID);
 	}
-	#end
 
 	public function test_toString()
 	{

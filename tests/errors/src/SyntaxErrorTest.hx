@@ -25,14 +25,12 @@ class SyntaxErrorTest extends Test
 		Assert.equals("boom", new SyntaxError("boom").message);
 	}
 
-	#if !flash
-	// Flash's own SyntaxError takes only a message
+	// Flash's top-level error classes keep the id: DefinitionError, EvalError, URIError and VerifyError do in Flash Player's output (Ruffle's error_tostring_more test)
 	public function test_errorID()
 	{
 		Assert.equals(0, new SyntaxError().errorID);
 		Assert.equals(1090, new SyntaxError("boom", 1090).errorID);
 	}
-	#end
 
 	public function test_toString()
 	{

@@ -25,14 +25,12 @@ class ReferenceErrorTest extends Test
 		Assert.equals("boom", new ReferenceError("boom").message);
 	}
 
-	#if !flash
-	// Flash's own ReferenceError takes only a message
+	// Flash's top-level error classes keep the id: DefinitionError, EvalError, URIError and VerifyError do in Flash Player's output (Ruffle's error_tostring_more test)
 	public function test_errorID()
 	{
 		Assert.equals(0, new ReferenceError().errorID);
 		Assert.equals(1065, new ReferenceError("boom", 1065).errorID);
 	}
-	#end
 
 	public function test_toString()
 	{
