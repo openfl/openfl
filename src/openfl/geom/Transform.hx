@@ -222,38 +222,11 @@ class Transform
 	{
 		if (__displayObject == null || relativeTo == null) return null;
 
-		if (__displayObject.__hasTransform3DInChain() || relativeTo.__hasTransform3DInChain())
-		{
-			var matrix3D = __displayObject.__getTransform3DTo(null);
-			var inverse3D = relativeTo.__getTransform3DTo(null);
-			inverse3D.invert();
-			matrix3D.append(inverse3D);
-			return matrix3D;
-		}
-
-		var matrix = __displayObject.__getWorldTransform().clone();
-		var inverse = relativeTo.__getWorldTransform().clone();
+		var matrix = __displayObject.__getTransform3DTo(null);
+		var inverse = relativeTo.__getTransform3DTo(null);
 		inverse.invert();
-		matrix.concat(inverse);
-
-		return new Matrix3D(new Vector<Float>([
-			matrix.a,
-			matrix.b,
-			0.0,
-			0.0,
-			matrix.c,
-			matrix.d,
-			0.0,
-			0.0,
-			0.0,
-			0.0,
-			1.0,
-			0.0,
-			matrix.tx,
-			matrix.ty,
-			0.0,
-			1.0
-		]));
+		matrix.append(inverse);
+		return matrix;
 	}
 
 	// Get & Set Methods
@@ -388,8 +361,6 @@ class Transform
 			__displayObject.__perspectiveProjection = projection;
 		}
 
-		__displayObject.__setRenderDirty();
-
 		return value;
 	}
 
@@ -429,7 +400,8 @@ class Transform
 
 			var rotation = (180 / Math.PI) * Math.atan2(d, c) - 90;
 
-			if (rotation != __displayObject.__rotation)
+			// The setters of a 3D object leave the sine and cosine alone, so leaving 3D recomputes them
+			if (force || rotation != __displayObject.__rotation)
 			{
 				__displayObject.__rotation = rotation;
 				var radians = rotation * (Math.PI / 180);

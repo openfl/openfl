@@ -5,6 +5,7 @@ import openfl.geom.Matrix;
 import openfl.geom.Matrix3D;
 import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
+import openfl.geom.Transform;
 import openfl.geom.Vector3D;
 import openfl.Lib;
 import openfl.Vector;
@@ -295,6 +296,95 @@ class Transform3DTest extends Test
 		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 20, 5, 1], child.transform.getRelativeMatrix3D(parent));
 		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -20, -5, 1], parent.transform.getRelativeMatrix3D(child));
 	}
+
+	public function test_matrix_oneValueAtATime()
+	{
+		// A matrix that differs from the current one in a single value is taken
+		var sprite = new Sprite();
+		sprite.transform.matrix = new Matrix(2, 0, 0, 1, 0, 0);
+		assertMatrix(2, 0, 0, 1, 0, 0, sprite.transform.matrix);
+		sprite.transform.matrix = new Matrix(2, 0.5, 0, 1, 0, 0);
+		assertMatrix(2, 0.5, 0, 1, 0, 0, sprite.transform.matrix);
+		sprite.transform.matrix = new Matrix(2, 0.5, 0.25, 1, 0, 0);
+		assertMatrix(2, 0.5, 0.25, 1, 0, 0, sprite.transform.matrix);
+		sprite.transform.matrix = new Matrix(2, 0.5, 0.25, 3, 0, 0);
+		assertMatrix(2, 0.5, 0.25, 3, 0, 0, sprite.transform.matrix);
+		sprite.transform.matrix = new Matrix(2, 0.5, 0.25, 3, 7, 0);
+		assertMatrix(2, 0.5, 0.25, 3, 7, 0, sprite.transform.matrix);
+		sprite.transform.matrix = new Matrix(2, 0.5, 0.25, 3, 7, 9);
+		assertMatrix(2, 0.5, 0.25, 3, 7, 9, sprite.transform.matrix);
+	}
+
+	public function test_getRelativeMatrix3D_2D()
+	{
+		// Without 3D, the 2D transforms combined
+		var parent = new Sprite();
+		var child = new Sprite();
+		parent.addChild(child);
+		parent.rotation = 90;
+		parent.x = 10;
+		child.x = 5;
+
+		var rawData = child.transform.getRelativeMatrix3D(new Sprite()).rawData;
+		var expected:Array<Float> = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 10, 5, 0, 1];
+		for (i in 0...16)
+		{
+			Assert.floatEquals(expected[i], rawData[i], 1e-12, "rawData[" + i + "]");
+		}
+	}
+
+	// The tests from here to the end of the #if check OpenFL's own rules where no Flash output says what
+	// Flash Player does
+	#if !flash
+	public function test_matrix_sameMatrix()
+	{
+		// Setting the matrix the object has changes nothing, not even the rotation it reads back
+		var sprite = new Sprite();
+		sprite.rotation = 180;
+		sprite.transform.matrix = sprite.transform.matrix;
+		Assert.equals(180.0, sprite.rotation);
+	}
+
+	public function test_concatenatedMatrix()
+	{
+		var sprite = new Sprite();
+		sprite.x = 5;
+		assertMatrix(1, 0, 0, 1, 5, 0, sprite.transform.concatenatedMatrix);
+
+		sprite.z = 0;
+		Assert.isNull(sprite.transform.concatenatedMatrix);
+	}
+
+	public function test_withoutDisplayObject()
+	{
+		// A Transform made for no display object takes a matrix without failing
+		var transform = new Transform(null);
+		transform.matrix = new Matrix(2, 0, 0, 2, 0, 0);
+		transform.matrix3D = new Matrix3D();
+		Assert.pass();
+	}
+
+	public function test_perspectiveProjection_removed()
+	{
+		// A projection read before the display object's was removed reads the defaults, and changes
+		// made through it are dropped
+		var sprite = new Sprite();
+		sprite.transform.perspectiveProjection = new PerspectiveProjection();
+		var projection = sprite.transform.perspectiveProjection;
+		sprite.transform.perspectiveProjection = null;
+
+		Assert.equals(55.0, projection.fieldOfView);
+		assertFloat32(focalLength(55, stageWidth()), projection.focalLength);
+		assertPoint(250, 250, projection.projectionCenter);
+
+		projection.fieldOfView = 100;
+		projection.focalLength = 10;
+		projection.projectionCenter = new Point(1, 2);
+		Assert.equals(55.0, projection.fieldOfView);
+		assertPoint(250, 250, projection.projectionCenter);
+		Assert.isNull(sprite.transform.perspectiveProjection);
+	}
+	#end
 
 	private static function stageWidth():Float
 	{

@@ -2198,50 +2198,50 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	// Reads the 3D properties back from the 3D matrix, with Euler angles. Like Flash's Matrix3D.decompose(),
 	// it makes the axes perpendicular first (Gram-Schmidt), so a skew goes into the scales, not the angles.
+	// The third axis is the cross product of the first two, and scaleZ is the z column's part along it:
+	// the same as Gram-Schmidt, negative for a mirrored matrix, and the angles never depend on a z
+	// column that lies in the x-y plane.
 	@:noCompletion private function __decomposeTransform3D():Void
 	{
 		var rawData = __transform3D.rawData;
 		var x0 = rawData[0], x1 = rawData[1], x2 = rawData[2];
 		var y0 = rawData[4], y1 = rawData[5], y2 = rawData[6];
-		var z0 = rawData[8], z1 = rawData[9], z2 = rawData[10];
-
-		var determinant = x0 * (y1 * z2 - y2 * z1) - x1 * (y0 * z2 - y2 * z0) + x2 * (y0 * z1 - y1 * z0);
 
 		var scaleX = Math.sqrt(x0 * x0 + x1 * x1 + x2 * x2);
-		__scaleX = scaleX;
-		if (scaleX == 0) return;
-		x0 /= scaleX;
-		x1 /= scaleX;
-		x2 /= scaleX;
+		if (scaleX != 0)
+		{
+			x0 /= scaleX;
+			x1 /= scaleX;
+			x2 /= scaleX;
+		}
 
 		var dot = y0 * x0 + y1 * x1 + y2 * x2;
 		y0 -= dot * x0;
 		y1 -= dot * x1;
 		y2 -= dot * x2;
 		var scaleY = Math.sqrt(y0 * y0 + y1 * y1 + y2 * y2);
+
+		__scaleX = scaleX;
 		__scaleY = scaleY;
-		if (scaleY == 0) return;
+
+		if (scaleX == 0 || scaleY == 0)
+		{
+			// Without both of the first axes there is no frame: the angles keep their values, and scaleZ
+			// is the length of the z column
+			__scaleZ = Math.sqrt(rawData[8] * rawData[8] + rawData[9] * rawData[9] + rawData[10] * rawData[10]);
+			return;
+		}
+
 		y0 /= scaleY;
 		y1 /= scaleY;
 		y2 /= scaleY;
 
-		var dotX = z0 * x0 + z1 * x1 + z2 * x2;
-		var dotY = z0 * y0 + z1 * y1 + z2 * y2;
-		z0 -= dotX * x0 + dotY * y0;
-		z1 -= dotX * x1 + dotY * y1;
-		z2 -= dotX * x2 + dotY * y2;
-		var scaleZ = Math.sqrt(z0 * z0 + z1 * z1 + z2 * z2);
+		var z0 = x1 * y2 - x2 * y1;
+		var z1 = x2 * y0 - x0 * y2;
+		var z2 = x0 * y1 - x1 * y0;
+		__scaleZ = rawData[8] * z0 + rawData[9] * z1 + rawData[10] * z2;
 
-		// A mirrored matrix keeps its rotation, with a negative scaleZ
-		if (determinant < 0)
-		{
-			scaleZ = -scaleZ;
-		}
-
-		__scaleZ = scaleZ;
-		if (scaleZ == 0) return;
-		z2 /= scaleZ;
-
+		// Rounding can take a tiny axis past 1 once normalized
 		if (x2 > 1) x2 = 1;
 		else if (x2 < -1) x2 = -1;
 
@@ -2256,14 +2256,14 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		}
 		else
 		{
-			rotationX = Math.atan2(y0, y1);
+			// Looking along x, only the sum or the difference of rotationX and rotationZ shows: it goes
+			// into rotationX, signed so that the matrix rebuilds as it was
+			rotationX = Math.atan2(-x2 * y0, y1);
 		}
 
 		__rotationX = rotationX * 180 / Math.PI;
 		__rotationY = rotationY * 180 / Math.PI;
 		__rotation = rotationZ * 180 / Math.PI;
-		__rotationSine = Math.sin(rotationZ);
-		__rotationCosine = Math.cos(rotationZ);
 	}
 
 	// Gives back a 2D transform: __transform already holds its x-y part
@@ -2413,20 +2413,6 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private inline function __hasDefaultPerspectiveProjection():Bool
 	{
 		return stage == this || this == Lib.current;
-	}
-
-	// Whether this object or one of its ancestors has a 3D transform
-	@:noCompletion private function __hasTransform3DInChain():Bool
-	{
-		var current = this;
-
-		while (current != null)
-		{
-			if (current.__transform3D != null) return true;
-			current = current.parent;
-		}
-
-		return false;
 	}
 
 	// Rebuilds the 3D matrix from the 3D properties, keeping its translation: scale, then rotation about
@@ -2884,9 +2870,6 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		if (value != __rotation)
 		{
 			__rotation = value;
-			var radians = __rotation * (Math.PI / 180);
-			__rotationSine = Math.sin(radians);
-			__rotationCosine = Math.cos(radians);
 			__recomposeTransform3D();
 		}
 		return value;

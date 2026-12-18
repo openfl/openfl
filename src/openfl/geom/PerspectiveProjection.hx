@@ -220,14 +220,6 @@ class PerspectiveProjection
 		return 500;
 	}
 
-	@:noCompletion private function __setRenderDirty():Void
-	{
-		if (__displayObject != null)
-		{
-			__displayObject.__setRenderDirty();
-		}
-	}
-
 	// Flash stores the focal length as a 32-bit float
 	@:noCompletion private static inline function __toFloat32(value:Float):Float
 	{
@@ -253,7 +245,6 @@ class PerspectiveProjection
 		if (source != null)
 		{
 			source.__fieldOfView = value;
-			__setRenderDirty();
 		}
 
 		return value;
@@ -276,7 +267,6 @@ class PerspectiveProjection
 		if (source != null)
 		{
 			source.__fieldOfView = 2 * Math.atan((__getWidth() / 2) / value) * 180 / Math.PI;
-			__setRenderDirty();
 		}
 
 		return value;
@@ -300,7 +290,6 @@ class PerspectiveProjection
 		if (source != null)
 		{
 			source.__projectionCenter.setTo(value.x, value.y);
-			__setRenderDirty();
 		}
 
 		return value;
