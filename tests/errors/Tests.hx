@@ -14,11 +14,15 @@ class Tests
 		runner.addCase(new ErrorTest());
 		runner.addCase(new EvalErrorTest());
 		runner.addCase(new IllegalOperationErrorTest());
+		runner.addCase(new InvalidSWFErrorTest());
 		runner.addCase(new IOErrorEventTest());
 		runner.addCase(new IOErrorTest());
+		runner.addCase(new MemoryErrorTest());
 		runner.addCase(new RangeErrorTest());
 		runner.addCase(new ReferenceErrorTest());
+		runner.addCase(new ScriptTimeoutErrorTest());
 		runner.addCase(new SecurityErrorTest());
+		runner.addCase(new StackOverflowErrorTest());
 		runner.addCase(new SyntaxErrorTest());
 		runner.addCase(new TypeErrorTest());
 		runner.addCase(new URIErrorTest());
