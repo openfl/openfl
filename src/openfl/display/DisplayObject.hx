@@ -20,6 +20,7 @@ import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.geom.Transform;
+import openfl.geom.Vector3D;
 import openfl.ui.MouseCursor;
 import openfl.Vector;
 #if lime
@@ -1372,7 +1373,55 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return __globalToLocal(pos, new Point());
 	}
 
-	// @:noCompletion @:dox(hide) @:require(flash10) public function globalToLocal3D (point:Point):Vector3D;
+	/**
+		Converts a two-dimensional point from the Stage (global) coordinates to a three-dimensional
+		display object's (local) coordinates.
+
+		The result is where the line of sight through the point, from the viewpoint of the perspective
+		projection that applies to this display object, meets the display object's own plane (its
+		local z of 0). The projection is the one set on the nearest ancestor, otherwise the root's.
+
+		@param point A two dimensional Point object representing global x and y coordinates.
+		@return A Vector3D object with coordinates relative to the three-dimensional display object.
+	**/
+	public function globalToLocal3D(point:Point):Vector3D
+	{
+		var container = __getProjectionContainer();
+		var projection = __getProjectionView(container);
+		var center = projection.projectionCenter;
+		var focalLength = projection.focalLength;
+
+		var x = point.x;
+		var y = point.y;
+
+		if (container != null)
+		{
+			var renderTransform = container.__getRenderTransform();
+			x = renderTransform.__transformInverseX(point.x, point.y);
+			y = renderTransform.__transformInverseY(point.x, point.y);
+		}
+
+		var matrix = __getTransform3DTo(container);
+
+		if (!matrix.invert())
+		{
+			return new Vector3D();
+		}
+
+		// The line of sight runs from the eye, focalLength in front of the projection center, through the
+		// point on the screen; both ends are taken into local space, where the plane is z = 0
+		var eye = matrix.transformVector(new Vector3D(center.x, center.y, -focalLength));
+		var screen = matrix.transformVector(new Vector3D(x, y, 0));
+		var deltaZ = screen.z - eye.z;
+
+		if (deltaZ == 0)
+		{
+			return new Vector3D(screen.x, screen.y, 0);
+		}
+
+		var t = -eye.z / deltaZ;
+		return new Vector3D(eye.x + (screen.x - eye.x) * t, eye.y + (screen.y - eye.y) * t, 0);
+	}
 
 	/**
 		Evaluates the bounding box of the display object to see if it overlaps or
@@ -1460,7 +1509,45 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return __getRenderTransform().transformPoint(point);
 	}
 
-	// @:noCompletion @:dox(hide) @:require(flash10) public function local3DToGlobal (point3d:Vector3D):Point;
+	/**
+		Converts a three-dimensional point of the three-dimensional display object's (local)
+		coordinates to a two-dimensional point in the Stage (global) coordinates.
+
+		For example, you can only use two-dimensional coordinates (x,y) to draw with the
+		`display.Graphics` methods. To draw a three-dimensional object, you need to map the
+		three-dimensional coordinates of a display object to two-dimensional coordinates. First, create
+		a Vector3D object that holds the x-, y-, and z- coordinates of the three-dimensional display
+		object. Then pass the Vector3D object to the `local3DToGlobal()` method as the `point3d`
+		parameter. The method returns a two-dimensional Point object that can be used with the Graphics
+		API to draw the three-dimensional object.
+
+		The point is projected with the perspective projection set on the nearest ancestor, otherwise
+		the root's.
+
+		@param point3d A Vector3D object containing either a three-dimensional point or the coordinates
+		of the three-dimensional display object.
+		@return A two-dimensional point representing a three-dimensional point in two-dimensional space.
+	**/
+	public function local3DToGlobal(point3d:Vector3D):Point
+	{
+		var container = __getProjectionContainer();
+		var projection = __getProjectionView(container);
+		var center = projection.projectionCenter;
+		var focalLength = projection.focalLength;
+
+		var position = __getTransform3DTo(container).transformVector(point3d);
+
+		// The eye is focalLength in front of the projection center, so z = 0 is drawn at its own size
+		var scale = focalLength / (focalLength + position.z);
+		var global = new Point(center.x + (position.x - center.x) * scale, center.y + (position.y - center.y) * scale);
+
+		if (container != null)
+		{
+			container.__getRenderTransform().__transformPoint(global);
+		}
+
+		return global;
+	}
 
 	@SuppressWarnings("checkstyle:Dynamic")
 	public override function removeEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false):Void
@@ -2230,6 +2317,26 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		__transform.ty = rawData[13];
 	}
 
+	// This object's transform as a 3D matrix, a 2D one taken as it is in the x-y plane
+	@:noCompletion private function __getLocalTransform3D():Matrix3D
+	{
+		if (__transform3D != null)
+		{
+			__syncTransform3D();
+			return __transform3D.clone();
+		}
+
+		var matrix = new Matrix3D();
+		var rawData = matrix.rawData;
+		rawData[0] = __transform.a;
+		rawData[1] = __transform.b;
+		rawData[4] = __transform.c;
+		rawData[5] = __transform.d;
+		rawData[12] = __transform.tx;
+		rawData[13] = __transform.ty;
+		return matrix;
+	}
+
 	// The projection this object sets, or the default that the stage and the root have; with `create`,
 	// that default is stored so that it can be changed
 	@:noCompletion private function __getPerspectiveProjection(create:Bool):PerspectiveProjection
@@ -2260,9 +2367,66 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return projection;
 	}
 
+	// The ancestor whose perspective projection applies to this object: the nearest that sets one, or
+	// the root; null when there is neither, and then the root's projection applies in stage coordinates
+	@:noCompletion private function __getProjectionContainer():DisplayObject
+	{
+		var current:DisplayObject = parent;
+
+		while (current != null)
+		{
+			if (current.__perspectiveProjection != null || current == Lib.current)
+			{
+				return current;
+			}
+
+			current = current.parent;
+		}
+
+		return null;
+	}
+
+	// A PerspectiveProjection that reads the projection of `container`, measured as Flash measures a
+	// display object's
+	@:noCompletion private function __getProjectionView(container:DisplayObject):PerspectiveProjection
+	{
+		var projection = new PerspectiveProjection();
+		projection.__displayObject = container != null ? container : Lib.current;
+		return projection;
+	}
+
+	// Concatenates the transforms from this object up to `container`, which is left out, or to the top
+	@:noCompletion private function __getTransform3DTo(container:DisplayObject):Matrix3D
+	{
+		var matrix = new Matrix3D();
+		var current = this;
+
+		while (current != null && current != container)
+		{
+			matrix.append(current.__getLocalTransform3D());
+			current = current.parent;
+		}
+
+		return matrix;
+	}
+
 	@:noCompletion private inline function __hasDefaultPerspectiveProjection():Bool
 	{
 		return stage == this || this == Lib.current;
+	}
+
+	// Whether this object or one of its ancestors has a 3D transform
+	@:noCompletion private function __hasTransform3DInChain():Bool
+	{
+		var current = this;
+
+		while (current != null)
+		{
+			if (current.__transform3D != null) return true;
+			current = current.parent;
+		}
+
+		return false;
 	}
 
 	// Rebuilds the 3D matrix from the 3D properties, keeping its translation: scale, then rotation about

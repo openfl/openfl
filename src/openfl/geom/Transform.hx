@@ -207,10 +207,8 @@ class Transform
 		three-dimensional display object relative to another three-dimensional
 		display object.
 
-		OpenFL display objects are two-dimensional, so the returned matrix
-		contains the two-dimensional transformation from this display object's
-		space to the space of `relativeTo`, with no z translation, scale or
-		rotation.
+		The matrix combines the transforms of both display objects and of their
+		ancestors, three-dimensional or not, without any perspective projection.
 
 		@param relativeTo The display object relative to which the
 						  transformation occurs. To get a Matrix3D object
@@ -223,6 +221,15 @@ class Transform
 	public function getRelativeMatrix3D(relativeTo:DisplayObject):Matrix3D
 	{
 		if (__displayObject == null || relativeTo == null) return null;
+
+		if (__displayObject.__hasTransform3DInChain() || relativeTo.__hasTransform3DInChain())
+		{
+			var matrix3D = __displayObject.__getTransform3DTo(null);
+			var inverse3D = relativeTo.__getTransform3DTo(null);
+			inverse3D.invert();
+			matrix3D.append(inverse3D);
+			return matrix3D;
+		}
 
 		var matrix = __displayObject.__getWorldTransform().clone();
 		var inverse = relativeTo.__getWorldTransform().clone();

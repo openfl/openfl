@@ -278,6 +278,24 @@ class Transform3DTest extends Test
 		assertPoint(11, 22, sprite.transform.perspectiveProjection.projectionCenter);
 	}
 
+	public function test_getRelativeMatrix3D()
+	{
+		// No Flash output covers this; the expected values combine the transforms without projection
+		var parent = new Sprite();
+		var child = new Sprite();
+		parent.addChild(child);
+
+		parent.x = 10;
+		parent.z = 100;
+		child.y = 20;
+		child.z = 5;
+
+		// against a display object at the identity
+		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 105, 1], child.transform.getRelativeMatrix3D(new Sprite()));
+		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 20, 5, 1], child.transform.getRelativeMatrix3D(parent));
+		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -20, -5, 1], parent.transform.getRelativeMatrix3D(child));
+	}
+
 	private static function stageWidth():Float
 	{
 		return Lib.current.stage != null ? Lib.current.stage.stageWidth : 500;

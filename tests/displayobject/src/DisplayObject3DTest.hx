@@ -314,6 +314,66 @@ class DisplayObject3DTest extends Test
 		assertPoint(stage.stageWidth / 2, stage.stageHeight / 2, root.transform.perspectiveProjection.projectionCenter);
 	}
 
+	public function test_local3DToGlobal()
+	{
+		// No Flash output covers this. The model: the eye is focalLength in front of the projection
+		// center, so a point at z = 0 stays where it is and one at z = focalLength is drawn halfway
+		// to the center.
+		var container = new Sprite();
+		container.transform.perspectiveProjection = new PerspectiveProjection();
+		container.transform.perspectiveProjection.projectionCenter = new Point(100, 100);
+		var focalLength = container.transform.perspectiveProjection.focalLength;
+
+		var sprite = new Sprite();
+		container.addChild(sprite);
+		sprite.x = 300;
+		sprite.y = 50;
+
+		assertPoint(300, 50, sprite.local3DToGlobal(new Vector3D(0, 0, 0)));
+		assertPointNear(200, 75, sprite.local3DToGlobal(new Vector3D(0, 0, focalLength)), 1e-9);
+
+		sprite.z = focalLength;
+		assertPointNear(200, 75, sprite.local3DToGlobal(new Vector3D(0, 0, 0)), 1e-9);
+		assertPointNear(205, 80, sprite.local3DToGlobal(new Vector3D(10, 10, 0)), 1e-9);
+
+		// The container's own 2D transform applies after the projection
+		container.x = 1000;
+		assertPointNear(1205, 80, sprite.local3DToGlobal(new Vector3D(10, 10, 0)), 1e-9);
+	}
+
+	public function test_globalToLocal3D()
+	{
+		// No Flash output covers this; it must undo local3DToGlobal() on the object's own plane
+		var container = new Sprite();
+		container.transform.perspectiveProjection = new PerspectiveProjection();
+		container.x = 20;
+
+		var sprite = new Sprite();
+		container.addChild(sprite);
+		sprite.x = 100;
+		sprite.y = 50;
+		sprite.z = 200;
+		sprite.rotationY = 30;
+		sprite.rotationX = -20;
+
+		var global = sprite.local3DToGlobal(new Vector3D(10, 20, 0));
+		var local = sprite.globalToLocal3D(global);
+		Assert.floatEquals(10, local.x, 1e-6);
+		Assert.floatEquals(20, local.y, 1e-6);
+		Assert.floatEquals(0, local.z, 1e-9);
+
+		// A 2D object gives what globalToLocal() gives
+		var flat = new Sprite();
+		container.addChild(flat);
+		flat.x = 7;
+		flat.rotation = 90;
+		var point = new Point(30, 40);
+		var expected = flat.globalToLocal(point);
+		local = flat.globalToLocal3D(point);
+		Assert.floatEquals(expected.x, local.x, 1e-9);
+		Assert.floatEquals(expected.y, local.y, 1e-9);
+	}
+
 	private static function focalLength(fieldOfView:Float, width:Float):Float
 	{
 		return (width / 2) / Math.tan(fieldOfView * Math.PI / 360);
