@@ -315,6 +315,19 @@ class Transform3DTest extends Test
 		assertMatrix(2, 0.5, 0.25, 3, 7, 9, sprite.transform.matrix);
 	}
 
+	public function test_matrix_thenScale()
+	{
+		// The scale setters keep the rotation that a matrix gave
+		var sprite = new Sprite();
+		sprite.transform.matrix = new Matrix(0, 1, -1, 0, 0, 0);
+		sprite.scaleX = 2;
+		var matrix = sprite.transform.matrix;
+		Assert.floatEquals(0, matrix.a, 1e-12);
+		Assert.floatEquals(2, matrix.b, 1e-12);
+		Assert.floatEquals(-1, matrix.c, 1e-12);
+		Assert.floatEquals(0, matrix.d, 1e-12);
+	}
+
 	public function test_getRelativeMatrix3D_2D()
 	{
 		// Without 3D, the 2D transforms combined

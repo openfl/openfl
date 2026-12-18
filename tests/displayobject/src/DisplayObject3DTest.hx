@@ -575,14 +575,14 @@ class DisplayObject3DTest extends Test
 		var sprite = new Sprite();
 		sprite.rotationX = 30;
 		sprite.rotationZ = 20;
-		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([0.0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1]));
+		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([0.0, 0, 0, 0, 0, 2, 0, 0, 1, 2, 2, 0, 0, 0, 0, 1]));
 		Assert.equals(0.0, sprite.scaleX);
 		Assert.equals(2.0, sprite.scaleY);
 		Assert.equals(3.0, sprite.scaleZ);
 		Assert.equals(30.0, sprite.rotationX);
 		Assert.equals(20.0, sprite.rotationZ);
 
-		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([2.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1]));
+		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([2.0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 2, 0, 0, 0, 0, 1]));
 		Assert.equals(2.0, sprite.scaleX);
 		Assert.equals(0.0, sprite.scaleY);
 		Assert.equals(3.0, sprite.scaleZ);
