@@ -186,6 +186,34 @@ class StageTest extends Test
 		Assert.notNull(Lib.current.stage.window);
 	}
 
+	#if !flash
+	public function test_3DSetters()
+	{
+		if (openfl.Lib.current == null || openfl.Lib.current.stage == null)
+		{
+			Assert.pass("Skipping 3D setters test");
+			return;
+		}
+
+		// Flash throws Error #2071 for these; OpenFL's stage ignores them, as it ignores x, y,
+		// rotation and scaleX, and stays 2D
+		var stage = Lib.current.stage;
+		stage.z = 2;
+		stage.rotationX = 2;
+		stage.rotationY = 2;
+		stage.rotationZ = 2;
+		stage.scaleZ = 2;
+
+		Assert.equals(0.0, stage.z);
+		Assert.equals(0.0, stage.rotationX);
+		Assert.equals(0.0, stage.rotationY);
+		Assert.equals(0.0, stage.rotationZ);
+		Assert.equals(1.0, stage.scaleZ);
+		Assert.isNull(stage.transform.matrix3D);
+		Assert.notNull(stage.transform.matrix);
+	}
+	#end
+
 	#if (flash || !integration)
 	@Ignored
 	#end

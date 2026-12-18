@@ -10,6 +10,7 @@ class Tests
 		runner.addCase(new BlendModeTest());
 		runner.addCase(new DisplayObjectContainerTest());
 		runner.addCase(new DisplayObjectTest());
+		runner.addCase(new DisplayObject3DTest());
 		#if !flash
 		runner.addCase(new DrawCommandTest());
 		#end
