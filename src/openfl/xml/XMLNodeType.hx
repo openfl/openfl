@@ -85,6 +85,24 @@ package openfl.xml;
 		https://www.w3.org/TR/1998/REC-DOM-Level-1-19981001/level-one-core.html
 	**/
 	public var TEXT_NODE = 3;
+
+	/**
+		Takes a node type as Flash gives it, a `UInt` such as `XMLNode.nodeType`. Each
+		constant's value is Flash's, so the value is kept as it is, one that names no
+		constant included.
+	**/
+	@:from private static inline function fromUInt(value:UInt):XMLNodeType
+	{
+		return cast value;
+	}
+
+	/**
+		Gives the node type as Flash does, a `UInt`.
+	**/
+	@:to private inline function toUInt():UInt
+	{
+		return this;
+	}
 }
 #else
 typedef XMLNodeType = flash.xml.XMLNodeType;
