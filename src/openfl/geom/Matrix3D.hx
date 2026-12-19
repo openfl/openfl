@@ -724,7 +724,8 @@ class Matrix3D
 
 		for (i in 0...3)
 		{
-			if (output[i] == null)
+			// read only inside the Vector, which throws past its end with openfl_vector_range_errors
+			if (i >= output.length || output[i] == null)
 			{
 				output[i] = new Vector3D();
 			}
