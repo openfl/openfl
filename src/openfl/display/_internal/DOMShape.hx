@@ -4,6 +4,7 @@ package openfl.display._internal;
 import openfl.display._internal.CanvasGraphics;
 import openfl.display.DisplayObject;
 import openfl.display.DOMRenderer;
+import openfl.geom.Matrix;
 
 @:access(openfl.display.DisplayObject)
 @:access(openfl.display.Graphics)
@@ -31,7 +32,11 @@ class DOMShape
 
 		if (shape.stage != null && shape.__worldVisible && shape.__renderable && graphics != null)
 		{
+			// Drawn in 3D, the content is rasterized in its own space and drawn as a plane
+			var in3D = shape.__renderTransform3D != null;
+			graphics.__renderIn3D = in3D;
 			CanvasGraphics.render(graphics, renderer.__canvasRenderer);
+			graphics.__renderIn3D = false;
 
 			if (graphics.__softwareDirty || shape.__worldAlphaChanged || (shape.__canvas != graphics.__canvas))
 			{
@@ -69,8 +74,28 @@ class DOMShape
 					shape.__renderTransformChanged = true;
 				}
 
-				renderer.__updateClip(shape);
-				renderer.__applyStyle(shape, true, true, true);
+				if (in3D)
+				{
+					// The canvas is in the shape's space at the scale it was rasterized at; its clip is the
+					// clip of the shape's space, which its flat transform takes to the stage's
+					var transform = Matrix.__pool.get();
+					transform.copyFrom(graphics.__worldTransform);
+					transform.scale(1 / graphics.__renderScale3D.a, 1 / graphics.__renderScale3D.d);
+					var clipTransform = Matrix.__pool.get();
+					clipTransform.copyFrom(transform);
+					clipTransform.concat(cacheTransform);
+					shape.__renderTransform = clipTransform;
+					renderer.__updateClip(shape);
+					shape.__renderTransform = cacheTransform;
+					renderer.__applyStyle(shape, true, true, true, transform);
+					Matrix.__pool.release(clipTransform);
+					Matrix.__pool.release(transform);
+				}
+				else
+				{
+					renderer.__updateClip(shape);
+					renderer.__applyStyle(shape, true, true, true);
+				}
 
 				shape.__renderTransform = cacheTransform;
 

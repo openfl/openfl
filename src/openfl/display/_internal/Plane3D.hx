@@ -152,6 +152,31 @@ class Plane3D
 		return numTriangles;
 	}
 
+	/**
+		The projective map that `build()` approximates, as a 4 x 4 matrix (column by column, as CSS's
+		`matrix3d()` takes it) that takes (u, v, 0, 1) to (x w, y w, 0, w), for a renderer that projects
+		itself, as the browser does for the DOM renderer.
+	**/
+	public static function getMatrix3D(object:DisplayObject, transform:Matrix, worldTransform:Matrix, out:Array<Float>):Void
+	{
+		setRows(object, transform, worldTransform);
+
+		for (column in 0...3)
+		{
+			// The image's u, v and 1 go to the matrix's x, y and translation columns
+			var i = column == 2 ? 12 : column * 4;
+			out[i] = rowX[column];
+			out[i + 1] = rowY[column];
+			out[i + 2] = 0;
+			out[i + 3] = rowW[column];
+		}
+
+		out[8] = 0;
+		out[9] = 0;
+		out[10] = 1;
+		out[11] = 0;
+	}
+
 	// The polygon (u, v pairs) cut where near is below 0, into `out`
 	private static function clipNear(points:Array<Float>, out:Array<Float>):Void
 	{
