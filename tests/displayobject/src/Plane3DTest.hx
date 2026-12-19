@@ -63,6 +63,11 @@ class Plane3DTest extends Test
 		checkCorners(shape, null, null);
 		checkAccuracy(shape, null, null);
 
+		shape = plane(250, 100);
+		shape.z = 100;
+		shape.rotationX = -40;
+		Assert.equals(2 * 7 * 7, build(shape, null, null, 150, 150));
+
 		// At most 32 cells along a side
 		shape = plane(100, 100);
 		shape.rotationY = -80;

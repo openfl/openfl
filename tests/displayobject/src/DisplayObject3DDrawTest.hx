@@ -138,6 +138,26 @@ class DisplayObject3DDrawTest extends Test
 		bitmapData.draw(scene);
 		Assert.equals(0x4080C0, bitmapData.getPixel(145, 150));
 
+		// A filtered 3D container with a 3D object inside keeps its filter (AIR applies it on the screen)
+		scene = projected();
+		var glowing = sprite(scene, 50, 50);
+		glowing.rotationY = 20;
+		glowing.filters = [new GlowFilter(0x0000FF, 1, 6, 6, 4)];
+		var inside = shape(glowing, 0xFF0000, 0, 0, 60, 60);
+		inside.rotationX = 30;
+		bitmapData = new BitmapData(200, 200, false, 0xFFFFFF);
+		bitmapData.draw(scene);
+		var blue = 0;
+		for (y in 0...200)
+		{
+			for (x in 0...200)
+			{
+				var pixel = bitmapData.getPixel(x, y);
+				if ((pixel & 0xFF) > 0xC0 && (pixel >> 16) < 0x80) blue++;
+			}
+		}
+		Assert.isTrue(blue > 50, blue + " pixels of the glow");
+
 		// A bitmap in 3D is smoothed only when BitmapData.draw() is asked to smooth and the bitmap is: its
 		// colors meet with no color between them otherwise
 		scene = new Sprite();
@@ -196,6 +216,7 @@ class DisplayObject3DDrawTest extends Test
 		Assert.isTrue(Math.abs((bitmapData.getPixel(30, 120) & 0xFF) - 0x80) <= 2);
 		Assert.equals(0x00FF00, bitmapData.getPixel(115, 115));
 		Assert.isNull(tilemap.__cacheBitmap);
+		Assert.notNull(cached.__cacheBitmap);
 
 		// A 2D background
 		scene = new Sprite();
