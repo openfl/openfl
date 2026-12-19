@@ -74,7 +74,9 @@ class DisplayObject3DDrawTest extends Test
 			[0xFF8000, 330, 400, 424, 481, 330, 400, 423, 415, 423, 480, 330, 460],
 			[0x800000, 150, 380, 195, 490, 150, 380, 194, 398, 194, 489, 150, 460]
 		], [
-			[240, 240, 0x808080], [375, 435, 0x008000], [345, 410, 0xFF8000], [410, 470, 0xFF8000], [100, 325, 0x00FF00]
+			[240, 240, 0x808080], [375, 435, 0x008000], [345, 410, 0xFF8000], [410, 470, 0xFF8000], [100, 325, 0x00FF00],
+			// The background is in the plane, not over the box it is drawn in
+			[419, 404, 0xFFFFFF], [334, 476, 0xFFFFFF]
 		]);
 	}
 
@@ -85,8 +87,83 @@ class DisplayObject3DDrawTest extends Test
 		check("scroll3d", buildScrollRects, [
 			[0xFF0000, 60, 47, 89, 161, 60, 60, 88, 47, 88, 153, 60, 160],
 			[0x00FF00, 302, 80, 362, 126, 306, 80, 361, 80, 353, 125, 302, 125],
-			[0x0000FF, 31, 301, 134, 396, 60, 301, 133, 322, 108, 395, 31, 378]
+			[0x0000FF, 31, 301, 134, 396, 60, 301, 133, 322, 108, 395, 31, 378],
+			// A 3D object's own scrollRect does not clip it
+			[0x800080, 300, 300, 403, 417, 300, 300, 402, 306, 402, 416, 300, 400]
 		]);
+	}
+
+	public function test_softwareEdges()
+	{
+		// Seen edge on, a plane draws nothing, and what is drawn after it still is
+		var scene = new Sprite();
+		var edgeOn = shape(scene, 0xFF0000, 50, 50);
+		edgeOn.rotationY = 90;
+		var after = bitmap(scene, 0x0000FF, 20, 200, 200);
+		after.rotationY = 10;
+		var bitmapData = new BitmapData(300, 300, false, 0xFFFFFF);
+		bitmapData.draw(scene);
+		Assert.equals(0x0000FF, bitmapData.getPixel(210, 210));
+		Assert.equals(0xFFFFFF, bitmapData.getPixel(50, 100));
+
+		// A bitmap in 3D is smoothed only when BitmapData.draw() is asked to smooth and the bitmap is: its
+		// colors meet with no color between them otherwise
+		scene = new Sprite();
+		var data = new BitmapData(4, 4, false, 0x000000);
+		data.fillRect(new Rectangle(2, 0, 2, 4), 0xFFFFFF);
+		var big = new Bitmap(data);
+		big.smoothing = true;
+		scene.addChild(big);
+		big.scaleX = big.scaleY = 50;
+		big.z = 0;
+		bitmapData = new BitmapData(200, 200, false, 0x808080);
+		bitmapData.draw(scene);
+		var between = 0;
+		for (x in 80...120)
+		{
+			var pixel = bitmapData.getPixel(x, 100) & 0xFF;
+			if (pixel != 0 && pixel != 0xFF) between++;
+		}
+		Assert.equals(0, between);
+		bitmapData.draw(scene, null, null, null, null, true);
+		between = 0;
+		for (x in 80...120)
+		{
+			var pixel = bitmapData.getPixel(x, 100) & 0xFF;
+			if (pixel != 0 && pixel != 0xFF) between++;
+		}
+		Assert.isTrue(between > 4, between + " pixels between");
+	}
+
+	@:access(openfl.display.DisplayObject)
+	public function test_2DUnchanged()
+	{
+		// A 2D object drawn with the software renderer next to 3D ones draws as before: a cached shape in 2D,
+		// a half transparent one blended, and a tilemap without a cache bitmap
+		var scene = new Sprite();
+		var turned = shape(scene, 0x0000FF, 150, 150, 40, 40);
+		turned.rotationY = 30;
+		var cached = shape(scene, 0xFF0000, 10, 10, 40, 40);
+		cached.rotation = 20;
+		cached.cacheAsBitmap = true;
+		var half = shape(scene, 0x000000, 10, 100, 40, 40);
+		half.alpha = 0.5;
+		var tileset = new Tileset(new BitmapData(30, 30, false, 0x00FF00));
+		tileset.addRect(new Rectangle(0, 0, 30, 30));
+		var tilemap = new Tilemap(30, 30, tileset);
+		tilemap.addTile(new Tile(0));
+		scene.addChild(tilemap);
+		tilemap.x = 100;
+		tilemap.y = 100;
+
+		var bitmapData = new BitmapData(200, 200, false, 0xFFFFFF);
+		bitmapData.draw(scene);
+
+		Assert.equals(0xFF0000, bitmapData.getPixel(25, 35));
+		Assert.equals(0xFFFFFF, bitmapData.getPixel(55, 15));
+		Assert.isTrue(Math.abs((bitmapData.getPixel(30, 120) & 0xFF) - 0x80) <= 2);
+		Assert.equals(0x00FF00, bitmapData.getPixel(115, 115));
+		Assert.isNull(tilemap.__cacheBitmap);
 	}
 
 	// The scenes, also drawn by AIR from the same code in AS3
@@ -145,6 +222,9 @@ class DisplayObject3DDrawTest extends Test
 		n.rotation = 20;
 		n.scrollRect = new Rectangle(0, 0, 80, 80);
 		shape(n, 0x0000FF, 0, 0);
+		var w = shape(root, 0x800080, 300, 300);
+		w.rotationY = 30;
+		w.scrollRect = new Rectangle(0, 0, 40, 40);
 	}
 
 	public static function buildSoftware(root:Sprite):Void

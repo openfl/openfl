@@ -20,6 +20,7 @@ class Tests
 		runner.addCase(new FocusEventTest());
 		runner.addCase(new InteractiveObjectTest());
 		runner.addCase(new PixelSnappingTest());
+		runner.addCase(new Plane3DTest());
 		runner.addCase(new ShapeTest());
 		runner.addCase(new SpriteTest());
 		Report.create(runner);
