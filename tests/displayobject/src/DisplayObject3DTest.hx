@@ -383,25 +383,13 @@ class DisplayObject3DTest extends Test
 		Assert.floatEquals(expected.y, local.y, 1e-9);
 	}
 
-	public function test_local3DToGlobal_noContainer()
-	{
-		// Outside the root and with no projection above it, an object uses the root's projection in
-		// stage coordinates: a point at z = 0 stays where it is
-		var sprite = new Sprite();
-		sprite.x = 10;
-		sprite.y = 20;
-		assertPoint(10, 20, sprite.local3DToGlobal(new Vector3D(0, 0, 0)));
-
-		var local = sprite.globalToLocal3D(new Point(15, 27));
-		Assert.equals(5.0, local.x);
-		Assert.equals(7.0, local.y);
-		Assert.equals(0.0, local.z);
-	}
-
 	public function test_globalToLocal3D_degenerate()
 	{
 		// A scale of 0 leaves no plane to meet: the zero vector
+		var parent = new Sprite();
+		parent.transform.perspectiveProjection = new PerspectiveProjection();
 		var sprite = new Sprite();
+		parent.addChild(sprite);
 		sprite.scaleX = 0;
 		var local = sprite.globalToLocal3D(new Point(15, 27));
 		Assert.equals(0.0, local.x);
@@ -477,13 +465,6 @@ class DisplayObject3DTest extends Test
 		root.transform.perspectiveProjection = null;
 		root.transform.perspectiveProjection.projectionCenter = new Point(0, 0);
 		assertPoint(0, 0, root.transform.perspectiveProjection.projectionCenter);
-
-		// An object outside the root and below no projection uses the root's
-		var sprite = new Sprite();
-		sprite.x = 10;
-		sprite.y = 20;
-		sprite.z = root.transform.perspectiveProjection.focalLength;
-		assertPointNear(5, 10, sprite.local3DToGlobal(new Vector3D(0, 0, 0)), 1e-9);
 
 		// Below the root, the root's own 2D transform applies after the projection
 		root.transform.perspectiveProjection = null;
