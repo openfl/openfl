@@ -129,6 +129,31 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	}
 
 	/**
+		The text of a value written with `{}` into an attribute value of an
+		ActionScript 3.0 XML or XMLList literal: the value's string, escaped
+		so that the attribute reads back as that string.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public static inline function escapeAttributeValue(value:Dynamic):String
+	{
+		return E4XNode.escapeAttributeValue(value);
+	}
+
+	/**
+		The text of a value written with `{}` into the content of an
+		ActionScript 3.0 XML or XMLList literal: the markup of an XML or
+		XMLList object, and the string of any other value, escaped so that it
+		is read as text.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public static inline function escapeElementValue(value:Dynamic):String
+	{
+		return E4XNode.escapeElementValue(value);
+	}
+
+	/**
 		Returns an object with the following properties set to the default
 		values: `ignoreComments`, `ignoreProcessingInstructions`,
 		`ignoreWhitespace`, `prettyIndent`, and `prettyPrinting`.

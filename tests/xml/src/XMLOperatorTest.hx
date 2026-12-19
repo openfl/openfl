@@ -433,6 +433,129 @@ class XMLOperatorTest extends Test
 		Assert.equals("<b id=\"2\">y</b>", found.toXMLString());
 	}
 
+	// Literals: compiled code builds the markup of <a c={v}>{v}</a> around the
+	// escaped values and parses it
+
+	public function test_literal_escapesStrings():Void
+	{
+		// AIR 32, s = "<b/>&\"'>": <a c={s}>{s}</a> is <a c="&lt;b/>&amp;&quot;'>">&lt;b/&gt;&amp;"'&gt;</a>,
+		// and its x.@c and x.text() are s
+		var s = "<b/>&\"'>";
+		var x = literal(s, s);
+		Assert.equals("<a c=\"&lt;b/>&amp;&quot;'>\">&lt;b/&gt;&amp;\"'&gt;</a>", x.toXMLString());
+		Assert.equals(s, x.attribute("c").toString());
+		Assert.equals(s, x.text().toString());
+		Assert.equals(1, x.children().length());
+
+		// AIR 32, s = "&amp;": <a c="&amp;amp;">&amp;amp;</a>, x.@c and x.text() are &amp;
+		var amp = literal("&amp;", "&amp;");
+		Assert.equals("<a c=\"&amp;amp;\">&amp;amp;</a>", amp.toXMLString());
+		Assert.equals("&amp;", amp.attribute("c").toString());
+		Assert.equals("&amp;", amp.text().toString());
+
+		// AIR 32, s = ">": <a c={s}/> is <a c=">"/>
+		Assert.equals("<a c=\">\"/>", new XML("<a c=\"" + XML.escapeAttributeValue(">") + "\"/>").toXMLString());
+	}
+
+	public function test_literal_keepsWhitespaceOfAttributes():Void
+	{
+		// AIR 32, s = "1\n2\t3\r4": <a c={s}>{s}</a> has 38 characters of markup and x.@c == s
+		var s = "1\n2\t3\r4";
+		var x = literal(s, s);
+		Assert.equals(38, x.toXMLString().length);
+		Assert.equals(s, x.attribute("c").toString());
+	}
+
+	public function test_literal_ofXMLValues():Void
+	{
+		// AIR 32: <a>{y}</a> with y = <b c="1">t</b> is <a><b c="1">t</b></a>, and x.b[0] === y is false
+		var y = new XML("<b c=\"1\">t</b>");
+		var x = new XML("<a>" + XML.escapeElementValue(y) + "</a>");
+		Assert.equals("<a><b c=\"1\">t</b></a>", x.toXMLString());
+		Assert.isFalse((x.child("b")[0] : E4XNode) == (y : E4XNode));
+
+		// AIR 32: <a>{l}</a> with l = <l><i>1</i><i>2</i></l>.i is <a><i>1</i><i>2</i></a>
+		var list = new XML("<l><i>1</i><i>2</i></l>").child("i");
+		Assert.equals("<a><i>1</i><i>2</i></a>", new XML("<a>" + XML.escapeElementValue(list) + "</a>").toXMLString());
+
+		// AIR 32: <a>{y.@c}</a> with y = <b c="1&amp;2"/>, and <a>{y.text()[0]}</a> with
+		// y = <b>1&amp;2</b>, are <a>1&amp;2</a>
+		var attribute = new XML("<b c=\"1&amp;2\"/>").attribute("c")[0];
+		Assert.equals("<a>1&amp;2</a>", new XML("<a>" + XML.escapeElementValue(attribute) + "</a>").toXMLString());
+		var text = new XML("<b>1&amp;2</b>").text()[0];
+		Assert.equals("<a>1&amp;2</a>", new XML("<a>" + XML.escapeElementValue(text) + "</a>").toXMLString());
+
+		// AIR 32: <a>{y.text()}</a> with y = <b>1</b> is <a>1</a>; <a>{y.c}</a> with y = <b/> is <a/>
+		Assert.equals("<a>1</a>", new XML("<a>" + XML.escapeElementValue(new XML("<b>1</b>").text()) + "</a>").toXMLString());
+		Assert.equals("<a/>", new XML("<a>" + XML.escapeElementValue(new XML("<b/>").child("c")) + "</a>").toXMLString());
+
+		// AIR 32: <a>{y}</a> with y = <p:b xmlns:p="P"/> is <a><p:b xmlns:p="P"/></a>
+		var named = new XML("<p:b xmlns:p=\"P\"/>");
+		Assert.equals("<a><p:b xmlns:p=\"P\"/></a>", new XML("<a>" + XML.escapeElementValue(named) + "</a>").toXMLString());
+	}
+
+	public function test_literal_ofXMLValues_withPrettyPrinting():Void
+	{
+		// AIR 32: with XML.prettyPrinting, <a>{y}</a> with y = <b><c/></b> is <a><b><c/></b></a>
+		XML.prettyPrinting = true;
+		var markup = "<a>" + XML.escapeElementValue(new XML("<b><c/></b>")) + "</a>";
+		XML.prettyPrinting = false;
+		Assert.equals("<a><b><c/></b></a>", new XML(markup).toXMLString());
+
+		// AIR 32, with comments kept: <a>{y.comments()[0]}</a> with y = <b><!--c--></b> is <a><!--c--></a>
+		XML.ignoreComments = false;
+		var comment = new XML("<b><!--c--></b>").comments()[0];
+		Assert.equals("<a><!--c--></a>", new XML("<a>" + XML.escapeElementValue(comment) + "</a>").toXMLString());
+	}
+
+	public function test_literal_ofXMLValuesInAttributes():Void
+	{
+		// AIR 32: <a c={l}/> with l = <l><i>1</i><i>2</i></l>.i is <a c="&lt;i>1&lt;/i>&#xA;&lt;i>2&lt;/i>"/>;
+		// with y = <b>t</b> it is <a c="t"/>, with y = <b><c/></b> <a c="&lt;b>&lt;c/>&lt;/b>"/>
+		var list = new XML("<l><i>1</i><i>2</i></l>").child("i");
+		Assert.equals("<a c=\"&lt;i>1&lt;/i>&#xA;&lt;i>2&lt;/i>\"/>", attributeLiteral(list).toXMLString());
+		Assert.equals("<a c=\"t\"/>", attributeLiteral(new XML("<b>t</b>")).toXMLString());
+		Assert.equals("<a c=\"&lt;b>&lt;c/>&lt;/b>\"/>", attributeLiteral(new XML("<b><c/></b>")).toXMLString());
+	}
+
+	public function test_literal_ofOtherValues():Void
+	{
+		// AIR 32: <a c={0.1 + 0.2}>{1e21}</a> is <a c="0.30000000000000004">1e+21</a>; with null,
+		// <a c="null">null</a>; <a c={true}>{false}</a> is <a c="true">false</a>
+		Assert.equals("<a c=\"0.30000000000000004\">1e+21</a>", literal(0.1 + 0.2, 1e21).toXMLString());
+		Assert.equals("<a c=\"null\">null</a>", literal(null, null).toXMLString());
+		Assert.equals("<a c=\"true\">false</a>", literal(true, false).toXMLString());
+	}
+
+	public function test_literal_ofXMLList():Void
+	{
+		// AIR 32 does not escape {s} in an XMLList literal (ASC 2.0 writes String(s) as it is,
+		// so <><a c={s}/></> with s = 'x"y<z' fails to parse); the markup an escaped literal
+		// gives is parsed as AIR 32 parses it: new XMLList("<a>&lt;i/&gt;</a><b/>&lt;i/&gt;") has
+		// 3 items, the last a text node, written <a>&lt;i/&gt;</a>, <b/> and &lt;i/&gt;; and
+		// new XMLList("<a c=\"x&quot;y&lt;z\"/>t") has 2, with x.@c x"y<z
+		var s = "<i/>";
+		var list = new XMLList("<a>" + XML.escapeElementValue(s) + "</a><b/>" + XML.escapeElementValue(s));
+		Assert.equals(3, list.length());
+		Assert.equals("text", list[2].nodeKind());
+		Assert.equals("<a>&lt;i/&gt;</a>\n<b/>\n&lt;i/&gt;", list.toXMLString());
+
+		var withAttribute = new XMLList("<a c=\"" + XML.escapeAttributeValue("x\"y<z") + "\"/>t");
+		Assert.equals(2, withAttribute.length());
+		Assert.equals("x\"y<z", withAttribute[0].attribute("c").toString());
+		Assert.equals("<a c=\"x&quot;y&lt;z\"/>\nt", withAttribute.toXMLString());
+	}
+
+	private static function literal(attribute:Dynamic, content:Dynamic):XML
+	{
+		return new XML("<a c=\"" + XML.escapeAttributeValue(attribute) + "\">" + XML.escapeElementValue(content) + "</a>");
+	}
+
+	private static function attributeLiteral(value:Dynamic):XML
+	{
+		return new XML("<a c=\"" + XML.escapeAttributeValue(value) + "\"/>");
+	}
+
 	// Numbers
 
 	public function test_numbers_areWrittenAsActionScriptWritesThem():Void

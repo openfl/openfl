@@ -209,6 +209,47 @@ class E4XNode implements IE4XObject
 	}
 
 	/**
+		The text of a value written with `{}` into an attribute value of an
+		XML or XMLList literal, as Flash Player's `esc_xattr` writes it: the
+		value's string, with `&`, `<`, `"`, tab, carriage return and line feed
+		escaped, so that the attribute reads back as that string. A number is
+		written as ActionScript 3.0 writes it.
+
+		Serves compiled ActionScript 3.0 code, which builds a literal's markup
+		around this and parses it with `create()` or `E4XList.create()`.
+	**/
+	public static function escapeAttributeValue(value:Dynamic):String
+	{
+		return __escapeAttribute(__toString(value));
+	}
+
+	/**
+		The text of a value written with `{}` into the content of an XML or
+		XMLList literal, as Flash Player's `esc_xelem` writes it: an XML or
+		XMLList value as its markup, which is parsed back as a copy of its
+		nodes, and any other value as its string, with `&`, `<` and `>`
+		escaped, so that it is read as text and not as markup. A number is
+		written as ActionScript 3.0 writes it.
+
+		Serves compiled ActionScript 3.0 code, which builds a literal's markup
+		around this and parses it with `create()` or `E4XList.create()`.
+	**/
+	public static function escapeElementValue(value:Dynamic):String
+	{
+		if ((value is E4XNode))
+		{
+			var node:E4XNode = cast value;
+			return node.toXMLString();
+		}
+		if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			return list.toXMLString();
+		}
+		return __escapeText(__toString(value));
+	}
+
+	/**
 		ActionScript's `value == undefined`, for any value: true for `null`,
 		for an empty XMLList, and for an XML value, or an XMLList of one,
 		with the simple content `"undefined"`.
