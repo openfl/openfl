@@ -108,6 +108,13 @@ class ApplicationDomainTest extends Test
 		child.domainMemory = bytes(4096);
 		Assert.isNull(child.domainMemory);
 		Assert.isNull(ApplicationDomain.currentDomain.domainMemory);
+
+		// nor does another domain read the current domain's memory
+		var memory = bytes(2048);
+		ApplicationDomain.currentDomain.domainMemory = memory;
+		Assert.isNull(child.domainMemory);
+		Assert.isNull(fresh.domainMemory);
+		Assert.equals(memory, ApplicationDomain.currentDomain.domainMemory);
 	}
 
 	private static function bytes(length:Int):ByteArray
