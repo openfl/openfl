@@ -1,12 +1,18 @@
 package;
 
+import openfl.display.Bitmap;
+import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
 import openfl.display.DisplayObjectContainer;
+import openfl.display.Shape;
 import openfl.display.Sprite;
+import openfl.display.Tilemap;
 import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
 import openfl.geom.Vector3D;
 import openfl.Lib;
+import openfl.media.Video;
+import openfl.text.TextField;
 import utest.Assert;
 import utest.Test;
 
@@ -190,6 +196,124 @@ class DisplayObjectProjectionTest extends Test
 		assertPoint(7 + 100 + (20 - 100) * scale, 100 + (25 - 100) * scale, object.local3DToGlobal(new Vector3D(10, 20, 30)), 1e-9);
 	}
 
+	public function test_boundsAndHitTests()
+	{
+		// An object drawn in 3D is measured and hit where it is drawn: getBounds() gives the box of its
+		// projected corners, hitTestPoint() with the shape tests the projected shape, and without it the box
+		var root = Lib.current;
+		rootProjection(450, 275, 200);
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(0, 0, 100, 100);
+		shape.graphics.endFill();
+		root.addChild(shape);
+		shape.x = 300;
+		shape.y = 150;
+		shape.z = 200;
+		shape.rotationY = 60;
+
+		// AIR 32 (air-oracle) gives these; its boxes are up to 0.93 pixels larger on each side than the
+		// projected corners
+		assertBounds(291.4, 159.55, 44.35, 80.9, shape.getBounds(root));
+		assertBounds(291.4, 159.55, 44.35, 80.9, shape.getRect(root));
+		assertBounds(0, 0, 100, 100, shape.getBounds(shape), 0);
+		assertHit(true, true, shape, 313, 200);
+		assertHit(false, true, shape, 293, 162);
+		assertHit(false, false, shape, 290, 200);
+
+		var bitmap = new Bitmap(new BitmapData(100, 100, false, 0xFF0000));
+		root.addChild(bitmap);
+		bitmap.x = 300;
+		bitmap.y = 150;
+		bitmap.z = 200;
+		bitmap.rotationY = 60;
+		assertBounds(291.4, 159.55, 44.35, 80.9, bitmap.getBounds(root));
+		assertHit(true, true, bitmap, 313, 200);
+		assertHit(false, true, bitmap, 293, 162);
+		assertHit(false, false, bitmap, 290, 200);
+
+		// In a 2D container with a projection, measured on the stage and in the container
+		var container = child(root, 50, 40);
+		container.scaleX = 1.5;
+		container.rotation = 10;
+		project(container, 400, 200, 150);
+		var inner = new Shape();
+		inner.graphics.beginFill(0xFF0000);
+		inner.graphics.drawRect(0, 0, 100, 100);
+		inner.graphics.endFill();
+		container.addChild(inner);
+		inner.x = 30;
+		inner.y = 20;
+		inner.z = 120;
+		inner.rotationY = 35;
+		inner.rotationX = -15;
+		assertBounds(104.15, 106.35, 123, 79.8, inner.getBounds(root));
+		// AIR measures the box on the stage, then the box of that box in the container; its padding grows
+		// with the turn
+		assertBounds(43.25, 34.6, 90, 99.95, inner.getBounds(container), 1.5);
+		assertHit(true, true, inner, 165, 144);
+		assertHit(false, true, inner, 110, 110);
+		assertHit(false, false, inner, 100, 100);
+
+		// A container is measured with its 3D children where they are drawn
+		assertBounds(104.15, 106.35, 123, 79.8, container.getBounds(root));
+
+		// Text fields, tilemaps and video are measured and hit the same way: AIR 32 (air-oracle) gives the
+		// values above for a 100 by 100 object there
+		var textField = new TextField();
+		textField.width = 100;
+		textField.height = 100;
+		var tilemap = new Tilemap(100, 100);
+		var video = new Video(100, 100);
+
+		for (object in ([textField, tilemap, video] : Array<DisplayObject>))
+		{
+			root.addChild(object);
+			object.x = 300;
+			object.y = 150;
+			object.z = 200;
+			object.rotationY = 60;
+			assertBounds(291.4, 159.55, 44.35, 80.9, object.getBounds(root));
+			Assert.isTrue(@:privateAccess object.__hitTest(313, 200, true, null, false, object));
+			Assert.isFalse(@:privateAccess object.__hitTest(293, 162, true, null, false, object));
+			Assert.isFalse(@:privateAccess object.__hitTest(313, 200 - 1000, true, null, false, object));
+			root.removeChild(object);
+		}
+
+		// A mask drawn in 3D clips where it is drawn
+		var masked = new Sprite();
+		masked.graphics.beginFill(0x00FF00);
+		masked.graphics.drawRect(0, 0, 500, 400);
+		masked.graphics.endFill();
+		root.addChild(masked);
+
+		for (mask in ([shape, bitmap, textField] : Array<DisplayObject>))
+		{
+			root.addChild(mask);
+			mask.x = 300;
+			mask.y = 150;
+			mask.z = 200;
+			mask.rotationY = 60;
+			masked.mask = mask;
+			Assert.isTrue(@:privateAccess masked.__hitTest(313, 200, true, null, false, masked));
+			Assert.isFalse(@:privateAccess masked.__hitTest(293, 162, true, null, false, masked));
+			masked.mask = null;
+		}
+
+		root.removeChild(masked);
+		root.removeChild(textField);
+
+		// Nothing nearer than the near plane is hit
+		shape.rotationY = 0;
+		shape.z = -440;
+		Assert.isFalse(@:privateAccess shape.__hitTest(313, 200, true, null, false, shape));
+
+		root.removeChild(shape);
+		root.removeChild(bitmap);
+		root.removeChild(container);
+		root.transform.perspectiveProjection = null;
+	}
+
 	public function test_stageProjection()
 	{
 		var stage = Lib.current.stage;
@@ -258,6 +382,22 @@ class DisplayObjectProjectionTest extends Test
 	{
 		Assert.floatEquals(x, point.x, tolerance, null, pos);
 		Assert.floatEquals(y, point.y, tolerance, null, pos);
+	}
+
+	private static function assertBounds(x:Float, y:Float, width:Float, height:Float, bounds:openfl.geom.Rectangle, tolerance:Float = 1,
+			?pos:haxe.PosInfos):Void
+	{
+		Assert.floatEquals(x, bounds.x, tolerance, null, pos);
+		Assert.floatEquals(y, bounds.y, tolerance, null, pos);
+		Assert.floatEquals(x + width, bounds.right, tolerance, null, pos);
+		Assert.floatEquals(y + height, bounds.bottom, tolerance, null, pos);
+	}
+
+	// hitTestPoint() needs a stage, so the test calls what it calls
+	private static function assertHit(shape:Bool, box:Bool, object:DisplayObject, x:Float, y:Float, ?pos:haxe.PosInfos):Void
+	{
+		Assert.equals(shape, @:privateAccess object.__hitTest(x, y, true, null, false, object), "shape at " + x + ", " + y, pos);
+		Assert.equals(box, @:privateAccess object.__hitTest(x, y, false, null, false, object), "box at " + x + ", " + y, pos);
 	}
 
 	private static function assertLocal(x:Float, y:Float, local:Vector3D, tolerance:Float = 0.1, ?pos:haxe.PosInfos):Void

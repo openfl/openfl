@@ -390,9 +390,12 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 	{
 		var bounds = Rectangle.__pool.get();
 		bounds.setTo(0, 0, __width, __height);
-		bounds.__transform(bounds, matrix);
 
-		rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		if (!__getBounds3D(rect, bounds))
+		{
+			bounds.__transform(bounds, matrix);
+			rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		}
 
 		Rectangle.__pool.release(bounds);
 	}
@@ -407,8 +410,10 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 
 		__getRenderTransform();
 
-		var px = __renderTransform.__transformInverseX(x, y);
-		var py = __renderTransform.__transformInverseY(x, y);
+		var point = __getHitPoint(x, y);
+		if (point == null) return false;
+		var px = point.x;
+		var py = point.y;
 
 		if (px > 0 && py > 0 && px <= __width && py <= __height)
 		{

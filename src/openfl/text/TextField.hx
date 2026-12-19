@@ -1914,9 +1914,12 @@ class TextField extends InteractiveObject
 		var bounds = Rectangle.__pool.get();
 		bounds.copyFrom(__textEngine.bounds);
 		bounds.offset(__offsetX, __offsetY);
-		bounds.__transform(bounds, matrix);
 
-		rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		if (!__getBounds3D(rect, bounds))
+		{
+			bounds.__transform(bounds, matrix);
+			rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		}
 
 		Rectangle.__pool.release(bounds);
 	}
@@ -2154,8 +2157,10 @@ class TextField extends InteractiveObject
 		__getRenderTransform();
 		__updateLayout();
 
-		var px = __renderTransform.__transformInverseX(x, y);
-		var py = __renderTransform.__transformInverseY(x, y);
+		var point = __getHitPoint(x, y);
+		if (point == null) return false;
+		var px = point.x;
+		var py = point.y;
 
 		if (__textEngine.bounds.contains(px, py))
 		{
@@ -2175,8 +2180,10 @@ class TextField extends InteractiveObject
 		__getRenderTransform();
 		__updateLayout();
 
-		var px = __renderTransform.__transformInverseX(x, y);
-		var py = __renderTransform.__transformInverseY(x, y);
+		var point = __getHitPoint(x, y);
+		if (point == null) return false;
+		var px = point.x;
+		var py = point.y;
 
 		if (__textEngine.bounds.contains(px, py))
 		{

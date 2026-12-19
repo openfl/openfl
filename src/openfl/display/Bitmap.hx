@@ -154,8 +154,12 @@ class Bitmap extends DisplayObject
 			bounds.setTo(0, 0, 0, 0);
 		}
 
-		bounds.__transform(bounds, matrix);
-		rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		if (!__getBounds3D(rect, bounds))
+		{
+			bounds.__transform(bounds, matrix);
+			rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		}
+
 		Rectangle.__pool.release(bounds);
 	}
 
@@ -167,8 +171,21 @@ class Bitmap extends DisplayObject
 
 		__getRenderTransform();
 
-		var px = __renderTransform.__transformInverseX(x, y);
-		var py = __renderTransform.__transformInverseY(x, y);
+		if (__renderTransform3D != null && !shapeFlag)
+		{
+			var local = Rectangle.__pool.get();
+			local.setTo(0, 0, __bitmapData.width, __bitmapData.height);
+			var hit = __hitTestBounds3D(x, y, local);
+			Rectangle.__pool.release(local);
+			if (!hit) return false;
+			if (stack != null && !interactiveOnly) stack.push(hitObject);
+			return true;
+		}
+
+		var point = __getHitPoint(x, y);
+		if (point == null) return false;
+		var px = point.x;
+		var py = point.y;
 
 		if (px > 0 && py > 0 && px <= __bitmapData.width && py <= __bitmapData.height)
 		{
@@ -194,8 +211,10 @@ class Bitmap extends DisplayObject
 
 		__getRenderTransform();
 
-		var px = __renderTransform.__transformInverseX(x, y);
-		var py = __renderTransform.__transformInverseY(x, y);
+		var point = __getHitPoint(x, y);
+		if (point == null) return false;
+		var px = point.x;
+		var py = point.y;
 
 		if (px > 0 && py > 0 && px <= __bitmapData.width && py <= __bitmapData.height)
 		{

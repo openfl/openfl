@@ -198,6 +198,7 @@ import js.html.CSSStyleDeclaration;
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.PerspectiveProjection)
+@:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
 @:access(openfl.geom.Transform)
 class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (openfl_dynamic && haxe_ver < "4.0.0") implements Dynamic<DisplayObject> #end
@@ -206,7 +207,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private static var updateQueue:Array<DisplayObject> = [];
 	#end
 
+	@:noCompletion private static var __boundsTarget:DisplayObject;
 	@:noCompletion private static var __broadcastEvents:Map<String, Array<DisplayObject>> = new Map();
+	@:noCompletion private static var __hitPoint:Point = new Point();
 	@:noCompletion private static var __initStage:Stage;
 	@:noCompletion private static var __instanceCount:Int = 0;
 
@@ -1326,7 +1329,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		}
 
 		var bounds = new Rectangle();
+		// Objects drawn in 3D measure where they are drawn, in this space
+		__boundsTarget = targetCoordinateSpace != null ? targetCoordinateSpace : this;
 		__getBounds(bounds, matrix);
+		__boundsTarget = null;
 
 		Matrix.__pool.release(matrix);
 
@@ -1752,10 +1758,128 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
-		if (__graphics != null)
+		if (__graphics != null && !__getBounds3D(rect, __graphics.__bounds))
 		{
 			__graphics.__getBounds(rect, matrix);
 		}
+	}
+
+	// During getBounds(), expands `rect` by where an object drawn in 3D draws `local`, its own bounds, in the
+	// space getBounds() measures in: as AIR measures it, the box of the projected corners on the Stage, and
+	// the box of that box in that space. False for an object not drawn in 3D, or measured in its own space
+	// or in a space that is itself in 3D, which is measured flat.
+	@:noCompletion private function __getBounds3D(rect:Rectangle, local:Rectangle):Bool
+	{
+		var target = __boundsTarget;
+		if (__renderTransform3D == null || target == null || target == this) return false;
+
+		target.__getRenderTransform();
+		__getRenderTransform();
+		if (target.__renderTransform3D != null || __renderTransform3D == null) return false;
+		if (local == null) return true;
+
+		var inverse = Matrix.__pool.get();
+		inverse.copyFrom(target.__renderTransform);
+		inverse.invert();
+
+		var bounds = Rectangle.__pool.get();
+
+		if (__getDrawnBounds3D(local, bounds))
+		{
+			bounds.__transform(bounds, inverse);
+			rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		}
+
+		Rectangle.__pool.release(bounds);
+		Matrix.__pool.release(inverse);
+		return true;
+	}
+
+	// The box of where an object drawn in 3D draws the corners of `local`, its own bounds, in the Stage's
+	// space, into `out`; false when no corner is in front of the near plane
+	@:noCompletion private function __getDrawnBounds3D(local:Rectangle, out:Rectangle):Bool
+	{
+		var point = Point.__pool.get();
+		var minX = Math.POSITIVE_INFINITY, minY = Math.POSITIVE_INFINITY;
+		var maxX = Math.NEGATIVE_INFINITY, maxY = Math.NEGATIVE_INFINITY;
+
+		for (i in 0...4)
+		{
+			if (__projectRender3D(i == 1 || i == 2 ? local.right : local.x, i < 2 ? local.y : local.bottom, point))
+			{
+				if (point.x < minX) minX = point.x;
+				if (point.x > maxX) maxX = point.x;
+				if (point.y < minY) minY = point.y;
+				if (point.y > maxY) maxY = point.y;
+			}
+		}
+
+		Point.__pool.release(point);
+
+		if (minX > maxX)
+		{
+			return false;
+		}
+
+		out.setTo(minX, minY, maxX - minX, maxY - minY);
+		return true;
+	}
+
+	// The local point under the Stage point (x, y), for hit tests, into a shared point: through the inverse
+	// of the render transform, or for an object drawn in 3D, where the line of sight meets its plane as
+	// drawn. Null when that is nowhere in front of the near plane. The render transform must be current.
+	@:noCompletion private function __getHitPoint(x:Float, y:Float):Point
+	{
+		var point = __hitPoint;
+
+		if (__renderTransform3D == null)
+		{
+			point.x = __renderTransform.__transformInverseX(x, y);
+			point.y = __renderTransform.__transformInverseY(x, y);
+			return point;
+		}
+
+		var focalLength = __getProjectionValues(__renderProjection, point);
+		var centerX = point.x;
+		var centerY = point.y;
+
+		if (__renderProjectionBase != null)
+		{
+			var transform = __renderProjectionBase.__renderTransform;
+			var baseX = transform.__transformInverseX(x, y);
+			y = transform.__transformInverseY(x, y);
+			x = baseX;
+		}
+
+		var matrix = __renderTransform3D.clone();
+
+		if (!matrix.invert())
+		{
+			return null;
+		}
+
+		// The line of sight from the eye, focalLength in front of the center, through (x, y, 0), taken into
+		// local space, where the plane is z = 0. Along it, w = 1 + z / focalLength is the fraction t of the
+		// way from the eye to the screen, and the near plane is at t = 0.05.
+		var eye = matrix.transformVector(new Vector3D(centerX, centerY, -focalLength));
+		var screen = matrix.transformVector(new Vector3D(x, y, 0));
+		var deltaZ = screen.z - eye.z;
+
+		if (deltaZ == 0)
+		{
+			return null;
+		}
+
+		var t = -eye.z / deltaZ;
+
+		if (t <= 0.05)
+		{
+			return null;
+		}
+
+		point.x = eye.x + (screen.x - eye.x) * t;
+		point.y = eye.y + (screen.y - eye.y) * t;
+		return point;
 	}
 
 	@:noCompletion private function __getCursor():MouseCursor
@@ -1894,7 +2018,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			if (!hitObject.__visible || __isMask) return false;
 			if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
-			if (__graphics.__hitTest(x, y, shapeFlag, __getRenderTransform()))
+			if (__hitTestGraphics(x, y, shapeFlag))
 			{
 				if (stack != null && !interactiveOnly)
 				{
@@ -1908,11 +2032,34 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return false;
 	}
 
+	// For hitTestPoint() without the shape: whether the box of where an object drawn in 3D draws `local`,
+	// its own bounds, holds the Stage point (x, y), as in Flash
+	@:noCompletion private function __hitTestBounds3D(x:Float, y:Float, local:Rectangle):Bool
+	{
+		if (local == null) return false;
+
+		var bounds = Rectangle.__pool.get();
+		var hit = __getDrawnBounds3D(local, bounds) && x >= bounds.x && x <= bounds.right && y >= bounds.y && y <= bounds.bottom;
+		Rectangle.__pool.release(bounds);
+		return hit;
+	}
+
+	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn
+	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool):Bool
+	{
+		var transform = __getRenderTransform();
+		if (__renderTransform3D == null) return __graphics.__hitTest(x, y, shapeFlag, transform);
+		if (!shapeFlag) return __hitTestBounds3D(x, y, __graphics.__bounds);
+
+		var point = __getHitPoint(x, y);
+		return point != null && __graphics.__hitTest(point.x, point.y, true, Matrix.__identity);
+	}
+
 	@:noCompletion private function __hitTestMask(x:Float, y:Float):Bool
 	{
 		if (__graphics != null)
 		{
-			if (__graphics.__hitTest(x, y, true, __getRenderTransform()))
+			if (__hitTestGraphics(x, y, true))
 			{
 				return true;
 			}
