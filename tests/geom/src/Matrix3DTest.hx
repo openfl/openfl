@@ -404,11 +404,11 @@ class Matrix3DTest extends Test
 		assertVector3DnearEquals(v1[1], v2[1], 0.1);
 		assertVector3DnearEquals(v1[2], v2[2], 0.25);
 
-		// Check values match the values from Flash
-		// TODO: Descrepencies between flash API and the current implementation differ in results
-		// assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0 ), translation, 0.1 );
-		// assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458808183670044, 0 ), scale, 0.1 );
-		// assertVector3DnearEquals(new Vector3D(0.7662321329116821, 0.04167995974421501, 0.6412106156349182, 3.0718624591827393 ), rotation, 0.25 );
+		// AIR 32 (air-oracle) gives these
+		assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0), translation, 1e-4);
+		assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458806991577148, 0), scale, 1e-5);
+		assertVector3DnearEquals(new Vector3D(0.7657665610313416, 0.041654616594314575, 0.6408208608627319, 0.034858036786317825), rotation, 1e-5);
+		Assert.floatEquals(0.034858036786317825, rotation.w, 1e-5);
 
 		matrix3D = setupTestMatrix3D();
 		v1 = matrix3D.decompose(Orientation3D.AXIS_ANGLE);
@@ -422,11 +422,11 @@ class Matrix3DTest extends Test
 		assertVector3DnearEquals(v1[1], v2[1]);
 		assertVector3DnearEquals(v1[2], v2[2]);
 
-		// Check values match the values from Flash
-		// TODO: Descrepencies between flash API and the current implementation differ in results
-		// assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0 ), translation );
-		// assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458808183670044, 0 ), scale );
-		// assertVector3DnearEquals(new Vector3D(0.7657665014266968, 0.04165463149547577, 0.6408209204673767, 0.03485807776451111 ), rotation );
+		// AIR 32 (air-oracle) gives these
+		assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0), translation, 1e-4);
+		assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458806991577148, 0), scale, 1e-5);
+		assertVector3DnearEquals(new Vector3D(0.7662321925163269, 0.04167994484305382, 0.6412105560302734, 3.0718624591827393), rotation, 1e-5);
+		Assert.floatEquals(3.0718624591827393, rotation.w, 1e-5);
 
 		matrix3D = setupTestMatrix3D();
 		v1 = matrix3D.decompose();
@@ -440,11 +440,64 @@ class Matrix3DTest extends Test
 		assertVector3DnearEquals(v1[1], v2[1]);
 		assertVector3DnearEquals(v1[2], v2[2]);
 
-		// Check values match the values from Flash
-		// TODO: Descrepencies between flash API and the current implementation differ in results
-		// assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0 ), translation );
-		// assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458808183670044, 0 ), scale );
-		// assertVector3DnearEquals(new Vector3D(2.5969605445861816, -1.3632254600524902, 0.5542957186698914, 1.169139158164002e-31 ), rotation );
+		// AIR 32 (air-oracle) gives these
+		assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0), translation, 1e-4);
+		assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458806991577148, 0), scale, 1e-5);
+		assertVector3DnearEquals(new Vector3D(2.59696102142334, -1.3632254600524902, 0.5542957782745361, 0), rotation, 1e-5);
+	}
+
+	public function test_decomposeAsFlash()
+	{
+		// AIR 32 (air-oracle) gives these: the axes are made perpendicular first, so a skew is dropped, a
+		// mirrored matrix gets a negative z scale, Euler angles have no special case at 90 degrees, and the
+		// axis and angle are those of the quaternion; recompose() then gives the matrix without the skew
+		#if !flash
+		checkDecompose(new Matrix3D(Vector.ofArray([2.0, 3, 0, 0, 4, 5, 0, 0, 0, 0, 1, 0, 6, 7, 8, 1])), [
+			[[6, 7, 8, 0], [3.1415927410125732, 0, 0.9827937483787537, 1.3151302903214383e-30], [3.605551242828369, 0.5547003746032715, -1, 0], [2, 3, 0, 0, 0.4615386128425598, -0.30769240856170654, -4.849344747981377e-8, 0, 7.274014990343858e-8, -4.849342971624537e-8, 1, 0, 6, 7, 8, 1]],
+			[[6, 7, 8, 0], [0.8816746473312378, 0.47185787558555603, 0, 3.1415927410125732], [3.605551242828369, 0.5547003746032715, -1, 0], [2.0000007152557373, 2.999999761581421, 1.4873305076434917e-7, 0, 0.4615385830402374, -0.3076924681663513, -4.2755441853614684e-8, 0, 4.1251126958741224e-8, -7.70784467363228e-8, 1, 0, 6, 7, 8, 1]],
+			[[6, 7, 8, 0], [0.8816746473312378, 0.47185787558555603, 0, 0], [3.605551242828369, 0.5547003746032715, -1, 0], [2.000000238418579, 2.999999761581421, 0, 0, 0.4615385830402374, -0.3076924979686737, 0, 0, 0, 0, 1.0000001192092896, 0, 6, 7, 8, 1]]
+		]);
+		checkDecompose(new Matrix3D(Vector.ofArray([1, 0.5, 0.2, 0, 0.3, 2, -0.4, 0, 0.1, 0.2, 3, 0, 10, 20, 30, 1])), [
+			[[10, 20, 30, 0], [-0.34705862402915955, -0.17701314389705658, 0.46364760398864746, 7.303662660148766e-37], [1.1357816457748413, 1.759602665901184, 2.793060541152954, 0], [1, 0.5, 0.19999998807907104, 0, -0.6457363963127136, 1.5271317958831787, -0.5891472697257996, 0, -0.8385368585586548, 0.6428782939910889, 2.5854885578155518, 0, 10, 20, 30, 1]],
+			[[10, 20, 30, 0], [-0.5162645578384399, -0.4352353513240814, 0.7375920414924622, 0.579001784324646], [1.1357816457748413, 1.759602665901184, 2.793060541152954, 0], [1.000000238418579, 0.4999995231628418, 0.19999989867210388, 0, -0.6457359194755554, 1.527132272720337, -0.5891467332839966, 0, -0.8385359048843384, 0.6428778767585754, 2.585488796234131, 0, 10, 20, 30, 1]],
+			[[10, 20, 30, 0], [-0.147380068898201, -0.12424834072589874, 0.2105632871389389, 0.9583864808082581], [1.1357816457748413, 1.759602665901184, 2.793060541152954, 0], [1, 0.5, 0.20000001788139343, 0, -0.6457364559173584, 1.5271317958831787, -0.5891473293304443, 0, -0.8385369181632996, 0.6428782939910889, 2.5854883193969727, 0, 10, 20, 30, 1]]
+		]);
+		{
+			var m = new Matrix3D();
+			m.appendScale(-1, 2, 3);
+			m.appendRotation(30, Vector3D.X_AXIS);
+			m.appendRotation(-50, Vector3D.Y_AXIS);
+			m.appendRotation(70, Vector3D.Z_AXIS);
+			checkDecompose(m, [
+			[[0, 0, 0, 0], [2.6179938316345215, 0.8726646304130554, -1.919862151145935, 5.515499850117311e-35], [1, 1.9999998807907104, -3, 0], [-0.21984630823135376, -0.6040228009223938, -0.7660444378852844, 0, -1.889597773551941, -0.1274501532316208, 0.6427876353263855, 0, 0.7288363575935364, -2.3832457065582275, 1.670011281967163, 0, 0, 0, 0, 1]],
+			[[0, 0, 0, 0], [-0.6039068102836609, 0.6678408980369568, 0.43506920337677, 2.739185333251953], [1, 1.9999998807907104, -3, 0], [-0.21984627842903137, -0.6040226221084595, -0.7660444974899292, 0, -1.8895978927612305, -0.12745007872581482, 0.6427871584892273, 0, 0.7288355827331543, -2.3832459449768066, 1.670011043548584, 0, 0, 0, 0, 1]],
+			[[0, 0, 0, 0], [-0.5917240381240845, 0.6543683409690857, 0.42629244923591614, 0.19984884560108185], [1, 1.9999998807907104, -3, 0], [-0.21984633803367615, -0.6040228605270386, -0.7660444974899292, 0, -1.88959801197052, -0.12745027244091034, 0.642787516117096, 0, 0.7288364171981812, -2.3832459449768066, 1.6700115203857422, 0, 0, 0, 0, 1]]
+			]);
+		}
+		{
+			var m = new Matrix3D();
+			m.appendScale(1.5, 0.5, 2);
+			m.appendRotation(20, Vector3D.X_AXIS);
+			m.appendRotation(110, Vector3D.Y_AXIS);
+			m.appendRotation(-30, Vector3D.Z_AXIS);
+			m.appendTranslation(1, 2, 3);
+			checkDecompose(m, [
+			[[1, 2, 3, 0], [-2.7925267219543457, 1.2217304706573486, 2.6179938316345215, 5.515499850117311e-35], [1.5000001192092896, 0.4999999701976776, 1.9999998807907104, 0], [-0.4442972242832184, 0.25651514530181885, -1.409538984298706, 0, 0.3740907609462738, 0.32655033469200134, -0.05848889797925949, 0, 1.1874189376831055, -1.4754185676574707, -0.6427875757217407, 0, 1, 2, 3, 1]],
+			[[1, 2, 3, 0], [0.35428422689437866, 0.8751935362815857, -0.3294222354888916, 2.074012517929077], [1.5000001192092896, 0.4999999701976776, 1.9999998807907104, 0], [-0.44429710507392883, 0.2565150856971741, -1.4095391035079956, 0, 0.3740907609462738, 0.32655036449432373, -0.058488886803388596, 0, 1.187419056892395, -1.4754185676574707, -0.6427873373031616, 0, 1, 2, 3, 1]],
+			[[1, 2, 3, 0], [0.30499792098999023, 0.7534408569335938, -0.28359460830688477, 0.5087997913360596], [1.5000001192092896, 0.4999999701976776, 1.9999998807907104, 0], [-0.444297194480896, 0.2565150856971741, -1.409538984298706, 0, 0.3740907609462738, 0.32655033469200134, -0.0584888719022274, 0, 1.187419056892395, -1.4754184484481812, -0.6427874565124512, 0, 1, 2, 3, 1]]
+			]);
+		}
+		checkDecompose(new Matrix3D(Vector.ofArray([0.0, 0, -1, 0, 0.3, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1])), [
+			[[0, 0, 0, 0], [0, 1.5707963705062866, 0, 5.515499850117311e-35], [1, 1.0440306663513184, 0.9578262567520142, 0], [-4.371138828673793e-8, 0, -1, 0, 0, 1.0440306663513184, 0, 0, 0.9578262567520142, 0, -4.186791713323146e-8, 0, 0, 0, 0, 1]],
+			[[0, 0, 0, 0], [0.14370587468147278, 0.9791308641433716, -0.14370590448379517, 1.591884732246399], [1, 1.0440306663513184, 0.9578262567520142, 0], [8.369552162434957e-9, -3.0577933074482644e-8, -1, 0, 0.30000001192092896, 1, -3.029093775808178e-8, 0, 0.9174311757087708, -0.2752293348312378, 1.6393876478559832e-8, 0, 0, 0, 0, 1]],
+			[[0, 0, 0, 0], [0.10268118977546692, 0.6996117234230042, -0.10268120467662811, 0.6996117234230042], [1, 1.0440306663513184, 0.9578262567520142, 0], [1.1175870895385742e-8, -2.9802322387695313e-8, -1, 0, 0.30000001192092896, 1, -3.111453850124235e-8, 0, 0.917431116104126, -0.2752293348312378, 1.7840903865362634e-8, 0, 0, 0, 0, 1]]
+		]);
+		checkDecompose(new Matrix3D(Vector.ofArray([0.5, 0, 0, 0, 0.2, 0.5, 0, 0, 0.1, 0.1, 0.5, 0, 0, 0, 0, 1])), [
+			[[0, 0, 0, 0], [0, 0, 0, 5.515499850117311e-35], [0.5, 0.5, 0.5, 0], [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1]],
+			[[0, 0, 0, 0], [0, 0, 0, 0], [0.5, 0.5, 0.5, 0], [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1]],
+			[[0, 0, 0, 0], [0, 0, 0, 1], [0.5, 0.5, 0.5, 0], [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1]]
+		]);
+		#end
 	}
 
 	public function test_deltaTransformVector()
@@ -859,6 +912,76 @@ class Matrix3DTest extends Test
 		assertMatrix3DnearEquals(new Matrix3D(result), result_matrix3D);
 		#end
 	}
+
+	#if !flash
+	private static function translated(x:Float, y:Float, z:Float):Matrix3D
+	{
+		var m = new Matrix3D();
+		m.appendTranslation(x, y, z);
+		return m;
+	}
+
+	private static function scaled(x:Float, y:Float, z:Float):Matrix3D
+	{
+		var m = new Matrix3D();
+		m.appendScale(x, y, z);
+		return m;
+	}
+
+	private static function scaledTurned():Matrix3D
+	{
+		var m = scaled(2, 3, 4);
+		m.appendRotation(30, Vector3D.Y_AXIS);
+		m.appendTranslation(1, -2, 3);
+		return m;
+	}
+
+	private static function turnedX():Matrix3D
+	{
+		var m = new Matrix3D();
+		m.appendRotation(40, Vector3D.X_AXIS);
+		m.appendTranslation(-3, 4, 1);
+		return m;
+	}
+
+	// Each orientation style's position, rotation, scale and recomposed matrix, as Flash gives them (float32)
+	private static function checkDecompose(matrix:Matrix3D, expected:Array<Array<Array<Float>>>, ?pos:haxe.PosInfos):Void
+	{
+		var styles = [Orientation3D.EULER_ANGLES, Orientation3D.AXIS_ANGLE, Orientation3D.QUATERNION];
+
+		for (i in 0...3)
+		{
+			var components = matrix.decompose(styles[i]);
+			var output = new Vector<Vector3D>();
+			if (i == 1) output.push(new Vector3D(9, 9, 9, 9));
+			var toOutput = matrix.decomposeToOutput(styles[i], output);
+			Assert.equals(output, toOutput, pos);
+
+			for (j in 0...3)
+			{
+				for (vector in [components[j], toOutput[j]])
+				{
+					var values = [vector.x, vector.y, vector.z, vector.w];
+
+					for (k in 0...4)
+					{
+						// Flash leaves the Euler angles' w undefined (a tiny number)
+						if (i == 0 && j == 1 && k == 3) continue;
+						Assert.floatEquals(expected[i][j][k], values[k], 5e-6 * Math.max(1, Math.abs(expected[i][j][k])), styles[i] + " " + j + " " + k, pos);
+					}
+				}
+			}
+
+			var recomposed = new Matrix3D();
+			Assert.isTrue(recomposed.recompose(components, styles[i]), pos);
+
+			for (k in 0...16)
+			{
+				Assert.floatEquals(expected[i][3][k], recomposed.rawData[k], 5e-6 * Math.max(1, Math.abs(expected[i][3][k])), styles[i] + " recomposed " + k, pos);
+			}
+		}
+	}
+	#end
 
 	private inline function setupTestMatrix3D():Matrix3D
 	{
