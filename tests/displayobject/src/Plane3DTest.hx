@@ -55,6 +55,14 @@ class Plane3DTest extends Test
 		checkCorners(shape, null, null);
 		checkAccuracy(shape, null, null);
 
+		// Turned about x only, where the error is between points one above the other
+		shape = plane(250, 80);
+		shape.z = 20;
+		shape.rotationX = 50;
+		Assert.equals(2 * 7 * 7, build(shape, null, null, 150, 150));
+		checkCorners(shape, null, null);
+		checkAccuracy(shape, null, null);
+
 		// At most 32 cells along a side
 		shape = plane(100, 100);
 		shape.rotationY = -80;
@@ -114,6 +122,34 @@ class Plane3DTest extends Test
 
 		Assert.floatEquals(100 * 175 / Math.sin(80 * Math.PI / 180), area, 1e-6);
 
+		// Only one corner in front, each in turn: a triangle of it is drawn, and the cells the cut runs
+		// through are cut in every way
+		for (corner in ([[0, 0, 30, -30, -470], [100, 0, -30, -30, -520], [100, 100, -30, 30, -563.3], [0, 100, 30, 30, -513.3]] : Array<Array<Float>>))
+		{
+			shape = plane(0, 0);
+			shape.rotationY = corner[2];
+			shape.rotationX = corner[3];
+			shape.z = corner[4];
+			count = build(shape, null, null, 100, 100);
+			Assert.isTrue(count > 0);
+			checkCorners(shape, null, null);
+			var u = corner[0], v = corner[1];
+			var w = getW(shape, null, u, v);
+			var slopeU = (getW(shape, null, 100 - u, v) - w) / 100;
+			var slopeV = (getW(shape, null, u, 100 - v) - w) / 100;
+			Assert.isTrue(w > 0.05 && w + 100 * slopeU < 0.05 && w + 100 * slopeV < 0.05, "corner " + u + ", " + v + " w " + w);
+			area = 0.0;
+
+			for (i in 0...count)
+			{
+				var j = i * 12;
+				area += Math.abs((triangles[j + 4] - triangles[j]) * (triangles[j + 9] - triangles[j + 1])
+					- (triangles[j + 8] - triangles[j]) * (triangles[j + 5] - triangles[j + 1])) / 2;
+			}
+
+			Assert.floatEquals((w - 0.05) * (w - 0.05) / (2 * slopeU * slopeV), area, 1e-6);
+		}
+
 		// Wholly in front of the eye's near plane, nothing is drawn
 		shape = plane(100, 100);
 		shape.z = -480;
@@ -168,6 +204,13 @@ class Plane3DTest extends Test
 		Assert.isTrue(count > 0);
 		checkCorners(shape, null, null);
 		checkAccuracy(shape, null, null);
+
+		// with the image's own transform
+		var image = new Matrix(0.9, 0.2, -0.1, 1.1, 5, 7);
+		count = build(shape, image, null, 150, 100);
+		Assert.isTrue(count > 0);
+		checkCorners(shape, image, null);
+		checkAccuracy(shape, image, null);
 	}
 
 	public function test_matrix3D()

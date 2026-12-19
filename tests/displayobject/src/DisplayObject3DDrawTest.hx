@@ -110,16 +110,33 @@ class DisplayObject3DDrawTest extends Test
 
 	public function test_softwareEdges()
 	{
-		// Seen edge on, a plane draws nothing, and what is drawn after it still is
-		var scene = new Sprite();
-		var edgeOn = shape(scene, 0xFF0000, 50, 50);
+		// A plane seen edge on (through the eye), and one wholly nearer than the near plane, draw nothing, and
+		// what is drawn after them still is
+		var scene = projected();
+		var edgeOn = shape(scene, 0xFF0000, 250, 50);
 		edgeOn.rotationY = 90;
-		var after = bitmap(scene, 0x0000FF, 20, 200, 200);
+		var behind = bitmap(scene, 0xFF0000, 100, 200, 200);
+		behind.z = -480;
+		var after = bitmap(scene, 0x0000FF, 20, 300, 300);
 		after.rotationY = 10;
-		var bitmapData = new BitmapData(300, 300, false, 0xFFFFFF);
+		var bitmapData = new BitmapData(400, 400, false, 0xFFFFFF);
 		bitmapData.draw(scene);
-		Assert.equals(0x0000FF, bitmapData.getPixel(210, 210));
-		Assert.equals(0xFFFFFF, bitmapData.getPixel(50, 100));
+		Assert.equals(0x0000FF, bitmapData.getPixel(310, 310));
+		Assert.equals(0xFFFFFF, bitmapData.getPixel(251, 100));
+		Assert.equals(0xFFFFFF, bitmapData.getPixel(220, 220));
+
+		// The background of a 3D object in its color
+		scene = projected();
+		var framed = sprite(scene, 100, 100);
+		framed.rotationY = 20;
+		framed.opaqueBackground = 0x4080C0;
+		framed.graphics.beginFill(0x000000);
+		framed.graphics.drawRect(0, 0, 100, 100);
+		framed.graphics.drawRect(20, 20, 60, 60);
+		framed.graphics.endFill();
+		bitmapData = new BitmapData(300, 300, false, 0xFFFFFF);
+		bitmapData.draw(scene);
+		Assert.equals(0x4080C0, bitmapData.getPixel(145, 150));
 
 		// A bitmap in 3D is smoothed only when BitmapData.draw() is asked to smooth and the bitmap is: its
 		// colors meet with no color between them otherwise
@@ -179,6 +196,18 @@ class DisplayObject3DDrawTest extends Test
 		Assert.isTrue(Math.abs((bitmapData.getPixel(30, 120) & 0xFF) - 0x80) <= 2);
 		Assert.equals(0x00FF00, bitmapData.getPixel(115, 115));
 		Assert.isNull(tilemap.__cacheBitmap);
+
+		// A 2D background
+		scene = new Sprite();
+		var backed = sprite(scene, 10, 10);
+		backed.opaqueBackground = 0x4080C0;
+		backed.graphics.beginFill(0x000000);
+		backed.graphics.drawRect(0, 0, 50, 50);
+		backed.graphics.drawRect(10, 10, 30, 30);
+		backed.graphics.endFill();
+		bitmapData = new BitmapData(100, 100, false, 0xFFFFFF);
+		bitmapData.draw(scene);
+		Assert.equals(0x4080C0, bitmapData.getPixel(35, 35));
 	}
 
 	// The scenes, also drawn by AIR from the same code in AS3
@@ -313,13 +342,20 @@ class DisplayObject3DDrawTest extends Test
 		tilemap.rotationY = 50;
 	}
 
-	// Builds the scene in a container with its own projection, draws it on white and measures it
-	private static function check(name:String, build:Sprite->Void, expected:Array<Array<Int>>, points:Array<Array<Int>> = null):Void
+	// A container with the scenes' projection, which draws the same on a stage of any size
+	private static function projected():Sprite
 	{
 		var scene = new Sprite();
 		scene.transform.perspectiveProjection = new PerspectiveProjection();
 		scene.transform.perspectiveProjection.focalLength = 500;
 		scene.transform.perspectiveProjection.projectionCenter = new Point(250, 250);
+		return scene;
+	}
+
+	// Builds the scene in a container with its own projection, draws it on white and measures it
+	private static function check(name:String, build:Sprite->Void, expected:Array<Array<Int>>, points:Array<Array<Int>> = null):Void
+	{
+		var scene = projected();
 		build(scene);
 
 		var bitmapData = new BitmapData(500, 500, false, 0xFFFFFF);
