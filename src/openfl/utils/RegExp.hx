@@ -243,6 +243,245 @@ class RegExp
 		return out;
 	}
 
+	/**
+		ActionScript 3.0's `String.match()` with this regular expression.
+
+		Without the `g` flag it is `exec()` from the start of the string, and
+		`lastIndex` is neither used nor changed. With it, the result is never
+		null: `groups` holds every match, `index` is -1 and `input` null, since
+		Flash Player's Array has neither; the search stops at the first empty
+		match, which it leaves out, and `lastIndex` is left as Flash Player
+		leaves it.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public function match(subject:String):RegExpMatch
+	{
+		if (subject == null) subject = "";
+		var text = __subjectOf(subject);
+		if (!__global)
+		{
+			return __search(text, 0) ? __result(text) : null;
+		}
+		var previous = __lastIndex;
+		__lastIndex = 0;
+		var matches = [];
+		while (true)
+		{
+			var last = __lastIndex;
+			var found = __search(text, __lastIndex);
+			__lastIndex = found ? __program.captures[1] : 0;
+			if (!found || last == __lastIndex) break;
+			matches.push(text.substring(__program.captures[0], __program.captures[1]));
+		}
+		if (__lastIndex == previous) __lastIndex++;
+		return new RegExpMatch(matches, -1, null, [], []);
+	}
+
+	/**
+		ActionScript 3.0's `String.replace()` with this regular expression and
+		a replacement string, which may hold `$&` (the match), `` $` `` (what
+		comes before it), `$'` (what comes after it), `$n` and `$nn` (a
+		group) and `$$` (a dollar sign). Without the `g` flag only the first
+		match is replaced. `lastIndex` is neither used nor changed.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public function replace(subject:String, replacement:String):String
+	{
+		if (subject == null) subject = "";
+		if (replacement == null) replacement = "null";
+		var text = __subjectOf(subject);
+		var length = text.length;
+		var buffer = new StringBuf();
+		var last = 0;
+		var groups = __program == null ? 0 : __program.groupCount;
+		while (last <= length && __program != null && __program.exec(text, last))
+		{
+			var captures = __program.captures;
+			var start = captures[0];
+			var end = captures[1];
+			buffer.add(text.substring(last, start));
+			// The text between the $ patterns is copied in runs
+			var i = 0;
+			var run = 0;
+			var count = replacement.length;
+			while (i < count)
+			{
+				if (StringTools.fastCodeAt(replacement, i) != "$".code || i + 1 >= count)
+				{
+					i++;
+					continue;
+				}
+				var next = StringTools.fastCodeAt(replacement, i + 1);
+				var insert:String = null;
+				var skip = 2;
+				if (next == "$".code)
+				{
+					insert = "$";
+				}
+				else if (next == "&".code)
+				{
+					insert = text.substring(start, end);
+				}
+				else if (next == "`".code)
+				{
+					insert = text.substring(0, start);
+				}
+				else if (next == "'".code)
+				{
+					insert = text.substring(end, length);
+				}
+				else if (next >= "0".code && next <= "9".code)
+				{
+					var group = next - "0".code;
+					var after = i + 2 < count ? StringTools.fastCodeAt(replacement, i + 2) : -1;
+					if (after >= "0".code && after <= "9".code)
+					{
+						// Two digits name a group only when there are that many; Flash Player then moves on by two characters only from 10
+						var two = group * 10 + after - "0".code;
+						if (two <= groups) group = two;
+					}
+					if (group >= 1 && group <= groups)
+					{
+						insert = captures[2 * group] >= 0 ? text.substring(captures[2 * group], captures[2 * group + 1]) : "";
+						if (group >= 10) skip = 3;
+					}
+				}
+				if (insert == null)
+				{
+					i++;
+					continue;
+				}
+				buffer.addSub(replacement, run, i - run);
+				buffer.add(insert);
+				i += skip;
+				run = i;
+			}
+			buffer.addSub(replacement, run, count - run);
+			last = __advance(text, buffer, start, end);
+			if (!__global) break;
+		}
+		if (last < length) buffer.add(text.substring(last, length));
+		return buffer.toString();
+	}
+
+	/**
+		ActionScript 3.0's `String.replace()` with this regular expression and
+		a replacement function. For each match, `replacer` is given the
+		arguments Flash Player gives the function, in one Array: the match,
+		the substring each group matched (an empty string for a group that
+		took no part), the position of the match counted in UTF-8 bytes, as
+		Flash Player counts it there, and the subject. It returns the text to
+		put in the match's place. Without the `g` flag only the first match is
+		replaced; with it, the search stops before the end of the string, as
+		Flash Player's does. `lastIndex` is neither used nor changed.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public function replaceFunction(subject:String, replacer:Array<Dynamic>->String):String
+	{
+		if (subject == null) subject = "";
+		var text = __subjectOf(subject);
+		var length = text.length;
+		var buffer = new StringBuf();
+		var last = 0;
+		var program = __program;
+		while (last < length && program != null && program.exec(text, last))
+		{
+			var captures = program.captures;
+			var start = captures[0];
+			var end = captures[1];
+			buffer.add(text.substring(last, start));
+			var arguments:Array<Dynamic> = [text.substring(start, end)];
+			for (group in 1...program.groupCount + 1)
+			{
+				arguments.push(captures[2 * group] >= 0 ? text.substring(captures[2 * group], captures[2 * group + 1]) : "");
+			}
+			arguments.push(text.utf8Offset(start));
+			arguments.push(subject);
+			// The replacer may run this regular expression again, which replaces the subject it keeps
+			buffer.add(replacer(arguments));
+			last = __advance(text, buffer, start, end);
+			if (!__global) break;
+		}
+		if (last < length) buffer.add(text.substring(last, length));
+		return buffer.toString();
+	}
+
+	/**
+		ActionScript 3.0's `String.search()` with this regular expression: the
+		position of the first match from the start of the string, counted in
+		Unicode characters, or -1. The `g` flag and `lastIndex` play no part.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public function search(subject:String):Int
+	{
+		if (subject == null) subject = "";
+		return __search(__subjectOf(subject), 0) ? __program.captures[0] : -1;
+	}
+
+	/**
+		ActionScript 3.0's `String.split()` with this regular expression as
+		the delimiter. The substrings each group matched are put between the
+		parts, null for a group that took no part (`undefined`), and count
+		toward `limit`. A match of no characters ends the split, unless the
+		source is empty, which splits between every character. The `g` flag
+		and `lastIndex` play no part.
+
+		@param	limit	The most parts to give, as ActionScript 3.0's uint: 0
+		gives an empty Array. An empty subject gives the subject alone.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public function split(subject:String, limit:UInt = 0xFFFFFFFF):Array<String>
+	{
+		var out:Array<String> = [];
+		if (limit == 0) return out;
+		if (subject == null) subject = "";
+		if (subject.length == 0)
+		{
+			out.push(subject);
+			return out;
+		}
+		var text = __subjectOf(subject);
+		var length = text.length;
+		var start = 0;
+		var count:UInt = 0;
+		var empty = __source.length == 0;
+		while (__search(text, start))
+		{
+			var captures = __program.captures;
+			var at = captures[0];
+			var size = captures[1] - at;
+			if (size == 0)
+			{
+				// An empty match takes one character, and ends the split unless the source is empty
+				at = start + 1;
+				if (!empty) break;
+			}
+			if (at + size > length)
+			{
+				start = at + size;
+				break;
+			}
+			out.push(text.substring(start, at));
+			count++;
+			if (count >= limit) break;
+			for (group in 1...__program.groupCount + 1)
+			{
+				out.push(captures[2 * group] >= 0 ? text.substring(captures[2 * group], captures[2 * group + 1]) : null);
+				count++;
+				// Flash Player leaves only this loop here, so the next match still adds a part
+				if (count >= limit) break;
+			}
+			start = at + size;
+		}
+		if (count < limit && start <= length) out.push(text.substring(start, length));
+		return out;
+	}
+
 	@:noCompletion private static function __compile(source:String, options:Int):RegExpProgram
 	{
 		var key = options + "/" + source;
@@ -259,6 +498,21 @@ class RegExp
 			__cacheSize++;
 		}
 		return program;
+	}
+
+	/**
+		After a match from `start` to `end`: the position to search from
+		next. An empty match of a global regular expression copies one
+		character to the result and moves past it, so the search moves on.
+	**/
+	@:noCompletion private function __advance(text:RegExpSubject, buffer:StringBuf, start:Int, end:Int):Int
+	{
+		if (end == start && __global)
+		{
+			if (end < text.length) buffer.add(text.substring(end, end + 1));
+			return end + 1;
+		}
+		return end;
 	}
 
 	@:noCompletion private function __result(subject:RegExpSubject):RegExpMatch
