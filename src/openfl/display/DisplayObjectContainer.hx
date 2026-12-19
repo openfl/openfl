@@ -777,6 +777,16 @@ class DisplayObjectContainer extends InteractiveObject
 		}
 	}
 
+	@:noCompletion private override function __has3DDescendant():Bool
+	{
+		for (child in __children)
+		{
+			if (child.__transform3D != null || child.__has3DDescendant()) return true;
+		}
+
+		return false;
+	}
+
 	@:noCompletion private override function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
 		super.__getBounds(rect, matrix);

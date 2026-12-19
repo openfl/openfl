@@ -2811,6 +2811,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return __scrollRect != null && __transform3D == null;
 	}
 
+	// Whether an object inside this one has a 3D transform
+	@:noCompletion private function __has3DDescendant():Bool
+	{
+		return false;
+	}
+
 	@:noCompletion private inline function __hasDefaultPerspectiveProjection():Bool
 	{
 		return stage == this || this == Lib.current;

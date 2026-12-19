@@ -30,6 +30,7 @@ import lime.graphics.RenderContextType;
 @:access(openfl.display.Bitmap)
 @:access(openfl.display.BitmapData)
 @:access(openfl.display.DisplayObject)
+@:access(openfl.display.Stage)
 @:access(openfl.display.Graphics)
 @:access(openfl.display.Tilemap)
 @:access(openfl.display3D.Context3D)
@@ -277,7 +278,21 @@ class DisplayObjectRenderer extends EventDispatcher
 		var in3D = displayObject.__renderTransform3D != null && renderer.__type != DOM;
 		var tilemapIn3D = in3D && renderer.__type != OPENGL && displayObject.__drawableType == TILEMAP;
 
-		if (displayObject.cacheAsBitmap
+		// AIR 32 (air-oracle) draws an object cached as a bitmap with 3D objects inside it, and no filters, as
+		// if it were not cached: they are drawn in 3D, not in its plane or cut to its flat bounds. A stage
+		// with no 3D object pays nothing more.
+		var cacheAsBitmap = displayObject.cacheAsBitmap;
+		var stage = displayObject.stage;
+
+		if (cacheAsBitmap
+			&& displayObject.__filters == null
+			&& (stage == null || (stage.__transform3DObjects != null && stage.__transform3DObjects.length > 0))
+			&& displayObject.__has3DDescendant())
+		{
+			cacheAsBitmap = false;
+		}
+
+		if (cacheAsBitmap
 			|| tilemapIn3D
 			|| (renderer.__type != OPENGL
 				&& !colorTransform.__isDefault(true) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)

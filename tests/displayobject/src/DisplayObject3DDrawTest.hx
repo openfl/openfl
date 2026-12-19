@@ -9,6 +9,7 @@ import openfl.display.Tile;
 import openfl.display.Tilemap;
 import openfl.display.Tileset;
 import openfl.filters.DropShadowFilter;
+import openfl.filters.GlowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
@@ -90,6 +91,20 @@ class DisplayObject3DDrawTest extends Test
 			[0x0000FF, 31, 301, 134, 396, 60, 301, 133, 322, 108, 395, 31, 378],
 			// A 3D object's own scrollRect does not clip it
 			[0x800080, 300, 300, 403, 417, 300, 300, 402, 306, 402, 416, 300, 400]
+		]);
+	}
+
+	public function test_cachedWith3DInside()
+	{
+		// A 3D object cached as a bitmap with a 3D object inside draws as it does uncached: the shape inside
+		// in 3D, not flattened into the plane. A 2D container cached with one inside, and one whose child
+		// comes close to the eye, the same. (AIR draws a filtered one the same way and filters it on the
+		// screen, which OpenFL does not do; its blue shape is not compared.)
+		check("cachechild", buildCachedChildren, [
+			[0xFF0000, 40, 17, 160, 131, 40, 40, 113, 17, 159, 118, 90, 130],
+			[0x00FF00, 280, 17, 398, 131, 280, 40, 379, 17, 397, 118, 306, 130],
+			[0xFF00FF, 279, 279, 365, 390, 279, 279, 364, 282, 364, 389, 279, 372],
+			[0x008080, 431, 477, 500, 500, 435, 477, 499, 477, 499, 499, 431, 499]
 		]);
 	}
 
@@ -202,6 +217,34 @@ class DisplayObject3DDrawTest extends Test
 		b.rotationY = -80;
 		b.z = -100;
 		shape(root, 0x00FF00, 400, 400, 20, 20);
+	}
+
+	public static function buildCachedChildren(root:Sprite):Void
+	{
+		var a = sprite(root, 40, 40);
+		a.rotationY = 30;
+		a.cacheAsBitmap = true;
+		var s = shape(a, 0xFF0000, 0, 0);
+		s.rotationX = 40;
+		var b = sprite(root, 280, 40);
+		b.rotationY = 30;
+		s = shape(b, 0x00FF00, 0, 0);
+		s.rotationX = 40;
+		var c = sprite(root, 40, 280);
+		c.rotationY = 30;
+		c.filters = [new GlowFilter(0x000000, 0, 0, 0, 0)];
+		s = shape(c, 0x0000FF, 0, 0);
+		s.rotationX = 40;
+		var d = sprite(root, 280, 280);
+		d.cacheAsBitmap = true;
+		s = shape(d, 0xFF00FF, 0, 0);
+		s.rotationY = 40;
+		s.z = 30;
+		var e = sprite(root, 400, 400);
+		e.rotationX = 20;
+		e.cacheAsBitmap = true;
+		s = shape(e, 0x008080, 0, 0, 60, 60);
+		s.z = -100;
 	}
 
 	public static function buildScrollRects(root:Sprite):Void
