@@ -81,6 +81,15 @@ class VectorRangeErrorTest extends Test
 		insertAtCases("a", "b");
 	}
 
+	public function test_growable()
+	{
+		growableCases(1, 2);
+		growableCases(1.5, 2.5);
+		growableCases(true, false);
+		growableCases(f1, f2);
+		growableCases("a", "b");
+	}
+
 	public function test_emptyPopAndShift()
 	{
 		// pop() and shift() of an empty Vector that is not fixed throw nothing
@@ -201,6 +210,23 @@ class VectorRangeErrorTest extends Test
 
 		v.fixed = false;
 		Assert.equals(4, v.push(a));
+	}
+
+	@:generic private static function growableCases<T>(a:T, b:T):Void
+	{
+		// a Vector that is not fixed changes its length freely, with the define set as without it
+		var v = Vector.ofArray([a, b]);
+		Assert.equals(b, v.pop());
+		Assert.equals(1, v.length);
+		v.unshift(b);
+		Assert.equals(2, v.length);
+		Assert.equals(b, v.shift());
+		Assert.equals(a, v[0]);
+		v.length = 3;
+		Assert.equals(3, v.length);
+		v.length = 1;
+		Assert.equals(1, v.length);
+		Assert.equals(a, v[0]);
 	}
 
 	@:generic private static function fixedSpliceCases<T>(a:T, b:T):Void
