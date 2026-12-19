@@ -308,9 +308,9 @@ class CanvasRenderer extends DisplayObjectRenderer
 			var du2 = triangles[j + 8] - u0, dv2 = triangles[j + 9] - v0;
 			var dx2 = triangles[j + 10] - left - x0, dy2 = triangles[j + 11] - top - y0;
 
-			// Too thin to cover anything
+			// A triangle of no area in the image (a canvas draws nothing with a flat transform)
 			var det = du1 * dv2 - du2 * dv1;
-			if (Math.abs(det) < 1e-9 || Math.abs(dx1 * dy2 - dx2 * dy1) < 1e-9) continue;
+			if (Math.abs(det) < 1e-9) continue;
 
 			planeContext.save();
 

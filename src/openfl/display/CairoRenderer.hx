@@ -305,9 +305,9 @@ class CairoRenderer extends DisplayObjectRenderer
 			var du2 = triangles[j + 8] - u0, dv2 = triangles[j + 9] - v0;
 			var dx2 = triangles[j + 10] - x0, dy2 = triangles[j + 11] - y0;
 
-			// Too thin to cover anything, and a matrix Cairo could not invert
+			// Too thin to cover anything, and a matrix Cairo could not invert, which would stop it drawing
 			var area = dx1 * dy2 - dx2 * dy1;
-			if (Math.abs(area) < 1e-9 || Math.abs(du1 * dv2 - du2 * dv1) < 1e-9) continue;
+			if (Math.abs(area) < 1e-9) continue;
 
 			// The affine map of the triangle's corners from the target back to the image. The path is in
 			// the target's space, so the triangles share their corners exactly and leave no gap.
