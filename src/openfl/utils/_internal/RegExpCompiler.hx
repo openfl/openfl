@@ -1139,9 +1139,10 @@ package openfl.utils._internal;
 				__pos++;
 			}
 			name = text.toString();
-			if (name == "") __error();
 		}
 		__close();
+		// An empty name is no name, except for a mark, which needs one
+		if (name == "" && verb != "MARK" && verb != "") name = null;
 		switch (verb)
 		{
 			case "ACCEPT" if (name == null):
@@ -1166,7 +1167,7 @@ package openfl.utils._internal;
 				var inner = stack.length > 0 ? stack[stack.length - 1] : -1;
 				__thens.push(inner);
 				return Verb(RegExpProgram.VERB_THEN, inner);
-			case "MARK", "" if (name != null):
+			case "MARK", "" if (name != null && name != ""):
 				return Verb(RegExpProgram.VERB_MARK, __markName(name));
 			default:
 				return __error();
@@ -1244,11 +1245,13 @@ package openfl.utils._internal;
 			}
 			else
 			{
+				// PCRE2 does not check that the group of (?(Rn) exists
 				var number = __readNumber();
 				if (number < 0) __error();
 				__close();
 				kind = RegExpProgram.COND_RECURSION_GROUP;
-				reference = __reference(number, null);
+				reference = new RegExpReference(number, null);
+				reference.groups.push(number);
 			}
 		}
 		else if (__startsWith("DEFINE)"))
@@ -1273,10 +1276,12 @@ package openfl.utils._internal;
 			if (major < 0) __error();
 			if (__peek() == ".".code)
 			{
+				// A missing minor version is 0
 				__pos++;
 				var start = __pos;
 				minor = __readNumber();
-				if (minor < 0 || __pos - start > 2) __error();
+				if (minor < 0) minor = 0;
+				if (__pos - start > 2) __error();
 				if (__pos - start == 1) minor *= 10;
 			}
 			__close();
@@ -1443,7 +1448,7 @@ package openfl.utils._internal;
 			{
 				case "d".code, "D".code, "w".code, "W".code, "s".code, "S".code, "h".code, "H".code, "v".code, "V".code, "p".code, "P".code:
 					return __error();
-				case "N".code, "R".code, "X".code, "B".code, "A".code, "Z".code, "z".code, "G".code, "K".code, "g".code, "k".code, "C".code:
+				case "N".code, "R".code, "X".code, "B".code, "A".code, "Z".code, "z".code, "G".code, "K".code, "k".code, "C".code:
 					return __error();
 				default:
 			}
