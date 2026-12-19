@@ -179,8 +179,9 @@ class DisplayObjectProjectionTest extends Test
 		object.x = 10;
 		assertPoint(0, 0, object.local3DToGlobal(new Vector3D(10, 20, 30)), 0);
 
-		// AIR's globalToLocal3D() gives (-50, 0, 0) there, which no rule explains; OpenFL gives the zero
-		// vector, as local3DToGlobal() gives the zero point
+		// OpenFL gives the zero vector, as local3DToGlobal() gives the zero point. AIR 32 (air-oracle) gives no
+		// value to follow there: for a 3D object off the display list one value whatever the point and the
+		// stage size, such as (-50, -150, 0) at x 10, y 30, z 50, and for a 2D object ArgumentError #2004
 		var local = object.globalToLocal3D(new Point(300, 200));
 		Assert.equals(0.0, local.x);
 		Assert.equals(0.0, local.y);
