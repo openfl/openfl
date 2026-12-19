@@ -1070,155 +1070,17 @@ class Matrix3D
 	**/
 	public function pointAt(pos:Vector3D, at:Vector3D = null, up:Vector3D = null):Void
 	{
-		/**
+		var frame = __getPointAtFrame(pos, at, up);
+		if (frame == null) return;
 
-			TODO: Need to fix this method
+		var position = new Vector3D();
+		var rotation = new Vector3D();
+		var scale = new Vector3D();
+		__decompose(Orientation3D.EULER_ANGLES, position, rotation, scale);
 
-			```
-			trace ("[0.7071067690849304,0,-0.7071067690849304,0,0.5773502588272095,0.5773502588272095,0.5773502588272095,0,0.40824827551841736,-0.8164965510368347,0.40824827551841736,0,0,0,0,1]");
-
-			var matrix3D = new Matrix3D ();
-			matrix3D.pointAt (new Vector3D (2, 2, 2, 2), new Vector3D (0, 1, 0, 0), new Vector3D (0, 0, 1, 0));
-			```
-
-			Below is progress toward the solution (I think), the current implementation is broken
-
-			I believe the Flash implementation returns an identity matrix if at and/or up are not normalized
-
-		**/
-
-		// zaxis = normal(Eye - At)
-		// xaxis = normal(cross(Up, zaxis))
-		// yaxis = cross(zaxis, xaxis)
-
-		// xaxis.x           yaxis.x           zaxis.x          0
-		// xaxis.y           yaxis.y           zaxis.y          0
-		// xaxis.z           yaxis.z           zaxis.z          0
-		// dot(xaxis, eye)   dot(yaxis, eye)   dot(zaxis, eye)  1
-
-		// if (at == null) at = new Vector3D (0, 1, 0);
-		// if (up == null) up = new Vector3D (0, 0, 1);
-
-		// var eye = position;
-		// var target = pos;
-
-		// // how to include `at`?
-
-		// var zaxis = eye.subtract (target);
-		// zaxis.normalize ();
-		// // zaxis = zaxis.crossProduct (at);
-		// // zaxis.normalize ();
-
-		// var xaxis = up.crossProduct (zaxis);
-		// xaxis.normalize ();
-
-		// var yaxis = zaxis.crossProduct (xaxis);
-
-		// var dec = decompose (QUATERNION);
-
-		// rawData[0] = xaxis.x;
-		// rawData[1] = xaxis.y;
-		// rawData[2] = xaxis.z;
-		// rawData[3] = xaxis.dotProduct (eye);
-
-		// rawData[4] = yaxis.x;
-		// rawData[5] = yaxis.y;
-		// rawData[6] = yaxis.z;
-		// rawData[7] = yaxis.dotProduct (eye);
-
-		// rawData[8] = zaxis.x;
-		// rawData[9] = zaxis.y;
-		// rawData[10] = zaxis.z;
-		// rawData[11] = zaxis.dotProduct (eye);
-
-		// rawData[12] = 0;
-		// rawData[13] = 0;
-		// rawData[14] = 0;
-		// rawData[15] = 1.0;
-
-		// var dec2 = decompose (QUATERNION);
-		// dec[1] = dec2[1];
-		// recompose (dec, QUATERNION);
-
-		// rawData[0] = xaxis.x;
-		// rawData[4] = xaxis.y;
-		// rawData[8] = xaxis.z;
-		// rawData[12] = xaxis.dotProduct (eye);
-
-		// rawData[1] = yaxis.x;
-		// rawData[5] = yaxis.y;
-		// rawData[9] = yaxis.z;
-		// rawData[13] = yaxis.dotProduct (eye);
-
-		// rawData[2] = zaxis.x;
-		// rawData[6] = zaxis.y;
-		// rawData[10] = zaxis.z;
-		// rawData[14] = zaxis.dotProduct (eye);
-
-		// rawData[3] = 0;
-		// rawData[7] = 0;
-		// rawData[11] = 0;
-		// rawData[15] = 1.0;
-
-		/** **/
-
-		if (at == null)
-		{
-			at = new Vector3D(0, 0, -1);
-		}
-
-		if (up == null)
-		{
-			up = new Vector3D(0, -1, 0);
-		}
-
-		var dir = at.subtract(pos);
-		var vup = up.clone();
-		var right:Vector3D;
-
-		dir.normalize();
-		vup.normalize();
-
-		var dir2 = dir.clone();
-		dir2.scaleBy(vup.dotProduct(dir));
-
-		vup = vup.subtract(dir2);
-
-		if (vup.length > 0)
-		{
-			vup.normalize();
-		}
-		else
-		{
-			if (dir.x != 0)
-			{
-				vup = new Vector3D(-dir.y, dir.x, 0);
-			}
-			else
-			{
-				vup = new Vector3D(1, 0, 0);
-			}
-		}
-
-		right = vup.crossProduct(dir);
-		right.normalize();
-
-		rawData[0] = right.x;
-		rawData[4] = right.y;
-		rawData[8] = right.z;
-		rawData[12] = 0.0;
-		rawData[1] = vup.x;
-		rawData[5] = vup.y;
-		rawData[9] = vup.z;
-		rawData[13] = 0.0;
-		rawData[2] = dir.x;
-		rawData[6] = dir.y;
-		rawData[10] = dir.z;
-		rawData[14] = 0.0;
-		rawData[3] = pos.x;
-		rawData[7] = pos.y;
-		rawData[11] = pos.z;
-		rawData[15] = 1.0;
+		// As AIR 32 (air-oracle) gives it: the scales go along the turned frame as forward (the at axis)
+		// z, up y and the third x
+		__setPointAtFrame(frame, scale.z, scale.y, scale.x);
 	}
 
 	/**
@@ -1754,6 +1616,74 @@ class Matrix3D
 		m.rawData[6] = tmp1 - tmp2;
 
 		return m;
+	}
+
+	// The frame pointAt() turns to, as AIR 32 (air-oracle) gives it, as 18 numbers: the directions it
+	// turns to, d (toward `pos` from the position), e (the screen's up, (0, -1, 0), made perpendicular to
+	// d) and f = d x e, then the object's axes it turns from, a (`at`), b (`up` made perpendicular to a)
+	// and c = a x b. The defaults are at = (0, 1, 0) and up = (0, 0, 1). Null where AIR leaves the matrix
+	// as it is: `pos` at the position, straight up or down from it, or `at` and `up` parallel.
+	@:noCompletion private function __getPointAtFrame(pos:Vector3D, at:Vector3D, up:Vector3D):Array<Float>
+	{
+		if (at == null) at = new Vector3D(0, 1, 0);
+		if (up == null) up = new Vector3D(0, 0, 1);
+
+		var d0 = pos.x - rawData[12], d1 = pos.y - rawData[13], d2 = pos.z - rawData[14];
+		var length = Math.sqrt(d0 * d0 + d1 * d1 + d2 * d2);
+		if (length == 0) return null;
+		d0 /= length;
+		d1 /= length;
+		d2 /= length;
+
+		// (0, -1, 0) less its part along d
+		var e0 = d1 * d0, e1 = -1 + d1 * d1, e2 = d1 * d2;
+		length = Math.sqrt(e0 * e0 + e1 * e1 + e2 * e2);
+		if (length == 0) return null;
+		e0 /= length;
+		e1 /= length;
+		e2 /= length;
+
+		var a0 = at.x, a1 = at.y, a2 = at.z;
+		length = Math.sqrt(a0 * a0 + a1 * a1 + a2 * a2);
+		if (length == 0) return null;
+		a0 /= length;
+		a1 /= length;
+		a2 /= length;
+
+		var dot = up.x * a0 + up.y * a1 + up.z * a2;
+		var b0 = up.x - dot * a0, b1 = up.y - dot * a1, b2 = up.z - dot * a2;
+		length = Math.sqrt(b0 * b0 + b1 * b1 + b2 * b2);
+		if (length == 0) return null;
+		b0 /= length;
+		b1 /= length;
+		b2 /= length;
+
+		return [
+			d0, d1, d2,
+			e0, e1, e2,
+			d1 * e2 - d2 * e1, d2 * e0 - d0 * e2, d0 * e1 - d1 * e0,
+			a0, a1, a2,
+			b0, b1, b2,
+			a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0
+		];
+	}
+
+	// Sets the matrix's 3 x 3 part to the rotation taking the frame's a, b and c to d, e and f, with d
+	// scaled by `scaleD`, e by `scaleE` and f by `scaleF`: element (i, j) is the sum of d_i a_j and the
+	// others; the translation is kept and the w row cleared
+	@:noCompletion private function __setPointAtFrame(frame:Array<Float>, scaleD:Float, scaleE:Float, scaleF:Float):Void
+	{
+		for (j in 0...3)
+		{
+			for (i in 0...3)
+			{
+				rawData[j * 4 + i] = frame[i] * scaleD * frame[9 + j] + frame[3 + i] * scaleE * frame[12 + j] + frame[6 + i] * scaleF * frame[15 + j];
+			}
+
+			rawData[j * 4 + 3] = 0;
+		}
+
+		rawData[15] = 1;
 	}
 
 	// Flash's decomposition, as AIR 32 (air-oracle) gives it: the axes are made perpendicular first

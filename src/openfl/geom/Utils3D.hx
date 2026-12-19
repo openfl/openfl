@@ -11,9 +11,9 @@ import openfl.Vector;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.geom.Matrix3D)
 class Utils3D
 {
-	#if false
 	/**
 		Interpolates the orientation of an object toward a position. The `pointTowards()`
 		method combines the functionality of the `Matrix3D.pointAt()` and
@@ -37,19 +37,95 @@ class Utils3D
 		@param	at	The object-relative vector that defines where the display object is
 		pointing. Object-relative defines the transformation of the object relative to the
 		object space, the object's own frame of reference and coordinate system. Default
-		value is (0,0,-1).
+		value is (0,1,0), as `Matrix3D.pointAt()`'s.
 		@param	up	The object-relative vector that defines "up" for the display object.
 		If the object is drawn looking down from the above, the +z axis is its "up"
 		vector. Object-relative defines the transformation of the object relative to the
 		object space, the object's own frame of reference and coordinate system. Default
-		value is (0,-1,0).
+		value is (0,0,1), as `Matrix3D.pointAt()`'s.
 		@returns	A modified version of the Matrix3D object specified in the second
 		parameter. To transform the display object using the `pointTowards()` method, set
 		the Matrix3D property of the display object to the returned Matrix3D object.
 	**/
-	// static function pointTowards(percent : Float, mat : Matrix3D, pos : Vector3D, ?at : Vector3D, ?up : Vector3D) : Matrix3D;
-	// static function pointTowardsToOutput(percent : Float, mat : Matrix3D, pos : Vector3D, ?at : Vector3D, ?up : Vector3D, ?output : Matrix3D) : Matrix3D;
-	#end
+	public static function pointTowards(percent:Float, mat:Matrix3D, pos:Vector3D, at:Vector3D = null, up:Vector3D = null):Matrix3D
+	{
+		return pointTowardsToOutput(percent, mat, pos, at, up, null);
+	}
+
+	/**
+		Interpolates the orientation of an object toward a position, as `pointTowards()`
+		does, into `output` when it is not null rather than a new Matrix3D object.
+
+		@param	percent	A Number between 0 and 1 that incrementally turns the object
+		toward the target.
+		@param	mat	The Matrix3D property of the object that is transformed.
+		@param	pos	The world-relative position of the target object.
+		@param	at	The object-relative vector that defines where the display object is
+		pointing, (0,1,0) by default.
+		@param	up	The object-relative vector that defines "up" for the display object,
+		(0,0,1) by default.
+		@param	output	An optional Matrix3D object to write the result into.
+		@returns	The Matrix3D object holding the result.
+	**/
+	public static function pointTowardsToOutput(percent:Float, mat:Matrix3D, pos:Vector3D, at:Vector3D = null, up:Vector3D = null,
+			output:Matrix3D = null):Matrix3D
+	{
+		// As AIR 32 (air-oracle) gives it: the rotation of `mat` turned toward the one Matrix3D.pointAt()
+		// sets, by `percent` (from 0 to 1) of the shortest turn between their quaternions, at the position
+		// of `mat`, with no scale
+		var position = new Vector3D();
+		var from = new Vector3D();
+		var scale = new Vector3D();
+		mat.__decompose(Orientation3D.QUATERNION, position, from, scale);
+
+		var to = from;
+		var frame = mat.__getPointAtFrame(pos, at, up);
+
+		if (frame != null)
+		{
+			var target = new Matrix3D();
+			target.__setPointAtFrame(frame, 1, 1, 1);
+			to = new Vector3D();
+			target.__decompose(Orientation3D.QUATERNION, new Vector3D(), to, scale);
+		}
+
+		var t = percent < 0 ? 0 : (percent > 1 ? 1 : percent);
+		var dot = from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w;
+		var sign = 1.0;
+
+		if (dot < 0)
+		{
+			sign = -1;
+			dot = -dot;
+		}
+
+		var angle = Math.acos(dot < 1 ? dot : 1);
+		var sin = Math.sin(angle);
+		var weightFrom = 1 - t, weightTo = t;
+
+		if (sin > 1e-6)
+		{
+			weightFrom = Math.sin((1 - t) * angle) / sin;
+			weightTo = Math.sin(t * angle) / sin;
+		}
+
+		weightTo *= sign;
+		var rotation = new Vector3D(weightFrom * from.x + weightTo * to.x, weightFrom * from.y + weightTo * to.y, weightFrom * from.z + weightTo * to.z,
+			weightFrom * from.w + weightTo * to.w);
+		var length = Math.sqrt(rotation.x * rotation.x + rotation.y * rotation.y + rotation.z * rotation.z + rotation.w * rotation.w);
+		rotation.x /= length;
+		rotation.y /= length;
+		rotation.z /= length;
+		rotation.w /= length;
+
+		if (output == null) output = new Matrix3D();
+		var components = new Vector<Vector3D>();
+		components.push(position);
+		components.push(rotation);
+		components.push(new Vector3D(1, 1, 1));
+		output.recompose(components, Orientation3D.QUATERNION);
+		return output;
+	}
 
 	/**
 		Using a projection Matrix3D object, projects a Vector3D object from one space

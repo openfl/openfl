@@ -619,6 +619,34 @@ class Matrix3DTest extends Test
 		#end
 	}
 
+	public function test_pointAtAsFlash()
+	{
+		// AIR 32 (air-oracle) gives these: the at axis (by default +y) turns toward the position, the up
+		// axis (+z) toward the screen's up (0, -1, 0) made perpendicular to it; the scales go along the
+		// turned frame as forward z, up y and the third x; nothing changes where the position is the
+		// matrix's own, straight up or down from it, or at and up are parallel
+		#if !flash
+		checkPointAt(new Matrix3D(), [new Vector3D(2, 2, 2, 2), new Vector3D(0, 1, 0, 0), new Vector3D(0, 0, 1, 0)], [0.7071067690849304, 0, -0.7071067690849304, 0, 0.5773502588272095, 0.5773502588272095, 0.5773502588272095, 0, 0.40824827551841736, -0.8164965510368347, 0.40824827551841736, 0, 0, 0, 0, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(10, 0, 0)], [0, 0, -1, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(0, 0, 10)], [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1]);
+		checkPointAt(translated(5, 6, 7), [new Vector3D(10, 20, 30)], [0.9771763682365417, 0, -0.21242964267730713, 0, 0.18257418274879456, 0.5112076997756958, 0.8398412466049194, 0, 0.10859566926956177, -0.8594571948051453, 0.4995400905609131, 0, 5, 6, 7, 1]);
+		checkPointAt(scaledTurned(), [new Vector3D(1, 2, 3), new Vector3D(0, 0, -1), new Vector3D(0, -1, 0)], [1.7320507764816284, 0, -1, 0, 0, 3, 0, 0, 2, 0, 3.464101552963257, 0, 1, -2, 3, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(3, -4, 5), new Vector3D(0, 2, 0), new Vector3D(0, 0, 3)], [0.8574929237365723, 0, -0.5144957304000854, 0, 0.4242640733718872, -0.5656854510307312, 0.7071068286895752, 0, -0.2910427451133728, -0.8246211409568787, -0.4850712716579437, 0, 0, 0, 0, 1]);
+		checkPointAt(translated(1, 2, 3), [new Vector3D(1, 2, 3)], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(0, -10, 0)], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+		checkPointAt(turnedX(), [new Vector3D(7, -1, 9), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)], [0.7273929715156555, -0.36369648575782776, 0.5819143652915955, 0, -0.2839992642402649, -0.9315176010131836, -0.22719940543174744, 0, 0.6246950626373291, 0, -0.7808688879013062, 0, -3, 4, 1, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(-6, 2, -8), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)], [0.7999999523162842, 0, -0.5999999642372131, 0, -0.11766967177391052, -0.9805806279182434, -0.15689289569854736, 0, -0.588348388671875, 0.1961161345243454, -0.7844645380973816, 0, 0, 0, 0, 1]);
+		checkPointAt(scaledTurned(), [new Vector3D(10, 2, 3)], [0, 0, -2, 0, 3.6552462577819824, 1.624553918838501, 0, 0, 1.2184154987335205, -2.7414345741271973, 0, 0, 1, -2, 3, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(3, 4, 5), new Vector3D(0, 1, 0), new Vector3D(0, 2, 0)], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(3, 4, 5), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)], [0.6762560606002808, 0.7366501688957214, 0.00492626428604126, 0, -0.07625603675842285, 0.06334984302520752, 0.9950737357139587, 0, 0.7327091693878174, -0.6733003258705139, 0.0990147590637207, 0, 0, 0, 0, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(3, 4, 5), new Vector3D(0, 0, 0), new Vector3D(0, 1, 0)], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+		checkPointAt(scaled(-1, 1, 1), [new Vector3D(3, 4, 5)], [0.8574929237365723, 0, -0.5144957304000854, 0, -0.4242640733718872, -0.5656854510307312, -0.7071068286895752, 0, 0.2910427451133728, -0.8246211409568787, 0.4850712716579437, 0, 0, 0, 0, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(0, 10, 0)], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+		checkPointAt(new Matrix3D(), [new Vector3D(0.001, -10, 0)], [0, 0, -1, 0, 0.00010000000474974513, -1, 0, 0, -1, -0.00010000000474974513, 0, 0, 0, 0, 0, 1]);
+		checkPointAt(new Matrix3D(Vector.ofArray([1.0, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 2])), [new Vector3D(5, 5, 5)], [0.4472135901451111, 0, -0.8944271802902222, 0, 0.7427813410758972, 0.5570859909057617, 0.3713906705379486, 0, 0.4982728660106659, -0.8304547667503357, 0.24913643300533295, 0, 1, 2, 3, 1]);
+		#end
+	}
+
 	public function test_prepend()
 	{
 		var matrix3D = setupTestMatrix3D();
@@ -979,6 +1007,16 @@ class Matrix3DTest extends Test
 			{
 				Assert.floatEquals(expected[i][3][k], recomposed.rawData[k], 5e-6 * Math.max(1, Math.abs(expected[i][3][k])), styles[i] + " recomposed " + k, pos);
 			}
+		}
+	}
+
+	private static function checkPointAt(matrix:Matrix3D, args:Array<Vector3D>, expected:Array<Float>, ?pos:haxe.PosInfos):Void
+	{
+		matrix.pointAt(args[0], args[1], args[2]);
+
+		for (k in 0...16)
+		{
+			Assert.floatEquals(expected[k], matrix.rawData[k], 2e-6 * Math.max(1, Math.abs(expected[k])), "rawData " + k, pos);
 		}
 	}
 	#end
