@@ -189,7 +189,7 @@ class Bitmap extends DisplayObject
 
 		if (px > 0 && py > 0 && px <= __bitmapData.width && py <= __bitmapData.height)
 		{
-			if (__scrollRect != null && !__scrollRect.contains(px, py))
+			if (__scrollRect != null && __transform3D == null && !__scrollRect.contains(px, py))
 			{
 				return false;
 			}

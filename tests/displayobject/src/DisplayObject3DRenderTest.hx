@@ -6,9 +6,12 @@ import openfl.display.DisplayObjectContainer;
 import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.display.Stage;
+import openfl.filters.DropShadowFilter;
+import openfl.filters.GlowFilter;
 import openfl.geom.Matrix3D;
 import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
+import openfl.geom.Rectangle;
 import openfl.geom.Vector3D;
 import openfl.Lib;
 import utest.Assert;
@@ -69,6 +72,23 @@ class DisplayObject3DRenderTest extends Test
 		], true);
 	}
 
+	public function test_cachedAndFiltered()
+	{
+		// A 3D shape cached as a bitmap draws as it does uncached; a 3D object is drawn whole, as if it had
+		// no scrollRect; a drop shadow, blurred by 2, falls in the object's plane, 20 pixels along its x
+		// axis, and is then projected with it; a glow with no blur shows nothing. OpenFL's blur spreads
+		// about 4 pixels further than AIR's at that scale, in 2D too, so the far edge of the shadow is not
+		// compared (-1).
+		check("cached", buildCached, [
+			[0xFF0000, 100, 58, 148, 181, 100, 80, 147, 58, 147, 168, 100, 180],
+			[0x00FF00, 312, 88, 489, 234, 312, 88, 488, 88, 477, 233, 323, 233],
+			[0xFF00FF, 520, 80, 595, 188, 520, 80, 593, 93, 594, 187, 520, 180],
+			[0x0000FF, 595, 94, -1, 189, 595, 94, -1, -1, -1, -1, 595, 187],
+			[0xFFFF00, 166, 328, 268, 404, 166, 328, 259, 328, 267, 403, 179, 403],
+			[0x00FFFF]
+		]);
+	}
+
 	// The scenes, also drawn by AIR from the same code in AS3
 
 	public static function buildBasics(root:Sprite):Void
@@ -98,6 +118,30 @@ class DisplayObject3DRenderTest extends Test
 		s.rotationX = -15;
 		s = shape(root, 0x00FFFF, 650, 420);
 		s.rotationX = -60;
+	}
+
+	public static function buildCached(root:Sprite):Void
+	{
+		var s = shape(root, 0xFF0000, 100, 80);
+		s.rotationY = 45;
+		s.cacheAsBitmap = true;
+		var big = new Shape();
+		big.graphics.beginFill(0x00FF00);
+		big.graphics.drawRect(0, 0, 200, 200);
+		big.graphics.endFill();
+		root.addChild(big);
+		big.x = 300;
+		big.y = 60;
+		big.rotationX = 40;
+		big.z = 100;
+		big.scrollRect = new Rectangle(50, 50, 100, 100);
+		s = shape(root, 0xFF00FF, 520, 80);
+		s.rotationY = -30;
+		s.filters = [new DropShadowFilter(20, 0, 0x0000FF, 1, 2, 2)];
+		var b = bitmap(root, 0xFFFF00, 100, 150, 330);
+		b.rotationX = 30;
+		b.z = 50;
+		b.filters = [new GlowFilter(0x00FFFF, 1, 0, 0, 10)];
 	}
 
 	public static function buildGeomTransform(root:Sprite):Void
@@ -189,6 +233,7 @@ class DisplayObject3DRenderTest extends Test
 
 			for (j in 1...item.length)
 			{
+				if (item[j] < 0) continue;
 				var tolerance = j <= 4 ? 2 : 3;
 				Assert.isTrue(Math.abs(found[j - 1] - item[j]) <= tolerance, color + " value " + j + ": " + found[j - 1] + " for AIR's " + item[j]);
 			}

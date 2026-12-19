@@ -988,6 +988,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __cacheBitmapData2:BitmapData;
 	@:noCompletion private var __cacheBitmapData3:BitmapData;
 	@:noCompletion private var __cacheBitmapMatrix:Matrix;
+	@:noCompletion private var __cacheBitmapScale3D:Matrix;
 	@:noCompletion private var __cacheBitmapRenderer:DisplayObjectRenderer;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __cairo:#if lime Cairo #else Dynamic #end;
 	@:noCompletion private var __children:Array<DisplayObject>;
@@ -2336,14 +2337,15 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__renderTransform.copyFrom(local);
 		}
 
-		if (__scrollRect != null)
+		// AIR draws a 3D object whole, as if it had no scrollRect
+		if (__scrollRect != null && __transform3D == null)
 		{
 			__renderTransform.__translateTransformed(-__scrollRect.x, -__scrollRect.y);
 		}
 
-		if (__transform3D != null || (renderParent != null && renderParent.__renderTransform3D != null))
+		if (!overrided && (__transform3D != null || (renderParent != null && renderParent.__renderTransform3D != null)))
 		{
-			__updateRenderTransform3D(overrided ? null : renderParent);
+			__updateRenderTransform3D(renderParent);
 		}
 		else if (__renderTransform3D != null)
 		{
@@ -2390,7 +2392,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				rawData[13] = __transform.ty;
 			}
 
-			if (__scrollRect != null)
+			if (__scrollRect != null && __transform3D == null)
 			{
 				__renderTransform3D.prependTranslation(-__scrollRect.x, -__scrollRect.y, 0);
 			}
@@ -2740,7 +2742,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	}
 
 	// Concatenates the transforms from this object up to `container`, which is left out, or to the top;
-	// with `scrollRects`, each object's scrollRect moves its content as it does when drawn
+	// with `scrollRects`, each object's scrollRect moves its content as it does when drawn (AIR draws a 3D
+	// object as if it had none)
 	@:noCompletion private function __getTransform3DTo(container:DisplayObject, scrollRects:Bool = false):Matrix3D
 	{
 		var matrix = new Matrix3D();
@@ -2748,7 +2751,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		while (current != null && current != container)
 		{
-			if (scrollRects && current.__scrollRect != null)
+			if (scrollRects && current.__scrollRect != null && current.__transform3D == null)
 			{
 				matrix.appendTranslation(-current.__scrollRect.x, -current.__scrollRect.y, 0);
 			}

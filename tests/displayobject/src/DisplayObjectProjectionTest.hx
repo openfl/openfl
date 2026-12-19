@@ -314,6 +314,40 @@ class DisplayObjectProjectionTest extends Test
 		root.transform.perspectiveProjection = null;
 	}
 
+	public function test_scrollRectIn3D()
+	{
+		// AIR 32 (air-oracle) draws a 3D object whole, as if it had no scrollRect (pictures\cached in the
+		// notes): it moves nothing and clips nothing
+		var root = Lib.current;
+		rootProjection(450, 275, 200);
+		var bitmap = new Bitmap(new BitmapData(100, 100, false, 0xFF0000));
+		root.addChild(bitmap);
+		bitmap.x = 300;
+		bitmap.y = 150;
+		bitmap.z = 200;
+		var expected = bitmap.local3DToGlobal(new Vector3D(10, 20, 0));
+		bitmap.scrollRect = new openfl.geom.Rectangle(50, 50, 20, 20);
+		var point = bitmap.local3DToGlobal(new Vector3D(10, 20, 0));
+		Assert.equals(expected.x, point.x);
+		Assert.equals(expected.y, point.y);
+		var drawn = bitmap.local3DToGlobal(new Vector3D(90, 90, 0));
+		Assert.isTrue(@:privateAccess bitmap.__hitTest(drawn.x, drawn.y, true, null, false, bitmap));
+
+		// A 2D object inside one moves its content by its scrollRect
+		var container = child(root, 300, 150);
+		container.z = 200;
+		var inner = child(container, 0, 0);
+		expected = inner.local3DToGlobal(new Vector3D(10, 20, 0));
+		inner.scrollRect = new openfl.geom.Rectangle(10, 20, 50, 50);
+		point = inner.local3DToGlobal(new Vector3D(20, 40, 0));
+		Assert.floatEquals(expected.x, point.x, 1e-9);
+		Assert.floatEquals(expected.y, point.y, 1e-9);
+
+		root.removeChild(bitmap);
+		root.removeChild(container);
+		root.transform.perspectiveProjection = null;
+	}
+
 	public function test_stageProjection()
 	{
 		var stage = Lib.current.stage;

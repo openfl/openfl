@@ -719,7 +719,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 			__popMask();
 		}
 
-		if (handleScrollRect && object.__scrollRect != null)
+		if (handleScrollRect && object.__scrollRect != null && object.__transform3D == null)
 		{
 			if (object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
 			{
@@ -773,7 +773,8 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __pushMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (handleScrollRect && object.__scrollRect != null)
+		// AIR draws a 3D object whole, as if it had no scrollRect
+		if (handleScrollRect && object.__scrollRect != null && object.__transform3D == null)
 		{
 			if (object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
 			{
