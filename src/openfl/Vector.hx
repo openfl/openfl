@@ -3,6 +3,9 @@ package openfl;
 #if (!flash || display)
 #if (!openfljs || !js)
 import haxe.Constraints.Function;
+#if openfl_vector_range_errors
+import openfl.errors.RangeError;
+#end
 
 /**
 	The Vector class lets you access and manipulate a vector — an array whose elements
@@ -865,6 +868,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function get(index:Int):Bool
 	{
+		#if openfl_vector_range_errors
+		if (index < 0 || index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		if (index >= __array.length)
 		{
 			return false;
@@ -890,6 +897,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function insertAt(index:Int, element:Bool):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			__array.insert(index, element);
@@ -921,6 +932,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function pop():Null<Bool>
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.pop();
@@ -933,6 +948,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function push(x:Bool):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.push(x);
@@ -945,6 +964,12 @@ abstract Vector<T>(IVector<T>)
 
 	public function removeAt(index:Int):Bool
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		// a negative index counts from the end, as Haxe's splice does
+		if (index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array.splice(index, 1)[0];
@@ -961,6 +986,14 @@ abstract Vector<T>(IVector<T>)
 
 	public function set(index:Int, value:Bool):Bool
 	{
+		#if openfl_vector_range_errors
+		// a Vector that is not fixed grows by one when written at its length
+		if (index < 0 || index > __array.length || (fixed && index == __array.length))
+		{
+			throw VectorRangeErrors.index(index, __array.length);
+		}
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array[index] = value;
@@ -973,6 +1006,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function shift():Null<Bool>
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.shift();
@@ -1012,6 +1049,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function unshift(x:Bool):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			__array.unshift(x);
@@ -1026,6 +1067,10 @@ abstract Vector<T>(IVector<T>)
 
 	@:noCompletion private function set_length(value:Int):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			#if cpp
@@ -1124,6 +1169,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function get(index:Int):Float
 	{
+		#if openfl_vector_range_errors
+		if (index < 0 || index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		return __array[index];
 	}
 
@@ -1142,6 +1191,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function insertAt(index:Int, element:Float):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			__array.insert(index, element);
@@ -1173,6 +1226,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function pop():Null<Float>
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.pop();
@@ -1185,6 +1242,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function push(x:Float):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.push(x);
@@ -1197,6 +1258,12 @@ abstract Vector<T>(IVector<T>)
 
 	public function removeAt(index:Int):Float
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		// a negative index counts from the end, as Haxe's splice does
+		if (index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array.splice(index, 1)[0];
@@ -1213,6 +1280,14 @@ abstract Vector<T>(IVector<T>)
 
 	public function set(index:Int, value:Float):Float
 	{
+		#if openfl_vector_range_errors
+		// a Vector that is not fixed grows by one when written at its length
+		if (index < 0 || index > __array.length || (fixed && index == __array.length))
+		{
+			throw VectorRangeErrors.index(index, __array.length);
+		}
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array[index] = value;
@@ -1225,6 +1300,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function shift():Null<Float>
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.shift();
@@ -1264,6 +1343,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function unshift(x:Float):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			__array.unshift(x);
@@ -1278,6 +1361,10 @@ abstract Vector<T>(IVector<T>)
 
 	@:noCompletion private function set_length(value:Int):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (value != __array.length && !fixed)
 		{
 			#if cpp
@@ -1374,6 +1461,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function get(index:Int):Function
 	{
+		#if openfl_vector_range_errors
+		if (index < 0 || index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		if (index >= __array.length)
 		{
 			return null;
@@ -1399,6 +1490,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function insertAt(index:Int, element:Function):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			__array.insert(index, element);
@@ -1430,6 +1525,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function pop():Function
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.pop();
@@ -1442,6 +1541,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function push(x:Function):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.push(x);
@@ -1454,6 +1557,12 @@ abstract Vector<T>(IVector<T>)
 
 	public function removeAt(index:Int):Function
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		// a negative index counts from the end, as Haxe's splice does
+		if (index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array.splice(index, 1)[0];
@@ -1470,6 +1579,14 @@ abstract Vector<T>(IVector<T>)
 
 	public function set(index:Int, value:Function):Function
 	{
+		#if openfl_vector_range_errors
+		// a Vector that is not fixed grows by one when written at its length
+		if (index < 0 || index > __array.length || (fixed && index == __array.length))
+		{
+			throw VectorRangeErrors.index(index, __array.length);
+		}
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array[index] = value;
@@ -1482,6 +1599,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function shift():Function
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.shift();
@@ -1521,6 +1642,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function unshift(x:Function):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			__array.unshift(x);
@@ -1535,6 +1660,10 @@ abstract Vector<T>(IVector<T>)
 
 	@:noCompletion private function set_length(value:Int):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			#if cpp
@@ -1624,6 +1753,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function get(index:Int):Int
 	{
+		#if openfl_vector_range_errors
+		if (index < 0 || index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		return __array[index];
 	}
 
@@ -1642,6 +1775,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function insertAt(index:Int, element:Int):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			__array.insert(index, element);
@@ -1673,6 +1810,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function pop():Null<Int>
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.pop();
@@ -1685,6 +1826,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function push(x:Int):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.push(x);
@@ -1697,6 +1842,12 @@ abstract Vector<T>(IVector<T>)
 
 	public function removeAt(index:Int):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		// a negative index counts from the end, as Haxe's splice does
+		if (index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array.splice(index, 1)[0];
@@ -1713,6 +1864,14 @@ abstract Vector<T>(IVector<T>)
 
 	public function set(index:Int, value:Int):Int
 	{
+		#if openfl_vector_range_errors
+		// a Vector that is not fixed grows by one when written at its length
+		if (index < 0 || index > __array.length || (fixed && index == __array.length))
+		{
+			throw VectorRangeErrors.index(index, __array.length);
+		}
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array[index] = value;
@@ -1725,6 +1884,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function shift():Null<Int>
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.shift();
@@ -1764,6 +1927,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function unshift(x:Int):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			__array.unshift(x);
@@ -1778,6 +1945,10 @@ abstract Vector<T>(IVector<T>)
 
 	@:noCompletion private function set_length(value:Int):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			#if cpp
@@ -1877,6 +2048,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function get(index:Int):T
 	{
+		#if openfl_vector_range_errors
+		if (index < 0 || index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		return __array[index];
 	}
 
@@ -1895,6 +2070,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function insertAt(index:Int, element:T):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			__array.insert(index, element);
@@ -1926,6 +2105,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function pop():T
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.pop();
@@ -1938,6 +2121,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function push(x:T):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.push(x);
@@ -1950,6 +2137,12 @@ abstract Vector<T>(IVector<T>)
 
 	public function removeAt(index:Int):T
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		// a negative index counts from the end, as Haxe's splice does
+		if (index >= __array.length) throw VectorRangeErrors.index(index, __array.length);
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array.splice(index, 1)[0];
@@ -1966,6 +2159,14 @@ abstract Vector<T>(IVector<T>)
 
 	public function set(index:Int, value:T):T
 	{
+		#if openfl_vector_range_errors
+		// a Vector that is not fixed grows by one when written at its length
+		if (index < 0 || index > __array.length || (fixed && index == __array.length))
+		{
+			throw VectorRangeErrors.index(index, __array.length);
+		}
+		#end
+
 		if (!fixed || index < __array.length)
 		{
 			return __array[index] = value;
@@ -1978,6 +2179,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function shift():T
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			return __array.shift();
@@ -2017,6 +2222,10 @@ abstract Vector<T>(IVector<T>)
 
 	public function unshift(x:T):Void
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			__array.unshift(x);
@@ -2031,6 +2240,10 @@ abstract Vector<T>(IVector<T>)
 
 	@:noCompletion private function set_length(value:Int):Int
 	{
+		#if openfl_vector_range_errors
+		if (fixed) throw VectorRangeErrors.fixedLength();
+		#end
+
 		if (!fixed)
 		{
 			#if cpp
@@ -2062,6 +2275,23 @@ abstract Vector<T>(IVector<T>)
 #end
 
 @SuppressWarnings("checkstyle:FieldDocComment")
+#if openfl_vector_range_errors
+// The RangeErrors Flash Player and AIR throw for an index out of range (#1125) and for a change of the length of
+// a fixed Vector (#1126), with AIR 32's messages
+@:noCompletion @:dox(hide) private class VectorRangeErrors
+{
+	public static function index(index:Int, length:Int):RangeError
+	{
+		return new RangeError("Error #1125: The index " + index + " is out of range " + length + ".", 1125);
+	}
+
+	public static function fixedLength():RangeError
+	{
+		return new RangeError("Error #1126: Cannot change the length of a fixed Vector.", 1126);
+	}
+}
+#end
+
 @:noCompletion @:dox(hide) private interface IVector<T>
 {
 	public var fixed:Bool;
