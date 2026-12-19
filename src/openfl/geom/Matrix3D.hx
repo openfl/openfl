@@ -1,6 +1,7 @@
 package openfl.geom;
 
 #if !flash
+import haxe.io.FPHelper;
 import openfl.Vector;
 
 /**
@@ -1756,9 +1757,14 @@ class Matrix3D
 			return;
 		}
 
-		// The quaternion of the rotation whose columns are the axes
+		// The quaternion of the rotation whose columns are the axes; past a half turn, from its largest
+		// component, the first on a tie, as AIR gives it. The diagonal is compared as Flash keeps numbers
+		// (float32), so that a tie there is one here.
 		var trace = x0 + y1 + z2;
 		var qx, qy, qz, qw;
+		var diagonalX = FPHelper.i32ToFloat(FPHelper.floatToI32(x0));
+		var diagonalY = FPHelper.i32ToFloat(FPHelper.floatToI32(y1));
+		var diagonalZ = FPHelper.i32ToFloat(FPHelper.floatToI32(z2));
 
 		if (trace > 0)
 		{
@@ -1767,14 +1773,14 @@ class Matrix3D
 			qy = (z0 - x2) / (4 * qw);
 			qz = (x1 - y0) / (4 * qw);
 		}
-		else if (x0 > y1 && x0 > z2)
+		else if (diagonalX >= diagonalY && diagonalX >= diagonalZ)
 		{
 			qx = Math.sqrt(1 + x0 - y1 - z2) / 2;
 			qw = (y2 - z1) / (4 * qx);
 			qy = (x1 + y0) / (4 * qx);
 			qz = (z0 + x2) / (4 * qx);
 		}
-		else if (y1 > z2)
+		else if (diagonalY >= diagonalZ)
 		{
 			qy = Math.sqrt(1 + y1 - x0 - z2) / 2;
 			qx = (x1 + y0) / (4 * qy);
