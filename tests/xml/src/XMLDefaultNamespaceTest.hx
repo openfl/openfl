@@ -172,6 +172,14 @@ class XMLDefaultNamespaceTest extends Test
 		Assert.equals("01", Std.string(x.getProperty("c", true)));
 	}
 
+	public function test_wildcards_ofTheMethods_matchEveryNamespace():Void
+	{
+		// AIR 32: x.attribute("*") of <a xmlns:p="P" c="1" p:c="2"/> has 2 items, and
+		// x.elements("*") of <a xmlns:p="P"><b/><p:b/>t</a> 2
+		Assert.equals(2, new XML("<a xmlns:p=\"P\" c=\"1\" p:c=\"2\"/>").attribute("*").length());
+		Assert.equals(2, new XML("<a xmlns:p=\"P\"><b/><p:b/>t</a>").elements("*").length());
+	}
+
 	public function test_delete():Void
 	{
 		// AIR 32, y = new XML(SOURCE) with U: delete y.b gives

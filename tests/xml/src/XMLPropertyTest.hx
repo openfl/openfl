@@ -158,6 +158,26 @@ class XMLPropertyTest extends Test
 		Assert.equals(3, (list.getProperty(new QName(null, "b")) : XMLList).length());
 	}
 
+	public function test_attributeFlag_takesAnIndexAsAName():Void
+	{
+		// AIR 32, x = <a><b/></a>: x.@[0] is an empty XMLList (typeof "xml") and not x; x.b.@[0] is
+		// empty; delete x.b.@[0] gives true and leaves the list of 1 and x as they are; x.b.@[0] = "v"
+		// leaves the list of 1 and b without a child (AIR 32 gives <a><b 0="v"/></a>, an attribute
+		// whose name is not an XML name, which OpenFL does not create)
+		var x = new XML("<a><b/></a>");
+		var attributes:Dynamic = x.getProperty(0, true);
+		Assert.isTrue(Std.isOfType(attributes, E4XList));
+		Assert.equals(0, (attributes : XMLList).length());
+		var list = x.child("b");
+		Assert.equals(0, (list.getProperty(0, true) : XMLList).length());
+		Assert.isTrue(list.deleteProperty(0, true));
+		Assert.equals(1, list.length());
+		Assert.equals("<a><b/></a>", x.toXMLString());
+		list.setProperty(0, "v", true);
+		Assert.equals(1, list.length());
+		Assert.equals(0, list[0].children().length());
+	}
+
 	// [[Put]]
 
 	public function test_setProperty_index_ofXML_throws():Void
@@ -408,6 +428,15 @@ class XMLPropertyTest extends Test
 		Assert.isFalse(y.hasProperty(0.5));
 		Assert.isFalse(y.hasProperty("00"));
 		Assert.isFalse(y.hasProperty("-1"));
+	}
+
+	public function test_hasProperty_ofNegativeZero():Void
+	{
+		// AIR 32, with z:Number = -0 and x = <a><b/></a>: z in x and z in x.b are true, z in x.c false
+		var x = new XML("<a><b/></a>");
+		Assert.isTrue(x.hasProperty(-0.0));
+		Assert.isTrue(x.child("b").hasProperty(-0.0));
+		Assert.isFalse(x.child("c").hasProperty(-0.0));
 	}
 
 	public function test_hasProperty_ofWildcards():Void

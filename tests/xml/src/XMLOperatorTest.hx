@@ -261,6 +261,20 @@ class XMLOperatorTest extends Test
 		Assert.isFalse(E4XNode.equals(w.child("b")[0], w.child("c")[0]));
 	}
 
+	public function test_operator_ofXMLAndXMLList():Void
+	{
+		// AIR 32, x = <a><b>1</b></a>: x.b[0] != x.b and x.b != x.b[0] are false, x != x.b and
+		// x.b != x true
+		var x = new XML("<a><b>1</b></a>");
+		var b:XML = x.child("b")[0];
+		Assert.isFalse(b != x.child("b"));
+		Assert.isFalse(x.child("b") != b);
+		Assert.isTrue(x != x.child("b"));
+		Assert.isTrue(x.child("b") != x);
+		Assert.isTrue(b == x.child("b"));
+		Assert.isFalse(x == x.child("b"));
+	}
+
 	public function test_operator_keepsHaxeNullTest():Void
 	{
 		// the == of the abstracts keeps Haxe's test for null, which only null passes, where
@@ -319,6 +333,17 @@ class XMLOperatorTest extends Test
 		var y = new XML("<a><b/></a>");
 		y.setProperty("b", XMLList.concat(y.getProperty("b"), new XML("<c/>")));
 		Assert.equals("<a><b/><c/></a>", y.toXMLString());
+	}
+
+	public function test_concat_endingWithXML_hasNoTarget():Void
+	{
+		// AIR 32: var r:XMLList = x.c + y; r[1] = "v" on x = <a><b/></a> and y = <y/> leaves r of 2
+		// and x as it is
+		var x = new XML("<a><b/></a>");
+		var result = XMLList.concat(x.getProperty("c"), new XML("<y/>"));
+		result[1] = "v";
+		Assert.equals(2, result.length());
+		Assert.equals("<a><b/></a>", x.toXMLString());
 	}
 
 	public function test_concat_takesTheTargetOfTheLastList():Void
@@ -593,6 +618,17 @@ class XMLOperatorTest extends Test
 			Assert.equals("-", new XML(-more[i]).toString().charAt(0));
 		}
 
+		// AIR 32: String(Math.pow(2, -44)), String(Math.pow(2, -77)) and String(Math.pow(2, -97)) are
+		// 5.684341886080802e-14, 6.617444900424222e-24 and 6.310887241768095e-30, which round to
+		// 16 digits away from the nearer candidate, since a power of 2 is closer to the number below
+		// it; and 9.876543210987654e200 and 3.141592653589793e160 are written as they are
+		var powers = [Math.pow(2, -44), Math.pow(2, -77), Math.pow(2, -97), 9.876543210987654e200, 3.141592653589793e160];
+		var powerTexts = ["5.684341886080802e-14", "6.617444900424222e-24", "6.310887241768095e-30", "9.876543210987654e+200", "3.141592653589793e+160"];
+		for (i in 0...powers.length)
+		{
+			Assert.equals(powerTexts[i], new XML(powers[i]).toString());
+		}
+
 		// AIR 32: new XML(v) of NaN, Infinity and -Infinity is NaN, Infinity and -Infinity, and of a
 		// negative value its text after a minus sign (-1e+100, -0.7, -2.2250738585072014e-308,
 		// -1152921504606847000)
@@ -636,6 +672,11 @@ class XMLOperatorTest extends Test
 		v.insertChildBefore(v.child("b")[0], 1e20);
 		v.prependChild(0.1 + 0.2);
 		Assert.equals("<a>0.30000000000000004100000000000000000000<b/></a>", v.toXMLString());
+
+		// AIR 32: x.@c[0] = 0.1 + 0.2 on <a c="1"/> gives <a c="0.30000000000000004"/>
+		var t = new XML("<a c=\"1\"/>");
+		t.attribute("c")[0] = 0.1 + 0.2;
+		Assert.equals("<a c=\"0.30000000000000004\"/>", t.toXMLString());
 
 		// AIR 32: x.b = -5; x.@c = 1073741824; x.d = 2147483647 on <a/> gives
 		// <a c="1073741824"><b>-5</b><d>2147483647</d></a>

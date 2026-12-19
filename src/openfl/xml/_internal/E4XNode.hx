@@ -185,9 +185,11 @@ class E4XNode implements IE4XObject
 		compare their URI and local name, Namespaces their URI; and an XML or
 		XMLList value is not equal to an object of another class.
 
-		Serves compiled ActionScript 3.0 code, as the `==` of the XML and
-		XMLList abstracts does. `null` stands for ActionScript's `null`: use
-		`equalsUndefined()` for `undefined`, which is not equal to it here.
+		Serves compiled ActionScript 3.0 code for `==` where either value is
+		an XML, XMLList, QName or Namespace value, as the `==` of the XML and
+		XMLList abstracts does; for two other values, it gives Haxe's `==`.
+		`null` stands for ActionScript's `null`: use `equalsUndefined()` for
+		`undefined`, which is not equal to it here.
 	**/
 	public static function equals(a:Dynamic, b:Dynamic):Bool
 	{
@@ -1697,7 +1699,7 @@ class E4XNode implements IE4XObject
 			if (primitive)
 			{
 				var uri = name.uri == null ? "" : name.uri;
-				var element = __createElement(uri, name.localName, uri == "" ? "" : name.prefix);
+				var element = __createElement(uri, name.localName, uri == "" ? "" : null);
 				if (uri != "" && name.prefix != null)
 				{
 					// section 9.1.1.2, step 12.e.iv: the name's namespace is declared

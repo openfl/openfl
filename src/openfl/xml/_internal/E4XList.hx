@@ -40,16 +40,17 @@ class E4XList implements IE4XObject
 	/**
 		The `+` operator of two XML or XMLList values: section 11.4.1. A new
 		list of the items of `a` then those of `b`, the same nodes, not
-		copies, with the target of the last XMLList appended, so that a name
-		assigned through an empty result is created where that list was read.
+		copies, with the target of `b`, as in Flash Player: when `b` is an
+		XMLList, a name assigned through an empty result is created where `b`
+		was read, and when it is an XML value, the result has no target.
 
 		Serves compiled ActionScript 3.0 code, for `+` and `+=`.
 	**/
 	public static function concat(a:Dynamic, b:Dynamic):E4XList
 	{
 		var list = new E4XList();
-		list.__appendValue(a);
-		list.__appendValue(b);
+		list.__append(convert(a));
+		list.__append(convert(b));
 		return list;
 	}
 
@@ -506,22 +507,6 @@ class E4XList implements IE4XObject
 		for (node in list.__nodes)
 		{
 			__nodes.push(node);
-		}
-	}
-
-	/**
-		[[Append]] of an XML value, or of any other value as `XMLList()`
-		converts it.
-	**/
-	@:noCompletion private function __appendValue(value:Dynamic):Void
-	{
-		if ((value is E4XNode))
-		{
-			__nodes.push(cast value);
-		}
-		else
-		{
-			__append(convert(value));
 		}
 	}
 
