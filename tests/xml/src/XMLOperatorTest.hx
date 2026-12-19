@@ -2,6 +2,8 @@ package;
 
 #if !flash
 import openfl.errors.TypeError;
+import openfl.utils.Namespace;
+import openfl.utils.QName;
 import openfl.xml.XML;
 import openfl.xml.XMLList;
 import openfl.xml._internal.E4XList;
@@ -103,6 +105,171 @@ class XMLOperatorTest extends Test
 		// AIR 32: XMLList(null) and XMLList(undefined) have no item; XMLList("<a/><b/>") has 2
 		Assert.equals(0, XMLList.convert(null).length());
 		Assert.equals(2, XMLList.convert("<a/><b/>").length());
+	}
+
+	// Equality
+
+	public function test_equals_withUndefinedAndNull():Void
+	{
+		// AIR 32: with v = x.b, an empty list: v == undefined is true, v == null false,
+		// v != undefined false; one item <b/>: v == undefined false; v = <a/>: v == undefined and
+		// v == null false; new XML("undefined") == undefined, new XML("null") == null and
+		// new XMLList("undefined") == undefined are true; new XMLList("null") == null is true
+		var x = new XML("<a/>");
+		var empty = x.child("b");
+		Assert.isTrue(E4XNode.equalsUndefined(empty));
+		Assert.isFalse(E4XNode.equals(empty, null));
+		Assert.isFalse(E4XNode.equalsUndefined(new XML("<a><b/></a>").child("b")));
+		Assert.isFalse(E4XNode.equalsUndefined(x));
+		Assert.isFalse(E4XNode.equals(x, null));
+		Assert.isFalse(E4XNode.equals(null, x));
+		Assert.isTrue(E4XNode.equalsUndefined(new XML("undefined")));
+		Assert.isTrue(E4XNode.equals(new XML("null"), null));
+		Assert.isTrue(E4XNode.equalsUndefined(new XMLList("undefined")));
+		Assert.isTrue(E4XNode.equals(new XMLList("null"), null));
+
+		// AIR 32: x.b == undefined and x.b[0] == undefined are true for <a><b>undefined</b></a>,
+		// x.b == undefined false for <a><b><c/></b></a>, and <a><b/></a> == null is false
+		var y = new XML("<a><b>undefined</b></a>");
+		Assert.isTrue(E4XNode.equalsUndefined(y.child("b")));
+		Assert.isTrue(E4XNode.equalsUndefined(y.child("b")[0]));
+		Assert.isFalse(E4XNode.equalsUndefined(new XML("<a><b><c/></b></a>").child("b")));
+		Assert.isFalse(E4XNode.equals(new XML("<a><b/></a>"), null));
+
+		// null == undefined in ActionScript; a QName and a Namespace are not undefined
+		// (AIR 32: new QName("u", "a") == undefined and new Namespace("u") == undefined are false)
+		Assert.isTrue(E4XNode.equalsUndefined(null));
+		Assert.isFalse(E4XNode.equalsUndefined(new QName("u", "a")));
+		Assert.isFalse(E4XNode.equalsUndefined(new Namespace("u")));
+		Assert.isFalse(E4XNode.equalsUndefined(new XMLList("<a/><b/>")));
+	}
+
+	public function test_equals_ofEmptyLists():Void
+	{
+		// AIR 32: x.b == x.c is true for <a/>, and x.b == "" false
+		var x = new XML("<a/>");
+		Assert.isTrue(E4XNode.equals(x.child("b"), x.child("c")));
+		Assert.isFalse(E4XNode.equals(x.child("b"), ""));
+	}
+
+	public function test_equals_ofQNamesAndNamespaces():Void
+	{
+		// AIR 32: new QName("u", "a") == new QName("u", "a") is true, == new QName("v", "a") false,
+		// QNames from Namespaces of prefixes x and y with URI u are equal, a QName equals
+		// "u::a", QName(null, "a") == QName(null, "a") is true and QName(null, "a") == QName("", "a")
+		// false; Namespaces p and q of URI u are equal, a Namespace does not equal "u" nor a QName;
+		// new QName("u", "a") == null and new Namespace("u") == null are false
+		Assert.isTrue(E4XNode.equals(new QName("u", "a"), new QName("u", "a")));
+		Assert.isFalse(E4XNode.equals(new QName("u", "a"), new QName("v", "a")));
+		Assert.isFalse(E4XNode.equals(new QName("u", "a"), new QName("u", "b")));
+		Assert.isTrue(E4XNode.equals(new QName(new Namespace("x", "u"), "a"), new QName(new Namespace("y", "u"), "a")));
+		Assert.isTrue(E4XNode.equals(new QName("u", "a"), "u::a"));
+		Assert.isTrue(E4XNode.equals("u::a", new QName("u", "a")));
+		Assert.isFalse(E4XNode.equals(new QName("u", "a"), "a"));
+		Assert.isTrue(E4XNode.equals(new QName(null, "a"), new QName(null, "a")));
+		Assert.isFalse(E4XNode.equals(new QName(null, "a"), new QName("", "a")));
+		Assert.isTrue(E4XNode.equals(new Namespace("p", "u"), new Namespace("q", "u")));
+		Assert.isFalse(E4XNode.equals(new Namespace("p", "u"), new Namespace("p", "v")));
+		Assert.isFalse(E4XNode.equals(new Namespace("p", "u"), "u"));
+		Assert.isFalse(E4XNode.equals("u", new Namespace("p", "u")));
+		Assert.isFalse(E4XNode.equals(new Namespace("p", "u"), new QName("u", "a")));
+		Assert.isFalse(E4XNode.equals(new QName("u", "a"), null));
+		Assert.isFalse(E4XNode.equals(new Namespace("u"), null));
+
+		// AIR 32: x.name() == "a" is true for <a/>, and the names of <a xmlns="u"><a/></a> and
+		// its child are equal
+		Assert.isTrue(E4XNode.equals(new XML("<a/>").name(), "a"));
+		var y = new XML("<a xmlns=\"u\"><a/></a>");
+		Assert.isTrue(E4XNode.equals(y.name(), y.children()[0].name()));
+	}
+
+	public function test_equals_ofXMLAndOtherValues():Void
+	{
+		// AIR 32: new XML("5.0") == 5 is false, new XML("5") == 5 true, <a> 5 </a> == 5 true,
+		// new XML("true") == true true, new XML("1") == true false, <a>true</a> == false false,
+		// <a><b>5</b></a> == 5 and <a><b/></a> == 0 false
+		Assert.isFalse(E4XNode.equals(new XML("5.0"), 5));
+		Assert.isTrue(E4XNode.equals(new XML("5"), 5));
+		Assert.isTrue(E4XNode.equals(5, new XML("5")));
+		Assert.isTrue(E4XNode.equals(new XML("<a> 5 </a>"), 5));
+		Assert.isTrue(E4XNode.equals(new XML("true"), true));
+		Assert.isFalse(E4XNode.equals(new XML("1"), true));
+		Assert.isFalse(E4XNode.equals(new XML("<a>true</a>"), false));
+		Assert.isFalse(E4XNode.equals(new XML("<a><b>5</b></a>"), 5));
+		Assert.isFalse(E4XNode.equals(new XML("<a><b/></a>"), 0));
+
+		// AIR 32: new XML("NaN") == NaN and new XML("1e+21") == 1e21 are true; <a>-0</a> == 0 is
+		// false, <a>0</a> == -0 and <a>0</a> == 0 true; x.@c == 0.1 + 0.2 is true for
+		// <a c="0.30000000000000004"/>
+		Assert.isTrue(E4XNode.equals(new XML("NaN"), Math.NaN));
+		Assert.isTrue(E4XNode.equals(new XML("1e+21"), 1e21));
+		Assert.isFalse(E4XNode.equals(new XML("<a>-0</a>"), 0));
+		Assert.isTrue(E4XNode.equals(new XML("<a>0</a>"), -0.0));
+		Assert.isTrue(E4XNode.equals(new XML("<a>0</a>"), 0));
+		Assert.isTrue(E4XNode.equals(new XML("<a c=\"0.30000000000000004\"/>").attribute("c"), 0.1 + 0.2));
+
+		// AIR 32: new XML("[object Object]") == {} is false, new XML("a") == new QName("a") false,
+		// new XML("u") == new Namespace("u") true
+		Assert.isFalse(E4XNode.equals(new XML("[object Object]"), {}));
+		Assert.isFalse(E4XNode.equals(new XML("a"), new QName("a")));
+		Assert.isTrue(E4XNode.equals(new XML("u"), new Namespace("u")));
+		Assert.isTrue(E4XNode.equals(new Namespace("u"), new XML("u")));
+	}
+
+	public function test_equals_ofComplexContentAndItsMarkup():Void
+	{
+		// AIR 32: <a><b/></a> == "<a><b/></a>" is true; with XML.prettyPrinting, it is false and
+		// <a><b/></a> == "<a>\n  <b/>\n</a>" true
+		Assert.isTrue(E4XNode.equals(new XML("<a><b/></a>"), "<a><b/></a>"));
+		Assert.isTrue(E4XNode.equals("<a><b/></a>", new XML("<a><b/></a>")));
+		Assert.isTrue(new XML("<a><b/></a>") == "<a><b/></a>");
+		XML.prettyPrinting = true;
+		Assert.isFalse(E4XNode.equals(new XML("<a><b/></a>"), "<a><b/></a>"));
+		Assert.isTrue(E4XNode.equals(new XML("<a><b/></a>"), "<a>\n  <b/>\n</a>"));
+	}
+
+	public function test_equals_ofXMLLists():Void
+	{
+		// AIR 32: x.b == 5 is true for <a><b>5</b></a>; x.b == "55" false for <a><b>5</b><b>5</b></a>;
+		// with x and y both <a><b>1</b><b>2</b></a>, x.b == y.b and x.b == x.b.text() are true, and
+		// x.b == x false
+		Assert.isTrue(E4XNode.equals(new XML("<a><b>5</b></a>").child("b"), 5));
+		Assert.isFalse(E4XNode.equals(new XML("<a><b>5</b><b>5</b></a>").child("b"), "55"));
+		var x = new XML("<a><b>1</b><b>2</b></a>");
+		var y = new XML("<a><b>1</b><b>2</b></a>");
+		Assert.isTrue(E4XNode.equals(x.child("b"), y.child("b")));
+		Assert.isTrue(E4XNode.equals(x.child("b"), x.child("b").text()));
+		Assert.isFalse(E4XNode.equals(x.child("b"), x));
+		Assert.isFalse(E4XNode.equals(x, x.child("b")));
+	}
+
+	public function test_equals_ofNodes():Void
+	{
+		// AIR 32: <a><b c="1"/></a> == <a><b c="1"/></a> is true; x.@c == x.text() for
+		// <a c="t">t</a>, x.@c[0] == x.b[0] for <a c="t"><b>t</b></a>, x.text()[0] == x.@c[0] for
+		// <a c="1">1</a> are true; x.b[0] == x.c[0] is false for <a><b>t</b><c>t</c></a>
+		Assert.isTrue(E4XNode.equals(new XML("<a><b c=\"1\"/></a>"), new XML("<a><b c=\"1\"/></a>")));
+		var x = new XML("<a c=\"t\">t</a>");
+		Assert.isTrue(E4XNode.equals(x.attribute("c"), x.text()));
+		var y = new XML("<a c=\"t\"><b>t</b></a>");
+		Assert.isTrue(E4XNode.equals(y.attribute("c")[0], y.child("b")[0]));
+		Assert.isTrue(E4XNode.equals(y.child("b")[0], y.attribute("c")[0]));
+		var z = new XML("<a c=\"1\">1</a>");
+		Assert.isTrue(E4XNode.equals(z.text()[0], z.attribute("c")[0]));
+		var w = new XML("<a><b>t</b><c>t</c></a>");
+		Assert.isFalse(E4XNode.equals(w.child("b")[0], w.child("c")[0]));
+	}
+
+	public function test_operator_keepsHaxeNullTest():Void
+	{
+		// the == of the abstracts keeps Haxe's test for null, which only null passes, where
+		// E4XNode.equals() gives AIR 32's true for new XML("null") == null
+		var text = new XML("null");
+		var none:XML = null;
+		Assert.isFalse(text == none);
+		Assert.isTrue(text != none);
+		Assert.isFalse(new XMLList("null") == (null : XMLList));
+		Assert.isTrue(E4XNode.equals(text, null));
 	}
 
 	// Numbers

@@ -781,32 +781,32 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 
 	@:op(A == B) @:noCompletion private static inline function __equals(a:XML, b:XML):Bool
 	{
-		return E4XNode.equals(a, b);
+		return E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A == B) @:noCompletion private static inline function __equalsList(a:XML, b:XMLList):Bool
 	{
-		return E4XNode.equals(a, b);
+		return E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A == B) @:commutative @:noCompletion private static inline function __equalsString(a:XML, b:String):Bool
 	{
-		return E4XNode.equals(a, b);
+		return E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A != B) @:noCompletion private static inline function __notEquals(a:XML, b:XML):Bool
 	{
-		return !E4XNode.equals(a, b);
+		return !E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A != B) @:noCompletion private static inline function __notEqualsList(a:XML, b:XMLList):Bool
 	{
-		return !E4XNode.equals(a, b);
+		return !E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A != B) @:commutative @:noCompletion private static inline function __notEqualsString(a:XML, b:String):Bool
 	{
-		return !E4XNode.equals(a, b);
+		return !E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(a.b) @:noCompletion private inline function __fieldRead(name:String):XMLList

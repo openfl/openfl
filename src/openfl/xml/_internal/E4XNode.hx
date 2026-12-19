@@ -153,14 +153,19 @@ class E4XNode implements IE4XObject
 	}
 
 	/**
-		The `==` operator of section 11.5.1, for any pair of values.
+		The `==` operator of section 11.5.1, for any pair of values, as
+		Flash Player applies it: an XML value with simple content is compared
+		as text with a primitive value, `null` included, and with a
+		Namespace; one with complex content is equal to its own markup; QNames
+		compare their URI and local name, Namespaces their URI; and an XML or
+		XMLList value is not equal to an object of another class.
+
+		Serves compiled ActionScript 3.0 code, as the `==` of the XML and
+		XMLList abstracts does. `null` stands for ActionScript's `null`: use
+		`equalsUndefined()` for `undefined`, which is not equal to it here.
 	**/
 	public static function equals(a:Dynamic, b:Dynamic):Bool
 	{
-		if (a == null || b == null)
-		{
-			return a == null && b == null;
-		}
 		if ((a is E4XList))
 		{
 			var list:E4XList = cast a;
@@ -171,33 +176,61 @@ class E4XNode implements IE4XObject
 			var list:E4XList = cast b;
 			return list.__equals(a);
 		}
-
-		var aIsNode = (a is E4XNode);
-		var bIsNode = (b is E4XNode);
-		if (aIsNode && bIsNode)
+		if ((a is E4XNode))
 		{
 			var x:E4XNode = cast a;
-			var y:E4XNode = cast b;
-			if (x == y) return true;
-			var xIsValue = x.__kind == TEXT || x.__kind == ATTRIBUTE;
-			var yIsValue = y.__kind == TEXT || y.__kind == ATTRIBUTE;
-			if ((xIsValue && y.hasSimpleContent()) || (yIsValue && x.hasSimpleContent()))
-			{
-				return x.toString() == y.toString();
-			}
-			return x.__deepEquals(y);
+			return x.__equalsValue(b);
 		}
-		if (aIsNode)
-		{
-			var x:E4XNode = cast a;
-			return x.hasSimpleContent() && x.toString() == Std.string(b);
-		}
-		if (bIsNode)
+		if ((b is E4XNode))
 		{
 			var y:E4XNode = cast b;
-			return y.hasSimpleContent() && y.toString() == Std.string(a);
+			return y.__equalsValue(a);
+		}
+		if ((a is QName) && (b is QName))
+		{
+			var x:QName = cast a;
+			var y:QName = cast b;
+			return x.uri == y.uri && x.localName == y.localName;
+		}
+		if ((a is Namespace) || (b is Namespace))
+		{
+			// a Namespace is not equal to its URI, unlike a QName to its string
+			return (a is Namespace) && (b is Namespace) && (a : Namespace).uri == (b : Namespace).uri;
+		}
+		if ((a is QName) && (b is String))
+		{
+			return Std.string(a) == b;
+		}
+		if ((b is QName) && (a is String))
+		{
+			return Std.string(b) == a;
 		}
 		return a == b;
+	}
+
+	/**
+		ActionScript's `value == undefined`, for any value: true for `null`,
+		for an empty XMLList, and for an XML value, or an XMLList of one,
+		with the simple content `"undefined"`.
+
+		Serves compiled ActionScript 3.0 code, which gives `undefined` to
+		OpenFL as `null` and so cannot pass it to `equals()`.
+	**/
+	public static function equalsUndefined(value:Dynamic):Bool
+	{
+		if (value == null) return true;
+		if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			if (list.__nodes.length != 1) return list.__nodes.length == 0;
+			value = list.__nodes[0];
+		}
+		if ((value is E4XNode))
+		{
+			var node:E4XNode = cast value;
+			return node.hasSimpleContent() && node.toString() == "undefined";
+		}
+		return false;
 	}
 
 	public static function setSettings(?settings:Dynamic):Void
@@ -791,6 +824,16 @@ class E4XNode implements IE4XObject
 		return node;
 	}
 
+	/**
+		The `==` of the XML and XMLList abstracts, which keeps Haxe's test for
+		`null`: only `null` is equal to `null` there.
+	**/
+	@:noCompletion private static function __operatorEquals(a:Dynamic, b:Dynamic):Bool
+	{
+		if (a == null || b == null) return a == b;
+		return equals(a, b);
+	}
+
 	@:noCompletion private static function __escapeAttribute(value:String):String
 	{
 		var result:StringBuf = null;
@@ -1230,6 +1273,34 @@ class E4XNode implements IE4XObject
 			if (!__children[i].__deepEquals(other.__children[i])) return false;
 		}
 		return true;
+	}
+
+	/**
+		The `==` of this XML value and any other value.
+	**/
+	@:noCompletion private function __equalsValue(value:Dynamic):Bool
+	{
+		if ((value is E4XNode))
+		{
+			var other:E4XNode = cast value;
+			if (other == this) return true;
+			var isValue = __kind == TEXT || __kind == ATTRIBUTE;
+			var otherIsValue = other.__kind == TEXT || other.__kind == ATTRIBUTE;
+			if ((isValue && other.hasSimpleContent()) || (otherIsValue && hasSimpleContent()))
+			{
+				return toString() == other.toString();
+			}
+			return __deepEquals(other);
+		}
+		if (hasSimpleContent())
+		{
+			// section 11.5.1, step 4, with what Flash Player does not treat as
+			// an object: a primitive value, null, or a Namespace
+			var primitive = value == null || (value is String) || (value is Float) || (value is Bool) || (value is Namespace);
+			return primitive && toString() == __toString(value);
+		}
+		// complex content becomes its markup as a primitive value
+		return (value is String) && toString() == value;
 	}
 
 	/**

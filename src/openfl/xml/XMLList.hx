@@ -46,6 +46,7 @@ import openfl.xml._internal.E4XNode;
 	@see [Haxe Manual: Getting started with Xml](https://haxe.org/manual/std-Xml-getting-started.html)
 **/
 @:access(openfl.xml._internal.E4XList)
+@:access(openfl.xml._internal.E4XNode)
 abstract XMLList(E4XList) from E4XList to E4XList
 {
 	/**
@@ -596,32 +597,32 @@ abstract XMLList(E4XList) from E4XList to E4XList
 
 	@:op(A == B) @:noCompletion private static inline function __equals(a:XMLList, b:XMLList):Bool
 	{
-		return E4XNode.equals(a, b);
+		return E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A == B) @:noCompletion private static inline function __equalsXML(a:XMLList, b:XML):Bool
 	{
-		return E4XNode.equals(a, b);
+		return E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A == B) @:commutative @:noCompletion private static inline function __equalsString(a:XMLList, b:String):Bool
 	{
-		return E4XNode.equals(a, b);
+		return E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A != B) @:noCompletion private static inline function __notEquals(a:XMLList, b:XMLList):Bool
 	{
-		return !E4XNode.equals(a, b);
+		return !E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A != B) @:noCompletion private static inline function __notEqualsXML(a:XMLList, b:XML):Bool
 	{
-		return !E4XNode.equals(a, b);
+		return !E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A != B) @:commutative @:noCompletion private static inline function __notEqualsString(a:XMLList, b:String):Bool
 	{
-		return !E4XNode.equals(a, b);
+		return !E4XNode.__operatorEquals(a, b);
 	}
 
 	@:arrayAccess @:noCompletion private inline function __arrayRead(index:Int):XML
