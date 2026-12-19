@@ -25,12 +25,14 @@ class CanvasBitmap
 		{
 			var context = renderer.context;
 
+			// In 2D the scrollRect is the part of the image drawn; in 3D it clips
+			var in3D = bitmap.__renderTransform3D != null;
 			renderer.__setBlendMode(bitmap.__worldBlendMode);
-			renderer.__pushMaskObject(bitmap, false);
+			renderer.__pushMaskObject(bitmap, in3D);
 
 			ImageCanvasUtil.convertToCanvas(bitmap.__bitmapData.image);
 
-			if (bitmap.__renderTransform3D != null)
+			if (in3D)
 			{
 				renderer.__renderImage3D(bitmap, bitmap.__bitmapData.image.src, bitmap.__bitmapData.image.width, bitmap.__bitmapData.image.height,
 					Matrix.__identity, alpha, renderer.__allowSmoothing && bitmap.smoothing);
@@ -63,7 +65,7 @@ class CanvasBitmap
 				}
 			}
 
-			renderer.__popMaskObject(bitmap, false);
+			renderer.__popMaskObject(bitmap, in3D);
 		}
 		#end
 	}

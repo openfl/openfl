@@ -438,16 +438,33 @@ class Context3DTilemap
 		renderer.__pushMaskObject(tilemap);
 		// renderer.filterManager.pushObject (tilemap);
 
+		// In 3D, the tilemap clips to its size in its plane
 		var rect = Rectangle.__pool.get();
 		rect.setTo(0, 0, tilemap.__width, tilemap.__height);
-		renderer.__pushMaskRect(rect, tilemap.__renderTransform);
+		var in3D = tilemap.__renderTransform3D != null;
+
+		if (in3D)
+		{
+			renderer.__pushMaskShape(rect, tilemap);
+		}
+		else
+		{
+			renderer.__pushMaskRect(rect, tilemap.__renderTransform);
+		}
 
 		renderTileContainer(tilemap, renderer, tilemap.__group, cast tilemap.__worldShader, tilemap.__tileset, tilemap.__worldAlpha,
 			tilemap.tileBlendModeEnabled, currentBlendMode, null);
 		flush(tilemap, renderer, currentBlendMode);
 
 		// renderer.filterManager.popObject (tilemap);
-		renderer.__popMaskRect();
+		if (in3D)
+		{
+			renderer.__popMaskShape();
+		}
+		else
+		{
+			renderer.__popMaskRect();
+		}
 		renderer.__popMaskObject(tilemap);
 
 		Rectangle.__pool.release(rect);

@@ -721,10 +721,9 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
-			if (object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
+			if (object.__renderTransform3D != null || object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
 			{
-				__scrollRectMasks.release(cast __maskObjects[__maskObjects.length - 1]);
-				__popMask();
+				__popMaskShape();
 			}
 			else
 			{
@@ -775,14 +774,10 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	{
 		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
-			if (object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
+			// A 2D object inside a 3D one clips in its plane, as AIR 32 (air-oracle) draws it
+			if (object.__renderTransform3D != null || object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
 			{
-				var shape = __scrollRectMasks.get();
-				shape.graphics.clear();
-				shape.graphics.beginFill(0x00FF00);
-				shape.graphics.drawRect(object.__scrollRect.x, object.__scrollRect.y, object.__scrollRect.width, object.__scrollRect.height);
-				shape.__renderTransform.copyFrom(object.__renderTransform);
-				__pushMask(shape);
+				__pushMaskShape(object.__scrollRect, object);
 			}
 			else
 			{
@@ -794,6 +789,27 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		{
 			__pushMask(object.__mask);
 		}
+	}
+
+	// Clips to `rect` of `object`'s space where it is drawn, turned or in 3D, with a mask shape that has the
+	// object's transforms
+	@:noCompletion private function __pushMaskShape(rect:Rectangle, object:DisplayObject):Void
+	{
+		var shape = __scrollRectMasks.get();
+		shape.graphics.clear();
+		shape.graphics.beginFill(0x00FF00);
+		shape.graphics.drawRect(rect.x, rect.y, rect.width, rect.height);
+		shape.__renderTransform.copyFrom(object.__renderTransform);
+		shape.__renderTransform3D = object.__renderTransform3D;
+		shape.__renderProjection = object.__renderProjection;
+		shape.__renderProjectionBase = object.__renderProjectionBase;
+		__pushMask(shape);
+	}
+
+	@:noCompletion private function __popMaskShape():Void
+	{
+		__scrollRectMasks.release(cast __maskObjects[__maskObjects.length - 1]);
+		__popMask();
 	}
 
 	@:noCompletion private override function __pushMaskRect(rect:Rectangle, transform:Matrix):Void

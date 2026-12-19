@@ -4,7 +4,13 @@ package openfl.display._internal;
 import openfl.display3D.Context3DClearMask;
 import openfl.display.DisplayObject;
 import openfl.display.OpenGLRenderer;
+import openfl.geom.ColorTransform;
+import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
+#if gl_stats
+import openfl.display._internal.stats.Context3DStats;
+import openfl.display._internal.stats.DrawCallContext;
+#end
 #if lime
 import lime.math.ARGB;
 #end
@@ -15,6 +21,8 @@ import lime.math.ARGB;
 #end
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display.DisplayObject)
+@:access(openfl.display.Shader)
+@:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Rectangle)
 @SuppressWarnings("checkstyle:FieldDocComment")
@@ -33,27 +41,80 @@ class Context3DDisplayObject
 			renderer.__setBlendMode(displayObject.__worldBlendMode);
 			renderer.__pushMaskObject(displayObject);
 
-			var context = renderer.__context3D;
+			if (displayObject.__renderTransform3D != null)
+			{
+				renderBackground3D(displayObject, renderer);
+			}
+			else
+			{
+				var context = renderer.__context3D;
 
-			var rect = Rectangle.__pool.get();
-			rect.setTo(0, 0, displayObject.width, displayObject.height);
-			renderer.__pushMaskRect(rect, displayObject.__renderTransform);
+				var rect = Rectangle.__pool.get();
+				rect.setTo(0, 0, displayObject.width, displayObject.height);
+				renderer.__pushMaskRect(rect, displayObject.__renderTransform);
 
-			#if lime
-			var color:ARGB = (displayObject.opaqueBackground : ARGB);
-			context.__clear(true, color.r / 0xFF, color.g / 0xFF, color.b / 0xFF, 1, 0, 0, Context3DClearMask.COLOR);
-			#end
+				#if lime
+				var color:ARGB = (displayObject.opaqueBackground : ARGB);
+				context.__clear(true, color.r / 0xFF, color.g / 0xFF, color.b / 0xFF, 1, 0, 0, Context3DClearMask.COLOR);
+				#end
 
-			renderer.__popMaskRect();
+				renderer.__popMaskRect();
+
+				Rectangle.__pool.release(rect);
+			}
+
 			renderer.__popMaskObject(displayObject);
-
-			Rectangle.__pool.release(rect);
 		}
 
 		if (displayObject.__graphics != null)
 		{
 			Context3DShape.render(displayObject, renderer);
 		}
+	}
+
+	// The opaqueBackground of an object drawn in 3D, as AIR 32 (air-oracle) draws it: the box of its content,
+	// in its plane, drawn as a quad of an opaque pixel colored with the background color
+	private static function renderBackground3D(displayObject:DisplayObject, renderer:OpenGLRenderer):Void
+	{
+		var context = renderer.__context3D;
+		var bitmapData = Context3DMaskShader.opaqueBitmapData;
+
+		var rect = Rectangle.__pool.get();
+		displayObject.__getBounds(rect, Matrix.__identity);
+		var transform = Matrix.__pool.get();
+		transform.setTo(rect.width, 0, 0, rect.height, rect.x, rect.y);
+
+		var color = displayObject.opaqueBackground;
+		var colorTransform = ColorTransform.__pool.get();
+		colorTransform.redMultiplier = 0;
+		colorTransform.greenMultiplier = 0;
+		colorTransform.blueMultiplier = 0;
+		colorTransform.redOffset = (color >> 16) & 0xFF;
+		colorTransform.greenOffset = (color >> 8) & 0xFF;
+		colorTransform.blueOffset = color & 0xFF;
+
+		var shader = renderer.__initDisplayShader(null);
+		renderer.setShader(shader);
+		renderer.applyBitmapData(bitmapData, false);
+		renderer.applyMatrix(renderer.__getMatrix3D(transform, displayObject));
+		renderer.applyAlpha(1);
+		renderer.applyColorTransform(colorTransform);
+		renderer.updateShader();
+
+		var vertexBuffer = bitmapData.getVertexBuffer(context);
+		if (shader.__position != null) context.setVertexBufferAt(shader.__position.index, vertexBuffer, 0, FLOAT_3);
+		if (shader.__textureCoord != null) context.setVertexBufferAt(shader.__textureCoord.index, vertexBuffer, 3, FLOAT_2);
+		context.drawTriangles(bitmapData.getIndexBuffer(context));
+
+		#if gl_stats
+		Context3DStats.incrementDrawCall(DrawCallContext.STAGE);
+		#end
+
+		renderer.__clearShader();
+
+		ColorTransform.__pool.release(colorTransform);
+		Matrix.__pool.release(transform);
+		Rectangle.__pool.release(rect);
 	}
 
 	public static function renderDrawable(displayObject:DisplayObject, renderer:OpenGLRenderer):Void

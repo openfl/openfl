@@ -14,6 +14,7 @@ import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.text.TextField;
+import openfl.Lib;
 import utest.Assert;
 import utest.Test;
 
@@ -22,8 +23,9 @@ import utest.Test;
 // as DisplayObject3DRenderTest does for the stage: the box of each color within 2 pixels, its extreme points
 // along the diagonals within 3, and some pixels' colors. Each scene is in a container with its own
 // projection (focal length 500, center (250, 250)), which draws the same on a stage of any size, or with no
-// stage; AIR's pictures are of a 500 x 500 stage. With OPENFL_TEST_PICTURES set to a folder, the pictures
-// are saved there.
+// stage; AIR's pictures are of a 500 x 500 stage. On an 800 x 600 stage drawn with OpenGL, the scene is
+// also drawn on the stage by the renderer and compared the same way. With OPENFL_TEST_PICTURES set to a
+// folder, the pictures are saved there.
 class DisplayObject3DDrawTest extends Test
 {
 	#if (!flash && lime)
@@ -76,6 +78,17 @@ class DisplayObject3DDrawTest extends Test
 		]);
 	}
 
+	public function test_scrollRectsIn3D()
+	{
+		// A 2D object inside a 3D one clips to its scrollRect in its plane: half of a shape, a window
+		// scrolled into one, and a turned one
+		check("scroll3d", buildScrollRects, [
+			[0xFF0000, 60, 47, 89, 161, 60, 60, 88, 47, 88, 153, 60, 160],
+			[0x00FF00, 302, 80, 362, 126, 306, 80, 361, 80, 353, 125, 302, 125],
+			[0x0000FF, 31, 301, 134, 396, 60, 301, 133, 322, 108, 395, 31, 378]
+		]);
+	}
+
 	// The scenes, also drawn by AIR from the same code in AS3
 
 	public static function buildPlanes(root:Sprite):Void
@@ -112,6 +125,26 @@ class DisplayObject3DDrawTest extends Test
 		b.rotationY = -80;
 		b.z = -100;
 		shape(root, 0x00FF00, 400, 400, 20, 20);
+	}
+
+	public static function buildScrollRects(root:Sprite):Void
+	{
+		var k = sprite(root, 60, 60);
+		k.rotationY = 40;
+		var s = shape(k, 0xFF0000, 0, 0);
+		s.scrollRect = new Rectangle(0, 0, 50, 100);
+		var j = sprite(root, 300, 60);
+		j.rotationX = 50;
+		j.z = 30;
+		var t = sprite(j, 10, 10);
+		t.scrollRect = new Rectangle(20, 20, 60, 60);
+		shape(t, 0x00FF00, 0, 0);
+		var m = sprite(root, 60, 300);
+		m.rotationY = -30;
+		var n = sprite(m, 0, 0);
+		n.rotation = 20;
+		n.scrollRect = new Rectangle(0, 0, 80, 80);
+		shape(n, 0x0000FF, 0, 0);
 	}
 
 	public static function buildSoftware(root:Sprite):Void
@@ -170,22 +203,46 @@ class DisplayObject3DDrawTest extends Test
 		bitmapData.draw(scene);
 
 		DisplayObject3DRenderTest.compare(name + "-drawn", bitmapData.image, expected);
+		comparePoints(name + "-drawn", bitmapData.image, points);
 
-		if (points != null)
+		var stage = Lib.current.stage;
+
+		if (stage != null && stage.context3D != null && stage.window != null && stage.stageWidth == 800 && stage.stageHeight == 600)
 		{
-			for (point in points)
+			var background = new Sprite();
+			background.graphics.beginFill(0xFFFFFF);
+			background.graphics.drawRect(0, 0, 800, 600);
+			background.graphics.endFill();
+			background.addChild(scene);
+			Lib.current.addChild(background);
+
+			// The part of the stage AIR's picture shows
+			var image = new lime.graphics.Image(null, 0, 0, 500, 500, 0xFFFFFFFF);
+			image.copyPixels(DisplayObject3DRenderTest.render(stage), new lime.math.Rectangle(0, 0, 500, 500), new lime.math.Vector2());
+			DisplayObject3DRenderTest.compare(name, image, expected);
+			comparePoints(name, image, points);
+
+			Lib.current.removeChild(background);
+		}
+	}
+
+	// Each point's color, within 8 of AIR's in each channel
+	private static function comparePoints(name:String, image:lime.graphics.Image, points:Array<Array<Int>>):Void
+	{
+		if (points == null) return;
+
+		for (point in points)
+		{
+			var pixel = image.getPixel32(point[0], point[1], ARGB32) & 0xFFFFFF;
+			var color = point[2];
+			var near = true;
+
+			for (shift in [16, 8, 0])
 			{
-				var pixel = bitmapData.getPixel(point[0], point[1]);
-				var color = point[2];
-				var near = true;
-
-				for (shift in [16, 8, 0])
-				{
-					if (Math.abs(((pixel >> shift) & 0xFF) - ((color >> shift) & 0xFF)) > 8) near = false;
-				}
-
-				Assert.isTrue(near, "(" + point[0] + ", " + point[1] + ") is " + StringTools.hex(pixel, 6) + " for AIR's " + StringTools.hex(color, 6));
+				if (Math.abs(((pixel >> shift) & 0xFF) - ((color >> shift) & 0xFF)) > 8) near = false;
 			}
+
+			Assert.isTrue(near, name + " (" + point[0] + ", " + point[1] + ") is " + StringTools.hex(pixel, 6) + " for AIR's " + StringTools.hex(color, 6));
 		}
 	}
 	#end

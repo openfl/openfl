@@ -159,7 +159,20 @@ class CairoRenderer extends DisplayObjectRenderer
 	{
 		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
-			__pushMaskRect(object.__scrollRect, object.__renderTransform);
+			if (object.__renderTransform3D != null)
+			{
+				// A 2D object inside a 3D one clips in its plane, as AIR 32 (air-oracle) draws it
+				cairo.save();
+				__rectPath3D(object, object.__scrollRect);
+				var fillRule = cairo.fillRule;
+				cairo.fillRule = WINDING;
+				cairo.clip();
+				cairo.fillRule = fillRule;
+			}
+			else
+			{
+				__pushMaskRect(object.__scrollRect, object.__renderTransform);
+			}
 		}
 
 		if (!object.__isCacheBitmapRender && object.__mask != null)
@@ -183,19 +196,26 @@ class CairoRenderer extends DisplayObjectRenderer
 	@:noCompletion private function __fillRect3D(object:DisplayObject, rect:Rectangle, color:Int):Void
 	{
 		#if lime_cairo
+		cairo.save();
+		__rectPath3D(object, rect);
+		cairo.setSourceRGB(((color >> 16) & 0xFF) / 0xFF, ((color >> 8) & 0xFF) / 0xFF, (color & 0xFF) / 0xFF);
+		cairo.fill();
+		cairo.restore();
+		#end
+	}
+
+	// The path of the rectangle `rect` of `object`'s space, which is drawn in 3D, where it is drawn: the
+	// triangles of its part in front of the near plane, as one path, so that their shared edges leave no
+	// seam. The matrix is left as the identity.
+	@:noCompletion private function __rectPath3D(object:DisplayObject, rect:Rectangle):Void
+	{
+		#if lime_cairo
 		var transform = Matrix.__pool.get();
 		transform.translate(rect.x, rect.y);
 		var count = Plane3D.build(object, transform, __worldTransform, rect.width, rect.height);
 		Matrix.__pool.release(transform);
 
-		if (count == 0) return;
-
-		// The triangles make the part in front of the near plane, filled as one path, so that their shared
-		// edges leave no seam
-		cairo.save();
 		cairo.identityMatrix();
-		cairo.fillRule = WINDING;
-		cairo.setSourceRGB(((color >> 16) & 0xFF) / 0xFF, ((color >> 8) & 0xFF) / 0xFF, (color & 0xFF) / 0xFF);
 		cairo.newPath();
 
 		var triangles = Plane3D.triangles;
@@ -208,9 +228,6 @@ class CairoRenderer extends DisplayObjectRenderer
 			cairo.lineTo(triangles[j + 10], triangles[j + 11]);
 			cairo.closePath();
 		}
-
-		cairo.fill();
-		cairo.restore();
 		#end
 	}
 

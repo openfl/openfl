@@ -162,7 +162,17 @@ class CanvasRenderer extends DisplayObjectRenderer
 	{
 		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
-			__pushMaskRect(object.__scrollRect, object.__renderTransform);
+			if (object.__renderTransform3D != null)
+			{
+				// A 2D object inside a 3D one clips in its plane, as AIR 32 (air-oracle) draws it
+				context.save();
+				__rectPath3D(object, object.__scrollRect);
+				context.clip();
+			}
+			else
+			{
+				__pushMaskRect(object.__scrollRect, object.__renderTransform);
+			}
 		}
 
 		if (!object.__isCacheBitmapRender && object.__mask != null)
@@ -186,18 +196,26 @@ class CanvasRenderer extends DisplayObjectRenderer
 	@:noCompletion private function __fillRect3D(object:DisplayObject, rect:Rectangle, color:Int):Void
 	{
 		#if (js && html5)
+		context.save();
+		__rectPath3D(object, rect);
+		context.fillStyle = "#" + StringTools.hex(color & 0xFFFFFF, 6);
+		context.fill();
+		context.restore();
+		#end
+	}
+
+	// The path of the rectangle `rect` of `object`'s space, which is drawn in 3D, where it is drawn: the
+	// triangles of its part in front of the near plane, as one path, so that their shared edges leave no
+	// seam. The transform is left as the identity.
+	@:noCompletion private function __rectPath3D(object:DisplayObject, rect:Rectangle):Void
+	{
+		#if (js && html5)
 		var transform = Matrix.__pool.get();
 		transform.translate(rect.x, rect.y);
 		var count = Plane3D.build(object, transform, __worldTransform, rect.width, rect.height);
 		Matrix.__pool.release(transform);
 
-		if (count == 0) return;
-
-		// The triangles make the part in front of the near plane, filled as one path, so that their shared
-		// edges leave no seam
-		context.save();
 		context.setTransform(1, 0, 0, 1, 0, 0);
-		context.fillStyle = "#" + StringTools.hex(color & 0xFFFFFF, 6);
 		context.beginPath();
 
 		var triangles = Plane3D.triangles;
@@ -210,9 +228,6 @@ class CanvasRenderer extends DisplayObjectRenderer
 			context.lineTo(triangles[j + 10], triangles[j + 11]);
 			context.closePath();
 		}
-
-		context.fill();
-		context.restore();
 		#end
 	}
 
