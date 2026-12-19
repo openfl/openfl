@@ -51,7 +51,6 @@ class Plane3D
 
 	private static var polygon:Array<Float> = [];
 	private static var clipped:Array<Float> = [];
-	private static var grid:Array<Float> = [];
 	private static var numTriangles:Int;
 
 	/**
@@ -87,64 +86,33 @@ class Plane3D
 
 		var cells = getCells(clipped, count);
 
-		// The points of the grid: u, v, near, then x and y where near is not below 0
-		var side = cells + 1;
-		grid.resize(side * side * 5);
-		var i = 0;
-
-		for (row in 0...side)
-		{
-			var v = height * row / cells;
-
-			for (column in 0...side)
-			{
-				var u = width * column / cells;
-				var near = rowNear[0] * u + rowNear[1] * v + rowNear[2];
-				grid[i] = u;
-				grid[i + 1] = v;
-				grid[i + 2] = near;
-
-				if (near >= 0)
-				{
-					var w = rowW[0] * u + rowW[1] * v + rowW[2];
-					grid[i + 3] = (rowX[0] * u + rowX[1] * v + rowX[2]) / w;
-					grid[i + 4] = (rowY[0] * u + rowY[1] * v + rowY[2]) / w;
-				}
-
-				i += 5;
-			}
-		}
-
+		// Each cell, cut at the near plane where it reaches it, as a fan of triangles: two for a whole cell.
+		// Neighbors compute their shared corners alike, so they meet exactly.
 		for (row in 0...cells)
 		{
+			var v0 = height * row / cells;
+			var v1 = height * (row + 1) / cells;
+
 			for (column in 0...cells)
 			{
-				var a = (row * side + column) * 5;
-				var b = a + 5;
-				var c = b + side * 5;
-				var d = a + side * 5;
+				var u0 = width * column / cells;
+				var u1 = width * (column + 1) / cells;
 
-				if (grid[a + 2] >= 0 && grid[b + 2] >= 0 && grid[c + 2] >= 0 && grid[d + 2] >= 0)
-				{
-					addGridTriangle(a, b, c);
-					addGridTriangle(a, c, d);
-				}
-				else
-				{
-					// A cell the near plane cuts: its part in front, as a fan of triangles
-					polygon.resize(0);
-					for (corner in [a, b, c, d])
-					{
-						polygon.push(grid[corner]);
-						polygon.push(grid[corner + 1]);
-					}
-					clipNear(polygon, clipped);
+				polygon.resize(0);
+				polygon.push(u0);
+				polygon.push(v0);
+				polygon.push(u1);
+				polygon.push(v0);
+				polygon.push(u1);
+				polygon.push(v1);
+				polygon.push(u0);
+				polygon.push(v1);
+				clipNear(polygon, clipped);
 
-					var corners = clipped.length >> 1;
-					for (j in 2...corners)
-					{
-						addTriangle(clipped[0], clipped[1], clipped[j * 2 - 2], clipped[j * 2 - 1], clipped[j * 2], clipped[j * 2 + 1]);
-					}
+				var corners = clipped.length >> 1;
+				for (j in 2...corners)
+				{
+					addTriangle(clipped[0], clipped[1], clipped[j * 2 - 2], clipped[j * 2 - 1], clipped[j * 2], clipped[j * 2 + 1]);
 				}
 			}
 		}
@@ -251,21 +219,6 @@ class Plane3D
 	private static inline function getY(u:Float, v:Float):Float
 	{
 		return rowY[0] * u + rowY[1] * v + rowY[2];
-	}
-
-	private static function addGridTriangle(a:Int, b:Int, c:Int):Void
-	{
-		var i = numTriangles * 12;
-		for (corner in [a, b, c])
-		{
-			triangles[i] = grid[corner];
-			triangles[i + 1] = grid[corner + 1];
-			triangles[i + 2] = grid[corner + 3];
-			triangles[i + 3] = grid[corner + 4];
-			addBounds(grid[corner + 3], grid[corner + 4]);
-			i += 4;
-		}
-		numTriangles++;
 	}
 
 	private static function addTriangle(u0:Float, v0:Float, u1:Float, v1:Float, u2:Float, v2:Float):Void
