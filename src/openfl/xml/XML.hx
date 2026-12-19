@@ -3,6 +3,7 @@ package openfl.xml;
 #if !flash
 import openfl.utils.Namespace;
 import openfl.utils.QName;
+import openfl.xml._internal.E4XList;
 import openfl.xml._internal.E4XName;
 import openfl.xml._internal.E4XNode;
 
@@ -38,7 +39,8 @@ import openfl.xml._internal.E4XNode;
 
 	The `==` operator compares XML objects as E4X does: two XML objects are
 	equal when their content is, and an XML object with simple content is equal
-	to a string with the same text.
+	to a string with the same text. The `+` operator joins XML and XMLList
+	objects into a new XMLList object, as in ActionScript 3.0.
 
 	Because XML is an abstract in Haxe, a value cannot be tested with
 	`Std.isOfType(value, XML)`.
@@ -822,6 +824,16 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	@:op(A != B) @:commutative @:noCompletion private static inline function __notEqualsString(a:XML, b:String):Bool
 	{
 		return !E4XNode.__operatorEquals(a, b);
+	}
+
+	@:op(A + B) @:noCompletion private static inline function __concat(a:XML, b:XML):XMLList
+	{
+		return E4XList.concat(a, b);
+	}
+
+	@:op(A + B) @:noCompletion private static inline function __concatList(a:XML, b:XMLList):XMLList
+	{
+		return E4XList.concat(a, b);
 	}
 
 	@:op(a.b) @:noCompletion private inline function __fieldRead(name:String):XMLList

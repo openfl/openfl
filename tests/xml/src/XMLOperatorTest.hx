@@ -273,6 +273,63 @@ class XMLOperatorTest extends Test
 		Assert.isTrue(E4XNode.equals(text, null));
 	}
 
+	// + and +=
+
+	public function test_concat_ofTwoXML():Void
+	{
+		// AIR 32: x + y of <a/> and <b/> is an XMLList (typeof "xml") of 2 items, r[0] === x,
+		// <a/> and <b/> on two lines
+		var x = new XML("<a/>");
+		var y = new XML("<b/>");
+		var list = XMLList.concat(x, y);
+		Assert.equals(2, list.length());
+		Assert.isTrue((list[0] : E4XNode) == (x : E4XNode));
+		Assert.isTrue((list[1] : E4XNode) == (y : E4XNode));
+		Assert.equals("<a/>
+<b/>", list.toXMLString());
+		Assert.equals("<a/>
+<b/>", (x + y).toXMLString());
+	}
+
+	public function test_concat_ofListsAndXML():Void
+	{
+		// AIR 32: x.b + x of <a><b/><b/></a> has 3 items; x + new XMLList() of <a/> 1;
+		// x.b + x.c of <a/> is an empty XMLList
+		var x = new XML("<a><b/><b/></a>");
+		Assert.equals(3, XMLList.concat(x.child("b"), x).length());
+		Assert.equals(3, (x.child("b") + x).length());
+		var y = new XML("<a/>");
+		Assert.equals(1, XMLList.concat(y, new XMLList()).length());
+		Assert.equals(1, (y + new XMLList()).length());
+		Assert.equals(0, XMLList.concat(y.child("b"), y.child("c")).length());
+		Assert.equals(0, (y.child("b") + y.child("c")).length());
+	}
+
+	public function test_concat_isANewList():Void
+	{
+		// AIR 32: var l:XMLList = x.b; l += <c/> gives a list of 2 and leaves <a><b/></a> as it is;
+		// x.b += <c/> gives <a><b/><c/></a>
+		var x = new XML("<a><b/></a>");
+		var list = x.child("b");
+		list += new XML("<c/>");
+		Assert.equals(2, list.length());
+		Assert.equals("<a><b/></a>", x.toXMLString());
+		Assert.equals(1, x.child("b").length());
+
+		var y = new XML("<a><b/></a>");
+		y.setProperty("b", XMLList.concat(y.getProperty("b"), new XML("<c/>")));
+		Assert.equals("<a><b/><c/></a>", y.toXMLString());
+	}
+
+	public function test_concat_takesTheTargetOfTheLastList():Void
+	{
+		// AIR 32: var r:XMLList = x.c + x.d; r.e = "v" on <a><b/></a> gives <a><b/><d><e>v</e></d></a>
+		var x = new XML("<a><b/></a>");
+		var result = XMLList.concat(x.getProperty("c"), x.getProperty("d"));
+		result.setProperty("e", "v");
+		Assert.equals("<a><b/><d><e>v</e></d></a>", x.toXMLString());
+	}
+
 	// Filters
 
 	public function test_filter():Void

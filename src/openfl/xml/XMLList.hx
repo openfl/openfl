@@ -31,7 +31,9 @@ import openfl.xml._internal.E4XNode;
 
 	The `==` operator compares XMLList objects as E4X does: two lists are
 	equal when their items are, and a list with one item is equal to whatever
-	that item is equal to.
+	that item is equal to. The `+` operator joins XMLList and XML objects into
+	a new XMLList object, as in ActionScript 3.0: `list += xml` adds an item
+	to `list` without changing where the items are.
 
 	Because XMLList is an abstract in Haxe, a value cannot be tested with
 	`Std.isOfType(value, XMLList)`.
@@ -60,6 +62,19 @@ abstract XMLList(E4XList) from E4XList to E4XList
 	public inline function new(?value:Dynamic)
 	{
 		this = E4XList.create(value);
+	}
+
+	/**
+		The `+` operator of ActionScript 3.0 for two XML or XMLList objects: a
+		new XMLList object of the items of `a`, then those of `b`. They are
+		the same XML objects, not copies. The `+` operator of XMLList does the
+		same.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public static inline function concat(a:Dynamic, b:Dynamic):XMLList
+	{
+		return E4XList.concat(a, b);
 	}
 
 	/**
@@ -643,6 +658,16 @@ abstract XMLList(E4XList) from E4XList to E4XList
 	@:op(A != B) @:commutative @:noCompletion private static inline function __notEqualsString(a:XMLList, b:String):Bool
 	{
 		return !E4XNode.__operatorEquals(a, b);
+	}
+
+	@:op(A + B) @:noCompletion private static inline function __concat(a:XMLList, b:XMLList):XMLList
+	{
+		return E4XList.concat(a, b);
+	}
+
+	@:op(A + B) @:noCompletion private static inline function __concatXML(a:XMLList, b:XML):XMLList
+	{
+		return E4XList.concat(a, b);
 	}
 
 	@:arrayAccess @:noCompletion private inline function __arrayRead(index:Int):XML
