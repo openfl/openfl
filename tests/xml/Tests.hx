@@ -14,6 +14,7 @@ class Tests
 		runner.addCase(new XMLListTest());
 		#if !flash
 		runner.addCase(new XMLPropertyTest());
+		runner.addCase(new XMLOperatorTest());
 		#end
 		Report.create(runner);
 		runner.run();

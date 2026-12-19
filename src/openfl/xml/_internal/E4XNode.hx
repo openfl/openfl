@@ -64,6 +64,26 @@ class E4XNode implements IE4XObject
 	}
 
 	/**
+		The `XML()` function: section 13.4.1. An XML value is returned as it
+		is, and the one item of an XMLList; anything else is converted as
+		`new XML(value)` converts it.
+	**/
+	public static function convert(value:Dynamic):E4XNode
+	{
+		if ((value is E4XNode))
+		{
+			return cast value;
+		}
+		if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			if (list.__nodes.length == 1) return list.__nodes[0];
+			throw __markupError();
+		}
+		return create(value);
+	}
+
+	/**
 		`new XML(value)`: section 13.4.2.
 	**/
 	public static function create(?value:Dynamic):E4XNode

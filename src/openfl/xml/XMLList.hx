@@ -62,6 +62,21 @@ abstract XMLList(E4XList) from E4XList to E4XList
 	}
 
 	/**
+		The `XMLList()` function of ActionScript 3.0, which converts without
+		copying: an XMLList object is returned as it is, an XML object is put
+		in a new list, and any other value is converted as by
+		`new XMLList(value)`.
+
+		Serves compiled ActionScript 3.0 code.
+
+		@throws TypeError The value is markup that is not well-formed.
+	**/
+	@:noCompletion public static inline function convert(value:Dynamic):XMLList
+	{
+		return E4XList.convert(value);
+	}
+
+	/**
 		Calls the `addNamespace()` method of the one XML object in the list.
 
 		@throws TypeError The list does not contain exactly one item.

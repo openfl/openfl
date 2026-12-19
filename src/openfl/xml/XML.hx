@@ -112,6 +112,21 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	}
 
 	/**
+		The `XML()` function of ActionScript 3.0, which converts without
+		copying: an XML object is returned as it is, and the one item of an
+		XMLList object; any other value is converted as by `new XML(value)`.
+
+		Serves compiled ActionScript 3.0 code.
+
+		@throws TypeError The value is an XMLList object that does not hold
+		exactly one item (#1088), or markup that is not well-formed.
+	**/
+	@:noCompletion public static inline function convert(value:Dynamic):XML
+	{
+		return E4XNode.convert(value);
+	}
+
+	/**
 		Returns an object with the following properties set to the default
 		values: `ignoreComments`, `ignoreProcessingInstructions`,
 		`ignoreWhitespace`, `prettyIndent`, and `prettyPrinting`.

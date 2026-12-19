@@ -38,6 +38,20 @@ class E4XList implements IE4XObject
 	}
 
 	/**
+		The `XMLList()` function: section 13.5.1. An XMLList value is returned
+		as it is; anything else is converted as `new XMLList(value)` converts
+		it, an XML value into a new list that holds it.
+	**/
+	public static function convert(value:Dynamic):E4XList
+	{
+		if ((value is E4XList))
+		{
+			return cast value;
+		}
+		return create(value);
+	}
+
+	/**
 		`new XMLList(value)`: section 13.5.2.
 	**/
 	public static function create(?value:Dynamic):E4XList
