@@ -2,6 +2,7 @@ package openfl.display._internal;
 
 #if !flash
 import openfl.display.OpenGLRenderer;
+import openfl.geom.Matrix;
 import openfl.media.Video;
 #if gl_stats
 import openfl.display._internal.stats.Context3DStats;
@@ -15,6 +16,7 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display.Shader)
 @:access(openfl.geom.ColorTransform)
+@:access(openfl.geom.Matrix)
 @:access(openfl.media.Video)
 @:access(openfl.net.NetStream)
 @SuppressWarnings("checkstyle:FieldDocComment")
@@ -47,7 +49,8 @@ class Context3DVideo
 			// context.__bindGLTexture2D (video.__getTexture (context));
 			// shader.uImage0.input = bitmap.__bitmapData;
 			// shader.uImage0.smoothing = renderer.__allowSmoothing && (bitmap.smoothing || renderer.__upscaled);
-			renderer.applyMatrix(renderer.__getMatrix(video.__renderTransform, AUTO));
+			renderer.applyMatrix(video.__renderTransform3D != null ? renderer.__getMatrix3D(Matrix.__identity,
+				video) : renderer.__getMatrix(video.__renderTransform, AUTO));
 			renderer.applyAlpha(video.__worldAlpha);
 			renderer.applyColorTransform(video.__worldColorTransform);
 
@@ -117,7 +120,8 @@ class Context3DVideo
 			var shader = renderer.__maskShader;
 			renderer.setShader(shader);
 			renderer.applyBitmapData(Context3DMaskShader.opaqueBitmapData, true);
-			renderer.applyMatrix(renderer.__getMatrix(video.__renderTransform, AUTO));
+			renderer.applyMatrix(video.__renderTransform3D != null ? renderer.__getMatrix3D(Matrix.__identity,
+				video) : renderer.__getMatrix(video.__renderTransform, AUTO));
 			renderer.updateShader();
 
 			var vertexBuffer = video.__getVertexBuffer(context);

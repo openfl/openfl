@@ -11,6 +11,8 @@ class Tests
 		runner.addCase(new DisplayObjectContainerTest());
 		runner.addCase(new DisplayObjectTest());
 		runner.addCase(new DisplayObject3DTest());
+		runner.addCase(new DisplayObject3DRenderTest());
+		runner.addCase(new DisplayObjectProjectionTest());
 		#if !flash
 		runner.addCase(new DrawCommandTest());
 		#end

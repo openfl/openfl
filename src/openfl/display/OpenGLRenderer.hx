@@ -17,6 +17,7 @@ import openfl.display3D.Context3DClearMask;
 import openfl.display3D.Context3D;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
+import openfl.geom.Point;
 import openfl.geom.Rectangle;
 #if lime
 import lime.graphics.opengl.ext.KHR_debug;
@@ -46,6 +47,8 @@ import lime.math.Matrix4;
 @:access(openfl.display.Stage3D)
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
+@:access(openfl.geom.Matrix3D)
+@:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
 @:allow(openfl.display._internal)
 @:allow(openfl.display3D.textures)
@@ -535,6 +538,89 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		return __values;
 	}
 
+	// The matrix that draws `object` in 3D: `transform` takes the drawn quad or shape into the object's
+	// space, then come the object's 3D transform up to the space of its projection, the projection, that
+	// space's 2D transform, this renderer's world transform and its orthographic projection. The eye is
+	// focalLength in front of the projection center, and clip space z is z / focalLength + 0.9 over
+	// w = 1 + z / focalLength, so that it reaches -1, the near plane, focalLength / 20 in front of the eye,
+	// where Flash stops drawing, and stays under 1 however far the object is: there is no far plane.
+	@:noCompletion private function __getMatrix3D(transform:Matrix, object:DisplayObject):Array<Float>
+	{
+		var center = Point.__pool.get();
+		var focalLength = DisplayObject.__getProjectionValues(object.__renderProjection, center);
+		var centerX = center.x / focalLength;
+		var centerY = center.y / focalLength;
+		Point.__pool.release(center);
+
+		var rawData = object.__renderTransform3D.rawData;
+		var a = transform.a, b = transform.b, c = transform.c, d = transform.d, tx = transform.tx, ty = transform.ty;
+		var invFocalLength = 1 / focalLength;
+
+		var _matrix = Matrix.__pool.get();
+		var base = object.__renderProjectionBase;
+
+		if (base != null)
+		{
+			_matrix.copyFrom(base.__renderTransform);
+			_matrix.concat(__worldTransform);
+		}
+		else
+		{
+			_matrix.copyFrom(__worldTransform);
+		}
+
+		var projection = __flipped ? __projectionFlipped : __projection;
+
+		for (column in 0...4)
+		{
+			// Column of the 3D transform times the quad's 2D transform
+			var x, y, z, w;
+
+			switch (column)
+			{
+				case 0:
+					x = a * rawData[0] + b * rawData[4];
+					y = a * rawData[1] + b * rawData[5];
+					z = a * rawData[2] + b * rawData[6];
+					w = a * rawData[3] + b * rawData[7];
+				case 1:
+					x = c * rawData[0] + d * rawData[4];
+					y = c * rawData[1] + d * rawData[5];
+					z = c * rawData[2] + d * rawData[6];
+					w = c * rawData[3] + d * rawData[7];
+				case 2:
+					x = rawData[8];
+					y = rawData[9];
+					z = rawData[10];
+					w = rawData[11];
+				default:
+					x = tx * rawData[0] + ty * rawData[4] + rawData[12];
+					y = tx * rawData[1] + ty * rawData[5] + rawData[13];
+					z = tx * rawData[2] + ty * rawData[6] + rawData[14];
+					w = tx * rawData[3] + ty * rawData[7] + rawData[15];
+			}
+
+			// The projection
+			var projectedX = x + centerX * z;
+			var projectedY = y + centerY * z;
+			var projectedW = w + invFocalLength * z;
+
+			// The 2D transform of the projection's space and of this renderer
+			var screenX = _matrix.a * projectedX + _matrix.c * projectedY + _matrix.tx * projectedW;
+			var screenY = _matrix.b * projectedX + _matrix.d * projectedY + _matrix.ty * projectedW;
+
+			var i = column * 4;
+			__values[i] = projection[0] * screenX + projection[4] * screenY + projection[12] * projectedW;
+			__values[i + 1] = projection[1] * screenX + projection[5] * screenY + projection[13] * projectedW;
+			__values[i + 2] = invFocalLength * z + 0.9 * w;
+			__values[i + 3] = projectedW;
+		}
+
+		Matrix.__pool.release(_matrix);
+
+		return __values;
+	}
+
 	@:noCompletion private function __initShader(shader:Shader):Shader
 	{
 		if (shader != null)
@@ -633,7 +719,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 			__popMask();
 		}
 
-		if (handleScrollRect && object.__scrollRect != null)
+		if (handleScrollRect && object.__scrollRect != null && object.__transform3D == null)
 		{
 			if (object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
 			{
@@ -687,7 +773,8 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __pushMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (handleScrollRect && object.__scrollRect != null)
+		// AIR draws a 3D object whole, as if it had no scrollRect
+		if (handleScrollRect && object.__scrollRect != null && object.__transform3D == null)
 		{
 			if (object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
 			{

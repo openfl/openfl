@@ -361,6 +361,8 @@ class Transform
 			__displayObject.__perspectiveProjection = projection;
 		}
 
+		// Which projection draws each object below may change
+		__displayObject.__setTransformDirty();
 		return value;
 	}
 

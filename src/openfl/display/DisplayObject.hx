@@ -198,6 +198,7 @@ import js.html.CSSStyleDeclaration;
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.PerspectiveProjection)
+@:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
 @:access(openfl.geom.Transform)
 class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (openfl_dynamic && haxe_ver < "4.0.0") implements Dynamic<DisplayObject> #end
@@ -206,7 +207,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private static var updateQueue:Array<DisplayObject> = [];
 	#end
 
+	@:noCompletion private static var __boundsTarget:DisplayObject;
 	@:noCompletion private static var __broadcastEvents:Map<String, Array<DisplayObject>> = new Map();
+	@:noCompletion private static var __hitPoint:Point = new Point();
 	@:noCompletion private static var __initStage:Stage;
 	@:noCompletion private static var __instanceCount:Int = 0;
 
@@ -985,6 +988,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __cacheBitmapData2:BitmapData;
 	@:noCompletion private var __cacheBitmapData3:BitmapData;
 	@:noCompletion private var __cacheBitmapMatrix:Matrix;
+	@:noCompletion private var __cacheBitmapScale3D:Matrix;
 	@:noCompletion private var __cacheBitmapRenderer:DisplayObjectRenderer;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __cairo:#if lime Cairo #else Dynamic #end;
 	@:noCompletion private var __children:Array<DisplayObject>;
@@ -1006,7 +1010,13 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __renderable:Bool;
 	@:noCompletion private var __renderDirty:Bool;
 	@:noCompletion private var __renderParent:DisplayObject;
+	// Set while the object is drawn in 3D, as it or an ancestor has a 3D transform: the object whose
+	// perspective projection draws it, the object whose space that projection works in (null for the
+	// Stage's), and the object's transform up to that space
+	@:noCompletion private var __renderProjection:DisplayObject;
+	@:noCompletion private var __renderProjectionBase:DisplayObject;
 	@:noCompletion private var __renderTransform:Matrix;
+	@:noCompletion private var __renderTransform3D:Matrix3D;
 	@:noCompletion private var __renderTransformCache:Matrix;
 	@:noCompletion private var __renderTransformChanged:Bool;
 	@:noCompletion private var __rotation:Float;
@@ -1320,7 +1330,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		}
 
 		var bounds = new Rectangle();
+		// Objects drawn in 3D measure where they are drawn, in this space
+		__boundsTarget = targetCoordinateSpace != null ? targetCoordinateSpace : this;
 		__getBounds(bounds, matrix);
+		__boundsTarget = null;
 
 		Matrix.__pool.release(matrix);
 
@@ -1378,8 +1391,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		display object's (local) coordinates.
 
 		The result is where the line of sight through the point, from the viewpoint of the perspective
-		projection that applies to this display object, meets the display object's own plane (its
-		local z of 0). The projection is the one set on the nearest ancestor, otherwise the root's.
+		projection that draws this display object, meets the display object's own plane (its local z of
+		0). The projection is the one `local3DToGlobal()` uses.
 
 		@param point A two dimensional Point object representing global x and y coordinates.
 		@return A Vector3D object with coordinates relative to the three-dimensional display object.
@@ -1387,21 +1400,27 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	public function globalToLocal3D(point:Point):Vector3D
 	{
 		var container = __getProjectionContainer();
-		var projection = __getProjectionView(container);
-		var center = projection.projectionCenter;
-		var focalLength = projection.focalLength;
+
+		if (container == null)
+		{
+			return new Vector3D();
+		}
+
+		var base = __getProjectionBase(container);
+		var center = new Point();
+		var focalLength = __getProjectionValues(container, center);
 
 		var x = point.x;
 		var y = point.y;
 
-		if (container != null)
+		if (base != null)
 		{
-			var renderTransform = container.__getRenderTransform();
+			var renderTransform = base.__getRenderTransform();
 			x = renderTransform.__transformInverseX(point.x, point.y);
 			y = renderTransform.__transformInverseY(point.x, point.y);
 		}
 
-		var matrix = __getTransform3DTo(container);
+		var matrix = __getTransform3DTo(base, true);
 
 		if (!matrix.invert())
 		{
@@ -1521,8 +1540,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		parameter. The method returns a two-dimensional Point object that can be used with the Graphics
 		API to draw the three-dimensional object.
 
-		The point is projected with the perspective projection set on the nearest ancestor, otherwise
-		the root's.
+		The point is projected as Flash Player draws it, with the perspective projection of the nearest
+		display object, this one included, that has a projection of its own and is not inside a
+		three-dimensional display object; the root and the stage always have one. A two-dimensional
+		object's projection works in its own coordinate space, a three-dimensional object's in its
+		parent's, and the root's and the stage's in the Stage coordinates. Off the display list, with no
+		projection above it, the result is (0, 0).
 
 		@param point3d A Vector3D object containing either a three-dimensional point or the coordinates
 		of the three-dimensional display object.
@@ -1531,19 +1554,25 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	public function local3DToGlobal(point3d:Vector3D):Point
 	{
 		var container = __getProjectionContainer();
-		var projection = __getProjectionView(container);
-		var center = projection.projectionCenter;
-		var focalLength = projection.focalLength;
 
-		var position = __getTransform3DTo(container).transformVector(point3d);
+		if (container == null)
+		{
+			return new Point();
+		}
+
+		var base = __getProjectionBase(container);
+		var center = new Point();
+		var focalLength = __getProjectionValues(container, center);
+
+		var position = __getTransform3DTo(base, true).transformVector(point3d);
 
 		// The eye is focalLength in front of the projection center, so z = 0 is drawn at its own size
 		var scale = focalLength / (focalLength + position.z);
 		var global = new Point(center.x + (position.x - center.x) * scale, center.y + (position.y - center.y) * scale);
 
-		if (container != null)
+		if (base != null)
 		{
-			container.__getRenderTransform().__transformPoint(global);
+			base.__getRenderTransform().__transformPoint(global);
 		}
 
 		return global;
@@ -1730,10 +1759,131 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
-		if (__graphics != null)
+		if (__graphics != null
+			&& !__getBounds3D(rect, __graphics.__logicalBounds != null ? __graphics.__logicalBounds : __graphics.__bounds))
 		{
 			__graphics.__getBounds(rect, matrix);
 		}
+	}
+
+	// During getBounds(), expands `rect` by where an object drawn in 3D draws `local`, its own bounds, in the
+	// space getBounds() measures in: as AIR measures it, the box of the projected corners on the Stage, and
+	// the box of that box in that space. False for an object not drawn in 3D, or measured in its own space
+	// or in a space that is itself in 3D, which is measured flat.
+	@:noCompletion private function __getBounds3D(rect:Rectangle, local:Rectangle):Bool
+	{
+		var target = __boundsTarget;
+		if (target == null || target == this) return false;
+
+		// getBounds() brings this object's transforms up to date, not its children's
+		__getRenderTransform();
+		if (__renderTransform3D == null) return false;
+		target.__getRenderTransform();
+		if (target.__renderTransform3D != null) return false;
+		if (local == null) return true;
+
+		var inverse = Matrix.__pool.get();
+		inverse.copyFrom(target.__renderTransform);
+		inverse.invert();
+
+		var bounds = Rectangle.__pool.get();
+
+		if (__getDrawnBounds3D(local, bounds))
+		{
+			bounds.__transform(bounds, inverse);
+			rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		}
+
+		Rectangle.__pool.release(bounds);
+		Matrix.__pool.release(inverse);
+		return true;
+	}
+
+	// The box of where an object drawn in 3D draws the corners of `local`, its own bounds, in the Stage's
+	// space, into `out`; false when no corner is in front of the near plane
+	@:noCompletion private function __getDrawnBounds3D(local:Rectangle, out:Rectangle):Bool
+	{
+		var point = Point.__pool.get();
+		var minX = Math.POSITIVE_INFINITY, minY = Math.POSITIVE_INFINITY;
+		var maxX = Math.NEGATIVE_INFINITY, maxY = Math.NEGATIVE_INFINITY;
+
+		for (i in 0...4)
+		{
+			if (__projectRender3D(i == 1 || i == 2 ? local.right : local.x, i < 2 ? local.y : local.bottom, point))
+			{
+				if (point.x < minX) minX = point.x;
+				if (point.x > maxX) maxX = point.x;
+				if (point.y < minY) minY = point.y;
+				if (point.y > maxY) maxY = point.y;
+			}
+		}
+
+		Point.__pool.release(point);
+
+		if (minX > maxX)
+		{
+			return false;
+		}
+
+		out.setTo(minX, minY, maxX - minX, maxY - minY);
+		return true;
+	}
+
+	// The local point under the Stage point (x, y), for hit tests, into a shared point: through the inverse
+	// of the render transform, or for an object drawn in 3D, where the line of sight meets its plane as
+	// drawn. Null when that is nowhere in front of the near plane. The render transform must be current.
+	@:noCompletion private function __getHitPoint(x:Float, y:Float):Point
+	{
+		var point = __hitPoint;
+
+		if (__renderTransform3D == null)
+		{
+			point.x = __renderTransform.__transformInverseX(x, y);
+			point.y = __renderTransform.__transformInverseY(x, y);
+			return point;
+		}
+
+		var focalLength = __getProjectionValues(__renderProjection, point);
+		var centerX = point.x;
+		var centerY = point.y;
+
+		if (__renderProjectionBase != null)
+		{
+			var transform = __renderProjectionBase.__renderTransform;
+			var baseX = transform.__transformInverseX(x, y);
+			y = transform.__transformInverseY(x, y);
+			x = baseX;
+		}
+
+		var matrix = __renderTransform3D.clone();
+
+		if (!matrix.invert())
+		{
+			return null;
+		}
+
+		// The line of sight from the eye, focalLength in front of the center, through (x, y, 0), taken into
+		// local space, where the plane is z = 0. Along it, w = 1 + z / focalLength is the fraction t of the
+		// way from the eye to the screen, and the near plane is at t = 0.05.
+		var eye = matrix.transformVector(new Vector3D(centerX, centerY, -focalLength));
+		var screen = matrix.transformVector(new Vector3D(x, y, 0));
+		var deltaZ = screen.z - eye.z;
+
+		if (deltaZ == 0)
+		{
+			return null;
+		}
+
+		var t = -eye.z / deltaZ;
+
+		if (t <= 0.05)
+		{
+			return null;
+		}
+
+		point.x = eye.x + (screen.x - eye.x) * t;
+		point.y = eye.y + (screen.y - eye.y) * t;
+		return point;
 	}
 
 	@:noCompletion private function __getCursor():MouseCursor
@@ -1872,7 +2022,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			if (!hitObject.__visible || __isMask) return false;
 			if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
-			if (__graphics.__hitTest(x, y, shapeFlag, __getRenderTransform()))
+			if (__hitTestGraphics(x, y, shapeFlag))
 			{
 				if (stack != null && !interactiveOnly)
 				{
@@ -1886,11 +2036,34 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return false;
 	}
 
+	// For hitTestPoint() without the shape: whether the box of where an object drawn in 3D draws `local`,
+	// its own bounds, holds the Stage point (x, y), as in Flash
+	@:noCompletion private function __hitTestBounds3D(x:Float, y:Float, local:Rectangle):Bool
+	{
+		if (local == null) return false;
+
+		var bounds = Rectangle.__pool.get();
+		var hit = __getDrawnBounds3D(local, bounds) && x >= bounds.x && x <= bounds.right && y >= bounds.y && y <= bounds.bottom;
+		Rectangle.__pool.release(bounds);
+		return hit;
+	}
+
+	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn
+	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool):Bool
+	{
+		var transform = __getRenderTransform();
+		if (__renderTransform3D == null) return __graphics.__hitTest(x, y, shapeFlag, transform);
+		if (!shapeFlag) return __hitTestBounds3D(x, y, __graphics.__bounds);
+
+		var point = __getHitPoint(x, y);
+		return point != null && __graphics.__hitTest(point.x, point.y, true, Matrix.__identity);
+	}
+
 	@:noCompletion private function __hitTestMask(x:Float, y:Float):Bool
 	{
 		if (__graphics != null)
 		{
-			if (__graphics.__hitTest(x, y, true, __getRenderTransform()))
+			if (__hitTestGraphics(x, y, true))
 			{
 				return true;
 			}
@@ -2167,9 +2340,77 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__renderTransform.copyFrom(local);
 		}
 
-		if (__scrollRect != null)
+		// AIR draws a 3D object whole, as if it had no scrollRect
+		if (__scrollRect != null && __transform3D == null)
 		{
 			__renderTransform.__translateTransformed(-__scrollRect.x, -__scrollRect.y);
+		}
+
+		if (!overrided && (__transform3D != null || (renderParent != null && renderParent.__renderTransform3D != null)))
+		{
+			__updateRenderTransform3D(renderParent);
+		}
+		else if (__renderTransform3D != null)
+		{
+			__renderTransform3D = null;
+			__renderProjection = null;
+			__renderProjectionBase = null;
+		}
+	}
+
+	// An object inside a 3D object shares its projection and adds its transform to the chain; the topmost
+	// 3D object finds the projection as local3DToGlobal() does, or uses the root's off the display list
+	@:noCompletion private function __updateRenderTransform3D(renderParent:DisplayObject):Void
+	{
+		if (__renderTransform3D == null)
+		{
+			__renderTransform3D = new Matrix3D();
+		}
+
+		if (renderParent != null && renderParent.__renderTransform3D != null)
+		{
+			__renderProjection = renderParent.__renderProjection;
+			__renderProjectionBase = renderParent.__renderProjectionBase;
+
+			if (__transform3D != null)
+			{
+				__syncTransform3D();
+				var source = __transform3D.rawData;
+				var rawData = __renderTransform3D.rawData;
+
+				for (i in 0...16)
+				{
+					rawData[i] = source[i];
+				}
+			}
+			else
+			{
+				// identity() gives the matrix a new rawData
+				__renderTransform3D.identity();
+				var rawData = __renderTransform3D.rawData;
+				rawData[0] = __transform.a;
+				rawData[1] = __transform.b;
+				rawData[4] = __transform.c;
+				rawData[5] = __transform.d;
+				rawData[12] = __transform.tx;
+				rawData[13] = __transform.ty;
+			}
+
+			if (__scrollRect != null && __transform3D == null)
+			{
+				__renderTransform3D.prependTranslation(-__scrollRect.x, -__scrollRect.y, 0);
+			}
+
+			__renderTransform3D.append(renderParent.__renderTransform3D);
+		}
+		else
+		{
+			var container = __getProjectionContainer();
+			if (container == null) container = Lib.current;
+
+			__renderProjection = container;
+			__renderProjectionBase = container != null ? __getProjectionBase(container) : null;
+			__renderTransform3D.copyFrom(__getTransform3DTo(__renderProjectionBase, true));
 		}
 	}
 
@@ -2367,15 +2608,30 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return projection;
 	}
 
-	// The ancestor whose perspective projection applies to this object: the nearest that sets one, or
-	// the root; null when there is neither, and then the root's projection applies in stage coordinates
+	// The object whose perspective projection draws this one, as AIR 32 draws: the nearest, this one
+	// included, that has a projection of its own and is not inside a 3D object (one with a 3D transform);
+	// the root and the stage always have one. Null off the display list with no projection on the way.
 	@:noCompletion private function __getProjectionContainer():DisplayObject
 	{
+		// A projection below the topmost 3D object is inside 3D, so the search starts there
+		var start = this;
 		var current:DisplayObject = parent;
 
 		while (current != null)
 		{
-			if (current.__perspectiveProjection != null || current == Lib.current)
+			if (current.__transform3D != null)
+			{
+				start = current;
+			}
+
+			current = current.parent;
+		}
+
+		current = start;
+
+		while (current != null)
+		{
+			if (current.__perspectiveProjection != null || current.__hasDefaultPerspectiveProjection())
 			{
 				return current;
 			}
@@ -2386,23 +2642,124 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return null;
 	}
 
-	// A PerspectiveProjection that reads the projection of `container`, measured as Flash measures a
-	// display object's
-	@:noCompletion private function __getProjectionView(container:DisplayObject):PerspectiveProjection
+	// The object whose coordinate space `container`'s projection works in, or null for the Stage's: a 2D
+	// object's own, a 3D object's parent's, and the Stage's for the root and the stage
+	@:noCompletion private static function __getProjectionBase(container:DisplayObject):DisplayObject
 	{
-		var projection = new PerspectiveProjection();
-		projection.__displayObject = container != null ? container : Lib.current;
-		return projection;
+		if (container.__hasDefaultPerspectiveProjection())
+		{
+			return null;
+		}
+
+		return container.__transform3D != null ? container.parent : container;
 	}
 
-	// Concatenates the transforms from this object up to `container`, which is left out, or to the top
-	@:noCompletion private function __getTransform3DTo(container:DisplayObject):Matrix3D
+	// The center of the projection that `container` has, in its space, into `center`, and the focal length
+	// it draws with: measured against the stage width for every projection, the stage's own included,
+	// though the stage's focalLength property measures against 500. A null container gives the default
+	// projection of an object that has no stage.
+	@:noCompletion private static function __getProjectionValues(container:DisplayObject, center:Point):Float
+	{
+		var stage = (container != null && container.stage != null) ? container.stage : (Lib.current != null ? Lib.current.stage : null);
+		var fieldOfView = 55.0;
+
+		if (container != null && container.__perspectiveProjection != null)
+		{
+			center.copyFrom(container.__perspectiveProjection.__projectionCenter);
+			fieldOfView = container.__perspectiveProjection.__fieldOfView;
+		}
+		else if (container != null && container != container.stage && stage != null)
+		{
+			// The root's default is centered on the stage
+			center.setTo(stage.stageWidth / 2, stage.stageHeight / 2);
+		}
+		else
+		{
+			center.setTo(250, 250);
+		}
+
+		return PerspectiveProjection.__getFocalLength(fieldOfView, stage != null ? stage.stageWidth : 500);
+	}
+
+	// The scale at which content drawn in 3D is rasterized, as a matrix: the most pixels a unit of `bounds`
+	// covers along each pair of its edges once projected, so that a plane leaning toward the viewer stays
+	// sharp, and at most 8 pixels a unit, for edges that come close to the eye
+	@:noCompletion private function __getRenderScale3D(bounds:Rectangle, displayMatrix:Matrix, out:Matrix):Void
+	{
+		var corners = [new Point(), new Point(), new Point(), new Point()];
+		var drawn = [
+			__projectRender3D(bounds.x, bounds.y, corners[0]),
+			__projectRender3D(bounds.right, bounds.y, corners[1]),
+			__projectRender3D(bounds.right, bounds.bottom, corners[2]),
+			__projectRender3D(bounds.x, bounds.bottom, corners[3])
+		];
+
+		if (displayMatrix != null)
+		{
+			for (corner in corners)
+			{
+				displayMatrix.__transformPoint(corner);
+			}
+		}
+
+		inline function edge(from:Int, to:Int, length:Float):Float
+		{
+			return (drawn[from] && drawn[to] && length > 0) ? Point.distance(corners[from], corners[to]) / length : 0;
+		}
+
+		var scaleX = Math.max(edge(0, 1, bounds.width), edge(3, 2, bounds.width));
+		var scaleY = Math.max(edge(0, 3, bounds.height), edge(1, 2, bounds.height));
+
+		// Past the near plane only one pair of edges may be left to measure
+		if (scaleX == 0) scaleX = scaleY;
+		if (scaleY == 0) scaleY = scaleX;
+
+		out.setTo(scaleX > 8 ? 8 : scaleX, 0, 0, scaleY > 8 ? 8 : scaleY, 0, 0);
+	}
+
+	// Where the local point (x, y, 0) of an object drawn in 3D is drawn, in the Stage's space, into `out`;
+	// false when it is nearer than the near plane, focalLength / 20 in front of the eye, where Flash stops
+	// drawing
+	@:noCompletion private function __projectRender3D(x:Float, y:Float, out:Point):Bool
+	{
+		var rawData = __renderTransform3D.rawData;
+		var focalLength = __getProjectionValues(__renderProjection, out);
+		var centerX = out.x;
+		var centerY = out.y;
+
+		var w = 1 + (rawData[2] * x + rawData[6] * y + rawData[14]) / focalLength;
+
+		if (w <= 0.05)
+		{
+			return false;
+		}
+
+		out.x = centerX + (rawData[0] * x + rawData[4] * y + rawData[12] - centerX) / w;
+		out.y = centerY + (rawData[1] * x + rawData[5] * y + rawData[13] - centerY) / w;
+
+		if (__renderProjectionBase != null)
+		{
+			__renderProjectionBase.__renderTransform.__transformPoint(out);
+		}
+
+		return true;
+	}
+
+	// Concatenates the transforms from this object up to `container`, which is left out, or to the top;
+	// with `scrollRects`, each object's scrollRect moves its content as it does when drawn (AIR draws a 3D
+	// object as if it had none)
+	@:noCompletion private function __getTransform3DTo(container:DisplayObject, scrollRects:Bool = false):Matrix3D
 	{
 		var matrix = new Matrix3D();
 		var current = this;
 
 		while (current != null && current != container)
 		{
+			if (scrollRects && current.__scrollRect != null && current.__transform3D == null)
+			{
+				matrix.appendTranslation(-current.__scrollRect.x, -current.__scrollRect.y, 0);
+			}
+
 			matrix.append(current.__getLocalTransform3D());
 			current = current.parent;
 		}

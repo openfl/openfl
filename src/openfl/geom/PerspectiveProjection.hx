@@ -198,6 +198,15 @@ class PerspectiveProjection
 		return __displayObject.__getPerspectiveProjection(create);
 	}
 
+	// The display object draws again with the changed projection
+	@:noCompletion private function __setRenderDirty():Void
+	{
+		if (__displayObject != null)
+		{
+			__displayObject.__setRenderDirty();
+		}
+	}
+
 	// Flash measures the focal length against the stage width for a display object's projection, but
 	// against 500 for the stage's own and for one that belongs to no display object
 	@:noCompletion private function __getWidth():Float
@@ -221,9 +230,9 @@ class PerspectiveProjection
 	}
 
 	// Flash stores the focal length as a 32-bit float
-	@:noCompletion private static inline function __toFloat32(value:Float):Float
+	@:noCompletion private static function __getFocalLength(fieldOfView:Float, width:Float):Float
 	{
-		return FPHelper.i32ToFloat(FPHelper.floatToI32(value));
+		return FPHelper.i32ToFloat(FPHelper.floatToI32((width / 2) / Math.tan(fieldOfView * TO_RADIAN / 2)));
 	}
 
 	// Getters & Setters
@@ -245,6 +254,7 @@ class PerspectiveProjection
 		if (source != null)
 		{
 			source.__fieldOfView = value;
+			__setRenderDirty();
 		}
 
 		return value;
@@ -252,7 +262,7 @@ class PerspectiveProjection
 
 	@:noCompletion private function get_focalLength():Float
 	{
-		return __toFloat32((__getWidth() / 2) / Math.tan(get_fieldOfView() * TO_RADIAN / 2));
+		return __getFocalLength(get_fieldOfView(), __getWidth());
 	}
 
 	@:noCompletion private function set_focalLength(value:Float):Float
@@ -267,6 +277,7 @@ class PerspectiveProjection
 		if (source != null)
 		{
 			source.__fieldOfView = 2 * Math.atan((__getWidth() / 2) / value) * 180 / Math.PI;
+			__setRenderDirty();
 		}
 
 		return value;
@@ -290,6 +301,7 @@ class PerspectiveProjection
 		if (source != null)
 		{
 			source.__projectionCenter.setTo(value.x, value.y);
+			__setRenderDirty();
 		}
 
 		return value;

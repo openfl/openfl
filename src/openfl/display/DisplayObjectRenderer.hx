@@ -10,6 +10,7 @@ import openfl.events.RenderEvent;
 import openfl.filters.ShaderFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
+import openfl.geom.Matrix3D;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.text.TextField;
@@ -35,6 +36,7 @@ import lime.graphics.RenderContextType;
 @:access(openfl.events.RenderEvent)
 @:access(openfl.filters.BitmapFilter)
 @:access(openfl.geom.ColorTransform)
+@:access(openfl.geom.Matrix)
 @:access(openfl.geom.Rectangle)
 @:access(openfl.geom.Transform)
 @:access(openfl.text.TextField)
@@ -211,6 +213,27 @@ class DisplayObjectRenderer extends EventDispatcher
 		return null;
 	}
 
+	// The cache bitmap of an object drawn in 3D is drawn with the object's 3D transform: a pixel of the
+	// bitmap is (pixel / pixelRatio + offset) / scale in the object's space
+	@:noCompletion private function __updateCacheBitmap3D(displayObject:DisplayObject, offsetX:Float, offsetY:Float, pixelRatio:Float):Void
+	{
+		var bitmap = displayObject.__cacheBitmap;
+		if (bitmap.__renderTransform3D == null) bitmap.__renderTransform3D = new Matrix3D();
+
+		var scale = displayObject.__cacheBitmapScale3D;
+		var transform = bitmap.__renderTransform3D;
+		transform.identity();
+		var rawData = transform.rawData;
+		rawData[0] = 1 / (pixelRatio * scale.a);
+		rawData[5] = 1 / (pixelRatio * scale.d);
+		rawData[12] = offsetX / scale.a;
+		rawData[13] = offsetY / scale.d;
+		transform.append(displayObject.__renderTransform3D);
+
+		bitmap.__renderProjection = displayObject.__renderProjection;
+		bitmap.__renderProjectionBase = displayObject.__renderProjectionBase;
+	}
+
 	@:noCompletion private function __updateCacheBitmap(displayObject:DisplayObject, force:Bool):Bool
 	{
 		if (displayObject == null) return false;
@@ -327,6 +350,21 @@ class DisplayObjectRenderer extends EventDispatcher
 			}
 
 			var bitmapMatrix = (displayObject.__cacheAsBitmapMatrix != null ? displayObject.__cacheAsBitmapMatrix : displayObject.__renderTransform);
+
+			// Drawn in 3D, the object is rendered in its own space, at the scale the projection shows it, and
+			// the bitmap is drawn as a plane, as Flash draws a 3D object with filters: they apply in its plane
+			var in3D = displayObject.__renderTransform3D != null && renderer.__type == OPENGL;
+
+			if (in3D)
+			{
+				if (displayObject.__cacheBitmapScale3D == null) displayObject.__cacheBitmapScale3D = new Matrix();
+				var local = Rectangle.__pool.get();
+				displayObject.__getFilterBounds(local, Matrix.__identity);
+				displayObject.__getRenderScale3D(local, null, displayObject.__cacheBitmapScale3D);
+				Rectangle.__pool.release(local);
+				bitmapMatrix = displayObject.__cacheBitmapScale3D;
+				updateTransform = true;
+			}
 
 			if (!needRender
 				&& (bitmapMatrix.a != displayObject.__cacheBitmapMatrix.a
@@ -504,6 +542,15 @@ class DisplayObjectRenderer extends EventDispatcher
 				}
 			}
 
+			if (in3D)
+			{
+				__updateCacheBitmap3D(displayObject, offsetX, offsetY, pixelRatio);
+			}
+			else
+			{
+				displayObject.__cacheBitmap.__renderTransform3D = null;
+			}
+
 			displayObject.__cacheBitmap.smoothing = renderer.__allowSmoothing;
 			displayObject.__cacheBitmap.__renderable = displayObject.__renderable;
 			displayObject.__cacheBitmap.__worldAlpha = displayObject.__worldAlpha;
@@ -556,6 +603,11 @@ class DisplayObjectRenderer extends EventDispatcher
 				displayObject.__cacheBitmapRenderer.__allowSmoothing = renderer.__allowSmoothing;
 				displayObject.__cacheBitmapRenderer.__setBlendMode(NORMAL);
 				displayObject.__cacheBitmapRenderer.__worldAlpha = 1 / displayObject.__worldAlpha;
+
+				if (in3D)
+				{
+					BitmapData.__updateTransformsInOwnSpace(displayObject);
+				}
 
 				displayObject.__cacheBitmapRenderer.__worldTransform.copyFrom(displayObject.__renderTransform);
 				displayObject.__cacheBitmapRenderer.__worldTransform.invert();
@@ -844,6 +896,12 @@ class DisplayObjectRenderer extends EventDispatcher
 				}
 
 				displayObject.__isCacheBitmapRender = false;
+
+				if (in3D)
+				{
+					// Back to the transforms it is drawn with
+					displayObject.__update(false, true);
+				}
 			}
 
 			if (updateTransform || needRender)
