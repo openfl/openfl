@@ -39,7 +39,11 @@ class CairoShape
 
 		if (graphics != null)
 		{
+			// Drawn in 3D, the content is rasterized in its own space and drawn as a plane
+			var in3D = shape.__renderTransform3D != null;
+			graphics.__renderIn3D = in3D;
 			CairoGraphics.render(graphics, renderer);
+			graphics.__renderIn3D = false;
 
 			var width = graphics.__width;
 			var height = graphics.__height;
@@ -56,17 +60,26 @@ class CairoShape
 				renderTransform.scale(1 / graphics.__bitmapScaleX, 1 / graphics.__bitmapScaleY);
 				renderTransform.concat(transform);
 
-				renderer.applyMatrix(renderTransform, cairo);
-
-				cairo.setSourceSurface(graphics.__cairo.target, 0, 0);
-
-				if (alpha >= 1)
+				if (in3D)
 				{
-					cairo.paint();
+					// The bitmap is in the shape's space at the scale it was rasterized at
+					renderTransform.scale(1 / graphics.__renderScale3D.a, 1 / graphics.__renderScale3D.d);
+					renderer.__renderSurface3D(shape, graphics.__cairo.target, width, height, renderTransform, alpha, true);
 				}
 				else
 				{
-					cairo.paintWithAlpha(alpha);
+					renderer.applyMatrix(renderTransform, cairo);
+
+					cairo.setSourceSurface(graphics.__cairo.target, 0, 0);
+
+					if (alpha >= 1)
+					{
+						cairo.paint();
+					}
+					else
+					{
+						cairo.paintWithAlpha(alpha);
+					}
 				}
 
 				Matrix.__pool.release(renderTransform);

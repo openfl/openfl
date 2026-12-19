@@ -1,0 +1,237 @@
+package;
+
+import openfl.display.Bitmap;
+import openfl.display.BitmapData;
+import openfl.display.DisplayObjectContainer;
+import openfl.display.Shape;
+import openfl.display.Sprite;
+import openfl.display.Tile;
+import openfl.display.Tilemap;
+import openfl.display.Tileset;
+import openfl.filters.DropShadowFilter;
+import openfl.geom.ColorTransform;
+import openfl.geom.PerspectiveProjection;
+import openfl.geom.Point;
+import openfl.geom.Rectangle;
+import openfl.text.TextField;
+import utest.Assert;
+import utest.Test;
+
+// Draws 3D display objects with BitmapData.draw(), which draws with the software renderer (Cairo on native
+// targets), and compares where each object is drawn with where AIR 32 (air-oracle) draws the same scene,
+// as DisplayObject3DRenderTest does for the stage: the box of each color within 2 pixels, its extreme points
+// along the diagonals within 3, and some pixels' colors. Each scene is in a container with its own
+// projection (focal length 500, center (250, 250)), which draws the same on a stage of any size, or with no
+// stage; AIR's pictures are of a 500 x 500 stage. With OPENFL_TEST_PICTURES set to a folder, the pictures
+// are saved there.
+class DisplayObject3DDrawTest extends Test
+{
+	#if (!flash && lime)
+	public function test_planes()
+	{
+		// Bitmaps and shapes in 3D, a bitmap of four colors whose halves show that it is drawn in
+		// perspective, nested 3D objects and a 2D container with a projection of its own
+		check("planes", buildPlanes, [
+			[0xFF0000, 20, 0, 55, 131, 46, 0, 54, 0, 54, 108, 20, 130],
+			[0x0000FF, 170, 20, 250, 88, 170, 20, 249, 20, 249, 87, 179, 86],
+			[0x00FFFF, 251, 20, 331, 88, 251, 20, 330, 20, 321, 86, 251, 87],
+			[0xFF00FF, 180, 88, 250, 141, 180, 88, 249, 88, 249, 140, 187, 140],
+			[0xFFFF00, 251, 88, 321, 141, 251, 88, 320, 88, 307, 140, 251, 140],
+			[0x00FF00, 307, 72, 382, 152, 332, 72, 381, 86, 356, 151, 307, 143],
+			[0x800080, 104, 301, 195, 392, 104, 318, 179, 301, 194, 385, 117, 391],
+			[0x008080, 291, 307, 443, 446, 307, 307, 434, 353, 442, 445, 291, 390]
+		]);
+	}
+
+	public function test_nearPlane()
+	{
+		// A plane that passes the near plane, focalLength / 20 in front of the eye, is drawn up to it:
+		// there, 600 pixels long, it is drawn across the whole picture and ends at y = 365. A bitmap turned
+		// almost edge on, its near side close to the eye.
+		check("near", buildNear, [
+			[0x800000, 0, 172, 500, 365, 0, 213, 499, 213, 499, 364, 0, 364],
+			[0x0000FF, 0, 0, 4, 49, 0, 0, 3, 0, 3, 48, 0, 47],
+			[0x00FFFF, 4, 0, 37, 69, 4, 0, 34, 17, 36, 68, 4, 49],
+			[0xFF00FF, 0, 48, 4, 106, 0, 48, 2, 49, 3, 105, 0, 103],
+			[0xFFFF00, 4, 51, 37, 120, 4, 51, 35, 69, 36, 119, 4, 105],
+			[0x00FF00, 400, 400, 420, 420, 400, 400, 419, 400, 419, 419, 400, 419]
+		], [[250, 360, 0x800000], [250, 370, 0xFFFFFF], [20, 250, 0x800000], [480, 250, 0x800000]]);
+	}
+
+	public function test_softwarePaths()
+	{
+		// A shape cached as a bitmap; a shape with a drop shadow (OpenFL's drop shadow without blur is
+		// not AIR's in 2D either, so only the shape is compared); a bitmap with a color transform; a half
+		// transparent shape; a text field's background; a sprite's opaqueBackground, which shows through
+		// the hole of its content, in its plane; and a tilemap, drawn as AIR draws a bitmap of its tile
+		check("software", buildSoftware, [
+			[0xFF0000, 30, 0, 77, 131, 31, 29, 76, 0, 76, 110, 30, 130],
+			[0xFF00FF, 280, 30, 357, 142, 280, 30, 356, 50, 356, 141, 280, 130],
+			[0x00FF00, 60, 300, 151, 352, 60, 300, 140, 300, 150, 351, 78, 351],
+			[0x00FFFF, 300, 300, 429, 337, 300, 300, 420, 300, 428, 336, 303, 336],
+			[0xFF8000, 330, 400, 424, 481, 330, 400, 423, 415, 423, 480, 330, 460],
+			[0x800000, 150, 380, 195, 490, 150, 380, 194, 398, 194, 489, 150, 460]
+		], [
+			[240, 240, 0x808080], [375, 435, 0x008000], [345, 410, 0xFF8000], [410, 470, 0xFF8000], [100, 325, 0x00FF00]
+		]);
+	}
+
+	// The scenes, also drawn by AIR from the same code in AS3
+
+	public static function buildPlanes(root:Sprite):Void
+	{
+		var b = bitmap(root, 0xFF0000, 100, 20, 30);
+		b.rotationY = 50;
+		var q = quadrants(root, 160, 170, 20);
+		q.rotationX = 55;
+		var outer = sprite(root, 360, 60);
+		outer.rotationY = -35;
+		var s = shape(outer, 0x00FF00, 0, 0, 80, 80);
+		s.rotationX = 30;
+		s.z = 40;
+		var k = sprite(root, 60, 300);
+		k.scaleX = 1.2;
+		k.rotation = -10;
+		k.transform.perspectiveProjection = new PerspectiveProjection();
+		k.transform.perspectiveProjection.focalLength = 300;
+		k.transform.perspectiveProjection.projectionCenter = new Point(100, 50);
+		s = shape(k, 0x800080, 20, 20, 90, 90);
+		s.z = 60;
+		s.rotationY = 30;
+		s = shape(root, 0x008080, 300, 300, 120, 90);
+		s.rotationX = -50;
+		s.rotationZ = 20;
+		s.z = -60;
+	}
+
+	public static function buildNear(root:Sprite):Void
+	{
+		var floor = shape(root, 0x800000, 200, 172, 100, 600);
+		floor.rotationX = -80;
+		var b = quadrants(root, 100, 20, 20);
+		b.rotationY = -80;
+		b.z = -100;
+		shape(root, 0x00FF00, 400, 400, 20, 20);
+	}
+
+	public static function buildSoftware(root:Sprite):Void
+	{
+		var s = shape(root, 0xFF0000, 30, 30);
+		s.rotationY = 45;
+		s.cacheAsBitmap = true;
+		s = shape(root, 0xFF00FF, 280, 30);
+		s.rotationY = -30;
+		s.filters = [new DropShadowFilter(20, 0, 0x0000FF, 1, 2, 2)];
+		var b = bitmap(root, 0xFFFFFF, 80, 60, 300);
+		b.rotationX = 40;
+		b.transform.colorTransform = new ColorTransform(0, 1, 0, 1);
+		s = shape(root, 0x000000, 200, 200, 80, 80);
+		s.alpha = 0.5;
+		s.rotationY = 20;
+		s.z = 30;
+		var text = new TextField();
+		text.width = 120;
+		text.height = 40;
+		text.background = true;
+		text.backgroundColor = 0x00FFFF;
+		text.text = "3D";
+		root.addChild(text);
+		text.x = 300;
+		text.y = 300;
+		text.rotationX = -35;
+		var o = sprite(root, 330, 400);
+		o.opaqueBackground = 0x008000;
+		o.rotationY = 30;
+		o.graphics.beginFill(0xFF8000);
+		o.graphics.drawRect(0, 0, 90, 60);
+		o.graphics.drawRect(20, 15, 50, 30);
+		o.graphics.endFill();
+		// AIR has no Tilemap: its scene has a bitmap of the tile there
+		var tileset = new Tileset(new BitmapData(80, 80, false, 0x800000));
+		tileset.addRect(new Rectangle(0, 0, 80, 80));
+		var tilemap = new Tilemap(80, 80, tileset);
+		tilemap.addTile(new Tile(0));
+		root.addChild(tilemap);
+		tilemap.x = 150;
+		tilemap.y = 380;
+		tilemap.rotationY = 50;
+	}
+
+	// Builds the scene in a container with its own projection, draws it on white and measures it
+	private static function check(name:String, build:Sprite->Void, expected:Array<Array<Int>>, points:Array<Array<Int>> = null):Void
+	{
+		var scene = new Sprite();
+		scene.transform.perspectiveProjection = new PerspectiveProjection();
+		scene.transform.perspectiveProjection.focalLength = 500;
+		scene.transform.perspectiveProjection.projectionCenter = new Point(250, 250);
+		build(scene);
+
+		var bitmapData = new BitmapData(500, 500, false, 0xFFFFFF);
+		bitmapData.draw(scene);
+
+		DisplayObject3DRenderTest.compare(name + "-drawn", bitmapData.image, expected);
+
+		if (points != null)
+		{
+			for (point in points)
+			{
+				var pixel = bitmapData.getPixel(point[0], point[1]);
+				var color = point[2];
+				var near = true;
+
+				for (shift in [16, 8, 0])
+				{
+					if (Math.abs(((pixel >> shift) & 0xFF) - ((color >> shift) & 0xFF)) > 8) near = false;
+				}
+
+				Assert.isTrue(near, "(" + point[0] + ", " + point[1] + ") is " + StringTools.hex(pixel, 6) + " for AIR's " + StringTools.hex(color, 6));
+			}
+		}
+	}
+	#end
+
+	private static function shape(parent:DisplayObjectContainer, color:Int, x:Float, y:Float, width:Float = 100, height:Float = 100):Shape
+	{
+		var s = new Shape();
+		s.graphics.beginFill(color);
+		s.graphics.drawRect(0, 0, width, height);
+		s.graphics.endFill();
+		parent.addChild(s);
+		s.x = x;
+		s.y = y;
+		return s;
+	}
+
+	private static function bitmap(parent:DisplayObjectContainer, color:Int, size:Int, x:Float, y:Float):Bitmap
+	{
+		var b = new Bitmap(new BitmapData(size, size, false, color));
+		parent.addChild(b);
+		b.x = x;
+		b.y = y;
+		return b;
+	}
+
+	// A bitmap of four colors, one in each quarter
+	private static function quadrants(parent:DisplayObjectContainer, size:Int, x:Float, y:Float):Bitmap
+	{
+		var data = new BitmapData(size, size, false, 0x0000FF);
+		var half = Std.int(size / 2);
+		data.fillRect(new Rectangle(half, 0, size - half, half), 0x00FFFF);
+		data.fillRect(new Rectangle(0, half, half, size - half), 0xFF00FF);
+		data.fillRect(new Rectangle(half, half, size - half, size - half), 0xFFFF00);
+		var b = new Bitmap(data);
+		parent.addChild(b);
+		b.x = x;
+		b.y = y;
+		return b;
+	}
+
+	private static function sprite(parent:DisplayObjectContainer, x:Float, y:Float):Sprite
+	{
+		var s = new Sprite();
+		parent.addChild(s);
+		s.x = x;
+		s.y = y;
+		return s;
+	}
+}

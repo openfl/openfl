@@ -273,7 +273,12 @@ class DisplayObjectRenderer extends EventDispatcher
 		if (renderer.__worldColorTransform != null) colorTransform.__combine(renderer.__worldColorTransform);
 		var updated = false;
 
+		// The renderers that draw 3D with affine transforms only draw a tilemap in 3D through its cache bitmap
+		var in3D = displayObject.__renderTransform3D != null && (renderer.__type == OPENGL || renderer.__type == CAIRO);
+		var tilemapIn3D = in3D && renderer.__type != OPENGL && displayObject.__drawableType == TILEMAP;
+
 		if (displayObject.cacheAsBitmap
+			|| tilemapIn3D
 			|| (renderer.__type != OPENGL
 				&& !colorTransform.__isDefault(true) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
 					|| (renderer.__type == OPENGL && displayObject.scale9Grid != null) #end))
@@ -353,8 +358,6 @@ class DisplayObjectRenderer extends EventDispatcher
 
 			// Drawn in 3D, the object is rendered in its own space, at the scale the projection shows it, and
 			// the bitmap is drawn as a plane, as Flash draws a 3D object with filters: they apply in its plane
-			var in3D = displayObject.__renderTransform3D != null && renderer.__type == OPENGL;
-
 			if (in3D)
 			{
 				if (displayObject.__cacheBitmapScale3D == null) displayObject.__cacheBitmapScale3D = new Matrix();
