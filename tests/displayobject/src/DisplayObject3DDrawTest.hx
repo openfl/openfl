@@ -218,6 +218,17 @@ class DisplayObject3DDrawTest extends Test
 		Assert.isNull(tilemap.__cacheBitmap);
 		Assert.notNull(cached.__cacheBitmap);
 
+		// A 2D container cached as a bitmap, with only 2D objects inside, is still cached
+		scene = new Sprite();
+		var group = sprite(scene, 10, 10);
+		group.cacheAsBitmap = true;
+		shape(group, 0xFF0000, 0, 0, 30, 30);
+		shape(sprite(group, 40, 0), 0x00FF00, 0, 0, 30, 30);
+		bitmapData = new BitmapData(100, 100, false, 0xFFFFFF);
+		bitmapData.draw(scene);
+		Assert.notNull(group.__cacheBitmap);
+		Assert.equals(0x00FF00, bitmapData.getPixel(65, 25));
+
 		// A 2D background
 		scene = new Sprite();
 		var backed = sprite(scene, 10, 10);
