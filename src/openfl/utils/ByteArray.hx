@@ -14,6 +14,7 @@ import openfl.errors.IOError;
 import openfl.errors.RangeError;
 import openfl.net.ObjectEncoding;
 #if !flash
+import openfl.system.ApplicationDomain;
 import openfl.utils._internal.format.amf.AMFReader;
 import openfl.utils._internal.format.amf.AMFTools;
 import openfl.utils._internal.format.amf.AMFWriter;
@@ -66,6 +67,7 @@ import lime.utils.Int8Array;
 	@see [Reading and writing a byte array](https://books.openfl.org/openfl-developers-guide/working-with-byte-arrays/reading-and-writing-a-byte-array.html)
 **/
 @:access(haxe.io.Bytes)
+@:access(openfl.system.ApplicationDomain)
 @:access(openfl.utils.ByteArrayData)
 // TODO: Remove if bug that breaks `byteArray.endian = BIG_ENDIAN` is fixed
 #if !openfl_doc_gen
@@ -1102,6 +1104,12 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		#else
 		if (value >= 0)
 		{
+			if (value < ApplicationDomain.MIN_DOMAIN_MEMORY_LENGTH && this == ApplicationDomain.__domainMemory)
+			{
+				// as in Flash, domain memory keeps at least its minimum length
+				throw new RangeError("Error #1506: The specified range is invalid.", 1506);
+			}
+
 			// As in Flash, growing fills with zeros: what is allocated past the length may hold old data.
 			var oldLength:Int = this.length;
 			this.__resize(value);
@@ -1147,6 +1155,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 #end
 @SuppressWarnings("checkstyle:FieldDocComment")
 @:meta(JSDynamicOverride(getMethod = "get", setMethod = "set"))
+@:access(openfl.system.ApplicationDomain)
 @:autoBuild(lime._internal.macros.AssetsMacro.embedByteArray())
 @:noCompletion @:dox(hide) class ByteArrayData extends Bytes implements IDataInput implements IDataOutput
 {
@@ -1243,6 +1252,12 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function clear():Void
 	{
+		if (this == ApplicationDomain.__domainMemory)
+		{
+			// as in Flash, domain memory keeps at least its minimum length
+			throw new RangeError("Error #1506: The specified range is invalid.", 1506);
+		}
+
 		__length = 0;
 		position = 0;
 	}

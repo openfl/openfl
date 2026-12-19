@@ -1,6 +1,8 @@
 package openfl.system;
 
 #if !flash
+import openfl.errors.Error;
+import openfl.utils.ByteArray;
 import openfl.Lib;
 
 /**
@@ -39,26 +41,41 @@ import openfl.Lib;
 #end
 @:final class ApplicationDomain
 {
-	#if false
 	/**
 		Gets the minimum memory object length required to be used as
 		ApplicationDomain.domainMemory.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public static var MIN_DOMAIN_MEMORY_LENGTH (default, null):UInt;
-	#end
+	public static var MIN_DOMAIN_MEMORY_LENGTH(default, null):UInt = 1024;
 
 	/**
 		Gets the current application domain in which your code is executing.
 	**/
 	public static var currentDomain(default, null) = new ApplicationDomain(null);
 
-	#if false
+	// The current domain's domainMemory, static as only the domain the code runs in holds one; ByteArray reads it to
+	// refuse a length below the minimum while it is domain memory
+	@:noCompletion private static var __domainMemory:ByteArray;
+
 	/**
 		Gets and sets the object on which domain-global memory operations will
 		operate within this ApplicationDomain.
+
+		The ByteArray must be at least `MIN_DOMAIN_MEMORY_LENGTH` bytes long:
+		a shorter one throws an Error (#1504) and leaves `domainMemory` as it
+		was. `null` takes the domain memory away. The property holds the
+		ByteArray itself, so a later change of its length is seen; while it is
+		domain memory, setting its length below `MIN_DOMAIN_MEMORY_LENGTH`, or
+		calling its `clear()` method, throws a RangeError (#1506).
+
+		As in AIR, only the current domain holds domain memory: on another
+		ApplicationDomain object, setting `domainMemory` changes nothing and
+		reading it gives `null`.
+
+		The domain memory operations themselves are not part of the API: a
+		compiler of ActionScript 3.0 code reads and writes the ByteArray in
+		their place.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var domainMemory:ByteArray;
-	#end
+	public var domainMemory(get, set):ByteArray;
 
 	/**
 		Gets the parent domain of this application domain.
@@ -119,6 +136,27 @@ import openfl.Lib;
 			return false;
 		}
 		return Lib.getDefinitionByName(name) != null;
+	}
+
+	// Get & Set Methods
+	@:noCompletion private function get_domainMemory():ByteArray
+	{
+		return this == currentDomain ? __domainMemory : null;
+	}
+
+	@:noCompletion private function set_domainMemory(value:ByteArray):ByteArray
+	{
+		if (this != currentDomain)
+		{
+			return value;
+		}
+
+		if (value != null && value.length < MIN_DOMAIN_MEMORY_LENGTH)
+		{
+			throw new Error("Error #1504: End of file.", 1504);
+		}
+
+		return __domainMemory = value;
 	}
 }
 #else

@@ -10,6 +10,7 @@ class Tests
 		#end
 
 		var runner = new Runner();
+		runner.addCase(new ApplicationDomainTest());
 		runner.addCase(new CapabilitiesTest());
 		runner.addCase(new SystemTest());
 		Report.create(runner);
