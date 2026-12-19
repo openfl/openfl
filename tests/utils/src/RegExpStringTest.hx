@@ -315,6 +315,27 @@ class RegExpStringTest extends Test
 		Assert.equals(0, split("abc", re, 0).length);
 	}
 
+	#if !flash
+	public function test_nullArguments()
+	{
+		// OpenFL's entry points take a null subject as an empty string, and a null replacement as "null", as AS3's
+		// String(null) is
+		var re = new RegExp("^$|a", "g");
+		Assert.equals(1, new RegExp("^$").match(null).groups.length);
+		Assert.equals(0, re.match(null).groups.length);
+		Assert.equals("null", re.replace(null, null));
+		Assert.equals("bnullc", new RegExp("a").replace("bac", null));
+		Assert.equals("x", re.replace(null, "x"));
+		Assert.equals("", re.replaceFunction(null, function(arguments) return "x"));
+		Assert.equals(0, re.search(null));
+		Assert.equals(1, re.split(null).length);
+		Assert.equals("", re.split(null)[0]);
+		Assert.isNull(new RegExp("a").match(null));
+		Assert.equals("", new RegExp("").exec(null).groups[0]);
+		Assert.isTrue(new RegExp("^$").test(null));
+	}
+	#end
+
 	// Helpers: OpenFL's entry points, or Flash Player's String methods on Flash
 
 	private static function match(subject:String, re:RegExp):Dynamic

@@ -425,33 +425,86 @@ package openfl.utils._internal;
 	}
 
 	/**
-		The length of an extended grapheme cluster at `pos`: CR LF, or one
-		code point and the marks and joiners that follow it.
+		The length of an extended grapheme cluster at `pos`, by the rules of
+		Unicode 8.0 (UAX #29) that PCRE2 10.22 follows: CR LF stay together,
+		a control stands alone, Hangul jamo join into syllables, regional
+		indicators join, and marks and joiners join what comes before them.
 	**/
 	@:noCompletion private function __graphemeLength(pos:Int):Int
 	{
 		if (pos >= __length) return -1;
 		var chars = __chars;
-		var c = chars[pos];
-		if (c == 0x0D) return (pos + 1 < __length && chars[pos + 1] == 0x0A) ? 2 : 1;
-		var category = RegExpUnicode.category(c);
-		if (category == RegExpUnicode.CC || c == 0x0A || c == 0x2028 || c == 0x2029) return 1;
+		var previous = __graphemeBreak(chars[pos]);
 		var length = 1;
 		while (pos + length < __length)
 		{
-			var next = chars[pos + length];
-			var nextCategory = RegExpUnicode.category(next);
-			if (nextCategory == RegExpUnicode.MN || nextCategory == RegExpUnicode.ME || nextCategory == RegExpUnicode.MC || next == 0x200C
-				|| next == 0x200D)
+			var next = __graphemeBreak(chars[pos + length]);
+			var join = switch (previous)
 			{
-				length++;
+				case GRAPHEME_CR: next == GRAPHEME_LF;
+				case GRAPHEME_LF, GRAPHEME_CONTROL: false;
+				default:
+					switch (next)
+					{
+						case GRAPHEME_EXTEND: true;
+						case GRAPHEME_CR, GRAPHEME_LF, GRAPHEME_CONTROL: false;
+						case GRAPHEME_REGIONAL: previous == GRAPHEME_REGIONAL;
+						case GRAPHEME_L: previous == GRAPHEME_L;
+						case GRAPHEME_V: previous == GRAPHEME_L || previous == GRAPHEME_V || previous == GRAPHEME_LV;
+						case GRAPHEME_LV, GRAPHEME_LVT: previous == GRAPHEME_L;
+						case GRAPHEME_T: previous == GRAPHEME_V || previous == GRAPHEME_LV || previous == GRAPHEME_LVT || previous == GRAPHEME_T;
+						default: false;
+					}
 			}
-			else
-			{
-				break;
-			}
+			if (!join) break;
+			previous = next;
+			length++;
 		}
 		return length;
+	}
+
+	@:noCompletion private static inline var GRAPHEME_OTHER:Int = 0;
+	@:noCompletion private static inline var GRAPHEME_CR:Int = 1;
+	@:noCompletion private static inline var GRAPHEME_LF:Int = 2;
+	@:noCompletion private static inline var GRAPHEME_CONTROL:Int = 3;
+	@:noCompletion private static inline var GRAPHEME_EXTEND:Int = 4;
+	@:noCompletion private static inline var GRAPHEME_REGIONAL:Int = 5;
+	@:noCompletion private static inline var GRAPHEME_L:Int = 6;
+	@:noCompletion private static inline var GRAPHEME_V:Int = 7;
+	@:noCompletion private static inline var GRAPHEME_T:Int = 8;
+	@:noCompletion private static inline var GRAPHEME_LV:Int = 9;
+	@:noCompletion private static inline var GRAPHEME_LVT:Int = 10;
+
+	/**
+		A code point's Grapheme_Cluster_Break, from its category: spacing marks
+		join as marks do, so they share GRAPHEME_EXTEND.
+	**/
+	@:noCompletion private static function __graphemeBreak(c:Int):Int
+	{
+		if (c == 0x0D) return GRAPHEME_CR;
+		if (c == 0x0A) return GRAPHEME_LF;
+		// Two letters are spacing marks too: Thai and Lao vowel sign AM
+		if (c == 0x200C || c == 0x200D || c == 0x0E33 || c == 0x0EB3) return GRAPHEME_EXTEND;
+		if (c >= 0x1F1E6 && c <= 0x1F1FF) return GRAPHEME_REGIONAL;
+		if ((c >= 0x1100 && c <= 0x115F) || (c >= 0xA960 && c <= 0xA97C)) return GRAPHEME_L;
+		if ((c >= 0x1160 && c <= 0x11A7) || (c >= 0xD7B0 && c <= 0xD7C6)) return GRAPHEME_V;
+		if ((c >= 0x11A8 && c <= 0x11FF) || (c >= 0xD7CB && c <= 0xD7FB)) return GRAPHEME_T;
+		if (c >= 0xAC00 && c <= 0xD7A3) return (c - 0xAC00) % 28 == 0 ? GRAPHEME_LV : GRAPHEME_LVT;
+		return switch (RegExpUnicode.category(c))
+		{
+			case RegExpUnicode.CC, RegExpUnicode.CF, RegExpUnicode.ZL, RegExpUnicode.ZP: GRAPHEME_CONTROL;
+			case RegExpUnicode.MN, RegExpUnicode.ME: GRAPHEME_EXTEND;
+			// Unicode 8.0 leaves a few spacing marks of Myanmar, Tai Tham, Tai Viet and Ahom out of SpacingMark
+			case RegExpUnicode.MC: switch (c)
+				{
+					case 0x102B, 0x102C, 0x1038, 0x1083, 0x108F, 0x1A61, 0x1A63, 0x1A64, 0xAA7B, 0xAA7D, 0x11720, 0x11721: GRAPHEME_OTHER;
+					default: (c >= 0x1062 && c <= 0x1064) || (c >= 0x1067 && c <= 0x106D) || (c >= 0x1087 && c <= 0x108C)
+						|| (c >= 0x109A && c <= 0x109C) ? GRAPHEME_OTHER : GRAPHEME_EXTEND;
+				}
+			// An unassigned code point that is default ignorable is a control
+			case RegExpUnicode.CN: c == 0x2065 || (c >= 0xFFF0 && c <= 0xFFF8) || (c >= 0xE0000 && c <= 0xE0FFF) ? GRAPHEME_CONTROL : GRAPHEME_OTHER;
+			default: GRAPHEME_OTHER;
+		}
 	}
 
 	/**
