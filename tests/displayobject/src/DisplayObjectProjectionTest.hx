@@ -393,12 +393,14 @@ class DisplayObjectProjectionTest extends Test
 		Assert.floatEquals(y + height, bounds.bottom, tolerance, null, pos);
 	}
 
+	#if !flash
 	// hitTestPoint() needs a stage, so the test calls what it calls
 	private static function assertHit(shape:Bool, box:Bool, object:DisplayObject, x:Float, y:Float, ?pos:haxe.PosInfos):Void
 	{
 		Assert.equals(shape, @:privateAccess object.__hitTest(x, y, true, null, false, object), "shape at " + x + ", " + y, pos);
 		Assert.equals(box, @:privateAccess object.__hitTest(x, y, false, null, false, object), "box at " + x + ", " + y, pos);
 	}
+	#end
 
 	private static function assertLocal(x:Float, y:Float, local:Vector3D, tolerance:Float = 0.1, ?pos:haxe.PosInfos):Void
 	{
