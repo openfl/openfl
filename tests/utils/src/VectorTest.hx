@@ -231,6 +231,30 @@ class VectorTest extends Test
 		#end
 	}
 
+	public function test_insertAtAndUnshiftEachType()
+	{
+		// OpenFL keeps Vectors of Int, Float, Bool, Function and objects in classes of their own
+		var f1:haxe.Constraints.Function = function() {};
+		var f2:haxe.Constraints.Function = function() {};
+		insertAtAndUnshift(1, 2);
+		insertAtAndUnshift(1.5, 2.5);
+		insertAtAndUnshift(true, false);
+		insertAtAndUnshift(f1, f2);
+		insertAtAndUnshift("a", "b");
+	}
+
+	@:generic private static function insertAtAndUnshift<T>(a:T, b:T):Void
+	{
+		var vector = Vector.ofArray([a]);
+		vector.insertAt(1, b);
+		Assert.equals(2, vector.length);
+		Assert.equals(b, vector[1]);
+		vector.unshift(b);
+		Assert.equals(3, vector.length);
+		Assert.equals(b, vector[0]);
+		Assert.equals(a, vector[1]);
+	}
+
 	public function test_slice()
 	{
 		var vector = new Vector<Int>(10);
