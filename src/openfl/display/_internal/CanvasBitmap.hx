@@ -3,12 +3,14 @@ package openfl.display._internal;
 #if !flash
 import openfl.display.Bitmap;
 import openfl.display.CanvasRenderer;
+import openfl.geom.Matrix;
 #if lime
 import lime._internal.graphics.ImageCanvasUtil; // TODO
 
 #end
 @:access(openfl.display.Bitmap)
 @:access(openfl.display.BitmapData)
+@:access(openfl.geom.Matrix)
 @SuppressWarnings("checkstyle:FieldDocComment")
 class CanvasBitmap
 {
@@ -28,29 +30,37 @@ class CanvasBitmap
 
 			ImageCanvasUtil.convertToCanvas(bitmap.__bitmapData.image);
 
-			context.globalAlpha = alpha;
-			var scrollRect = bitmap.__scrollRect;
-
-			renderer.setTransform(bitmap.__renderTransform, context);
-
-			if (!renderer.__allowSmoothing || !bitmap.smoothing)
+			if (bitmap.__renderTransform3D != null)
 			{
-				context.imageSmoothingEnabled = false;
-			}
-
-			if (scrollRect == null)
-			{
-				context.drawImage(bitmap.__bitmapData.image.src, 0, 0, bitmap.__bitmapData.image.width, bitmap.__bitmapData.image.height);
+				renderer.__renderImage3D(bitmap, bitmap.__bitmapData.image.src, bitmap.__bitmapData.image.width, bitmap.__bitmapData.image.height,
+					Matrix.__identity, alpha, renderer.__allowSmoothing && bitmap.smoothing);
 			}
 			else
 			{
-				context.drawImage(bitmap.__bitmapData.image.src, scrollRect.x, scrollRect.y, scrollRect.width, scrollRect.height, scrollRect.x, scrollRect.y,
-					scrollRect.width, scrollRect.height);
-			}
+				context.globalAlpha = alpha;
+				var scrollRect = bitmap.__scrollRect;
 
-			if (!renderer.__allowSmoothing || !bitmap.smoothing)
-			{
-				context.imageSmoothingEnabled = true;
+				renderer.setTransform(bitmap.__renderTransform, context);
+
+				if (!renderer.__allowSmoothing || !bitmap.smoothing)
+				{
+					context.imageSmoothingEnabled = false;
+				}
+
+				if (scrollRect == null)
+				{
+					context.drawImage(bitmap.__bitmapData.image.src, 0, 0, bitmap.__bitmapData.image.width, bitmap.__bitmapData.image.height);
+				}
+				else
+				{
+					context.drawImage(bitmap.__bitmapData.image.src, scrollRect.x, scrollRect.y, scrollRect.width, scrollRect.height, scrollRect.x,
+						scrollRect.y, scrollRect.width, scrollRect.height);
+				}
+
+				if (!renderer.__allowSmoothing || !bitmap.smoothing)
+				{
+					context.imageSmoothingEnabled = true;
+				}
 			}
 
 			renderer.__popMaskObject(bitmap, false);

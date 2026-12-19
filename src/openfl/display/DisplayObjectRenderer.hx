@@ -274,7 +274,7 @@ class DisplayObjectRenderer extends EventDispatcher
 		var updated = false;
 
 		// The renderers that draw 3D with affine transforms only draw a tilemap in 3D through its cache bitmap
-		var in3D = displayObject.__renderTransform3D != null && (renderer.__type == OPENGL || renderer.__type == CAIRO);
+		var in3D = displayObject.__renderTransform3D != null && renderer.__type != DOM;
 		var tilemapIn3D = in3D && renderer.__type != OPENGL && displayObject.__drawableType == TILEMAP;
 
 		if (displayObject.cacheAsBitmap

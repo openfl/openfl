@@ -480,7 +480,10 @@ class CanvasTextField
 			}
 			else
 			{
+				// Drawn in 3D, the text is rasterized in its own space and drawn as a plane
+				textField.__graphics.__renderIn3D = textField.__renderTransform3D != null;
 				CanvasTextField.render(textField, renderer, textField.__worldTransform);
+				textField.__graphics.__renderIn3D = false;
 
 				var smoothingEnabled = false;
 

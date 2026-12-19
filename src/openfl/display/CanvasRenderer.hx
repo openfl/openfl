@@ -9,6 +9,7 @@ import openfl.display._internal.CanvasSimpleButton;
 import openfl.display._internal.CanvasTextField;
 import openfl.display._internal.CanvasTilemap;
 import openfl.display._internal.CanvasVideo;
+import openfl.display._internal.Plane3D;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 #if lime
@@ -29,6 +30,7 @@ import lime.graphics.Canvas2DRenderContext;
 @:access(openfl.display.IBitmapDrawable)
 @:access(openfl.display.Stage)
 @:access(openfl.display.Stage3D)
+@:access(openfl.geom.Matrix)
 @:allow(openfl.display._internal)
 @:allow(openfl.display)
 @:allow(openfl.text)
@@ -41,6 +43,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 	public var context:#if lime Canvas2DRenderContext #else Dynamic #end;
 
 	@:noCompletion private var __isDOM:Bool;
+	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __plane3DCanvas:Dynamic;
 	@:noCompletion private var __tempMatrix:Matrix;
 
 	@SuppressWarnings("checkstyle:Dynamic")
@@ -131,7 +134,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 			__popMask();
 		}
 
-		if (handleScrollRect && object.__scrollRect != null)
+		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
 			__popMaskRect();
 		}
@@ -157,7 +160,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __pushMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (handleScrollRect && object.__scrollRect != null)
+		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
 			__pushMaskRect(object.__scrollRect, object.__renderTransform);
 		}
@@ -177,6 +180,40 @@ class CanvasRenderer extends DisplayObjectRenderer
 		context.beginPath();
 		context.rect(rect.x, rect.y, rect.width, rect.height);
 		context.clip();
+	}
+
+	// Fills the rectangle `rect` of `object`'s space, which is drawn in 3D, with `color`, in perspective
+	@:noCompletion private function __fillRect3D(object:DisplayObject, rect:Rectangle, color:Int):Void
+	{
+		#if (js && html5)
+		var transform = Matrix.__pool.get();
+		transform.translate(rect.x, rect.y);
+		var count = Plane3D.build(object, transform, __worldTransform, rect.width, rect.height);
+		Matrix.__pool.release(transform);
+
+		if (count == 0) return;
+
+		// The triangles make the part in front of the near plane, filled as one path, so that their shared
+		// edges leave no seam
+		context.save();
+		context.setTransform(1, 0, 0, 1, 0, 0);
+		context.fillStyle = "#" + StringTools.hex(color & 0xFFFFFF, 6);
+		context.beginPath();
+
+		var triangles = Plane3D.triangles;
+
+		for (i in 0...count)
+		{
+			var j = i * 12;
+			context.moveTo(triangles[j + 2], triangles[j + 3]);
+			context.lineTo(triangles[j + 6], triangles[j + 7]);
+			context.lineTo(triangles[j + 10], triangles[j + 11]);
+			context.closePath();
+		}
+
+		context.fill();
+		context.restore();
+		#end
 	}
 
 	@:noCompletion private override function __render(object:IBitmapDrawable):Void
@@ -208,6 +245,85 @@ class CanvasRenderer extends DisplayObjectRenderer
 				CanvasTilemap.renderDrawable(cast object, this);
 			default:
 		}
+	}
+
+	// Draws `image`, a `width` x `height` canvas or image whose pixels `transform` takes to the space of
+	// `object`, which is drawn in 3D, as a plane in perspective, as Flash draws a 3D object: in triangles,
+	// each with the affine map of its corners (Plane3D)
+	@SuppressWarnings("checkstyle:Dynamic")
+	@:noCompletion private function __renderImage3D(object:DisplayObject, image:Dynamic, width:Float, height:Float, transform:Matrix, alpha:Float,
+			smooth:Bool):Void
+	{
+		#if (js && html5)
+		var count = Plane3D.build(object, transform, __worldTransform, width, height);
+		if (count == 0) return;
+
+		var bounds = Plane3D.bounds;
+		var triangles = Plane3D.triangles;
+
+		// The triangles are drawn on a canvas as large as what they cover, added up ("lighter"), so that
+		// the coverage of their shared edges adds to one and they leave no seam; it is then drawn as one
+		// image
+		var left = Math.floor(bounds[0]) - 1;
+		var top = Math.floor(bounds[1]) - 1;
+		var canvasWidth = Math.ceil(bounds[2]) + 1 - left;
+		var canvasHeight = Math.ceil(bounds[3]) + 1 - top;
+
+		if (__plane3DCanvas == null)
+		{
+			__plane3DCanvas = js.Browser.document.createCanvasElement();
+		}
+
+		var canvas:js.html.CanvasElement = __plane3DCanvas;
+		if (canvas.width < canvasWidth) canvas.width = canvasWidth;
+		if (canvas.height < canvasHeight) canvas.height = canvasHeight;
+
+		var planeContext = canvas.getContext2d();
+		planeContext.setTransform(1, 0, 0, 1, 0, 0);
+		planeContext.clearRect(0, 0, canvasWidth, canvasHeight);
+		planeContext.globalCompositeOperation = "lighter";
+		planeContext.imageSmoothingEnabled = smooth;
+
+		for (i in 0...count)
+		{
+			var j = i * 12;
+			var u0 = triangles[j], v0 = triangles[j + 1], x0 = triangles[j + 2] - left, y0 = triangles[j + 3] - top;
+			var du1 = triangles[j + 4] - u0, dv1 = triangles[j + 5] - v0;
+			var dx1 = triangles[j + 6] - left - x0, dy1 = triangles[j + 7] - top - y0;
+			var du2 = triangles[j + 8] - u0, dv2 = triangles[j + 9] - v0;
+			var dx2 = triangles[j + 10] - left - x0, dy2 = triangles[j + 11] - top - y0;
+
+			// Too thin to cover anything
+			var det = du1 * dv2 - du2 * dv1;
+			if (Math.abs(det) < 1e-9 || Math.abs(dx1 * dy2 - dx2 * dy1) < 1e-9) continue;
+
+			planeContext.save();
+
+			// The path is in the canvas's space, so the triangles share their corners exactly
+			planeContext.beginPath();
+			planeContext.moveTo(x0, y0);
+			planeContext.lineTo(x0 + dx1, y0 + dy1);
+			planeContext.lineTo(x0 + dx2, y0 + dy2);
+			planeContext.closePath();
+			planeContext.clip();
+
+			// The affine map of the triangle's corners, from the image to the canvas
+			var a = (dx1 * dv2 - dx2 * dv1) / det;
+			var b = (dy1 * dv2 - dy2 * dv1) / det;
+			var c = (dx2 * du1 - dx1 * du2) / det;
+			var d = (dy2 * du1 - dy1 * du2) / det;
+			planeContext.setTransform(a, b, c, d, x0 - a * u0 - c * v0, y0 - b * u0 - d * v0);
+			planeContext.drawImage(image, 0, 0);
+
+			planeContext.restore();
+		}
+
+		context.save();
+		context.setTransform(1, 0, 0, 1, 0, 0);
+		context.globalAlpha = alpha;
+		context.drawImage(canvas, 0, 0, canvasWidth, canvasHeight, left, top, canvasWidth, canvasHeight);
+		context.restore();
+		#end
 	}
 
 	@:noCompletion private function __renderDrawableMask(object:IBitmapDrawable):Void
