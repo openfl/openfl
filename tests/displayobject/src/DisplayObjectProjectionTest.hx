@@ -399,17 +399,63 @@ class DisplayObjectProjectionTest extends Test
 		shape.transform.matrix = new Matrix(1, 0, 0, 1, 300, 150);
 		assertBounds(300, 150, 100, 100, shape.getBounds(root), 1e-9);
 
-		// Inside a 3D object, a 2D child with a scrollRect and a 3D child are measured where drawn
+		// Inside a 3D object, 2D children, with a scrollRect or not, and a 3D child, whose own scrollRect
+		// does nothing, are measured where drawn
 		container.z = 100;
 		container.rotationY = 30;
 		var flat = square(container, 10, 20);
 		flat.scrollRect = new Rectangle(5, 5, 100, 100);
 		assertSameBounds(drawnBox(flat), flat.getBounds(root));
+		var plain = square(container, 50, 60);
+		assertSameBounds(drawnBox(plain), plain.getBounds(root));
 		var deep = square(container, 30, 40);
 		deep.z = 50;
 		deep.rotationX = 20;
-		assertSameBounds(drawnBox(deep), deep.getBounds(root));
+		var unscrolled = drawnBox(deep);
+		deep.scrollRect = new Rectangle(5, 5, 50, 50);
+		assertSameBounds(unscrolled, deep.getBounds(root));
 		root.removeChild(container);
+
+		// A stroke is measured by its logical bounds, as in 2D, not by the padding drawn around it
+		var stroked = new Shape();
+		stroked.graphics.lineStyle(10, 0x000000);
+		stroked.graphics.drawRect(0, 0, 100, 100);
+		root.addChild(stroked);
+		stroked.x = 300;
+		stroked.y = 150;
+		stroked.z = 100;
+		var logical:Rectangle = @:privateAccess stroked.__graphics.__logicalBounds;
+		Assert.notNull(logical);
+		var corners = [for (corner in [[logical.x, logical.y], [logical.right, logical.bottom]]) stroked.local3DToGlobal(new Vector3D(corner[0], corner[1], 0))];
+		assertBounds(corners[0].x, corners[0].y, corners[1].x - corners[0].x, corners[1].y - corners[0].y, stroked.getBounds(root), 1e-6);
+
+		// Its width, measured in its parent's space, is its flat width
+		stroked.rotationY = 60;
+		Assert.floatEquals(110 * 0.5, stroked.width, 1e-6);
+		root.removeChild(stroked);
+
+		// Without a parent, a 3D object is measured with the root's projection
+		var lone = square(new Sprite(), 10, 20);
+		lone.parent.removeChild(lone);
+		lone.z = 100;
+		var scaleLone = 450 / 550;
+		assertBounds(275 + (10 - 275) * scaleLone, 200 + (20 - 200) * scaleLone, 100 * scaleLone, 100 * scaleLone, lone.getBounds(new Sprite()), 1e-6);
+
+		// 2D text fields, tilemaps and video are measured as before
+		var textField = new TextField();
+		textField.width = 100;
+		textField.height = 100;
+		for (object in ([textField, new Tilemap(100, 100), new Video(100, 100)] : Array<DisplayObject>))
+		{
+			root.addChild(object);
+			object.x = 30;
+			object.y = 40;
+			var bounds = object.getBounds(root);
+			Assert.equals(30.0, bounds.x);
+			Assert.equals(40.0, bounds.y);
+			Assert.isTrue(bounds.width >= 100);
+			root.removeChild(object);
+		}
 
 		// A 2D object with a scrollRect between a 3D object and the projection's space moves it
 		var scrolled = child(root, 20, 10);
@@ -444,6 +490,10 @@ class DisplayObjectProjectionTest extends Test
 		assertHit(false, false, shape, 450, 200);
 		assertHit(true, true, bitmap, 350, 200);
 		assertHit(false, false, bitmap, 450, 200);
+		bitmap.scrollRect = new Rectangle(0, 0, 50, 50);
+		assertHit(true, true, bitmap, 320, 170);
+		assertHit(false, false, bitmap, 375, 225);
+		bitmap.scrollRect = null;
 
 		// Without the shape, the box of a 3D object holds its edges
 		shape.z = 0;
@@ -479,15 +529,24 @@ class DisplayObjectProjectionTest extends Test
 
 		// With nothing drawn, there is no box to hit
 		var empty = new Shape();
+		empty.graphics.clear();
 		root.addChild(empty);
 		empty.z = 10;
 		assertHit(false, false, empty, 0, 0);
 
 		// Flattened to a line, there is no plane to meet
+		shape.x = 50;
+		shape.y = -150;
 		shape.scaleX = 0;
 		shape.z = 10;
 		Assert.isFalse(@:privateAccess shape.__hitTest(300, 200, true, null, false, shape));
 		shape.scaleX = 1;
+
+		// Nearer than the near plane, its box holds nothing either
+		shape.x = 225;
+		shape.y = 150;
+		shape.z = -440;
+		Assert.isFalse(@:privateAccess shape.__hitTest(0, 0, false, null, false, shape));
 
 		// Nearer than the near plane, at the center of the projection, nothing is hit, whatever it is
 		var textField = new TextField();
@@ -590,6 +649,14 @@ class DisplayObjectProjectionTest extends Test
 		@:privateAccess shape.__getRenderScale3D(bounds, null, scale);
 		assertMatrix(edge, edge, scale);
 
+		// A side of no length takes the other's scale
+		shape.rotationY = 0;
+		shape.x = 300;
+		shape.z = 200;
+		@:privateAccess shape.__getRenderTransform();
+		@:privateAccess shape.__getRenderScale3D(new Rectangle(0, 0, 0, 100), null, scale);
+		assertMatrix(450 / 650, 450 / 650, scale);
+
 		// The renderer's graphics then rasterize at that scale, and again flat once it stops
 		shape.rotationY = 0;
 		shape.x = 300;
@@ -613,6 +680,16 @@ class DisplayObjectProjectionTest extends Test
 			Assert.isFalse(graphics.__bitmapIn3D);
 			Assert.isTrue(graphics.__dirty);
 			Assert.equals(1.0, graphics.__renderTransform.a);
+
+			// At z = 0, where the scale is the same, only the change of mode draws again
+			shape.z = 0;
+			shape.__getRenderTransform();
+			graphics.__update(null, 1);
+			graphics.__dirty = false;
+			graphics.__renderIn3D = true;
+			graphics.__update(null, 1);
+			Assert.isTrue(graphics.__bitmapIn3D);
+			Assert.isTrue(graphics.__dirty);
 		}
 
 		root.removeChild(shape);
