@@ -224,6 +224,26 @@ abstract XMLList(E4XList) from E4XList to E4XList
 	}
 
 	/**
+		The filtering predicate operator of ActionScript 3.0,
+		`list.(predicate)`: an XMLList object of the XML objects of the list
+		for which `predicate` returns `true`, in order. They are the same XML
+		objects, not copies.
+
+		This method is not available when targeting Flash.
+
+		```haxe
+		var item = xml.child("item").filter(item -> item.attribute("id") == "1");
+		```
+
+		@param predicate The test, given each XML object.
+		@return A new XMLList object.
+	**/
+	public inline function filter(predicate:XML->Bool):XMLList
+	{
+		return this.filter(cast predicate);
+	}
+
+	/**
 		The descendant accessor (`..`) of ActionScript 3.0: the descendants of
 		the given name of each XML object, a QName matching its namespace only.
 

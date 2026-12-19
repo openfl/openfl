@@ -418,6 +418,11 @@ class E4XNode implements IE4XObject
 		return list;
 	}
 
+	public function filter(predicate:E4XNode->Bool):E4XList
+	{
+		return E4XList.create(this).filter(predicate);
+	}
+
 	public function getDescendants(name:Dynamic, attribute:Bool = false):E4XList
 	{
 		var list = new E4XList();

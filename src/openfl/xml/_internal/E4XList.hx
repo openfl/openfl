@@ -192,6 +192,16 @@ class E4XList implements IE4XObject
 		return list;
 	}
 
+	public function filter(predicate:E4XNode->Bool):E4XList
+	{
+		var list = new E4XList();
+		for (node in __nodes.copy())
+		{
+			if (predicate(node)) list.__nodes.push(node);
+		}
+		return list;
+	}
+
 	public function getDescendants(name:Dynamic, attribute:Bool = false):E4XList
 	{
 		var list = new E4XList();

@@ -8,6 +8,7 @@ import openfl.xml.XML;
 import openfl.xml.XMLList;
 import openfl.xml._internal.E4XList;
 import openfl.xml._internal.E4XNode;
+import openfl.xml._internal.IE4XObject;
 import utest.Assert;
 import utest.Test;
 
@@ -270,6 +271,109 @@ class XMLOperatorTest extends Test
 		Assert.isTrue(text != none);
 		Assert.isFalse(new XMLList("null") == (null : XMLList));
 		Assert.isTrue(E4XNode.equals(text, null));
+	}
+
+	// Filters
+
+	public function test_filter():Void
+	{
+		// AIR 32: x.b.(@id == "2") of <a><b id="1">x</b><b id="2">y</b></a> is <b id="2">y</b>
+		var x = new XML("<a><b id=\"1\">x</b><b id=\"2\">y</b></a>");
+		var found = x.child("b").filter(function(item:XML):Bool
+		{
+			return item.attribute("id") == "2";
+		});
+		Assert.equals("<b id=\"2\">y</b>", found.toXMLString());
+
+		// AIR 32: x.b.(@id == "1")[0] === x.b[0] is true for <a><b id="1"/></a>
+		var y = new XML("<a><b id=\"1\"/></a>");
+		var same = y.child("b").filter(function(item:XML):Bool
+		{
+			return item.attribute("id") == "1";
+		});
+		Assert.isTrue((same[0] : E4XNode) == (y.child("b")[0] : E4XNode));
+
+		// AIR 32: x.b.(true) of <a/> has no item
+		Assert.equals(0, new XML("<a/>").child("b").filter(function(item:XML):Bool
+		{
+			return true;
+		}).length());
+	}
+
+	public function test_filter_ofXML():Void
+	{
+		// AIR 32: x.(true) of <a><b/></a> has 1 item, x itself; x.(false) has none
+		var x = new XML("<a><b/></a>");
+		var all = x.filter(function(item:XML):Bool
+		{
+			return true;
+		});
+		Assert.equals(1, all.length());
+		Assert.isTrue((all[0] : E4XNode) == (x : E4XNode));
+		Assert.equals(0, x.filter(function(item:XML):Bool
+		{
+			return false;
+		}).length());
+	}
+
+	public function test_filter_byMethodsOfTheItem():Void
+	{
+		// AIR 32: x.*.(name() == "c") of <a><b>1</b><c>2</c></a> is <c>2</c>, and
+		// x.@*.(toString() == "2") of <a c="1" d="2"/> is 2
+		var x = new XML("<a><b>1</b><c>2</c></a>");
+		var named = x.children().filter(function(item:XML):Bool
+		{
+			return E4XNode.equals(item.name(), "c");
+		});
+		Assert.equals("<c>2</c>", named.toXMLString());
+		var y = new XML("<a c=\"1\" d=\"2\"/>");
+		Assert.equals("2", y.attributes().filter(function(item:XML):Bool
+		{
+			return item.toString() == "2";
+		}).toXMLString());
+	}
+
+	public function test_filter_resultIsTheSameNodes():Void
+	{
+		// AIR 32: x.b.(@id == "2").@v = "z" on <a><b id="1"/><b id="2"/></a> gives
+		// <a><b id="1"/><b id="2" v="z"/></a>
+		var x = new XML("<a><b id=\"1\"/><b id=\"2\"/></a>");
+		x.child("b").filter(function(item:XML):Bool
+		{
+			return item.attribute("id") == "2";
+		}).setProperty("v", "z", true);
+		Assert.equals("<a><b id=\"1\"/><b id=\"2\" v=\"z\"/></a>", x.toXMLString());
+	}
+
+	public function test_filter_resultHasNoTarget():Void
+	{
+		// AIR 32: var l:XMLList = x.b.(@id == "9"); l.c = "v" leaves <a><b id="1"/></a> as it is
+		var x = new XML("<a><b id=\"1\"/></a>");
+		var none = x.child("b").filter(function(item:XML):Bool
+		{
+			return item.attribute("id") == "9";
+		});
+		none.setProperty("c", "v");
+		Assert.equals("<a><b id=\"1\"/></a>", x.toXMLString());
+		var fromXML = x.filter(function(item:XML):Bool
+		{
+			return false;
+		});
+		fromXML.setProperty("c", "v");
+		Assert.equals("<a><b id=\"1\"/></a>", x.toXMLString());
+	}
+
+	public function test_filter_untyped():Void
+	{
+		// AIR 32: x.b.(@id == "2") of <a><b id="1">x</b><b id="2">y</b></a> is <b id="2">y</b>
+		var x = new XML("<a><b id=\"1\">x</b><b id=\"2\">y</b></a>");
+		var value:Dynamic = x.child("b");
+		var object:IE4XObject = value;
+		var found = object.filter(function(item:E4XNode):Bool
+		{
+			return E4XNode.equals(item.getProperty("id", true), "2");
+		});
+		Assert.equals("<b id=\"2\">y</b>", found.toXMLString());
 	}
 
 	// Numbers

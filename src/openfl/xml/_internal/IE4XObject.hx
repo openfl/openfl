@@ -27,6 +27,17 @@ interface IE4XObject
 	public function deleteProperty(name:Dynamic, attribute:Bool = false):Bool;
 
 	/**
+		The filtering predicate operator, `x.(predicate)`: section 11.2.4. A
+		new list of the items, in order, for which `predicate` returns true;
+		an XML value is filtered as a list of itself. The new list has no
+		target, so assigning to a name of it when it is empty creates nothing.
+
+		Serves compiled ActionScript 3.0 code, which looks up a name of the
+		predicate on the item first, with `hasProperty()` and `getProperty()`.
+	**/
+	public function filter(predicate:E4XNode->Bool):E4XList;
+
+	/**
 		[[Descendants]] with a name matched as the E4X syntax matches it, for
 		`x..a`, `x..@a` and `x..ns::a`. The `descendants()` method matches a
 		QName more loosely, as it does in Flash Player.

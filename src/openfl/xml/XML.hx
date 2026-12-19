@@ -29,7 +29,7 @@ import openfl.xml._internal.E4XNode;
 	| `xml..item` | `xml.descendants("item")` |
 	| `xml.ns::item` | `xml.elements(new QName(ns, "item"))` |
 	| `xml.item = value` | `xml.item = value` (Haxe 4 or newer) |
-	| `xml.item.(@id == "1")` | a loop over `xml.item` |
+	| `xml.item.(@id == "1")` | `xml.item.filter(item -> item.attribute("id") == "1")` |
 	| `for each (var item:XML in xml.item)` | `for (item in xml.item)` |
 	| `delete xml.item` | `Lib.delete(xml, "item")` |
 
@@ -364,6 +364,21 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	public inline function elements(?name:Dynamic):XMLList
 	{
 		return this.elements(name);
+	}
+
+	/**
+		The filtering predicate operator of ActionScript 3.0,
+		`xml.(predicate)`: an XMLList object of this XML object if `predicate`
+		returns `true` for it, and an empty one if not.
+
+		This method is not available when targeting Flash.
+
+		@param predicate The test, given the XML object.
+		@return A new XMLList object.
+	**/
+	public inline function filter(predicate:XML->Bool):XMLList
+	{
+		return this.filter(cast predicate);
 	}
 
 	/**
