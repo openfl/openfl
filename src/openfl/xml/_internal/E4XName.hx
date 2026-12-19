@@ -113,7 +113,6 @@ class E4XName
 	/**
 		A QName matched strictly: a null URI matches every namespace.
 	**/
-	@:access(openfl.utils.QName)
 	public static function fromQName(qname:QName, attribute:Bool):E4XName
 	{
 		var name = new E4XName(qname.uri, qname.localName, attribute);

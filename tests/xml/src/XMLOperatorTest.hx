@@ -575,6 +575,30 @@ class XMLOperatorTest extends Test
 			Assert.equals(texts[i], x.attribute("c").toString());
 			Assert.equals(texts[i], new XML(values[i]).toString());
 		}
+
+		// AIR 32: String(v) for more values gives these; it gives 9.881312916824931e-324 for 1e-323
+		// and 1e+308 for 8.98846567431158e307, which do not read back, and those are left out
+		var more:Array<Float> = [1e100, 1.5e300, 0.7, 2 / 3, 1e-300, 123.456, 5e-7, 1e-5, 1.25e-7, 4.35, 1e22, 1152921504606846976.0,
+			9.999999999999999e22, 0.9999999999999999, 99.99999999999999, 1e-6 * 9.99, 7e-10, 1234567890123.4567, 0.000999, 3e21, 1 / 7, 1e16,
+			12345678901234567.0, 0.30000000000000004, 2.2250738585072014e-308];
+		var moreTexts = [
+			"1e+100", "1.5e+300", "0.7", "0.6666666666666666", "1e-300", "123.456", "5e-7", "0.00001", "1.25e-7", "4.35", "1e+22",
+			"1152921504606847000", "1e+23", "0.9999999999999999", "99.99999999999999", "0.00000999", "7e-10", "1234567890123.4568", "0.000999",
+			"3e+21", "0.14285714285714285", "10000000000000000", "12345678901234568", "0.30000000000000004", "2.2250738585072014e-308"
+		];
+		for (i in 0...more.length)
+		{
+			Assert.equals(moreTexts[i], new XML(more[i]).toString());
+			Assert.equals(moreTexts[i], new XML(-more[i]).toString().substr(1));
+			Assert.equals("-", new XML(-more[i]).toString().charAt(0));
+		}
+
+		// AIR 32: new XML(v) of NaN, Infinity and -Infinity is NaN, Infinity and -Infinity, and of a
+		// negative value its text after a minus sign (-1e+100, -0.7, -2.2250738585072014e-308,
+		// -1152921504606847000)
+		Assert.equals("NaN", new XML(Math.NaN).toString());
+		Assert.equals("Infinity", new XML(Math.POSITIVE_INFINITY).toString());
+		Assert.equals("-Infinity", new XML(Math.NEGATIVE_INFINITY).toString());
 	}
 
 	public function test_numbers_inOtherConversions():Void
