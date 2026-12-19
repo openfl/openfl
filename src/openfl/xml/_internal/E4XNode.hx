@@ -18,6 +18,7 @@ import openfl.utils.QName;
 	and reach its properties through `IE4XObject`.
 **/
 @:access(openfl.utils.Namespace)
+@:access(openfl.utils.QName)
 @:access(openfl.xml._internal.E4XList)
 @:access(openfl.xml._internal.E4XParser)
 @:keep
@@ -41,6 +42,20 @@ class E4XNode implements IE4XObject
 		"prependChild", "propertyIsEnumerable", "removeNamespace", "replace", "setChildren", "setLocalName", "setName", "setNamespace", "text",
 		"toJSON", "toString", "toXMLString", "valueOf", "constructor", "isPrototypeOf", "setPropertyIsEnumerable", "toLocaleString"
 	];
+
+	/**
+		The URI of the default XML namespace, `""` (no namespace) unless it is
+		set. While it is set, a name without a namespace matches an element or
+		an attribute in it as well as one in no namespace, an element created
+		under such a name, or parsed without a namespace, goes in it, and so
+		does `new QName(name)`, as `default xml namespace = ns` does in
+		ActionScript 3.0.
+
+		Serves compiled ActionScript 3.0 code. ActionScript's default
+		namespace belongs to the code that sets it, so that code puts back
+		the value it found when it returns, and around calls out of it.
+	**/
+	public static var defaultNamespace(get, set):String;
 
 	public static var ignoreComments:Bool = true;
 	public static var ignoreProcessingInstructions:Bool = true;
@@ -722,8 +737,11 @@ class E4XNode implements IE4XObject
 			return this;
 		}
 
+		// a name without a namespace is in the default namespace here, and
+		// only there, as in Flash Player
 		var name = E4XName.from(propertyName);
 		name.attribute = false;
+		name.alsoURI = null;
 		var found = -1;
 		var k = __children.length - 1;
 		while (k >= 0)
@@ -775,6 +793,8 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
+			// as new QName(name), in the default namespace
+			uri = QName.__defaultNamespace;
 			__localName = Std.string(name);
 		}
 		if (__kind == PROCESSING_INSTRUCTION) uri = "";
@@ -1551,7 +1571,7 @@ class E4XNode implements IE4XObject
 	/**
 		The namespace a prefix stands for here, or null when it is not bound.
 	**/
-	@:noCompletion private function __lookupPrefix(prefix:String):String
+	@:noCompletion private function __lookupPrefix(prefix:String, defaultURI:String = ""):String
 	{
 		if (prefix == "xml") return XML_NAMESPACE;
 		var node = this;
@@ -1568,7 +1588,7 @@ class E4XNode implements IE4XObject
 			}
 			node = node.__parent;
 		}
-		return prefix == "" ? "" : null;
+		return prefix == "" ? defaultURI : null;
 	}
 
 	/**
@@ -1957,6 +1977,18 @@ class E4XNode implements IE4XObject
 		}
 		visible.push(__createNamespace(prefix, uri));
 		return prefix;
+	}
+
+	// Get & Set Methods
+
+	@:noCompletion private static function get_defaultNamespace():String
+	{
+		return QName.__defaultNamespace;
+	}
+
+	@:noCompletion private static function set_defaultNamespace(value:String):String
+	{
+		return QName.__defaultNamespace = value == null ? "" : value;
 	}
 }
 #end

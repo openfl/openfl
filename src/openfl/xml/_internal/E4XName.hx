@@ -7,6 +7,7 @@ import openfl.utils.QName;
 	The name an E4X operation looks for. A `uri` of `null` matches every
 	namespace, and a `localName` of `"*"` matches every name.
 **/
+@:access(openfl.utils.QName)
 @:access(openfl.xml._internal.E4XNode)
 @:noCompletion
 @SuppressWarnings("checkstyle:FieldDocComment")
@@ -21,10 +22,10 @@ class E4XName
 	public var nothing:Bool;
 
 	/**
-		Set when the name matches a node in no namespace as well as one in
-		`uri`.
+		A second namespace the name matches a node in, or null. A node created
+		under the name takes `uri`.
 	**/
-	public var orNoNamespace:Bool;
+	public var alsoURI:String;
 
 	/**
 		The prefix of the Namespace a QName was made from, or null. An element
@@ -40,7 +41,6 @@ class E4XName
 		this.localName = localName;
 		this.attribute = attribute;
 		this.nothing = false;
-		this.orNoNamespace = false;
 	}
 
 	public static function any():E4XName
@@ -49,9 +49,11 @@ class E4XName
 	}
 
 	/**
-		The name of a property: a QName, or a string. A string that starts with
-		`@` names an attribute, and one without a namespace names an element in
-		no namespace.
+		The name of a property, as the E4X syntax gives it: a QName, or a
+		string. A string that starts with `@` names an attribute. A string
+		without a namespace matches a node in no namespace, and, when a
+		default namespace is set, one in it as well, as in Flash Player; an
+		element created under it goes in the default namespace.
 	**/
 	public static function from(value:Dynamic):E4XName
 	{
@@ -65,11 +67,21 @@ class E4XName
 		{
 			return fromAttribute(name.substr(1));
 		}
-		return new E4XName(name == "*" ? null : "", name, false);
+		if (name == "*")
+		{
+			return new E4XName(null, name, false);
+		}
+		var defaultURI = QName.__defaultNamespace;
+		var result = new E4XName(defaultURI, name, false);
+		if (defaultURI != "") result.alsoURI = "";
+		return result;
 	}
 
 	/**
-		The name of an attribute: a QName, or a string without the `@`.
+		The name of an attribute: a QName, or a string without the `@`. A
+		string matches an attribute in no namespace, and, when a default
+		namespace is set, one in it as well, as in Flash Player; an attribute
+		created under it is in no namespace.
 	**/
 	public static function fromAttribute(value:Dynamic):E4XName
 	{
@@ -79,7 +91,13 @@ class E4XName
 		}
 
 		var name = Std.string(value);
-		return new E4XName(name == "*" ? null : "", name, true);
+		if (name == "*")
+		{
+			return new E4XName(null, name, true);
+		}
+		var result = new E4XName("", name, true);
+		if (QName.__defaultNamespace != "") result.alsoURI = QName.__defaultNamespace;
+		return result;
 	}
 
 	/**
@@ -108,14 +126,19 @@ class E4XName
 
 		Flash Player does not treat a QName given to these methods as a
 		qualified name: it finds the nodes in the QName's namespace and the
-		nodes in no namespace alike, a QName without a namespace only finds the
-		nodes in no namespace, and a local name of `"*"` finds every node.
+		nodes in the default namespace alike, which is no namespace unless
+		one is set, a QName without a namespace finds the nodes in no
+		namespace and the default one, and a local name of `"*"` finds every
+		node. A string is a name of the E4X syntax, but `attribute()` looks
+		for one in the default namespace only.
 	**/
 	public static function fromArgument(value:Dynamic, attribute:Bool):E4XName
 	{
 		if (!(value is QName))
 		{
-			return attribute ? fromAttribute(value) : from(value);
+			if (!attribute) return from(value);
+			var attributeName = Std.string(value);
+			return new E4XName(attributeName == "*" ? null : QName.__defaultNamespace, attributeName, true);
 		}
 
 		var qname:QName = cast value;
@@ -124,7 +147,7 @@ class E4XName
 			return new E4XName(null, "*", attribute);
 		}
 		var name = new E4XName(qname.uri == null ? "" : qname.uri, qname.localName, attribute);
-		name.orNoNamespace = true;
+		name.alsoURI = QName.__defaultNamespace;
 		return name;
 	}
 
@@ -133,7 +156,8 @@ class E4XName
 
 		Flash Player compares the namespace of a QName here, so that a QName
 		without a namespace finds nothing, but a local name of `"*"` still
-		finds every node.
+		finds every node. A string finds the nodes in no namespace, whatever
+		the default namespace is.
 	**/
 	public static function fromElementArgument(value:Dynamic):E4XName
 	{
@@ -150,6 +174,11 @@ class E4XName
 				name.uri = "";
 				name.nothing = true;
 			}
+		}
+		else
+		{
+			if (name.uri != null) name.uri = "";
+			name.alsoURI = null;
 		}
 		return name;
 	}
@@ -219,7 +248,7 @@ class E4XName
 	private function matchesURI(nodeURI:String):Bool
 	{
 		if (nothing) return false;
-		return uri == null || uri == nodeURI || (orNoNamespace && nodeURI == "");
+		return uri == null || uri == nodeURI || (alsoURI != null && nodeURI == alsoURI);
 	}
 }
 #end

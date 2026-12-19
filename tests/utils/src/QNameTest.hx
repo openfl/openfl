@@ -50,6 +50,19 @@ class QNameTest extends Test
 		Assert.equals("example", qname.localName);
 	}
 
+	public function test_constructorAnyName()
+	{
+		// AIR 32 (air-oracle): new QName("*") and new QName(null, "*") have a null URI and are
+		// written *::*, new QName("", "*") has the URI ""
+		var any = new QName("*");
+		Assert.isNull(any.uri);
+		Assert.equals("*", any.localName);
+		Assert.equals("*::*", Std.string(any));
+		Assert.isNull(new QName(null, "*").uri);
+		Assert.equals("*::*", Std.string(new QName(null, "*")));
+		Assert.equals("", new QName("", "*").uri);
+	}
+
 	public function test_constructorQName()
 	{
 		var qnameToCopy = new QName("http://example.com/", "example");

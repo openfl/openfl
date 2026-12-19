@@ -33,6 +33,9 @@ class QName
 	// [[Prefix]], which an XML element created under this name declares
 	@:noCompletion private var __prefix:String;
 
+	// the URI of E4X's default XML namespace, which openfl.xml sets
+	@:noCompletion private static var __defaultNamespace:String = "";
+
 	#if openfljs
 	@:noCompletion private static function __init__()
 	{
@@ -81,7 +84,7 @@ class QName
 	{
 		if (namespace == null && name == null)
 		{
-			__uri = "";
+			__uri = __defaultNamespace;
 			__localName = "";
 		}
 		else if (namespace != null && name == null)
@@ -95,8 +98,9 @@ class QName
 			}
 			else
 			{
-				__uri = "";
+				// "*" is a name in every namespace, and another in the default one
 				__localName = Std.string(namespace);
+				__uri = __localName == "*" ? null : __defaultNamespace;
 			}
 		}
 		else
