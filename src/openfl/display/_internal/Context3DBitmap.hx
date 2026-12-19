@@ -3,6 +3,7 @@ package openfl.display._internal;
 #if !flash
 import openfl.display.Bitmap;
 import openfl.display.OpenGLRenderer;
+import openfl.geom.Matrix;
 #if gl_stats
 import openfl.display._internal.stats.Context3DStats;
 import openfl.display._internal.stats.DrawCallContext;
@@ -19,6 +20,7 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display.Stage)
 @:access(openfl.filters.BitmapFilter)
 @:access(openfl.geom.ColorTransform)
+@:access(openfl.geom.Matrix)
 @SuppressWarnings("checkstyle:FieldDocComment")
 class Context3DBitmap
 {
@@ -37,7 +39,8 @@ class Context3DBitmap
 			var shader = renderer.__initDisplayShader(cast bitmap.__worldShader);
 			renderer.setShader(shader);
 			renderer.applyBitmapData(bitmap.__bitmapData, renderer.__allowSmoothing && bitmap.smoothing);
-			renderer.applyMatrix(renderer.__getMatrix(bitmap.__renderTransform, bitmap.pixelSnapping));
+			renderer.applyMatrix(bitmap.__renderTransform3D != null ? renderer.__getMatrix3D(Matrix.__identity,
+				bitmap) : renderer.__getMatrix(bitmap.__renderTransform, bitmap.pixelSnapping));
 			renderer.applyAlpha(bitmap.__worldAlpha);
 			renderer.applyColorTransform(bitmap.__worldColorTransform);
 			renderer.updateShader();
@@ -95,7 +98,8 @@ class Context3DBitmap
 			var shader = renderer.__maskShader;
 			renderer.setShader(shader);
 			renderer.applyBitmapData(Context3DMaskShader.opaqueBitmapData, true);
-			renderer.applyMatrix(renderer.__getMatrix(bitmap.__renderTransform, bitmap.pixelSnapping));
+			renderer.applyMatrix(bitmap.__renderTransform3D != null ? renderer.__getMatrix3D(Matrix.__identity,
+				bitmap) : renderer.__getMatrix(bitmap.__renderTransform, bitmap.pixelSnapping));
 			renderer.updateShader();
 
 			var vertexBuffer = bitmap.__bitmapData.getVertexBuffer(context);

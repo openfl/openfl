@@ -77,6 +77,11 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __positionX:Float;
 	@:noCompletion private var __positionY:Float;
 	@:noCompletion private var __quadBuffer:Context3DBuffer;
+	// Set by a renderer that draws the content as a plane in 3D while it rasterizes it; whether the
+	// bitmap was rasterized so
+	@:noCompletion private var __renderIn3D:Bool;
+	@:noCompletion private var __bitmapIn3D:Bool;
+	@:noCompletion private var __renderScale3D:Matrix;
 	@:noCompletion private var __renderTransform:Matrix;
 	@:noCompletion private var __shaderBufferPool:ObjectPool<ShaderBuffer>;
 	@:noCompletion private var __softwareDirty:Bool;
@@ -2140,6 +2145,24 @@ import js.html.CanvasRenderingContext2D;
 
 		var parentTransform = __owner.__renderTransform;
 		if (parentTransform == null) return;
+
+		var in3D = __renderIn3D && __owner.__renderTransform3D != null;
+
+		if (in3D != __bitmapIn3D)
+		{
+			__bitmapIn3D = in3D;
+			__dirty = true;
+		}
+
+		if (in3D)
+		{
+			// Drawn in 3D, the content is rasterized in its own space, at the scale the projection shows it,
+			// and drawn as a plane
+			if (__renderScale3D == null) __renderScale3D = new Matrix();
+			__owner.__getRenderScale3D(__bounds, displayMatrix, __renderScale3D);
+			parentTransform = __renderScale3D;
+			displayMatrix = null;
+		}
 
 		var scaleX = pixelRatio, scaleY = pixelRatio;
 

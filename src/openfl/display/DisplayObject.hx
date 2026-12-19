@@ -1006,7 +1006,13 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __renderable:Bool;
 	@:noCompletion private var __renderDirty:Bool;
 	@:noCompletion private var __renderParent:DisplayObject;
+	// Set while the object is drawn in 3D, as it or an ancestor has a 3D transform: the object whose
+	// perspective projection draws it, the object whose space that projection works in (null for the
+	// Stage's), and the object's transform up to that space
+	@:noCompletion private var __renderProjection:DisplayObject;
+	@:noCompletion private var __renderProjectionBase:DisplayObject;
 	@:noCompletion private var __renderTransform:Matrix;
+	@:noCompletion private var __renderTransform3D:Matrix3D;
 	@:noCompletion private var __renderTransformCache:Matrix;
 	@:noCompletion private var __renderTransformChanged:Bool;
 	@:noCompletion private var __rotation:Float;
@@ -1394,8 +1400,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		}
 
 		var base = __getProjectionBase(container);
-		var center = container.__getPerspectiveProjection(false).__projectionCenter;
-		var focalLength = container.__getProjectionFocalLength();
+		var center = new Point();
+		var focalLength = __getProjectionValues(container, center);
 
 		var x = point.x;
 		var y = point.y;
@@ -1548,8 +1554,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		}
 
 		var base = __getProjectionBase(container);
-		var center = container.__getPerspectiveProjection(false).__projectionCenter;
-		var focalLength = container.__getProjectionFocalLength();
+		var center = new Point();
+		var focalLength = __getProjectionValues(container, center);
 
 		var position = __getTransform3DTo(base, true).transformVector(point3d);
 
@@ -2187,6 +2193,72 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		{
 			__renderTransform.__translateTransformed(-__scrollRect.x, -__scrollRect.y);
 		}
+
+		if (__transform3D != null || (renderParent != null && renderParent.__renderTransform3D != null))
+		{
+			__updateRenderTransform3D(overrided ? null : renderParent);
+		}
+		else if (__renderTransform3D != null)
+		{
+			__renderTransform3D = null;
+			__renderProjection = null;
+			__renderProjectionBase = null;
+		}
+	}
+
+	// An object inside a 3D object shares its projection and adds its transform to the chain; the topmost
+	// 3D object finds the projection as local3DToGlobal() does, or uses the root's off the display list
+	@:noCompletion private function __updateRenderTransform3D(renderParent:DisplayObject):Void
+	{
+		if (__renderTransform3D == null)
+		{
+			__renderTransform3D = new Matrix3D();
+		}
+
+		if (renderParent != null && renderParent.__renderTransform3D != null)
+		{
+			__renderProjection = renderParent.__renderProjection;
+			__renderProjectionBase = renderParent.__renderProjectionBase;
+
+			var rawData = __renderTransform3D.rawData;
+
+			if (__transform3D != null)
+			{
+				__syncTransform3D();
+				var source = __transform3D.rawData;
+
+				for (i in 0...16)
+				{
+					rawData[i] = source[i];
+				}
+			}
+			else
+			{
+				__renderTransform3D.identity();
+				rawData[0] = __transform.a;
+				rawData[1] = __transform.b;
+				rawData[4] = __transform.c;
+				rawData[5] = __transform.d;
+				rawData[12] = __transform.tx;
+				rawData[13] = __transform.ty;
+			}
+
+			if (__scrollRect != null)
+			{
+				__renderTransform3D.prependTranslation(-__scrollRect.x, -__scrollRect.y, 0);
+			}
+
+			__renderTransform3D.append(renderParent.__renderTransform3D);
+		}
+		else
+		{
+			var container = __getProjectionContainer();
+			if (container == null) container = Lib.current;
+
+			__renderProjection = container;
+			__renderProjectionBase = container != null ? __getProjectionBase(container) : null;
+			__renderTransform3D.copyFrom(__getTransform3DTo(__renderProjectionBase, true));
+		}
 	}
 
 	// The stage looks at the 3D matrices of its objects before each frame, since a matrix can be changed
@@ -2429,13 +2501,95 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return container.__transform3D != null ? container.parent : container;
 	}
 
-	// The focal length this object's projection draws with: measured against the stage width for every
-	// projection, the stage's own included, though its focalLength property measures against 500
-	@:noCompletion private function __getProjectionFocalLength():Float
+	// The center of the projection that `container` has, in its space, into `center`, and the focal length
+	// it draws with: measured against the stage width for every projection, the stage's own included,
+	// though the stage's focalLength property measures against 500. A null container gives the default
+	// projection of an object that has no stage.
+	@:noCompletion private static function __getProjectionValues(container:DisplayObject, center:Point):Float
 	{
-		var stage = this.stage != null ? this.stage : (Lib.current != null ? Lib.current.stage : null);
-		var width:Float = stage != null ? stage.stageWidth : 500;
-		return PerspectiveProjection.__getFocalLength(__getPerspectiveProjection(false).__fieldOfView, width);
+		var stage = (container != null && container.stage != null) ? container.stage : (Lib.current != null ? Lib.current.stage : null);
+		var fieldOfView = 55.0;
+
+		if (container != null && container.__perspectiveProjection != null)
+		{
+			center.copyFrom(container.__perspectiveProjection.__projectionCenter);
+			fieldOfView = container.__perspectiveProjection.__fieldOfView;
+		}
+		else if (container != null && container != container.stage && stage != null)
+		{
+			// The root's default is centered on the stage
+			center.setTo(stage.stageWidth / 2, stage.stageHeight / 2);
+		}
+		else
+		{
+			center.setTo(250, 250);
+		}
+
+		return PerspectiveProjection.__getFocalLength(fieldOfView, stage != null ? stage.stageWidth : 500);
+	}
+
+	// The scale at which content drawn in 3D is rasterized, as a matrix: the most pixels a unit of `bounds`
+	// covers along each pair of its edges once projected, so that a plane leaning toward the viewer stays
+	// sharp, and at most 8 pixels a unit, for edges that come close to the eye
+	@:noCompletion private function __getRenderScale3D(bounds:Rectangle, displayMatrix:Matrix, out:Matrix):Void
+	{
+		var corners = [new Point(), new Point(), new Point(), new Point()];
+		var drawn = [
+			__projectRender3D(bounds.x, bounds.y, corners[0]),
+			__projectRender3D(bounds.right, bounds.y, corners[1]),
+			__projectRender3D(bounds.right, bounds.bottom, corners[2]),
+			__projectRender3D(bounds.x, bounds.bottom, corners[3])
+		];
+
+		if (displayMatrix != null)
+		{
+			for (corner in corners)
+			{
+				displayMatrix.__transformPoint(corner);
+			}
+		}
+
+		inline function edge(from:Int, to:Int, length:Float):Float
+		{
+			return (drawn[from] && drawn[to] && length > 0) ? Point.distance(corners[from], corners[to]) / length : 0;
+		}
+
+		var scaleX = Math.max(edge(0, 1, bounds.width), edge(3, 2, bounds.width));
+		var scaleY = Math.max(edge(0, 3, bounds.height), edge(1, 2, bounds.height));
+
+		// Past the near plane only one pair of edges may be left to measure
+		if (scaleX == 0) scaleX = scaleY;
+		if (scaleY == 0) scaleY = scaleX;
+
+		out.setTo(scaleX > 8 ? 8 : scaleX, 0, 0, scaleY > 8 ? 8 : scaleY, 0, 0);
+	}
+
+	// Where the local point (x, y, 0) of an object drawn in 3D is drawn, in the Stage's space, into `out`;
+	// false when it is nearer than the near plane, focalLength / 20 in front of the eye, where Flash stops
+	// drawing
+	@:noCompletion private function __projectRender3D(x:Float, y:Float, out:Point):Bool
+	{
+		var rawData = __renderTransform3D.rawData;
+		var focalLength = __getProjectionValues(__renderProjection, out);
+		var centerX = out.x;
+		var centerY = out.y;
+
+		var w = 1 + (rawData[2] * x + rawData[6] * y + rawData[14]) / focalLength;
+
+		if (w <= 0.05)
+		{
+			return false;
+		}
+
+		out.x = centerX + (rawData[0] * x + rawData[4] * y + rawData[12] - centerX) / w;
+		out.y = centerY + (rawData[1] * x + rawData[5] * y + rawData[13] - centerY) / w;
+
+		if (__renderProjectionBase != null)
+		{
+			__renderProjectionBase.__renderTransform.__transformPoint(out);
+		}
+
+		return true;
 	}
 
 	// Concatenates the transforms from this object up to `container`, which is left out, or to the top;

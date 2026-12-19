@@ -18,12 +18,14 @@ class Context3DTextField
 	public static function render(textField:TextField, renderer:OpenGLRenderer):Void
 	{
 		renderer.__softwareRenderer.__pixelRatio = renderer.__pixelRatio;
+		textField.__graphics.__renderIn3D = textField.__renderTransform3D != null;
 
 		#if (js && html5)
 		CanvasTextField.render(textField, cast renderer.__softwareRenderer, textField.__worldTransform);
 		#elseif lime_cairo
 		CairoTextField.render(textField, cast renderer.__softwareRenderer, textField.__worldTransform);
 		#end
+		textField.__graphics.__renderIn3D = false;
 		textField.__graphics.__hardwareDirty = false;
 	}
 

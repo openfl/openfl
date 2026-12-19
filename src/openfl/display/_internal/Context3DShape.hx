@@ -51,7 +51,7 @@ class Context3DShape
 
 				matrix.concat(graphics.__worldTransform);
 
-				renderer.applyMatrix(renderer.__getMatrix(matrix, AUTO));
+				renderer.applyMatrix(getMatrix(shape, matrix, renderer));
 
 				Matrix.__pool.release(matrix);
 
@@ -77,6 +77,24 @@ class Context3DShape
 		}
 	}
 
+	// The matrix of the graphics bitmap, whose `transform` is in the Stage's space, or in the shape's own
+	// space at the raster scale when the shape is drawn in 3D
+	private static function getMatrix(shape:DisplayObject, transform:Matrix, renderer:OpenGLRenderer):Array<Float>
+	{
+		if (shape.__renderTransform3D == null)
+		{
+			return renderer.__getMatrix(transform, AUTO);
+		}
+
+		var scale = shape.__graphics.__renderScale3D;
+		var matrix = Matrix.__pool.get();
+		matrix.copyFrom(transform);
+		matrix.scale(1 / scale.a, 1 / scale.d);
+		var values = renderer.__getMatrix3D(matrix, shape);
+		Matrix.__pool.release(matrix);
+		return values;
+	}
+
 	public static function renderMask(shape:DisplayObject, renderer:OpenGLRenderer):Void
 	{
 		var graphics = shape.__graphics;
@@ -94,7 +112,7 @@ class Context3DShape
 				var shader = renderer.__maskShader;
 				renderer.setShader(shader);
 				renderer.applyBitmapData(graphics.__bitmap, true);
-				renderer.applyMatrix(renderer.__getMatrix(graphics.__worldTransform, AUTO));
+				renderer.applyMatrix(getMatrix(shape, graphics.__worldTransform, renderer));
 				renderer.updateShader();
 
 				var vertexBuffer = graphics.__bitmap.getVertexBuffer(context);

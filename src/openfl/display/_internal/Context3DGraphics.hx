@@ -717,7 +717,8 @@ class Context3DGraphics
 	{
 		if (!graphics.__visible || graphics.__commands.length == 0) return;
 
-		if ((graphics.__bitmap != null && !graphics.__dirty) || !isCompatible(graphics))
+		// Content drawn in 3D is rasterized and drawn as a plane, as Flash draws it
+		if ((graphics.__bitmap != null && !graphics.__dirty) || graphics.__owner.__renderTransform3D != null || !isCompatible(graphics))
 		{
 			// if (graphics.__quadBuffer != null || graphics.__triangleIndexBuffer != null) {
 
@@ -748,12 +749,15 @@ class Context3DGraphics
 				renderer.__softwareRenderer.__worldTransform = renderer.__worldTransform;
 			}
 
+			graphics.__renderIn3D = graphics.__owner.__renderTransform3D != null;
+
 			#if (js && html5)
 			CanvasGraphics.render(graphics, cast renderer.__softwareRenderer);
 			#elseif lime_cairo
 			CairoGraphics.render(graphics, cast renderer.__softwareRenderer);
 			#end
 
+			graphics.__renderIn3D = false;
 			renderer.__softwareRenderer.__worldTransform = cacheTransform;
 		}
 		else

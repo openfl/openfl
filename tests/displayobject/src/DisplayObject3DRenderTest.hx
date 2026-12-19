@@ -1,0 +1,291 @@
+package;
+
+import openfl.display.Bitmap;
+import openfl.display.BitmapData;
+import openfl.display.DisplayObjectContainer;
+import openfl.display.Shape;
+import openfl.display.Sprite;
+import openfl.display.Stage;
+import openfl.geom.Matrix3D;
+import openfl.geom.PerspectiveProjection;
+import openfl.geom.Point;
+import openfl.geom.Vector3D;
+import openfl.Lib;
+import utest.Assert;
+import utest.Test;
+
+// Draws 3D display objects on the stage with the renderer, reads the window's pixels back, and compares
+// where each object is drawn with where AIR 32 (air-oracle) draws the same scene on a stage of the same
+// size: the box of each color within 2 pixels and its extreme points along the diagonals within 3, as the
+// edges of the two renderers differ in their anti-aliasing and the extreme points move along slanted
+// edges. AIR's pictures are 800 x 600, the size of the test window; on a stage of another size, or
+// without a window that can be read, the tests pass without checking. With OPENFL_TEST_PICTURES set to a
+// folder, the pictures are saved there.
+class DisplayObject3DRenderTest extends Test
+{
+	#if (!flash && lime)
+	public function test_basics()
+	{
+		// rotationY, rotationX with z, z alone, nested 3D containers, a 2D container with its own
+		// projection, and a plane turned away from the viewer
+		check("basics", buildBasics, [
+			[0xFF0000, 100, 58, 148, 181, 100, 80, 147, 58, 147, 168, 100, 180],
+			[0x00FF00, 312, 88, 401, 166, 312, 88, 400, 88, 400, 165, 318, 165],
+			[0x0000FF, 487, 142, 559, 214, 487, 142, 558, 142, 558, 213, 487, 213],
+			[0xFFFF00, 188, 329, 292, 412, 188, 329, 260, 331, 291, 411, 220, 404],
+			[0xFF00FF, 476, 398, 597, 476, 513, 398, 596, 400, 557, 475, 476, 465],
+			[0x00FFFF, 650, 420, 795, 492, 650, 420, 750, 420, 794, 491, 681, 490]
+		]);
+	}
+
+	public function test_geomTransform()
+	{
+		// The five cases of the image test of Ruffle's geom_transform: identity, scale, rotation,
+		// translation with z, and all of them
+		check("geom_transform", buildGeomTransform, [
+			[0xFF0000, 10, 10, 61, 61, 10, 10, 60, 10, 60, 60, 10, 60],
+			[0x00FF00, 160, 10, 236, 161, 160, 10, 235, 10, 235, 160, 160, 160],
+			[0x00FFFF, 285, 10, 354, 79, 310, 10, 353, 35, 329, 77, 285, 53],
+			[0x0000FF, 99, 221, 144, 265, 99, 221, 143, 221, 143, 264, 99, 264],
+			[0xFF00FF, 166, 220, 309, 380, 232, 220, 308, 264, 244, 377, 166, 336]
+		]);
+	}
+
+	public function test_displayObjectZ()
+	{
+		// Bitmaps on the stage, drawn with the stage's projection, after the image test of Ruffle's
+		// displayobject_z: z of 0, 350 and 150, one far away near the vanishing point, one near the eye,
+		// and the near plane: focalLength / 20 in front of the eye, at z = -729.98 on an 800 wide stage,
+		// so z = -725 is drawn, 17.7 times its size, and z = -735 is not. AIR blurs the corners of the
+		// one drawn so large, so only its box is compared.
+		check("displayobject_z", buildDisplayObjectZ, [
+			[0xFF0000, 0, 0, 101, 101, 0, 0, 100, 0, 100, 100, 0, 100],
+			[0x00FF00, 216, 79, 285, 148, 216, 79, 284, 79, 284, 147, 216, 147],
+			[0x0000FF, 208, 376, 293, 460, 208, 376, 292, 376, 292, 459, 208, 459],
+			[0xFFFF00, 253, 253, 267, 267, 253, 253, 266, 253, 266, 266, 253, 266],
+			[0xFF00FF, 605, 339, 675, 410],
+			[0x00FFFF],
+			[0x800000, 529, 86, 694, 251, 529, 86, 693, 86, 693, 250, 529, 250]
+		], true);
+	}
+
+	// The scenes, also drawn by AIR from the same code in AS3
+
+	public static function buildBasics(root:Sprite):Void
+	{
+		var s = shape(root, 0xFF0000, 100, 80);
+		s.rotationY = 45;
+		var b = bitmap(root, 0x00FF00, 100, 300, 60);
+		b.rotationX = 40;
+		b.z = 100;
+		s = shape(root, 0x0000FF, 520, 80);
+		s.z = 300;
+		var outer = sprite(root, 150, 330);
+		outer.rotationY = 30;
+		var inner = sprite(outer, 0, 0);
+		inner.rotationX = 30;
+		inner.z = 50;
+		s = shape(inner, 0xFFFF00, 0, 0);
+		var k = sprite(root, 420, 330);
+		k.scaleX = 1.5;
+		k.rotation = 10;
+		k.transform.perspectiveProjection = new PerspectiveProjection();
+		k.transform.perspectiveProjection.focalLength = 400;
+		k.transform.perspectiveProjection.projectionCenter = new Point(200, 150);
+		s = shape(k, 0xFF00FF, 30, 20);
+		s.z = 120;
+		s.rotationY = 35;
+		s.rotationX = -15;
+		s = shape(root, 0x00FFFF, 650, 420);
+		s.rotationX = -60;
+	}
+
+	public static function buildGeomTransform(root:Sprite):Void
+	{
+		var m = new Matrix3D();
+		var b1 = bitmap(sprite(root, 10, 10), 0xFF0000, 50, 0, 0);
+		m.identity();
+		b1.transform.matrix3D = m.clone();
+		var b2 = bitmap(sprite(root, 160, 10), 0x00FF00, 50, 0, 0);
+		m.identity();
+		m.appendScale(1.5, 3, 1);
+		b2.transform.matrix3D = m.clone();
+		var b3 = bitmap(sprite(root, 310, 10), 0x00FFFF, 50, 0, 0);
+		m.identity();
+		m.appendRotation(30, Vector3D.Z_AXIS);
+		b3.transform.matrix3D = m.clone();
+		var b4 = bitmap(sprite(root, 10, 160), 0x0000FF, 50, 0, 0);
+		m.identity();
+		m.appendTranslation(50, 50, 100);
+		b4.transform.matrix3D = m.clone();
+		var b5 = bitmap(sprite(root, 160, 160), 0xFF00FF, 50, 0, 0);
+		m.identity();
+		m.appendScale(2, 3, 1);
+		m.appendRotation(30, Vector3D.Z_AXIS);
+		m.appendTranslation(50, 50, 100);
+		b5.transform.matrix3D = m.clone();
+	}
+
+	public static function buildDisplayObjectZ(stage:DisplayObjectContainer):Void
+	{
+		var s = new Sprite();
+		stage.addChild(s);
+		bitmap(s, 0xFF0000, 100, 0, 0).z = 0;
+		bitmap(s, 0x00FF00, 100, 200, 0).z = 350;
+		bitmap(s, 0x0000FF, 100, 200, 400).z = 150;
+		bitmap(s, 0xFFFF00, 1000, 400, 400).z = 49500;
+		bitmap(s, 0xFF00FF, 4, 270, 255).z = -725;
+		bitmap(s, 0x00FFFF, 4, 270, 255).z = -735;
+		bitmap(s, 0x800000, 100, 420, 150).z = -300;
+	}
+
+	// Builds the scene on a white background over everything else, draws the stage and measures it
+	private static function check(name:String, build:Dynamic->Void, expected:Array<Array<Int>>, onStage:Bool = false):Void
+	{
+		var stage = Lib.current.stage;
+
+		if (stage == null || stage.context3D == null || stage.window == null || stage.stageWidth != 800 || stage.stageHeight != 600)
+		{
+			Assert.pass("No 800 x 600 stage drawn with OpenGL");
+			return;
+		}
+
+		var scene = new Sprite();
+		scene.graphics.beginFill(0xFFFFFF);
+		scene.graphics.drawRect(0, 0, 800, 600);
+		scene.graphics.endFill();
+		Lib.current.addChild(scene);
+		var stageScene = new Sprite();
+		stage.addChild(stageScene);
+
+		build(onStage ? stageScene : scene);
+
+		var colors = [for (item in expected) item[0]];
+		var image = render(stage);
+		var measured = measure(image, colors);
+
+		#if sys
+		var folder = Sys.getEnv("OPENFL_TEST_PICTURES");
+		if (folder != null)
+		{
+			sys.io.File.saveBytes(folder + "/" + name + ".png", image.encode(PNG));
+		}
+		#end
+
+		for (i in 0...expected.length)
+		{
+			var item = expected[i];
+			var found = measured[i];
+			var color = StringTools.hex(item[0], 6);
+
+			if (item.length == 1)
+			{
+				Assert.isNull(found, color + " is not drawn");
+				continue;
+			}
+
+			Assert.notNull(found, color + " is drawn");
+			if (found == null) continue;
+
+			for (j in 1...item.length)
+			{
+				var tolerance = j <= 4 ? 2 : 3;
+				Assert.isTrue(Math.abs(found[j - 1] - item[j]) <= tolerance, color + " value " + j + ": " + found[j - 1] + " for AIR's " + item[j]);
+			}
+		}
+
+		Lib.current.removeChild(scene);
+		stage.removeChild(stageScene);
+	}
+
+	@:access(openfl.display.Stage)
+	public static function render(stage:Stage):lime.graphics.Image
+	{
+		stage.__forceRender = true;
+		stage.__render(stage.window.context);
+		stage.__forceRender = false;
+		return stage.window.readPixels();
+	}
+
+	// For each color, the box of the pixels near it (left, top, right, bottom, the right and bottom edges
+	// outside) and its extreme pixels along the diagonals (top left, top right, bottom right, bottom left,
+	// x then y), or null when no pixel is near it
+	public static function measure(image:lime.graphics.Image, colors:Array<Int>):Array<Array<Int>>
+	{
+		var result:Array<Array<Int>> = [for (color in colors) null];
+
+		for (y in 0...image.height)
+		{
+			for (x in 0...image.width)
+			{
+				var pixel = image.getPixel32(x, y, ARGB32);
+
+				for (i in 0...colors.length)
+				{
+					var color = colors[i];
+
+					if (Math.abs(((pixel >> 16) & 0xFF) - ((color >> 16) & 0xFF)) < 64
+						&& Math.abs(((pixel >> 8) & 0xFF) - ((color >> 8) & 0xFF)) < 64
+						&& Math.abs((pixel & 0xFF) - (color & 0xFF)) < 64)
+					{
+						var r = result[i];
+
+						if (r == null)
+						{
+							r = result[i] = [x, y, x + 1, y + 1, x, y, x, y, x, y, x, y];
+						}
+
+						if (x < r[0]) r[0] = x;
+						if (y < r[1]) r[1] = y;
+						if (x + 1 > r[2]) r[2] = x + 1;
+						if (y + 1 > r[3]) r[3] = y + 1;
+						if (x + y < r[4] + r[5]) setPoint(r, 4, x, y);
+						if (x - y > r[6] - r[7]) setPoint(r, 6, x, y);
+						if (x + y > r[8] + r[9]) setPoint(r, 8, x, y);
+						if (x - y < r[10] - r[11]) setPoint(r, 10, x, y);
+						break;
+					}
+				}
+			}
+		}
+
+		return result;
+	}
+
+	private static inline function setPoint(r:Array<Int>, i:Int, x:Int, y:Int):Void
+	{
+		r[i] = x;
+		r[i + 1] = y;
+	}
+	#end
+
+	private static function shape(parent:DisplayObjectContainer, color:Int, x:Float, y:Float):Shape
+	{
+		var s = new Shape();
+		s.graphics.beginFill(color);
+		s.graphics.drawRect(0, 0, 100, 100);
+		s.graphics.endFill();
+		parent.addChild(s);
+		s.x = x;
+		s.y = y;
+		return s;
+	}
+
+	private static function bitmap(parent:DisplayObjectContainer, color:Int, size:Int, x:Float, y:Float):Bitmap
+	{
+		var b = new Bitmap(new BitmapData(size, size, false, color));
+		parent.addChild(b);
+		b.x = x;
+		b.y = y;
+		return b;
+	}
+
+	private static function sprite(parent:DisplayObjectContainer, x:Float, y:Float):Sprite
+	{
+		var s = new Sprite();
+		parent.addChild(s);
+		s.x = x;
+		s.y = y;
+		return s;
+	}
+}
