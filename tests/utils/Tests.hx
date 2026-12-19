@@ -13,6 +13,7 @@ class Tests
 		runner.addCase(new MemoryTest());
 		runner.addCase(new NamespaceTest());
 		runner.addCase(new QNameTest());
+		runner.addCase(new RegExpCorpusTest());
 		runner.addCase(new RegExpStringTest());
 		runner.addCase(new RegExpTest());
 		runner.addCase(new TimerEventTest());
