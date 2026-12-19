@@ -188,6 +188,13 @@ class RegExpStringTest extends Test
 		}
 		// a two-digit reference below 10 moves on by two characters only, as Flash Player does
 		Assert.equals("b2-a1", replace("ab", new RegExp("(a)(b)"), "$02-$01"));
+		// AIR 32 (air-oracle): $' stops at a NUL, $` does not
+		var nul = String.fromCharCode(0);
+		Assert.equals("[]" + nul + "b", replace("a" + nul + "b", new RegExp("a"), "[$']"));
+		Assert.equals("b[bc]c", replace("b" + nul + "ac", new RegExp(nul + "a"), "[$`c]"));
+		Assert.equals("a[]" + nul + "c", replace("ab" + nul + "c", new RegExp("b"), "[$']"));
+		Assert.equals("[a" + nul + "]b", replace("a" + nul + "b", new RegExp("a" + nul), "[$&]"));
+		Assert.equals("a[" + nul + "]b", replace("a" + nul + "b", new RegExp("(" + nul + ")"), "[$1]"));
 	}
 
 	public function test_replaceFunction()

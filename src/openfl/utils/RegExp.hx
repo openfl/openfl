@@ -330,7 +330,10 @@ class RegExp
 				}
 				else if (next == "'".code)
 				{
+					// avmplus copies what follows the match as a C string, which ends at a NUL
 					insert = text.substring(end, length);
+					var zero = insert.indexOf(String.fromCharCode(0));
+					if (zero >= 0) insert = insert.substr(0, zero);
 				}
 				else if (next >= "0".code && next <= "9".code)
 				{

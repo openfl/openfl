@@ -124,6 +124,11 @@ class RegExpTest extends Test
 		Assert.equals("/\\/a/x/i/i", new RegExp("\\/a/x/i").toString());
 		Assert.isTrue(new RegExp("\\/a/x/i").ignoreCase);
 		Assert.isFalse(new RegExp("\\/a/x/i").extended);
+		// AIR 32 (air-oracle): Flash Player's scan of the source stops at a NUL
+		var nul = String.fromCharCode(0);
+		Assert.isFalse(new RegExp("/a" + nul + "/g").global);
+		Assert.isTrue(new RegExp("/a" + nul + "/g").test("/a" + nul + "/g"));
+		Assert.isTrue(new RegExp("/a/g" + nul).global);
 		// flags given, even empty, turn the rule off
 		Assert.equals("//abc/g/", new RegExp("/abc/g", "").toString());
 		Assert.isFalse(new RegExp("/abc/g", "").global);
@@ -351,6 +356,11 @@ class RegExpTest extends Test
 		result = new RegExp("(?P<zz>a)(?P<aa>b)").exec("ab");
 		Assert.equals("aa,zz", result.names.join(","));
 		Assert.equals("b,a", result.namedValues.join(","));
+
+		// AIR 32 (air-oracle): (?P< after a NUL is not seen
+		var nul = String.fromCharCode(0);
+		Assert.equals(0, new RegExp(nul + "(?P<n>a)").exec(nul + "a").names.length);
+		Assert.equals("n", new RegExp("(?P<n>a)" + nul).exec("a" + nul).names.join(","));
 	}
 	#end
 
