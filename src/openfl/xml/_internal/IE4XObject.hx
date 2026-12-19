@@ -8,7 +8,9 @@ package openfl.xml._internal;
 	that reads, writes, deletes or tests a property of a value whose type it
 	does not know: the value is an XML or XMLList value when it is an
 	`IE4XObject`. Lib refers to this interface so that the XML classes are
-	only compiled into a project that uses them.
+	only compiled into a project that uses them, and so it names neither
+	class: a list given or returned here is an `E4XList`, a node an
+	`E4XNode`.
 
 	A property name is a String (`"a"`, `"@a"` for an attribute, `"*"`,
 	`"@*"`, or an index such as `"0"`), a number, which is an index when it is
@@ -28,14 +30,15 @@ interface IE4XObject
 
 	/**
 		The filtering predicate operator, `x.(predicate)`: section 11.2.4. A
-		new list of the items, in order, for which `predicate` returns true;
-		an XML value is filtered as a list of itself. The new list has no
+		new list of the items, in order, for which `predicate`, a function
+		given each item and returning a Bool, returns true; an XML value is
+		filtered as a list of itself. The new list has no
 		target, so assigning to a name of it when it is empty creates nothing.
 
 		Serves compiled ActionScript 3.0 code, which looks up a name of the
 		predicate on the item first, with `hasProperty()` and `getProperty()`.
 	**/
-	public function filter(predicate:E4XNode->Bool):E4XList;
+	public function filter(predicate:Dynamic->Bool):Dynamic;
 
 	/**
 		[[Descendants]] with a name matched as the E4X syntax matches it, for
@@ -44,7 +47,7 @@ interface IE4XObject
 
 		Serves compiled ActionScript 3.0 code.
 	**/
-	public function getDescendants(name:Dynamic, attribute:Bool = false):E4XList;
+	public function getDescendants(name:Dynamic, attribute:Bool = false):Dynamic;
 
 	/**
 		[[Get]]: the value of `x.a`, `x.@a`, `x[e]`, `x.*`, `x.@*`, `x.ns::a`,
