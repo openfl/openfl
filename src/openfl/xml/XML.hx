@@ -462,6 +462,19 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	}
 
 	/**
+		The `in` operator of ActionScript 3.0, `name in object`: whether the
+		XML object has a property of the name, as `hasOwnProperty()`
+		tells, or the name is one that the prototype of XML has in Flash
+		Player, such as `"toString"`. A QName is taken as its string.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public inline function hasProperty(name:Dynamic):Bool
+	{
+		return this.hasProperty(name);
+	}
+
+	/**
 		Checks to see whether the XML object contains simple content. An XML
 		object contains simple content if it represents a text node, an
 		attribute node, or an XML element that has no child elements. XML

@@ -56,6 +56,18 @@ interface IE4XObject
 	public function getProperty(name:Dynamic, attribute:Bool = false):Dynamic;
 
 	/**
+		The `in` operator, `name in x`, as Flash Player applies it:
+		[[HasProperty]] for the name's string (an index, a child element, or
+		with `@` an attribute), or one of the names that XML's prototype has,
+		such as `"toString"`. A QName is taken as its string, `"uri::name"`,
+		as Flash Player takes it. A filter's predicate looks a name up on the
+		item with this first.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	public function hasProperty(name:Dynamic):Bool;
+
+	/**
 		[[Put]]: every assignment to a property, as `x.a = v`, `x.@a = v`,
 		`x.ns::a = v` and `list[i] = v`.
 

@@ -260,6 +260,20 @@ class E4XList implements IE4XObject
 		return false;
 	}
 
+	public function hasProperty(name:Dynamic):Bool
+	{
+		if ((name is QName)) name = Std.string(name);
+		var index = E4XName.toIndex(name);
+		if (index >= 0) return index < __nodes.length;
+		if (E4XNode.__prototypeNames.indexOf(Std.string(name)) != -1) return true;
+		var property = E4XName.from(name);
+		for (node in __nodes)
+		{
+			if (node.__hasProperty(property)) return true;
+		}
+		return false;
+	}
+
 	public function hasSimpleContent():Bool
 	{
 		if (__nodes.length == 1) return __nodes[0].hasSimpleContent();

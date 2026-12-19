@@ -310,6 +310,19 @@ abstract XMLList(E4XList) from E4XList to E4XList
 	}
 
 	/**
+		The `in` operator of ActionScript 3.0, `name in object`: whether the
+		XML objects of the list have a property of the name, as `hasOwnProperty()`
+		tells, or the name is one that the prototype of XML has in Flash
+		Player, such as `"toString"`. A QName is taken as its string.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public inline function hasProperty(name:Dynamic):Bool
+	{
+		return this.hasProperty(name);
+	}
+
+	/**
 		Checks whether the XMLList object contains simple content. An XMLList
 		object is considered to contain simple content if it is empty, if it
 		contains a single XML item with simple content, or if it contains no

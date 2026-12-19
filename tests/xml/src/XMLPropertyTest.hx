@@ -386,6 +386,143 @@ class XMLPropertyTest extends Test
 		Assert.equals(2, list.length());
 	}
 
+	// The in operator
+
+	public function test_hasProperty_ofChildrenAttributesAndIndices():Void
+	{
+		// AIR 32, x = <a c="1"><b/></a>: "b" in x is true, "c" in x false, "@c" in x true, "@b" in x
+		// false; "0" in x and 0 in x true, 1 in x false
+		var x = new XML("<a c=\"1\"><b/></a>");
+		Assert.isTrue(x.hasProperty("b"));
+		Assert.isFalse(x.hasProperty("c"));
+		Assert.isTrue(x.hasProperty("@c"));
+		Assert.isFalse(x.hasProperty("@b"));
+		Assert.isTrue(x.hasProperty("0"));
+		Assert.isTrue(x.hasProperty(0));
+		Assert.isFalse(x.hasProperty(1));
+
+		// AIR 32, x = <a><b/></a>: with n:uint = 0, n in x is true; 0.5 in x, "00" in x and "-1" in x
+		// are false
+		var y = new XML("<a><b/></a>");
+		Assert.isTrue(y.hasProperty(0.0));
+		Assert.isFalse(y.hasProperty(0.5));
+		Assert.isFalse(y.hasProperty("00"));
+		Assert.isFalse(y.hasProperty("-1"));
+	}
+
+	public function test_hasProperty_ofWildcards():Void
+	{
+		// AIR 32: "*" in <a/> and "@*" in <a/> are false, "@*" in <a c="1"/> is true; "*" in
+		// <a xmlns:p="P"><p:b/></a> is true
+		var x = new XML("<a/>");
+		Assert.isFalse(x.hasProperty("*"));
+		Assert.isFalse(x.hasProperty("@*"));
+		Assert.isTrue(new XML("<a c=\"1\"/>").hasProperty("@*"));
+		Assert.isTrue(new XML("<a xmlns:p=\"P\"><p:b/></a>").hasProperty("*"));
+	}
+
+	public function test_hasProperty_takesAQNameAsItsString():Void
+	{
+		// AIR 32, x = <a xmlns:p="P"><p:b/></a>: new QName("P", "b") in x and new QName("", "b") in x
+		// are false, as their strings "P::b" and "b" name no child; new QName("P", "b") in l is false
+		// for l = new XMLList("<r xmlns:p=\"P\"><p:b/></r>")
+		var x = new XML("<a xmlns:p=\"P\"><p:b/></a>");
+		Assert.isFalse(x.hasProperty(new QName("P", "b")));
+		Assert.isFalse(x.hasProperty(new QName("", "b")));
+		Assert.isFalse(x.child("b").hasProperty(new QName("P", "b")));
+		Assert.isFalse(new XMLList("<r xmlns:p=\"P\"><p:b/></r>").hasProperty(new QName("P", "b")));
+	}
+
+	public function test_hasProperty_ofPrototypeNames():Void
+	{
+		// AIR 32: these names are in an XML and in an XMLList, an empty one included, with no child
+		// of the name; hasOwnProperty("toString") is false and hasOwnProperty("b") true for <a><b/></a>
+		var names = [
+			"addNamespace", "appendChild", "attribute", "attributes", "child", "childIndex", "children", "comments", "contains", "copy",
+			"descendants", "elements", "hasComplexContent", "hasOwnProperty", "hasSimpleContent", "inScopeNamespaces", "insertChildAfter",
+			"insertChildBefore", "length", "localName", "name", "namespace", "namespaceDeclarations", "nodeKind", "normalize", "parent",
+			"processingInstructions", "prependChild", "propertyIsEnumerable", "removeNamespace", "replace", "setChildren", "setLocalName",
+			"setName", "setNamespace", "text", "toJSON", "toString", "toXMLString", "valueOf", "constructor", "isPrototypeOf",
+			"setPropertyIsEnumerable", "toLocaleString"
+		];
+		var x = new XML("<a/>");
+		var list = new XMLList();
+		for (name in names)
+		{
+			Assert.isTrue(x.hasProperty(name), name);
+			Assert.isTrue(list.hasProperty(name), name);
+		}
+
+		// AIR 32: none of these is in an XML or an XMLList
+		var others = [
+			"notification", "setNotification", "prototype", "settings", "setSettings", "defaultSettings", "ignoreComments", "prettyPrinting",
+			"__proto__", "hasProperty", "none", "decodeURI", "Object", "XML", "trace"
+		];
+		for (name in others)
+		{
+			Assert.isFalse(x.hasProperty(name), name);
+			Assert.isFalse(list.hasProperty(name), name);
+		}
+
+		// AIR 32: "toString" in new XML("t") and "appendChild" in it are true; for <a><toString/></a>,
+		// "toString" in x and x.hasOwnProperty("toString") are true
+		Assert.isTrue(new XML("t").hasProperty("toString"));
+		Assert.isTrue(new XML("t").hasProperty("appendChild"));
+		var y = new XML("<a><b/></a>");
+		Assert.isFalse(y.hasOwnProperty("toString"));
+		Assert.isTrue(y.hasOwnProperty("b"));
+		var z = new XML("<a><toString/></a>");
+		Assert.isTrue(z.hasProperty("toString"));
+		Assert.isTrue(z.hasOwnProperty("toString"));
+
+	}
+
+	public function test_hasProperty_ofTextNodes():Void
+	{
+		// AIR 32: "b" in new XML("t") is false, 0 in it true
+		var text = new XML("t");
+		Assert.isFalse(text.hasProperty("b"));
+		Assert.isTrue(text.hasProperty(0));
+	}
+
+	public function test_hasProperty_ofXMLList():Void
+	{
+		// AIR 32, x = <a><b><c/></b></a>: "c" in x.b, 0 in x.b, "toString" in x.b and "length" in x.b
+		// are true, 1 in x.b false
+		var x = new XML("<a><b><c/></b></a>");
+		var list = x.child("b");
+		Assert.isTrue(list.hasProperty("c"));
+		Assert.isTrue(list.hasProperty(0));
+		Assert.isFalse(list.hasProperty(1));
+		Assert.isTrue(list.hasProperty("length"));
+
+		// AIR 32, x = <a c="1"><b c="2"/></a>: "@c" in x.b is true, "@d" in x.b false
+		var y = new XML("<a c=\"1\"><b c=\"2\"/></a>");
+		Assert.isTrue(y.child("b").hasProperty("@c"));
+		Assert.isFalse(y.child("b").hasProperty("@d"));
+
+		// AIR 32: for an empty x.b of <a/>, "toString" in x.b is true, 0 and "b" false
+		var empty = new XML("<a/>").child("b");
+		Assert.isTrue(empty.hasProperty("toString"));
+		Assert.isFalse(empty.hasProperty(0));
+		Assert.isFalse(empty.hasProperty("b"));
+	}
+
+	public function test_hasProperty_inFilter():Void
+	{
+		// AIR 32: a name in a filter is looked up on the item first, so with a field c = 5 of the
+		// class, x.b.(c == 1) of <a><b><c>1</c></b><b><c>5</c></b></a> is <b><c>1</c></b>
+		var x = new XML("<a><b><c>1</c></b><b><c>5</c></b></a>");
+		var c = 5;
+		var found = x.child("b").filter(function(item:XML):Bool
+		{
+			var object:IE4XObject = (item : E4XNode);
+			var value:Dynamic = object.hasProperty("c") ? object.getProperty("c") : c;
+			return E4XNode.equals(value, 1);
+		});
+		Assert.equals("<b><c>1</c></b>", found.toXMLString());
+	}
+
 	// [[Descendants]]
 
 	public function test_getDescendants_isStrict():Void

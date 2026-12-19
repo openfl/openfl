@@ -32,6 +32,16 @@ class E4XNode implements IE4XObject
 	public static inline var PROCESSING_INSTRUCTION:Int = 5;
 	public static inline var XML_NAMESPACE:String = "http://www.w3.org/XML/1998/namespace";
 
+	// the properties that XML.prototype and XMLList.prototype have in Flash
+	// Player, which the in operator finds
+	@:noCompletion private static var __prototypeNames:Array<String> = [
+		"addNamespace", "appendChild", "attribute", "attributes", "child", "childIndex", "children", "comments", "contains", "copy", "descendants",
+		"elements", "hasComplexContent", "hasOwnProperty", "hasSimpleContent", "inScopeNamespaces", "insertChildAfter", "insertChildBefore",
+		"length", "localName", "name", "namespace", "namespaceDeclarations", "nodeKind", "normalize", "parent", "processingInstructions",
+		"prependChild", "propertyIsEnumerable", "removeNamespace", "replace", "setChildren", "setLocalName", "setName", "setNamespace", "text",
+		"toJSON", "toString", "toXMLString", "valueOf", "constructor", "isPrototypeOf", "setPropertyIsEnumerable", "toLocaleString"
+	];
+
 	public static var ignoreComments:Bool = true;
 	public static var ignoreProcessingInstructions:Bool = true;
 	public static var ignoreWhitespace:Bool = true;
@@ -496,22 +506,15 @@ class E4XNode implements IE4XObject
 	{
 		var index = E4XName.toIndex(name);
 		if (index >= 0) return index == 0;
-		if (__kind != ELEMENT) return false;
+		return __hasProperty(E4XName.from(name));
+	}
 
-		var propertyName = E4XName.from(name);
-		if (propertyName.attribute)
-		{
-			for (attribute in __attributes)
-			{
-				if (propertyName.matchesAttribute(attribute)) return true;
-			}
-			return false;
-		}
-		for (child in __children)
-		{
-			if (propertyName.matchesChild(child)) return true;
-		}
-		return false;
+	public function hasProperty(name:Dynamic):Bool
+	{
+		if ((name is QName)) name = Std.string(name);
+		var index = E4XName.toIndex(name);
+		if (index >= 0) return index == 0;
+		return __prototypeNames.indexOf(Std.string(name)) != -1 || __hasProperty(E4XName.from(name));
 	}
 
 	public function hasSimpleContent():Bool
@@ -1436,6 +1439,27 @@ class E4XNode implements IE4XObject
 			}
 		}
 		return list;
+	}
+
+	/**
+		[[HasProperty]] for a name: section 9.1.1.5.
+	**/
+	@:noCompletion private function __hasProperty(name:E4XName):Bool
+	{
+		if (__kind != ELEMENT) return false;
+		if (name.attribute)
+		{
+			for (attribute in __attributes)
+			{
+				if (name.matchesAttribute(attribute)) return true;
+			}
+			return false;
+		}
+		for (child in __children)
+		{
+			if (name.matchesChild(child)) return true;
+		}
+		return false;
 	}
 
 	/**
