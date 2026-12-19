@@ -1,0 +1,561 @@
+package;
+
+import openfl.errors.TypeError;
+import openfl.utils.RegExp;
+import utest.Assert;
+import utest.Test;
+
+/**
+	Tests of RegExp's constructor, properties, `exec()` and `test()`.
+
+	The expected values are Flash Player's: the output Flash Player gave for
+	Ruffle's tests regexp_constr, regexp_exec, regexp_extended,
+	regexp_multiargs, regexp_test and regexp_toString (each test names its
+	source), and the answers AIR 32 (air-oracle) gave to the probes kept with
+	the notes of this work.
+**/
+class RegExpTest extends Test
+{
+	// Ruffle's regexp_constr: Flash Player's output
+
+	public function test_constructorEmpty()
+	{
+		var re = new RegExp();
+		Assert.equals("//", re.toString());
+		Assert.equals("", re.source);
+		Assert.isFalse(re.dotall);
+		Assert.isFalse(re.extended);
+		Assert.isFalse(re.global);
+		Assert.isFalse(re.ignoreCase);
+		Assert.isFalse(re.multiline);
+	}
+
+	public function test_constructorFlags()
+	{
+		checkFlags("empty flags", "", "/empty flags/", false, false, false, false, false);
+		checkFlags("dotall flag", "s", "/dotall flag/s", true, false, false, false, false);
+		checkFlags("extended flag", "x", "/extended flag/x", false, true, false, false, false);
+		checkFlags("global flag", "g", "/global flag/g", false, false, true, false, false);
+		checkFlags("ignoreCase flag", "i", "/ignoreCase flag/i", false, false, false, true, false);
+		checkFlags("multiline flag", "m", "/multiline flag/m", false, false, false, false, true);
+		checkFlags("all flags", "sxgim", "/all flags/gimsx", true, true, true, true, true);
+		checkFlags("invalid flags", "|%?-/.\u3042a", "/invalid flags/", false, false, false, false, false);
+		checkFlags("uppercase flags", "SXGIM", "/uppercase flags/", false, false, false, false, false);
+		checkFlags("duplicate flags", "ssgg", "/duplicate flags/gs", true, false, true, false, false);
+	}
+
+	public function test_constructorFromRegExp()
+	{
+		var source = new RegExp("#((.*))$", "m");
+		var copy = new RegExp(source);
+		Assert.equals("/#((.*))$/m", copy.toString());
+		Assert.isTrue(copy.multiline);
+		Assert.isFalse(copy.global);
+
+		var dotall = new RegExp(new RegExp("dotall embedded flags", "s"));
+		Assert.equals("/dotall embedded flags/s", dotall.toString());
+		Assert.isTrue(dotall.dotall);
+
+		// TypeError #1100, with Flash Player's message
+		for (flags in ["", "s"])
+		{
+			var error:TypeError = null;
+			try
+			{
+				new RegExp(new RegExp("separate flags", "s"), flags);
+			}
+			catch (e:TypeError)
+			{
+				error = e;
+			}
+			Assert.notNull(error);
+			if (error != null)
+			{
+				Assert.equals(1100, error.errorID);
+				Assert.equals("Error #1100: Cannot supply flags when constructing one RegExp from another.", error.message);
+			}
+		}
+	}
+
+	public function test_constructorCopyKeepsNoLastIndex()
+	{
+		// AIR 32 (air-oracle) gives a copy of /ab/gi a lastIndex of 0, and a new object
+		var re = new RegExp("ab", "gi");
+		re.lastIndex = 2;
+		var copy = new RegExp(re);
+		Assert.equals(0, copy.lastIndex);
+		Assert.equals("/ab/gi", copy.toString());
+		Assert.isFalse(copy == re);
+		Assert.isTrue(copy.test("xAB"));
+	}
+
+	public function test_constructorValues()
+	{
+		// AIR 32 (air-oracle): a value is taken as its string
+		Assert.equals("/1.5/", new RegExp(1.5).toString());
+		Assert.equals("/true/", new RegExp(true).toString());
+		Assert.equals("/a/", new RegExp("a", 5).toString());
+		Assert.equals("/a/gimsx", new RegExp("a", "gimsxgimsx").toString());
+		Assert.equals("/a/gimsx", new RegExp("a", "xsmig").toString());
+		Assert.equals("/a/g", new RegExp("a", " g").toString());
+		Assert.equals("/a/g", new RegExp("a", "ygu").toString());
+	}
+
+	public function test_constructorSlashFlags()
+	{
+		// AIR 32 (air-oracle): with no flags, letters after a second unescaped slash are flags, and the source keeps the
+		// whole text
+		var re = new RegExp("/abc/g");
+		Assert.equals("/abc/g", re.source);
+		Assert.equals("//abc/g/g", re.toString());
+		Assert.isTrue(re.global);
+		Assert.isTrue(re.test("x/abc/g"));
+		Assert.isFalse(re.test("abc"));
+
+		Assert.equals("/a/b/gi/gi", new RegExp("a/b/gi").toString());
+		Assert.equals("/abc//", new RegExp("abc/").toString());
+		Assert.equals("///x/x", new RegExp("//x").toString());
+		Assert.isTrue(new RegExp("//x").extended);
+		Assert.equals("//abc/gG/g", new RegExp("/abc/gG").toString());
+		// an escaped slash does not count
+		Assert.equals("/a\\/b/g/", new RegExp("a\\/b/g").toString());
+		Assert.isFalse(new RegExp("a\\/b/g").global);
+		Assert.equals("/a/b\\/c/s/s", new RegExp("a/b\\/c/s").toString());
+		Assert.equals("/\\/a/x/i/i", new RegExp("\\/a/x/i").toString());
+		Assert.isTrue(new RegExp("\\/a/x/i").ignoreCase);
+		Assert.isFalse(new RegExp("\\/a/x/i").extended);
+		// flags given, even empty, turn the rule off
+		Assert.equals("//abc/g/", new RegExp("/abc/g", "").toString());
+		Assert.isFalse(new RegExp("/abc/g", "").global);
+	}
+
+	// Ruffle's regexp_multiargs: Flash Player's output; ActionScript 3.0 ignores the arguments after the flags
+
+	public function test_constructorExtraArguments()
+	{
+		Assert.equals("/multiar/gs", new RegExp("multiar", "gs").toString());
+	}
+
+	// Ruffle's regexp_toString: Flash Player's output
+
+	public function test_toString()
+	{
+		var re = new RegExp("abc", "xsmig");
+		Assert.equals("/abc/gimsx", re.toString());
+		Assert.equals("/abc/gimsx", Std.string(re));
+		// AIR 32 (air-oracle): the source is not escaped
+		Assert.equals("/a/b/", new RegExp("a/b", "").toString());
+		Assert.equals("a/b", new RegExp("a/b", "").source);
+	}
+
+	// Ruffle's regexp_exec: Flash Player's output
+
+	public function test_exec()
+	{
+		Assert.equals("", show(new RegExp("").exec("")));
+		Assert.equals("null", show(new RegExp("\\d+").exec("abc")));
+		Assert.equals("123", show(new RegExp("\\d+").exec("abc123")));
+		Assert.equals("abc", show(new RegExp("ABC", "i").exec("abc")));
+		Assert.equals("\nbar", show(new RegExp(".bar", "s").exec("foo\nbar")));
+	}
+
+	public function test_execGlobalLastIndex()
+	{
+		var re = new RegExp("(\\w*)sh(\\w*)", "ig");
+		var subject = "She sells seashells by the seashore";
+		var result:Dynamic = re.exec(subject);
+		Assert.equals("She,,e", show(result));
+		Assert.equals(subject, result.input);
+		Assert.equals(0, result.index);
+		Assert.equals(3, re.lastIndex);
+		result = re.exec(subject);
+		Assert.equals("seashells,sea,ells", show(result));
+		Assert.equals(subject, result.input);
+		Assert.equals(10, result.index);
+		Assert.equals(19, re.lastIndex);
+	}
+
+	// Ruffle's regexp_extended: Flash Player's output
+
+	public function test_execExtendedNamedGroups()
+	{
+		var re = new RegExp("(?#comment) ((?P<protocol>[a-zA-Z]+: \\/\\/) (?P<host>[^:\\/]*) (:(?P<port>\\d+))?)? (?P<path>[^?]*)? ((?P<query>.*))? ", "x");
+		checkUrl(re, "", ",,,,,,,,", "", "", "", "", "");
+		checkUrl(re, "http://", "http://,http://,http://,,,,,,", "http://", "", "", "", "");
+		checkUrl(re, "http://example.org", "http://example.org,http://example.org,http://,example.org,,,,,", "http://", "example.org", "", "", "");
+		checkUrl(re, "http://example.org/abc", "http://example.org/abc,http://example.org,http://,example.org,,,/abc,,", "http://", "example.org", "",
+			"/abc", "");
+		checkUrl(re, "http://example.org:80/abc", "http://example.org:80/abc,http://example.org:80,http://,example.org,:80,80,/abc,,", "http://",
+			"example.org", "80", "/abc", "");
+		checkUrl(re, "http://example.org/abc?hey", "http://example.org/abc?hey,http://example.org,http://,example.org,,,/abc,?hey,?hey", "http://",
+			"example.org", "", "/abc", "?hey");
+	}
+
+	// Ruffle's regexp_test: Flash Player's output
+
+	public function test_test()
+	{
+		Assert.isTrue(new RegExp("").test(""));
+		Assert.isTrue(new RegExp("").test("abc"));
+		Assert.isFalse(new RegExp("\\d+").test("abc"));
+		Assert.isTrue(new RegExp("\\d+").test("abc 123"));
+		Assert.isFalse(new RegExp("ABC").test("abc"));
+		Assert.isTrue(new RegExp("ABC", "i").test("abc"));
+		Assert.isFalse(new RegExp("a.b").test("a\nb"));
+		Assert.isTrue(new RegExp("a.b", "s").test("a\nb"));
+		Assert.isFalse(new RegExp("^bar").test("foo\nbar"));
+		Assert.isTrue(new RegExp("^bar", "m").test("foo\nbar"));
+
+		var re = new RegExp("[0-9]{3}", "g");
+		Assert.equals(0, re.lastIndex);
+		Assert.isTrue(re.test("0123456789"));
+		Assert.equals(3, re.lastIndex);
+	}
+
+	// lastIndex, from AIR 32 (air-oracle)
+
+	public function test_lastIndexRules()
+	{
+		// AIR 32 (air-oracle) gives, for /a/g on "aXa" from each lastIndex: the match and the lastIndex after
+		var expected = [-1 => "null 0", 0 => "a@0 1", 1 => "a@2 3", 2 => "a@2 3", 3 => "null 0", 4 => "null 0", 100 => "null 0"];
+		for (start in [-1, 0, 1, 2, 3, 4, 100])
+		{
+			var re = new RegExp("a", "g");
+			re.lastIndex = start;
+			var result:Dynamic = re.exec("aXa");
+			var got = (result == null ? "null" : show(result) + "@" + result.index) + " " + re.lastIndex;
+			Assert.equals(expected.get(start), got, "lastIndex " + start);
+		}
+
+		// an empty match at the end, from lastIndex equal to the length
+		var empty = new RegExp("x*", "g");
+		empty.lastIndex = 3;
+		var result:Dynamic = empty.exec("abc");
+		Assert.equals(3, result.index);
+		Assert.equals(3, empty.lastIndex);
+		// an empty match does not move lastIndex
+		empty.lastIndex = 1;
+		result = empty.exec("abc");
+		Assert.equals(1, result.index);
+		Assert.equals(1, empty.lastIndex);
+
+		// not global: lastIndex is neither used nor changed
+		var plain = new RegExp("a");
+		plain.lastIndex = 2;
+		result = plain.exec("aXa");
+		Assert.equals(0, result.index);
+		Assert.equals(2, plain.lastIndex);
+		Assert.isTrue(plain.test("aXa"));
+		Assert.equals(2, plain.lastIndex);
+
+		// test() moves lastIndex as exec() does
+		var re = new RegExp("a", "g");
+		Assert.isTrue(re.test("aXa"));
+		Assert.equals(1, re.lastIndex);
+		Assert.isTrue(re.test("aXa"));
+		Assert.equals(3, re.lastIndex);
+		Assert.isFalse(re.test("aXa"));
+		Assert.equals(0, re.lastIndex);
+
+		// a negative lastIndex is kept as set
+		re.lastIndex = -3;
+		Assert.equals(-3, re.lastIndex);
+	}
+
+	public function test_execArguments()
+	{
+		// AIR 32 (air-oracle): exec() with no argument searches an empty string
+		Assert.equals("", show(new RegExp("^$").exec()));
+		Assert.isTrue(new RegExp("^$").test());
+	}
+
+	// Positions count code points, as Flash Player's do
+
+	public function test_indexesCountCodePoints()
+	{
+		var emoji = "\u{1F600}";
+		// AIR 32 (air-oracle) gives index 1 and lastIndex 2 after the emoji
+		var result:Dynamic = new RegExp("a").exec(emoji + "a");
+		Assert.equals(1, result.index);
+		var re = new RegExp("a", "g");
+		re.exec(emoji + "ab");
+		Assert.equals(2, re.lastIndex);
+		re.lastIndex = 1;
+		result = re.exec(emoji + "a");
+		Assert.equals(1, result.index);
+		Assert.equals(2, re.lastIndex);
+		re.lastIndex = 2;
+		Assert.isNull(re.exec(emoji + "ab"));
+		re.lastIndex = 2;
+		Assert.isNull(re.exec("\u00e9ab"));
+		Assert.equals(0, re.lastIndex);
+		// the dot takes the whole character
+		Assert.equals(emoji, show(new RegExp("^.$").exec(emoji)));
+		Assert.equals(emoji, show(new RegExp("[^a]").exec(emoji)));
+		Assert.equals(emoji, show(new RegExp(emoji).exec("x" + emoji)));
+	}
+
+	public function test_loneSurrogates()
+	{
+		// Only targets with UTF-16 strings can hold a lone surrogate
+		if ("\u{1F600}".length != 2)
+		{
+			Assert.pass();
+			return;
+		}
+		var lone = String.fromCharCode(0xD800);
+		// AIR 32 (air-oracle): a lone surrogate reads as U+FFFD, in the subject and in the pattern
+		Assert.equals("\u{FFFD}", show(new RegExp(".").exec(lone)));
+		Assert.equals("\u{FFFD}", show(new RegExp(".").exec(String.fromCharCode(0xDC00) + "a")));
+		Assert.equals("\u{FFFD}", show(new RegExp("\\uFFFD").exec(lone)));
+		Assert.equals("\u{FFFD}", show(new RegExp(lone).exec("\u{FFFD}")));
+		var result:Dynamic = new RegExp("a").exec(lone + "a");
+		Assert.equals(1, result.index);
+		Assert.equals(lone + "a", result.input);
+		// \uD83D names a surrogate: PCRE2 refuses it
+		Assert.isNull(new RegExp("\\uD83D").exec(lone));
+	}
+
+	// Named groups, from AIR 32 (air-oracle)
+
+	#if !flash
+	public function test_namedGroups()
+	{
+		var result = new RegExp("(?P<n>a)|(?P<m>b)").exec("b");
+		Assert.equals("b,,b", result.toString());
+		Assert.isNull(result.groups[1]);
+		Assert.equals("b", result.groups[2]);
+		Assert.equals(3, result.length);
+		// in name order, an unset group as an empty string
+		Assert.equals("m,n", result.names.join(","));
+		Assert.equals("b,", result.namedValues.join(","));
+		Assert.equals("", result.named("n"));
+		Assert.equals("b", result.named("m"));
+		Assert.isNull(result.named("x"));
+
+		// only (?P< makes properties, as in Flash Player
+		result = new RegExp("(?<n>a)|(?<m>b)").exec("b");
+		Assert.equals(0, result.names.length);
+		result = new RegExp("(?P<n>a)(?<m>b)").exec("ab");
+		Assert.equals("m,n", result.names.join(","));
+		Assert.equals("b,a", result.namedValues.join(","));
+
+		// a later entry of a name replaces an earlier one
+		result = new RegExp("(?J)(?P<n>a)|(?P<n>b)").exec("b");
+		Assert.equals("n,n", result.names.join(","));
+		Assert.equals(",b", result.namedValues.join(","));
+		Assert.equals("b", result.named("n"));
+		result = new RegExp("(?J)(?P<n>a)|(?P<n>b)").exec("a");
+		Assert.equals("", result.named("n"));
+
+		result = new RegExp("(?P<zz>a)(?P<aa>b)").exec("ab");
+		Assert.equals("aa,zz", result.names.join(","));
+		Assert.equals("b,a", result.namedValues.join(","));
+	}
+	#end
+
+	public function test_namedGroupAbove48()
+	{
+		// AIR 32 (air-oracle): a named group numbered above 48 makes exec() find nothing; 48 and below are fine
+		var forty = "";
+		for (i in 0...40)
+		{
+			forty += "(a)";
+		}
+		var subject = "";
+		for (i in 0...60)
+		{
+			subject += "a";
+		}
+		var result:Dynamic = new RegExp(forty + "(?P<late>a)").exec(subject);
+		Assert.notNull(result);
+		Assert.equals(42, result.length);
+		var fifty = forty + "(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)";
+		Assert.isNull(new RegExp(fifty + "(?P<late>a)").exec(subject));
+		var exactly = forty + "(a)(a)(a)(a)(a)(a)(a)";
+		Assert.notNull(new RegExp(exactly + "(?P<late>a)").exec(subject));
+		Assert.isNull(new RegExp(exactly + "(a)(?P<late>a)").exec(subject));
+		var re = new RegExp(fifty + "(?P<late>a)", "g");
+		re.lastIndex = 3;
+		Assert.isFalse(re.test(subject));
+		Assert.equals(0, re.lastIndex);
+		// without (?P<, group 51 is fine
+		Assert.notNull(new RegExp(fifty + "(?<late>a)").exec(subject));
+	}
+
+	public function test_groupCount()
+	{
+		// AIR 32 (air-oracle): no limit of 32 groups
+		var source = "";
+		var subject = "";
+		for (i in 0...60)
+		{
+			source += "(a)";
+			subject += "a";
+		}
+		var result:Dynamic = new RegExp(source).exec(subject);
+		Assert.equals(61, result.length);
+		result = new RegExp(source + "|(b)").exec("b");
+		Assert.equals(62, result.length);
+		Assert.equals("b", group(result, 61));
+		Assert.isNull(group(result, 60));
+	}
+
+	// Invalid patterns, from AIR 32 (air-oracle)
+
+	public function test_invalidPatterns()
+	{
+		for (source in ["(", ")", "[", "a{2,1}", "*a", "a**", "\\", "(?<n", "(?P<n>a)(?P<n>b)", "(?<=a+)b", "[z-a]", "x{65536}", "(?z)", "\\k<zz>",
+			"(a)\\2", "(?(1)a|b)", "\\c", "(?#x", "(?i", "a{2}{3}", "\\l", "\\L", "\\o", "[a-\\d]", "(?<=a(?:b|cd))", "\\8", "(a)\\g{+1}(b)",
+			"[:alpha:]", "\\N{U+41}", "(?P<0>a)", "\\uD83D", "(*FOO)a"])
+		{
+			// PCRE2 refuses it: no throw, and nothing is ever found
+			var re = new RegExp(source, "g");
+			Assert.equals(source, re.source);
+			Assert.equals("/" + source + "/g", re.toString());
+			Assert.isTrue(re.global);
+			re.lastIndex = 2;
+			Assert.isNull(re.exec("((a[b\\c)a*a{2,1}"), source);
+			Assert.equals(0, re.lastIndex);
+			re.lastIndex = 2;
+			Assert.isFalse(re.test("a"));
+			Assert.equals(0, re.lastIndex);
+			Assert.isFalse(new RegExp(re).test(""));
+		}
+	}
+
+	// Flash Player's PCRE2 rules, from AIR 32 (air-oracle)
+
+	public function test_unicodeClasses()
+	{
+		// \d, \w, \s and \b follow Unicode properties
+		Assert.equals("\u0660\u0661\u0662", show(new RegExp("\\d+").exec("x\u0660\u0661\u0662y")));
+		Assert.equals("\u00e9t\u00e9", show(new RegExp("\\w+").exec("-\u00e9t\u00e9 \u4e00")));
+		Assert.equals("\u00a0\u3000\u2003", show(new RegExp("\\s+").exec("a\u00a0\u3000\u2003b")));
+		Assert.isNull(new RegExp("\\s").exec("\u200b\u2060\ufeff"));
+		Assert.equals("word", show(new RegExp("\\bword\\b").exec("\u00e9word words word")));
+		Assert.equals(12, new RegExp("\\bword\\b").exec("\u00e9word words word").index);
+		Assert.equals("\u00e9", show(new RegExp("\\w").exec("!\u00e9")));
+		Assert.equals("\u{1D400}\u{1D401}", show(new RegExp("\\w+").exec("\u{1D400}\u{1D401}!")));
+	}
+
+	public function test_caseFolding()
+	{
+		// i follows Unicode's simple case folding, but not the Turkish i
+		Assert.isTrue(new RegExp("caf\u00c9", "i").test("CAF\u00e9"));
+		Assert.isTrue(new RegExp("k", "i").test("\u212a"));
+		Assert.isTrue(new RegExp("\u212a", "i").test("k"));
+		Assert.isTrue(new RegExp("s", "i").test("\u017f"));
+		Assert.equals("\u03c3\u03c2\u03a3", show(new RegExp("\u03a3+", "i").exec("\u03c3\u03c2\u03a3")));
+		Assert.isTrue(new RegExp("\u00df", "i").test("\u1e9e"));
+		Assert.isFalse(new RegExp("ss", "i").test("\u00df"));
+		Assert.equals("I", show(new RegExp("i", "i").exec("\u0130\u0131I")));
+		Assert.equals("AZ\u212a\u017f", show(new RegExp("[a-z]+", "i").exec("AZ\u212a\u017f")));
+		Assert.isTrue(new RegExp("(\u00e9)\\1", "i").test("\u00e9\u00c9"));
+		Assert.isFalse(new RegExp("[^\u00e9]", "i").test("\u00c9"));
+	}
+
+	public function test_newlines()
+	{
+		// newline is ANY: $ before a final newline of any kind, and . stops at each
+		for (newline in ["\n", "\r", "\r\n", "\u0085", "\u2028", "\u2029", "\u000b", "\u000c"])
+		{
+			Assert.isTrue(new RegExp("a$").test("a" + newline));
+			Assert.isFalse(new RegExp("a$").test("a" + newline + newline));
+			Assert.isTrue(new RegExp("^b", "m").test("a" + newline + "b"));
+			Assert.isTrue(new RegExp("a$", "m").test("a" + newline + "b"));
+			Assert.isTrue(new RegExp("a\\Z").test("a" + newline));
+			Assert.isFalse(new RegExp("a\\z").test("a" + newline));
+			Assert.isFalse(new RegExp("a.b").test("a" + newline + "b"));
+		}
+	}
+
+	public function test_extended()
+	{
+		// x: white space and comments go, but not in a class, after a backslash or past the end of a line
+		Assert.equals("ab", show(new RegExp("a b", "x").exec("ab")));
+		Assert.equals("ab", show(new RegExp("a#c\nb", "x").exec("ab")));
+		Assert.equals("ab", show(new RegExp("a#c\u2028b", "x").exec("ab")));
+		Assert.equals("a b", show(new RegExp("a\\ b", "x").exec("a b")));
+		Assert.equals(" ", show(new RegExp("[ ]", "x").exec(" ")));
+		Assert.equals("a", show(new RegExp("a+ ?", "x").exec("aa")));
+		Assert.isNull(new RegExp("a\u00a0b", "x").exec("ab"));
+		Assert.equals("ab", show(new RegExp("(?x) a b").exec("ab")));
+		Assert.equals("ab c", show(new RegExp("(?x: a )b c").exec("ab c")));
+	}
+
+	public function test_selfReferenceIsAtomic()
+	{
+		// AIR 32 (air-oracle): a group that refers to itself does not give back what it matched
+		Assert.isNull(new RegExp("^(a\\1?){4}$").exec("aaaaaa"));
+		Assert.equals("aaaaaaaaaa,aaaa", show(new RegExp("^(a\\1?){4}$").exec("aaaaaaaaaa")));
+		Assert.equals("aaaaaa,a", show(new RegExp("^(?:(a)\\1?){4}$").exec("aaaaaa")));
+		Assert.equals("aaa,aa", show(new RegExp("^(a\\1?){2}$").exec("aaa")));
+	}
+
+	public function test_verbs()
+	{
+		// AIR 32 (air-oracle): (*COMMIT) after PCRE2's start at the first character
+		Assert.equals(1, new RegExp("(*COMMIT)a").exec("ba").index);
+		Assert.isNull(new RegExp("(*NO_START_OPT)(*COMMIT)a").exec("ba"));
+		Assert.isNull(new RegExp("(*COMMIT)x?a").exec("ba"));
+		Assert.isNull(new RegExp("a(*COMMIT)b").exec("acab"));
+		Assert.equals("ac", show(new RegExp("a(*THEN)b|ac").exec("ac")));
+		Assert.isNull(new RegExp("(a(*THEN)b)?ac").exec("ac"));
+		Assert.equals(5, new RegExp("a+(*SKIP)b").exec("aaac aab").index);
+		Assert.isNull(new RegExp("a(*FAIL)|c").exec("ab"));
+		Assert.equals("a", show(new RegExp("a(*ACCEPT)b").exec("ac")));
+	}
+
+	// Helpers
+
+	private function checkFlags(source:String, flags:String, text:String, dotall:Bool, extended:Bool, global:Bool, ignoreCase:Bool, multiline:Bool):Void
+	{
+		var re = new RegExp(source, flags);
+		Assert.equals(text, re.toString());
+		Assert.equals(source, re.source);
+		Assert.equals(dotall, re.dotall);
+		Assert.equals(extended, re.extended);
+		Assert.equals(global, re.global);
+		Assert.equals(ignoreCase, re.ignoreCase);
+		Assert.equals(multiline, re.multiline);
+	}
+
+	private function checkUrl(re:RegExp, url:String, groups:String, protocol:String, host:String, port:String, path:String, query:String):Void
+	{
+		var result:Dynamic = re.exec(url);
+		Assert.equals(groups, show(result));
+		Assert.equals(protocol, named(result, "protocol"));
+		Assert.equals(host, named(result, "host"));
+		Assert.equals(port, named(result, "port"));
+		Assert.equals(path, named(result, "path"));
+		Assert.equals(query, named(result, "query"));
+	}
+
+	/**
+		A result as Flash Player's trace() writes it.
+	**/
+	public static function show(result:Dynamic):String
+	{
+		if (result == null) return "null";
+		return Std.string(result);
+	}
+
+	private static function group(result:Dynamic, index:Int):String
+	{
+		#if flash
+		return result[index];
+		#else
+		return (result : openfl.utils.RegExpMatch).groups[index];
+		#end
+	}
+
+	private static function named(result:Dynamic, name:String):String
+	{
+		#if flash
+		return Reflect.field(result, name);
+		#else
+		return (result : openfl.utils.RegExpMatch).named(name);
+		#end
+	}
+}
