@@ -107,7 +107,7 @@ class E4XNode implements IE4XObject
 			throw __markupError();
 		}
 
-		var nodes = E4XParser.parse(Std.string(value));
+		var nodes = E4XParser.parse(__toString(value));
 		if (nodes.length > 1)
 		{
 			// what stands beside the root element is not part of the XML object
@@ -273,7 +273,7 @@ class E4XNode implements IE4XObject
 			child = single.toString();
 		}
 
-		__appendPrimitive(Std.string(child));
+		__appendPrimitive(__toString(child));
 		return this;
 	}
 
@@ -630,7 +630,7 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
-			content = Std.string(value);
+			content = __toString(value);
 		}
 
 		var index = E4XName.toIndex(propertyName);
@@ -910,6 +910,173 @@ class E4XNode implements IE4XObject
 			return cast value;
 		}
 		return new Namespace(value);
+	}
+
+	/**
+		ToString: section 10.1.1, which writes a number as ECMA-262 does
+		(section 9.8.1), with the fewest digits that read back as the same
+		number, as ActionScript 3.0 writes it: `0.1 + 0.2` is
+		`0.30000000000000004` and `1e20` is `100000000000000000000`, where
+		`Std.string()` gives 15 digits on some targets.
+	**/
+	@:noCompletion private static function __toString(value:Dynamic):String
+	{
+		if ((value is String))
+		{
+			return cast value;
+		}
+		if ((value is Float))
+		{
+			return __numberToString(cast value);
+		}
+		return Std.string(value);
+	}
+
+	@:noCompletion private static function __numberToString(value:Float):String
+	{
+		if (Math.isNaN(value)) return "NaN";
+		if (value == 0) return "0";
+		if (value < 0) return "-" + __numberToString(-value);
+		if (!Math.isFinite(value)) return "Infinity";
+		if (value < 1073741824 && Std.int(value) == value) return Std.string(Std.int(value));
+
+		// the value is mantissa * 2^exponent, with a whole mantissa below 2^53;
+		// halving a large value and doubling a small one are exact
+		var mantissa = value;
+		var exponent = 0;
+		while (mantissa >= 9007199254740992.0)
+		{
+			mantissa /= 2;
+			exponent++;
+		}
+		while (mantissa != Math.ffloor(mantissa))
+		{
+			mantissa *= 2;
+			exponent--;
+		}
+
+		// its exact decimal digits, in base 10000 from the least significant
+		var limbs:Array<Int> = [];
+		while (mantissa > 0)
+		{
+			var limb = mantissa % 10000;
+			limbs.push(Std.int(limb));
+			mantissa = (mantissa - limb) / 10000;
+		}
+		var scale = 0;
+		while (exponent > 0)
+		{
+			var step = exponent < 13 ? exponent : 13;
+			__multiplyLimbs(limbs, 1 << step);
+			exponent -= step;
+		}
+		while (exponent < 0)
+		{
+			// a power of 2 below 1 is a power of 5 over the same power of 10
+			var step = exponent > -5 ? -exponent : 5;
+			var factor = 1;
+			for (i in 0...step)
+			{
+				factor *= 5;
+			}
+			__multiplyLimbs(limbs, factor);
+			exponent += step;
+			scale += step;
+		}
+		var digits = Std.string(limbs[limbs.length - 1]);
+		var i = limbs.length - 2;
+		while (i >= 0)
+		{
+			digits += StringTools.lpad(Std.string(limbs[i]), "0", 4);
+			i--;
+		}
+
+		// the value is digits * 10^-scale: find the fewest leading digits
+		// that read back as it, rounded to the nearer of the two candidates
+		var point = digits.length - scale;
+		var count = 1;
+		var significand = digits;
+		var power = 0;
+		while (count < digits.length)
+		{
+			var down = digits.substr(0, count);
+			var up = __incrementDigits(down);
+			var roundUp = StringTools.fastCodeAt(digits, count) >= "5".code;
+			var nearer = roundUp ? up : down;
+			var farther = roundUp ? down : up;
+			power = point - count;
+			if (Std.parseFloat(nearer + "e" + power) == value)
+			{
+				significand = nearer;
+				break;
+			}
+			if (Std.parseFloat(farther + "e" + power) == value)
+			{
+				significand = farther;
+				break;
+			}
+			count++;
+		}
+		if (count == digits.length) power = point - digits.length;
+
+		var end = significand.length;
+		while (end > 1 && StringTools.fastCodeAt(significand, end - 1) == "0".code)
+		{
+			end--;
+		}
+		power += significand.length - end;
+		significand = significand.substr(0, end);
+
+		// laid out as ECMA-262 section 9.8.1 lays it out
+		var k = significand.length;
+		var n = power + k;
+		if (k <= n && n <= 21)
+		{
+			return significand + StringTools.lpad("", "0", n - k);
+		}
+		if (0 < n && n <= 21)
+		{
+			return significand.substr(0, n) + "." + significand.substr(n);
+		}
+		if (-6 < n && n <= 0)
+		{
+			return "0." + StringTools.lpad("", "0", -n) + significand;
+		}
+		var e = n - 1;
+		var mantissaText = k == 1 ? significand : significand.charAt(0) + "." + significand.substr(1);
+		return mantissaText + "e" + (e < 0 ? "-" : "+") + Std.string(e < 0 ? -e : e);
+	}
+
+	/**
+		A string of decimal digits plus one: `"129"` gives `"130"`, and
+		`"99"` gives `"100"`.
+	**/
+	@:noCompletion private static function __incrementDigits(digits:String):String
+	{
+		var i = digits.length - 1;
+		while (i >= 0 && StringTools.fastCodeAt(digits, i) == "9".code)
+		{
+			i--;
+		}
+		var zeros = StringTools.lpad("", "0", digits.length - 1 - i);
+		if (i < 0) return "1" + zeros;
+		return digits.substr(0, i) + String.fromCharCode(StringTools.fastCodeAt(digits, i) + 1) + zeros;
+	}
+
+	@:noCompletion private static function __multiplyLimbs(limbs:Array<Int>, factor:Int):Void
+	{
+		var carry = 0;
+		for (i in 0...limbs.length)
+		{
+			var product = limbs[i] * factor + carry;
+			limbs[i] = product % 10000;
+			carry = Std.int(product / 10000);
+		}
+		while (carry > 0)
+		{
+			limbs.push(carry % 10000);
+			carry = Std.int(carry / 10000);
+		}
 	}
 
 	/**
@@ -1234,7 +1401,7 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
-			node = __createText(Std.string(value));
+			node = __createText(__toString(value));
 		}
 		node.__parent = this;
 		__children.insert(index, node);
@@ -1293,7 +1460,7 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
-			content = Std.string(value);
+			content = __toString(value);
 		}
 
 		if (name.attribute)
@@ -1459,7 +1626,7 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
-			node = __createText(Std.string(value));
+			node = __createText(__toString(value));
 		}
 
 		node.__parent = this;

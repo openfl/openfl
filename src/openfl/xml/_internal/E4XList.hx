@@ -69,7 +69,7 @@ class E4XList implements IE4XObject
 		}
 		else
 		{
-			list.__nodes = E4XParser.parse(Std.string(value));
+			list.__nodes = E4XParser.parse(E4XNode.__toString(value));
 		}
 		return list;
 	}
@@ -686,7 +686,7 @@ class E4XList implements IE4XObject
 		}
 		else if (!(value is E4XList))
 		{
-			content = Std.string(value);
+			content = E4XNode.__toString(value);
 		}
 
 		var current = __nodes[index];
