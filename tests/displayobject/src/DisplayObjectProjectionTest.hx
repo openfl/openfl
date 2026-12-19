@@ -416,9 +416,10 @@ class DisplayObjectProjectionTest extends Test
 		assertSameBounds(unscrolled, deep.getBounds(root));
 		root.removeChild(container);
 
-		// A stroke is measured by its logical bounds, as in 2D, not by the padding drawn around it
+		// A stroke is measured by its logical bounds, as in 2D, not by the padding drawn around it, which
+		// mitered joints make larger
 		var stroked = new Shape();
-		stroked.graphics.lineStyle(10, 0x000000);
+		stroked.graphics.lineStyle(10, 0x000000, 1, false, NORMAL, null, MITER);
 		stroked.graphics.drawRect(0, 0, 100, 100);
 		root.addChild(stroked);
 		stroked.x = 300;
@@ -426,6 +427,7 @@ class DisplayObjectProjectionTest extends Test
 		stroked.z = 100;
 		var logical:Rectangle = @:privateAccess stroked.__graphics.__logicalBounds;
 		Assert.notNull(logical);
+		Assert.isTrue(@:privateAccess stroked.__graphics.__bounds.width > logical.width);
 		var corners = [for (corner in [[logical.x, logical.y], [logical.right, logical.bottom]]) stroked.local3DToGlobal(new Vector3D(corner[0], corner[1], 0))];
 		assertBounds(corners[0].x, corners[0].y, corners[1].x - corners[0].x, corners[1].y - corners[0].y, stroked.getBounds(root), 1e-6);
 
