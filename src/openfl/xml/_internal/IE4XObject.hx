@@ -2,17 +2,57 @@ package openfl.xml._internal;
 
 #if !flash
 /**
-	What `openfl.Lib.delete()` needs of an XML or XMLList value. Lib refers to
-	this interface so that the XML classes are only compiled into a project
-	that uses them.
+	The property access of an XML or XMLList value, declared once for both.
+
+	`openfl.Lib.delete()` calls it, and so does compiled ActionScript 3.0 code
+	that reads, writes, deletes or tests a property of a value whose type it
+	does not know: the value is an XML or XMLList value when it is an
+	`IE4XObject`. Lib refers to this interface so that the XML classes are
+	only compiled into a project that uses them.
+
+	A property name is a String (`"a"`, `"@a"` for an attribute, `"*"`,
+	`"@*"`, or an index such as `"0"`), a number, which is an index when it is
+	a whole number from 0, or a QName, which is matched strictly: its
+	namespace only, or every namespace when its URI is null.
 **/
+@:keep
 @:noCompletion
 interface IE4XObject
 {
 	/**
 		The `delete` operator: section 11.4.1. `name` is a property name, or
-		the index of an item for a list.
+		the index of an item for a list. With `attribute`, a QName or a String
+		is the name of an attribute, so that `delete x.@ns::a` can be done.
 	**/
-	public function deleteProperty(name:Dynamic):Bool;
+	public function deleteProperty(name:Dynamic, attribute:Bool = false):Bool;
+
+	/**
+		[[Descendants]] with a name matched as the E4X syntax matches it, for
+		`x..a`, `x..@a` and `x..ns::a`. The `descendants()` method matches a
+		QName more loosely, as it does in Flash Player.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	public function getDescendants(name:Dynamic, attribute:Bool = false):E4XList;
+
+	/**
+		[[Get]]: the value of `x.a`, `x.@a`, `x[e]`, `x.*`, `x.@*`, `x.ns::a`,
+		`x.@ns::a` and `list[i]`. A name gives an XMLList. An index gives an
+		XML or null: index 0 of an XML is the XML itself.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	public function getProperty(name:Dynamic, attribute:Bool = false):Dynamic;
+
+	/**
+		[[Put]]: every assignment to a property, as `x.a = v`, `x.@a = v`,
+		`x.ns::a = v` and `list[i] = v`.
+
+		Serves compiled ActionScript 3.0 code.
+
+		@throws TypeError An index of an XML (#1087), or a name of a list of
+		more than one item (#1089).
+	**/
+	public function setProperty(name:Dynamic, value:Dynamic, attribute:Bool = false):Void;
 }
 #end

@@ -29,6 +29,10 @@ class QName
 	@:noCompletion private var __uri:String;
 	@:noCompletion private var __localName:String;
 
+	// the prefix of the Namespace this name was made from, or null: E4X's
+	// [[Prefix]], which an XML element created under this name declares
+	@:noCompletion private var __prefix:String;
+
 	#if openfljs
 	@:noCompletion private static function __init__()
 	{
@@ -87,6 +91,7 @@ class QName
 				var other = cast(namespace, QName);
 				__uri = other.uri;
 				__localName = other.localName;
+				__prefix = other.__prefix;
 			}
 			else
 			{
@@ -98,7 +103,9 @@ class QName
 		{
 			if ((namespace is Namespace))
 			{
-				__uri = cast(namespace, Namespace).uri;
+				var ns = cast(namespace, Namespace);
+				__uri = ns.uri;
+				__prefix = ns.prefix;
 			}
 			else if (namespace != null)
 			{

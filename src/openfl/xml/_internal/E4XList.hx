@@ -12,8 +12,15 @@ import openfl.utils.QName;
 	The public methods are the ones `XMLList` has in ActionScript 3.0, and
 	they follow ECMA-357 (ECMAScript for XML), second edition. Section numbers
 	in the comments below refer to it.
+
+	It is the class of XMLList values at run time, and is kept whole in every
+	build, so that code that handles values of unknown type, such as compiled
+	ActionScript 3.0, can find an XMLList value with
+	`Std.isOfType(value, E4XList)` and reach its properties through
+	`IE4XObject`.
 **/
 @:access(openfl.xml._internal.E4XNode)
+@:keep
 @:noCompletion
 @SuppressWarnings(["checkstyle:FieldDocComment", "checkstyle:Dynamic"])
 class E4XList implements IE4XObject
@@ -130,16 +137,16 @@ class E4XList implements IE4XObject
 		return list;
 	}
 
-	public function deleteProperty(name:Dynamic):Bool
+	public function deleteProperty(name:Dynamic, attribute:Bool = false):Bool
 	{
-		var index = E4XName.toIndex(name);
+		var index = attribute ? -1 : E4XName.toIndex(name);
 		if (index >= 0)
 		{
 			__deleteByIndex(index);
 		}
 		else
 		{
-			__deleteProperty(E4XName.from(name));
+			__deleteProperty(E4XName.fromProperty(name, attribute));
 		}
 		return true;
 	}
@@ -169,6 +176,27 @@ class E4XList implements IE4XObject
 			}
 		}
 		return list;
+	}
+
+	public function getDescendants(name:Dynamic, attribute:Bool = false):E4XList
+	{
+		var list = new E4XList();
+		var descendantName = E4XName.fromProperty(name, attribute);
+		for (node in __nodes)
+		{
+			node.__descendants(descendantName, list.__nodes);
+		}
+		return list;
+	}
+
+	public function getProperty(name:Dynamic, attribute:Bool = false):Dynamic
+	{
+		var index = attribute ? -1 : E4XName.toIndex(name);
+		if (index >= 0)
+		{
+			return __getByIndex(index);
+		}
+		return __getProperty(E4XName.fromProperty(name, attribute));
 	}
 
 	public function hasComplexContent():Bool
@@ -351,6 +379,19 @@ class E4XList implements IE4XObject
 	public function setNamespace(ns:Dynamic):Void
 	{
 		__single("setNamespace").setNamespace(ns);
+	}
+
+	public function setProperty(name:Dynamic, value:Dynamic, attribute:Bool = false):Void
+	{
+		var index = attribute ? -1 : E4XName.toIndex(name);
+		if (index >= 0)
+		{
+			__putByIndex(index, value);
+		}
+		else
+		{
+			__setProperty(E4XName.fromProperty(name, attribute), value);
+		}
 	}
 
 	public function text():E4XList

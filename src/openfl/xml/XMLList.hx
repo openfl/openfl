@@ -168,6 +168,20 @@ abstract XMLList(E4XList) from E4XList to E4XList
 	}
 
 	/**
+		The `delete` operator, as `openfl.Lib.delete()`: removes an item of
+		the list, for an index, or the properties of the given name of each
+		XML object. With `attribute`, a QName or a String is the name of an
+		attribute.
+
+		Serves compiled ActionScript 3.0 code. In Haxe, use the methods of the
+		class, array access or field access, which this is the same as.
+	**/
+	@:noCompletion public inline function deleteProperty(name:Dynamic, attribute:Bool = false):Bool
+	{
+		return this.deleteProperty(name, attribute);
+	}
+
+	/**
 		Returns all descendants (children, grandchildren, great-grandchildren,
 		and so on) of the XML objects that have the given `name` parameter.
 		To return all descendants, use the asterisk (`*`) parameter. If no
@@ -191,6 +205,32 @@ abstract XMLList(E4XList) from E4XList to E4XList
 	public inline function elements(?name:Dynamic):XMLList
 	{
 		return this.elements(name);
+	}
+
+	/**
+		The descendant accessor (`..`) of ActionScript 3.0: the descendants of
+		the given name of each XML object, a QName matching its namespace only.
+
+		Serves compiled ActionScript 3.0 code. In Haxe, use the methods of the
+		class, array access or field access, which this is the same as.
+	**/
+	@:noCompletion public inline function getDescendants(name:Dynamic, attribute:Bool = false):XMLList
+	{
+		return this.getDescendants(name, attribute);
+	}
+
+	/**
+		The value of a property, as ActionScript 3.0 reads `list.name`,
+		`list.@name`, `list[name]` or `list.ns::name`: an XMLList object for a
+		name, a QName matching its namespace only, and for an index the XML
+		object at that index or `null`.
+
+		Serves compiled ActionScript 3.0 code. In Haxe, use the methods of the
+		class, array access or field access, which this is the same as.
+	**/
+	@:noCompletion public inline function getProperty(name:Dynamic, attribute:Bool = false):Dynamic
+	{
+		return this.getProperty(name, attribute);
 	}
 
 	/**
@@ -466,6 +506,21 @@ abstract XMLList(E4XList) from E4XList to E4XList
 	public inline function setNamespace(ns:Dynamic):Void
 	{
 		this.setNamespace(ns);
+	}
+
+	/**
+		Assigns a property, as ActionScript 3.0 assigns `list.name`,
+		`list.@name`, `list[index]` or `list.ns::name`.
+
+		Serves compiled ActionScript 3.0 code. In Haxe, use the methods of the
+		class, array access or field access, which this is the same as.
+
+		@throws TypeError The name is not an index and the list holds more
+		than one item (#1089).
+	**/
+	@:noCompletion public inline function setProperty(name:Dynamic, value:Dynamic, attribute:Bool = false):Void
+	{
+		this.setProperty(name, value, attribute);
 	}
 
 	/**

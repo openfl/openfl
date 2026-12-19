@@ -26,6 +26,12 @@ class E4XName
 	**/
 	public var orNoNamespace:Bool;
 
+	/**
+		The prefix of the Namespace a QName was made from, or null. An element
+		created under this name declares it.
+	**/
+	public var prefix:String;
+
 	public var uri:String;
 
 	public function new(uri:String, localName:String, attribute:Bool)
@@ -51,8 +57,7 @@ class E4XName
 	{
 		if ((value is QName))
 		{
-			var qname:QName = cast value;
-			return new E4XName(qname.uri, qname.localName, false);
+			return fromQName(cast value, false);
 		}
 
 		var name = Std.string(value);
@@ -70,12 +75,32 @@ class E4XName
 	{
 		if ((value is QName))
 		{
-			var qname:QName = cast value;
-			return new E4XName(qname.uri, qname.localName, true);
+			return fromQName(cast value, true);
 		}
 
 		var name = Std.string(value);
 		return new E4XName(name == "*" ? null : "", name, true);
+	}
+
+	/**
+		The name that the E4X syntax looks for, as `x.a`, `x.@a`, `x[e]` and
+		`x.ns::a` do: a QName is matched strictly, and `attribute` makes the
+		name an attribute name, taking a string as it is.
+	**/
+	public static function fromProperty(value:Dynamic, attribute:Bool):E4XName
+	{
+		return attribute ? fromAttribute(value) : from(value);
+	}
+
+	/**
+		A QName matched strictly: a null URI matches every namespace.
+	**/
+	@:access(openfl.utils.QName)
+	public static function fromQName(qname:QName, attribute:Bool):E4XName
+	{
+		var name = new E4XName(qname.uri, qname.localName, attribute);
+		name.prefix = qname.__prefix;
+		return name;
 	}
 
 	/**

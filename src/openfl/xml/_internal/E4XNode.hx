@@ -11,10 +11,16 @@ import openfl.utils.QName;
 	The public methods are the ones `XML` has in ActionScript 3.0, and they
 	follow ECMA-357 (ECMAScript for XML), second edition. Section numbers in
 	the comments below refer to it.
+
+	It is the class of XML values at run time, and is kept whole in every
+	build, so that code that handles values of unknown type, such as compiled
+	ActionScript 3.0, can find an XML value with `Std.isOfType(value, E4XNode)`
+	and reach its properties through `IE4XObject`.
 **/
 @:access(openfl.utils.Namespace)
 @:access(openfl.xml._internal.E4XList)
 @:access(openfl.xml._internal.E4XParser)
+@:keep
 @:noCompletion
 @SuppressWarnings(["checkstyle:FieldDocComment", "checkstyle:Dynamic"])
 class E4XNode implements IE4XObject
@@ -327,9 +333,11 @@ class E4XNode implements IE4XObject
 		return node;
 	}
 
-	public function deleteProperty(name:Dynamic):Bool
+	public function deleteProperty(name:Dynamic, attribute:Bool = false):Bool
 	{
-		__deleteProperty(E4XName.from(name));
+		// an index deletes nothing, as in Flash Player, which does not throw
+		// the TypeError of section 9.1.1.3
+		__deleteProperty(E4XName.fromProperty(name, attribute));
 		return true;
 	}
 
@@ -355,6 +363,24 @@ class E4XNode implements IE4XObject
 			}
 		}
 		return list;
+	}
+
+	public function getDescendants(name:Dynamic, attribute:Bool = false):E4XList
+	{
+		var list = new E4XList();
+		__descendants(E4XName.fromProperty(name, attribute), list.__nodes);
+		return list;
+	}
+
+	public function getProperty(name:Dynamic, attribute:Bool = false):Dynamic
+	{
+		// section 9.1.1.1, step 1: an index is one of ToXMLList(x)
+		var index = attribute ? -1 : E4XName.toIndex(name);
+		if (index >= 0)
+		{
+			return index == 0 ? this : null;
+		}
+		return __getProperty(E4XName.fromProperty(name, attribute));
 	}
 
 	public function hasComplexContent():Bool
@@ -670,6 +696,15 @@ class E4XNode implements IE4XObject
 		{
 			__parent.__addInScopeNamespace(value);
 		}
+	}
+
+	public function setProperty(name:Dynamic, value:Dynamic, attribute:Bool = false):Void
+	{
+		if (!attribute && E4XName.toIndex(name) >= 0)
+		{
+			throw new TypeError("Error #1087: Assignment to indexed XML is not allowed.", 1087);
+		}
+		__setProperty(E4XName.fromProperty(name, attribute), value);
 	}
 
 	public function text():E4XList
@@ -1314,7 +1349,12 @@ class E4XNode implements IE4XObject
 			if (primitive)
 			{
 				var uri = name.uri == null ? "" : name.uri;
-				var element = __createElement(uri, name.localName, uri == "" ? "" : null);
+				var element = __createElement(uri, name.localName, uri == "" ? "" : name.prefix);
+				if (uri != "" && name.prefix != null)
+				{
+					// section 9.1.1.2, step 12.e.iv: the name's namespace is declared
+					element.__addInScopeNamespace(__createNamespace(name.prefix, uri));
+				}
 				element.__parent = this;
 				__children.push(element);
 			}
