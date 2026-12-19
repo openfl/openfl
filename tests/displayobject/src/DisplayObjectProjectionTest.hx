@@ -7,8 +7,10 @@ import openfl.display.DisplayObjectContainer;
 import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.display.Tilemap;
+import openfl.geom.Matrix;
 import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
+import openfl.geom.Rectangle;
 import openfl.geom.Vector3D;
 import openfl.Lib;
 import openfl.media.Video;
@@ -326,7 +328,7 @@ class DisplayObjectProjectionTest extends Test
 		bitmap.y = 150;
 		bitmap.z = 200;
 		var expected = bitmap.local3DToGlobal(new Vector3D(10, 20, 0));
-		bitmap.scrollRect = new openfl.geom.Rectangle(50, 50, 20, 20);
+		bitmap.scrollRect = new Rectangle(50, 50, 20, 20);
 		var point = bitmap.local3DToGlobal(new Vector3D(10, 20, 0));
 		Assert.equals(expected.x, point.x);
 		Assert.equals(expected.y, point.y);
@@ -338,14 +340,305 @@ class DisplayObjectProjectionTest extends Test
 		container.z = 200;
 		var inner = child(container, 0, 0);
 		expected = inner.local3DToGlobal(new Vector3D(10, 20, 0));
-		inner.scrollRect = new openfl.geom.Rectangle(10, 20, 50, 50);
+		inner.scrollRect = new Rectangle(10, 20, 50, 50);
 		point = inner.local3DToGlobal(new Vector3D(20, 40, 0));
 		Assert.floatEquals(expected.x, point.x, 1e-9);
 		Assert.floatEquals(expected.y, point.y, 1e-9);
+		var local = inner.globalToLocal3D(point);
+		Assert.floatEquals(20, local.x, 1e-6);
+		Assert.floatEquals(40, local.y, 1e-6);
 
 		root.removeChild(bitmap);
 		root.removeChild(container);
 		root.transform.perspectiveProjection = null;
+	}
+
+	public function test_boundsEdges()
+	{
+		// OpenFL's rules where AIR's output does not reach: what each case gives follows from the
+		// projection pinned above, through local3DToGlobal()
+		var root = Lib.current;
+		rootProjection(450, 275, 200);
+
+		// A container is measured in its own space with its 3D children where they are drawn
+		var container = child(root, 0, 0);
+		var shape = square(container, 300, 150);
+		shape.z = 200;
+		shape.rotationY = 60;
+		assertSameBounds(container.getBounds(container), container.getBounds(null));
+		assertSameBounds(drawnBox(shape), container.getBounds(container));
+
+		// Turned half a turn, its last corner is its smallest
+		shape.rotationY = 0;
+		shape.rotationZ = 180;
+		shape.x = 400;
+		shape.y = 250;
+		assertSameBounds(drawnBox(shape), shape.getBounds(root));
+
+		// Flat along x, it still has a height
+		shape.rotationZ = 0;
+		shape.x = 300;
+		shape.y = 150;
+		shape.z = 0;
+		shape.scaleX = 0;
+		assertBounds(300, 150, 0, 100, shape.getBounds(root), 1e-9);
+
+		// Nearer than the near plane, nothing is measured
+		shape.scaleX = 1;
+		shape.z = -440;
+		assertBounds(0, 0, 0, 0, shape.getBounds(root), 0);
+
+		// Measured in a space that is itself in 3D, it is measured flat
+		shape.z = 100;
+		container.z = 50;
+		assertBounds(300, 150, 100, 100, shape.getBounds(container), 1e-9);
+
+		// Back to 2D, it is measured flat again
+		container.transform.matrix = new Matrix();
+		shape.getBounds(root);
+		shape.transform.matrix = new Matrix(1, 0, 0, 1, 300, 150);
+		assertBounds(300, 150, 100, 100, shape.getBounds(root), 1e-9);
+
+		// Inside a 3D object, a 2D child with a scrollRect and a 3D child are measured where drawn
+		container.z = 100;
+		container.rotationY = 30;
+		var flat = square(container, 10, 20);
+		flat.scrollRect = new Rectangle(5, 5, 100, 100);
+		assertSameBounds(drawnBox(flat), flat.getBounds(root));
+		var deep = square(container, 30, 40);
+		deep.z = 50;
+		deep.rotationX = 20;
+		assertSameBounds(drawnBox(deep), deep.getBounds(root));
+		root.removeChild(container);
+
+		// A 2D object with a scrollRect between a 3D object and the projection's space moves it
+		var scrolled = child(root, 20, 10);
+		scrolled.scrollRect = new Rectangle(10, 30, 400, 400);
+		var inner = square(scrolled, 100, 80);
+		inner.z = 150;
+		assertSameBounds(drawnBox(inner), inner.getBounds(root));
+		root.removeChild(scrolled);
+
+		// Off the display list, the root's projection draws it, in the Stage's space
+		var parent = new Sprite();
+		var off = square(parent, 10, 20);
+		off.z = 100;
+		var scale = 450 / 550;
+		assertBounds(275 + (10 - 275) * scale, 200 + (20 - 200) * scale, 100 * scale, 100 * scale, off.getBounds(parent), 1e-6);
+
+		root.transform.perspectiveProjection = null;
+	}
+
+	public function test_hitTestEdges()
+	{
+		var root = Lib.current;
+		rootProjection(450, 275, 200);
+
+		// 2D objects hit as before
+		var shape = square(root, 300, 150);
+		var bitmap = new Bitmap(new BitmapData(100, 100, false, 0xFF0000));
+		root.addChild(bitmap);
+		bitmap.x = 300;
+		bitmap.y = 150;
+		assertHit(true, true, shape, 350, 200);
+		assertHit(false, false, shape, 450, 200);
+		assertHit(true, true, bitmap, 350, 200);
+		assertHit(false, false, bitmap, 450, 200);
+
+		// Without the shape, the box of a 3D object holds its edges
+		shape.z = 0;
+		bitmap.z = 0;
+		for (object in ([shape, bitmap] : Array<DisplayObject>))
+		{
+			Assert.isTrue(@:privateAccess object.__hitTest(300, 150, false, null, false, object));
+			Assert.isTrue(@:privateAccess object.__hitTest(400, 250, false, null, false, object));
+			Assert.isFalse(@:privateAccess object.__hitTest(299.9, 200, false, null, false, object));
+			Assert.isFalse(@:privateAccess object.__hitTest(350, 250.1, false, null, false, object));
+		}
+
+		// A bitmap hit without the shape is listed, unless only interactive objects are
+		var stack:Array<DisplayObject> = [];
+		Assert.isTrue(@:privateAccess bitmap.__hitTest(350, 200, false, stack, false, bitmap));
+		Assert.equals(1, stack.length);
+		Assert.isTrue(@:privateAccess bitmap.__hitTest(350, 200, false, stack, true, bitmap));
+		Assert.equals(1, stack.length);
+
+		// The shape of a 3D object is its drawn shape, not its box
+		var triangle = new Shape();
+		triangle.graphics.beginFill(0xFF0000);
+		triangle.graphics.moveTo(0, 0);
+		triangle.graphics.lineTo(100, 0);
+		triangle.graphics.lineTo(0, 100);
+		triangle.graphics.endFill();
+		root.addChild(triangle);
+		triangle.x = 300;
+		triangle.y = 150;
+		triangle.z = 0;
+		assertHit(false, true, triangle, 380, 230);
+		assertHit(true, true, triangle, 320, 170);
+
+		// With nothing drawn, there is no box to hit
+		var empty = new Shape();
+		root.addChild(empty);
+		empty.z = 10;
+		assertHit(false, false, empty, 0, 0);
+
+		// Flattened to a line, there is no plane to meet
+		shape.scaleX = 0;
+		shape.z = 10;
+		Assert.isFalse(@:privateAccess shape.__hitTest(300, 200, true, null, false, shape));
+		shape.scaleX = 1;
+
+		// Nearer than the near plane, at the center of the projection, nothing is hit, whatever it is
+		var textField = new TextField();
+		textField.width = 100;
+		textField.height = 100;
+		var objects:Array<DisplayObject> = [shape, bitmap, textField, new Tilemap(100, 100), new Video(100, 100)];
+		var masked = new Sprite();
+		masked.graphics.beginFill(0x00FF00);
+		masked.graphics.drawRect(0, 0, 500, 400);
+		masked.graphics.endFill();
+		root.addChild(masked);
+
+		for (object in objects)
+		{
+			root.addChild(object);
+			object.x = 225;
+			object.y = 150;
+			object.z = 0;
+			Assert.isTrue(@:privateAccess object.__hitTest(275, 200, true, null, false, object));
+			object.z = -440;
+			Assert.isFalse(@:privateAccess object.__hitTest(275, 200, true, null, false, object));
+
+			if (object != objects[3] && object != objects[4])
+			{
+				masked.mask = object;
+				Assert.isFalse(@:privateAccess masked.__hitTest(275, 200, true, null, false, masked));
+				masked.mask = null;
+				root.addChild(object);
+			}
+		}
+
+		for (object in objects.concat([triangle, empty, masked]))
+		{
+			if (object.parent != null) object.parent.removeChild(object);
+		}
+
+		root.transform.perspectiveProjection = null;
+	}
+
+	public function test_rootDefaultProjection()
+	{
+		// The root's default projection, centered on the stage, or at (250, 250) with no stage, with a
+		// focal length measured against the stage width, or 500
+		var root = Lib.current;
+		var stage = root.stage;
+		var object = child(root, 100, 50);
+		object.z = 100;
+		var width:Float = stage != null ? stage.stageWidth : 500;
+		var centerX = stage != null ? stage.stageWidth / 2 : 250;
+		var centerY = stage != null ? stage.stageHeight / 2 : 250;
+		var focalLength = (width / 2) / Math.tan(55 / 2 * Math.PI / 180);
+		var scale = focalLength / (focalLength + 100);
+		assertPoint(centerX + (100 - centerX) * scale, centerY + (50 - centerY) * scale, object.local3DToGlobal(new Vector3D(0, 0, 0)), 1e-3);
+		root.removeChild(object);
+	}
+
+	public function test_renderScale()
+	{
+		// Content drawn in 3D is rasterized at the scale the projection shows it: the longest projected
+		// edge of each pair over its length, at most 8 pixels a unit
+		var root = Lib.current;
+		rootProjection(450, 275, 200);
+		var shape = square(root, 300, 150);
+		shape.z = 200;
+		shape.rotationY = 60;
+		@:privateAccess shape.__getRenderTransform();
+
+		var corners = [for (corner in [[0, 0], [100, 0], [100, 100], [0, 100]]) shape.local3DToGlobal(new Vector3D(corner[0], corner[1], 0))];
+		var scaleX = Math.max(Point.distance(corners[0], corners[1]), Point.distance(corners[3], corners[2])) / 100;
+		var scaleY = Math.max(Point.distance(corners[0], corners[3]), Point.distance(corners[1], corners[2])) / 100;
+		var bounds = new Rectangle(0, 0, 100, 100);
+		var scale = new Matrix();
+		@:privateAccess shape.__getRenderScale3D(bounds, null, scale);
+		assertMatrix(scaleX, scaleY, scale);
+		@:privateAccess shape.__getRenderScale3D(bounds, new Matrix(2, 0, 0, 2, 10, 10), scale);
+		assertMatrix(2 * scaleX, 2 * scaleY, scale);
+
+		// Close to the eye, at most 8
+		shape.rotationY = 0;
+		shape.z = -400;
+		@:privateAccess shape.__getRenderTransform();
+		@:privateAccess shape.__getRenderScale3D(bounds, null, scale);
+		assertMatrix(8, 8, scale);
+
+		// With one pair of corners nearer than the near plane, the other pair's edge gives both
+		shape.x = 225;
+		shape.z = -440;
+		shape.rotationX = 60;
+		@:privateAccess shape.__getRenderTransform();
+		corners = [for (corner in [[0, 100], [100, 100]]) shape.local3DToGlobal(new Vector3D(corner[0], corner[1], 0))];
+		var edge = Point.distance(corners[0], corners[1]) / 100;
+		@:privateAccess shape.__getRenderScale3D(bounds, null, scale);
+		assertMatrix(edge, edge, scale);
+
+		shape.rotationX = 0;
+		shape.rotationY = -60;
+		@:privateAccess shape.__getRenderTransform();
+		corners = [for (corner in [[100, 0], [100, 100]]) shape.local3DToGlobal(new Vector3D(corner[0], corner[1], 0))];
+		edge = Point.distance(corners[0], corners[1]) / 100;
+		@:privateAccess shape.__getRenderScale3D(bounds, null, scale);
+		assertMatrix(edge, edge, scale);
+
+		// The renderer's graphics then rasterize at that scale, and again flat once it stops
+		shape.rotationY = 0;
+		shape.x = 300;
+		shape.z = 200;
+		var graphics = @:privateAccess shape.__graphics;
+		@:privateAccess
+		{
+			shape.__getRenderTransform();
+			graphics.__dirty = false;
+			graphics.__renderIn3D = true;
+			graphics.__update(null, 1);
+			Assert.isTrue(graphics.__bitmapIn3D);
+			Assert.isTrue(graphics.__dirty);
+			Assert.floatEquals(450 / 650, graphics.__renderScale3D.a, 1e-6);
+			Assert.floatEquals(450 / 650, graphics.__renderTransform.a, 0.02);
+			graphics.__dirty = false;
+			graphics.__update(null, 1);
+			Assert.isFalse(graphics.__dirty);
+			graphics.__renderIn3D = false;
+			graphics.__update(null, 1);
+			Assert.isFalse(graphics.__bitmapIn3D);
+			Assert.isTrue(graphics.__dirty);
+			Assert.equals(1.0, graphics.__renderTransform.a);
+		}
+
+		root.removeChild(shape);
+		root.transform.perspectiveProjection = null;
+	}
+
+	public function test_projectionChangesDraw()
+	{
+		// A change to a projection draws again, and a projection assigned updates the transforms below
+		var container = new Sprite();
+		container.transform.perspectiveProjection = new PerspectiveProjection();
+		@:privateAccess
+		{
+			container.__renderDirty = false;
+			container.transform.perspectiveProjection.fieldOfView = 70;
+			Assert.isTrue(container.__renderDirty);
+			container.__renderDirty = false;
+			container.transform.perspectiveProjection.focalLength = 300;
+			Assert.isTrue(container.__renderDirty);
+			container.__renderDirty = false;
+			container.transform.perspectiveProjection.projectionCenter = new Point(1, 2);
+			Assert.isTrue(container.__renderDirty);
+			container.__transformDirty = false;
+			container.transform.perspectiveProjection = null;
+			Assert.isTrue(container.__transformDirty);
+		}
 	}
 
 	public function test_stageProjection()
@@ -418,7 +711,50 @@ class DisplayObjectProjectionTest extends Test
 		Assert.floatEquals(y, point.y, tolerance, null, pos);
 	}
 
-	private static function assertBounds(x:Float, y:Float, width:Float, height:Float, bounds:openfl.geom.Rectangle, tolerance:Float = 1,
+	private static function square(parent:DisplayObjectContainer, x:Float, y:Float):Shape
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(0, 0, 100, 100);
+		shape.graphics.endFill();
+		parent.addChild(shape);
+		shape.x = x;
+		shape.y = y;
+		return shape;
+	}
+
+	// The box of where local3DToGlobal() puts the corners of a 100 by 100 object
+	private static function drawnBox(object:DisplayObject):Rectangle
+	{
+		var minX = Math.POSITIVE_INFINITY, minY = Math.POSITIVE_INFINITY;
+		var maxX = Math.NEGATIVE_INFINITY, maxY = Math.NEGATIVE_INFINITY;
+
+		for (corner in [[0, 0], [100, 0], [100, 100], [0, 100]])
+		{
+			var point = object.local3DToGlobal(new Vector3D(corner[0], corner[1], 0));
+			minX = Math.min(minX, point.x);
+			minY = Math.min(minY, point.y);
+			maxX = Math.max(maxX, point.x);
+			maxY = Math.max(maxY, point.y);
+		}
+
+		return new Rectangle(minX, minY, maxX - minX, maxY - minY);
+	}
+
+	private static function assertSameBounds(expected:Rectangle, bounds:Rectangle, ?pos:haxe.PosInfos):Void
+	{
+		assertBounds(expected.x, expected.y, expected.width, expected.height, bounds, 1e-6, pos);
+	}
+
+	private static function assertMatrix(a:Float, d:Float, matrix:Matrix, ?pos:haxe.PosInfos):Void
+	{
+		Assert.floatEquals(a, matrix.a, 1e-6, null, pos);
+		Assert.floatEquals(0, matrix.b, 0, null, pos);
+		Assert.floatEquals(0, matrix.c, 0, null, pos);
+		Assert.floatEquals(d, matrix.d, 1e-6, null, pos);
+	}
+
+	private static function assertBounds(x:Float, y:Float, width:Float, height:Float, bounds:Rectangle, tolerance:Float = 1,
 			?pos:haxe.PosInfos):Void
 	{
 		Assert.floatEquals(x, bounds.x, tolerance, null, pos);

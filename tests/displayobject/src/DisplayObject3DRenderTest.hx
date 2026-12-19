@@ -29,15 +29,16 @@ class DisplayObject3DRenderTest extends Test
 	#if (!flash && lime)
 	public function test_basics()
 	{
-		// rotationY, rotationX with z, z alone, nested 3D containers, a 2D container with its own
-		// projection, and a plane turned away from the viewer
+		// rotationY, rotationX with z, z alone, nested 3D containers, a 2D object in a 3D container, a 2D
+		// container with its own projection, and a plane turned away from the viewer
 		check("basics", buildBasics, [
 			[0xFF0000, 100, 58, 148, 181, 100, 80, 147, 58, 147, 168, 100, 180],
-			[0x00FF00, 312, 88, 401, 166, 312, 88, 400, 88, 400, 165, 318, 165],
+			[0x00FF00, 312, 88, 401, 166, 312, 88, 400, 88, 400, 165, 317, 152],
 			[0x0000FF, 487, 142, 559, 214, 487, 142, 558, 142, 558, 213, 487, 213],
 			[0xFFFF00, 188, 329, 292, 412, 188, 329, 260, 331, 291, 411, 220, 404],
 			[0xFF00FF, 476, 398, 597, 476, 513, 398, 596, 400, 557, 475, 476, 465],
-			[0x00FFFF, 650, 420, 795, 492, 650, 420, 750, 420, 794, 491, 681, 490]
+			[0x00FFFF, 650, 420, 795, 492, 650, 420, 750, 420, 794, 491, 681, 490],
+			[0x800080, 236, 147, 339, 273, 250, 147, 338, 156, 322, 272, 236, 255]
 		]);
 	}
 
@@ -106,6 +107,8 @@ class DisplayObject3DRenderTest extends Test
 		inner.rotationX = 30;
 		inner.z = 50;
 		s = shape(inner, 0xFFFF00, 0, 0);
+		s = shape(outer, 0x800080, 130, -170);
+		s.rotation = 10;
 		var k = sprite(root, 420, 330);
 		k.scaleX = 1.5;
 		k.rotation = 10;

@@ -1759,7 +1759,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
-		if (__graphics != null && !__getBounds3D(rect, __graphics.__bounds))
+		if (__graphics != null
+			&& !__getBounds3D(rect, __graphics.__logicalBounds != null ? __graphics.__logicalBounds : __graphics.__bounds))
 		{
 			__graphics.__getBounds(rect, matrix);
 		}
@@ -1772,11 +1773,13 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function __getBounds3D(rect:Rectangle, local:Rectangle):Bool
 	{
 		var target = __boundsTarget;
-		if (__renderTransform3D == null || target == null || target == this) return false;
+		if (target == null || target == this) return false;
 
-		target.__getRenderTransform();
+		// getBounds() brings this object's transforms up to date, not its children's
 		__getRenderTransform();
-		if (target.__renderTransform3D != null || __renderTransform3D == null) return false;
+		if (__renderTransform3D == null) return false;
+		target.__getRenderTransform();
+		if (target.__renderTransform3D != null) return false;
 		if (local == null) return true;
 
 		var inverse = Matrix.__pool.get();
@@ -2369,12 +2372,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__renderProjection = renderParent.__renderProjection;
 			__renderProjectionBase = renderParent.__renderProjectionBase;
 
-			var rawData = __renderTransform3D.rawData;
-
 			if (__transform3D != null)
 			{
 				__syncTransform3D();
 				var source = __transform3D.rawData;
+				var rawData = __renderTransform3D.rawData;
 
 				for (i in 0...16)
 				{
@@ -2383,7 +2385,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			}
 			else
 			{
+				// identity() gives the matrix a new rawData
 				__renderTransform3D.identity();
+				var rawData = __renderTransform3D.rawData;
 				rawData[0] = __transform.a;
 				rawData[1] = __transform.b;
 				rawData[4] = __transform.c;
