@@ -49,7 +49,11 @@ import openfl.utils.JSON;
 		{
 			throw new TypeError("Error #1034: Type Coercion failed: cannot convert " + __describe(reviver) + " to Function.", 1034);
 		}
-		if (text == null) throw __syntaxError();
+		var value:Dynamic = text;
+		if (value == null || (undefined != null && value == undefined)) throw __syntaxError();
+		// a number given as the text through Dynamic reads as ActionScript 3.0
+		// writes it, as JSON.parse(1e21) is 1e21
+		if (!(value is String)) text = (value is Float) ? AS3Number.toString(value) : Std.string(value);
 
 		var result = new JSONParser(text).__parseText();
 		if (reviver == null) return result;

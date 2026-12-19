@@ -104,6 +104,19 @@ class JSONTest extends Test
 		// Flash Player: undefined -> SyntaxError #1132, as null
 		JSON.__undefined = new Undefined();
 		assertSyntaxError(null);
+		assertSyntaxError(JSON.__undefined);
+	}
+
+	public function test_parseTextOfOtherTypes()
+	{
+		// AIR 32 (air-oracle), probe reviver: text that is not a String is
+		// converted to one, as JSON.parse(123) gives 123
+		var number:Dynamic = 123;
+		Assert.equals(123, JSON.parse(number));
+		var large:Dynamic = 1e21;
+		Assert.equals(1e21, JSON.parse(large));
+		var boolean:Dynamic = true;
+		Assert.isTrue(JSON.parse(boolean));
 	}
 	#end
 

@@ -125,7 +125,7 @@ import openfl.xml._internal.E4XNode;
 		var type = Type.getClass(value);
 		if (type == null) return false;
 		var name = Type.getClassName(type);
-		#if (js && html5)
+		#if (openfljs && js)
 		return name == "openfl._Vector.VectorData";
 		#else
 		return StringTools.startsWith(name, "openfl._Vector.") && StringTools.endsWith(name, "Vector");
