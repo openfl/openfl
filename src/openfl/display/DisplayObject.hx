@@ -2340,8 +2340,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__renderTransform.copyFrom(local);
 		}
 
-		// AIR draws a 3D object whole, as if it had no scrollRect
-		if (__scrollRect != null && __transform3D == null)
+		if (__hasClippingScrollRect())
 		{
 			__renderTransform.__translateTransformed(-__scrollRect.x, -__scrollRect.y);
 		}
@@ -2396,7 +2395,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				rawData[13] = __transform.ty;
 			}
 
-			if (__scrollRect != null && __transform3D == null)
+			if (__hasClippingScrollRect())
 			{
 				__renderTransform3D.prependTranslation(-__scrollRect.x, -__scrollRect.y, 0);
 			}
@@ -2755,7 +2754,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		while (current != null && current != container)
 		{
-			if (scrollRects && current.__scrollRect != null && current.__transform3D == null)
+			if (scrollRects && current.__hasClippingScrollRect())
 			{
 				matrix.appendTranslation(-current.__scrollRect.x, -current.__scrollRect.y, 0);
 			}
@@ -2765,6 +2764,15 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		}
 
 		return matrix;
+	}
+
+	// Whether this object's scrollRect clips and moves its content. A 3D object is drawn whole, as if it
+	// had no scrollRect, as AIR 32's CPU renderer draws it (the owner followed it on 2026-12-18); if a Flash
+	// Player capture ever shows otherwise, this is the place to change, with the tests that pin it
+	// (DisplayObjectProjectionTest.test_scrollRectIn3D and DisplayObject3DRenderTest.test_cachedAndFiltered).
+	@:noCompletion private inline function __hasClippingScrollRect():Bool
+	{
+		return __scrollRect != null && __transform3D == null;
 	}
 
 	@:noCompletion private inline function __hasDefaultPerspectiveProjection():Bool

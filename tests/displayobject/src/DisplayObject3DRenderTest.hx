@@ -73,6 +73,13 @@ class DisplayObject3DRenderTest extends Test
 		], true);
 	}
 
+	public function test_clippedBy2DContainer()
+	{
+		// A 2D container's scrollRect clips a 3D object inside it: the plane, 300 pixels wide, ends where
+		// the container's 150 x 150 scrollRect does, at 250, as AIR 32 (air-oracle) draws it
+		check("clipped", buildClipped, [[0xFF0000, 137, 121, 250, 250, 137, 131, 249, 121, 249, 249, 137, 249]]);
+	}
+
 	public function test_cachedAndFiltered()
 	{
 		// A 3D shape cached as a bitmap draws as it does uncached; a 3D object is drawn whole, as if it had
@@ -145,6 +152,21 @@ class DisplayObject3DRenderTest extends Test
 		b.rotationX = 30;
 		b.z = 50;
 		b.filters = [new GlowFilter(0x00FFFF, 1, 0, 0, 10)];
+	}
+
+	public static function buildClipped(root:Sprite):Void
+	{
+		var container = sprite(root, 100, 100);
+		container.scrollRect = new Rectangle(0, 0, 150, 150);
+		var plane = new Shape();
+		plane.graphics.beginFill(0xFF0000);
+		plane.graphics.drawRect(0, 0, 300, 300);
+		plane.graphics.endFill();
+		container.addChild(plane);
+		plane.x = 20;
+		plane.y = 20;
+		plane.z = 50;
+		plane.rotationY = 20;
 	}
 
 	public static function buildGeomTransform(root:Sprite):Void

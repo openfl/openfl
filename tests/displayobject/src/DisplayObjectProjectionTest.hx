@@ -319,7 +319,10 @@ class DisplayObjectProjectionTest extends Test
 	public function test_scrollRectIn3D()
 	{
 		// AIR 32 (air-oracle) draws a 3D object whole, as if it had no scrollRect (pictures\cached in the
-		// notes): it moves nothing and clips nothing
+		// notes): it moves nothing and clips nothing. This comes from AIR 32's CPU renderer, not from a
+		// Flash Player capture; if one ever shows otherwise, DisplayObject.__hasClippingScrollRect() is the
+		// one place to change. A 2D container's scrollRect still clips a 3D object inside it
+		// (DisplayObject3DRenderTest.test_clippedBy2DContainer).
 		var root = Lib.current;
 		rootProjection(450, 275, 200);
 		var bitmap = new Bitmap(new BitmapData(100, 100, false, 0xFF0000));
