@@ -379,6 +379,10 @@ class RegExpStringTest extends Test
 	private static function show(result:Dynamic):String
 	{
 		if (result == null) return "null";
+		#if flash
+		// Flash Player's Array, joined as its toString() joins it
+		if ((result is Array)) return (result : Array<Dynamic>).join(",");
+		#end
 		return Std.string(result);
 	}
 }
