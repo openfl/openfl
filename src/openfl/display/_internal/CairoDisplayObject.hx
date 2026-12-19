@@ -3,6 +3,8 @@ package openfl.display._internal;
 #if !flash
 import openfl.display.CairoRenderer;
 import openfl.display.DisplayObject;
+import openfl.geom.Matrix;
+import openfl.geom.Rectangle;
 #if lime
 import lime.math.ARGB;
 #end
@@ -13,6 +15,7 @@ import lime.math.ARGB;
 #end
 @:access(openfl.display.DisplayObject)
 @:access(openfl.geom.Matrix)
+@:access(openfl.geom.Rectangle)
 @SuppressWarnings("checkstyle:FieldDocComment")
 class CairoDisplayObject
 {
@@ -35,12 +38,23 @@ class CairoDisplayObject
 			renderer.__setBlendMode(displayObject.__worldBlendMode);
 			renderer.__pushMaskObject(displayObject);
 
-			renderer.applyMatrix(displayObject.__renderTransform, cairo);
+			if (displayObject.__renderTransform3D != null)
+			{
+				// In 3D, as AIR 32 (air-oracle) draws it: the box of the content, in its plane
+				var rect = Rectangle.__pool.get();
+				displayObject.__getBounds(rect, Matrix.__identity);
+				renderer.__fillRect3D(displayObject, rect, displayObject.opaqueBackground);
+				Rectangle.__pool.release(rect);
+			}
+			else
+			{
+				renderer.applyMatrix(displayObject.__renderTransform, cairo);
 
-			var color:ARGB = (displayObject.opaqueBackground : ARGB);
-			cairo.setSourceRGB(color.r / 0xFF, color.g / 0xFF, color.b / 0xFF);
-			cairo.rectangle(0, 0, displayObject.width, displayObject.height);
-			cairo.fill();
+				var color:ARGB = (displayObject.opaqueBackground : ARGB);
+				cairo.setSourceRGB(color.r / 0xFF, color.g / 0xFF, color.b / 0xFF);
+				cairo.rectangle(0, 0, displayObject.width, displayObject.height);
+				cairo.fill();
+			}
 
 			renderer.__popMaskObject(displayObject);
 		}

@@ -21,9 +21,11 @@ import utest.Test;
 // where each object is drawn with where AIR 32 (air-oracle) draws the same scene on a stage of the same
 // size: the box of each color within 2 pixels and its extreme points along the diagonals within 3, as the
 // edges of the two renderers differ in their anti-aliasing and the extreme points move along slanted
-// edges. AIR's pictures are 800 x 600, the size of the test window; on a stage of another size, or
-// without a window that can be read, the tests pass without checking. With OPENFL_TEST_PICTURES set to a
-// folder, the pictures are saved there.
+// edges. Then draws the stage with BitmapData.draw() (the software renderer, Cairo on native targets), as
+// AIR's pictures are taken, and compares that the same way. AIR's pictures are 800 x 600, the size of the
+// test window; on a stage of another size the tests pass without checking, and without a window that can
+// be read only the drawn pictures are compared. With OPENFL_TEST_PICTURES set to a folder, the pictures
+// are saved there.
 class DisplayObject3DRenderTest extends Test
 {
 	#if (!flash && lime)
@@ -87,14 +89,18 @@ class DisplayObject3DRenderTest extends Test
 		// axis, and is then projected with it; a glow with no blur shows nothing. OpenFL's blur spreads
 		// about 4 pixels further than AIR's at that scale, in 2D too, so the far edge of the shadow is not
 		// compared (-1).
-		check("cached", buildCached, [
+		var expected = [
 			[0xFF0000, 100, 58, 148, 181, 100, 80, 147, 58, 147, 168, 100, 180],
 			[0x00FF00, 312, 88, 489, 234, 312, 88, 488, 88, 477, 233, 323, 233],
 			[0xFF00FF, 520, 80, 595, 188, 520, 80, 593, 93, 594, 187, 520, 180],
 			[0x0000FF, 595, 94, -1, 189, 595, 94, -1, -1, -1, -1, 595, 187],
 			[0xFFFF00, 166, 328, 268, 404, 166, 328, 259, 328, 267, 403, 179, 403],
 			[0x00FFFF]
-		]);
+		];
+		// Drawn with BitmapData.draw(): the software drop shadow without blur is not AIR's in 2D either
+		// (DisplayObject3DDrawTest), and a filtered bitmap the OpenGL renderer has cached is missing from a
+		// later BitmapData.draw(), in 2D too
+		check("cached", buildCached, expected, false, [for (item in expected) if (item[0] != 0x0000FF && item[0] != 0xFFFF00) item]);
 	}
 
 	// The scenes, also drawn by AIR from the same code in AS3
@@ -208,14 +214,18 @@ class DisplayObject3DRenderTest extends Test
 		bitmap(s, 0x800000, 100, 420, 150).z = -300;
 	}
 
-	// Builds the scene on a white background over everything else, draws the stage and measures it
-	private static function check(name:String, build:Dynamic->Void, expected:Array<Array<Int>>, onStage:Bool = false):Void
+	// Builds the scene on a white background over everything else, draws the stage with the renderer and
+	// measures it; then draws the stage with BitmapData.draw(), as AIR's pictures are taken, which draws
+	// with the software renderer (Cairo on native targets), and measures that too, against `drawn` when
+	// the two differ
+	private static function check(name:String, build:Dynamic->Void, expected:Array<Array<Int>>, onStage:Bool = false,
+			drawn:Array<Array<Int>> = null):Void
 	{
 		var stage = Lib.current.stage;
 
-		if (stage == null || stage.context3D == null || stage.window == null || stage.stageWidth != 800 || stage.stageHeight != 600)
+		if (stage == null || stage.stageWidth != 800 || stage.stageHeight != 600)
 		{
-			Assert.pass("No 800 x 600 stage drawn with OpenGL");
+			Assert.pass("No 800 x 600 stage");
 			return;
 		}
 
@@ -229,8 +239,24 @@ class DisplayObject3DRenderTest extends Test
 
 		build(onStage ? stageScene : scene);
 
+		if (stage.context3D != null && stage.window != null)
+		{
+			compare(name, render(stage), expected);
+		}
+
+		var bitmapData = new BitmapData(800, 600, false, 0xFFFFFF);
+		bitmapData.draw(stage);
+		compare(name + "-drawn", bitmapData.image, drawn != null ? drawn : expected);
+
+		Lib.current.removeChild(scene);
+		stage.removeChild(stageScene);
+	}
+
+	// Measures the picture and compares it with AIR's values (see measure()), a color whose item has its
+	// color alone not drawn, a value of -1 not compared. With OPENFL_TEST_PICTURES set, saves the picture.
+	public static function compare(name:String, image:lime.graphics.Image, expected:Array<Array<Int>>):Void
+	{
 		var colors = [for (item in expected) item[0]];
-		var image = render(stage);
 		var measured = measure(image, colors);
 
 		#if sys
@@ -245,7 +271,7 @@ class DisplayObject3DRenderTest extends Test
 		{
 			var item = expected[i];
 			var found = measured[i];
-			var color = StringTools.hex(item[0], 6);
+			var color = name + " " + StringTools.hex(item[0], 6);
 
 			if (item.length == 1)
 			{
@@ -263,9 +289,6 @@ class DisplayObject3DRenderTest extends Test
 				Assert.isTrue(Math.abs(found[j - 1] - item[j]) <= tolerance, color + " value " + j + ": " + found[j - 1] + " for AIR's " + item[j]);
 			}
 		}
-
-		Lib.current.removeChild(scene);
-		stage.removeChild(stageScene);
 	}
 
 	@:access(openfl.display.Stage)

@@ -10,11 +10,16 @@ import openfl.display._internal.CairoShape;
 import openfl.display._internal.CairoSimpleButton;
 import openfl.display._internal.CairoTextField;
 import openfl.display._internal.CairoTilemap;
+import openfl.display._internal.Plane3D;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 #if lime
 import lime.graphics.cairo.Cairo;
+import lime.graphics.cairo.CairoExtend;
+import lime.graphics.cairo.CairoFilter;
 import lime.graphics.cairo.CairoOperator;
+import lime.graphics.cairo.CairoPattern;
+import lime.graphics.cairo.CairoSurface;
 import lime.graphics.CairoRenderContext;
 import lime.math.Matrix3;
 #end
@@ -34,6 +39,7 @@ import lime.math.Matrix3;
 @:access(openfl.display.IBitmapDrawable)
 @:access(openfl.display.Stage)
 @:access(openfl.display.Stage3D)
+@:access(openfl.geom.Matrix)
 @:allow(openfl.display._internal)
 @:allow(openfl.display)
 class CairoRenderer extends DisplayObjectRenderer
@@ -127,7 +133,7 @@ class CairoRenderer extends DisplayObjectRenderer
 			__popMask();
 		}
 
-		if (handleScrollRect && object.__scrollRect != null)
+		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
 			__popMaskRect();
 		}
@@ -151,9 +157,22 @@ class CairoRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __pushMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (handleScrollRect && object.__scrollRect != null)
+		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
-			__pushMaskRect(object.__scrollRect, object.__renderTransform);
+			if (object.__renderTransform3D != null)
+			{
+				// A 2D object inside a 3D one clips in its plane, as AIR 32 (air-oracle) draws it
+				cairo.save();
+				__rectPath3D(object, object.__scrollRect);
+				var fillRule = cairo.fillRule;
+				cairo.fillRule = WINDING;
+				cairo.clip();
+				cairo.fillRule = fillRule;
+			}
+			else
+			{
+				__pushMaskRect(object.__scrollRect, object.__renderTransform);
+			}
 		}
 
 		if (!object.__isCacheBitmapRender && object.__mask != null)
@@ -171,6 +190,45 @@ class CairoRenderer extends DisplayObjectRenderer
 		cairo.newPath();
 		cairo.rectangle(rect.x, rect.y, rect.width, rect.height);
 		cairo.clip();
+	}
+
+	// Fills the rectangle `rect` of `object`'s space, which is drawn in 3D, with `color`, in perspective
+	@:noCompletion private function __fillRect3D(object:DisplayObject, rect:Rectangle, color:Int):Void
+	{
+		#if lime_cairo
+		cairo.save();
+		__rectPath3D(object, rect);
+		cairo.setSourceRGB(((color >> 16) & 0xFF) / 0xFF, ((color >> 8) & 0xFF) / 0xFF, (color & 0xFF) / 0xFF);
+		cairo.fill();
+		cairo.restore();
+		#end
+	}
+
+	// The path of the rectangle `rect` of `object`'s space, which is drawn in 3D, where it is drawn: the
+	// triangles of its part in front of the near plane, as one path, so that their shared edges leave no
+	// seam. The matrix is left as the identity.
+	@:noCompletion private function __rectPath3D(object:DisplayObject, rect:Rectangle):Void
+	{
+		#if lime_cairo
+		var transform = Matrix.__pool.get();
+		transform.translate(rect.x, rect.y);
+		var count = Plane3D.build(object, transform, __worldTransform, rect.width, rect.height);
+		Matrix.__pool.release(transform);
+
+		cairo.identityMatrix();
+		cairo.newPath();
+
+		var triangles = Plane3D.triangles;
+
+		for (i in 0...count)
+		{
+			var j = i * 12;
+			cairo.moveTo(triangles[j + 2], triangles[j + 3]);
+			cairo.lineTo(triangles[j + 6], triangles[j + 7]);
+			cairo.lineTo(triangles[j + 10], triangles[j + 11]);
+			cairo.closePath();
+		}
+		#end
 	}
 
 	@:noCompletion private override function __render(object:IBitmapDrawable):Void
@@ -204,6 +262,89 @@ class CairoRenderer extends DisplayObjectRenderer
 				CairoTilemap.renderDrawable(cast object, this);
 			default:
 		}
+	}
+
+	// Draws `surface`, a `width` x `height` image whose pixels `transform` takes to the space of `object`,
+	// which is drawn in 3D, as a plane in perspective, as Flash draws a 3D object: in triangles, each with
+	// the affine map of its corners (Plane3D)
+	@SuppressWarnings("checkstyle:Dynamic")
+	@:noCompletion private function __renderSurface3D(object:DisplayObject, surface:#if lime CairoSurface #else Dynamic #end, width:Float, height:Float,
+			transform:Matrix, alpha:Float, smooth:Bool):Void
+	{
+		#if lime_cairo
+		var count = Plane3D.build(object, transform, __worldTransform, width, height);
+		if (count == 0) return;
+
+		var bounds = Plane3D.bounds;
+		var triangles = Plane3D.triangles;
+
+		cairo.save();
+		cairo.identityMatrix();
+
+		// The group the triangles are added up in is only as large as what they cover
+		cairo.newPath();
+		cairo.rectangle(Math.floor(bounds[0]) - 1, Math.floor(bounds[1]) - 1, Math.ceil(bounds[2] - bounds[0]) + 3, Math.ceil(bounds[3] - bounds[1]) + 3);
+		cairo.clip();
+
+		// Each triangle is filled on its own; added up in a group, the coverage of their shared edges adds
+		// to one, so they leave no seam, and the group is then drawn as one image
+		cairo.pushGroup();
+		cairo.setOperator(ADD);
+
+		var pattern = CairoPattern.createForSurface(surface);
+		pattern.filter = smooth ? CairoFilter.GOOD : CairoFilter.NEAREST;
+		// The edges are those of the triangles, not a fade into what is outside the image
+		pattern.extend = CairoExtend.PAD;
+
+		for (i in 0...count)
+		{
+			var j = i * 12;
+			var u0 = triangles[j], v0 = triangles[j + 1], x0 = triangles[j + 2], y0 = triangles[j + 3];
+			var du1 = triangles[j + 4] - u0, dv1 = triangles[j + 5] - v0;
+			var dx1 = triangles[j + 6] - x0, dy1 = triangles[j + 7] - y0;
+			var du2 = triangles[j + 8] - u0, dv2 = triangles[j + 9] - v0;
+			var dx2 = triangles[j + 10] - x0, dy2 = triangles[j + 11] - y0;
+
+			// Too thin to cover anything, and a matrix Cairo could not invert, which would stop it drawing
+			var area = dx1 * dy2 - dx2 * dy1;
+			if (Math.abs(area) < 1e-9) continue;
+
+			// The affine map of the triangle's corners from the target back to the image. The path is in
+			// the target's space, so the triangles share their corners exactly and leave no gap.
+			var a = (du1 * dy2 - du2 * dy1) / area;
+			var b = (dv1 * dy2 - dv2 * dy1) / area;
+			var c = (du2 * dx1 - du1 * dx2) / area;
+			var d = (dv2 * dx1 - dv1 * dx2) / area;
+			__matrix3.a = a;
+			__matrix3.b = b;
+			__matrix3.c = c;
+			__matrix3.d = d;
+			__matrix3.tx = u0 - a * x0 - c * y0;
+			__matrix3.ty = v0 - b * x0 - d * y0;
+			pattern.matrix = __matrix3;
+			cairo.source = pattern;
+
+			cairo.newPath();
+			cairo.moveTo(x0, y0);
+			cairo.lineTo(triangles[j + 6], triangles[j + 7]);
+			cairo.lineTo(triangles[j + 10], triangles[j + 11]);
+			cairo.closePath();
+			cairo.fill();
+		}
+
+		cairo.popGroupToSource();
+
+		if (alpha >= 1)
+		{
+			cairo.paint();
+		}
+		else
+		{
+			cairo.paintWithAlpha(alpha);
+		}
+
+		cairo.restore();
+		#end
 	}
 
 	@:noCompletion private function __renderDrawableMask(object:IBitmapDrawable):Void

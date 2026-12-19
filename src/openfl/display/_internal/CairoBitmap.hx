@@ -3,6 +3,7 @@ package openfl.display._internal;
 #if !flash
 import openfl.display.Bitmap;
 import openfl.display.CairoRenderer;
+import openfl.geom.Matrix;
 #if lime
 import lime.graphics.cairo.CairoFilter;
 import lime.graphics.cairo.CairoPattern;
@@ -35,12 +36,17 @@ class CairoBitmap
 			renderer.__setBlendMode(bitmap.__worldBlendMode);
 			renderer.__pushMaskObject(bitmap);
 
-			renderer.applyMatrix(bitmap.__renderTransform, cairo);
-
 			var surface = bitmap.__bitmapData.getSurface();
 
-			if (surface != null)
+			if (surface != null && bitmap.__renderTransform3D != null)
 			{
+				renderer.__renderSurface3D(bitmap, surface, bitmap.__bitmapData.width, bitmap.__bitmapData.height, Matrix.__identity, alpha,
+					renderer.__allowSmoothing && bitmap.smoothing);
+			}
+			else if (surface != null)
+			{
+				renderer.applyMatrix(bitmap.__renderTransform, cairo);
+
 				var pattern = CairoPattern.createForSurface(surface);
 				pattern.filter = (renderer.__allowSmoothing && bitmap.smoothing) ? CairoFilter.GOOD : CairoFilter.NEAREST;
 

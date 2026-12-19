@@ -11,6 +11,7 @@ class Tests
 		runner.addCase(new DisplayObjectContainerTest());
 		runner.addCase(new DisplayObjectTest());
 		runner.addCase(new DisplayObject3DTest());
+		runner.addCase(new DisplayObject3DDrawTest());
 		runner.addCase(new DisplayObject3DRenderTest());
 		runner.addCase(new DisplayObjectProjectionTest());
 		#if !flash
@@ -19,6 +20,7 @@ class Tests
 		runner.addCase(new FocusEventTest());
 		runner.addCase(new InteractiveObjectTest());
 		runner.addCase(new PixelSnappingTest());
+		runner.addCase(new Plane3DTest());
 		runner.addCase(new ShapeTest());
 		runner.addCase(new SpriteTest());
 		Report.create(runner);

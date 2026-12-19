@@ -1,6 +1,7 @@
 package openfl.geom;
 
 #if !flash
+import haxe.io.FPHelper;
 import openfl.Vector;
 
 /**
@@ -663,105 +664,10 @@ class Matrix3D
 	public function decompose(orientationStyle:Orientation3D = EULER_ANGLES):Vector<Vector3D>
 	{
 		var vec = new Vector<Vector3D>();
-		var m = clone();
-		var mr = m.rawData.copy();
-
-		var pos = new Vector3D(mr[12], mr[13], mr[14]);
-		mr[12] = 0;
-		mr[13] = 0;
-		mr[14] = 0;
-
-		var scale = new Vector3D();
-
-		scale.x = Math.sqrt(mr[0] * mr[0] + mr[1] * mr[1] + mr[2] * mr[2]);
-		scale.y = Math.sqrt(mr[4] * mr[4] + mr[5] * mr[5] + mr[6] * mr[6]);
-		scale.z = Math.sqrt(mr[8] * mr[8] + mr[9] * mr[9] + mr[10] * mr[10]);
-
-		if (mr[0] * (mr[5] * mr[10] - mr[6] * mr[9]) - mr[1] * (mr[4] * mr[10] - mr[6] * mr[8]) + mr[2] * (mr[4] * mr[9] - mr[5] * mr[8]) < 0)
-		{
-			scale.z = -scale.z;
-		}
-
-		mr[0] /= scale.x;
-		mr[1] /= scale.x;
-		mr[2] /= scale.x;
-		mr[4] /= scale.y;
-		mr[5] /= scale.y;
-		mr[6] /= scale.y;
-		mr[8] /= scale.z;
-		mr[9] /= scale.z;
-		mr[10] /= scale.z;
-
+		var pos = new Vector3D();
 		var rot = new Vector3D();
-
-		switch (orientationStyle)
-		{
-			case Orientation3D.AXIS_ANGLE:
-				rot.w = Math.acos((mr[0] + mr[5] + mr[10] - 1) / 2);
-
-				var len = Math.sqrt((mr[6] - mr[9]) * (mr[6] - mr[9]) + (mr[8] - mr[2]) * (mr[8] - mr[2]) + (mr[1] - mr[4]) * (mr[1] - mr[4]));
-
-				if (len != 0)
-				{
-					rot.x = (mr[6] - mr[9]) / len;
-					rot.y = (mr[8] - mr[2]) / len;
-					rot.z = (mr[1] - mr[4]) / len;
-				}
-				else
-				{
-					rot.x = rot.y = rot.z = 0;
-				}
-
-			case Orientation3D.QUATERNION:
-				var tr = mr[0] + mr[5] + mr[10];
-
-				if (tr > 0)
-				{
-					rot.w = Math.sqrt(1 + tr) / 2;
-
-					rot.x = (mr[6] - mr[9]) / (4 * rot.w);
-					rot.y = (mr[8] - mr[2]) / (4 * rot.w);
-					rot.z = (mr[1] - mr[4]) / (4 * rot.w);
-				}
-				else if ((mr[0] > mr[5]) && (mr[0] > mr[10]))
-				{
-					rot.x = Math.sqrt(1 + mr[0] - mr[5] - mr[10]) / 2;
-
-					rot.w = (mr[6] - mr[9]) / (4 * rot.x);
-					rot.y = (mr[1] + mr[4]) / (4 * rot.x);
-					rot.z = (mr[8] + mr[2]) / (4 * rot.x);
-				}
-				else if (mr[5] > mr[10])
-				{
-					rot.y = Math.sqrt(1 + mr[5] - mr[0] - mr[10]) / 2;
-
-					rot.x = (mr[1] + mr[4]) / (4 * rot.y);
-					rot.w = (mr[8] - mr[2]) / (4 * rot.y);
-					rot.z = (mr[6] + mr[9]) / (4 * rot.y);
-				}
-				else
-				{
-					rot.z = Math.sqrt(1 + mr[10] - mr[0] - mr[5]) / 2;
-
-					rot.x = (mr[8] + mr[2]) / (4 * rot.z);
-					rot.y = (mr[6] + mr[9]) / (4 * rot.z);
-					rot.w = (mr[1] - mr[4]) / (4 * rot.z);
-				}
-
-			case Orientation3D.EULER_ANGLES:
-				rot.y = Math.asin(-mr[2]);
-
-				if (mr[2] != 1 && mr[2] != -1)
-				{
-					rot.x = Math.atan2(mr[6], mr[10]);
-					rot.z = Math.atan2(mr[1], mr[0]);
-				}
-				else
-				{
-					rot.z = 0;
-					rot.x = Math.atan2(mr[4], mr[5]);
-				}
-		}
+		var scale = new Vector3D();
+		__decompose(orientationStyle, pos, rot, scale);
 
 		vec.push(pos);
 		vec.push(rot);
@@ -815,125 +721,16 @@ class Matrix3D
 		{
 			output = new Vector<Vector3D>();
 		}
-		var m = clone();
-		var mr = m.rawData.copy();
 
-		var pos = output[0];
-		if (pos == null)
+		for (i in 0...3)
 		{
-			pos = new Vector3D(mr[12], mr[13], mr[14]);
-		}
-		else
-		{
-			pos.setTo(mr[12], mr[13], mr[14]);
-		}
-		mr[12] = 0;
-		mr[13] = 0;
-		mr[14] = 0;
-
-		var scale = output[1];
-		if (scale == null)
-		{
-			scale = new Vector3D();
+			if (output[i] == null)
+			{
+				output[i] = new Vector3D();
+			}
 		}
 
-		scale.x = Math.sqrt(mr[0] * mr[0] + mr[1] * mr[1] + mr[2] * mr[2]);
-		scale.y = Math.sqrt(mr[4] * mr[4] + mr[5] * mr[5] + mr[6] * mr[6]);
-		scale.z = Math.sqrt(mr[8] * mr[8] + mr[9] * mr[9] + mr[10] * mr[10]);
-
-		if (mr[0] * (mr[5] * mr[10] - mr[6] * mr[9]) - mr[1] * (mr[4] * mr[10] - mr[6] * mr[8]) + mr[2] * (mr[4] * mr[9] - mr[5] * mr[8]) < 0)
-		{
-			scale.z = -scale.z;
-		}
-
-		mr[0] /= scale.x;
-		mr[1] /= scale.x;
-		mr[2] /= scale.x;
-		mr[4] /= scale.y;
-		mr[5] /= scale.y;
-		mr[6] /= scale.y;
-		mr[8] /= scale.z;
-		mr[9] /= scale.z;
-		mr[10] /= scale.z;
-
-		var rot = output[2];
-		if (rot == null)
-		{
-			rot = new Vector3D();
-		}
-
-		switch (orientationStyle)
-		{
-			case Orientation3D.AXIS_ANGLE:
-				rot.w = Math.acos((mr[0] + mr[5] + mr[10] - 1) / 2);
-
-				var len = Math.sqrt((mr[6] - mr[9]) * (mr[6] - mr[9]) + (mr[8] - mr[2]) * (mr[8] - mr[2]) + (mr[1] - mr[4]) * (mr[1] - mr[4]));
-
-				if (len != 0)
-				{
-					rot.x = (mr[6] - mr[9]) / len;
-					rot.y = (mr[8] - mr[2]) / len;
-					rot.z = (mr[1] - mr[4]) / len;
-				}
-				else
-				{
-					rot.x = rot.y = rot.z = 0;
-				}
-
-			case Orientation3D.QUATERNION:
-				var tr = mr[0] + mr[5] + mr[10];
-
-				if (tr > 0)
-				{
-					rot.w = Math.sqrt(1 + tr) / 2;
-
-					rot.x = (mr[6] - mr[9]) / (4 * rot.w);
-					rot.y = (mr[8] - mr[2]) / (4 * rot.w);
-					rot.z = (mr[1] - mr[4]) / (4 * rot.w);
-				}
-				else if ((mr[0] > mr[5]) && (mr[0] > mr[10]))
-				{
-					rot.x = Math.sqrt(1 + mr[0] - mr[5] - mr[10]) / 2;
-
-					rot.w = (mr[6] - mr[9]) / (4 * rot.x);
-					rot.y = (mr[1] + mr[4]) / (4 * rot.x);
-					rot.z = (mr[8] + mr[2]) / (4 * rot.x);
-				}
-				else if (mr[5] > mr[10])
-				{
-					rot.y = Math.sqrt(1 + mr[5] - mr[0] - mr[10]) / 2;
-
-					rot.x = (mr[1] + mr[4]) / (4 * rot.y);
-					rot.w = (mr[8] - mr[2]) / (4 * rot.y);
-					rot.z = (mr[6] + mr[9]) / (4 * rot.y);
-				}
-				else
-				{
-					rot.z = Math.sqrt(1 + mr[10] - mr[0] - mr[5]) / 2;
-
-					rot.x = (mr[8] + mr[2]) / (4 * rot.z);
-					rot.y = (mr[6] + mr[9]) / (4 * rot.z);
-					rot.w = (mr[1] - mr[4]) / (4 * rot.z);
-				}
-
-			case Orientation3D.EULER_ANGLES:
-				rot.y = Math.asin(-mr[2]);
-
-				if (mr[2] != 1 && mr[2] != -1)
-				{
-					rot.x = Math.atan2(mr[6], mr[10]);
-					rot.z = Math.atan2(mr[1], mr[0]);
-				}
-				else
-				{
-					rot.z = 0;
-					rot.x = Math.atan2(mr[4], mr[5]);
-				}
-		}
-
-		output[0] = pos;
-		output[1] = rot;
-		output[2] = scale;
+		__decompose(orientationStyle, output[0], output[1], output[2]);
 
 		return output;
 	}
@@ -1274,155 +1071,17 @@ class Matrix3D
 	**/
 	public function pointAt(pos:Vector3D, at:Vector3D = null, up:Vector3D = null):Void
 	{
-		/**
+		var frame = __getPointAtFrame(pos, at, up);
+		if (frame == null) return;
 
-			TODO: Need to fix this method
+		var position = new Vector3D();
+		var rotation = new Vector3D();
+		var scale = new Vector3D();
+		__decompose(Orientation3D.EULER_ANGLES, position, rotation, scale);
 
-			```
-			trace ("[0.7071067690849304,0,-0.7071067690849304,0,0.5773502588272095,0.5773502588272095,0.5773502588272095,0,0.40824827551841736,-0.8164965510368347,0.40824827551841736,0,0,0,0,1]");
-
-			var matrix3D = new Matrix3D ();
-			matrix3D.pointAt (new Vector3D (2, 2, 2, 2), new Vector3D (0, 1, 0, 0), new Vector3D (0, 0, 1, 0));
-			```
-
-			Below is progress toward the solution (I think), the current implementation is broken
-
-			I believe the Flash implementation returns an identity matrix if at and/or up are not normalized
-
-		**/
-
-		// zaxis = normal(Eye - At)
-		// xaxis = normal(cross(Up, zaxis))
-		// yaxis = cross(zaxis, xaxis)
-
-		// xaxis.x           yaxis.x           zaxis.x          0
-		// xaxis.y           yaxis.y           zaxis.y          0
-		// xaxis.z           yaxis.z           zaxis.z          0
-		// dot(xaxis, eye)   dot(yaxis, eye)   dot(zaxis, eye)  1
-
-		// if (at == null) at = new Vector3D (0, 1, 0);
-		// if (up == null) up = new Vector3D (0, 0, 1);
-
-		// var eye = position;
-		// var target = pos;
-
-		// // how to include `at`?
-
-		// var zaxis = eye.subtract (target);
-		// zaxis.normalize ();
-		// // zaxis = zaxis.crossProduct (at);
-		// // zaxis.normalize ();
-
-		// var xaxis = up.crossProduct (zaxis);
-		// xaxis.normalize ();
-
-		// var yaxis = zaxis.crossProduct (xaxis);
-
-		// var dec = decompose (QUATERNION);
-
-		// rawData[0] = xaxis.x;
-		// rawData[1] = xaxis.y;
-		// rawData[2] = xaxis.z;
-		// rawData[3] = xaxis.dotProduct (eye);
-
-		// rawData[4] = yaxis.x;
-		// rawData[5] = yaxis.y;
-		// rawData[6] = yaxis.z;
-		// rawData[7] = yaxis.dotProduct (eye);
-
-		// rawData[8] = zaxis.x;
-		// rawData[9] = zaxis.y;
-		// rawData[10] = zaxis.z;
-		// rawData[11] = zaxis.dotProduct (eye);
-
-		// rawData[12] = 0;
-		// rawData[13] = 0;
-		// rawData[14] = 0;
-		// rawData[15] = 1.0;
-
-		// var dec2 = decompose (QUATERNION);
-		// dec[1] = dec2[1];
-		// recompose (dec, QUATERNION);
-
-		// rawData[0] = xaxis.x;
-		// rawData[4] = xaxis.y;
-		// rawData[8] = xaxis.z;
-		// rawData[12] = xaxis.dotProduct (eye);
-
-		// rawData[1] = yaxis.x;
-		// rawData[5] = yaxis.y;
-		// rawData[9] = yaxis.z;
-		// rawData[13] = yaxis.dotProduct (eye);
-
-		// rawData[2] = zaxis.x;
-		// rawData[6] = zaxis.y;
-		// rawData[10] = zaxis.z;
-		// rawData[14] = zaxis.dotProduct (eye);
-
-		// rawData[3] = 0;
-		// rawData[7] = 0;
-		// rawData[11] = 0;
-		// rawData[15] = 1.0;
-
-		/** **/
-
-		if (at == null)
-		{
-			at = new Vector3D(0, 0, -1);
-		}
-
-		if (up == null)
-		{
-			up = new Vector3D(0, -1, 0);
-		}
-
-		var dir = at.subtract(pos);
-		var vup = up.clone();
-		var right:Vector3D;
-
-		dir.normalize();
-		vup.normalize();
-
-		var dir2 = dir.clone();
-		dir2.scaleBy(vup.dotProduct(dir));
-
-		vup = vup.subtract(dir2);
-
-		if (vup.length > 0)
-		{
-			vup.normalize();
-		}
-		else
-		{
-			if (dir.x != 0)
-			{
-				vup = new Vector3D(-dir.y, dir.x, 0);
-			}
-			else
-			{
-				vup = new Vector3D(1, 0, 0);
-			}
-		}
-
-		right = vup.crossProduct(dir);
-		right.normalize();
-
-		rawData[0] = right.x;
-		rawData[4] = right.y;
-		rawData[8] = right.z;
-		rawData[12] = 0.0;
-		rawData[1] = vup.x;
-		rawData[5] = vup.y;
-		rawData[9] = vup.z;
-		rawData[13] = 0.0;
-		rawData[2] = dir.x;
-		rawData[6] = dir.y;
-		rawData[10] = dir.z;
-		rawData[14] = 0.0;
-		rawData[3] = pos.x;
-		rawData[7] = pos.y;
-		rawData[11] = pos.z;
-		rawData[15] = 1.0;
+		// As AIR 32 (air-oracle) gives it: the scales go along the turned frame as forward (the at axis)
+		// z, up y and the third x
+		__setPointAtFrame(frame, scale.z, scale.y, scale.x);
 	}
 
 	/**
@@ -1958,6 +1617,204 @@ class Matrix3D
 		m.rawData[6] = tmp1 - tmp2;
 
 		return m;
+	}
+
+	// The frame pointAt() turns to, as AIR 32 (air-oracle) gives it, as 18 numbers: the directions it
+	// turns to, d (toward `pos` from the position), e (the screen's up, (0, -1, 0), made perpendicular to
+	// d) and f = d x e, then the object's axes it turns from, a (`at`), b (`up` made perpendicular to a)
+	// and c = a x b. The defaults are at = (0, 1, 0) and up = (0, 0, 1). Null where AIR leaves the matrix
+	// as it is: `pos` at the position, straight up or down from it, or `at` and `up` parallel.
+	@:noCompletion private function __getPointAtFrame(pos:Vector3D, at:Vector3D, up:Vector3D):Array<Float>
+	{
+		if (at == null) at = new Vector3D(0, 1, 0);
+		if (up == null) up = new Vector3D(0, 0, 1);
+
+		var d0 = pos.x - rawData[12], d1 = pos.y - rawData[13], d2 = pos.z - rawData[14];
+		var length = Math.sqrt(d0 * d0 + d1 * d1 + d2 * d2);
+		if (length == 0) return null;
+		d0 /= length;
+		d1 /= length;
+		d2 /= length;
+
+		// (0, -1, 0) less its part along d
+		var e0 = d1 * d0, e1 = -1 + d1 * d1, e2 = d1 * d2;
+		length = Math.sqrt(e0 * e0 + e1 * e1 + e2 * e2);
+		if (length == 0) return null;
+		e0 /= length;
+		e1 /= length;
+		e2 /= length;
+
+		var a0 = at.x, a1 = at.y, a2 = at.z;
+		length = Math.sqrt(a0 * a0 + a1 * a1 + a2 * a2);
+		if (length == 0) return null;
+		a0 /= length;
+		a1 /= length;
+		a2 /= length;
+
+		var dot = up.x * a0 + up.y * a1 + up.z * a2;
+		var b0 = up.x - dot * a0, b1 = up.y - dot * a1, b2 = up.z - dot * a2;
+		length = Math.sqrt(b0 * b0 + b1 * b1 + b2 * b2);
+		if (length == 0) return null;
+		b0 /= length;
+		b1 /= length;
+		b2 /= length;
+
+		return [
+			d0, d1, d2,
+			e0, e1, e2,
+			d1 * e2 - d2 * e1, d2 * e0 - d0 * e2, d0 * e1 - d1 * e0,
+			a0, a1, a2,
+			b0, b1, b2,
+			a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0
+		];
+	}
+
+	// Sets the matrix's 3 x 3 part to the rotation taking the frame's a, b and c to d, e and f, with d
+	// scaled by `scaleD`, e by `scaleE` and f by `scaleF`: element (i, j) is the sum of d_i a_j and the
+	// others; the translation is kept and the w row cleared
+	@:noCompletion private function __setPointAtFrame(frame:Array<Float>, scaleD:Float, scaleE:Float, scaleF:Float):Void
+	{
+		for (j in 0...3)
+		{
+			for (i in 0...3)
+			{
+				rawData[j * 4 + i] = frame[i] * scaleD * frame[9 + j] + frame[3 + i] * scaleE * frame[12 + j] + frame[6 + i] * scaleF * frame[15 + j];
+			}
+
+			rawData[j * 4 + 3] = 0;
+		}
+
+		rawData[15] = 1;
+	}
+
+	// Flash's decomposition, as AIR 32 (air-oracle) gives it: the axes are made perpendicular first
+	// (Gram-Schmidt), so a skew is dropped and the scales are the lengths left, a mirrored matrix gets a
+	// negative z scale, and the rotation is that of the perpendicular axes: Euler angles with no special
+	// case where y is 90 degrees, a quaternion, or the axis and angle of that quaternion
+	@:noCompletion private function __decompose(orientationStyle:Orientation3D, pos:Vector3D, rot:Vector3D, scale:Vector3D):Void
+	{
+		var m = rawData;
+		pos.setTo(m[12], m[13], m[14]);
+		pos.w = 0;
+
+		var x0 = m[0], x1 = m[1], x2 = m[2];
+		var scaleX = Math.sqrt(x0 * x0 + x1 * x1 + x2 * x2);
+
+		if (scaleX != 0)
+		{
+			x0 /= scaleX;
+			x1 /= scaleX;
+			x2 /= scaleX;
+		}
+
+		var y0 = m[4], y1 = m[5], y2 = m[6];
+		var dot = y0 * x0 + y1 * x1 + y2 * x2;
+		y0 -= dot * x0;
+		y1 -= dot * x1;
+		y2 -= dot * x2;
+		var scaleY = Math.sqrt(y0 * y0 + y1 * y1 + y2 * y2);
+
+		if (scaleY != 0)
+		{
+			y0 /= scaleY;
+			y1 /= scaleY;
+			y2 /= scaleY;
+		}
+
+		var z0 = m[8], z1 = m[9], z2 = m[10];
+		dot = z0 * x0 + z1 * x1 + z2 * x2;
+		z0 -= dot * x0;
+		z1 -= dot * x1;
+		z2 -= dot * x2;
+		dot = z0 * y0 + z1 * y1 + z2 * y2;
+		z0 -= dot * y0;
+		z1 -= dot * y1;
+		z2 -= dot * y2;
+		var scaleZ = Math.sqrt(z0 * z0 + z1 * z1 + z2 * z2);
+
+		if (scaleZ != 0)
+		{
+			z0 /= scaleZ;
+			z1 /= scaleZ;
+			z2 /= scaleZ;
+		}
+
+		if (m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]) < 0)
+		{
+			scaleZ = -scaleZ;
+			z0 = -z0;
+			z1 = -z1;
+			z2 = -z2;
+		}
+
+		scale.setTo(scaleX, scaleY, scaleZ);
+		scale.w = 0;
+
+		if (orientationStyle == Orientation3D.EULER_ANGLES)
+		{
+			rot.setTo(Math.atan2(y2, z2), Math.asin(-x2), Math.atan2(x1, x0));
+			rot.w = 0;
+			return;
+		}
+
+		// The quaternion of the rotation whose columns are the axes; past a half turn, from its largest
+		// component, the first on a tie, as AIR gives it. The diagonal is compared as Flash keeps numbers
+		// (float32), so that a tie there is one here.
+		var trace = x0 + y1 + z2;
+		var qx, qy, qz, qw;
+		var diagonalX = FPHelper.i32ToFloat(FPHelper.floatToI32(x0));
+		var diagonalY = FPHelper.i32ToFloat(FPHelper.floatToI32(y1));
+		var diagonalZ = FPHelper.i32ToFloat(FPHelper.floatToI32(z2));
+
+		if (trace > 0)
+		{
+			qw = Math.sqrt(1 + trace) / 2;
+			qx = (y2 - z1) / (4 * qw);
+			qy = (z0 - x2) / (4 * qw);
+			qz = (x1 - y0) / (4 * qw);
+		}
+		else if (diagonalX >= diagonalY && diagonalX >= diagonalZ)
+		{
+			qx = Math.sqrt(1 + x0 - y1 - z2) / 2;
+			qw = (y2 - z1) / (4 * qx);
+			qy = (x1 + y0) / (4 * qx);
+			qz = (z0 + x2) / (4 * qx);
+		}
+		else if (diagonalY >= diagonalZ)
+		{
+			qy = Math.sqrt(1 + y1 - x0 - z2) / 2;
+			qx = (x1 + y0) / (4 * qy);
+			qw = (z0 - x2) / (4 * qy);
+			qz = (y2 + z1) / (4 * qy);
+		}
+		else
+		{
+			qz = Math.sqrt(1 + z2 - x0 - y1) / 2;
+			qx = (z0 + x2) / (4 * qz);
+			qy = (y2 + z1) / (4 * qz);
+			qw = (x1 - y0) / (4 * qz);
+		}
+
+		if (orientationStyle == Orientation3D.QUATERNION)
+		{
+			rot.setTo(qx, qy, qz);
+			rot.w = qw;
+			return;
+		}
+
+		// The axis and angle of the quaternion, none for no rotation
+		var length = Math.sqrt(qx * qx + qy * qy + qz * qz);
+
+		if (length > 0)
+		{
+			rot.setTo(qx / length, qy / length, qz / length);
+			rot.w = 2 * Math.atan2(length, qw);
+		}
+		else
+		{
+			rot.setTo(0, 0, 0);
+			rot.w = 0;
+		}
 	}
 
 	// Getters & Setters

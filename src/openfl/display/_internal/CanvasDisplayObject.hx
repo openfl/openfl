@@ -3,12 +3,15 @@ package openfl.display._internal;
 #if !flash
 import openfl.display.CanvasRenderer;
 import openfl.display.DisplayObject;
+import openfl.geom.Matrix;
+import openfl.geom.Rectangle;
 #if lime
 import lime.math.ARGB;
 #end
 
 @:access(openfl.display.DisplayObject)
 @:access(openfl.geom.Matrix)
+@:access(openfl.geom.Rectangle)
 @SuppressWarnings("checkstyle:FieldDocComment")
 class CanvasDisplayObject
 {
@@ -31,13 +34,24 @@ class CanvasDisplayObject
 
 			var context = renderer.context;
 
-			renderer.setTransform(displayObject.__renderTransform, context);
+			if (displayObject.__renderTransform3D != null)
+			{
+				// In 3D, as AIR 32 (air-oracle) draws it: the box of the content, in its plane
+				var rect = Rectangle.__pool.get();
+				displayObject.__getBounds(rect, Matrix.__identity);
+				renderer.__fillRect3D(displayObject, rect, displayObject.opaqueBackground);
+				Rectangle.__pool.release(rect);
+			}
+			else
+			{
+				renderer.setTransform(displayObject.__renderTransform, context);
 
-			#if lime
-			var color:ARGB = (displayObject.opaqueBackground : ARGB);
-			context.fillStyle = 'rgb(${color.r},${color.g},${color.b})';
-			context.fillRect(0, 0, displayObject.width, displayObject.height);
-			#end
+				#if lime
+				var color:ARGB = (displayObject.opaqueBackground : ARGB);
+				context.fillStyle = 'rgb(${color.r},${color.g},${color.b})';
+				context.fillRect(0, 0, displayObject.width, displayObject.height);
+				#end
+			}
 
 			renderer.__popMaskObject(displayObject);
 		}

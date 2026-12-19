@@ -317,6 +317,59 @@ class DisplayObjectProjectionTest extends Test
 		root.transform.perspectiveProjection = null;
 	}
 
+	public function test_widthAndHeight()
+	{
+		// width and height of an object drawn in 3D, or of a container with one inside, are the size of
+		// getBounds(parent), where it is drawn; AIR 32 (air-oracle) gives these in frame 3 of the same
+		// scene (cairo\widths), its boxes up to about a pixel larger on each side
+		var scene = new Sprite();
+		project(scene, 500, 250, 250);
+		var a = square(scene, 40, 40);
+		a.rotationY = 45;
+		var p = child(scene, 200, 50);
+		p.scaleX = 2;
+		p.rotation = 30;
+		var b = square(p, 10, 10);
+		b.scaleX = b.scaleY = 0.5;
+		b.rotationX = 40;
+		b.z = 20;
+		var c = child(scene, 50, 250);
+		var d = square(c, 0, 0);
+		d.rotationY = -50;
+		d.z = 50;
+		var e = square(c, 150, 0);
+		e.scaleX = e.scaleY = 0.6;
+
+		Assert.floatEquals(47.75, a.width, 2);
+		Assert.floatEquals(134.5, a.height, 2);
+		Assert.floatEquals(64.45, b.width, 2);
+		Assert.floatEquals(124.5, b.height, 2);
+		Assert.floatEquals(192.6, c.width, 2);
+		Assert.floatEquals(92.2, c.height, 2);
+		Assert.floatEquals(74.8, d.width, 2);
+		Assert.floatEquals(92.2, d.height, 2);
+		Assert.floatEquals(60, e.width, 1e-6);
+		Assert.floatEquals(60, e.height, 1e-6);
+		Assert.floatEquals(173.9, p.width, 2);
+		Assert.floatEquals(172.3, p.height, 2);
+
+		// The same as getBounds(parent)
+		Assert.floatEquals(a.getBounds(scene).width, a.width, 1e-9);
+		Assert.floatEquals(b.getBounds(p).height, b.height, 1e-9);
+		Assert.floatEquals(c.getBounds(scene).width, c.width, 1e-9);
+
+		// With no parent, and in a space that is itself in 3D, an object is measured flat
+		scene.removeChild(a);
+		Assert.floatEquals(Math.cos(Math.PI / 4) * 100, a.width, 1e-6);
+		Assert.floatEquals(100, a.height, 1e-6);
+		var turned = child(scene, 0, 0);
+		turned.rotationY = 30;
+		var inside = square(turned, 0, 0);
+		inside.rotationX = 60;
+		Assert.floatEquals(100, inside.width, 1e-6);
+		Assert.floatEquals(50, inside.height, 1e-6);
+	}
+
 	public function test_scrollRectIn3D()
 	{
 		// AIR 32 (air-oracle) draws a 3D object whole, as if it had no scrollRect (pictures\cached in the
@@ -435,9 +488,9 @@ class DisplayObjectProjectionTest extends Test
 		var corners = [for (corner in [[logical.x, logical.y], [logical.right, logical.bottom]]) stroked.local3DToGlobal(new Vector3D(corner[0], corner[1], 0))];
 		assertBounds(corners[0].x, corners[0].y, corners[1].x - corners[0].x, corners[1].y - corners[0].y, stroked.getBounds(root), 1e-6);
 
-		// Its width, measured in its parent's space, is its flat width
+		// Its width is that of getBounds(parent), where its logical bounds are drawn
 		stroked.rotationY = 60;
-		Assert.floatEquals(110 * 0.5, stroked.width, 1e-6);
+		Assert.floatEquals(stroked.getBounds(root).width, stroked.width, 1e-9);
 		root.removeChild(stroked);
 
 		// Without a parent, a 3D object is measured with the root's projection

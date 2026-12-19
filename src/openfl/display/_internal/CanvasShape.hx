@@ -26,7 +26,11 @@ class CanvasShape
 
 		if (graphics != null)
 		{
+			// Drawn in 3D, the content is rasterized in its own space and drawn as a plane
+			var in3D = shape.__renderTransform3D != null;
+			graphics.__renderIn3D = in3D;
 			CanvasGraphics.render(graphics, renderer);
+			graphics.__renderIn3D = false;
 
 			var width = graphics.__width;
 			var height = graphics.__height;
@@ -51,9 +55,18 @@ class CanvasShape
 					renderTransform.scale(1 / graphics.__bitmapScaleX, 1 / graphics.__bitmapScaleY);
 					renderTransform.concat(transform);
 
-					renderer.setTransform(renderTransform, context);
+					if (in3D)
+					{
+						// The bitmap is in the shape's space at the scale it was rasterized at
+						renderTransform.scale(1 / graphics.__renderScale3D.a, 1 / graphics.__renderScale3D.d);
+						renderer.__renderImage3D(shape, canvas, width, height, renderTransform, alpha, true);
+					}
+					else
+					{
+						renderer.setTransform(renderTransform, context);
 
-					context.drawImage(canvas, 0, 0);
+						context.drawImage(canvas, 0, 0);
+					}
 
 					Matrix.__pool.release(renderTransform);
 

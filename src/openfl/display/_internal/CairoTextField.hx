@@ -541,7 +541,10 @@ class CairoTextField
 		}
 		else
 		{
+			// Drawn in 3D, the text is rasterized in its own space and drawn as a plane
+			textField.__graphics.__renderIn3D = textField.__renderTransform3D != null;
 			CairoTextField.render(textField, renderer, textField.__worldTransform);
+			textField.__graphics.__renderIn3D = false;
 			CairoDisplayObject.render(textField, renderer);
 		}
 

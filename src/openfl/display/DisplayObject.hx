@@ -1766,10 +1766,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		}
 	}
 
-	// During getBounds(), expands `rect` by where an object drawn in 3D draws `local`, its own bounds, in the
-	// space getBounds() measures in: as AIR measures it, the box of the projected corners on the Stage, and
-	// the box of that box in that space. False for an object not drawn in 3D, or measured in its own space
-	// or in a space that is itself in 3D, which is measured flat.
+	// During getBounds(), width and height, expands `rect` by where an object drawn in 3D draws `local`, its
+	// own bounds, in the space measured in: as AIR measures it, the box of the projected corners on the
+	// Stage, and the box of that box in that space (through its parent's space, when that is a 2D space
+	// below the one its projection works in). False for an object not drawn in 3D, or measured in its own
+	// space or in a space that is itself in 3D, which is measured flat.
 	@:noCompletion private function __getBounds3D(rect:Rectangle, local:Rectangle):Bool
 	{
 		var target = __boundsTarget;
@@ -1790,7 +1791,25 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		if (__getDrawnBounds3D(local, bounds))
 		{
-			bounds.__transform(bounds, inverse);
+			if (parent != null && parent != target && parent != __renderProjectionBase && parent.__renderTransform3D == null)
+			{
+				// As AIR 32 (air-oracle) measures a 2D container with this inside, between it and the space
+				// its projection works in: the box in the parent's space first, then the box of that box in
+				// the target's
+				var toParent = Matrix.__pool.get();
+				toParent.copyFrom(parent.__renderTransform);
+				toParent.invert();
+				bounds.__transform(bounds, toParent);
+				toParent.copyFrom(parent.__renderTransform);
+				toParent.concat(inverse);
+				bounds.__transform(bounds, toParent);
+				Matrix.__pool.release(toParent);
+			}
+			else
+			{
+				bounds.__transform(bounds, inverse);
+			}
+
 			rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
 		}
 
@@ -1935,6 +1954,23 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		rect.x -= __transform.tx;
 		rect.y -= __transform.ty;
+	}
+
+	// The bounds that width and height measure. As AIR 32 (air-oracle) measures them, an object drawn in 3D,
+	// or with something drawn in 3D inside it, measures where it is drawn, in its parent's space, as
+	// getBounds(parent) does. On a stage with no 3D object, nothing more is looked at.
+	@:noCompletion private function __getSizeBounds(rect:Rectangle):Void
+	{
+		var target = __boundsTarget;
+
+		if (parent != null
+			&& (__transform3D != null || stage == null || (stage.__transform3DObjects != null && stage.__transform3DObjects.length > 0)))
+		{
+			__boundsTarget = parent;
+		}
+
+		__getLocalBounds(rect);
+		__boundsTarget = target;
 	}
 
 	@:noCompletion private function __getRenderBounds(rect:Rectangle, matrix:Matrix):Void
@@ -2775,6 +2811,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return __scrollRect != null && __transform3D == null;
 	}
 
+	// Whether an object inside this one has a 3D transform
+	@:noCompletion private function __has3DDescendant():Bool
+	{
+		return false;
+	}
+
 	@:noCompletion private inline function __hasDefaultPerspectiveProjection():Bool
 	{
 		return stage == this || this == Lib.current;
@@ -3003,7 +3045,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:keep @:noCompletion private function get_height():Float
 	{
 		var rect = Rectangle.__pool.get();
-		__getLocalBounds(rect);
+		__getSizeBounds(rect);
 		var height = rect.height;
 		Rectangle.__pool.release(rect);
 		return height;
@@ -3497,7 +3539,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:keep @:noCompletion private function get_width():Float
 	{
 		var rect = Rectangle.__pool.get();
-		__getLocalBounds(rect);
+		__getSizeBounds(rect);
 		var width = rect.width;
 		Rectangle.__pool.release(rect);
 		return width;

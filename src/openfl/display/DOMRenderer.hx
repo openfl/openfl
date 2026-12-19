@@ -9,6 +9,7 @@ import openfl.display._internal.DOMSimpleButton;
 import openfl.display._internal.DOMTextField;
 import openfl.display._internal.DOMTilemap;
 import openfl.display._internal.DOMVideo;
+import openfl.display._internal.Plane3D;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 #if lime
@@ -46,6 +47,7 @@ class DOMRenderer extends DisplayObjectRenderer
 	@:noCompletion private var __canvasRenderer:CanvasRenderer;
 	@:noCompletion private var __clipRects:Array<Rectangle>;
 	@:noCompletion private var __currentClipRect:Rectangle;
+	@:noCompletion private var __matrix3D:Array<Float> = [for (i in 0...16) 0.0];
 	@:noCompletion private var __numClipRects:Int;
 	@:noCompletion private var __transformOriginProperty:String;
 	@:noCompletion private var __transformProperty:String;
@@ -134,14 +136,25 @@ class DOMRenderer extends DisplayObjectRenderer
 		#end
 	}
 
-	@:noCompletion private function __applyStyle(displayObject:DisplayObject, setTransform:Bool, setAlpha:Bool, setClip:Bool):Void
+	// `transform3D`, for an object drawn in 3D, takes the element's pixels to the object's space when they are
+	// not its own
+	@:noCompletion private function __applyStyle(displayObject:DisplayObject, setTransform:Bool, setAlpha:Bool, setClip:Bool,
+			transform3D:Matrix = null):Void
 	{
 		#if (js && html5)
 		var style = displayObject.__style;
 
 		// TODO: displayMatrix
 
-		if (setTransform && displayObject.__renderTransformChanged)
+		if (setTransform && displayObject.__renderTransform3D != null)
+		{
+			// Drawn in 3D, the element gets the whole projective map, which the browser projects, and every
+			// time, as a 3D change need not change the 2D transform
+			Plane3D.getMatrix3D(displayObject, transform3D != null ? transform3D : Matrix.__identity, null, __matrix3D);
+			style.setProperty(__transformProperty, "matrix3d(" + __matrix3D.join(", ") + ")", null);
+			displayObject.__renderTransformChanged = true;
+		}
+		else if (setTransform && displayObject.__renderTransformChanged)
 		{
 			style.setProperty(__transformProperty, displayObject.__renderTransform.to3DString(__roundPixels), null);
 		}
@@ -212,7 +225,7 @@ class DOMRenderer extends DisplayObjectRenderer
 			__popMask();
 		}
 
-		if (handleScrollRect && object.__scrollRect != null)
+		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
 			__popMaskRect();
 		}
@@ -244,7 +257,7 @@ class DOMRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __pushMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (handleScrollRect && object.__scrollRect != null)
+		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
 			__pushMaskRect(object.__scrollRect, object.__renderTransform);
 		}
