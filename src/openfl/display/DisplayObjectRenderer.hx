@@ -245,6 +245,11 @@ class DisplayObjectRenderer extends EventDispatcher
 		return false;
 		#end
 
+		#if !(openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
+		// Nothing is cached and nothing needs to be, as for most objects
+		if (renderer.__type == OPENGL && displayObject.__cacheBitmap == null && !displayObject.cacheAsBitmap) return false;
+		#end
+
 		var colorTransform = ColorTransform.__pool.get();
 		colorTransform.__copyFrom(displayObject.__worldColorTransform);
 		if (renderer.__worldColorTransform != null) colorTransform.__combine(renderer.__worldColorTransform);
