@@ -1034,6 +1034,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __children:Array<DisplayObject>;
 	@:noCompletion private var __customRenderClear:Bool;
 	@:noCompletion private var __customRenderEvent:RenderEvent;
+	@:noCompletion private var __drawsNothing:Bool;
 	@:noCompletion private var __drawableType:IBitmapDrawableType;
 	@:noCompletion private var __filters:Array<BitmapFilter>;
 	@:noCompletion private var __graphics:Graphics;
@@ -1298,6 +1299,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 					__customRenderEvent.objectColorTransform = new ColorTransform();
 					__customRenderEvent.objectMatrix = new Matrix();
 					__customRenderClear = true;
+					__setRenderDirty();
 				}
 
 			#if (!flash_doc_gen || air_doc_gen)
