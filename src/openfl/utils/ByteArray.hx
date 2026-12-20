@@ -1723,7 +1723,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		#if js
 		return __decodeUTF8(position - length, length);
 		#else
-		return getString(position - length, length);
+		return __getUTFString(position - length, length);
 		#end
 	}
 
@@ -1999,6 +1999,120 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		{
 			throw new EOFError("Error #2030: End of file was encountered.", 2030);
 		}
+	}
+
+	@:noCompletion private function __getUTFString(pos:Int, length:Int):String
+	{
+		#if neko
+		// Neko's strings hold the bytes themselves
+		return getString(pos, length);
+		#else
+		var end = pos + length;
+		var i = pos;
+
+		while (i < end && get(i) < 0x80)
+		{
+			i++;
+		}
+
+		if (i == end)
+		{
+			return getString(pos, length);
+		}
+
+		// Decoded as Flash Player decodes it: a three-byte sequence may encode a surrogate, as
+		// CESU-8 and Java's writeUTF write a character above U+FFFF, and a byte that starts no
+		// valid sequence stands for the character of the same value
+		var buffer = new StringBuf();
+		if (i > pos)
+		{
+			buffer.add(getString(pos, i - pos));
+		}
+
+		var high = -1;
+
+		while (i < end)
+		{
+			var c = get(i);
+			var code = c;
+			var size = 1;
+
+			if (c >= 0xC0 && c < 0xE0)
+			{
+				if (i + 1 < end && (get(i + 1) & 0xC0) == 0x80)
+				{
+					var value = ((c & 0x1F) << 6) | (get(i + 1) & 0x3F);
+					if (value >= 0x80)
+					{
+						code = value;
+						size = 2;
+					}
+				}
+			}
+			else if (c >= 0xE0 && c < 0xF0)
+			{
+				if (i + 2 < end && (get(i + 1) & 0xC0) == 0x80 && (get(i + 2) & 0xC0) == 0x80)
+				{
+					var value = ((c & 0x0F) << 12) | ((get(i + 1) & 0x3F) << 6) | (get(i + 2) & 0x3F);
+					if (value >= 0x800)
+					{
+						code = value;
+						size = 3;
+					}
+				}
+			}
+			else if (c >= 0xF0)
+			{
+				// Flash Player reads a lead byte from 0xF8 as one from 0xF0 to 0xF7
+				if (i + 3 < end && (get(i + 1) & 0xC0) == 0x80 && (get(i + 2) & 0xC0) == 0x80 && (get(i + 3) & 0xC0) == 0x80)
+				{
+					var value = ((c & 0x07) << 18) | ((get(i + 1) & 0x3F) << 12) | ((get(i + 2) & 0x3F) << 6) | (get(i + 3) & 0x3F);
+					if (value >= 0x10000)
+					{
+						// Its surrogates keep 10 bits each, past U+10FFFF too
+						code = 0x10000 + ((value - 0x10000) & 0xFFFFF);
+						size = 4;
+					}
+				}
+			}
+
+			i += size;
+
+			// A surrogate with no partner becomes U+FFFD: not every target's strings can hold one
+			if (high != -1)
+			{
+				if (code >= 0xDC00 && code < 0xE000)
+				{
+					buffer.addChar(0x10000 + ((high - 0xD800) << 10) + (code - 0xDC00));
+					high = -1;
+					continue;
+				}
+
+				buffer.addChar(0xFFFD);
+				high = -1;
+			}
+
+			if (code >= 0xD800 && code < 0xDC00)
+			{
+				high = code;
+			}
+			else if (code >= 0xDC00 && code < 0xE000)
+			{
+				buffer.addChar(0xFFFD);
+			}
+			else
+			{
+				buffer.addChar(code);
+			}
+		}
+
+		if (high != -1)
+		{
+			buffer.addChar(0xFFFD);
+		}
+
+		return buffer.toString();
+		#end
 	}
 
 	@:noCompletion private function __resize(size:Int):Void
