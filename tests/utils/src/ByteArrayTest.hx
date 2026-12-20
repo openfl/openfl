@@ -495,6 +495,37 @@ class ByteArrayTest extends Test
 		Assert.equals(str, data.readUTFBytes(data.length));
 	}
 
+	// Neko's strings hold the bytes read as they are
+	#if !neko
+	public function test_readUTFBytesKeepsEncodedSurrogates()
+	{
+		// U+1D50E as Java's writeUTF writes it, one surrogate in three bytes, then in UTF-8
+		var data = byteArrayOf([0xED, 0xA0, 0xB5, 0xED, 0xB4, 0x8E, 0xF0, 0x9D, 0x94, 0x8E]);
+
+		Assert.equals("\u{1D50E}\u{1D50E}", data.readUTFBytes(10));
+		Assert.equals(10, data.position);
+	}
+
+	public function test_readUTFBytesInvalidBytes()
+	{
+		// A stray continuation byte, an overlong form and a truncated sequence
+		var data = byteArrayOf([0x41, 0x89, 0x23, 0xC0, 0xAF, 0xE2, 0x82]);
+
+		Assert.equals("A\u0089#\u00C0\u00AF\u00E2\u0082", data.readUTFBytes(7));
+	}
+
+	private function byteArrayOf(bytes:Array<Int>):ByteArray
+	{
+		var data = new ByteArray();
+		for (byte in bytes)
+		{
+			data.writeByte(byte);
+		}
+		data.position = 0;
+		return data;
+	}
+	#end
+
 	public function test_testEmptyArray()
 	{
 		var data = new ByteArray();
