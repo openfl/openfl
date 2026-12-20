@@ -30,6 +30,7 @@ class CanvasDisplayObjectContainer
 			}
 
 			displayObjectContainer.__renderDirty = false;
+			displayObjectContainer.__drawsNothing = false;
 		}
 		else
 		{
