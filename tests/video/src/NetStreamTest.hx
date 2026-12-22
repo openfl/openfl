@@ -124,8 +124,8 @@ class NetStreamTest extends Test
 			#if sys
 			@:privateAccess sys.thread.Thread.processEvents();
 			#end
-			// Without an application, nothing else makes frames
-			if (Lib.current.stage == null) Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+			// Without an application, nothing else makes frames, also when another test made a stage
+			if (lime.app.Application.current == null) Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
 			#end
 
 			if (isSo() || Timer.stamp() > end)

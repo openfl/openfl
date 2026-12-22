@@ -1150,6 +1150,9 @@ class NetStream extends EventDispatcher
 	// @:noCompletion @:dox(hide) @:require(flash10_1) public var videoSampleAccess:Bool;
 	#end
 	// @:noCompletion @:dox(hide) @:require(flash11) public var videoStreamSettings:openfl.media.VideoStreamSettings;
+	// NetMonitor sets it, so that a program without that class keeps no list of its streams
+	@:noCompletion private static var __onCreate:NetStream->Void;
+
 	@:noCompletion private var __bufferTime:Float = 0;
 	@:noCompletion private var __client:Dynamic;
 	@:noCompletion private var __closed:Bool = false;
@@ -1275,6 +1278,8 @@ class NetStream extends EventDispatcher
 		__video.addEventListener("canplaythrough", video_onCanPlayThrough, false);
 		__video.addEventListener("loadedmetadata", video_onLoadMetaData, false);
 		#end
+
+		if (__onCreate != null) __onCreate(this);
 	}
 
 	/**
