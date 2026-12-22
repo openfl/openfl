@@ -23,6 +23,9 @@ import lime.graphics.Image;
 import lime.system.Clipboard as LimeClipboard;
 import lime.system.ClipboardFormat as LimeClipboardFormat;
 #end
+#if (!flash && lime && lime < "8.4.0" && !(js && html5))
+import lime.system.Clipboard as LimeClipboard;
+#end
 #if air
 import flash.filesystem.File;
 #elseif sys
@@ -644,6 +647,26 @@ class ClipboardDataTest extends Test
 		Assert.equals(5, picture.width);
 		Assert.equals("own", own.getData(TEXT_FORMAT));
 		general.clear();
+	}
+	#end
+
+	#if (!flash && lime && lime < "8.4.0" && !(js && html5))
+	public function test_generalClipboard_noticesTheTextOfOthers()
+	{
+		var general = Clipboard.generalClipboard;
+		general.setData("com.example.own", 5);
+		LimeClipboard.text = "theirs";
+
+		if (LimeClipboard.text != "theirs")
+		{
+			Assert.pass("Skipping the system's clipboard, which needs a window");
+			return;
+		}
+
+		Assert.same([TEXT_FORMAT], general.formats);
+		Assert.equals("theirs", general.getData(TEXT_FORMAT));
+		general.clear();
+		Assert.same([], general.formats);
 	}
 	#end
 
