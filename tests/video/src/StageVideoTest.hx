@@ -32,6 +32,8 @@ import openfl.display.Window;
 import js.Browser;
 import js.html.CanvasElement;
 import openfl.display.CanvasRenderer;
+import openfl.display.DisplayObject;
+import openfl.display.DOMRenderer;
 #else
 import lime.graphics.cairo.Cairo;
 import lime.graphics.cairo.CairoImageSurface;
@@ -48,7 +50,9 @@ import openfl.display.CairoRenderer;
 @:access(lime.ui.Window)
 @:access(openfl.display.CairoRenderer)
 @:access(openfl.display.CanvasRenderer)
+@:access(openfl.display.DisplayObject)
 @:access(openfl.display.DisplayObjectRenderer)
+@:access(openfl.display.DOMRenderer)
 @:access(openfl.display.Stage)
 @:access(openfl.display.Window)
 #end
@@ -366,7 +370,8 @@ class StageVideoTest extends Test
 		var listener = function(event:StageVideoEvent)
 		{
 			events.push(event);
-			sizes.push(event.target.videoWidth + "x" + event.target.videoHeight);
+			var shown = cast(event.target, StageVideo);
+			sizes.push(shown.videoWidth + "x" + shown.videoHeight);
 		};
 		var second = stage.stageVideos[1];
 		stageVideo.addEventListener(StageVideoEvent.RENDER_STATE, listener);
@@ -700,6 +705,62 @@ class StageVideoTest extends Test
 		stage3D.addEventListener(Event.CONTEXT3D_CREATE, onCreate);
 		stage3D.requestContext3D();
 	}
+
+	#if (js && html5)
+	// There the browser puts the element of the video on the page, below those of the display list
+	@:timeout(60000)
+	public function test_draw_dom(async:Async):Void
+	{
+		if (context == null)
+		{
+			Assert.pass("The application has its renderer");
+			async.done();
+			return;
+		}
+
+		var element = Browser.document.createElement("div");
+		element.style.cssText = "position: absolute; left: 0; top: 0; width: 400px; height: 300px";
+		Browser.document.body.appendChild(element);
+		var before = stage.__renderer;
+		stage.__renderer = new DOMRenderer(element);
+		stage.__renderer.__stage = stage;
+		stage.__renderer.__worldTransform = stage.__displayMatrix;
+
+		var sprite = new Sprite();
+		sprite.graphics.beginFill(0x00FF00);
+		sprite.graphics.drawRect(0, 0, 50, 50);
+		sprite.x = 30;
+		sprite.y = 40;
+		stage.addChild(sprite);
+
+		stageVideo.viewPort = new Rectangle(20, 30, 160, 90);
+		stageVideo.attachNetStream(stream);
+		play();
+		wait(function() return stageVideo.videoWidth > 0, function()
+		{
+			waitFor(0.1, function()
+			{
+				var video = element.querySelector("video");
+				var bounds = video.getBoundingClientRect();
+				Assert.equals("20 30 160 90", [bounds.left, bounds.top, bounds.width, bounds.height].join(" "));
+				Assert.isTrue(Std.parseInt(video.style.zIndex) < Std.parseInt(element.querySelector("canvas").style.zIndex));
+
+				stageVideo.attachNetStream(null);
+				waitFor(0.1, function()
+				{
+					Assert.isNull(element.querySelector("video"));
+					Assert.notNull(element.querySelector("canvas"));
+
+					stage.removeChild(sprite);
+					stage.__renderer = before;
+					DisplayObject.__supportDOM = false;
+					element.remove();
+					async.done();
+				});
+			});
+		});
+	}
+	#end
 
 	private function isNear(a:Int, b:Int, distance:Int):Bool
 	{
