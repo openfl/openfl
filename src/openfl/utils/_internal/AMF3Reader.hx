@@ -73,6 +73,11 @@ class AMF3Reader extends AMFReader
 		}
 	}
 
+	@:noCompletion override private function __readName():String
+	{
+		return __readText();
+	}
+
 	@:noCompletion private function __addObject(object:Dynamic):Dynamic
 	{
 		__objects.push(object);

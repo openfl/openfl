@@ -1,6 +1,19 @@
 package;
 
+import haxe.io.Bytes;
+import openfl.net.ObjectEncoding;
 import openfl.net.SharedObject;
+import openfl.utils.ByteArray;
+import openfl.utils.IDataInput;
+import openfl.utils.IDataOutput;
+import openfl.utils.IExternalizable;
+#if !flash
+import openfl.utils._internal.AMFSharedObject;
+#end
+#if sys
+import sys.io.File;
+import sys.FileSystem;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -72,4 +85,221 @@ class SharedObjectTest extends Test
 
 		Assert.notNull(exists);
 	}
+
+	public function test_objectEncoding()
+	{
+		var before = SharedObject.defaultObjectEncoding;
+		SharedObject.defaultObjectEncoding = AMF0;
+		var sharedObject = SharedObject.getLocal("encoding");
+		SharedObject.defaultObjectEncoding = before;
+		Assert.equals(0, (sharedObject.objectEncoding : Int));
+		sharedObject.objectEncoding = AMF3;
+		Assert.equals(3, (sharedObject.objectEncoding : Int));
+	}
+
+	public function test_size_AMF()
+	{
+		// the sizes are those of the files that AIR 32 writes
+		for (encoding in [ObjectEncoding.AMF3, ObjectEncoding.AMF0])
+		{
+			var isAMF3 = encoding == AMF3;
+			var shared = {q: 1};
+			var sharedObject = SharedObject.getLocal(isAMF3 ? "so3" : "so0");
+			sharedObject.clear();
+			sharedObject.objectEncoding = encoding;
+			Assert.equals(0, (sharedObject.size : Int));
+
+			sharedObject.data.a = 1;
+			Assert.equals(isAMF3 ? 30 : 38, (sharedObject.size : Int));
+
+			// what a value refers to may be in another one
+			Reflect.deleteField(sharedObject.data, "a");
+			sharedObject.data.o = ([shared, shared, "o", "o"] : Array<Dynamic>);
+			Assert.equals(isAMF3 ? 45 : 76, (sharedObject.size : Int));
+			sharedObject.data.p = shared;
+			sharedObject.data.t = "o";
+			Assert.equals(isAMF3 ? 55 : 91, (sharedObject.size : Int));
+
+			// a function is left out
+			sharedObject.data.f = function() {};
+			Assert.equals(isAMF3 ? 55 : 91, (sharedObject.size : Int));
+			sharedObject.clear();
+			Assert.equals(0, (sharedObject.size : Int));
+			sharedObject.data.f = function() {};
+			Assert.equals(0, (sharedObject.size : Int));
+			sharedObject.clear();
+		}
+	}
+
+	public function test_flush_AMF()
+	{
+		var sharedObject = SharedObject.getLocal("flush-amf");
+		sharedObject.objectEncoding = AMF3;
+		sharedObject.clear();
+		Assert.isTrue(sharedObject.flush() == FLUSHED);
+		sharedObject.data.a = 1;
+		Assert.isTrue(sharedObject.flush() == FLUSHED);
+		sharedObject.data.a = new SharedObjectExternal();
+		Assert.raises(function() sharedObject.flush());
+		Assert.raises(function() sharedObject.size);
+		sharedObject.clear();
+	}
+
+	#if !flash
+	private static function toHex(bytes:Bytes):String
+	{
+		return bytes.toHex();
+	}
+
+	/**
+		A shared object as another run of the program would get it.
+	**/
+	@:access(openfl.net.SharedObject)
+	private static function reopen(name:String):SharedObject
+	{
+		SharedObject.__sharedObjects = null;
+		return SharedObject.getLocal(name);
+	}
+
+	#if sys
+	@:access(openfl.net.SharedObject)
+	private static function pathOf(name:String):String
+	{
+		return SharedObject.__getPath("", name);
+	}
+
+	public function test_file_AMF()
+	{
+		for (encoding in [ObjectEncoding.AMF3, ObjectEncoding.AMF0])
+		{
+			var sharedObject = reopen("so3");
+			sharedObject.clear();
+			sharedObject.objectEncoding = encoding;
+			sharedObject.data.a = 1;
+			Assert.isTrue(sharedObject.flush() == FLUSHED);
+			Assert.equals(encoding == AMF3 ? "00bf000000185443534f0004000000000003736f33000000030361040100" : "00bf000000205443534f0004000000000003736f3300000000000161003ff000000000000000",
+				toHex(File.getBytes(pathOf("so3"))));
+			sharedObject.clear();
+			Assert.isFalse(FileSystem.exists(pathOf("so3")));
+		}
+	}
+
+	public function test_file_without_data()
+	{
+		for (encoding in [ObjectEncoding.AMF3, ObjectEncoding.HXSF])
+		{
+			var sharedObject = reopen("gone");
+			sharedObject.objectEncoding = encoding;
+			sharedObject.data.a = 1;
+			sharedObject.flush();
+			Assert.isTrue(FileSystem.exists(pathOf("gone")));
+			Reflect.deleteField(sharedObject.data, "a");
+			Assert.isTrue(sharedObject.flush() == FLUSHED);
+			Assert.isFalse(FileSystem.exists(pathOf("gone")));
+		}
+	}
+
+	public function test_file_damaged()
+	{
+		var hex = "00bf000000175443534f0004000000000003736f330000000303610401";
+		var sharedObject = reopen("so3");
+		sharedObject.clear();
+		sharedObject.data.a = 1;
+		sharedObject.flush();
+		File.saveBytes(pathOf("so3"), Bytes.ofHex(hex));
+		Assert.raises(function() reopen("so3"), openfl.errors.EOFError);
+
+		// what is no shared object of this name counts as none
+		File.saveBytes(pathOf("so3"), Bytes.ofHex(hex + "00"));
+		Assert.equals(0, Reflect.fields(reopen("so3").data).length);
+		File.saveBytes(pathOf("so3"), Bytes.ofHex("00"));
+		Assert.equals(0, Reflect.fields(reopen("so3").data).length);
+		reopen("so3").clear();
+	}
+	#end
+
+	public function test_reopen()
+	{
+		for (encoding in [ObjectEncoding.AMF3, ObjectEncoding.AMF0, ObjectEncoding.HXSF])
+		{
+			var shared = {q: 1};
+			var sharedObject = reopen("nm/sub");
+			sharedObject.clear();
+			sharedObject.objectEncoding = encoding;
+			sharedObject.data.o = [shared, shared];
+			sharedObject.data.p = shared;
+			sharedObject.data.text = "é";
+			Assert.isTrue(sharedObject.flush() == FLUSHED);
+
+			var data = reopen("nm/sub").data;
+			Assert.isFalse(data == sharedObject.data);
+			Assert.equals("é", data.text);
+			Assert.equals(1, data.p.q);
+			// Haxe's serializer keeps no references
+			Assert.equals(encoding != HXSF, data.o[0] == data.o[1]);
+			Assert.equals(encoding != HXSF, data.o[1] == data.p);
+			Assert.equals((ObjectEncoding.HXSF : Int), (reopen("nm/sub").objectEncoding : Int));
+			reopen("nm/sub").clear();
+			Assert.equals(0, Reflect.fields(reopen("nm/sub").data).length);
+		}
+	}
+
+	/**
+		What `getLocal()` reads of a file, and null for one that is no shared object.
+	**/
+	private static function decode(encoding:Int, body:String, header:String = "5443534f000400000000"):Dynamic
+	{
+		var hex = header + "0003736f33" + "000000" + StringTools.hex(encoding, 2) + body;
+		return AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00bf" + StringTools.hex(hex.length >> 1, 8) + hex)));
+	}
+
+	public function test_decode()
+	{
+		Assert.equals(1, decode(3, "0361040100").a);
+		Assert.equals(1, decode(0, "000161003ff000000000000000").a);
+		var data = decode(3, "037406036f00020909010a0b0103710401010a02060206020003700a0200");
+		Assert.equals("o", data.t);
+		Assert.isTrue(data.o[0] == data.p);
+		data = decode(0,
+			"0001740200016f0000016f080000000400013003000171003ff00000000000000000090001310700010001320200016f0001330200016f0000090000017007000100");
+		Assert.equals("o", data.t);
+		Assert.isTrue(data.o[0] == data.p);
+
+		// the byte after a value may be another
+		Assert.equals(2, decode(3, "03610401050362040200").b);
+		// so may be the three before the encoding
+		data = AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00bf000000185443534f0004000000000003736f33010203030361040100")));
+		Assert.equals(1, data.a);
+	}
+
+	public function test_decode_other_files()
+	{
+		Assert.isNull(decode(3, "0361040100", "5443535f000400000000"));
+		Assert.isNull(decode(3, "0361040100", "5443534f000500000000"));
+		Assert.isNull(decode(3, "0361040100", "5443534f000400000001"));
+		Assert.isNull(AMFSharedObject.decode("other", ByteArray.fromBytes(Bytes.ofHex("00bf000000185443534f0004000000000003736f33000000030361040100"))));
+		// a length that is one too many, one too few, and another first byte
+		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00bf000000195443534f0004000000000003736f33000000030361040100"))));
+		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00bf000000175443534f0004000000000003736f33000000030361040100"))));
+		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("01bf000000185443534f0004000000000003736f33000000030361040100"))));
+		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00"))));
+	}
+
+	public function test_decode_cut()
+	{
+		for (body in ["03610401", "036104010003620504", "0361040100076364"])
+		{
+			Assert.raises(function() decode(3, body), openfl.errors.EOFError);
+		}
+	}
+	#end
+}
+
+class SharedObjectExternal implements IExternalizable
+{
+	public function new() {}
+
+	public function readExternal(input:IDataInput):Void {}
+
+	public function writeExternal(output:IDataOutput):Void {}
 }

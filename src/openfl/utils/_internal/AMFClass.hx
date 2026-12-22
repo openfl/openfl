@@ -48,7 +48,12 @@ class AMFClass
 		for (field in fields)
 		{
 			__declared.set(field, true);
-			if (StringTools.startsWith(field, "get_"))
+			if (StringTools.startsWith(field, "set_"))
+			{
+				// some targets list one that has no getter among an object's own
+				__declared.set(field.substr(4), true);
+			}
+			else if (StringTools.startsWith(field, "get_"))
 			{
 				var property = field.substr(4);
 				__declared.set(property, true);

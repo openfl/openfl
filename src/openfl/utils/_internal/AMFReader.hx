@@ -64,6 +64,14 @@ class AMFReader
 	}
 
 	/**
+		Reads the name of a member, which has no marker.
+	**/
+	@:noCompletion private function __readName():String
+	{
+		return null;
+	}
+
+	/**
 		Throws an error if there are not as many bytes, before memory is taken
 		for what they would hold. A count above 2147483647 is negative here.
 	**/

@@ -21,6 +21,11 @@ class AMF0Reader extends AMFReader
 		return __readValue(input.readUnsignedByte());
 	}
 
+	@:noCompletion override private function __readName():String
+	{
+		return input.readUTF();
+	}
+
 	@:noCompletion private function __readValue(marker:Int):Dynamic
 	{
 		switch (marker)

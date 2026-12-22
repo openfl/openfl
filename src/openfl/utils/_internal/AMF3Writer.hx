@@ -177,7 +177,7 @@ class AMF3Writer extends AMFWriter
 			// 3.0, and Flash Player reads no other keys than strings and objects
 			if ((key is Float) || (key is Bool))
 			{
-				__writeString(Std.string(key));
+				__writeString((key is Float) ? AS3Number.toString(key) : Std.string(key));
 			}
 			else
 			{

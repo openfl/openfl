@@ -136,6 +136,10 @@ class AMF0Writer extends AMFWriter
 	**/
 	@:noCompletion private static function __getName(key:Dynamic):String
 	{
+		if ((key is Float))
+		{
+			return AS3Number.toString(key);
+		}
 		if ((key is Class))
 		{
 			return "[class " + __getClassName(key) + "]";
