@@ -756,6 +756,21 @@ class NativeDragTest extends Test
 		check(["Drop stage 99,299 99,299 null copy copy"]);
 	}
 
+	public function test_capturingListenersOfTheStage()
+	{
+		var log:Array<String> = [];
+		var note = function(event:NativeDragEvent):Void
+		{
+			log.push(event.eventPhase + " " + nameOf(cast event.target));
+		};
+		stage.addEventListener(NativeDragEvent.NATIVE_DRAG_ENTER, note, true);
+		enter(text("one"), 99, 100);
+		leave();
+		stage.removeEventListener(NativeDragEvent.NATIVE_DRAG_ENTER, note, true);
+		// As in AIR, they hear what is dispatched on the stage itself too
+		Assert.same(["1 stage", "1 root", "1 a"], log);
+	}
+
 	public function test_keys()
 	{
 		var keys = null;
@@ -836,9 +851,11 @@ class NativeDragTest extends Test
 		var uncaughtErrorEvents = Lib.current.loaderInfo.uncaughtErrorEvents;
 		uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, note);
 		onDrag = function(event) if (event.type == NativeDragEvent.NATIVE_DRAG_ENTER && event.target == a) throw "of a listener";
+		// The stage catches what its own listeners throw, so an object's are another matter
+		root.addEventListener(NativeDragEvent.NATIVE_DRAG_ENTER, function(event) if (event.target == root) throw "of the object's");
 		enter(text("one"), 99, 100);
 		uncaughtErrorEvents.removeEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, note);
-		Assert.equals("of a listener", errors.join(","));
+		Assert.equals("of the object's,of a listener", errors.join(","));
 		Assert.isTrue(NativeDragManager.isDragging);
 		leave();
 	}

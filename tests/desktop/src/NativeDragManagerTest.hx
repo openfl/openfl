@@ -36,6 +36,13 @@ class NativeDragManagerTest extends Test
 		Assert.equals("none", Std.string(NativeDragManager.dropAction));
 	}
 
+	#if (!flash && lime < "8.4.0")
+	public function test_isSupported_withAnOlderLime()
+	{
+		Assert.isFalse(NativeDragManager.isSupported);
+	}
+	#end
+
 	public function test_withoutADrag()
 	{
 		checkNoDrag();
