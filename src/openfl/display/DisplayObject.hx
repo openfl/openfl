@@ -2084,7 +2084,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			if (!hitObject.__visible || __isMask) return false;
 			if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
-			if (__hitTestGraphics(x, y, shapeFlag))
+			if (__hitTestGraphics(x, y, shapeFlag, stack))
 			{
 				if (stack != null && !interactiveOnly)
 				{
@@ -2110,15 +2110,26 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return hit;
 	}
 
-	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn
-	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool):Bool
+	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn;
+	// there, a `stack` (from getObjectsUnderPoint()) lists only what is drawn at the point, as in Flash
+	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject> = null):Bool
 	{
 		var transform = __getRenderTransform();
 		if (__renderTransform3D == null) return __graphics.__hitTest(x, y, shapeFlag, transform);
-		if (!shapeFlag) return __hitTestBounds3D(x, y, __graphics.__bounds);
+		if (!shapeFlag && stack == null) return __hitTestBounds3D(x, y, __graphics.__bounds);
 
 		var point = __getHitPoint(x, y);
 		return point != null && __graphics.__hitTest(point.x, point.y, true, Matrix.__identity);
+	}
+
+	// Whether the scrollRect that clips this object leaves out the Stage point (x, y)
+	@:noCompletion private function __isClippedAt(x:Float, y:Float):Bool
+	{
+		if (!__hasClippingScrollRect()) return false;
+
+		__getRenderTransform();
+		var point = __getHitPoint(x, y);
+		return point == null || !__scrollRect.containsPoint(point);
 	}
 
 	@:noCompletion private function __hitTestMask(x:Float, y:Float):Bool

@@ -171,15 +171,14 @@ class Bitmap extends DisplayObject
 
 		__getRenderTransform();
 
-		if (__renderTransform3D != null && !shapeFlag)
+		if (__renderTransform3D != null && !shapeFlag && stack == null)
 		{
+			// hitTestPoint() without the shape: the box around where it is drawn
 			var local = Rectangle.__pool.get();
 			local.setTo(0, 0, __bitmapData.width, __bitmapData.height);
 			var hit = __hitTestBounds3D(x, y, local);
 			Rectangle.__pool.release(local);
-			if (!hit) return false;
-			if (stack != null && !interactiveOnly) stack.push(hitObject);
-			return true;
+			return hit;
 		}
 
 		var point = __getHitPoint(x, y);

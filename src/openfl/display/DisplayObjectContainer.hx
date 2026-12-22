@@ -818,7 +818,7 @@ class DisplayObjectContainer extends InteractiveObject
 	@:noCompletion private function __getFlatBounds3D(rect:Rectangle):Bool
 	{
 		var target = DisplayObject.__boundsTarget;
-		if (target == null || target == this || __children.length == 0) return false;
+		if (target == null) return false;
 
 		__getRenderTransform();
 		if (__renderTransform3D == null || __has3DDescendant()) return false;
@@ -829,7 +829,8 @@ class DisplayObjectContainer extends InteractiveObject
 		DisplayObject.__boundsTarget = this;
 		__getBounds(local, Matrix.__identity);
 		DisplayObject.__boundsTarget = target;
-		if (local.width != 0 || local.height != 0) __getBounds3D(rect, local);
+		// Content with no width or no height is no plane: Flash measures nothing
+		if (local.width > 0 && local.height > 0) __getBounds3D(rect, local);
 		Rectangle.__pool.release(local);
 		return true;
 	}
@@ -895,20 +896,7 @@ class DisplayObjectContainer extends InteractiveObject
 		if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled && !mouseChildren)) return false;
 		if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
-		if (__scrollRect != null)
-		{
-			var point = Point.__pool.get();
-			point.setTo(x, y);
-			__getRenderTransform().__transformInversePoint(point);
-
-			if (!__scrollRect.containsPoint(point))
-			{
-				Point.__pool.release(point);
-				return false;
-			}
-
-			Point.__pool.release(point);
-		}
+		if (__isClippedAt(x, y)) return false;
 
 		var i = __children.length;
 		if (interactiveOnly)

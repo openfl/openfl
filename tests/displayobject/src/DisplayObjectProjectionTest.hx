@@ -370,6 +370,11 @@ class DisplayObjectProjectionTest extends Test
 		empty.z = 10;
 		child(empty, 5, 5);
 
+		// All it holds is a line's length and no width
+		var thin = child(root, 100, 100);
+		thin.rotationY = 40;
+		square(thin, 10, 0, 0, 50);
+
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
 			assertBounds(155, 104, 126, 134, plane.getBounds(root));
@@ -399,7 +404,10 @@ class DisplayObjectProjectionTest extends Test
 			assertBounds(0, 0, 0, 0, empty.getBounds(root), 0);
 			#end
 
-			for (object in [plane, turned, outer, deep, upper, empty])
+			Assert.equals(0.0, thin.width);
+			Assert.equals(0.0, thin.height);
+
+			for (object in [plane, turned, outer, deep, upper, empty, thin])
 			{
 				root.removeChild(object);
 			}
@@ -838,6 +846,127 @@ class DisplayObjectProjectionTest extends Test
 		});
 	}
 
+	@:timeout(5000)
+	public function test_hitTestOfSprites(async:Async)
+	{
+		// AIR 32 (air-oracle) hits a Sprite's own graphics on the plane where they are drawn. A 3D object's own
+		// scrollRect clips nothing, that of a 2D object inside one moves and clips what is hit too
+		var root = Lib.current;
+		rootProjection(450, 275, 200);
+		var plain = child(root, 250, 200);
+		plain.rotationY = 60;
+		plain.rotationZ = 30;
+		var clipped = child(root, 250, 50);
+		clipped.rotationY = 40;
+		clipped.scrollRect = new Rectangle(20, 20, 40, 40);
+		var clippedContainer = child(root, 400, 220);
+		clippedContainer.rotationY = 40;
+		clippedContainer.scrollRect = new Rectangle(20, 20, 40, 40);
+		var content = child(clippedContainer, 0, 0);
+		var outer = child(root, 400, 50);
+		outer.rotationY = 40;
+		var inner = child(outer, 0, 0);
+		inner.scrollRect = new Rectangle(20, 30, 40, 40);
+		var outerContainer = child(root, 100, 220);
+		outerContainer.rotationY = 40;
+		var innerContainer = child(outerContainer, 0, 0);
+		innerContainer.scrollRect = new Rectangle(20, 30, 40, 40);
+		var innerContent = child(innerContainer, 0, 0);
+
+		for (sprite in [plain, clipped, content, inner, innerContent])
+		{
+			sprite.graphics.beginFill(0xFF0000);
+			sprite.graphics.drawRect(0, 0, 100, 100);
+			sprite.graphics.endFill();
+		}
+
+		DisplayObject3DTest.whenDrawn(async, function()
+		{
+			for (sprite in [plain, clipped, clippedContainer])
+			{
+				for (point in [[5.0, 5.0], [95.0, 5.0], [95.0, 95.0], [5.0, 95.0], [50.0, 50.0]])
+				{
+					assertHitLocal(true, sprite, sprite, point[0], point[1]);
+				}
+
+				for (point in [[-9.0, 50.0], [109.0, 50.0], [50.0, -9.0], [50.0, 109.0]])
+				{
+					assertHitLocal(false, sprite, sprite, point[0], point[1]);
+				}
+			}
+
+			for (sprite in [inner, innerContainer])
+			{
+				for (point in [[5.0, 5.0], [35.0, 5.0], [35.0, 35.0], [5.0, 35.0]])
+				{
+					assertHitLocal(true, sprite, sprite.parent, point[0], point[1]);
+				}
+
+				for (point in [[-7.0, 20.0], [47.0, 20.0], [20.0, -7.0], [20.0, 47.0]])
+				{
+					assertHitLocal(false, sprite, sprite.parent, point[0], point[1]);
+				}
+			}
+
+			for (object in [plain, clipped, clippedContainer, outer, outerContainer])
+			{
+				root.removeChild(object);
+			}
+
+			root.transform.perspectiveProjection = null;
+		});
+	}
+
+	@:timeout(5000)
+	public function test_getObjectsUnderPointIn3D(async:Async)
+	{
+		// AIR 32 (air-oracle) lists what is drawn at the point, not what has a box there
+		var root = Lib.current;
+		rootProjection(450, 275, 200);
+		var sprite = child(root, 0, 0);
+		sprite.graphics.beginFill(0xFF0000);
+		sprite.graphics.drawRect(0, 0, 100, 100);
+		sprite.graphics.endFill();
+		var objects:Array<DisplayObject> = [square(root, 0, 0), sprite, new Bitmap(new BitmapData(100, 100, false, 0xFF0000))];
+		#if !flash
+		// AIR has no Tilemap, and never lists a Video that shows nothing
+		objects.push(new Tilemap(100, 100));
+		objects.push(new Video(100, 100));
+		#end
+
+		for (i in 0...objects.length)
+		{
+			objects[i].x = 100 + i * 150;
+			objects[i].y = 150;
+			objects[i].rotationY = 40;
+			objects[i].rotationZ = 45;
+			root.addChild(objects[i]);
+		}
+
+		DisplayObject3DTest.whenDrawn(async, function()
+		{
+			for (object in objects)
+			{
+				var bounds = object.getBounds(root);
+				var center = object.local3DToGlobal(new Vector3D(50, 50, 0));
+				var under = root.getObjectsUnderPoint(center);
+				Assert.equals(1, under.length);
+				Assert.equals(object, under[0]);
+				assertHitBox(true, object, bounds.x + 5, bounds.y + 5);
+				Assert.equals(0, root.getObjectsUnderPoint(new Point(bounds.x + 5, bounds.y + 5)).length);
+				assertHitBox(true, object, bounds.right - 5, bounds.bottom - 5);
+				Assert.equals(0, root.getObjectsUnderPoint(new Point(bounds.right - 5, bounds.bottom - 5)).length);
+			}
+
+			for (object in objects)
+			{
+				root.removeChild(object);
+			}
+
+			root.transform.perspectiveProjection = null;
+		});
+	}
+
 	#if !flash
 	public function test_hitTestInternals()
 	{
@@ -860,6 +989,19 @@ class DisplayObjectProjectionTest extends Test
 		// Nearer than the near plane, its box holds nothing either; AIR's empty box holds (0, 0)
 		shape.z = -440;
 		Assert.isFalse(@:privateAccess shape.__hitTest(0, 0, false, null, false, shape));
+
+		// Nor does what a scrollRect clips inside it
+		var near = child(root, 225, 150);
+		near.z = -440;
+		var scrolled = child(near, 0, 0);
+		scrolled.graphics.beginFill(0xFF0000);
+		scrolled.graphics.drawRect(0, 0, 100, 100);
+		scrolled.graphics.endFill();
+		scrolled.scrollRect = new Rectangle(0, 0, 100, 100);
+		Assert.isFalse(@:privateAccess scrolled.__hitTest(275, 200, true, null, false, scrolled));
+		near.z = 0;
+		Assert.isTrue(@:privateAccess scrolled.__hitTest(275, 200, true, null, false, scrolled));
+		root.removeChild(near);
 
 		// Nearer than the near plane, at the center of the projection, nothing is hit, whatever it is
 		var textField = new TextField();
@@ -1183,6 +1325,17 @@ class DisplayObjectProjectionTest extends Test
 		Assert.equals(shape, @:privateAccess object.__hitTest(x, y, true, null, false, object), "shape at " + x + ", " + y, pos);
 		#end
 		assertHitBox(box, object, x, y, pos);
+	}
+
+	// Whether `object` is hit, by its shape, where the point (x, y) of the plane of `space` is drawn
+	private static function assertHitLocal(hit:Bool, object:DisplayObject, space:DisplayObject, x:Float, y:Float, ?pos:haxe.PosInfos):Void
+	{
+		var point = space.local3DToGlobal(new Vector3D(x, y, 0));
+		#if flash
+		Assert.equals(hit, object.hitTestPoint(point.x, point.y, true), object.name + " at " + x + ", " + y, pos);
+		#else
+		Assert.equals(hit, @:privateAccess object.__hitTest(point.x, point.y, true, null, false, object), object.name + " at " + x + ", " + y, pos);
+		#end
 	}
 
 	private static function assertHitBox(box:Bool, object:DisplayObject, x:Float, y:Float, ?pos:haxe.PosInfos):Void

@@ -413,16 +413,14 @@ class Video extends DisplayObject
 
 		__getRenderTransform();
 
-		if (__renderTransform3D != null && !shapeFlag)
+		if (__renderTransform3D != null && !shapeFlag && stack == null)
 		{
-			// Without the shape, what is hit is the box around where it is drawn
+			// hitTestPoint() without the shape: the box around where it is drawn
 			var local = Rectangle.__pool.get();
 			local.setTo(0, 0, __width, __height);
 			var hit = __hitTestBounds3D(x, y, local);
 			Rectangle.__pool.release(local);
-			if (!hit) return false;
-			if (stack != null && !interactiveOnly) stack.push(hitObject);
-			return true;
+			return hit;
 		}
 
 		var point = __getHitPoint(x, y);
