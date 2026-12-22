@@ -79,11 +79,33 @@ package openfl.utils._internal;
 	}
 
 	/**
-		Caches the answers for the first 256 code points. Call it once, after
-		the last add.
+		Merges the ranges, of which a caseless set adds one for each letter,
+		and caches the answers for the first 256 code points. Call it once,
+		after the last add.
 	**/
 	public function finish():Void
 	{
+		var pairs = [];
+		var i = 0;
+		while (i < __ranges.length)
+		{
+			pairs.push({low: __ranges[i], high: __ranges[i + 1]});
+			i += 2;
+		}
+		pairs.sort(function(a, b) return a.low - b.low);
+		__ranges = [];
+		for (pair in pairs)
+		{
+			var last = __ranges.length - 1;
+			if (last > 0 && pair.low <= __ranges[last] + 1)
+			{
+				__ranges[last] = Std.int(Math.max(__ranges[last], pair.high));
+			}
+			else
+			{
+				addRange(pair.low, pair.high);
+			}
+		}
 		__low = [for (c in 0...256) __matchesSlow(c)];
 	}
 

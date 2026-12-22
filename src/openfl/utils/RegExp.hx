@@ -202,7 +202,6 @@ class RegExp
 	**/
 	public function exec(s:String = ""):RegExpMatch
 	{
-		if (s == null) s = "";
 		var subject = __subjectOf(s);
 		if (!__search(subject, __global ? __lastIndex : 0))
 		{
@@ -222,7 +221,6 @@ class RegExp
 	**/
 	public function test(s:String = ""):Bool
 	{
-		if (s == null) s = "";
 		var found = __search(__subjectOf(s), __global ? __lastIndex : 0);
 		if (__global) __lastIndex = found ? __program.captures[1] : 0;
 		return found;
