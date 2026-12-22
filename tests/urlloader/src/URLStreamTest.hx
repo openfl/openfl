@@ -148,6 +148,7 @@ class URLStreamTest extends Test
 		Assert.isFalse(stream.connected);
 	}
 
+	@:timeout(5000)
 	public function test_load(async:Async)
 	{
 		var url = createURL();
@@ -214,6 +215,7 @@ class URLStreamTest extends Test
 		Assert.raises(function() stream.readByte(), EOFError);
 	}
 
+	@:timeout(5000)
 	public function test_load_endian(async:Async)
 	{
 		var url = createURL();
@@ -239,6 +241,7 @@ class URLStreamTest extends Test
 		stream.load(new URLRequest(url));
 	}
 
+	@:timeout(5000)
 	public function test_load_again(async:Async)
 	{
 		var url = createURL();
@@ -270,6 +273,7 @@ class URLStreamTest extends Test
 		stream.load(new URLRequest(url));
 	}
 
+	@:timeout(5000)
 	public function test_useRedirectedURL_after_load(async:Async)
 	{
 		var url = createURL();
@@ -294,6 +298,7 @@ class URLStreamTest extends Test
 		Assert.equals(2037, errorID(function() request.useRedirectedURL(source)));
 	}
 
+	@:timeout(5000)
 	public function test_load_digest(async:Async)
 	{
 		var url = createURL();
@@ -320,6 +325,7 @@ class URLStreamTest extends Test
 		stream.load(request);
 	}
 
+	@:timeout(5000)
 	public function test_loader_digest(async:Async)
 	{
 		var url = createURL();
@@ -344,6 +350,7 @@ class URLStreamTest extends Test
 		loader.load(request);
 	}
 
+	@:timeout(5000)
 	public function test_loader_text(async:Async)
 	{
 		var url = createURL();
