@@ -79,11 +79,16 @@ package openfl.utils._internal;
 	public static inline var NEWLINE_CRLF:Int = 3;
 	public static inline var NEWLINE_ANYCRLF:Int = 4;
 
-	// What a run gives back when it does not end at a position
+	// What a run gives back when it does not end at a position. Those from
+	// RESULT_COMMIT down are verbs, which end more than the run
 	@:noCompletion private static inline var RESULT_FAIL:Int = -1;
-	@:noCompletion private static inline var RESULT_ABORT:Int = -2;
-	@:noCompletion private static inline var RESULT_PRUNE:Int = -3;
-	@:noCompletion private static inline var RESULT_SKIP:Int = -4;
+	@:noCompletion private static inline var RESULT_ERROR:Int = -2;
+	@:noCompletion private static inline var RESULT_ACCEPT:Int = -3;
+	@:noCompletion private static inline var RESULT_COMMIT:Int = -4;
+	@:noCompletion private static inline var RESULT_PRUNE:Int = -5;
+	@:noCompletion private static inline var RESULT_SKIP:Int = -6;
+	@:noCompletion private static inline var RESULT_SKIP_NAME:Int = -7;
+	@:noCompletion private static inline var RESULT_THEN:Int = -8;
 
 	@:noCompletion private static inline var MODE_TOP:Int = 0;
 	@:noCompletion private static inline var MODE_SUB:Int = 1;
@@ -98,8 +103,9 @@ package openfl.utils._internal;
 	@:noCompletion private static inline var FRAME_ALT_START:Int = 6;
 
 	/**
-		PCRE2's default match limit: past this many steps back, the match
-		fails, as Flash Player's does.
+		PCRE2's default match limit: past this many steps back from one start,
+		the match fails, as Flash Player's does. PCRE2 counts the calls of its
+		own matching function, which is near this count but not equal to it.
 	**/
 	public static inline var MATCH_LIMIT:Int = 10000000;
 
@@ -108,6 +114,9 @@ package openfl.utils._internal;
 	public var groupCount:Int;
 	public var registerCount:Int;
 	public var groupStarts:Array<Int>;
+
+	/** The id of the alternation that is the whole body of each group, or -1. **/
+	public var groupAlternations:Array<Int>;
 	public var names:Array<String>;
 	public var nameGroups:Array<Int>;
 	public var newline:Int;
@@ -116,7 +125,7 @@ package openfl.utils._internal;
 	public var notEmpty:Bool;
 	public var notEmptyAtStart:Bool;
 	public var anchored:Bool;
-	public var firstChar:Int;
+	public var firstUnit:Int;
 	public var firstCaseless:Bool;
 	public var noStartOptimize:Bool;
 	public var matchLimit:Int;
@@ -141,6 +150,11 @@ package openfl.utils._internal;
 	@:noCompletion private var __startOffset:Int;
 	@:noCompletion private var __steps:Int;
 	@:noCompletion private var __skipTo:Int;
+	@:noCompletion private var __skipName:Int;
+	@:noCompletion private var __skipCount:Int;
+	@:noCompletion private var __skipIgnored:Int;
+	@:noCompletion private var __thenTarget:Int;
+	@:noCompletion private var __acceptedAt:Int;
 	@:noCompletion private var __recursionGroups:Array<Int>;
 	@:noCompletion private var __recursionPositions:Array<Int>;
 
@@ -151,6 +165,7 @@ package openfl.utils._internal;
 		groupCount = 0;
 		registerCount = 0;
 		groupStarts = [];
+		groupAlternations = [];
 		names = [];
 		nameGroups = [];
 		newline = NEWLINE_ANY;
@@ -159,7 +174,7 @@ package openfl.utils._internal;
 		notEmpty = false;
 		notEmptyAtStart = false;
 		anchored = false;
-		firstChar = -1;
+		firstUnit = -1;
 		firstCaseless = false;
 		noStartOptimize = false;
 		matchLimit = MATCH_LIMIT;
@@ -174,7 +189,7 @@ package openfl.utils._internal;
 	{
 		captures = null;
 		var length = subject.length;
-		if (start < 0 || start > length) return false;
+		if (start < 0 || start > length || matchLimit < 2) return false;
 		__subject = subject;
 		__chars = subject.chars;
 		__length = length;
@@ -190,19 +205,21 @@ package openfl.utils._internal;
 		if (__stack == null) __stack = [];
 		__recursionGroups = [];
 		__recursionPositions = [];
-		__steps = 0;
+		__skipIgnored = 0;
 		var chars = __chars;
 		var pos = start;
 		var found = false;
-		var first = noStartOptimize ? -1 : firstChar;
+		var first = noStartOptimize ? -1 : firstUnit;
+		var other = firstCaseless ? RegExpUnicode.otherCase(first) : first;
 		while (pos <= length)
 		{
-			if (anchored && pos > 0) break;
 			if (first >= 0)
 			{
-				// Start only where the first character is, as PCRE2 does
-				while (pos < length && chars[pos] != first && (!firstCaseless || RegExpUnicode.fold(chars[pos]) != first))
+				// Start only where the first byte is, as PCRE2 does
+				while (pos < length)
 				{
+					var unit = leadUnit(chars[pos]);
+					if (unit == first || unit == other) break;
 					pos++;
 				}
 				if (pos >= length) break;
@@ -213,7 +230,11 @@ package openfl.utils._internal;
 			}
 			__regs[__keep] = pos;
 			__top = 0;
-			var end = __run(0, pos, MODE_TOP, -1);
+			// PCRE2 counts two for a match that never steps back
+			__steps = 2;
+			__skipCount = 0;
+			var end = __run(0, pos, MODE_TOP, 0);
+			if (end == RESULT_ACCEPT) end = __acceptedAt;
 			if (end >= 0)
 			{
 				var regs = __regs;
@@ -224,20 +245,23 @@ package openfl.utils._internal;
 				found = true;
 				break;
 			}
-			if (end == RESULT_ABORT) break;
-			if (end == RESULT_SKIP && __skipTo > pos)
+			if (end == RESULT_ERROR || end == RESULT_COMMIT) break;
+			if (end == RESULT_SKIP_NAME)
 			{
-				pos = __skipTo;
+				// No mark has the name: PCRE2 tries the same start again without the (*SKIP:name)
+				__skipIgnored = __skipCount;
 			}
 			else
 			{
+				__skipIgnored = 0;
+				pos = end == RESULT_SKIP && __skipTo > pos ? __skipTo : pos + 1;
+			}
+			if (anchored) break;
+			// A start between CR and LF moves past the LF when the pattern matches neither, as PCRE2 does
+			if (pos > start && pos < length && chars[pos - 1] == 0x0D && chars[pos] == 0x0A && !hasCROrLF
+				&& (newline == NEWLINE_ANY || newline == NEWLINE_ANYCRLF || newline == NEWLINE_CRLF))
+			{
 				pos++;
-				// A failed start at CR LF moves past both when the pattern matches neither, as PCRE2 does
-				if (pos > start && pos < length && chars[pos - 1] == 0x0D && chars[pos] == 0x0A && !hasCROrLF
-					&& (newline == NEWLINE_ANY || newline == NEWLINE_ANYCRLF || newline == NEWLINE_CRLF))
-				{
-					pos++;
-				}
 			}
 		}
 		__subject = null;
@@ -310,28 +334,46 @@ package openfl.utils._internal;
 		__top = write;
 	}
 
-	@:noCompletion private inline function __isNewlineAt(pos:Int):Bool
+	@:noCompletion private inline function __newlineLength(pos:Int):Int
 	{
-		return __newlineLength(pos) > 0;
+		return newlineLength(newline, __chars, pos, __length);
 	}
 
 	/**
-		The length of the newline that starts at `pos`, or 0.
+		The length of the newline that starts at `pos` in `chars`, by a
+		NEWLINE_ convention, or 0. `chars` ends at `length`.
 	**/
-	@:noCompletion private function __newlineLength(pos:Int):Int
+	public static function newlineLength(newline:Int, chars:Array<Int>, pos:Int, length:Int):Int
 	{
-		if (pos >= __length) return 0;
-		var c = __chars[pos];
+		if (pos >= length) return 0;
+		var c = chars[pos];
 		if (c > 0x0D && c != 0x85 && c != 0x2028 && c != 0x2029) return 0;
-		var crlf = c == 0x0D && pos + 1 < __length && __chars[pos + 1] == 0x0A;
+		var crlf = c == 0x0D && pos + 1 < length && chars[pos + 1] == 0x0A;
 		return switch (newline)
 		{
 			case NEWLINE_CR: c == 0x0D ? 1 : 0;
 			case NEWLINE_LF: c == 0x0A ? 1 : 0;
 			case NEWLINE_CRLF: crlf ? 2 : 0;
 			case NEWLINE_ANYCRLF: crlf ? 2 : (c == 0x0D || c == 0x0A) ? 1 : 0;
-			default: crlf ? 2 : (c >= 0x0A && c <= 0x0D) || c == 0x85 || c == 0x2028 || c == 0x2029 ? 1 : 0;
+			default: crlf ? 2 : c >= 0x0A ? 1 : 0;
 		}
+	}
+
+	/**
+		The first byte of a code point in UTF-8, which is what Flash Player's
+		strings hold.
+	**/
+	public static inline function leadUnit(c:Int):Int
+	{
+		return c < 0x80 ? c : c < 0x800 ? 0xC0 | (c >> 6) : c < 0x10000 ? 0xE0 | (c >> 12) : 0xF0 | (c >> 18);
+	}
+
+	/**
+		How many bytes a code point takes in UTF-8.
+	**/
+	public static function unitCount(c:Int):Int
+	{
+		return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
 	}
 
 	/**
@@ -363,9 +405,8 @@ package openfl.utils._internal;
 			case ASSERT_SUBJECT_START: pos == 0;
 			case ASSERT_LINE_START: pos == 0 || (pos < __length && __wasNewline(pos));
 			case ASSERT_SUBJECT_END: pos == __length;
-			case ASSERT_END_OR_FINAL_NEWLINE:
-				pos == __length || pos + __newlineLength(pos) == __length && __newlineLength(pos) > 0;
-			case ASSERT_LINE_END: pos == __length || __isNewlineAt(pos);
+			case ASSERT_END_OR_FINAL_NEWLINE: pos + __newlineLength(pos) == __length;
+			case ASSERT_LINE_END: pos == __length || __newlineLength(pos) > 0;
 			case ASSERT_START_OFFSET: pos == __startOffset;
 			case ASSERT_WORD_BOUNDARY: __isWordAt(pos - 1) != __isWordAt(pos);
 			case ASSERT_NOT_WORD_BOUNDARY: __isWordAt(pos - 1) == __isWordAt(pos);
@@ -384,7 +425,7 @@ package openfl.utils._internal;
 		{
 			case OP_CHAR: c == code[pc + 1];
 			case OP_CHARI: c == code[pc + 1] || RegExpUnicode.fold(c) == code[pc + 1];
-			case OP_ANY: !__isNewlineAt(pos);
+			case OP_ANY: __newlineLength(pos) == 0;
 			case OP_ALL: true;
 			default: sets[code[pc + 1]].matches(c);
 		}
@@ -511,8 +552,10 @@ package openfl.utils._internal;
 		Runs the program from `pc` at `pos`. Gives the end position, or a
 		RESULT_ code. In MODE_TOP, OP_MATCH ends the whole match; in
 		MODE_SUB it ends the nested run; in MODE_CALL, closing `group` ends
-		the subroutine call. The frames the run pushed are left above the
-		stack's height at the start, for the caller to keep or undo.
+		the subroutine call, and OP_MATCH that of the whole pattern, group 0.
+		The frames the run pushed are left above the stack's height at the
+		start, for the caller to keep or undo, when it gives a position or
+		RESULT_ACCEPT; any other result has undone them.
 	**/
 	@:noCompletion private function __run(startPc:Int, startPos:Int, mode:Int, group:Int):Int
 	{
@@ -525,10 +568,12 @@ package openfl.utils._internal;
 		while (true)
 		{
 			var fail = false;
+			// The result of a nested run that ends more than that run
+			var verb = RESULT_FAIL;
 			switch (code[pc])
 			{
 				case OP_MATCH:
-					if (mode == MODE_TOP && (notEmpty || (notEmptyAtStart && __regs[__keep] == __startOffset)) && pos == __regs[__keep])
+					if (mode == MODE_TOP && __refusesEmpty(pos))
 					{
 						fail = true;
 					}
@@ -560,7 +605,7 @@ package openfl.utils._internal;
 					}
 
 				case OP_ANY:
-					if (pos < length && !__isNewlineAt(pos))
+					if (pos < length && __newlineLength(pos) == 0)
 					{
 						pos++;
 						pc += 2;
@@ -692,14 +737,17 @@ package openfl.utils._internal;
 
 				case OP_LOOK:
 					var kind = code[pc + 1];
-					var end = code[pc + 2];
 					var otherwise = code[pc + 3];
 					var lookBase = __top;
-					var result = __run(pc + 4, pos, MODE_SUB, -1);
-					if (result <= RESULT_ABORT && kind != LOOK_NOT_AHEAD) return __pass(result, base);
-					var matched = result >= 0;
+					var keep = __regs[__keep];
+					var result = __run(pc + 4, pos, MODE_SUB, 0);
+					if (result == RESULT_ERROR) return __pass(result, base);
+					// An (*ACCEPT) in an atomic group ends what is around the group as well
+					if (result == RESULT_ACCEPT && kind == LOOK_ATOMIC) return result;
+					var matched = result >= 0 || result == RESULT_ACCEPT;
 					if (kind == LOOK_NOT_AHEAD)
 					{
+						// A verb that leaves a negative assertion makes it true
 						__unwind(lookBase);
 						matched = !matched;
 					}
@@ -707,39 +755,41 @@ package openfl.utils._internal;
 					{
 						__commit(lookBase);
 						if (kind == LOOK_ATOMIC) pos = result;
+						// A \K in the condition of a conditional group does nothing
+						if (otherwise >= 0) __set(__keep, keep);
 					}
 					if (matched)
 					{
-						pc = end;
+						pc = code[pc + 2];
 					}
-					else if (otherwise >= 0)
+					else if (otherwise >= 0 && (kind == LOOK_NOT_AHEAD || result == RESULT_FAIL || result == RESULT_THEN))
 					{
 						pc = otherwise;
 					}
 					else
 					{
 						fail = true;
+						if (kind != LOOK_NOT_AHEAD) verb = result;
 					}
 
 				case OP_LOOKBEHIND:
 					var negate = code[pc + 1] == 1;
 					var count = code[pc + 2];
-					var end = code[pc + 3];
 					var otherwise = code[pc + 4];
 					var lookBase = __top;
-					var matched = false;
+					var keep = __regs[__keep];
+					var result = RESULT_FAIL;
 					for (i in 0...count)
 					{
-						var back = code[pc + 5 + 2 * i];
+						var back = code[pc + 6 + 2 * i];
 						if (pos - back < 0) continue;
-						var result = __run(code[pc + 6 + 2 * i], pos - back, MODE_SUB, -1);
-						if (result <= RESULT_ABORT && !negate) return __pass(result, base);
-						if (result >= 0)
-						{
-							matched = true;
-							break;
-						}
+						result = __run(code[pc + 7 + 2 * i], pos - back, MODE_SUB, 0);
+						// A (*THEN) goes on with the next alternative when the lookbehind has several
+						if (result == RESULT_THEN && __thenTarget == code[pc + 5]) result = RESULT_FAIL;
+						if (result != RESULT_FAIL) break;
 					}
+					if (result == RESULT_ERROR) return __pass(result, base);
+					var matched = result >= 0 || result == RESULT_ACCEPT;
 					if (negate)
 					{
 						__unwind(lookBase);
@@ -748,88 +798,76 @@ package openfl.utils._internal;
 					else if (matched)
 					{
 						__commit(lookBase);
+						if (otherwise >= 0) __set(__keep, keep);
 					}
 					if (matched)
 					{
-						pc = end;
+						pc = code[pc + 3];
 					}
-					else if (otherwise >= 0)
+					else if (otherwise >= 0 && (negate || result == RESULT_FAIL || result == RESULT_THEN))
 					{
 						pc = otherwise;
 					}
 					else
 					{
 						fail = true;
+						if (!negate) verb = result;
 					}
 
 				case OP_RECURSE:
 					var g = code[pc + 1];
-					var looping = false;
-					var i = __recursionGroups.length - 1;
-					while (i >= 0)
-					{
-						if (__recursionGroups[i] == g && __recursionPositions[i] == pos)
-						{
-							looping = true;
-							break;
-						}
-						i--;
-					}
-					if (looping)
+					for (i in 0...__recursionGroups.length)
 					{
 						// PCRE2 gives up the whole match on a recursion that goes round without moving
-						return __pass(RESULT_ABORT, base);
+						if (__recursionGroups[i] == g && __recursionPositions[i] == pos) return __pass(RESULT_ERROR, base);
 					}
 					__recursionGroups.push(g);
 					__recursionPositions.push(pos);
 					var callBase = __top;
-					var result = __run(groupStarts[g], pos, g == 0 ? MODE_SUB : MODE_CALL, g);
+					var result = __run(groupStarts[g], pos, MODE_CALL, g);
 					__recursionGroups.pop();
 					__recursionPositions.pop();
-					// The captures of the call go back to what they were before it, as in PCRE2 10.22
+					// The captures of the call go back to what they were before it, as in PCRE2 10.22, but not a \K
+					var keep = __regs[__keep];
 					__unwind(callBase);
-					if (result == RESULT_ABORT) return __pass(result, base);
+					if (result == RESULT_ERROR) return __pass(result, base);
+					if (result == RESULT_ACCEPT) result = __acceptedAt;
 					if (result >= 0)
 					{
+						__set(__keep, keep);
 						pos = result;
 						pc += 2;
 					}
 					else
 					{
+						// No verb leaves a call: it only fails
 						fail = true;
 					}
 
 				case OP_COND:
-					var kind = code[pc + 1];
-					var value = code[pc + 2];
-					var yes = switch (kind)
-					{
-						case COND_GROUP: __regs[2 * value] >= 0;
-						case COND_RECURSION: __recursionGroups.length > 0;
-						case COND_RECURSION_GROUP: __recursionGroups.length > 0 && __recursionGroups[__recursionGroups.length - 1] == value;
-						case COND_TRUE: true;
-						default: false;
-					}
-					pc = yes ? pc + 4 : code[pc + 3];
+					var count = code[pc + 3];
+					var yes = __condition(pc, count);
+					pc = yes ? pc + 4 + count : code[pc + 2];
 
 				case OP_FAIL:
 					fail = true;
 
 				case OP_ACCEPT:
-					var count = code[pc + 1];
+					var count = code[pc + 2];
 					for (i in 0...count)
 					{
-						var g = code[pc + 2 + i];
+						var g = code[pc + 3 + i];
 						__set(2 * g, __regs[__openBase + g]);
 						__set(2 * g + 1, pos);
 					}
-					if (mode == MODE_TOP && (notEmpty || (notEmptyAtStart && __regs[__keep] == __startOffset)) && pos == __regs[__keep])
+					if (code[pc + 1] == 0 && __recursionGroups.length == 0 && __refusesEmpty(pos))
 					{
 						fail = true;
 					}
 					else
 					{
-						return pos;
+						__acceptedAt = pos;
+						return RESULT_ACCEPT;
 					}
 
 				case OP_KEEP:
@@ -866,7 +904,11 @@ package openfl.utils._internal;
 					}
 
 				case OP_VERB:
-					__push(FRAME_VERB, code[pc + 1], code[pc + 2], pos);
+					// A (*SKIP:name) whose mark was not found is left out when its start is tried again
+					if (code[pc + 1] != VERB_SKIP_NAME || ++__skipCount > __skipIgnored)
+					{
+						__push(FRAME_VERB, code[pc + 1], code[pc + 2], pos);
+					}
 					pc += 3;
 
 				default:
@@ -880,6 +922,16 @@ package openfl.utils._internal;
 				var resumed = false;
 				while (!resumed)
 				{
+					if (verb != RESULT_FAIL)
+					{
+						// Only a (*THEN) in an alternation of this run goes no further than the run
+						if (verb == RESULT_SKIP_NAME && __findMark(base)) verb = RESULT_SKIP;
+						if (verb != RESULT_THEN || !__toAlternative(base, mode == MODE_CALL ? groupAlternations[group] : -1))
+						{
+							return __pass(verb, base);
+						}
+						verb = RESULT_FAIL;
+					}
 					if (__top <= base) return RESULT_FAIL;
 					var top = __top - 4;
 					switch (stack[top])
@@ -939,64 +991,110 @@ package openfl.utils._internal;
 							}
 
 						default:
-							// A verb: going back past it ends this attempt
+							// A verb: going back past it ends more than one choice
 							__top = top;
-							var verb = stack[top + 1];
-							if (verb == VERB_COMMIT) return __pass(RESULT_ABORT, base);
-							if (verb == VERB_THEN && stack[top + 2] >= 0)
+							switch (stack[top + 1])
 							{
-								// Go on with the next alternative of the alternation the verb is in, or past it when there is none
-								var target = stack[top + 2];
-								while (__top > base)
-								{
-									var at = __top - 4;
-									var tag = stack[at];
-									__top = at;
-									if (tag == FRAME_UNDO) __regs[stack[at + 1]] = stack[at + 2];
-									if (tag == FRAME_ALT && stack[at + 3] == target)
-									{
-										pc = stack[at + 1];
-										pos = stack[at + 2];
-										resumed = true;
-										break;
-									}
-									if (tag == FRAME_ALT_START && stack[at + 3] == target) break;
-								}
-								continue;
-							}
-							if (verb == VERB_PRUNE || verb == VERB_THEN) return __pass(RESULT_PRUNE, base);
-							if (verb == VERB_SKIP)
-							{
-								__skipTo = stack[top + 3];
-								return __pass(RESULT_SKIP, base);
-							}
-							if (verb == VERB_SKIP_NAME)
-							{
-								var mark = __findMark(stack[top + 2], base);
-								if (mark >= 0)
-								{
-									__skipTo = mark;
-									return __pass(RESULT_SKIP, base);
-								}
+								case VERB_COMMIT:
+									verb = RESULT_COMMIT;
+								case VERB_PRUNE:
+									verb = RESULT_PRUNE;
+								case VERB_SKIP:
+									verb = RESULT_SKIP;
+									__skipTo = stack[top + 3];
+								case VERB_SKIP_NAME:
+									verb = RESULT_SKIP_NAME;
+									__skipName = stack[top + 2];
+								case VERB_THEN:
+									verb = RESULT_THEN;
+									__thenTarget = stack[top + 2];
+								default:
 							}
 					}
-					if (resumed && ++__steps > matchLimit) return __pass(RESULT_ABORT, base);
+					if (resumed && ++__steps > matchLimit) return __pass(RESULT_ERROR, base);
 				}
 			}
 		}
 		return RESULT_FAIL;
 	}
 
-	@:noCompletion private function __findMark(name:Int, base:Int):Int
+	/**
+		Whether a match that ends at `pos` is an empty one the pattern refuses,
+		by `(*NOTEMPTY)` or `(*NOTEMPTY_ATSTART)`.
+	**/
+	@:noCompletion private function __refusesEmpty(pos:Int):Bool
+	{
+		return pos == __regs[__keep] && (notEmpty || (notEmptyAtStart && pos == __startOffset));
+	}
+
+	/**
+		Whether the condition of the conditional group at `pc`, which names
+		`count` groups, holds.
+	**/
+	@:noCompletion private function __condition(pc:Int, count:Int):Bool
+	{
+		var depth = __recursionGroups.length;
+		switch (code[pc + 1])
+		{
+			case COND_TRUE:
+				return true;
+			case COND_RECURSION:
+				return depth > 0;
+			case COND_GROUP:
+				for (i in 0...count)
+				{
+					if (__regs[2 * code[pc + 4 + i]] >= 0) return true;
+				}
+			case COND_RECURSION_GROUP:
+				for (i in 0...count)
+				{
+					if (depth > 0 && __recursionGroups[depth - 1] == code[pc + 4 + i]) return true;
+				}
+			default:
+		}
+		return false;
+	}
+
+	/**
+		Looks among the frames above `base` for the mark that `__skipName`
+		names, and sets `__skipTo` to where it was.
+	**/
+	@:noCompletion private function __findMark(base:Int):Bool
 	{
 		var stack = __stack;
 		var top = __top - 4;
-		while (top >= 0)
+		while (top >= base)
 		{
-			if (stack[top] == FRAME_VERB && stack[top + 1] == VERB_MARK && stack[top + 2] == name) return stack[top + 3];
+			if (stack[top] == FRAME_VERB && stack[top + 1] == VERB_MARK && stack[top + 2] == __skipName)
+			{
+				__skipTo = stack[top + 3];
+				return true;
+			}
 			top -= 4;
 		}
-		return -1;
+		return false;
+	}
+
+	/**
+		Undoes the frames above `base` down to the alternation `__thenTarget`,
+		leaving on top the choice of its next alternative, or its start after
+		the last one. False when that alternation is not in this run, or is
+		`own`, the outermost one of a called group, whose call then fails.
+	**/
+	@:noCompletion private function __toAlternative(base:Int, own:Int):Bool
+	{
+		var target = __thenTarget;
+		if (target < 0 || target == own) return false;
+		var stack = __stack;
+		while (__top > base)
+		{
+			var top = __top - 4;
+			var tag = stack[top];
+			if ((tag == FRAME_ALT || tag == FRAME_ALT_START) && stack[top + 3] == target) return true;
+			if (tag == FRAME_UNDO) __regs[stack[top + 1]] = stack[top + 2];
+			__top = top;
+		}
+		return false;
 	}
 
 	/**

@@ -145,6 +145,15 @@ package openfl.utils._internal;
 	}
 
 	/**
+		The other case of an ASCII letter, or `c` itself for anything else.
+	**/
+	public static function otherCase(c:Int):Int
+	{
+		var letter = c | 0x20;
+		return letter >= "a".code && letter <= "z".code ? c ^ 0x20 : c;
+	}
+
+	/**
 		Every code point that has another case.
 	**/
 	public static function casedCodePoints():Iterator<Int>

@@ -23,6 +23,11 @@ package openfl.utils._internal;
 	@:noCompletion private static inline var MAX_GROUPS:Int = 65535;
 	@:noCompletion private static inline var MAX_REPEAT:Int = 65535;
 	@:noCompletion private static inline var MAX_NAME:Int = 32;
+	@:noCompletion private static inline var MAX_MARK:Int = 255;
+
+	// What __firstUnit() gives for a node that says nothing about how a match starts, and for one with no single start
+	@:noCompletion private static inline var FIRST_OPEN:Int = -2;
+	@:noCompletion private static inline var FIRST_NONE:Int = -1;
 
 	@:noCompletion private var __source:Array<Int>;
 	@:noCompletion private var __pos:Int;
@@ -34,6 +39,8 @@ package openfl.utils._internal;
 	@:noCompletion private var __nameGroups:Array<Int>;
 	@:noCompletion private var __refs:Array<RegExpReference>;
 	@:noCompletion private var __openGroups:Array<Int>;
+	@:noCompletion private var __groupNodes:Array<RegExpNode>;
+	@:noCompletion private var __emitting:Array<Int>;
 	@:noCompletion private var __program:RegExpProgram;
 	@:noCompletion private var __atomicGroups:Map<Int, Bool>;
 	@:noCompletion private var __alternationParents:Array<Int>;
@@ -42,6 +49,7 @@ package openfl.utils._internal;
 	@:noCompletion private var __thens:Array<Int>;
 	@:noCompletion private var __thenTargets:Array<Int>;
 	@:noCompletion private var __inAtomic:Bool;
+	@:noCompletion private var __assertDepth:Int;
 
 	@:noCompletion private function new(source:String, options:Int)
 	{
@@ -55,6 +63,8 @@ package openfl.utils._internal;
 		__nameGroups = [];
 		__refs = [];
 		__openGroups = [];
+		__groupNodes = [];
+		__emitting = [0];
 		__atomicGroups = new Map();
 		__alternationParents = [];
 		__alternationMulti = [];
@@ -62,6 +72,7 @@ package openfl.utils._internal;
 		__thens = [];
 		__thenTargets = [];
 		__inAtomic = false;
+		__assertDepth = 0;
 		__program = new RegExpProgram();
 	}
 
@@ -99,12 +110,18 @@ package openfl.utils._internal;
 			var target = __thenTarget(then);
 			if (target >= 0) __thenTargets.push(target);
 		}
-		if (__isAnchored(node)) program.anchored = true;
-		program.firstChar = __firstChar(node);
+		program.anchored = __isAnchored(node);
+		var first = __firstUnit(node);
+		if (first >= 0)
+		{
+			program.firstUnit = first & 0xFF;
+			program.firstCaseless = first > 0xFF;
+		}
 		program.groupCount = __groupCount;
 		for (i in 0...__groupCount + 1)
 		{
 			program.groupStarts.push(i == 0 ? 0 : -1);
+			program.groupAlternations.push(i == 0 ? __alternationOf(node) : -1);
 		}
 		__emit(node);
 		program.code.push(RegExpProgram.OP_MATCH);
@@ -188,10 +205,9 @@ package openfl.utils._internal;
 					if (__startsWith(item))
 					{
 						__pos += item.length;
-						var value = __readNumber();
-						if (value < 0 || __peek() != ")".code) __error();
-						__pos++;
-						if (item == "LIMIT_MATCH=" && value < program.matchLimit) program.matchLimit = value;
+						var value = __readLimit();
+						// The last limit of a pattern counts, and it can only lower the default one
+						if (item == "LIMIT_MATCH=") program.matchLimit = value < RegExpProgram.MATCH_LIMIT ? Std.int(value) : RegExpProgram.MATCH_LIMIT;
 						found = true;
 						break;
 					}
@@ -205,28 +221,43 @@ package openfl.utils._internal;
 		}
 	}
 
-	@:noCompletion private function __readNumber():Int
+	/**
+		Reads the number of `(*LIMIT_MATCH=n)` and its closing parenthesis:
+		32 bits without a sign, as PCRE2 checks them before each digit.
+	**/
+	@:noCompletion private function __readLimit():Float
 	{
-		var value = -1;
-		while (__peek() >= "0".code && __peek() <= "9".code)
+		var value:Float = 0;
+		if (!__isDigit(__peek())) __error();
+		while (__isDigit(__peek()))
 		{
-			value = (value < 0 ? 0 : value) * 10 + __peek() - "0".code;
-			if (value > 0x7FFFFFF) __error();
+			if (value > 429496728) __error();
+			value = value * 10 + __peek() - "0".code;
 			__pos++;
 		}
+		__close();
 		return value;
 	}
 
-	@:noCompletion private function __isNewlineChar(c:Int):Bool
+	@:noCompletion private static function __isDigit(c:Int):Bool
 	{
-		return switch (__program.newline)
+		return c >= "0".code && c <= "9".code;
+	}
+
+	/**
+		Reads a decimal number, or gives -1 when there is none. One that
+		PCRE2's check for 32 bits refuses is an error.
+	**/
+	@:noCompletion private function __readNumber():Int
+	{
+		var value = -1;
+		while (__isDigit(__peek()))
 		{
-			case RegExpProgram.NEWLINE_CR: c == 0x0D;
-			case RegExpProgram.NEWLINE_LF: c == 0x0A;
-			case RegExpProgram.NEWLINE_CRLF: c == 0x0A;
-			case RegExpProgram.NEWLINE_ANYCRLF: c == 0x0A || c == 0x0D;
-			default: (c >= 0x0A && c <= 0x0D) || c == 0x85 || c == 0x2028 || c == 0x2029;
+			if (value > 214748363) __error();
+			value = (value < 0 ? 0 : value) * 10 + __peek() - "0".code;
+			__pos++;
 		}
+		return value;
 	}
 
 	/**
@@ -250,25 +281,9 @@ package openfl.utils._internal;
 			}
 			if (__options & EXTENDED != 0)
 			{
-				if (c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0B || c == 0x0C || c == 0x0D)
-				{
-					__pos++;
-					continue;
-				}
-				if (c == "#".code)
-				{
-					// A comment runs to a newline, which goes with it
-					while (__pos < __end && !__isNewlineChar(__source[__pos]))
-					{
-						__pos++;
-					}
-					if (__pos < __end)
-					{
-						var crlf = __source[__pos] == 0x0D && __peek(1) == 0x0A && __program.newline != RegExpProgram.NEWLINE_CR;
-						__pos += crlf ? 2 : 1;
-					}
-					continue;
-				}
+				var start = __pos;
+				__skipSpace();
+				if (__pos > start) continue;
 			}
 			if (c == "(".code && __peek(1) == "?".code && __peek(2) == "#".code)
 			{
@@ -293,6 +308,35 @@ package openfl.utils._internal;
 				continue;
 			}
 			return;
+		}
+	}
+
+	/**
+		Skips the white space and the `#` comments of the x flag.
+	**/
+	@:noCompletion private function __skipSpace():Void
+	{
+		while (__pos < __end)
+		{
+			var c = __source[__pos];
+			if (c == 0x20 || (c >= 0x09 && c <= 0x0D))
+			{
+				__pos++;
+			}
+			else if (c == "#".code)
+			{
+				// A comment runs to a newline, which goes with it
+				var newline = 0;
+				while (__pos < __end && newline == 0)
+				{
+					newline = RegExpProgram.newlineLength(__program.newline, __source, __pos, __end);
+					__pos += newline == 0 ? 1 : newline;
+				}
+			}
+			else
+			{
+				break;
+			}
 		}
 	}
 
@@ -350,56 +394,32 @@ package openfl.utils._internal;
 
 	@:noCompletion private function __quantifierAhead():Bool
 	{
-		if (__inQuote || __pos >= __end) return false;
-		var c = __source[__pos];
-		return c == "*".code || c == "+".code || c == "?".code || (c == "{".code && __braces(false) != null);
+		if (__inQuote) return false;
+		var c = __peek();
+		return c == "*".code || c == "+".code || c == "?".code || __bracesAhead();
 	}
 
 	/**
-		Reads `{n}`, `{n,}` or `{n,m}` at the position, and moves past it when
-		`consume` is set. Null when the text there is not a quantifier, which
-		makes the brace a literal.
+		Whether `{n}`, `{n,}` or `{n,m}` is at the position. Any other brace
+		is a literal.
 	**/
-	@:noCompletion private function __braces(consume:Bool):Array<Int>
+	@:noCompletion private function __bracesAhead():Bool
 	{
-		var start = __pos;
-		__pos++;
-		var min = __readNumber();
-		var max = min;
-		var result:Array<Int> = null;
-		if (min >= 0)
+		if (__peek() != "{".code || !__isDigit(__peek(1))) return false;
+		var i = 1;
+		while (__isDigit(__peek(i)))
 		{
-			if (__peek() == "}".code)
+			i++;
+		}
+		if (__peek(i) == ",".code)
+		{
+			i++;
+			while (__isDigit(__peek(i)))
 			{
-				__pos++;
-				result = [min, max];
-			}
-			else if (__peek() == ",".code)
-			{
-				__pos++;
-				if (__peek() == "}".code)
-				{
-					__pos++;
-					result = [min, -1];
-				}
-				else
-				{
-					max = __readNumber();
-					if (max >= 0 && __peek() == "}".code)
-					{
-						__pos++;
-						result = [min, max];
-					}
-				}
+				i++;
 			}
 		}
-		if (result != null && consume)
-		{
-			if (result[0] > MAX_REPEAT || result[1] > MAX_REPEAT) __error();
-			if (result[1] >= 0 && result[1] < result[0]) __error();
-		}
-		if (!consume || result == null) __pos = start;
-		return result;
+		return __peek(i) == "}".code;
 	}
 
 	@:noCompletion private function __parseQuantifier(atom:RegExpNode):RegExpNode
@@ -407,34 +427,37 @@ package openfl.utils._internal;
 		__skipNoise();
 		if (!__quantifierAhead()) return atom;
 		var c = __source[__pos];
+		__pos++;
 		var min = 0;
 		var max = -1;
 		if (c == "{".code)
 		{
-			var range = __braces(true);
-			min = range[0];
-			max = range[1];
+			min = __readNumber();
+			max = min;
+			if (__peek() == ",".code)
+			{
+				__pos++;
+				max = __readNumber();
+			}
+			__pos++;
+			// Flash Player refuses 65535 copies too, though not {0,65535}
+			if (min >= MAX_REPEAT || max > MAX_REPEAT) __error();
+			if (max >= 0 && max < min) __error();
 		}
 		else
 		{
-			__pos++;
 			if (c == "+".code) min = 1;
 			if (c == "?".code) max = 1;
 		}
-		switch (atom)
-		{
-			case Assert(_), Keep, Verb(_, _), Accept(_), Fail:
-				__error();
-			default:
-		}
-		__skipNoise();
+		// Only white space and comments of the x flag may come before the ? or + of the quantifier
+		if (__options & EXTENDED != 0) __skipSpace();
 		var kind = RegExpProgram.REPEAT_GREEDY;
-		if (!__inQuote && __peek() == "?".code)
+		if (__peek() == "?".code)
 		{
 			__pos++;
 			kind = RegExpProgram.REPEAT_LAZY;
 		}
-		else if (!__inQuote && __peek() == "+".code)
+		else if (__peek() == "+".code)
 		{
 			__pos++;
 			kind = RegExpProgram.REPEAT_POSSESSIVE;
@@ -445,23 +468,28 @@ package openfl.utils._internal;
 		}
 		__skipNoise();
 		if (__quantifierAhead()) __error();
-		switch (atom)
+		return switch (atom)
 		{
-			case Look(look, _) if (look != RegExpProgram.LOOK_ATOMIC):
+			case Assert(RegExpProgram.ASSERT_WORD_START), Assert(RegExpProgram.ASSERT_WORD_END):
+				// PCRE2 reads [[:<:]] as \b(?=\w) and [[:>:]] as \b(?<=\w), and the quantifier takes the lookaround
+				min == 0 ? Assert(RegExpProgram.ASSERT_WORD_BOUNDARY) : atom;
+			case Assert(_), Keep, Verb(_, _), Accept(_, _), Fail:
+				__error();
+			case Look(RegExpProgram.LOOK_AHEAD, _), Look(RegExpProgram.LOOK_NOT_AHEAD, _), Behind(_, _, _):
 				// PCRE2 repeats an assertion at most once
-				return max == 0 ? Empty : min == 0 ? Repeat(atom, 0, 1, RegExpProgram.REPEAT_GREEDY) : atom;
-			case Behind(_, _):
-				return max == 0 ? Empty : min == 0 ? Repeat(atom, 0, 1, RegExpProgram.REPEAT_GREEDY) : atom;
+				min > 0 ? atom : Repeat(atom, 0, max == 0 ? 0 : 1, kind);
+			case Never:
+				// PCRE2 leaves [] as it is whatever the quantifier, {0} included
+				atom;
 			default:
+				Repeat(atom, min, max, kind);
 		}
-		return Repeat(atom, min, max, kind);
 	}
 
 	@:noCompletion private function __literal(c:Int):RegExpNode
 	{
 		if (c == 0x0D || c == 0x0A) __program.hasCROrLF = true;
-		var caseless = __options & CASELESS != 0 && RegExpUnicode.caseSet(c) != null;
-		return Char(c, caseless);
+		return Char(c, __options & CASELESS != 0);
 	}
 
 	@:noCompletion private function __parseAtom():RegExpNode
@@ -489,13 +517,8 @@ package openfl.utils._internal;
 				return Assert(__options & MULTILINE != 0 ? RegExpProgram.ASSERT_LINE_END : RegExpProgram.ASSERT_END_OR_FINAL_NEWLINE);
 			case "\\".code:
 				return __parseEscape();
-			case "*".code, "+".code, "?".code:
-				return __error();
-			case "{".code:
-				if (__braces(false) != null) __error();
-				__pos++;
-				return __literal(c);
 			default:
+				if (__quantifierAhead()) __error();
 				__pos++;
 				return __literal(c);
 		}
@@ -582,7 +605,7 @@ package openfl.utils._internal;
 				return "U".code;
 			case "c".code:
 				var next = __peek();
-				if (next < 0 || next > 127) __error();
+				if (next < 0x20 || next > 0x7E) __error();
 				__pos++;
 				if (next >= "a".code && next <= "z".code) next -= 32;
 				return next ^ 0x40;
@@ -732,11 +755,12 @@ package openfl.utils._internal;
 			case "X".code:
 				return Grapheme;
 			case "N".code:
-				if (__peek() == "{".code) __error();
+				// \N{name} is an error, but \N{2} repeats \N
+				if (__peek() == "{".code && !__bracesAhead()) __error();
 				return Any(false);
 			case "C".code:
 				// One code unit; Flash Player's code units are UTF-8 bytes, which RegExpSubject does not keep
-				return Any(true);
+				return Unit;
 			case "g".code:
 				return __parseGReference();
 			case "k".code:
@@ -784,6 +808,7 @@ package openfl.utils._internal;
 				var number = __readNumber();
 				if (number < 0 || __peek() != close) __error();
 				__pos++;
+				// Group 0 is the whole pattern
 				return Recurse(__relative(number, sign));
 			}
 			return Recurse(__reference(-1, __parseName(close)));
@@ -802,6 +827,7 @@ package openfl.utils._internal;
 				if (__peek() != "}".code) __error();
 				__pos++;
 			}
+			if (number == 0) __error();
 			var reference = __relative(number, sign);
 			__markBackReference(reference);
 			return BackRef(reference, __options & CASELESS != 0);
@@ -825,7 +851,6 @@ package openfl.utils._internal;
 			if (number == 0) __error();
 			return __reference(__groupCount + number, null);
 		}
-		if (number == 0) __error();
 		return __reference(number, null);
 	}
 
@@ -842,7 +867,7 @@ package openfl.utils._internal;
 
 	@:noCompletion private function __markBackReference(reference:RegExpReference):Void
 	{
-		reference.openGroups = [for (group in __openGroups) if (group > 0) group];
+		reference.openGroups = __openGroups.copy();
 	}
 
 	@:noCompletion private function __reference(number:Int, name:String):RegExpReference
@@ -885,6 +910,11 @@ package openfl.utils._internal;
 				if (__nameGroups[i] == group) return;
 				if (__options & DUPNAMES == 0) __error();
 			}
+			else if (__nameGroups[i] == group)
+			{
+				// The groups that (?|...) gives one number must share one name
+				__error();
+			}
 		}
 		__names.push(name);
 		__nameGroups.push(group);
@@ -907,19 +937,19 @@ package openfl.utils._internal;
 		{
 			case ":".code:
 				__pos++;
-				return __parseBody(false);
+				return __bracket(__parseBody(false));
 			case "|".code:
 				__pos++;
-				return __parseBody(true);
+				return __bracket(__parseBody(true));
 			case ">".code:
 				__pos++;
-				return Look(RegExpProgram.LOOK_ATOMIC, __parseBoundary());
+				return Look(RegExpProgram.LOOK_ATOMIC, __parseBody(false));
 			case "=".code:
 				__pos++;
-				return Look(RegExpProgram.LOOK_AHEAD, __parseBoundary());
+				return Look(RegExpProgram.LOOK_AHEAD, __parseAssertion());
 			case "!".code:
 				__pos++;
-				return Look(RegExpProgram.LOOK_NOT_AHEAD, __parseBoundary());
+				return Look(RegExpProgram.LOOK_NOT_AHEAD, __parseAssertion());
 			case "<".code:
 				__pos++;
 				if (__peek() == "=".code || __peek() == "!".code)
@@ -960,7 +990,6 @@ package openfl.utils._internal;
 					var number = __readNumber();
 					if (number < 0 || __peek() != ")".code) __error();
 					__pos++;
-					if (c != "+".code && c != "-".code && number == 0) return Recurse(__reference(0, null));
 					return Recurse(__relative(number, c));
 				}
 				return __parseOptions();
@@ -1035,7 +1064,7 @@ package openfl.utils._internal;
 				}
 				__pos++;
 			}
-			else if (c == "-".code && !negative)
+			else if (c == "-".code)
 			{
 				negative = true;
 				__pos++;
@@ -1060,7 +1089,20 @@ package openfl.utils._internal;
 		var node = __parseAlternation(false);
 		__close();
 		__options = saved;
-		return node;
+		return __bracket(node);
+	}
+
+	/**
+		A group without a number: what a quantifier after it repeats, and what
+		a lookbehind takes as one item, whatever is in it.
+	**/
+	@:noCompletion private static function __bracket(node:RegExpNode):RegExpNode
+	{
+		return switch (node)
+		{
+			case Char(_, _), Set(_), Any(_), Unit: node;
+			default: Seq([node]);
+		}
 	}
 
 	@:noCompletion private function __close():Void
@@ -1078,20 +1120,6 @@ package openfl.utils._internal;
 		return node;
 	}
 
-	/**
-		The body of an atomic group or an assertion: what is inside is a
-		nested run, which `(*ACCEPT)` ends.
-	**/
-	@:noCompletion private function __parseBoundary():RegExpNode
-	{
-		__openGroups.push(-1);
-		__alternationStack.push(-1);
-		var node = __parseBody(false);
-		__alternationStack.pop();
-		__openGroups.pop();
-		return node;
-	}
-
 	@:noCompletion private function __parseCapture(name:String):RegExpNode
 	{
 		var group = ++__groupCount;
@@ -1100,22 +1128,30 @@ package openfl.utils._internal;
 		__openGroups.push(group);
 		var body = __parseBody(false);
 		__openGroups.pop();
+		// With (?|...) several groups have one number, and a call goes to the first
+		if (__groupNodes[group] == null) __groupNodes[group] = body;
 		return Group(group, body);
+	}
+
+	/**
+		The body of a lookahead or a lookbehind. An `(*ACCEPT)` in it may match
+		an empty string in spite of `(*NOTEMPTY)`.
+	**/
+	@:noCompletion private function __parseAssertion():RegExpNode
+	{
+		__assertDepth++;
+		var node = __parseBody(false);
+		__assertDepth--;
+		return node;
 	}
 
 	@:noCompletion private function __parseBehind(negate:Bool):RegExpNode
 	{
-		var body = __parseBoundary();
-		var alternatives = switch (body)
+		return switch (__parseAssertion())
 		{
-			case Alt(items, _): items;
-			default: [body];
+			case Alt(items, id): Behind(negate, items, id);
+			case body: Behind(negate, [body], -1);
 		}
-		for (alternative in alternatives)
-		{
-			if (__fixedLength(alternative) < 0) __error();
-		}
-		return Behind(negate, Alt(alternatives, -1));
 	}
 
 	@:noCompletion private function __parseVerb():RegExpNode
@@ -1133,11 +1169,15 @@ package openfl.utils._internal;
 		{
 			__pos++;
 			var text = new StringBuf();
+			var units = 0;
 			while (__pos < __end && __source[__pos] != ")".code)
 			{
-				text.addChar(__source[__pos]);
+				var c = __source[__pos];
+				text.addChar(c);
+				units += RegExpProgram.unitCount(c);
 				__pos++;
 			}
+			if (units > MAX_MARK) __error();
 			name = text.toString();
 		}
 		__close();
@@ -1146,14 +1186,8 @@ package openfl.utils._internal;
 		switch (verb)
 		{
 			case "ACCEPT" if (name == null):
-				var groups = [];
-				var i = __openGroups.length - 1;
-				while (i >= 0 && __openGroups[i] >= 0)
-				{
-					groups.push(__openGroups[i]);
-					i--;
-				}
-				return Accept(groups);
+				// It closes every group around it, those outside an assertion too
+				return Accept(__openGroups.copy(), __assertDepth > 0);
 			case "FAIL", "F" if (name == null):
 				return Fail;
 			case "COMMIT" if (name == null):
@@ -1163,8 +1197,7 @@ package openfl.utils._internal;
 			case "SKIP":
 				return name == null ? Verb(RegExpProgram.VERB_SKIP, 0) : Verb(RegExpProgram.VERB_SKIP_NAME, __markName(name));
 			case "THEN":
-				var stack = __alternationStack;
-				var inner = stack.length > 0 ? stack[stack.length - 1] : -1;
+				var inner = __alternationStack[__alternationStack.length - 1];
 				__thens.push(inner);
 				return Verb(RegExpProgram.VERB_THEN, inner);
 			case "MARK", "" if (name != null && name != ""):
@@ -1192,109 +1225,64 @@ package openfl.utils._internal;
 		__pos++;
 		var c = __peek();
 		var condition:RegExpNode = null;
-		var kind = -1;
-		var define = false;
 		var reference:RegExpReference = null;
-		if (c == "?".code && (__peek(1) == "=".code || __peek(1) == "!".code || (__peek(1) == "<".code && (__peek(2) == "=".code
-			|| __peek(2) == "!".code))))
+		var callout = c == "?".code && __peek(1) == "C".code;
+		if (callout)
 		{
+			// A callout may come before a condition that is an assertion
 			__pos++;
-			var next = __peek();
+			__parseCallout();
+			if (!__startsWith("(?")) __error();
 			__pos++;
-			if (next == "<".code)
-			{
-				var negate = __peek() == "!".code;
-				__pos++;
-				condition = __parseBehind(negate);
-			}
-			else
-			{
-				condition = Look(next == "=".code ? RegExpProgram.LOOK_AHEAD : RegExpProgram.LOOK_NOT_AHEAD, __parseBoundary());
-			}
+			c = __peek();
 		}
-		else if (c == "+".code || c == "-".code || (c >= "0".code && c <= "9".code))
+		if (c == "?".code && (__peek(1) == "=".code || __peek(1) == "!".code))
 		{
-			if (c == "+".code || c == "-".code) __pos++;
+			var kind = __peek(1) == "=".code ? RegExpProgram.LOOK_AHEAD : RegExpProgram.LOOK_NOT_AHEAD;
+			__pos += 2;
+			condition = Look(kind, __parseAssertion());
+		}
+		else if (c == "?".code && __peek(1) == "<".code && (__peek(2) == "=".code || __peek(2) == "!".code))
+		{
+			var negate = __peek(2) == "!".code;
+			__pos += 3;
+			condition = __parseBehind(negate);
+		}
+		else if (callout)
+		{
+			__error();
+		}
+		else if (c == "+".code || c == "-".code || __isDigit(c))
+		{
+			if (!__isDigit(c)) __pos++;
 			var number = __readNumber();
-			if (number < 0) __error();
+			if (number <= 0) __error();
 			__close();
-			kind = RegExpProgram.COND_GROUP;
-			reference = __relative(number, (c == "+".code || c == "-".code) ? c : 0);
+			reference = __relative(number, c);
 		}
 		else if (c == "<".code || c == "'".code)
 		{
 			__pos++;
-			var name = __parseName(c == "<".code ? ">".code : "'".code);
+			reference = __reference(-1, __parseName(c == "<".code ? ">".code : "'".code));
 			__close();
-			kind = RegExpProgram.COND_GROUP;
-			reference = __reference(-1, name);
 		}
-		else if (c == "R".code)
+		else if (c == "R".code && __peek(1) == "&".code)
 		{
-			__pos++;
-			if (__peek() == ")".code)
-			{
-				__pos++;
-				kind = RegExpProgram.COND_RECURSION;
-			}
-			else if (__peek() == "&".code)
-			{
-				__pos++;
-				kind = RegExpProgram.COND_RECURSION_GROUP;
-				reference = __reference(-1, __parseName(")".code));
-			}
-			else
-			{
-				// PCRE2 does not check that the group of (?(Rn) exists
-				var number = __readNumber();
-				if (number < 0) __error();
-				__close();
-				kind = RegExpProgram.COND_RECURSION_GROUP;
-				reference = new RegExpReference(number, null);
-				reference.groups.push(number);
-			}
+			__pos += 2;
+			reference = __reference(-1, __parseName(")".code));
+			reference.condition = RegExpProgram.COND_RECURSION_GROUP;
 		}
-		else if (__startsWith("DEFINE)"))
+		else if (__startsWith("VERSION=") || __startsWith("VERSION>"))
 		{
 			__pos += 7;
-			kind = RegExpProgram.COND_FALSE;
-			define = true;
-		}
-		else if (__startsWith("VERSION"))
-		{
-			__pos += 7;
-			var atLeast = false;
-			if (__peek() == ">".code)
-			{
-				atLeast = true;
-				__pos++;
-			}
-			if (__peek() != "=".code) __error();
-			__pos++;
-			var major = __readNumber();
-			var minor = 0;
-			if (major < 0) __error();
-			if (__peek() == ".".code)
-			{
-				// A missing minor version is 0
-				__pos++;
-				var start = __pos;
-				minor = __readNumber();
-				if (minor < 0) minor = 0;
-				if (__pos - start > 2) __error();
-				if (__pos - start == 1) minor *= 10;
-			}
-			__close();
-			// Flash Player's PCRE2 is 10.22
-			var version = 10 * 100 + 22;
-			var asked = major * 100 + minor;
-			kind = (atLeast ? version >= asked : version == asked) ? RegExpProgram.COND_TRUE : RegExpProgram.COND_FALSE;
+			reference = new RegExpReference(0, null);
+			reference.condition = __parseVersion() ? RegExpProgram.COND_TRUE : RegExpProgram.COND_FALSE;
 		}
 		else
 		{
-			// A bare name, which must be a group's
-			kind = RegExpProgram.COND_GROUP;
+			// A group's name, or else R, R and a number, or DEFINE, when no group has that name
 			reference = __reference(-1, __parseName(")".code));
+			reference.bare = true;
 		}
 		var saved = __options;
 		var body = __parseAlternation(false, true);
@@ -1308,9 +1296,61 @@ package openfl.utils._internal;
 		if (alternatives.length > 2) __error();
 		var yes = alternatives[0];
 		var no = alternatives.length > 1 ? alternatives[1] : Empty;
-		if (define && alternatives.length > 1) __error();
 		if (condition != null) return CondLook(condition, yes, no);
-		return Cond(kind, reference, yes, no);
+		reference.branches = alternatives.length;
+		return Cond(reference, yes, no);
+	}
+
+	/**
+		Reads the rest of `(?(VERSION>=n.m)` after "VERSION", and says whether
+		Flash Player's PCRE2, 10.22, meets it.
+	**/
+	@:noCompletion private function __parseVersion():Bool
+	{
+		var atLeast = __peek() == ">".code;
+		if (atLeast) __pos++;
+		if (__peek() != "=".code) __error();
+		__pos++;
+		var major = __readNumber();
+		if (major < 0) __error();
+		var minor = 0;
+		if (__peek() == ".".code)
+		{
+			__pos++;
+			minor = __readNumber();
+			if (minor > 99) __error();
+			// 10.2 is 10.20, and so is 10.02
+			if (minor < 10) minor = minor < 0 ? 0 : minor * 10;
+		}
+		__close();
+		if (major == 10) return atLeast ? minor <= 22 : minor == 22;
+		return atLeast && major < 10;
+	}
+
+	/**
+		What a bare name in `(?(name)` asks when no group has that name.
+	**/
+	@:noCompletion private static function __resolveCondition(reference:RegExpReference):Void
+	{
+		var name = reference.name;
+		if (name == "DEFINE")
+		{
+			if (reference.branches > 1) __error();
+			reference.condition = RegExpProgram.COND_FALSE;
+			reference.define = true;
+			return;
+		}
+		if (StringTools.fastCodeAt(name, 0) != "R".code) __error();
+		var number = 0;
+		for (i in 1...name.length)
+		{
+			var c = StringTools.fastCodeAt(name, i);
+			if (!__isDigit(c) || number > 214748363) __error();
+			number = number * 10 + c - "0".code;
+		}
+		// R0 is any recursion, as R alone is; PCRE2 does not check that the group of another number exists
+		reference.condition = number == 0 ? RegExpProgram.COND_RECURSION : RegExpProgram.COND_RECURSION_GROUP;
+		reference.groups.push(number);
 	}
 
 	@:noCompletion private function __parseClass():RegExpNode
@@ -1339,12 +1379,19 @@ package openfl.utils._internal;
 		__classQuote = false;
 		// PCRE2_ALLOW_EMPTY_CLASS: a ] straight away closes an empty class
 		var token = __classToken(set);
+		var items = 0;
+		var single = -1;
 		while (token != CLASS_END)
 		{
+			items++;
 			if (token == CLASS_SET || token == CLASS_HYPHEN)
 			{
 				// A hyphen after a set such as \d, or with nothing before it, is a literal
-				if (token == CLASS_HYPHEN) set.addChar("-".code);
+				if (token == CLASS_HYPHEN)
+				{
+					set.addChar("-".code);
+					single = "-".code;
+				}
 				token = __classToken(set);
 				continue;
 			}
@@ -1357,6 +1404,7 @@ package openfl.utils._internal;
 				if (token == CLASS_END)
 				{
 					set.addChar("-".code);
+					items++;
 				}
 				else
 				{
@@ -1368,7 +1416,11 @@ package openfl.utils._internal;
 			if (low == 0x0A || low == 0x0D || high == 0x0A || high == 0x0D) __program.hasCROrLF = true;
 			set.addRange(low, high);
 			if (caseless) set.addCaseless(low, high);
+			if (low == high) single = low;
 		}
+		if (items == 0 && !set.negated) return Never;
+		// PCRE2 takes a class of one character as that character, which __firstUnit() shows
+		if (items == 1 && single >= 0 && !set.negated) return Char(single, caseless);
 		return __setNode(set);
 	}
 
@@ -1470,6 +1522,8 @@ package openfl.utils._internal;
 		while (__pos + i < __end)
 		{
 			var c = __source[__pos + i];
+			// PCRE2 looks for the end of the POSIX syntax up to a NUL
+			if (c == 0) return false;
 			if (c == "\\".code && (__peek(i + 1) == "]".code || __peek(i + 1) == "\\".code))
 			{
 				i += 2;
@@ -1579,7 +1633,11 @@ package openfl.utils._internal;
 				{
 					if (__names[i] == reference.name) reference.groups.push(__nameGroups[i]);
 				}
-				if (reference.groups.length == 0) __error();
+				if (reference.groups.length == 0)
+				{
+					if (!reference.bare) __error();
+					__resolveCondition(reference);
+				}
 			}
 			else
 			{
@@ -1597,59 +1655,73 @@ package openfl.utils._internal;
 	}
 
 	/**
-		The code point every match starts with, as PCRE2's "first code unit",
-		folded when caseless (then `firstCaseless` is set), or -1. Flash
-		Player's engine starts a match only where the subject has it, which
-		shows when a verb such as (*COMMIT) is in the pattern.
+		PCRE2's "first code unit": the UTF-8 byte every match starts with, plus
+		0x100 when it is to be matched without case. Flash Player's engine
+		starts a match only where the subject has that byte, which shows when a
+		verb such as `(*COMMIT)` comes first. FIRST_NONE when there is no one
+		byte, and FIRST_OPEN when the node leaves it to what comes after it.
 	**/
-	@:noCompletion private function __firstChar(node:RegExpNode):Int
+	@:noCompletion private static function __firstUnit(node:RegExpNode):Int
 	{
-		switch (node)
+		return switch (node)
 		{
 			case Char(c, caseless):
-				if (caseless)
+				if (!caseless)
 				{
-					__program.firstCaseless = true;
-					return RegExpUnicode.fold(c);
+					RegExpProgram.leadUnit(c);
 				}
-				return c;
+				else
+				{
+					// Not a character of several bytes, nor k and s, which have more than one other case
+					var set = RegExpUnicode.caseSet(c);
+					c > 0x7F || (set != null && set.length > 2) ? FIRST_NONE : c + 0x100;
+				}
 			case Seq(items):
+				var first = FIRST_OPEN;
 				for (item in items)
 				{
-					switch (item)
-					{
-						case Verb(_, _):
-						default:
-							return __firstChar(item);
-					}
+					if (first == FIRST_OPEN) first = __firstUnit(item);
 				}
-				return -1;
+				first;
 			case Alt(items, _):
-				var first = __firstChar(items[0]);
-				var caseless = __program.firstCaseless;
+				var first = __firstUnit(items[0]);
 				for (item in items)
 				{
-					__program.firstCaseless = false;
-					if (__firstChar(item) != first || __program.firstCaseless != caseless) first = -1;
+					if (__firstUnit(item) != first) first = FIRST_NONE;
 				}
-				__program.firstCaseless = caseless;
-				return first;
-			case Group(_, body):
-				return __firstChar(body);
-			case Look(kind, body) if (kind == RegExpProgram.LOOK_ATOMIC):
-				return __firstChar(body);
-			case Repeat(body, min, _, _) if (min > 0):
-				return __firstChar(body);
+				first;
+			case Group(_, body), Look(RegExpProgram.LOOK_ATOMIC, body):
+				__firstUnit(body);
+			case Repeat(body, min, _, _):
+				var first = __firstUnit(body);
+				min == 0 && first != FIRST_OPEN ? FIRST_NONE : first;
+			case Cond(reference, yes, no):
+				reference.define ? FIRST_OPEN : __firstUnitOf(yes, no);
+			case CondLook(_, yes, no):
+				__firstUnitOf(yes, no);
+			case Assert(kind):
+				kind == RegExpProgram.ASSERT_LINE_START ? FIRST_NONE : FIRST_OPEN;
+			case Empty, Look(_, _), Behind(_, _, _), Keep, Verb(_, _), Fail:
+				FIRST_OPEN;
 			default:
-				return -1;
+				FIRST_NONE;
 		}
 	}
 
+	@:noCompletion private static function __firstUnitOf(yes:RegExpNode, no:RegExpNode):Int
+	{
+		return no.match(Empty) ? FIRST_NONE : __firstUnit(Alt([yes, no], -1));
+	}
+
+	/**
+		Whether every match is tried at the start offset alone, as PCRE2 tells
+		it from the pattern.
+	**/
 	@:noCompletion private static function __isAnchored(node:RegExpNode):Bool
 	{
 		return switch (node)
 		{
-			case Assert(kind): kind == RegExpProgram.ASSERT_SUBJECT_START;
+			case Assert(kind): kind == RegExpProgram.ASSERT_SUBJECT_START || kind == RegExpProgram.ASSERT_START_OFFSET;
 			case Seq(items): items.length > 0 && __isAnchored(items[0]);
 			case Alt(items, _):
 				var all = true;
@@ -1659,7 +1731,7 @@ package openfl.utils._internal;
 				}
 				all;
 			case Group(_, body): __isAnchored(body);
-			case Look(kind, body): kind == RegExpProgram.LOOK_ATOMIC && __isAnchored(body);
+			case Look(kind, body): kind != RegExpProgram.LOOK_NOT_AHEAD && __isAnchored(body);
 			default: false;
 		}
 	}
@@ -1668,16 +1740,17 @@ package openfl.utils._internal;
 		The fixed length of what a node matches, in code points, or -1 when
 		it may vary or PCRE2 does not take it inside a lookbehind.
 	**/
-	@:noCompletion private static function __fixedLength(node:RegExpNode):Int
+	@:noCompletion private function __fixedLength(node:RegExpNode):Int
 	{
 		return switch (node)
 		{
-			case Empty, Assert(_), Look(_, _), Behind(_, _), Keep, Verb(_, _), Accept(_), Fail: 0;
 			case Char(_, _), Set(_), Any(_): 1;
 			case Seq(items):
 				var total = 0;
 				for (item in items)
 				{
+					// PCRE2 measures up to an (*ACCEPT)
+					if (item.match(Accept(_, _))) break;
 					var length = __fixedLength(item);
 					if (length < 0) return -1;
 					total += length;
@@ -1688,13 +1761,40 @@ package openfl.utils._internal;
 				for (item in items)
 				{
 					if (__fixedLength(item) != length) return -1;
+					// ...and looks at no alternative after the one with the (*ACCEPT)
+					if (__hasAccept(item)) break;
 				}
 				length;
-			case Group(_, body): __fixedLength(body);
+			case Group(_, body), Look(RegExpProgram.LOOK_ATOMIC, body): __fixedLength(body);
+			case Empty, Assert(_), Look(_, _), Behind(_, _, _), Keep, Verb(_, _), Accept(_, _), Fail, Never: 0;
 			case Repeat(body, min, max, _):
 				var length = __fixedLength(body);
 				(length < 0 || min != max) ? -1 : length * min;
+			case Cond(_, yes, no), CondLook(_, yes, no): __fixedLength(no.match(Empty) ? yes : Alt([yes, no], -1));
+			case Recurse(reference):
+				// A call of a group from inside itself has no fixed length
+				var group = reference.groups[0];
+				if (__emitting.indexOf(group) >= 0) return -1;
+				__emitting.push(group);
+				var length = __fixedLength(__groupNodes[group]);
+				__emitting.pop();
+				length;
 			default: -1;
+		}
+	}
+
+	@:noCompletion private static function __hasAccept(node:RegExpNode):Bool
+	{
+		return switch (node)
+		{
+			case Accept(_, _): true;
+			case Seq(items):
+				for (item in items)
+				{
+					if (item.match(Accept(_, _))) return true;
+				}
+				false;
+			default: false;
 		}
 	}
 
@@ -1702,7 +1802,7 @@ package openfl.utils._internal;
 	{
 		return switch (node)
 		{
-			case Char(_, _), Set(_), Any(_), Newline, Grapheme, Fail: false;
+			case Char(_, _), Set(_), Any(_), Unit, Newline, Grapheme, Fail, Never: false;
 			case Seq(items):
 				for (item in items)
 				{
@@ -1732,7 +1832,7 @@ package openfl.utils._internal;
 		{
 			case Empty:
 			case Char(c, caseless):
-				if (caseless)
+				if (caseless && RegExpUnicode.caseSet(c) != null)
 				{
 					code.push(RegExpProgram.OP_CHARI);
 					code.push(RegExpUnicode.fold(c));
@@ -1748,6 +1848,9 @@ package openfl.utils._internal;
 			case Any(dotall):
 				code.push(dotall ? RegExpProgram.OP_ALL : RegExpProgram.OP_ANY);
 				code.push(0);
+			case Unit:
+				code.push(RegExpProgram.OP_ALL);
+				code.push(0);
 			case Seq(items):
 				for (item in items)
 				{
@@ -1755,7 +1858,7 @@ package openfl.utils._internal;
 				}
 			case Alt(items, id):
 				// An alternation that a (*THEN) goes to marks where it starts and tags its choices
-				var then = id >= 0 && __thenTargets.indexOf(id) >= 0;
+				var then = __thenTargets.indexOf(id) >= 0;
 				if (then)
 				{
 					code.push(RegExpProgram.OP_ALT_START);
@@ -1787,10 +1890,16 @@ package openfl.utils._internal;
 				__inAtomic = false;
 			case Group(group, body):
 				__inAtomic = false;
-				if (__program.groupStarts[group] < 0) __program.groupStarts[group] = code.length;
+				if (__program.groupStarts[group] < 0)
+				{
+					__program.groupStarts[group] = code.length;
+					__program.groupAlternations[group] = __alternationOf(body);
+				}
 				code.push(RegExpProgram.OP_OPEN);
 				code.push(group);
+				__emitting.push(group);
 				__emit(body);
+				__emitting.pop();
 				code.push(RegExpProgram.OP_CLOSE);
 				code.push(group);
 			case Look(kind, body):
@@ -1802,8 +1911,8 @@ package openfl.utils._internal;
 				__emit(body);
 				code.push(RegExpProgram.OP_MATCH);
 				code[at + 2] = code.length;
-			case Behind(negate, body):
-				__emitBehind(negate, body);
+			case Behind(negate, alternatives, id):
+				__emitBehind(negate, alternatives, id);
 			case Repeat(body, min, max, kind):
 				__emitRepeat(body, min, max, kind);
 			case BackRef(reference, caseless):
@@ -1820,31 +1929,28 @@ package openfl.utils._internal;
 			case Recurse(reference):
 				code.push(RegExpProgram.OP_RECURSE);
 				code.push(reference.groups[0]);
-			case Cond(kind, reference, yes, no):
+			case Cond(reference, yes, no):
 				var at = code.length;
 				code.push(RegExpProgram.OP_COND);
-				code.push(kind);
-				code.push(reference == null ? 0 : reference.groups[0]);
+				code.push(reference.condition);
 				code.push(0);
+				code.push(reference.groups.length);
+				for (group in reference.groups)
+				{
+					code.push(group);
+				}
 				__emit(yes);
 				var jump = code.length;
 				code.push(RegExpProgram.OP_JUMP);
 				code.push(0);
-				code[at + 3] = code.length;
+				code[at + 2] = code.length;
 				__emit(no);
 				code[jump + 1] = code.length;
 			case CondLook(condition, yes, no):
 				var at = code.length;
 				// The assertion's "otherwise" operand sends a failed condition to the second branch
-				var otherwise = switch (condition)
-				{
-					case Behind(negate, body):
-						__emitBehind(negate, body);
-						at + 4;
-					default:
-						__emit(condition);
-						at + 3;
-				}
+				__emit(condition);
+				var otherwise = at + (code[at] == RegExpProgram.OP_LOOKBEHIND ? 4 : 3);
 				__emit(yes);
 				var jump = code.length;
 				code.push(RegExpProgram.OP_JUMP);
@@ -1856,14 +1962,15 @@ package openfl.utils._internal;
 				code.push(RegExpProgram.OP_VERB);
 				code.push(kind);
 				code.push(kind == RegExpProgram.VERB_THEN ? __thenTarget(value) : value);
-			case Accept(groups):
+			case Accept(groups, inAssertion):
 				code.push(RegExpProgram.OP_ACCEPT);
+				code.push(inAssertion ? 1 : 0);
 				code.push(groups.length);
 				for (group in groups)
 				{
 					code.push(group);
 				}
-			case Fail:
+			case Fail, Never:
 				code.push(RegExpProgram.OP_FAIL);
 			case Keep:
 				code.push(RegExpProgram.OP_KEEP);
@@ -1879,8 +1986,7 @@ package openfl.utils._internal;
 
 	/**
 		The alternation a (*THEN) goes to: the innermost one around it with
-		more than one alternative, or -1 when there is none and it acts as
-		(*PRUNE).
+		more than one alternative, or -1 when there is none.
 	**/
 	@:noCompletion private function __thenTarget(id:Int):Int
 	{
@@ -1891,28 +1997,35 @@ package openfl.utils._internal;
 		return id;
 	}
 
-	@:noCompletion private function __emitBehind(negate:Bool, body:RegExpNode):Void
+	@:noCompletion private static function __alternationOf(body:RegExpNode):Int
+	{
+		return switch (body)
+		{
+			case Alt(_, id): id;
+			default: -1;
+		}
+	}
+
+	@:noCompletion private function __emitBehind(negate:Bool, alternatives:Array<RegExpNode>, id:Int):Void
 	{
 		var code = __program.code;
-		var alternatives = switch (body)
-		{
-			case Alt(items, _): items;
-			default: [body];
-		}
 		var at = code.length;
 		code.push(RegExpProgram.OP_LOOKBEHIND);
 		code.push(negate ? 1 : 0);
 		code.push(alternatives.length);
 		code.push(0);
 		code.push(-1);
+		code.push(id);
 		for (alternative in alternatives)
 		{
-			code.push(__fixedLength(alternative));
+			var length = __fixedLength(alternative);
+			if (length < 0) __error();
+			code.push(length);
 			code.push(0);
 		}
 		for (i in 0...alternatives.length)
 		{
-			code[at + 6 + 2 * i] = code.length;
+			code[at + 7 + 2 * i] = code.length;
 			__emit(alternatives[i]);
 			code.push(RegExpProgram.OP_MATCH);
 		}
@@ -1924,7 +2037,7 @@ package openfl.utils._internal;
 		var code = __program.code;
 		var single = switch (body)
 		{
-			case Char(_, _), Set(_), Any(_): true;
+			case Char(_, _), Set(_), Any(_), Unit: true;
 			default: false;
 		}
 		if (single)
@@ -1934,6 +2047,16 @@ package openfl.utils._internal;
 			code.push(min);
 			code.push(max);
 			__emit(body);
+			return;
+		}
+		if (max == 0)
+		{
+			// Jumped over, but there for a call of a group in it
+			var jump = code.length;
+			code.push(RegExpProgram.OP_JUMP);
+			code.push(0);
+			__emit(body);
+			code[jump + 1] = code.length;
 			return;
 		}
 		if (kind == RegExpProgram.REPEAT_POSSESSIVE)
@@ -2033,11 +2156,27 @@ package openfl.utils._internal;
 	public var groups:Array<Int>;
 	public var openGroups:Array<Int>;
 
+	/** What a conditional group asks of the groups, a RegExpProgram.COND_ value. **/
+	public var condition:Int;
+
+	/** The name follows `(?(` directly, and may stand for something other than a group. **/
+	public var bare:Bool;
+
+	/** The condition is `(?(DEFINE)`. **/
+	public var define:Bool;
+
+	/** How many branches the conditional group has. **/
+	public var branches:Int;
+
 	public function new(number:Int, name:String)
 	{
 		this.number = number;
 		this.name = name;
 		groups = [];
+		condition = RegExpProgram.COND_GROUP;
+		bare = false;
+		define = false;
+		branches = 0;
 	}
 }
 
@@ -2047,20 +2186,22 @@ package openfl.utils._internal;
 	Char(c:Int, caseless:Bool);
 	Set(index:Int);
 	Any(dotall:Bool);
+	Unit;
 	Seq(items:Array<RegExpNode>);
 	Alt(items:Array<RegExpNode>, id:Int);
 	Group(group:Int, body:RegExpNode);
 	Look(kind:Int, body:RegExpNode);
-	Behind(negate:Bool, body:RegExpNode);
+	Behind(negate:Bool, alternatives:Array<RegExpNode>, id:Int);
 	Repeat(body:RegExpNode, min:Int, max:Int, kind:Int);
 	BackRef(reference:RegExpReference, caseless:Bool);
 	Assert(kind:Int);
 	Recurse(reference:RegExpReference);
-	Cond(kind:Int, reference:RegExpReference, yes:RegExpNode, no:RegExpNode);
+	Cond(reference:RegExpReference, yes:RegExpNode, no:RegExpNode);
 	CondLook(condition:RegExpNode, yes:RegExpNode, no:RegExpNode);
 	Verb(kind:Int, value:Int);
-	Accept(groups:Array<Int>);
+	Accept(groups:Array<Int>, inAssertion:Bool);
 	Fail;
+	Never;
 	Keep;
 	Newline;
 	Grapheme;
