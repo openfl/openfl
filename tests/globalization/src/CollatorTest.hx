@@ -386,6 +386,25 @@ class CollatorTest extends Test
 		Assert.isTrue(names.indexOf("iu-Latn-CA") >= 0);
 	}
 
+	#if lime
+	public function test_new_defaultWithoutOrder()
+	{
+		var usual = lime.system.Locale.currentLocale;
+		for (name in ["ja-JP", "zh_TW"])
+		{
+			lime.system.Locale.currentLocale = name;
+			var collator = new Collator(LocaleID.DEFAULT);
+			Assert.equals("en-US", collator.actualLocaleIDName);
+			assertStatus(LastOperationStatus.USING_FALLBACK_WARNING, collator);
+		}
+		lime.system.Locale.currentLocale = "da-DK";
+		var collator = new Collator(LocaleID.DEFAULT);
+		Assert.equals("da-DK", collator.actualLocaleIDName);
+		assertStatus(LastOperationStatus.NO_ERROR, collator);
+		lime.system.Locale.currentLocale = usual;
+	}
+	#end
+
 	public function test_numericComparison_digits()
 	{
 		// the digits of 19 scripts, and the characters beside them

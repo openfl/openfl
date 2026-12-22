@@ -5,6 +5,10 @@ import openfl.globalization.LastOperationStatus;
 import openfl.globalization.LocaleID;
 import openfl.globalization.NationalDigitsType;
 import openfl.globalization.NumberFormatter;
+import openfl.system.Capabilities;
+#if lime
+import lime.system.Locale;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -162,6 +166,28 @@ class NumberFormatterTest extends Test
 			Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
 		}
 	}
+
+	#if (lime && !flash && !(js && html5))
+	public function test_new_defaultLocale_ofSystem()
+	{
+		var usual = Locale.currentLocale;
+		// one in the form that Linux has, one with a region there is no data for, and two of no language
+		for (line in ["de-DE|de-DE", "fr|fr-FR", "de_AT.UTF-8|de-AT", "sr-Latn-US|sr-Latn-RS", "xx-YY|en-US", "C|en-US"])
+		{
+			var parts = line.split("|");
+			Locale.currentLocale = parts[0];
+			for (name in [LocaleID.DEFAULT, ""])
+			{
+				var formatter = new NumberFormatter(name);
+				Assert.equals(parts[1], formatter.actualLocaleIDName);
+				Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
+			}
+		}
+		Locale.currentLocale = null;
+		Assert.equals(new NumberFormatter(Capabilities.language).actualLocaleIDName, new NumberFormatter(LocaleID.DEFAULT).actualLocaleIDName);
+		Locale.currentLocale = usual;
+	}
+	#end
 
 	public function test_new_unknownRegion()
 	{

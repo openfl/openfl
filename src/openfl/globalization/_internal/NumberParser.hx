@@ -121,7 +121,6 @@ import StringTools;
 		var from = __first;
 		var to = __last;
 		if (__isDirection(from)) from++;
-		if (from == to) return false;
 		// a sign may be the currency's own first or last character only where
 		// the pattern's sign is already beside it
 		var signAtEdge = false;

@@ -210,8 +210,11 @@ import openfl.system.Capabilities;
 		name = lime.system.Locale.currentLocale;
 		#end
 		if (name == null) name = Capabilities.language;
-		name = name == null ? null : find(new LocaleName(name));
-		return name == null ? FALLBACK : name;
+		if (name == null) return FALLBACK;
+		var wanted = new LocaleName(name);
+		var found = find(wanted);
+		if (found == null) found = findElsewhere(wanted);
+		return found == null ? FALLBACK : found;
 		#end
 	}
 
@@ -221,7 +224,6 @@ import openfl.system.Capabilities;
 	**/
 	public static function find(name:LocaleName):String
 	{
-		if (!name.valid) return null;
 		var language = name.language;
 		var script = name.script != "" ? name.script : getLikelyScript(language, name.region);
 		var region = name.region != "" ? name.region : getLikelyRegion(language, name.script);
