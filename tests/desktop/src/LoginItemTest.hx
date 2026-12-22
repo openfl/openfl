@@ -138,7 +138,7 @@ class LoginItemTest extends Test
 		FileSystem.deleteDirectory(directory);
 	}
 
-	public function test_locationsOfMacAndLinux():Void
+	public function test_locations():Void
 	{
 		var home = Sys.getEnv("HOME");
 		var config = Sys.getEnv("XDG_CONFIG_HOME");
@@ -154,12 +154,20 @@ class LoginItemTest extends Test
 			locate("Linux", "/home/a", ""),
 			locate("Linux", "/home/a", "/b"),
 			locate("Mac", null, null),
-			locate("Linux", null, "/b")
+			locate("Linux", null, "/b"),
+			locate("Windows", null, null)
 		];
 		// The XDG Base Directory Specification: a variable that is empty counts as one that is not set
 		Sys.putEnv("HOME", home == null ? "" : home);
 		Sys.putEnv("XDG_CONFIG_HOME", config == null ? "" : config);
-		Assert.same(["/Users/a/Library/LaunchAgents", "/home/a/.config/autostart", "/b/autostart", null, null], locations);
+		Assert.same([
+			"/Users/a/Library/LaunchAgents",
+			"/home/a/.config/autostart",
+			"/b/autostart",
+			null,
+			null,
+			"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+		], locations);
 	}
 
 	#if lime

@@ -667,6 +667,19 @@ class ClipboardDataTest extends Test
 		Assert.equals("theirs", general.getData(TEXT_FORMAT));
 		general.clear();
 		Assert.same([], general.formats);
+
+		// They can empty it too
+		general.setData(TEXT_FORMAT, "mine");
+		Assert.equals("mine", LimeClipboard.text);
+		LimeClipboard.text = null;
+		Assert.isNull(LimeClipboard.text);
+		Assert.same([], general.formats);
+
+		// What is set next takes the place of what they put there
+		LimeClipboard.text = "theirs";
+		general.setData(HTML_FORMAT, "<b>mine</b>");
+		Assert.same([HTML_FORMAT], general.formats);
+		general.clear();
 	}
 	#end
 
