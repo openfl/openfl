@@ -808,9 +808,10 @@ class NativeWindow extends EventDispatcher
 			case "direct", "gpu":
 				return true;
 			default:
-				// As in AIR, a window renders as the main window does
+				// As in AIR, a window renders as the main window does. Lime says that a context is not
+				// hardware where OpenGL itself runs in software, and OpenFL draws with it there too
 				var main = app.window;
-				return main != null && main.context != null && main.context.attributes.hardware;
+				return main != null && main.stage != null && main.stage.context3D != null;
 		}
 		#else
 		// Older Lime windows share no OpenGL objects, which OpenFL needs
