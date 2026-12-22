@@ -194,7 +194,6 @@ class StageVideo extends EventDispatcher
 		__detach();
 		if (netStream == null) return;
 
-		if (netStream.__stageVideo != null) netStream.__stageVideo.__detach();
 		if (netStream.__videoObject != null) __remove(netStream.__videoObject);
 
 		__show();

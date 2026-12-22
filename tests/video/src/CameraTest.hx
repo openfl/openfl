@@ -1,6 +1,9 @@
 package;
 
+import openfl.display.Bitmap;
 import openfl.display.BitmapData;
+import openfl.display.DisplayObject;
+import openfl.display.Sprite;
 import openfl.errors.Error;
 import openfl.events.Event;
 import openfl.media.Camera;
@@ -23,6 +26,12 @@ import openfl.media._internal.VideoPicture;
 import lime.media.CameraInput;
 import lime.media.CameraInputDevice;
 import lime.media.VideoFrame;
+#end
+#if (!flash && !js && lime >= "8.4.0")
+import lime.graphics.cairo.Cairo;
+import lime.graphics.cairo.CairoImageSurface;
+import openfl.display.CairoRenderer;
+import openfl.display._internal.CairoVideo;
 #end
 #if (neko && lime >= "8.4.0")
 import lime._internal.backend.native.NativeCFFI;
@@ -338,6 +347,10 @@ class CameraTest extends Test
 	public function test_activityLevel()
 	{
 		var camera = open();
+
+		// Finding motion costs time, so it begins with the first who asks
+		@:privateAccess camera.__addFrame(makeFrame(64, 48, 0, function(x, y) return 0));
+		Assert.isNull(@:privateAccess camera.__brightness);
 		Assert.equals(0, camera.activityLevel);
 
 		var half = function(x:Int, y:Int) return x < 32 ? 0x808080 : 0;
@@ -697,6 +710,11 @@ class CameraTest extends Test
 		@:privateAccess camera.__addFrame(makeFrame(4, 3, 0.1, colors));
 		Assert.equals(3, log.length);
 
+		// One that was cleared has nothing to give
+		@:privateAccess other.__picture.clear();
+		texture.__getTexture();
+		Assert.equals(2, uploads.length);
+
 		texture.attachCamera(null);
 		Assert.equals(0, @:privateAccess other.__users);
 		@:privateAccess other.__addFrame(makeFrame(2, 1, 0.1, colors));
@@ -813,6 +831,80 @@ class CameraTest extends Test
 	}
 
 	#if !js
+	@:access(openfl.display.CairoRenderer)
+	@:access(openfl.display.DisplayObject)
+	public function test_cairo()
+	{
+		// A red and a blue pixel, each 4 by 4 pixels large
+		var camera = open();
+		var video = new Video(8, 4);
+		video.attachCamera(camera);
+		@:privateAccess camera.__addFrame(makeFrame(2, 1, 0, function(x, y) return x == 0 ? 0xFF0000 : 0x0000FF));
+		video.__renderable = true;
+		video.__worldAlpha = 1;
+		video.__renderTransform.setTo(1, 0, 0, 1, 1, 0);
+
+		function render(allowSmoothing:Bool = true):String
+		{
+			var image = new BitmapData(10, 5, true, 0);
+			var renderer = new CairoRenderer(new Cairo(CairoImageSurface.fromImage(image.image)));
+			renderer.__allowSmoothing = allowSmoothing;
+			CairoVideo.render(video, renderer);
+			return [
+				for (x in [0, 1, 4, 5, 8, 9])
+				{
+					var color = image.getPixel32(x, 3);
+					var alpha = color >>> 24;
+					var name = color & 0xFFFFFF == 0xFF0000 ? "R" : color & 0xFFFFFF == 0x0000FF ? "B" : "mixed";
+					alpha == 0 ? "-" : alpha == 0xFF ? name : name + "/" + Math.round(255 / alpha);
+				}
+			].join(" ");
+		}
+
+		Assert.equals("- R R B B -", render());
+		Assert.equals("- R R B B -", render(false));
+		video.smoothing = true;
+		Assert.equals("- R R B B -", render(false));
+		// Near its edges a smooth picture fades out as well
+		Assert.equals("mixed", render().split(" ")[2].split("/")[0]);
+		video.smoothing = false;
+		video.__worldAlpha = 0.5;
+		Assert.equals("- R/2 R/2 B/2 B/2 -", render());
+		video.__worldAlpha = 0;
+		Assert.equals("- - - - - -", render());
+		video.__worldAlpha = 1;
+		video.__renderable = false;
+		Assert.equals("- - - - - -", render());
+		video.__renderable = true;
+		video.clear();
+		Assert.equals("- - - - - -", render());
+	}
+
+	public function test_3D()
+	{
+		// As the same picture in a Bitmap object is drawn
+		var camera = open();
+		var video = new Video(80, 40);
+		video.attachCamera(camera);
+		@:privateAccess camera.__addFrame(makeFrame(8, 4, 0, colors));
+		var bitmap = new Bitmap(@:privateAccess camera.__picture.getBitmapData().clone());
+		bitmap.scaleX = bitmap.scaleY = 10;
+		var images = [];
+		for (object in ([video, bitmap] : Array<DisplayObject>))
+		{
+			var parent = new Sprite();
+			parent.addChild(object);
+			object.x = 10;
+			object.rotationY = 40;
+			var image = new BitmapData(100, 60, true, 0);
+			image.draw(parent);
+			images.push(image);
+		}
+		Assert.equals(0, images[0].compare(images[1]));
+		Assert.equals(colors(0, 0), images[0].getPixel(12, 2));
+		Assert.equals(0, images[0].getPixel32(85, 2));
+	}
+
 	public function test_brightness()
 	{
 		// Green counts twice, and the points are in the middle of equal parts of the picture

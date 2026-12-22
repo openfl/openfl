@@ -367,10 +367,26 @@ class StageVideoTest extends Test
 		Assert.equals("2 0 3", order());
 		stage.stageVideos[1].attachNetStream(streams[2]);
 		Assert.equals("2 0 3 1", order());
+		Assert.isTrue(stage.stageVideos[1].__video.smoothing);
 		for (i in 0...4)
+		{
+			Assert.isTrue(stage.stageVideos[i].__isAttached);
 			stage.stageVideos[i].attachNetStream(null);
+			Assert.isFalse(stage.stageVideos[i].__isAttached);
+		}
+		stage.stageVideos[0].attachCamera(null);
 		Assert.isTrue(layer.isEmpty);
 		Assert.equals(0, layer.numChildren);
+
+		// A program that shows none has no layer to draw
+		if (context != null)
+		{
+			stage.__stageVideoLayer = null;
+			stage.__setRenderDirty();
+			stage.__onLimeRender(context);
+			Assert.isNull(stage.__stageVideoLayer);
+			stage.__stageVideoLayer = layer;
+		}
 	}
 	#end
 
@@ -387,12 +403,21 @@ class StageVideoTest extends Test
 		Assert.equals(0, stage.stageVideos.length);
 		Reflect.setField(lime.media.VideoSource, "get_isSupported", getter);
 		stage.__dispatchStageVideoAvailability();
+		var renderer = stage.__renderer;
+		stage.__renderer = null;
+		Assert.equals(0, stage.stageVideos.length);
+		stage.__renderer = renderer;
+		var context3D = stage.context3D;
+		Reflect.setField(stage, "context3D", {driverInfo: "OpenGL"});
+		stage.__dispatchStageVideoAvailability();
+		Reflect.setField(stage, "context3D", context3D);
 		stage.removeEventListener(StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY, listener);
 		stage.__stageVideoListenerAdded = false;
 
 		Assert.equals("unavailable unavailable", events[0].availability + " " + events[0].reason);
 		Assert.equals("available noError", events[1].availability + " " + events[1].reason);
 		Assert.equals("software", events[1].driver);
+		Assert.equals("OpenGL", events[2].driver);
 	}
 	#end
 
@@ -424,9 +449,19 @@ class StageVideoTest extends Test
 			{
 				Assert.equals(1, others);
 				Assert.equals(2, events.length);
-				stage.removeEventListener(StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY, listener);
-				stage.removeEventListener(StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY, other);
-				async.done();
+
+				// No more without another one, and none for the listeners of other events
+				var resize = function(_) {};
+				stage.addEventListener(Event.RESIZE, resize);
+				waitFor(0.1, function()
+				{
+					Assert.equals(1, others);
+					Assert.equals(2, events.length);
+					stage.removeEventListener(Event.RESIZE, resize);
+					stage.removeEventListener(StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY, listener);
+					stage.removeEventListener(StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY, other);
+					async.done();
+				});
 			});
 		});
 	}
@@ -484,34 +519,42 @@ class StageVideoTest extends Test
 					Assert.equals(3, events.length);
 					Assert.equals(stageVideo, events[events.length - 1].target);
 
-					// The size stays, and the next video tells its own, which is the same here
-					stream.close();
+					// The one that it shows already is nothing new
+					stageVideo.attachNetStream(stream);
 					Assert.equals(320, stageVideo.videoWidth);
 					waitFor(0.1, function()
 					{
+						Assert.equals(3, events.length);
+
+						// The size stays, and the next video tells its own, which is the same here
+						stream.close();
 						Assert.equals(320, stageVideo.videoWidth);
-						play();
-
-						wait(function() return events.length > 3, function()
+						waitFor(0.1, function()
 						{
-							Assert.equals(4, events.length);
-							Assert.equals(stageVideo, events[events.length - 1].target);
 							Assert.equals(320, stageVideo.videoWidth);
+							play();
 
-							// A Video object takes it too, and loses it
-							var video = new Video();
-							video.attachNetStream(stream);
-							Assert.equals(320, video.videoWidth);
-							Assert.equals(0, stageVideo.videoWidth);
-							stageVideo.attachNetStream(stream);
-							Assert.equals(320, stageVideo.videoWidth);
-							Assert.equals(0, video.videoWidth);
-							stageVideo.attachCamera(null);
-							Assert.equals(0, stageVideo.videoWidth);
+							wait(function() return events.length > 3, function()
+							{
+								Assert.equals(4, events.length);
+								Assert.equals(stageVideo, events[events.length - 1].target);
+								Assert.equals(320, stageVideo.videoWidth);
 
-							stageVideo.removeEventListener(StageVideoEvent.RENDER_STATE, listener);
-							second.removeEventListener(StageVideoEvent.RENDER_STATE, listener);
-							async.done();
+								// A Video object takes it too, and loses it
+								var video = new Video();
+								video.attachNetStream(stream);
+								Assert.equals(320, video.videoWidth);
+								Assert.equals(0, stageVideo.videoWidth);
+								stageVideo.attachNetStream(stream);
+								Assert.equals(320, stageVideo.videoWidth);
+								Assert.equals(0, video.videoWidth);
+								stageVideo.attachCamera(null);
+								Assert.equals(0, stageVideo.videoWidth);
+
+								stageVideo.removeEventListener(StageVideoEvent.RENDER_STATE, listener);
+								second.removeEventListener(StageVideoEvent.RENDER_STATE, listener);
+								async.done();
+							});
 						});
 					});
 				});
