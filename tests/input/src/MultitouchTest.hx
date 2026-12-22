@@ -24,24 +24,42 @@ class MultitouchTest extends Test
 		Assert.notNull(exists);
 	}
 
-	@Ignored
+	public function test_mapTouchToMouse()
+	{
+		Assert.isTrue(Multitouch.mapTouchToMouse);
+		Multitouch.mapTouchToMouse = false;
+		// native targets do not tell a mouse event of a touch from another, so it stays
+		Assert.equals(#if (flash || (js && html5)) false #else true #end, Multitouch.mapTouchToMouse);
+		Multitouch.mapTouchToMouse = true;
+		Assert.isTrue(Multitouch.mapTouchToMouse);
+	}
+
 	public function test_supportedGestures()
 	{
-		// TODO: Confirm functionality
-
-		var exists = Multitouch.supportedGestures;
-
-		// Is null if not supported
-		// Assert.notNull (exists);
+		var gestures = Multitouch.supportedGestures;
+		if (Multitouch.supportsGestureEvents)
+		{
+			Assert.isTrue(gestures.length > 0);
+			#if !flash
+			Assert.equals("gesturePan,gestureRotate,gestureSwipe,gestureTwoFingerTap,gestureZoom", gestures.join(","));
+			#end
+		}
+		else
+		{
+			Assert.isNull(gestures);
+		}
 	}
 
 	public function test_supportsGestureEvents()
 	{
-		// TODO: Confirm functionality
-
-		var exists = Multitouch.supportsGestureEvents;
-
-		Assert.notNull(exists);
+		#if (lime && !flash)
+		// the stage finds gestures in any touches
+		Assert.equals(Multitouch.supportsTouchEvents, Multitouch.supportsGestureEvents);
+		#elseif !flash
+		Assert.isFalse(Multitouch.supportsGestureEvents);
+		#else
+		Assert.notNull(Multitouch.supportsGestureEvents);
+		#end
 	}
 
 	public function test_supportsTouchEvents()

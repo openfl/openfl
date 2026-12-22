@@ -109,6 +109,7 @@ import lime.media.AudioSource;
 @:access(openfl.events.Event)
 @:access(openfl.media.SoundMixer)
 @:access(openfl.media.SoundChannel)
+@:access(openfl.net.URLRequest)
 @:autoBuild(openfl.utils._internal.AssetsMacro.embedSound())
 class Sound extends EventDispatcher
 {
@@ -218,9 +219,9 @@ class Sound extends EventDispatcher
 	public var isBuffering(default, null):Bool;
 
 	/**
-		Whether `Sound.url` was cut short. It would be on a sound loaded by a
-		redirect to a server that does not allow its address to be read, which
-		OpenFL never hides, so it is always `false`.
+		Indicates whether the `url` property has been truncated, because the
+		sound is in a security sandbox that this code has no access to. OpenFL
+		truncates no URL, so this is always `false`.
 	**/
 	public var isURLInaccessible(default, null):Bool;
 
@@ -563,6 +564,7 @@ class Sound extends EventDispatcher
 	**/
 	public function load(stream:URLRequest, context:SoundLoaderContext = null):Void
 	{
+		stream.__checkDigest();
 		url = stream.url;
 		__urlLoading = true;
 

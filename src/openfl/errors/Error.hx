@@ -2,6 +2,7 @@ package openfl.errors;
 
 #if !flash
 import haxe.CallStack;
+import openfl.utils._internal.ErrorMessages;
 
 /**
 	The Error class contains information about an error that occurred in a script. In
@@ -21,7 +22,11 @@ class Error #if (haxe_ver >= "4.1.0") extends haxe.Exception #elseif (openfl_dyn
 {
 	@:noCompletion private static inline var DEFAULT_TO_STRING:String = "Error";
 
-	// @:noCompletion @:dox(hide) public static var length:Int;
+	/**
+		The length of the Error class, which is a function to ActionScript. As in the
+		Flash runtimes, it is always 1.
+	**/
+	public static inline var length:Int = 1;
 
 	/**
 		Contains the reference number associated with the specific error message. For a
@@ -64,7 +69,23 @@ class Error #if (haxe_ver >= "4.1.0") extends haxe.Exception #elseif (openfl_dyn
 		name = "Error";
 	}
 
-	// @:noCompletion @:dox(hide) public static function getErrorMessage (index:Int):String;
+	/**
+		Returns the text that the Flash runtimes have for an error number, such as
+		"Error #1009: Cannot access a property or method of a null object reference."
+		The places of what a certain error is about are `%1`, `%2` and so on.
+
+		OpenFL has the texts of the errors that it throws itself. For another number it
+		is the number alone, as in "Error #9999", which is what the Flash runtimes give
+		for every number when no debugger is there.
+
+		@param	index	The number of the error.
+		@return	The text of the error.
+	**/
+	public static function getErrorMessage(index:Int):String
+	{
+		var text = ErrorMessages.get(index);
+		return "Error #" + index + (text != null ? ": " + text : "");
+	}
 
 	/**
 		Returns the call stack for an error at the time of the error's construction as a
@@ -104,7 +125,36 @@ class Error #if (haxe_ver >= "4.1.0") extends haxe.Exception #elseif (openfl_dyn
 		return toString() + CallStack.toString(CallStack.exceptionStack());
 	}
 
-	// @:noCompletion @:dox(hide) public static function throwError (type:Class<Dynamic>, index:UInt, ?p1:Dynamic, ?p2:Dynamic, ?p3:Dynamic, ?p4:Dynamic, ?p5:Dynamic):Dynamic;
+	/**
+		Throws an error of the given class, with the text that `getErrorMessage()` has for
+		the number.
+
+		@param	type	The class of the error, whose constructor takes a message and a number.
+		@param	index	The number of the error.
+		@param	args	What is put in the places `%1`, `%2` and so on of the text. The place
+						of one that is missing is left empty.
+		@throws	TypeError The class is `null` (#1007).
+	**/
+	@SuppressWarnings("checkstyle:Dynamic")
+	#if (haxe_ver >= 4.2)
+	public static function throwError(type:Class<Dynamic>, index:UInt, ...args:Dynamic):Dynamic
+	{
+	#else
+	public static function throwError(type:Class<Dynamic>, index:UInt, ?p1:Dynamic, ?p2:Dynamic, ?p3:Dynamic, ?p4:Dynamic, ?p5:Dynamic):Dynamic
+	{
+		var args:Array<Dynamic> = [for (value in [p1, p2, p3, p4, p5]) value != null ? value : ""];
+	#end
+		if (type == null) throw new TypeError(getErrorMessage(1007), 1007);
+
+		var message = ~/%([1-9])/g.map(getErrorMessage(index), function(place)
+		{
+			var i = Std.parseInt(place.matched(1)) - 1;
+			return i < args.length ? Std.string(args[i]) : "";
+		});
+
+		throw Type.createInstance(type, [message, index]);
+	}
+
 	/**
 		Returns the error's name, "Error" by default, followed by its message if it has one,
 		as in "Error: message".

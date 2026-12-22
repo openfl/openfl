@@ -1,6 +1,8 @@
 package;
 
 import haxe.Timer;
+import openfl.Lib;
+import openfl.Vector;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.TypeError;
@@ -207,6 +209,73 @@ class WorkerTest extends Test
 		}
 	}
 
+	// what AIR 32 gives back
+	public function testSharedPropertyCopiesVectors():Void
+	{
+		var ints = new Vector<Int>(3, true);
+		ints[0] = 1;
+		ints[1] = -2;
+		ints[2] = 3;
+		worker.setSharedProperty("test", ints);
+		ints[0] = 9;
+		var copy:Vector<Int> = worker.getSharedProperty("test");
+		Assert.isFalse(copy == ints);
+		Assert.equals("1,-2,3", copy.join(","));
+		Assert.isTrue(copy.fixed);
+
+		var numbers = new Vector<Float>();
+		numbers.push(1.5);
+		numbers.push(Math.NaN);
+		worker.setSharedProperty("test", numbers);
+		var copiedNumbers:Vector<Float> = worker.getSharedProperty("test");
+		Assert.equals(2, (copiedNumbers.length : Int));
+		Assert.equals(1.5, copiedNumbers[0]);
+		Assert.isTrue(Math.isNaN(copiedNumbers[1]));
+		Assert.isFalse(copiedNumbers.fixed);
+	}
+
+	public function testSharedPropertyCopiesTypedObjects():Void
+	{
+		Lib.registerClassAlias("test.WorkerTestObject", WorkerTestObject);
+		var object = new WorkerTestObject();
+		object.name = "n";
+		object.count = 5;
+		object.next = object;
+		worker.setSharedProperty("test", object);
+
+		var copy:Dynamic = worker.getSharedProperty("test");
+		Assert.isTrue((copy is WorkerTestObject));
+		Assert.isFalse(copy == object);
+		Assert.isFalse(copy == worker.getSharedProperty("test"));
+		var typed:WorkerTestObject = copy;
+		Assert.equals("n", typed.name);
+		Assert.equals(5, typed.count);
+		Assert.isTrue(typed.next == typed);
+
+		var objects = new Vector<WorkerTestObject>();
+		objects.push(object);
+		objects.push(null);
+		objects.push(object);
+		worker.setSharedProperty("test", objects);
+		var copies:Vector<WorkerTestObject> = worker.getSharedProperty("test");
+		Assert.equals(3, (copies.length : Int));
+		Assert.isTrue(copies[0] == copies[2]);
+		Assert.isNull(copies[1]);
+		Assert.isFalse(copies[0] == object);
+		Assert.equals(5, copies[0].count);
+	}
+
+	public function testSharedPropertyWithoutAlias():Void
+	{
+		// it comes back as a plain object
+		var object = new WorkerTestPlainObject();
+		object.name = "p";
+		worker.setSharedProperty("test", object);
+		var copy:Dynamic = worker.getSharedProperty("test");
+		Assert.isFalse((copy is WorkerTestPlainObject));
+		Assert.equals("p", copy.name);
+	}
+
 	#if !flash
 	public function testNoWorkerStateEvent(async:Async):Void
 	{
@@ -222,4 +291,20 @@ class WorkerTest extends Test
 		}, 20);
 	}
 	#end
+}
+
+class WorkerTestObject
+{
+	public var name:String;
+	public var count:Int;
+	public var next:WorkerTestObject;
+
+	public function new() {}
+}
+
+class WorkerTestPlainObject
+{
+	public var name:String;
+
+	public function new() {}
 }

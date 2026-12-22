@@ -1,6 +1,8 @@
 package;
 
 import haxe.Timer;
+import openfl.Lib;
+import openfl.Vector;
 import openfl.errors.Error;
 import openfl.errors.IOError;
 import openfl.events.Event;
@@ -119,6 +121,29 @@ class MessageChannelTest extends Test
 		Assert.isTrue(channel.receive() == channel);
 		channel.send(Worker.current);
 		Assert.isTrue(channel.receive() == Worker.current);
+	}
+
+	public function testSendCopiesVectorsAndTypedObjects():Void
+	{
+		// what AIR 32 gives back
+		Lib.registerClassAlias("test.WorkerTestObject", WorkerTest.WorkerTestObject);
+		var object = new WorkerTest.WorkerTestObject();
+		object.name = "n";
+		object.next = object;
+		var ints = new Vector<Int>();
+		ints.push(4);
+		ints.push(5);
+
+		channel.send(ints);
+		channel.send(object);
+		var copiedInts:Vector<Int> = channel.receive();
+		var copy:Dynamic = channel.receive();
+		Assert.isFalse(copiedInts == ints);
+		Assert.equals("4,5", copiedInts.join(","));
+		Assert.isTrue((copy is WorkerTest.WorkerTestObject));
+		Assert.isFalse(copy == object);
+		Assert.equals("n", copy.name);
+		Assert.isTrue(copy.next == copy);
 	}
 
 	public function testQueueLimit():Void

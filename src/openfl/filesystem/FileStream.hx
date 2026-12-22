@@ -5,8 +5,6 @@ import haxe.Json;
 import haxe.Serializer;
 import haxe.Timer;
 import haxe.Unserializer;
-import haxe.io.BytesInput;
-import haxe.io.BytesOutput;
 import haxe.io.Encoding;
 import haxe.io.Bytes;
 import haxe.io.Path;
@@ -19,12 +17,8 @@ import openfl.events.IOErrorEvent;
 import openfl.net.ObjectEncoding;
 import openfl.events.OutputProgressEvent;
 import openfl.events.ProgressEvent;
-import openfl.utils._internal.format.amf.AMFReader;
-import openfl.utils._internal.format.amf.AMFWriter;
-import openfl.utils._internal.format.amf.AMFTools;
-import openfl.utils._internal.format.amf3.AMF3Reader;
-import openfl.utils._internal.format.amf3.AMF3Writer;
-import openfl.utils._internal.format.amf3.AMF3Tools;
+import openfl.utils._internal.AMFReader;
+import openfl.utils._internal.AMFWriter;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils.IDataInput;
@@ -739,6 +733,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		{
 			__positionDirty = true;
 			__fileStreamMutex.acquire();
+			__buffer.objectEncoding = objectEncoding;
 			var result = __buffer.readObject();
 			__fileStreamMutex.release();
 			return result;
@@ -746,24 +741,15 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		switch (objectEncoding)
 		{
-			case AMF0:
-				var bytes:Bytes = Bytes.alloc(bytesAvailable);
-				__input.readBytes(bytes, 0, bytesAvailable);
+			case AMF0, AMF3:
+				// how long the object is shows only when it is read
+				var start:Int = position;
+				var bytes = Bytes.alloc(bytesAvailable);
+				__input.readBytes(bytes, 0, bytes.length);
 
-				var input = new BytesInput(bytes, 0);
-				var reader = new AMFReader(input);
-				var data = AMFTools.unwrapValue(reader.read());
-				__positionDirty = true;
-				return data;
-
-			case AMF3:
-				var bytes:Bytes = Bytes.alloc(bytesAvailable);
-				__input.readBytes(bytes, 0, bytesAvailable);
-
-				var input = new BytesInput(bytes, 0);
-				var reader = new AMF3Reader(input);
-				var data = AMF3Tools.decode(reader.read());
-				__positionDirty = true;
+				var input = ByteArray.fromBytes(bytes);
+				var data:Dynamic = AMFReader.readFrom(input, objectEncoding);
+				position = start + input.position;
 				return data;
 
 			case HXSF:
@@ -1242,6 +1228,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		if (__isAsync)
 		{
 			__fileStreamMutex.acquire();
+			__buffer.objectEncoding = objectEncoding;
 			__buffer.writeObject(object);
 			isWriting = true;
 			__fileStreamMutex.release();
@@ -1528,20 +1515,8 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	{
 		switch (objectEncoding)
 		{
-			case AMF0:
-				var value = AMFTools.encode(object);
-				var output:BytesOutput = new BytesOutput();
-				var writer = new AMFWriter(output);
-				writer.write(value);
-				var bytes:Bytes = output.getBytes();
-				__output.writeBytes(bytes, 0, bytes.length);
-
-			case AMF3:
-				var value = AMF3Tools.encode(object);
-				var output = new BytesOutput();
-				var writer = new AMF3Writer(output);
-				writer.write(value);
-				var bytes:Bytes = output.getBytes();
+			case AMF0, AMF3:
+				var bytes = AMFWriter.encode(objectEncoding, object);
 				__output.writeBytes(bytes, 0, bytes.length);
 
 			case HXSF:

@@ -4,17 +4,22 @@ import openfl.utils.Dictionary;
 import haxe.Constraints.Function;
 import haxe.PosInfos;
 import haxe.Timer;
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
+import openfl.errors.ReferenceError;
 import openfl.errors.TypeError;
 import openfl.utils._internal.Log;
 import openfl.utils._internal.Lib as InternalLib;
 #if !flash
+import openfl.utils._internal.PercentEncoding;
+import openfl.utils._internal.SecureRandom;
 import openfl.xml._internal.IE4XObject;
 #end
 import openfl.display.Application;
 import openfl.display.MovieClip;
 import openfl.net.URLLoader;
 import openfl.net.URLRequest;
+import openfl.utils.ByteArray;
 #if lime
 import lime.system.System;
 #end
@@ -28,6 +33,9 @@ import js.Browser;
 #end
 @:access(openfl.display.Stage)
 @:access(openfl.events.UncaughtErrorEvents)
+#if !flash
+@:access(openfl.net.URLRequest)
+#end
 class Lib
 {
 	public static var application(get, never):Application;
@@ -527,6 +535,73 @@ class Lib
 		return StringTools.urlDecode(value);
 	}
 
+	/**
+		Writes a string as only letters and digits of ASCII and escape
+		sequences, such as `%20` for a space. A character that takes several
+		bytes in UTF-8 becomes as many sequences.
+
+		@param value The string. It ends at the first character with code 0.
+		@return The escaped string.
+	**/
+	public static function escapeMultiByte(value:String):String
+	{
+		#if flash
+		return untyped __global__["flash.utils.escapeMultiByte"](value);
+		#else
+		return PercentEncoding.escape(value);
+		#end
+	}
+
+	/**
+		Reads a string in which characters are escaped as by
+		`escapeMultiByte()`.
+
+		A sequence that is not two hexadecimal digits is left out, as is `%00`.
+		Bytes that are not valid UTF-8 become the characters with their codes.
+
+		@param value The escaped string.
+		@return The string without escape sequences.
+	**/
+	public static function unescapeMultiByte(value:String):String
+	{
+		#if flash
+		return untyped __global__["flash.utils.unescapeMultiByte"](value);
+		#else
+		return PercentEncoding.unescape(value);
+		#end
+	}
+
+	/**
+		Generates random bytes that are fit for keys, from the source that the
+		system or the browser has for them.
+
+		On Windows, it needs Lime 8.4.0 or later.
+
+		@param numberRandomBytes The number of bytes, from 1 to 1024.
+		@return The bytes, or `null` for a number of 0, as in AIR.
+		@throws Error The number is above 1024, or the system has no such
+					  source.
+	**/
+	public static function generateRandomBytes(numberRandomBytes:UInt):ByteArray
+	{
+		#if flash
+		return untyped __global__["flash.crypto.generateRandomBytes"](numberRandomBytes);
+		#else
+		if (numberRandomBytes == 0) return null;
+		if (numberRandomBytes > 1024)
+		{
+			throw new Error("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
+		var bytes = SecureRandom.getBytes(numberRandomBytes);
+		if (bytes == null)
+		{
+			throw new Error("Error #2014: Feature is not available at this time.", 2014);
+		}
+		return ByteArray.fromBytes(bytes);
+		#end
+	}
+
 	public static function notImplemented(?posInfo:PosInfos):Void
 	{
 		var api = posInfo.className + "." + posInfo.methodName;
@@ -597,6 +672,9 @@ class Lib
 	public static function sendToURL(request:URLRequest):Void
 	{
 		var urlLoader = new URLLoader();
+		#if !flash
+		request.__checkDigest();
+		#end
 		urlLoader.load(request);
 	}
 
@@ -746,15 +824,23 @@ class Lib
 		to the `registerClassAlias()` method.
 
 		This method does not interact with `getDefinitionByName()` method.
+
+		@param aliasName The alias of the class.
+		@return The class.
+		@throws ReferenceError The alias was not registered.
 	**/
 	public static function getClassByAlias(aliasName:String):Class<Dynamic>
 	{
 		#if flash
 		return untyped __global__["flash.net.getClassByAlias"](aliasName);
 		#else
+		if (aliasName == null)
+		{
+			throw new TypeError("Error #2007: Parameter aliasName must be non-null.", 2007);
+		}
 		if (!__registeredClassAliases.exists(aliasName))
 		{
-			throw new Error('Class $aliasName could not be found.');
+			throw new ReferenceError("Error #1014: Class " + aliasName + " could not be found.", 1014);
 		}
 		return __registeredClassAliases.get(aliasName);
 		#end
@@ -776,19 +862,46 @@ class Lib
 		an alias; they can intentionally change classes, provided that the
 		destination class contains all of the members that the source class
 		serializes.
+
+		A class can have more than one alias. Its objects are written with the
+		one that was registered last, and read by any of them. An alias stands
+		for one class: when it is registered for another, objects of the first
+		are written without an alias.
+
+		On targets other than Flash and AIR, what is written of an object are
+		its variables, and its properties that have both a getter and a setter.
+		Haxe does not tell there which of them are private: those whose names
+		start with `_` are taken to be. With `@:rtti` on the class, exactly the
+		public ones are written.
+
+		@param aliasName   The alias, which must not be empty.
+		@param classObject The class.
+		@throws TypeError     A parameter is null.
+		@throws ArgumentError The alias is empty.
 	**/
 	public static function registerClassAlias(aliasName:String, classObject:Class<Dynamic>):Void
 	{
 		#if flash
 		untyped __global__["flash.net.registerClassAlias"](aliasName, classObject);
 		#else
-		if (classObject == null)
-		{
-			throw new TypeError("Parameter classObject must be non-null");
-		}
 		if (aliasName == null)
 		{
-			throw new TypeError("Parameter aliasName must be non-null");
+			throw new TypeError("Error #2007: Parameter aliasName must be non-null.", 2007);
+		}
+		if (classObject == null)
+		{
+			throw new TypeError("Error #2007: Parameter classObject must be non-null.", 2007);
+		}
+		if (aliasName == "")
+		{
+			throw new ArgumentError("Error #2085: Parameter aliasName must be non-empty string.", 2085);
+		}
+
+		var previous = __registeredClassAliases.get(aliasName);
+		if (previous != null)
+		{
+			// as in Flash Player, also when the class was given another one since
+			__registeredClasses.remove(previous);
 		}
 		__registeredClassAliases.set(aliasName, classObject);
 		__registeredClasses.set(classObject, aliasName);

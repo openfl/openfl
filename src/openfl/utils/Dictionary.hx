@@ -280,7 +280,8 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	public function remove(key:K):Bool
 	{
 		var name = Type.getClassName(key);
-		return (types.remove(name) || values.remove(name));
+		values.remove(name);
+		return types.remove(name);
 	}
 
 	public function set(key:K, value:V):Void
