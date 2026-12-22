@@ -47,7 +47,7 @@ class PerspectiveProjectionTest extends Test
 
 	public function test_fieldOfView_range()
 	{
-		// More than 0 and less than 180, as AIR 32 (air-oracle) gives
+		// More than 0 and less than 180, as AIR 32 gives
 		var projection = new PerspectiveProjection();
 
 		projection.fieldOfView = 0.001;
@@ -88,7 +88,7 @@ class PerspectiveProjectionTest extends Test
 
 	public function test_focalLength_range()
 	{
-		// More than 0, and a number, as AIR 32 (air-oracle) gives
+		// More than 0, and a number, as AIR 32 gives
 		var projection = new PerspectiveProjection();
 
 		projection.focalLength = 0.001;
@@ -202,7 +202,7 @@ class PerspectiveProjectionTest extends Test
 		Assert.equals(0.0, rawData[12]);
 		Assert.equals(0.0, rawData[13]);
 
-		// AIR 32 (air-oracle) gives these for any other one too
+		// AIR 32 gives these for any other one too
 		projection.projectionCenter = new Point(10, 20);
 		assertRawData([480.24554443359375, 0, 0, 0, 0, 480.24554443359375, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
 	}

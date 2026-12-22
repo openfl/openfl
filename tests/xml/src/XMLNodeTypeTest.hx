@@ -9,7 +9,7 @@ class XMLNodeTypeTest extends Test
 {
 	public function test_values()
 	{
-		// AIR 32 (air-oracle) gives these values
+		// AIR 32 gives these values
 		Assert.equals(1, toUInt(XMLNodeType.ELEMENT_NODE));
 		Assert.equals(3, toUInt(XMLNodeType.TEXT_NODE));
 		Assert.equals(4, toUInt(XMLNodeType.CDATA_NODE));
@@ -30,7 +30,7 @@ class XMLNodeTypeTest extends Test
 		// a value that names no constant is kept as it is
 		Assert.equals(2, toUInt(fromUInt(2)));
 
-		// AIR 32 (air-oracle): a parsed element's nodeType is 1 and its text's 3
+		// AIR 32: a parsed element's nodeType is 1 and its text's 3
 		var document = new XMLDocument("<a>text</a>");
 		var element:UInt = toUInt(document.firstChild.nodeType);
 		Assert.equals(1, element);

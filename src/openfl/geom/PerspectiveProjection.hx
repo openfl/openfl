@@ -205,7 +205,7 @@ class PerspectiveProjection
 	{
 		if (target != this)
 		{
-			// AIR 32 (air-oracle): once the display object's is removed, this one has the values it wrote last
+			// AIR 32: once the display object's is removed, this one has the values it wrote last
 			__copyFrom(target);
 			// The display object draws again with the changed projection
 			__displayObject.__setRenderDirty();

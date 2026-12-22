@@ -406,7 +406,7 @@ class Matrix3DTest extends Test
 		assertVector3DnearEquals(v1[1], v2[1], 0.1);
 		assertVector3DnearEquals(v1[2], v2[2], 0.25);
 
-		// AIR 32 (air-oracle) gives these
+		// AIR 32 gives these
 		assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0), translation, 1e-4);
 		assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458806991577148, 0), scale, 1e-5);
 		assertVector3DnearEquals(new Vector3D(0.7657665610313416, 0.041654616594314575, 0.6408208608627319, 0.034858036786317825), rotation, 1e-5);
@@ -424,7 +424,7 @@ class Matrix3DTest extends Test
 		assertVector3DnearEquals(v1[1], v2[1]);
 		assertVector3DnearEquals(v1[2], v2[2]);
 
-		// AIR 32 (air-oracle) gives these
+		// AIR 32 gives these
 		assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0), translation, 1e-4);
 		assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458806991577148, 0), scale, 1e-5);
 		assertVector3DnearEquals(new Vector3D(0.7662321925163269, 0.04167994484305382, 0.6412105560302734, 3.0718624591827393), rotation, 1e-5);
@@ -442,7 +442,7 @@ class Matrix3DTest extends Test
 		assertVector3DnearEquals(v1[1], v2[1]);
 		assertVector3DnearEquals(v1[2], v2[2]);
 
-		// AIR 32 (air-oracle) gives these
+		// AIR 32 gives these
 		assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0), translation, 1e-4);
 		assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458806991577148, 0), scale, 1e-5);
 		assertVector3DnearEquals(new Vector3D(2.59696102142334, -1.3632254600524902, 0.5542957782745361, 0), rotation, 1e-5);
@@ -450,9 +450,9 @@ class Matrix3DTest extends Test
 
 	public function test_decomposeAsFlash()
 	{
-		// AIR 32 (air-oracle) gives these: the axes are made perpendicular first, so a skew is dropped, a
-		// mirrored matrix gets a negative z scale, Euler angles have no special case at 90 degrees, and the
-		// axis and angle are those of the quaternion; recompose() then gives the matrix without the skew
+		// AIR 32 gives these: the axes are made perpendicular first, so a skew is dropped, a mirrored
+		// matrix gets a negative z scale, Euler angles have no special case at 90 degrees, and the axis and
+		// angle are those of the quaternion; recompose() then gives the matrix without the skew
 		checkDecompose(new Matrix3D(Vector.ofArray([2.0, 3, 0, 0, 4, 5, 0, 0, 0, 0, 1, 0, 6, 7, 8, 1])), [
 			[[6, 7, 8, 0], [3.1415927410125732, 0, 0.9827937483787537, 1.3151302903214383e-30], [3.605551242828369, 0.5547003746032715, -1, 0], [2, 3, 0, 0,
 				0.4615386128425598, -0.30769240856170654, -4.849344747981377e-8, 0, 7.274014990343858e-8, -4.849342971624537e-8, 1, 0, 6, 7, 8, 1]],
@@ -529,9 +529,9 @@ class Matrix3DTest extends Test
 
 	public function test_decomposeEdgesAsFlash()
 	{
-		// AIR 32 (air-oracle) gives these: a mirrored matrix whose sign only the whole determinant shows; half
-		// turns and more about axes leaning every way, each quaternion from its largest component; ties
-		// between the largest go to the first (x, then y), and a trace of exactly 0 is not counted as above 0
+		// AIR 32 gives these: a mirrored matrix whose sign only the whole determinant shows; half turns and
+		// more about axes leaning every way, each quaternion from its largest component; ties between the
+		// largest go to the first (x, then y), and a trace of exactly 0 is not counted as above 0
 		checkComponents(m3([-1.0, 2.0, -2.0, 0.0, -2.0, -2.0, -1.0, 0.0, 1.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0]), Orientation3D.EULER_ANGLES, [0, 0, 0, 0],
 			[-0.4636474549770355, 0.7297276854515076, 2.0344438552856445, 2.0653636634095437e-35], [3, 3, -0.1666666865348816, 0]);
 		checkComponents(m3([-1.0, 2.0, -2.0, 0.0, -2.0, -2.0, -1.0, 0.0, 1.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0]), Orientation3D.AXIS_ANGLE, [0, 0, 0, 0],
@@ -710,7 +710,7 @@ class Matrix3DTest extends Test
 
 	public function test_interpolateTo()
 	{
-		// AIR 32 (air-oracle) gives these: as interpolate(), into the matrix itself, from it to toMat
+		// AIR 32 gives these: as interpolate(), into the matrix itself, from it to toMat
 		var from = new Matrix3D(Vector.ofArray([3.0, 2.0, 7.0, 1.0, 5.0, 1.0, 1.1, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 3.2, 1.0]));
 		var to = new Matrix3D(Vector.ofArray([1.0, 10.0, 2.0, 1.0, 2.0, 4.0, 2.0, 1.0, 3.0, 6.0, 1.0, 0.0, 0.0, 0.0, 3.5, 1.0]));
 
@@ -741,8 +741,8 @@ class Matrix3DTest extends Test
 	}
 	public function test_invert_determinant()
 	{
-		// AIR 32 (air-oracle) gives these: any matrix whose determinant is not 0 has an inverse, however small
-		// it is, and one whose determinant is 0 stays as it is
+		// AIR 32 gives these: any matrix whose determinant is not 0 has an inverse, however small it is, and
+		// one whose determinant is 0 stays as it is
 		var matrix3D = m3([1e-3, 0, 0, 0, 0, 1e-3, 0, 0, 0, 0, 1e-6, 0, 1, 2, 3, 1]);
 		Assert.isTrue(matrix3D.invert());
 		Assert.floatEquals(1e3, matrix3D.rawData[0], 1e-3);
@@ -760,7 +760,7 @@ class Matrix3DTest extends Test
 	{
 		var matrix3D = new Matrix3D();
 
-		// AIR 32 (air-oracle) gives these; test_pointAtAsFlash has the rest
+		// AIR 32 gives these; test_pointAtAsFlash has the rest
 		matrix3D.pointAt(new Vector3D(1, 1, 1, 1));
 
 		var expected = new Matrix3D(Vector.ofArray([
@@ -789,10 +789,10 @@ class Matrix3DTest extends Test
 
 	public function test_pointAtAsFlash()
 	{
-		// AIR 32 (air-oracle) gives these: the at axis (by default +y) turns toward the position, the up
-		// axis (+z) toward the screen's up (0, -1, 0) made perpendicular to it; the scales go along the
-		// turned frame as forward z, up y and the third x; nothing changes where the position is the
-		// matrix's own, straight up or down from it, or at and up are parallel
+		// AIR 32 gives these: the at axis (by default +y) turns toward the position, the up axis (+z)
+		// toward the screen's up (0, -1, 0) made perpendicular to it; the scales go along the turned
+		// frame as forward z, up y and the third x; nothing changes where the position is the matrix's
+		// own, straight up or down from it, or at and up are parallel
 		checkPointAt(new Matrix3D(), [new Vector3D(2, 2, 2, 2), new Vector3D(0, 1, 0, 0), new Vector3D(0, 0, 1, 0)], [0.7071067690849304, 0,
 			-0.7071067690849304, 0, 0.5773502588272095, 0.5773502588272095, 0.5773502588272095, 0, 0.40824827551841736, -0.8164965510368347,
 			0.40824827551841736, 0, 0, 0, 0, 1]);
@@ -1109,8 +1109,8 @@ class Matrix3DTest extends Test
 
 	public function test_interpolate()
 	{
-		// AIR 32 (air-oracle) gives these: the position goes in a straight line, the rotation by the shortest
-		// turn between the two, and the scales, the skews and the w row are dropped, at both ends too
+		// AIR 32 gives these: the position goes in a straight line, the rotation by the shortest turn between
+		// the two, and the scales, the skews and the w row are dropped, at both ends too
 		var from = new Matrix3D(Vector.ofArray([3.0, 2.0, 7.0, 1.0, 5.0, 1.0, 1.1, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 3.2, 1.0]));
 		var to = new Matrix3D(Vector.ofArray([1.0, 10.0, 2.0, 1.0, 2.0, 4.0, 2.0, 1.0, 3.0, 6.0, 1.0, 0.0, 0.0, 0.0, 3.5, 1.0]));
 
@@ -1171,7 +1171,7 @@ class Matrix3DTest extends Test
 
 	public function test_decomposeWithWRow()
 	{
-		// AIR 32 (air-oracle) gives these: the w row is a part of the axes it measures
+		// AIR 32 gives these: the w row is a part of the axes it measures
 		var components = m3([2, 0, 0, 0.5, 0, 3, 0, 0.25, 0, 0, 4, 0.125, 6, 7, 8, 1]).decompose();
 		assertVector3DnearEquals(new Vector3D(2, 3.0006508827209473, 4.000132083892822), components[2], 1e-5);
 
@@ -1193,7 +1193,7 @@ class Matrix3DTest extends Test
 
 	public function test_decomposeNearOne()
 	{
-		// AIR 32 (air-oracle) gives 1 for a scale less than 0.001 away from it
+		// AIR 32 gives 1 for a scale less than 0.001 away from it
 		for (value in [0.9992, 0.9995, 1.0001, 1.0009])
 		{
 			var scale = m3([value, 0, 0, 0, 0, value, 0, 0, 0, 0, -value, 0, 0, 0, 0, 1]).decompose()[2];

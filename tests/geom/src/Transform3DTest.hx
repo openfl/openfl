@@ -295,7 +295,7 @@ class Transform3DTest extends Test
 
 	public function test_getRelativeMatrix3D()
 	{
-		// AIR 32 (air-oracle) gives these: the transforms combined, without projection
+		// AIR 32 gives these: the transforms combined, without projection
 		var root = Lib.current;
 		var parent = new Sprite();
 		var child = new Sprite();
@@ -352,7 +352,7 @@ class Transform3DTest extends Test
 
 	public function test_getRelativeMatrix3D_null()
 	{
-		// AIR 32 (air-oracle) gives these: an object not in 3D itself has none, whatever is above it
+		// AIR 32 gives these: an object not in 3D itself has none, whatever is above it
 		var root = Lib.current;
 		var parent = new Sprite();
 		var child = new Sprite();
@@ -417,8 +417,7 @@ class Transform3DTest extends Test
 
 	public function test_concatenatedMatrix()
 	{
-		// AIR 32 (air-oracle) gives these: a 3D object has none, and a 2D one inside it has the transforms
-		// below that object
+		// AIR 32 gives these: a 3D object has none, and a 2D one inside it has the transforms below that object
 		var root = Lib.current;
 		var container = new Sprite();
 		root.addChild(container);
@@ -450,7 +449,7 @@ class Transform3DTest extends Test
 
 	public function test_concatenatedMatrix_buttonState()
 	{
-		// A state of a SimpleButton has no parent, but AIR 32 (air-oracle) counts the button's transform in
+		// A state of a SimpleButton has no parent, but AIR 32 counts the button's transform in
 		var state = new Sprite();
 		state.graphics.beginFill(0xFF0000);
 		state.graphics.drawRect(0, 0, 20, 20);
@@ -475,7 +474,7 @@ class Transform3DTest extends Test
 	public function test_contentSize()
 	{
 		// The root's projection is measured against the size of the content, which AIR has from the SWF file:
-		// its center is the middle, as AIR 32 (air-oracle) gives for 800 x 600 and 550 x 400
+		// its center is the middle, as AIR 32 gives for 800 x 600 and 550 x 400
 		var root = Lib.current;
 		var projection = root.transform.perspectiveProjection;
 		root.transform.perspectiveProjection = null;
@@ -511,7 +510,7 @@ class Transform3DTest extends Test
 
 	public function test_withoutDisplayObject()
 	{
-		// AIR 32 (air-oracle) gives this
+		// AIR 32 gives this
 		assertNullError("displayObject", function() new Transform(null));
 	}
 
@@ -520,8 +519,8 @@ class Transform3DTest extends Test
 	{
 		whenLoaded(async, function()
 		{
-			// AIR 32 (air-oracle) gives these: a projection read before the display object's was removed keeps
-			// the values it had then, or wrote last, and changes made through it stay its own
+			// AIR 32 gives these: a projection read before the display object's was removed keeps the values
+			// it had then, or wrote last, and changes made through it stay its own
 			var sprite = new Sprite();
 			var given = new PerspectiveProjection();
 			given.fieldOfView = 100;
@@ -586,7 +585,7 @@ class Transform3DTest extends Test
 		});
 	}
 
-	// Of the SWF file, not of the window, as AIR 32 (air-oracle) measures it, or 500 with no window
+	// Of the SWF file, not of the window, as AIR 32 measures it, or 500 with no window
 	private static function contentWidth():Float
 	{
 		return Lib.current.stage != null ? Lib.current.loaderInfo.width : 500;

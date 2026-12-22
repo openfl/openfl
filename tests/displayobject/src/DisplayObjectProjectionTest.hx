@@ -20,9 +20,9 @@ import utest.Async;
 import utest.Test;
 
 // Which perspective projection draws a 3D object, and in which space. The expected values are what AIR 32
-// (air-oracle) gives for the same scene once it has drawn it, on a 550 x 400 stage, unless a comment says
-// otherwise. AIR rounds globalToLocal3D() to twips, and its local3DToGlobal() differs from the exact
-// projection by up to 0.14 pixels, so values are compared within 0.2 and 0.1.
+// gives for the same scene once it has drawn it, on a 550 x 400 stage, unless a comment says otherwise.
+// AIR rounds globalToLocal3D() to twips, and its local3DToGlobal() differs from the exact projection by
+// up to 0.14 pixels, so values are compared within 0.2 and 0.1.
 //
 // On AIR they wait for the scene to be drawn: in the frame where it is made, AIR's local3DToGlobal() uses
 // another center and focal length, rounds to 0.25 pixels, and globalToLocal3D() throws for a 2D object.
@@ -45,7 +45,7 @@ class DisplayObjectProjectionTest extends Test
 
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
-			// AIR 32 (air-oracle) gives these
+			// AIR 32 gives these
 			assertPoint(143.49029541015625, 107.20220947265625, object.local3DToGlobal(new Vector3D(0, 0, 0)));
 			assertPoint(168.6980438232422, 134.90304565429688, object.local3DToGlobal(new Vector3D(10, 20, 30)));
 			assertPoint(167.8670196533203, 151.2465362548828, object.local3DToGlobal(new Vector3D(60, 60, 0)));
@@ -75,7 +75,7 @@ class DisplayObjectProjectionTest extends Test
 
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
-			// AIR 32 (air-oracle) gives these
+			// AIR 32 gives these
 			assertPoint(185.59555053710938, 99.99999237060547, container.local3DToGlobal(new Vector3D(0, 0, 0)));
 			assertPoint(216.6204833984375, 123.54570007324219, container.local3DToGlobal(new Vector3D(40, 30, 0)));
 			assertPoint(161.2188262939453, 61.772850036621094, object.local3DToGlobal(new Vector3D(0, 0, 0)));
@@ -101,7 +101,7 @@ class DisplayObjectProjectionTest extends Test
 
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
-			// AIR 32 (air-oracle) gives these
+			// AIR 32 gives these
 			assertPoint(118.00553131103516, 41.55124282836914, object.local3DToGlobal(new Vector3D(0, 0, 0)));
 			assertPoint(201.9390411376953, 127.70082092285156, object.local3DToGlobal(new Vector3D(100, 100, 0)));
 			assertLocal(40.7, 70, object.globalToLocal3D(new Point(150, 100)));
@@ -152,7 +152,7 @@ class DisplayObjectProjectionTest extends Test
 
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
-			// AIR 32 (air-oracle) gives these
+			// AIR 32 gives these
 			assertPoint(313.0193786621094, 144.59832763671875, object.local3DToGlobal(new Vector3D(0, 0, 0)));
 			assertPoint(416.8974914550781, 213.85040283203125, object.local3DToGlobal(new Vector3D(100, 100, 0)));
 			assertLocal(16.3, 80, object.globalToLocal3D(new Point(330, 200)));
@@ -177,8 +177,8 @@ class DisplayObjectProjectionTest extends Test
 
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
-			// AIR 32 (air-oracle) gives these, once the stage's place in the window is taken away, which AIR adds
-			// for such an object in some runs: its origin shows it
+			// AIR 32 gives these, once the stage's place in the window is taken away, which AIR adds for such an
+			// object in some runs: its origin shows it
 			var place = object.local3DToGlobal(new Vector3D());
 			#if !flash
 			assertPoint(10, 20, place);
@@ -195,8 +195,7 @@ class DisplayObjectProjectionTest extends Test
 
 	public function test_offTheDisplayList()
 	{
-		// With no projection above it, an object off the display list gives (0, 0), 3D or not, as AIR 32
-		// (air-oracle) does
+		// With no projection above it, an object off the display list gives (0, 0), 3D or not, as AIR 32 does
 		var object = new Sprite();
 		object.x = 10;
 		object.z = 50;
@@ -207,9 +206,9 @@ class DisplayObjectProjectionTest extends Test
 		assertPoint(0, 0, object.local3DToGlobal(new Vector3D(10, 20, 30)), 0);
 
 		#if !flash
-		// OpenFL gives the zero vector, as local3DToGlobal() gives the zero point. AIR 32 (air-oracle) gives no
-		// value to follow there: for a 3D object off the display list one value whatever the point and the
-		// stage size, such as (-50, -150, 0) at x 10, y 30, z 50, and for a 2D object ArgumentError #2004
+		// OpenFL gives the zero vector, as local3DToGlobal() gives the zero point. AIR 32 gives no value to
+		// follow there: for a 3D object off the display list one value whatever the point and the stage size,
+		// such as (-50, -150, 0) at x 10, y 30, z 50, and for a 2D object ArgumentError #2004
 		var local = object.globalToLocal3D(new Point(300, 200));
 		Assert.equals(0.0, local.x);
 		Assert.equals(0.0, local.y);
@@ -267,8 +266,7 @@ class DisplayObjectProjectionTest extends Test
 
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
-			// AIR 32 (air-oracle) gives these; its boxes are up to 0.93 pixels larger on each side than the
-			// projected corners
+			// AIR 32 gives these; its boxes are up to 0.93 pixels larger on each side than the projected corners
 			for (object in objects)
 			{
 				assertBounds(291.4, 159.55, 44.35, 80.9, object.getBounds(root));
@@ -312,7 +310,7 @@ class DisplayObjectProjectionTest extends Test
 	@:timeout(5000)
 	public function test_boundsOfContainers(async:Async)
 	{
-		// AIR 32 (air-oracle) gives these
+		// AIR 32 gives these
 		var root = Lib.current;
 		rootProjection(450, 275, 200);
 
@@ -467,8 +465,8 @@ class DisplayObjectProjectionTest extends Test
 	public function test_widthAndHeight(async:Async)
 	{
 		// width and height of an object drawn in 3D, or of a container with one inside, are the size of
-		// getBounds(parent), where it is drawn; AIR 32 (air-oracle) gives these in frame 3 of the same
-		// scene, its boxes up to about a pixel larger on each side
+		// getBounds(parent), where it is drawn; AIR 32 gives these in frame 3 of the same scene, its
+		// boxes up to about a pixel larger on each side
 		var scene = child(Lib.current, 0, 0);
 		project(scene, 500, 250, 250);
 		var a = square(scene, 40, 40);
@@ -530,11 +528,10 @@ class DisplayObjectProjectionTest extends Test
 	@:timeout(5000)
 	public function test_scrollRectIn3D(async:Async)
 	{
-		// AIR 32 (air-oracle) draws a 3D object whole, as if it had no scrollRect (pictures\cached in the
-		// notes): it moves nothing and clips nothing. This comes from AIR 32's CPU renderer, not from a
-		// Flash Player capture; if one ever shows otherwise, DisplayObject.__hasClippingScrollRect() is the
-		// one place to change. A 2D container's scrollRect still clips a 3D object inside it
-		// (DisplayObject3DRenderTest.test_clippedBy2DContainer).
+		// AIR 32 draws a 3D object whole, as if it had no scrollRect (pictures\cached in the notes): it moves
+		// nothing and clips nothing. This comes from AIR 32's CPU renderer, not from a Flash Player capture; if one
+		// ever shows otherwise, DisplayObject.__hasClippingScrollRect() is the one place to change. A 2D container's
+		// scrollRect still clips a 3D object inside it (DisplayObject3DRenderTest.test_clippedBy2DContainer).
 		var root = Lib.current;
 		rootProjection(450, 275, 200);
 		var whole = new Bitmap(new BitmapData(100, 100, false, 0xFF0000));
@@ -590,7 +587,7 @@ class DisplayObjectProjectionTest extends Test
 	public function test_boundsEdges(async:Async)
 	{
 		// What each case gives follows from the projection pinned above, through local3DToGlobal(). AIR 32
-		// (air-oracle) gives the same, in whole pixels around it, but where a comment says otherwise.
+		// gives the same, in whole pixels around it, but where a comment says otherwise.
 		var root = Lib.current;
 		rootProjection(450, 275, 200);
 
@@ -769,7 +766,7 @@ class DisplayObjectProjectionTest extends Test
 	@:timeout(5000)
 	public function test_hitTestEdges(async:Async)
 	{
-		// AIR 32 (air-oracle) gives these
+		// AIR 32 gives these
 		var root = Lib.current;
 		rootProjection(450, 275, 200);
 
@@ -859,8 +856,8 @@ class DisplayObjectProjectionTest extends Test
 	@:timeout(5000)
 	public function test_hitTestOfSprites(async:Async)
 	{
-		// AIR 32 (air-oracle) hits a Sprite's own graphics on the plane where they are drawn. A 3D object's own
-		// scrollRect clips nothing, that of a 2D object inside one moves and clips what is hit too
+		// AIR 32 hits a Sprite's own graphics on the plane where they are drawn. A 3D object's own scrollRect
+		// clips nothing, that of a 2D object inside one moves and clips what is hit too
 		var root = Lib.current;
 		rootProjection(450, 275, 200);
 		var plain = child(root, 250, 200);
@@ -930,7 +927,7 @@ class DisplayObjectProjectionTest extends Test
 	@:timeout(5000)
 	public function test_getObjectsUnderPointIn3D(async:Async)
 	{
-		// AIR 32 (air-oracle) lists what is drawn at the point, not what has a box there
+		// AIR 32 lists what is drawn at the point, not what has a box there
 		var root = Lib.current;
 		rootProjection(450, 275, 200);
 		var sprite = child(root, 0, 0);
@@ -1068,8 +1065,8 @@ class DisplayObjectProjectionTest extends Test
 	public function test_rootDefaultProjection(async:Async)
 	{
 		// The root's default projection, centered in the content, or at (250, 250) with no window, with a
-		// focal length measured against the content's width, or 500. AIR 32 (air-oracle) takes the size in the
-		// SWF file, whatever size the window has.
+		// focal length measured against the content's width, or 500. AIR 32 takes the size in the SWF file,
+		// whatever size the window has.
 		var root = Lib.current;
 		var object = child(root, 100, 50);
 		object.z = 100;
@@ -1218,8 +1215,8 @@ class DisplayObjectProjectionTest extends Test
 
 		// A child of the stage is drawn with the stage's projection, centered at (250, 250), with a focal
 		// length measured against the content's width, though the stage's focalLength property measures
-		// against 500. AIR 32 (air-oracle) gives (300.83099365234375, 177.56231689453125) and
-		// (219.944580078125, 129.91688537597656) for content 550 wide.
+		// against 500. AIR 32 gives (300.83099365234375, 177.56231689453125) and (219.944580078125,
+		// 129.91688537597656) for content 550 wide.
 		var container = new Sprite();
 		stage.addChild(container);
 		container.x = 20;

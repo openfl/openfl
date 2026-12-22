@@ -81,9 +81,9 @@ class Utils3D
 			throw new TypeError("Error #2007: Parameter target must be non-null.", 2007);
 		}
 
-		// As AIR 32 (air-oracle) gives it: the rotation of `mat` turned toward the one Matrix3D.pointAt()
-		// sets, by `percent` (from 0 to 1) of the shortest turn between their quaternions, at the position
-		// of `mat`, with no scale
+		// As AIR 32 gives it: the rotation of `mat` turned toward the one Matrix3D.pointAt() sets, by
+		// `percent` (from 0 to 1) of the shortest turn between their quaternions, at the position of
+		// `mat`, with no scale
 		var position = new Vector3D();
 		var from = new Vector3D();
 		var scale = new Vector3D();

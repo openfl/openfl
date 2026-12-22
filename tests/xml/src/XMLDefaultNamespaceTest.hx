@@ -9,9 +9,9 @@ import utest.Assert;
 import utest.Test;
 
 // E4XNode.defaultNamespace, which compiled ActionScript 3.0 code sets for
-// `default xml namespace = ns`. Every expected value is what AIR 32
-// (air-oracle) gives for the same ActionScript, compiled with ASC 2.0, with
-// XML.prettyPrinting = false and the statement run where these set the URI.
+// `default xml namespace = ns`. Every expected value is what AIR 32 gives
+// for the same ActionScript, compiled with ASC 2.0, with XML.prettyPrinting
+// = false and the statement run where these set the URI.
 class XMLDefaultNamespaceTest extends Test
 {
 	private static inline var SOURCE = "<a xmlns=''><b>0</b><b xmlns='U'>1</b><b xmlns='P'>2</b><c><b xmlns='U'>3</b></c></a>";

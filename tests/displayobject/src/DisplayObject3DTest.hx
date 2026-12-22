@@ -115,8 +115,7 @@ class DisplayObject3DTest extends Test
 
 	public function test_3DPropertiesMake3D()
 	{
-		// Each of them makes the object 3D, even set to the value it has; AIR 32 (air-oracle) gives this for
-		// rotationZ too
+		// Each of them makes the object 3D, even set to the value it has; AIR 32 gives this for rotationZ too
 		var sprite = new Sprite();
 		sprite.rotationX = 0;
 		Assert.isNull(sprite.transform.matrix);
@@ -158,7 +157,7 @@ class DisplayObject3DTest extends Test
 	public function test_rotationX()
 	{
 		// A rotation about x leaves the x axis and turns y toward z, as Matrix3D.recompose() does. AIR 32
-		// (air-oracle) gives 0.8660253882408142 for the cosine: it takes sines and cosines as 32-bit floats.
+		// gives 0.8660253882408142 for the cosine: it takes sines and cosines as 32-bit floats.
 		var sprite = new Sprite();
 		sprite.rotationX = 30;
 
@@ -170,8 +169,7 @@ class DisplayObject3DTest extends Test
 
 	public function test_anglesAreKeptAsSet()
 	{
-		// AIR 32 (air-oracle) gives these: a 3D object keeps the angle set, past a full turn too, and drawn it
-		// is the same turn
+		// AIR 32 gives these: a 3D object keeps the angle set, past a full turn too, and drawn it is the same turn
 		var sprite = new Sprite();
 		sprite.rotationX = 390;
 		sprite.rotationY = -190;
@@ -237,7 +235,7 @@ class DisplayObject3DTest extends Test
 
 	public function test_oddAnglesAndScales()
 	{
-		// AIR 32 (air-oracle) gives these. NaN as an angle is 0
+		// AIR 32 gives these. NaN as an angle is 0
 		var sprite = new Sprite();
 		sprite.rotationX = 10;
 		sprite.rotationX = Math.NaN;
@@ -306,8 +304,8 @@ class DisplayObject3DTest extends Test
 
 	public function test_2DPropertiesReadBackIn3D()
 	{
-		// AIR 32 (air-oracle) gives these: made 3D, a 2D object keeps its matrix, and its properties are read
-		// from it. A negative scaleY is a half turn about x with a negative scaleZ, and then scaleZ is set.
+		// AIR 32 gives these: made 3D, a 2D object keeps its matrix, and its properties are read from it. A
+		// negative scaleY is a half turn about x with a negative scaleZ, and then scaleZ is set.
 		var sprite = new Sprite();
 		sprite.rotation = 30;
 		sprite.scaleX = 2;
@@ -473,8 +471,8 @@ class DisplayObject3DTest extends Test
 			assertFloat32(480.24554443359375, projection.focalLength);
 			assertPoint(250, 250, projection.projectionCenter);
 
-			// The root's measures against the content's width, which AIR 32 (air-oracle) takes from the SWF file,
-			// not from the window, and is centered in the content
+			// The root's measures against the content's width, which AIR 32 takes from the SWF file, not from the
+			// window, and is centered in the content
 			var root = Lib.current;
 			var width = root.loaderInfo.width;
 			var height = root.loaderInfo.height;
@@ -512,9 +510,9 @@ class DisplayObject3DTest extends Test
 	@:timeout(5000)
 	public function test_local3DToGlobal(async:Async)
 	{
-		// AIR 32 (air-oracle) gives these once it has drawn the scene, within the 0.14 pixels its values are
-		// rounded by. The eye is focalLength in front of the projection center, so a point at z = 0 stays
-		// where it is and one at z = focalLength is drawn halfway to the center.
+		// AIR 32 gives these once it has drawn the scene, within the 0.14 pixels its values are rounded by.
+		// The eye is focalLength in front of the projection center, so a point at z = 0 stays where it is
+		// and one at z = focalLength is drawn halfway to the center.
 		var container = new Sprite();
 		Lib.current.addChild(container);
 		container.transform.perspectiveProjection = new PerspectiveProjection();
@@ -558,8 +556,8 @@ class DisplayObject3DTest extends Test
 	@:timeout(5000)
 	public function test_globalToLocal3D(async:Async)
 	{
-		// It undoes local3DToGlobal() on the object's own plane, in AIR 32 (air-oracle) too once the scene is
-		// drawn, but for the rounding of both there
+		// It undoes local3DToGlobal() on the object's own plane, in AIR 32 too once the scene is drawn, but
+		// for the rounding of both there
 		var container = new Sprite();
 		Lib.current.addChild(container);
 		container.transform.perspectiveProjection = new PerspectiveProjection();
@@ -639,8 +637,7 @@ class DisplayObject3DTest extends Test
 	@:timeout(5000)
 	public function test_projectionContainer(async:Async)
 	{
-		// The projection is the nearest ancestor's that sets one, past ancestors that do not, in AIR 32
-		// (air-oracle) too
+		// The projection is the nearest ancestor's that sets one, past ancestors that do not, in AIR 32 too
 		var top = new Sprite();
 		Lib.current.addChild(top);
 		top.transform.perspectiveProjection = new PerspectiveProjection();
@@ -706,9 +703,9 @@ class DisplayObject3DTest extends Test
 
 	public function test_decompose_frames()
 	{
-		// AIR 32 (air-oracle) gives these. A matrix built from the properties, with the z column skewed toward x
-		// and y, reads back as those properties: the skew leaves with the perpendicular axes, and rotationY
-		// comes back between -90 and 90. The second one is mirrored, which goes into scaleZ.
+		// AIR 32 gives these. A matrix built from the properties, with the z column skewed toward x and y, reads
+		// back as those properties: the skew leaves with the perpendicular axes, and rotationY comes back
+		// between -90 and 90. The second one is mirrored, which goes into scaleZ.
 		var sprite = new Sprite();
 
 		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([
@@ -738,8 +735,8 @@ class DisplayObject3DTest extends Test
 
 	public function test_decompose_lookingAlongX()
 	{
-		// With the x axis along z, rotationX and rotationZ cannot be told apart. AIR 32 (air-oracle) reads
-		// both as 0 from these matrices, so the turn about z is lost once a property is set.
+		// With the x axis along z, rotationX and rotationZ cannot be told apart. AIR 32 reads both as 0
+		// from these matrices, so the turn about z is lost once a property is set.
 		var sprite = new Sprite();
 		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([0.0, 0, 1, 0, -0.6, 0.8, 0, 0, -0.8, -0.6, 0, 0, 0, 0, 0, 1]));
 		assert3DProperties(0, -90, 0, 1, 1, 1, sprite);
@@ -764,7 +761,7 @@ class DisplayObject3DTest extends Test
 
 	public function test_matrix3DWithoutInverse()
 	{
-		// AIR 32 (air-oracle) gives these. A matrix with no inverse is refused, and the object stays as it is
+		// AIR 32 gives these. A matrix with no inverse is refused, and the object stays as it is
 		var sprite = new Sprite();
 		sprite.rotationX = 380;
 		assertInvalidMatrix(sprite, [0, 0, 0, 0, 0, 2, 0, 0, 1, 2, 2, 0, 0, 0, 0, 1]);
@@ -809,7 +806,7 @@ class DisplayObject3DTest extends Test
 
 	public function test_nearlyOneScales()
 	{
-		// AIR 32 (air-oracle) reads a scale less than 0.001 away from 1 as 1, and leaves the matrix alone
+		// AIR 32 reads a scale less than 0.001 away from 1 as 1, and leaves the matrix alone
 		for (value in [0.999, 0.9995, 1.0001, 1.0006])
 		{
 			var sprite = new Sprite();
@@ -864,8 +861,8 @@ class DisplayObject3DTest extends Test
 
 	public function test_settersRebuildTheMatrix()
 	{
-		// AIR 32 (air-oracle) gives these: setting an angle or a scale, to the value it has too, builds the
-		// matrix again from the properties, which loses a skew
+		// AIR 32 gives these: setting an angle or a scale, to the value it has too, builds the matrix again
+		// from the properties, which loses a skew
 		var rebuilt:Array<Float> = [2, 3, 0, 0, 0.4615386, -0.3076924, 0, 0, 0, 0, 1, 0, 6, 7, 8, 1];
 
 		assertRebuilt(rebuilt, function(sprite) sprite.rotationX = sprite.rotationX);
@@ -897,7 +894,7 @@ class DisplayObject3DTest extends Test
 
 	public function test_matrix3DOfOneObject()
 	{
-		// AIR 32 (air-oracle) gives these: a Matrix3D belongs to one display object at a time
+		// AIR 32 gives these: a Matrix3D belongs to one display object at a time
 		var first = new Sprite();
 		var second = new Sprite();
 		var matrix3D = new Matrix3D();
@@ -935,8 +932,8 @@ class DisplayObject3DTest extends Test
 
 	public function test_widthAndHeightOf3DObject()
 	{
-		// AIR 32 (air-oracle) scales the row of the matrix that the size lies along by the new size over the
-		// drawn one, and reads the properties back, so a leaning object also turns
+		// AIR 32 scales the row of the matrix that the size lies along by the new size over the drawn one,
+		// and reads the properties back, so a leaning object also turns
 		var sprite = drawnSquare(0, 0, 0);
 		sprite.rotationX = 30;
 		sprite.height = sprite.height / 2;
@@ -1020,7 +1017,7 @@ class DisplayObject3DTest extends Test
 
 	public function test_z_NaN()
 	{
-		// AIR 32 (air-oracle) takes NaN as 0, as for x and y, and keeps Infinity
+		// AIR 32 takes NaN as 0, as for x and y, and keeps Infinity
 		var sprite = new Sprite();
 		sprite.z = 5;
 		sprite.z = Math.NaN;
@@ -1031,7 +1028,7 @@ class DisplayObject3DTest extends Test
 
 	public function test_textFieldOf3DObject()
 	{
-		// TextField sets x and y through the 2D transform; the 3D matrix follows, as in AIR 32 (air-oracle)
+		// TextField sets x and y through the 2D transform; the 3D matrix follows, as in AIR 32
 		var textField = new TextField();
 		textField.z = 0;
 		textField.x = 30;
@@ -1045,7 +1042,7 @@ class DisplayObject3DTest extends Test
 
 	public function test_transformOfAnotherObject()
 	{
-		// AIR 32 (air-oracle) gives these. A 3D object given the transform of a 2D one takes its colors alone
+		// AIR 32 gives these. A 3D object given the transform of a 2D one takes its colors alone
 		var flat = new Sprite();
 		flat.transform.matrix = new Matrix(1, 0, 0, 0.5, 7, 8);
 		flat.transform.colorTransform = new ColorTransform(0.5);

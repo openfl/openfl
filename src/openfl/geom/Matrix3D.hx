@@ -1103,8 +1103,8 @@ class Matrix3D
 		var scale = new Vector3D();
 		__decompose(Orientation3D.EULER_ANGLES, position, rotation, scale);
 
-		// As AIR 32 (air-oracle) gives it: the scales go along the turned frame as forward (the at axis)
-		// z, up y and the third x
+		// As AIR 32 gives it: the scales go along the turned frame as forward (the at axis) z, up y and
+		// the third x
 		__setPointAtFrame(frame, scale.z, scale.y, scale.x);
 	}
 
@@ -1643,11 +1643,11 @@ class Matrix3D
 		return m;
 	}
 
-	// The frame pointAt() turns to, as AIR 32 (air-oracle) gives it, as 18 numbers: the directions it
-	// turns to, d (toward `pos` from the position), e (the screen's up, (0, -1, 0), made perpendicular to
-	// d) and f = d x e, then the object's axes it turns from, a (`at`), b (`up` made perpendicular to a)
-	// and c = a x b. The defaults are at = (0, 1, 0) and up = (0, 0, 1). Null where AIR leaves the matrix
-	// as it is: `pos` at the position, straight up or down from it, or `at` and `up` parallel.
+	// The frame pointAt() turns to, as AIR 32 gives it, as 18 numbers: the directions it turns to, d
+	// (toward `pos` from the position), e (the screen's up, (0, -1, 0), made perpendicular to d) and f =
+	// d x e, then the object's axes it turns from, a (`at`), b (`up` made perpendicular to a) and c = a x
+	// b. The defaults are at = (0, 1, 0) and up = (0, 0, 1). Null where AIR leaves the matrix as it is:
+	// `pos` at the position, straight up or down from it, or `at` and `up` parallel.
 	@:noCompletion private function __getPointAtFrame(pos:Vector3D, at:Vector3D, up:Vector3D):Array<Float>
 	{
 		if (at == null) at = new Vector3D(0, 1, 0);
@@ -1711,11 +1711,11 @@ class Matrix3D
 		rawData[15] = 1;
 	}
 
-	// Flash's decomposition, as AIR 32 (air-oracle) gives it: the axes are made perpendicular first
-	// (Gram-Schmidt), so a skew is dropped and the scales are the lengths left, a mirrored matrix gets a
-	// negative z scale, and the rotation is that of the perpendicular axes: Euler angles with no special
-	// case where y is 90 degrees, a quaternion, or the axis and angle of that quaternion. A w row takes part
-	// in making the axes perpendicular, not in their lengths.
+	// Flash's decomposition, as AIR 32 gives it: the axes are made perpendicular first (Gram-Schmidt), so a
+	// skew is dropped and the scales are the lengths left, a mirrored matrix gets a negative z scale, and
+	// the rotation is that of the perpendicular axes: Euler angles with no special case where y is 90
+	// degrees, a quaternion, or the axis and angle of that quaternion. A w row takes part in making the axes
+	// perpendicular, not in their lengths.
 	@:noCompletion private function __decompose(orientationStyle:Orientation3D, pos:Vector3D, rot:Vector3D, scale:Vector3D):Void
 	{
 		var m = rawData;
@@ -1817,8 +1817,8 @@ class Matrix3D
 	}
 
 	// The quaternion, into `output`, of the rotation whose columns are x, y and z; past a half turn, from its
-	// largest component, the first on a tie, as AIR 32 (air-oracle) gives it. The diagonal is compared as Flash
-	// keeps numbers (float32), so that a tie there is one here.
+	// largest component, the first on a tie, as AIR 32 gives it. The diagonal is compared as Flash keeps
+	// numbers (float32), so that a tie there is one here.
 	@:noCompletion private static function __getQuaternion(x0:Float, x1:Float, x2:Float, y0:Float, y1:Float, y2:Float, z0:Float, z1:Float, z2:Float,
 			output:Vector3D):Void
 	{

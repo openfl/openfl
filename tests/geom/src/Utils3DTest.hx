@@ -14,8 +14,8 @@ class Utils3DTest extends Test
 {
 	public function test_projectVector()
 	{
-		// AIR 32 (air-oracle) gives these: x and y as they are drawn, z divided too, and w the depth it divides by,
-		// in a new vector. The w of the vector given is not used.
+		// AIR 32 gives these: x and y as they are drawn, z divided too, and w the depth it divides by, in a new
+		// vector. The w of the vector given is not used.
 		var vector = new Vector3D(10, 20, 30, 9);
 		var result = Utils3D.projectVector(new PerspectiveProjection().toMatrix3D(), vector);
 		assertVector(160.08186056246086, 320.1637211249217, 1, 30, result);
@@ -40,8 +40,8 @@ class Utils3DTest extends Test
 
 	public function test_projectVectors()
 	{
-		// AIR 32 (air-oracle) gives these: x and y as they are drawn, from the start of projectedVertices, and into
-		// the third value of each uvt, one over the depth
+		// AIR 32 gives these: x and y as they are drawn, from the start of projectedVertices, and into the third
+		// value of each uvt, one over the depth
 		var vertices = Vector.ofArray([10.0, 20, 30, -5, 6, 100, 1, 2, -400]);
 		var projected = new Vector<Float>();
 		var uvts = Vector.ofArray([0.0, 0, 0, 1, 0, 0, 0.5, 0.5, 0]);
@@ -87,8 +87,8 @@ class Utils3DTest extends Test
 
 	public function test_pointTowards()
 	{
-		// AIR 32 (air-oracle) gives these: the matrix's rotation turned by percent (0 to 1) of the shortest
-		// turn toward the one Matrix3D.pointAt() sets, at the matrix's position, with no scale; a new matrix
+		// AIR 32 gives these: the matrix's rotation turned by percent (0 to 1) of the shortest turn toward
+		// the one Matrix3D.pointAt() sets, at the matrix's position, with no scale; a new matrix
 		var matrix = scaledMoved();
 		var result = Utils3D.pointTowards(0.5, matrix, new Vector3D(-5, 3, 2));
 		Assert.notEquals(matrix, result);

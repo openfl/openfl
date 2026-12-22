@@ -278,9 +278,9 @@ class DisplayObjectRenderer extends EventDispatcher
 		var in3D = displayObject.__renderTransform3D != null && renderer.__type != DOM;
 		var tilemapIn3D = in3D && renderer.__type != OPENGL && displayObject.__drawableType == TILEMAP;
 
-		// AIR 32 (air-oracle) draws an object cached as a bitmap with 3D objects inside it, and no filters, as
-		// if it were not cached: they are drawn in 3D, not in its plane or cut to its flat bounds. A stage
-		// with no 3D object pays nothing more.
+		// AIR 32 draws an object cached as a bitmap with 3D objects inside it, and no filters, as if it were
+		// not cached: they are drawn in 3D, not in its plane or cut to its flat bounds. A stage with no 3D
+		// object pays nothing more.
 		var cacheAsBitmap = displayObject.cacheAsBitmap;
 		var stage = displayObject.stage;
 

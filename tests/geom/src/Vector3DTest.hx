@@ -206,8 +206,8 @@ class Vector3DTest extends Test
 		Assert.equals(true, a.nearEquals(b, 0.11, false));
 		Assert.equals(true, a.nearEquals(c, 0.03, false));
 
-		// AIR 32 (air-oracle) gives these: with allFour, where x, y and z are near enough, it sets w to the
-		// other vector's, and compares that itself with the tolerance, not the difference of the two
+		// AIR 32 gives these: with allFour, where x, y and z are near enough, it sets w to the other
+		// vector's, and compares that itself with the tolerance, not the difference of the two
 		Assert.equals(false, a.nearEquals(b, 0.11, true));
 		Assert.equals(2.2, a.w);
 		Assert.equals(2.2, b.w);
@@ -333,7 +333,7 @@ class Vector3DTest extends Test
 		var b = new Vector3D(3.1, 6.2, -5.3, 2.0);
 		var c = new Vector3D(3.1, 6.2, -5.3, 5.1); // w ignored
 
-		// AIR 32 (air-oracle) gives these
+		// AIR 32 gives these
 		Assert.equals(0.0, Vector3D.angleBetween(a, a));
 		Assert.floatEquals(1.380156328601877, Vector3D.angleBetween(a, b), 1e-12);
 		Assert.floatEquals(1.380156328601877, Vector3D.angleBetween(a, c), 1e-12);
@@ -434,8 +434,7 @@ class Vector3DTest extends Test
 
 		Assert.isTrue(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 9), 1));
 		Assert.isFalse(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 9), 1, true));
-		// AIR 32 (air-oracle) gives false here, though every component is within the tolerance, and true for
-		// a w near 0
+		// AIR 32 gives false here, though every component is within the tolerance, and true for a w near 0
 		Assert.isFalse(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 4.5), 1, true));
 		Assert.isTrue(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 0.5), 1, true));
 		Assert.isTrue(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, -0.5), 1, true));

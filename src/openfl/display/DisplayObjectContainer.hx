@@ -812,9 +812,9 @@ class DisplayObjectContainer extends InteractiveObject
 		Matrix.__pool.release(childWorldTransform);
 	}
 
-	// AIR 32 (air-oracle) measures a container drawn in 3D as one plane, by the corners of the box around all
-	// it holds, unless something in it is in 3D itself: then each part is measured where it is drawn. False
-	// for such a container, and for one that is measured flat.
+	// AIR 32 measures a container drawn in 3D as one plane, by the corners of the box around all it holds,
+	// unless something in it is in 3D itself: then each part is measured where it is drawn. False for such a
+	// container, and for one that is measured flat.
 	@:noCompletion private function __getFlatBounds3D(rect:Rectangle):Bool
 	{
 		var target = DisplayObject.__boundsTarget;

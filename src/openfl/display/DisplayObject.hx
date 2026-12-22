@@ -1839,8 +1839,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		{
 			if (this != __boundsObject && parent != null && parent != target && parent.__renderTransform3D == null)
 			{
-				// As AIR 32 (air-oracle) measures a 2D container with this inside: the box in the parent's
-				// space first, then the box of that box in the target's
+				// As AIR 32 measures a 2D container with this inside: the box in the parent's space first,
+				// then the box of that box in the target's
 				var toParent = Matrix.__pool.get();
 				toParent.copyFrom(parent.__renderTransform);
 				toParent.invert();
@@ -2001,8 +2001,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		rect.y -= __transform.ty;
 	}
 
-	// The bounds that width and height measure. As AIR 32 (air-oracle) measures them, an object drawn in 3D,
-	// or with something drawn in 3D inside it, measures where it is drawn, in its parent's space, as
+	// The bounds that width and height measure. As AIR 32 measures them, an object drawn in 3D, or with
+	// something drawn in 3D inside it, measures where it is drawn, in its parent's space, as
 	// getBounds(parent) does. On a stage with no 3D object, nothing more is looked at.
 	@:noCompletion private function __getSizeBounds(rect:Rectangle):Void
 	{
