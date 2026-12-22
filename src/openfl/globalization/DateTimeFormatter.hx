@@ -1,421 +1,302 @@
 package openfl.globalization;
 
-import haxe.EnumTools.EnumValueTools;
+#if !flash
 import openfl.Vector;
+#if !(js && html5)
+import openfl.errors.TypeError;
+import openfl.globalization._internal.CodePoints;
+import openfl.globalization._internal.DateData;
+import openfl.globalization._internal.DatePattern;
+import openfl.globalization._internal.DateText;
+import openfl.globalization._internal.LocaleChoice;
+import openfl.globalization._internal.LocaleData;
+#elseif haxe4
+import haxe.EnumTools.EnumValueTools;
+import js.lib.intl.DateTimeFormat;
 // openfl.globalization has a StringTools of its own
 import StringTools;
-#if (js && html5 && haxe4)
-import js.lib.intl.DateTimeFormat;
 #end
 
-#if !flash
 #if !(js && html5)
+/**
+	The DateTimeFormatter class writes dates and times as the people of a locale
+	write them, or by a pattern of your own.
+
+	OpenFL has data for the locales that Adobe AIR knows on Windows, and writes
+	what AIR writes there. In a web browser the browser's own data is used, and
+	the result for a locale can differ a little.
+
+	In some locales Flash uses another calendar than the Gregorian one: the
+	Buddhist one in Thailand, that of Umm al-Qura in Saudi Arabia, and the
+	Persian one in Iran and Afghanistan. `getMonthNames()` gives the names of
+	the Gregorian months in all of them.
+
+	@see `openfl.globalization.DateTimeStyle`
+	@see `openfl.globalization.LocaleID`
+**/
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 @:final class DateTimeFormatter
 {
-	private static var WEEKDAY_NAMES_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-	private static var MONTH_NAMES_EN = [
-		"January",
-		"February",
-		"March",
-		"April",
-		"May",
-		"June",
-		"July",
-		"August",
-		"September",
-		"October",
-		"November",
-		"December"
-	];
-	private static inline var MERIDIEM_AM = "AM";
-	private static inline var MERIDIEM_PM = "PM";
-	private static inline var ERA_AD_LONG = "Anno Domini";
-	private static inline var ERA_AD_SHORT = "AD";
-	private static inline var ERA_AD_NARROW = "A";
+	/**
+		The name of the locale whose conventions this formatter uses.
 
-	public static function getAvailableLocaleIDNames():Vector<String>
-	{
-		return new Vector<String>(1, true, ["en-US"]);
-	}
+		It can be another one than `requestedLocaleIDName`, if there is no data
+		for that one.
+	**/
+	public var actualLocaleIDName(get, never):String;
 
-	public function new(requestedLocaleIDName:String, dateStyle:DateTimeStyle = LONG, timeStyle:DateTimeStyle = LONG)
-	{
-		this.requestedLocaleIDName = requestedLocaleIDName;
-
-		this.setDateTimeStyles(dateStyle, timeStyle);
-		this.actualLocaleIDName = "en-US";
-		this.lastOperationStatus = NO_ERROR;
-	}
-
-	private var dateStyle:DateTimeStyle;
-	private var timeStyle:DateTimeStyle;
-	private var dateTimePattern:String;
-
-	public function getDateStyle():DateTimeStyle
-	{
-		this.lastOperationStatus = NO_ERROR;
-		return this.dateStyle;
-	}
-
-	public function getTimeStyle():DateTimeStyle
-	{
-		this.lastOperationStatus = NO_ERROR;
-		return this.timeStyle;
-	}
-
-	public function getDateTimePattern():String
-	{
-		this.lastOperationStatus = NO_ERROR;
-		return this.dateTimePattern;
-	}
-
-	public function getFirstWeekday():Int
-	{
-		this.lastOperationStatus = NO_ERROR;
-		return 0;
-	}
-
-	public var actualLocaleIDName(default, null):String;
-	public var requestedLocaleIDName(default, null):String;
+	/**
+		Tells how the last call to this formatter went.
+	**/
 	public var lastOperationStatus(default, null):LastOperationStatus;
 
-	public function format(date:Date):String
+	/**
+		The name of the locale that was given to the constructor.
+	**/
+	public var requestedLocaleIDName(get, never):String;
+
+	@:noCompletion private var __dateStyle:DateTimeStyle;
+	@:noCompletion private var __locale:LocaleChoice;
+	@:noCompletion private var __pattern:DatePattern;
+	@:noCompletion private var __text:DateText;
+	@:noCompletion private var __timeStyle:DateTimeStyle;
+
+	/**
+		The pattern that writes the date, if it is not the one to show.
+	**/
+	@:noCompletion private var __writtenPattern:DatePattern;
+
+	/**
+		Creates a formatter for a locale.
+
+		`lastOperationStatus` is `USING_FALLBACK_WARNING` or
+		`USING_DEFAULT_WARNING` if another locale is used in place of the one
+		asked for. It is `USING_FALLBACK_WARNING` too if one of the styles is
+		`MEDIUM`, which is written as `LONG` is.
+
+		@param requestedLocaleIDName The name of a locale, such as `"en-US"`, or
+			`LocaleID.DEFAULT` for the user's own.
+		@param dateStyle How long the date is.
+		@param timeStyle How long the time is.
+		@throws TypeError If the name is `null`, or a style is `CUSTOM`.
+	**/
+	public function new(requestedLocaleIDName:String, dateStyle:DateTimeStyle = LONG, timeStyle:DateTimeStyle = LONG)
 	{
-		if (this.dateStyle == CUSTOM || this.timeStyle == CUSTOM)
+		__locale = new LocaleChoice(requestedLocaleIDName);
+		if (dateStyle == CUSTOM || timeStyle == CUSTOM)
 		{
-			var result = this.formatPattern(date, false);
-			this.lastOperationStatus = NO_ERROR;
-			return result;
+			// AIR says so, whatever it means
+			throw new TypeError("Error #2007: Parameter Constructor Failed must be non-null.", 2007);
 		}
-		var result = this.formatStyles(date, false);
-		this.lastOperationStatus = NO_ERROR;
+		__text = DateData.getDateText(__locale.actualName);
+		setDateTimeStyles(dateStyle, timeStyle);
+		if (lastOperationStatus == NO_ERROR) lastOperationStatus = __locale.status;
+	}
+
+	/**
+		Writes a date in the time zone of the computer.
+
+		@param dateTime A date from the year 1601 to the year 30827.
+		@return The text, or an empty string if the date is another one, with
+			`lastOperationStatus` set to `ILLEGAL_ARGUMENT_ERROR`. If the text
+			has more than 255 characters, it is an empty string and
+			`BUFFER_OVERFLOW_ERROR`.
+		@throws TypeError If the date is `null`.
+	**/
+	public function format(dateTime:Date):String
+	{
+		return __format(dateTime, false);
+	}
+
+	/**
+		Writes a date in universal time (UTC).
+
+		@param dateTime A date from the year 1601 to the year 30827.
+		@return The text, as from `format()`.
+		@throws TypeError If the date is `null`.
+	**/
+	public function formatUTC(dateTime:Date):String
+	{
+		return __format(dateTime, true);
+	}
+
+	@:noCompletion private function __format(dateTime:Date, utc:Bool):String
+	{
+		LocaleChoice.checkNonNull(dateTime, "dateTime");
+		var result = __writtenPattern.format(dateTime, utc, __text);
+		if (result == null)
+		{
+			lastOperationStatus = ILLEGAL_ARGUMENT_ERROR;
+			return "";
+		}
+		if (CodePoints.lengthOf(result) > DatePattern.MAX_LENGTH)
+		{
+			lastOperationStatus = BUFFER_OVERFLOW_ERROR;
+			return "";
+		}
+		lastOperationStatus = NO_ERROR;
 		return result;
 	}
 
-	public function formatUTC(date:Date):String
+	/**
+		Gives the names of all locales that this class has data for.
+	**/
+	public static function getAvailableLocaleIDNames():Vector<String>
 	{
-		if (this.dateTimePattern != null)
-		{
-			var result = this.formatPattern(date, true);
-			this.lastOperationStatus = NO_ERROR;
-			return result;
-		}
-		var result = this.formatStyles(date, true);
-		this.lastOperationStatus = NO_ERROR;
-		return result;
+		return Vector.ofArray(LocaleData.getNames());
 	}
 
-	private function formatStyles(date:Date, utc:Bool):String
+	/**
+		Gives the style of the date, which is `CUSTOM` after
+		`setDateTimePattern()`.
+	**/
+	public function getDateStyle():DateTimeStyle
 	{
-		var result = "";
-		if (this.dateStyle != NONE)
-		{
-			#if haxe4
-			var fullYear = utc ? date.getUTCFullYear() : date.getFullYear();
-			var month = utc ? date.getUTCMonth() : date.getMonth();
-			var dateOfMonth = utc ? date.getUTCDate() : date.getDate();
-			var weekday = utc ? date.getUTCDay() : date.getDay();
-			#else
-			var fullYear = date.getFullYear();
-			var month = date.getMonth();
-			var dateOfMonth = date.getDate();
-			var weekday = date.getDay();
-			#end
-			result += switch (this.dateStyle)
-			{
-				case MEDIUM: '${MONTH_NAMES_EN[month]} ${dateOfMonth}, ${fullYear}';
-				case SHORT: '${month + 1}/${dateOfMonth}/${fullYear}';
-				default: '${WEEKDAY_NAMES_EN[weekday]}, ${MONTH_NAMES_EN[month]} ${dateOfMonth}, ${fullYear}';
-			};
-			if (this.timeStyle != NONE)
-			{
-				result += " ";
-			}
-		}
-		if (this.timeStyle != NONE)
-		{
-			#if haxe4
-			var hours = utc ? date.getUTCHours() : date.getHours();
-			var minutes = utc ? date.getUTCMinutes() : date.getMinutes();
-			var seconds = utc ? date.getUTCSeconds() : date.getSeconds();
-			#else
-			var hours = date.getHours();
-			var minutes = date.getMinutes();
-			var seconds = date.getSeconds();
-			#end
-			var meridiem = MERIDIEM_AM;
-			if (hours > 12)
-			{
-				hours -= 12;
-				meridiem = MERIDIEM_PM;
-			}
-			result += switch (this.timeStyle)
-			{
-				case SHORT: '${hours}:${StringTools.lpad(Std.string(minutes), "0", 2)} ${meridiem}';
-				default: '${hours}:${StringTools.lpad(Std.string(minutes), "0", 2)}:${StringTools.lpad(Std.string(seconds), "0", 2)} ${meridiem}';
-			};
-		}
-		return result;
+		lastOperationStatus = NO_ERROR;
+		return __dateStyle;
 	}
 
-	private function formatPattern(date:Date, utc:Bool):String
+	/**
+		Gives the pattern in use.
+	**/
+	public function getDateTimePattern():String
 	{
-		var result = "";
-		var tokens = DateTimeFormatTokenizer.tokenize(this.dateTimePattern);
-		#if haxe4
-		var fullYear = utc ? date.getUTCFullYear() : date.getFullYear();
-		var month = utc ? date.getUTCMonth() : date.getMonth();
-		var dateOfMonth = utc ? date.getUTCDate() : date.getDate();
-		var weekday = utc ? date.getUTCDay() : date.getDay();
-		var hours = utc ? date.getUTCHours() : date.getHours();
-		var minutes = utc ? date.getUTCMinutes() : date.getMinutes();
-		var seconds = utc ? date.getUTCSeconds() : date.getSeconds();
-		#else
-		var fullYear = date.getFullYear();
-		var month = date.getMonth();
-		var dateOfMonth = date.getDate();
-		var weekday = date.getDay();
-		var hours = date.getHours();
-		var minutes = date.getMinutes();
-		var seconds = date.getSeconds();
-		#end
-
-		for (token in tokens)
-		{
-			result += switch (token)
-			{
-				case Invalid(_): "";
-				case Text(text): text;
-				case Era(length): // G
-					switch (length)
-					{
-						case 5: ERA_AD_NARROW;
-						case 4: ERA_AD_LONG;
-						default: ERA_AD_SHORT;
-					}
-				case Year(length): // y
-					switch (length)
-					{
-						case 1: Std.string(fullYear);
-						default:
-							var yearString = StringTools.lpad(Std.string(fullYear), "0", length);
-							yearString.substr(yearString.length - length, length);
-					}
-				case Month(length): // M
-					switch (length)
-					{
-						case 1: Std.string(month + 1);
-						case 2: StringTools.lpad(Std.string(month + 1), "0", 2);
-						case 3: getMonthNames(LONG_ABBREVIATION)[month];
-						case 5: getMonthNames(SHORT_ABBREVIATION)[month];
-						default: getMonthNames(FULL)[month];
-					}
-				case Date(length): // d
-					switch (length)
-					{
-						case 1: Std.string(dateOfMonth + 1);
-						default: StringTools.lpad(Std.string(dateOfMonth + 1), "0", 2);
-					}
-				case Weekday(length): // E
-					switch (length)
-					{
-						case 5: getWeekdayNames(SHORT_ABBREVIATION)[weekday];
-						case 4: getWeekdayNames(FULL)[weekday];
-						default: getWeekdayNames(LONG_ABBREVIATION)[weekday];
-					}
-				case Quarter(_): // Q
-					""; // not supported
-				case WeekOfYear(_): // w
-					""; // not supported
-				case DayOfYear(_): // D
-					""; // not supported
-				case DayOfWeekOccurence: // F
-					""; // not supported
-				case WeekOfMonth: // W
-					""; // not supported
-				case AMPM: // a
-					(hours >= 12) ? MERIDIEM_PM : MERIDIEM_AM;
-				case Hour11(length): // K
-					var hours2 = hours % 12;
-					if (hours2 == 0)
-					{
-						hours2 = 12;
-					}
-					hours2--;
-					switch (length)
-					{
-						case 1: Std.string(hours2);
-						default: StringTools.lpad(Std.string(hours2), "0", 2);
-					}
-				case Hour12(length): // h
-					var hours2 = hours % 12;
-					if (hours2 == 0)
-					{
-						hours2 = 12;
-					}
-					switch (length)
-					{
-						case 1: Std.string(hours2);
-						default: StringTools.lpad(Std.string(hours2), "0", 2);
-					}
-				case Hour23(length): // H
-					switch (length)
-					{
-						case 1: Std.string(hours);
-						default: StringTools.lpad(Std.string(hours), "0", 2);
-					}
-				case Hour24(length): // k
-					switch (length)
-					{
-						case 1: Std.string(hours + 1);
-						default: StringTools.lpad(Std.string(hours + 1), "0", 2);
-					}
-				case Minute(length): // m
-					switch (length)
-					{
-						case 1: Std.string(minutes);
-						default: StringTools.lpad(Std.string(minutes), "0", 2);
-					}
-				case Second(length): // s
-					switch (length)
-					{
-						case 1: Std.string(seconds);
-						default: StringTools.lpad(Std.string(seconds), "0", 2);
-					}
-				case Millisecond(length): // S
-					""; // not supported
-				case TimeZoneDST(length): // z
-					""; // not supported
-				case TimeZoneOffset(length): // Z
-					""; // not supported
-				case TimeZone(length): // v
-					""; // not supported
-			}
-		}
-		return result;
+		lastOperationStatus = NO_ERROR;
+		return __pattern.text;
 	}
 
+	/**
+		Gives the day that a week starts with in this locale, where 0 is Sunday.
+	**/
+	public function getFirstWeekday():Int
+	{
+		lastOperationStatus = NO_ERROR;
+		return __text.firstWeekday;
+	}
+
+	/**
+		Gives the names of the twelve months.
+
+		@param nameStyle How long the names are. The two abbreviations are the
+			same.
+		@param context `FORMAT` for the names as they are in a date, beside the
+			number of a day. Many languages have another form of them there.
+	**/
 	public function getMonthNames(nameStyle:DateTimeNameStyle = FULL, context:DateTimeNameContext = STANDALONE):Vector<String>
 	{
-		if (nameStyle == FULL)
-		{
-			var result = new Vector(MONTH_NAMES_EN.length, true, MONTH_NAMES_EN);
-			this.lastOperationStatus = NO_ERROR;
-			return result;
-		}
-		var result = new Vector(MONTH_NAMES_EN.length, true, MONTH_NAMES_EN.map(function(monthName:String):String
-		{
-			return monthName.substr(0, 3);
-		}));
-		this.lastOperationStatus = NO_ERROR;
-		return result;
+		lastOperationStatus = NO_ERROR;
+		return Vector.ofArray((nameStyle != FULL ? __text.shortMonths : context == FORMAT ? __text.monthsInDate : __text.months).copy());
 	}
 
+	/**
+		Gives the style of the time, which is `CUSTOM` after
+		`setDateTimePattern()`.
+	**/
+	public function getTimeStyle():DateTimeStyle
+	{
+		lastOperationStatus = NO_ERROR;
+		return __timeStyle;
+	}
+
+	/**
+		Gives the names of the days of the week, starting with Sunday.
+
+		@param nameStyle How long the names are.
+		@param context It makes no difference.
+	**/
 	public function getWeekdayNames(nameStyle:DateTimeNameStyle = FULL, context:DateTimeNameContext = STANDALONE):Vector<String>
 	{
-		if (nameStyle == FULL)
+		lastOperationStatus = NO_ERROR;
+		return Vector.ofArray(switch (nameStyle)
 		{
-			var result = new Vector(WEEKDAY_NAMES_EN.length, true, WEEKDAY_NAMES_EN);
-			this.lastOperationStatus = NO_ERROR;
-			return result;
-		}
-		var abbrLength = nameStyle == SHORT_ABBREVIATION ? 2 : 3;
-		var result = new Vector(WEEKDAY_NAMES_EN.length, true, WEEKDAY_NAMES_EN.map(function(weekdayName:String):String
-		{
-			return weekdayName.substr(0, abbrLength);
-		}));
-		this.lastOperationStatus = NO_ERROR;
-		return result;
+			case LONG_ABBREVIATION: __text.shortWeekdays.copy();
+			case SHORT_ABBREVIATION: __text.narrowWeekdays.copy();
+			default: __text.weekdays.copy();
+		});
 	}
 
+	/**
+		Sets the pattern to write dates with. Each letter stands for a part of
+		the date, and the number of letters says how it is written:
+
+		| Letter | Part |
+		| --- | --- |
+		| `G` | the era |
+		| `y` | the year, and with `yy` its last two digits |
+		| `M` | the month: `M` or `MM` for its number, `MMM` for its short name, `MMMM` for its name |
+		| `d` | the day of the month |
+		| `E` | the day of the week: `EEE` for its short name, `EEEE` for its name |
+		| `a` | the word for the time before noon, or after it |
+		| `h` | the hour from 1 to 12 |
+		| `H` | the hour from 0 to 23 |
+		| `m`, `s` | the minute and the second |
+
+		`K` is written as `h` is, and `k` as `H` is. The letters `Q`, `w`, `D`,
+		`F`, `W`, `S`, `z`, `Z` and `v` are left out, and `lastOperationStatus`
+		is `UNSUPPORTED_ERROR` then. Text goes between single quotes, and two
+		quotes stand for one. All other characters stand for themselves.
+
+		`lastOperationStatus` is `PATTERN_SYNTAX_ERROR` if the pattern has
+		another letter or is longer than 255 characters. The pattern stays as it
+		was then.
+
+		@throws TypeError If the pattern is `null`.
+	**/
+	public function setDateTimePattern(pattern:String):Void
+	{
+		LocaleChoice.checkNonNull(pattern, "pattern");
+		var parsed = new DatePattern(pattern);
+		lastOperationStatus = parsed.status;
+		if (parsed.status == PATTERN_SYNTAX_ERROR) return;
+		__dateStyle = CUSTOM;
+		__timeStyle = CUSTOM;
+		__pattern = parsed;
+		__writtenPattern = parsed;
+	}
+
+	/**
+		Sets the styles to write dates and times with.
+
+		`lastOperationStatus` is `ILLEGAL_ARGUMENT_ERROR` if one of them is
+		`CUSTOM`, and nothing changes. It is `USING_FALLBACK_WARNING` if one of
+		them is `MEDIUM`, which is written as `LONG` is.
+	**/
 	public function setDateTimeStyles(dateStyle:DateTimeStyle = LONG, timeStyle:DateTimeStyle = LONG):Void
 	{
 		if (dateStyle == CUSTOM || timeStyle == CUSTOM)
 		{
-			this.lastOperationStatus = ILLEGAL_ARGUMENT_ERROR;
+			lastOperationStatus = ILLEGAL_ARGUMENT_ERROR;
 			return;
 		}
-		this.dateStyle = dateStyle;
-		this.timeStyle = timeStyle;
-		this.dateTimePattern = switch (dateStyle)
-		{
-			case NONE: "";
-			case MEDIUM: "MMMM d, yyyy";
-			case SHORT: "M/d/yyyy";
-			default: "EEEE, MMMM d, yyyy";
-		}
-		if (dateStyle != NONE && timeStyle != NONE)
-		{
-			this.dateTimePattern += " ";
-		}
-		this.dateTimePattern += switch (timeStyle)
-		{
-			case NONE: "";
-			case SHORT: "h:mm a";
-			default: "h:mm:ss a";
-		}
-		this.lastOperationStatus = NO_ERROR;
+		__dateStyle = dateStyle;
+		__timeStyle = timeStyle;
+		__pattern = __joinPatterns(__pick(dateStyle, __text.longDate, __text.shortDate), __pick(timeStyle, __text.longTime, __text.shortTime));
+		__writtenPattern = __joinPatterns(__pick(dateStyle, __text.writtenLongDate, __text.writtenShortDate),
+			__pick(timeStyle, __text.longTime, __text.writtenShortTime));
+		lastOperationStatus = dateStyle == MEDIUM || timeStyle == MEDIUM ? USING_FALLBACK_WARNING : NO_ERROR;
 	}
 
-	public function setDateTimePattern(pattern:String):Void
+	@:noCompletion private static function __pick(style:DateTimeStyle, long:String, short:String):String
 	{
-		if (pattern == null || pattern.length > 255)
-		{
-			this.lastOperationStatus = PATTERN_SYNTAX_ERROR;
-			return;
-		}
-		this.dateStyle = CUSTOM;
-		this.timeStyle = CUSTOM;
-		this.dateTimePattern = pattern;
-		try
-		{
-			var tokens = DateTimeFormatTokenizer.tokenize(this.dateTimePattern);
-			this.lastOperationStatus = NO_ERROR;
-			for (token in tokens)
-			{
-				switch (token)
-				{
-					case Invalid(_):
-						this.lastOperationStatus = PATTERN_SYNTAX_ERROR;
-						return;
-					case Quarter(_): // not supported
-						this.lastOperationStatus = UNSUPPORTED_ERROR;
-						return;
-					case WeekOfYear(_): // not supported
-						this.lastOperationStatus = UNSUPPORTED_ERROR;
-						return;
-					case DayOfYear(_): // not supported
-						this.lastOperationStatus = UNSUPPORTED_ERROR;
-						return;
-					case DayOfWeekOccurence: // not supported
-						this.lastOperationStatus = UNSUPPORTED_ERROR;
-						return;
-					case WeekOfMonth: // not supported
-						this.lastOperationStatus = UNSUPPORTED_ERROR;
-						return;
-					case Millisecond(_): // not supported
-						this.lastOperationStatus = UNSUPPORTED_ERROR;
-					case TimeZoneDST(_): // not supported by Intl.DateTimeFormat
-						this.lastOperationStatus = UNSUPPORTED_ERROR;
-						return;
-					case TimeZoneOffset(_): // not supported by Intl.DateTimeFormat
-						this.lastOperationStatus = UNSUPPORTED_ERROR;
-						return;
-					case TimeZone(_): // not supported by Intl.DateTimeFormat
-						this.lastOperationStatus = UNSUPPORTED_ERROR;
-						return;
-					default: // do nothing
-				}
-			}
-		}
-		catch (e:Dynamic)
-		{
-			// something went terribly wrong!
-			trace("Date time tokenization error: " + e);
-			this.dateTimePattern = "";
-			this.lastOperationStatus = PATTERN_SYNTAX_ERROR;
-			return;
-		}
+		return style == NONE ? "" : style == SHORT ? short : long;
+	}
+
+	@:noCompletion private static function __joinPatterns(date:String, time:String):DatePattern
+	{
+		return new DatePattern(date == "" || time == "" ? date + time : date + " " + time);
+	}
+
+	@:noCompletion private function get_actualLocaleIDName():String
+	{
+		return __locale.actualName;
+	}
+
+	@:noCompletion private function get_requestedLocaleIDName():String
+	{
+		return __locale.requestedName;
 	}
 }
 #elseif haxe4
@@ -861,7 +742,6 @@ import js.lib.intl.DateTimeFormat;
 		this.dateTimePattern = pattern;
 	}
 }
-#end
 
 private class DateTimeFormatTokenizer
 {
@@ -1019,6 +899,7 @@ private enum DateTimeFormatToken
 	TimeZoneDST(length:Int);
 	TimeZoneOffset(length:Int);
 }
+#end
 #else
 typedef DateTimeFormatter = flash.globalization.DateTimeFormatter;
 #end

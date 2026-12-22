@@ -171,6 +171,14 @@ import openfl.system.Capabilities;
 		return __names;
 	}
 
+	/**
+		The place of a locale in the names, which is its place in the tables.
+	**/
+	public static function indexOf(name:String):Int
+	{
+		return __getNames().indexOf(name);
+	}
+
 	public static function isAvailable(name:String):Bool
 	{
 		#if (js && html5)
@@ -184,7 +192,7 @@ import openfl.system.Capabilities;
 			return false;
 		}
 		#else
-		return __getNames().indexOf(name) >= 0;
+		return indexOf(name) >= 0;
 		#end
 	}
 
@@ -416,7 +424,7 @@ import openfl.system.Capabilities;
 	#else
 	private static function __getRecord(table:String, name:String, place:Int, length:Int):String
 	{
-		var index = __getNames().indexOf(name) * 4 + place;
+		var index = indexOf(name) * 4 + place;
 		var record = 0;
 		for (i in 0...length)
 		{
