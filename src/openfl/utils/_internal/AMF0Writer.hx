@@ -155,7 +155,8 @@ class AMF0Writer extends AMFWriter
 			var elements:Array<Dynamic> = key;
 			return elements.join(",");
 		}
-		if (type == String || Reflect.isFunction(Reflect.field(key, "toString")))
+		// in JavaScript every object has one, which says nothing of it
+		if (Reflect.field(key, "toString") != Reflect.field({}, "toString"))
 		{
 			return Std.string(key);
 		}

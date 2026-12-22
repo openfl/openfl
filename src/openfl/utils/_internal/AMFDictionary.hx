@@ -9,8 +9,8 @@ import openfl.utils.Dictionary;
 /**
 	A Dictionary while it is read from AMF, which can have keys of every kind.
 	A map of Haxe has one kind of keys, so `toMap()` gives the map for the keys
-	that there are. This one stays when no other could hold them all, or when
-	what was read refers to it already.
+	that there are, or this one when no other could hold them all. The map is
+	the same one after more keys of its kind.
 
 	A key is the same as its string in ActionScript 3.0, unless it is an
 	object, and one that is a whole number comes back as an Int.
@@ -19,8 +19,9 @@ import openfl.utils.Dictionary;
 @SuppressWarnings(["checkstyle:Dynamic", "checkstyle:FieldDocComment"])
 class AMFDictionary implements IMap<Dynamic, Dynamic>
 {
-	public var isReferenced:Bool;
-
+	#if (openfljs && js)
+	@:noCompletion private var __dictionary:Dictionary<Dynamic, Dynamic>;
+	#end
 	@:noCompletion private var __ints:IntMap<Dynamic>;
 	@:noCompletion private var __objects:IMap<Dynamic, Dynamic>;
 	@:noCompletion private var __strings:StringMap<Dynamic>;
@@ -28,7 +29,6 @@ class AMFDictionary implements IMap<Dynamic, Dynamic>
 
 	public function new(weakKeys:Bool)
 	{
-		isReferenced = false;
 		__weakKeys = weakKeys;
 		__reset();
 	}
@@ -36,12 +36,12 @@ class AMFDictionary implements IMap<Dynamic, Dynamic>
 	public function toMap():Dynamic
 	{
 		#if (openfljs && js)
-		var dictionary = new Dictionary<Dynamic, Dynamic>(__weakKeys);
+		if (__dictionary == null) __dictionary = new Dictionary(__weakKeys);
 		for (key in keys())
 		{
-			dictionary.set(key, get(key));
+			__dictionary.set(key, get(key));
 		}
-		return dictionary;
+		return __dictionary;
 		#else
 		var hasInts = __ints.keys().hasNext();
 		var hasStrings = __strings.keys().hasNext();

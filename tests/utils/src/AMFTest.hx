@@ -8,6 +8,7 @@ import openfl.utils.Endian;
 import openfl.utils.IDataInput;
 import openfl.utils.IDataOutput;
 import openfl.utils.IExternalizable;
+import openfl.utils.Object;
 import openfl.Lib;
 import openfl.Vector;
 import utest.Assert;
@@ -296,6 +297,65 @@ class AMFTest extends Test
 		Assert.equals("090501110100" + "1102", write(AMF3, ([strings = new Dictionary<String, Int>(), strings] : Array<Dynamic>)));
 	}
 
+	public function test_write_dictionary_names()
+	{
+		// what String() gives for the key
+		checkName("1,2", [1, 2]);
+		checkName("[class AMFOne]", AMFOne);
+		checkName("[object AMFOne]", new AMFOne());
+		checkName("named", new AMFNamed());
+	}
+
+	private static function checkName(name:String, key:Dynamic, ?pos:haxe.PosInfos):Void
+	{
+		var dictionary = new Dictionary<Object, Int>();
+		dictionary[key] = 1;
+		var bytes = new ByteArray();
+		bytes.endian = BIG_ENDIAN;
+		bytes.writeUTF(name);
+		Assert.equals("03" + toHex(bytes) + "003ff0000000000000" + "000009", write(AMF0, dictionary), null, pos);
+	}
+
+	public function test_write_references()
+	{
+		var bytes = new ByteArray();
+		var values:Array<Dynamic> = [bytes, Date.fromTime(0), new Dictionary<String, Int>(), Vector.ofArray([1]), {}, [], new AMFOne()];
+		for (value in values)
+		{
+			// the array is the first object, and this the second
+			var twice = write(AMF0, ([value, value] : Array<Dynamic>));
+			Assert.isTrue(StringTools.endsWith(twice, "000131070001000009"), twice);
+			twice = write(AMF3, ([value, value] : Array<Dynamic>));
+			Assert.isTrue(StringTools.endsWith(twice, "02"), twice);
+		}
+	}
+
+	public function test_write_references_amf0_last()
+	{
+		// a reference has 16 bits, and the array is the first object
+		var array:Array<Dynamic> = [for (i in 0...0xFFFF) {}];
+		var last = array[0xFFFE];
+		array.push(last);
+		Assert.equals("07ffff000009", writeEnd(array, 6));
+		#if !flash
+		// Flash Player goes on at 0, so that it refers to another object
+		array.pop();
+		array.push(last = {});
+		array.push(last);
+		Assert.equals("03000009000009", writeEnd(array, 7));
+		#end
+	}
+
+	private static function writeEnd(value:Dynamic, length:Int):String
+	{
+		var bytes = new ByteArray();
+		bytes.objectEncoding = AMF0;
+		bytes.writeObject(value);
+		var end = new ByteArray();
+		end.writeBytes(bytes, (bytes.length : Int) - length);
+		return toHex(end);
+	}
+
 	public function test_write_typed()
 	{
 		var one = new AMFOne();
@@ -423,10 +483,12 @@ class AMFTest extends Test
 			ids.push(errorID(function() output.writeBytes(bytes, 4)));
 			ids.push(errorID(function() output.writeBytes(bytes, 3, 1)));
 			ids.push(errorID(function() output.writeBytes(bytes, 0, 4)));
+			ids.push(errorID(function() output.writeBytes(bytes, -1)));
+			ids.push(errorID(function() output.writeBytes(bytes, 0, -1)));
 			ids.push(errorID(function() output.writeBytes(null)));
 		};
 		Assert.equals("0a070d616c2e457874", write(AMF3, new AMFExternal()));
-		Assert.equals("2006,2006,2006,2007", ids.join(","));
+		Assert.equals("2006,2006,2006,2006,2006,2007", ids.join(","));
 	}
 
 	public function test_output_errors()
@@ -814,6 +876,79 @@ class AMFTest extends Test
 		Assert.isTrue(names.fixed);
 	}
 
+	public function test_read_vector_of_bools()
+	{
+		var value:Dynamic = read(AMF3, "100500010302");
+		#if flash
+		var bools:Vector<Object> = value;
+		#else
+		// it has a class of its own
+		var bools:Vector<Bool> = value;
+		#end
+		Assert.equals(2, (bools.length : Int));
+		Assert.equals(true, bools[0]);
+		Assert.equals(false, bools[1]);
+
+		var mixed:Vector<Object> = read(AMF3, "1005000103060361");
+		Assert.equals(true, mixed[0]);
+		Assert.equals("a", mixed[1]);
+	}
+
+	public function test_read_array_length_amf0()
+	{
+		var array:Array<Dynamic> = read(AMF0, "08000fffff000009");
+		Assert.equals(0xFFFFF, array.length);
+	}
+
+	public function test_read_dictionary_in_itself()
+	{
+		var dictionary:Dictionary<String, Dynamic> = read(AMF3, "11030006036b1100");
+		Assert.isTrue(dictionary["k"] == dictionary);
+
+		var ints:Dictionary<Int, Dynamic> = read(AMF3, "1105000603351100" + "0603360401");
+		Assert.isTrue(ints[5] == ints);
+		Assert.equals(1, ints[6]);
+
+		var objects:Dictionary<{}, Dynamic> = read(AMF3, "1103000a0b01011100");
+		for (key in objects)
+		{
+			Assert.isTrue(objects[key] == objects);
+		}
+
+		// it is known as one of Strings only after the value
+		dictionary = read(AMF3, "1107000603350401" + "06036b1100" + "0603360402");
+		Assert.isTrue(dictionary["k"] == dictionary);
+		#if (!flash && !openfljs) // a whole number is an int there, also as a key
+		Assert.equals(1, dictionary["5"]);
+		Assert.equals(2, dictionary["6"]);
+		#end
+	}
+
+	public function test_read_dictionary_of_any_keys()
+	{
+		var strings:Dictionary<Object, Int> = read(AMF3, "11030006036b0401");
+		Assert.equals(1, strings["k"]);
+		var names:Dictionary<Dynamic, Int> = read(AMF3, "11030006036b0401");
+		Assert.equals(1, names["k"]);
+		var ints:Dictionary<Object, String> = read(AMF3, "110300060335060378");
+		Assert.equals("x", ints[5]);
+
+		var mixed:Dictionary<Object, Int> = read(AMF3, "11050006036b0401" + "0a0b01010402");
+		var count = 0;
+		for (key in mixed)
+		{
+			count += mixed[key];
+		}
+		Assert.equals(3, count);
+		Assert.equals(1, mixed["k"]);
+
+		// and those that were not read
+		var other = new Dictionary<Object, Int>();
+		other["k"] = 2;
+		strings = other;
+		Assert.equals(2, strings["k"]);
+	}
+
 	public function test_read_dictionaries()
 	{
 		var strings:Dictionary<String, Int> = read(AMF3, "11030006036b0401");
@@ -1152,6 +1287,16 @@ class AMFOne
 	public var z:Int = 4;
 
 	public function new() {}
+}
+
+class AMFNamed
+{
+	public function new() {}
+
+	@:keep public function toString():String
+	{
+		return "named";
+	}
 }
 
 class AMFPlain

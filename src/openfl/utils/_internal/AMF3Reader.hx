@@ -161,21 +161,19 @@ class AMF3Reader extends AMFReader
 		for (i in 0...length)
 		{
 			var key:Dynamic = read();
-			var value:Dynamic = read();
 			if (key == null || (key is Float) || (key is Bool)) throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
-			entries.set(key, value);
+			// the value may refer to the dictionary, whose kind its keys tell
+			entries.set(key, null);
+			entries.set(key, read());
 		}
 
-		// a map of Haxe has one kind of keys, which could not be known before
-		if (!entries.isReferenced) __objects[reference] = entries.toMap();
-		return __objects[reference];
+		return __objects[reference] = entries.toMap();
 	}
 
 	@:noCompletion override private function __getObject(reference:Int):Dynamic
 	{
 		var object:Dynamic = super.__getObject(reference);
-		if ((object is AMFDictionary)) (object : AMFDictionary).isReferenced = true;
-		return object;
+		return (object is AMFDictionary) ? (object : AMFDictionary).toMap() : object;
 	}
 
 	@:noCompletion private function __readIntVector(length:Int):Dynamic
