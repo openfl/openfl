@@ -804,6 +804,40 @@ class Event
 	public static inline var UNLOAD:EventType<Event> = "unload";
 
 	/**
+		The `Event.USER_IDLE` constant defines the value of the `type`
+		property of a `userIdle` event object. It is dispatched when
+		the user has used neither the keyboard nor the mouse for some time.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The NativeApplication object. |
+		| `target` | The NativeApplication object. |
+
+		@see `openfl.desktop.NativeApplication.idleThreshold`
+	**/
+	public static inline var USER_IDLE:EventType<Event> = "userIdle";
+
+	/**
+		The `Event.USER_PRESENT` constant defines the value of the `type`
+		property of a `userPresent` event object. It is dispatched
+		when the user is back after a `userIdle` event.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The NativeApplication object. |
+		| `target` | The NativeApplication object. |
+
+		@see `openfl.desktop.NativeApplication.idleThreshold`
+	**/
+	public static inline var USER_PRESENT:EventType<Event> = "userPresent";
+
+	/**
 		The `Event.VIDEO_FRAME` constant defines the value of the `type`
 		property of a `videoFrame` event object. It is dispatched by a Camera
 		object when a new frame of video is available.

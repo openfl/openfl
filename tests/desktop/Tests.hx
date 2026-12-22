@@ -7,9 +7,18 @@ class Tests
 	{
 		var runner = new Runner();
 		#if (!flash || air)
+		#if (sys || air)
+		runner.addCase(new BrowserInvokeEventTest());
+		#end
 		runner.addCase(new ClipboardDataTest());
 		#if (sys || air)
 		runner.addCase(new InteractiveIconTest());
+		#end
+		#if (!flash && sys)
+		runner.addCase(new LoginItemTest());
+		#end
+		#if (sys || air)
+		runner.addCase(new NativeApplicationTest());
 		#end
 		runner.addCase(new NativeDragEventTest());
 		runner.addCase(new NativeDragManagerTest());
