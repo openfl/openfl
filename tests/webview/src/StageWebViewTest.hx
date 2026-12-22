@@ -913,6 +913,9 @@ class StageWebViewTest extends Test
 		other.stage = null;
 		stage.focus = field;
 		Assert.same(["stage focusIn"], events);
+		events = [];
+		view.assignFocus();
+		Assert.same(["stage focusOut", "focusIn", "focusOut", "stage focusIn"], events);
 
 		other.stage = stage;
 		other.assignFocus();
@@ -1047,9 +1050,12 @@ class StageWebViewTest extends Test
 		var frame = new Event(Event.ENTER_FRAME);
 		var scale = stage.window.scale;
 
+		var hadListeners = [stage.hasEventListener(Event.ENTER_FRAME), stage.hasEventListener(FocusEvent.FOCUS_IN)];
+
 		view.viewPort = new Rectangle(20, 30, 80, 60);
 		view.loadString(RED);
 		Assert.isFalse(view.__webView.visible);
+		Assert.equals(stage.window, view.__webView.window);
 
 		view.stage = stage;
 		placeIs(20 / scale, 30 / scale, 80 / scale, 60 / scale);
@@ -1087,6 +1093,7 @@ class StageWebViewTest extends Test
 
 		view.stage = null;
 		Assert.isFalse(view.__webView.visible);
+		Assert.same(hadListeners, [stage.hasEventListener(Event.ENTER_FRAME), stage.hasEventListener(FocusEvent.FOCUS_IN)]);
 
 		// nor does it follow the stage it was on
 		view.viewPort = new Rectangle(3, 4, 50, 60);
@@ -1343,13 +1350,20 @@ class StageWebViewTest extends Test
 
 		for (type in types)
 		{
-			view.addEventListener(type, function(event:Event) events.push(name + event.type));
+			view.addEventListener(type, function(event:Event)
+			{
+				events.push(name + event.type);
+				Assert.isFalse(event.bubbles);
+				Assert.isFalse(event.cancelable);
+			});
 		}
 
 		view.addEventListener(LocationChangeEvent.LOCATION_CHANGE, function(event)
 		{
 			events.push(name + event.type + " " + event.location);
 			Assert.equals(event.location, view.location);
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
 		});
 		view.addEventListener(LocationChangeEvent.LOCATION_CHANGING, function(event)
 		{
