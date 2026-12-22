@@ -254,12 +254,9 @@ class AMF3Reader extends AMFReader
 				isExternalizable: header & 2 != 0,
 				names: []
 			};
-			if (!traits.isExternalizable)
+			for (i in 0...header >> 3)
 			{
-				for (i in 0...header >> 3)
-				{
-					traits.names.push(__readText());
-				}
+				traits.names.push(__readText());
 			}
 			__traits.push(traits);
 		}

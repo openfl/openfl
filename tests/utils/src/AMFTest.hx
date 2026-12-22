@@ -708,6 +708,11 @@ class AMFTest extends Test
 		Assert.equals("11030006037a0401", write(AMF3, dictionary));
 		Assert.equals(2, calls);
 
+		// nor has one that writes itself
+		AMFExternal.writes = null;
+		checkWrites("100006616c2e457874000009", "0a070d616c2e457874", new AMFExternal());
+		Assert.equals(2, calls);
+
 		// but they have in AMF0
 		Assert.equals("08000000010005657874726102000165000000" + "3ff0000000000000000162" + "06000009", write(AMF0, [1]));
 		Assert.equals("030005657874726102000165000000" + "3ff0000000000000000162" + "06000009", write(AMF0, dictionary));
@@ -1122,6 +1127,18 @@ class AMFTest extends Test
 	{
 		var external:AMFExternal = read(AMF3, "0a130d616c2e4578740b76616c75650405");
 		Assert.equals(5, external.value);
+	}
+
+	public function test_read_external_with_member_count()
+	{
+		// nothing writes such traits with names, but Flash Player reads them
+		var next = -1;
+		AMFExternal.reads = function(external, input) next = input.readByte();
+		var external:AMFExternal = read(AMF3, "0a170d616c2e457874036103");
+		Assert.isTrue((external is AMFExternal));
+		Assert.equals(3, next);
+		read(AMF3, "0a0f0d616c2e45787405");
+		Assert.equals(5, next);
 	}
 
 	public function test_read_external_not_known()
