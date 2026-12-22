@@ -543,5 +543,70 @@ class GestureTest extends Test
 		Assert.equals("mouseDown,mouseUp,mouseDown,mouseUp", mouse.join(","));
 		Multitouch.mapTouchToMouse = true;
 	}
+
+	// Only the one mouse event that Lime makes of a touch is dropped, not the next one of the mouse itself
+	public function test_mapTouchToMouse_own()
+	{
+		if (noStage()) return;
+
+		Multitouch.inputMode = MultitouchInputMode.NONE;
+		Multitouch.mapTouchToMouse = false;
+		var mouse:Array<String> = [];
+		var listener = function(event:MouseEvent) mouse.push(event.type + " " + event.localX);
+		sprite.addEventListener(MouseEvent.MOUSE_DOWN, listener);
+		sprite.addEventListener(MouseEvent.MOUSE_MOVE, listener);
+		var window = stage.window;
+		var down = function(x:Float):String
+		{
+			mouse = [];
+			window.onMouseDown.dispatch(x, 50, 0);
+			return mouse.join(",");
+		};
+		var move = function(x:Float):String
+		{
+			mouse = [];
+			window.onMouseMove.dispatch(x, 50);
+			stage.__dispatchPendingMouseEvent();
+			return mouse.join(",");
+		};
+
+		touch("start", 1, 60, 50, 1000);
+		Assert.equals("", down(60));
+		Assert.equals("mouseDown 41", down(61));
+		touch("move", 1, 62, 50, 1100);
+		Assert.equals("", move(62));
+		Assert.equals("mouseMove 43", move(63));
+
+		// a second finger has no mouse event
+		touch("start", 2, 160, 50, 1200);
+		Assert.equals("mouseDown 44", down(64));
+		touch("end", 2, 160, 50, 1300);
+		Assert.equals("mouseDown 45", down(65));
+		// nor has a canceled touch
+		touch("cancel", 1, 62, 50, 1400);
+		Assert.equals("mouseDown 46", down(66));
+
+		// one that never came is not waited for beyond the frame
+		touch("start", 1, 60, 50, 2000);
+		update();
+		Assert.equals("mouseDown 47", down(67));
+		touch("cancel", 1, 60, 50, 2100);
+
+		// the mouse event of a touch in another window goes to that window
+		var other = new Touch(0.1, 0.1, 5, 0, 0, 1, window.id + 1);
+		Touch.onStart.dispatch(other);
+		Assert.equals("mouseDown 48", down(68));
+		Touch.onCancel.dispatch(other);
+
+		// a stage whose window is closed still hears of touches
+		@:privateAccess stage.window = null;
+		Touch.onStart.dispatch(other);
+		Touch.onCancel.dispatch(other);
+		@:privateAccess stage.window = window;
+		Assert.equals("mouseDown 49", down(69));
+
+		window.onMouseUp.dispatch(69, 50, 0);
+		Multitouch.mapTouchToMouse = true;
+	}
 	#end
 }
