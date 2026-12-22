@@ -21,8 +21,8 @@ import haxe.ds.ArraySort;
 	public static inline var UNGREEDY:Int = 16;
 	public static inline var DUPNAMES:Int = 32;
 
-	// The most a program may hold, as PCRE2 refuses a pattern that compiles too large
-	@:noCompletion private static inline var MAX_CODE:Int = 1048576;
+	// A program holds less than two to this power, as PCRE2 refuses a pattern that compiles too large
+	@:noCompletion private static inline var MAX_CODE_BITS:Int = 20;
 	@:noCompletion private static inline var MAX_CODE_POINT:Int = 0x10FFFF;
 	@:noCompletion private static inline var MAX_REPEAT:Int = 65535;
 	@:noCompletion private static inline var MAX_NAME:Int = 32;
@@ -1704,7 +1704,7 @@ import haxe.ds.ArraySort;
 	@:noCompletion private function __emit(node:RegExpNode):Void
 	{
 		var code = __program.code;
-		if (code.length > MAX_CODE) __error();
+		if (code.length >> MAX_CODE_BITS != 0) __error();
 		switch (node)
 		{
 			case Empty, Nothing:

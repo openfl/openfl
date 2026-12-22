@@ -141,8 +141,8 @@ package openfl.utils._internal;
 
 	/**
 		After a successful `exec()`: the start and end of each group, group 0
-		being the whole match, as code point indexes, -1 for a group that did
-		not take part.
+		being the whole match, as code point indexes. A group that did not
+		take part starts at -1.
 	**/
 	public var captures:Array<Int>;
 
@@ -241,9 +241,8 @@ package openfl.utils._internal;
 				captures = [regs[__keep], end];
 				for (group in 1...groupCount + 1)
 				{
-					var captured = __isCaptured(group);
-					var from = captured ? regs[2 * group] : -1;
-					var to = captured ? regs[2 * group + 1] : -1;
+					var from = __isCaptured(group) ? regs[2 * group] : -1;
+					var to = regs[2 * group + 1];
 					captures.push(from);
 					// Flash Player gives a group that starts after its end, see __repeatedLength(), all the text from there
 					captures.push(to < from ? length : to);
