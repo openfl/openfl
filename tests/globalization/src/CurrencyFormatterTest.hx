@@ -455,6 +455,23 @@ class CurrencyFormatterTest extends Test
 		Assert.equals(15, formatter.parse("\u06615").value);
 	}
 
+	public function test_parse_signsInCurrency()
+	{
+		// the text, the negative and the positive format, and what Flash reads
+		for (line in [
+			"($55|0|0|", "$55)|0|0|", "x$5|1|0|5 x$", "x$5|1|1|", "5$x|1|1|5 $x", "5x|5|1|5 x", "--$5|1|0|-5 -$", "-($5|1|0|-5 ($", "--5$|5|1|",
+			"-5$-|5|1|", "5$--|7|1|-5 $-", "$5--|3|0|", "\u202A|1|0|", "\u202A|0|0|", "$ - 5|2|0|5 $ -"
+		])
+		{
+			var parts = line.split("|");
+			var formatter = createFormatter();
+			formatter.negativeCurrencyFormat = Std.parseInt(parts[1]);
+			formatter.positiveCurrencyFormat = Std.parseInt(parts[2]);
+			var result = formatter.parse(parts[0]);
+			Assert.equals(parts[3], Math.isNaN(result.value) ? "" : result.value + " " + result.currencyString, line);
+		}
+	}
+
 	public function test_parse_noAmount()
 	{
 		var formatter = createFormatter();

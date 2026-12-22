@@ -132,7 +132,7 @@ import openfl.globalization.LastOperationStatus;
 
 	public function getPositivePattern():String
 	{
-		return currencyISOCode == null ? "n" : POSITIVE_AMOUNTS[positiveFormat];
+		return POSITIVE_AMOUNTS[positiveFormat];
 	}
 
 	private function __check(isValid:Bool):Bool
@@ -291,7 +291,7 @@ import openfl.globalization.LastOperationStatus;
 		for (i in 0...end)
 		{
 			if (i == point) text += decimalSeparator;
-			if (i < point && separators.indexOf(point - i) >= 0) text += groupingSeparator;
+			if (separators.indexOf(point - i) >= 0) text += groupingSeparator;
 			// a zero before the decimal separator can go only if a digit is left
 			if (i == 0 && point == 1 && digits[0] == 0 && !leadingZero && end > point) continue;
 			text += CodePoints.toString(digitsType + digits[i]);

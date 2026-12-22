@@ -154,8 +154,7 @@ package openfl.globalization._internal;
 	{
 		if (!__isDoubledShort || start + 2 >= codes.length) return null;
 		if (CaseMap.getLowerCase(codes[start]) != CaseMap.getLowerCase(codes[start + 1])) return null;
-		var group = findGroup(codes, start + 1);
-		return group != null && group.isLetters ? group : null;
+		return findGroup(codes, start + 1);
 	}
 
 	/**
@@ -197,7 +196,10 @@ package openfl.globalization._internal;
 	private static function __getWeight(code:Int):Int
 	{
 		if (code >= FIRST_SYMBOL && code <= LAST_SYMBOL) return SYMBOLS + code - FIRST_SYMBOL;
-		var isHan = (code >= 0x3400 && code < 0xA000) || (code >= 0xF900 && code < 0xFB00) || (code >= 0x20000 && code < 0x40000);
+		// the Han characters come last, first those that Unicode had first, and before them the Korean syllables
+		if (code >= 0xAC00 && code < 0xD7A4) return HAN - 0x10000 + code;
+		if (code >= 0x3400 && code < 0x4DC0) return HAN + 0x10000 + code;
+		var isHan = (code >= 0x4E00 && code < 0xA000) || (code >= 0xF900 && code < 0xFB00) || (code >= 0x20000 && code < 0x40000);
 		return (isHan ? HAN : OTHERS) + code;
 	}
 

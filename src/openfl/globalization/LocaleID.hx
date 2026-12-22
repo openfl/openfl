@@ -212,7 +212,7 @@ import openfl.Vector;
 	**/
 	public function getKeysAndValues():Object
 	{
-		lastOperationStatus = __name.values[__name.values.length - 1] == "" ? UNEXPECTED_TOKEN : NO_ERROR;
+		lastOperationStatus = __name.get(__name.lastKey) == "" ? UNEXPECTED_TOKEN : NO_ERROR;
 		var object:Dynamic = {};
 		for (key in __name.keys)
 		{
