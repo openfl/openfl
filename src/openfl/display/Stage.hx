@@ -6,6 +6,8 @@ import haxe.ds.ArraySort;
 import openfl.utils._internal.Log;
 import openfl.utils._internal.GestureRecognizer;
 import openfl.utils._internal.TouchData;
+import openfl.accessibility.AccessibilityImplementation;
+import openfl.accessibility.AccessibilityProperties;
 import openfl.display3D.Context3D;
 import openfl.display.Application as OpenFLApplication;
 import openfl.errors.IllegalOperationError;
@@ -4363,6 +4365,16 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	#end
 
 	// Get & Set Methods
+	@:noCompletion private override function set_accessibilityImplementation(value:AccessibilityImplementation):AccessibilityImplementation
+	{
+		throw new IllegalOperationError("Error #2071: The Stage class does not implement this property or method.", 2071);
+	}
+
+	@:noCompletion private override function set_accessibilityProperties(value:AccessibilityProperties):AccessibilityProperties
+	{
+		throw new IllegalOperationError("Error #2071: The Stage class does not implement this property or method.", 2071);
+	}
+
 	@:noCompletion private static function get_supportsOrientationChange():Bool
 	{
 		#if (lime >= "8.3.0")

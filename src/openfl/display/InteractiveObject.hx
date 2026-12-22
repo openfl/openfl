@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.accessibility.AccessibilityImplementation;
 import openfl.errors.RangeError;
 import openfl.events.Event;
 import openfl.geom.Rectangle;
@@ -1053,7 +1054,18 @@ import openfl.geom.Rectangle;
 @:access(openfl.events.Event)
 class InteractiveObject extends DisplayObject
 {
-	// @:noCompletion @:dox(hide) public var accessibilityImplementation:openfl.accessibility.AccessibilityImplementation;
+	/**
+		The current accessibility implementation of this InteractiveObject,
+		which a component sets to an object of its own subclass of
+		AccessibilityImplementation.
+
+		_OpenFL target support:_ OpenFL has no connection to screen readers, so
+		the property only holds the object.
+
+		@throws IllegalOperationError It is set on the Stage (#2071).
+	**/
+	public var accessibilityImplementation(get, set):AccessibilityImplementation;
+
 	// @:noCompletion @:dox(hide) public var contextMenu:openfl.ui.ContextMenu;
 
 	/**
@@ -1193,6 +1205,7 @@ class InteractiveObject extends DisplayObject
 	**/
 	public var tabIndex(get, set):Int;
 
+	@:noCompletion private var __accessibilityImplementation:AccessibilityImplementation;
 	@:noCompletion private var __tabEnabled:Null<Bool>;
 	@:noCompletion private var __tabIndex:Int;
 
@@ -1200,6 +1213,10 @@ class InteractiveObject extends DisplayObject
 	@:noCompletion private static function __init__()
 	{
 		untyped Object.defineProperties(InteractiveObject.prototype, {
+			"accessibilityImplementation": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_accessibilityImplementation (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_accessibilityImplementation (v); }")
+			},
 			"tabEnabled": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_tabEnabled (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_tabEnabled (v); }")
@@ -1294,6 +1311,16 @@ class InteractiveObject extends DisplayObject
 	}
 
 	// Get & Set Methods
+	@:noCompletion private function get_accessibilityImplementation():AccessibilityImplementation
+	{
+		return __accessibilityImplementation;
+	}
+
+	@:noCompletion private function set_accessibilityImplementation(value:AccessibilityImplementation):AccessibilityImplementation
+	{
+		return __accessibilityImplementation = value;
+	}
+
 	@:noCompletion private function get_tabEnabled():Bool
 	{
 		return __tabEnabled == true ? true : false;
