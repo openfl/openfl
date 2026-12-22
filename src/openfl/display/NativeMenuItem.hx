@@ -204,7 +204,7 @@ class NativeMenuItem extends EventDispatcher
 
 		this.isSeparator = isSeparator;
 
-		__label = label != null ? label : "";
+		__label = label;
 		__checked = false;
 		__enabled = true;
 		__keyEquivalentModifiers = [__hasCommandKey() ? Keyboard.COMMAND : Keyboard.CONTROL];
@@ -403,8 +403,6 @@ class NativeMenuItem extends EventDispatcher
 		{
 			throw new IllegalOperationError("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
 		}
-
-		if (value == __submenu) return value;
 
 		var menu = this.menu;
 		if (menu != null) menu.__checkSubmenu(value);
