@@ -7,10 +7,12 @@ import openfl.display.NativeWindow;
 import openfl.display.NativeWindowInitOptions;
 import openfl.display.NativeWindowResize;
 import openfl.display.NativeWindowType;
+import openfl.desktop.NativeApplication;
 import openfl.desktop.NotificationType;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.events.Event;
+import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import utest.Assert;
@@ -329,10 +331,9 @@ class NativeWindowTest extends Test
 
 		a.visible = b.visible = owned.visible = true;
 
-		if (!a.orderInFrontOf(b) || !a.orderToFront())
+		if (#if flash !a.orderInFrontOf(b) || !a.orderToFront() #else !a.stage.window.orderAbove(b.stage.window) #end)
 		{
-			// AIR refuses this too on a desktop that is not shown, and Lime on a system without it. orderToFront() alone
-			// does not tell: without an active window it has nothing to be put in front of
+			// AIR refuses this too on a desktop that is not shown, and Lime on a system without it
 			Assert.pass("Skipping the order of windows");
 			a.close();
 			b.close();
@@ -340,6 +341,8 @@ class NativeWindowTest extends Test
 			return;
 		}
 
+		Assert.isTrue(a.orderInFrontOf(b));
+		Assert.isTrue(a.orderToFront());
 		checkOrder([b, a, owned]);
 		Assert.isTrue(b.orderToFront());
 		checkOrder([a, owned, b]);
@@ -381,6 +384,137 @@ class NativeWindowTest extends Test
 		hidden.close();
 	}
 
+	#if !flash
+	// The order the application's windows are in, for those that are named
+	private function order(windows:Array<NotedWindow>):String
+	{
+		var names = [];
+		for (nativeWindow in @:privateAccess NativeWindow.__order)
+		{
+			for (window in windows)
+			{
+				if (@:privateAccess nativeWindow.__window == window) names.push(window.name);
+			}
+		}
+		return names.join(" ");
+	}
+
+	public function test_order_isAskedOfTheSystem():Void
+	{
+		var a = create();
+		var b = create();
+		var owned = create(a);
+		var deep = create(owned);
+		var other = create(b);
+		var application = NativeApplication.nativeApplication;
+		var activeWindow = application.activeWindow;
+		var windows = [
+			NotedWindow.replace(a, "a"),
+			NotedWindow.replace(b, "b"),
+			NotedWindow.replace(owned, "owned"),
+			NotedWindow.replace(deep, "deep"),
+			NotedWindow.replace(other, "other")
+		];
+		NotedWindow.log = [];
+
+		// Where a window goes, those it owns go too, and theirs
+		Assert.isTrue(a.orderInFrontOf(b));
+		NotedWindow.check(["a above b", "owned above a", "deep above owned"]);
+		Assert.equals("b a owned deep other", order(windows));
+		Assert.isTrue(a.orderInBackOf(b));
+		NotedWindow.check(["a below b", "owned above a", "deep above owned"]);
+		Assert.equals("a owned deep b other", order(windows));
+		Assert.isTrue(b.orderToBack());
+		NotedWindow.check(["b to back", "other above b"]);
+		Assert.equals("b other a owned deep", order(windows));
+
+		// Whoever owns the other's owner must stay behind it, and any other window need not
+		Assert.isFalse(a.orderInFrontOf(deep));
+		Assert.isFalse(deep.orderInBackOf(a));
+		NotedWindow.check([]);
+		Assert.isTrue(b.orderInFrontOf(deep));
+		NotedWindow.check(["b above deep", "other above b"]);
+		Assert.isTrue(b.orderInBackOf(a));
+		NotedWindow.check(["b below a", "other above b"]);
+
+		// An active application's window goes in front of its others, wherever other applications' windows are
+		@:privateAccess application.__activeWindow = b;
+		Assert.isTrue(other.orderToFront());
+		NotedWindow.check(["other above deep"]);
+		Assert.isTrue(deep.orderToFront());
+		NotedWindow.check(["deep above other"]);
+		Assert.isTrue(deep.orderToFront());
+		NotedWindow.check(["deep above other"]);
+
+		// Those that are always in front are in front of all others, and are ordered among themselves
+		other.alwaysInFront = true;
+		NotedWindow.check([]);
+		b.alwaysInFront = true;
+		NotedWindow.check(["b on top", "other on top"]);
+		b.alwaysInFront = true;
+		NotedWindow.check([]);
+		other.orderToFront();
+		NotedWindow.check(["other above b"]);
+		a.orderToFront();
+		NotedWindow.check(["a above deep", "owned above a", "deep above owned"]);
+		b.alwaysInFront = false;
+		NotedWindow.check(["b not on top", "other not on top"]);
+
+		// The active window goes in front of the windows of other applications as well, as does any window while there
+		// is none
+		Assert.isTrue(b.orderToFront());
+		NotedWindow.check(["b on top", "b not on top", "other above b"]);
+		@:privateAccess application.__activeWindow = null;
+		Assert.isTrue(a.orderToFront());
+		NotedWindow.check(["a on top", "a not on top", "owned above a", "deep above owned"]);
+		Assert.equals("b other a owned deep", order(windows));
+
+		// Windows that are not seen are left alone
+		@:privateAccess application.__activeWindow = a;
+		owned.visible = deep.visible = false;
+		Assert.isTrue(b.orderToFront());
+		NotedWindow.check(["b above a", "other above b"]);
+		Assert.isTrue(a.orderToBack());
+		NotedWindow.check(["a to back"]);
+		@:privateAccess windows[0].__minimized = true;
+		Assert.isFalse(a.orderToFront());
+		Assert.isFalse(a.orderToBack());
+		Assert.isFalse(a.orderInFrontOf(b));
+		Assert.isFalse(b.orderInFrontOf(a));
+		Assert.isFalse(a.orderInBackOf(b));
+		Assert.isFalse(b.orderInBackOf(a));
+		NotedWindow.check([]);
+		@:privateAccess windows[0].__minimized = false;
+
+		// A window that is shown is in front of the others, and one that is seen already stays where it is
+		var before = order(windows);
+		a.visible = true;
+		b.visible = true;
+		Assert.equals(before, order(windows));
+		a.visible = false;
+		Assert.equals(before, order(windows));
+		a.visible = true;
+		Assert.equals(StringTools.trim(StringTools.replace(" " + before, " a ", " ")) + " a", order(windows));
+		NotedWindow.check([]);
+
+		// What the system refuses changes nothing
+		before = order(windows);
+		windows[0].refuses = true;
+		@:privateAccess application.__activeWindow = b;
+		Assert.isFalse(a.orderInFrontOf(b));
+		Assert.isFalse(a.orderInBackOf(b));
+		Assert.isFalse(a.orderToBack());
+		Assert.isFalse(a.orderToFront());
+		NotedWindow.check(["a above b", "a below b", "a to back", "a above other"]);
+		Assert.equals(before, order(windows));
+
+		@:privateAccess application.__activeWindow = activeWindow;
+		for (window in windows) window.putBack();
+		a.close();
+		b.close();
+	}
+	#end
+
 	private function checkOrder(expected:Array<NativeWindow>, ?pos:haxe.PosInfos):Void
 	{
 		#if flash
@@ -409,6 +543,14 @@ class NativeWindowTest extends Test
 		nativeWindow.notifyUser(NotificationType.INFORMATIONAL);
 		nativeWindow.notifyUser(NotificationType.CRITICAL);
 		raises(2007, "Error #2007: Parameter value must be non-null.", function() nativeWindow.notifyUser(null));
+		#if (!flash && lime >= "8.4.0")
+		var window = NotedWindow.replace(nativeWindow, "it");
+		NotedWindow.log = [];
+		nativeWindow.notifyUser(NotificationType.INFORMATIONAL);
+		nativeWindow.notifyUser(NotificationType.CRITICAL);
+		NotedWindow.check(["it flashes briefly", "it flashes until focused"]);
+		window.putBack();
+		#end
 		nativeWindow.close();
 	}
 
@@ -425,6 +567,23 @@ class NativeWindowTest extends Test
 		Assert.equals("60,80", result.x + "," + result.y);
 		Assert.equals("10,20", point.x + "," + point.y);
 		Assert.isNull(nativeWindow.globalToScreen(null));
+
+		#if (!flash && lime >= "8.4.0")
+		// On a display with two pixels to a point, the stage is drawn twice as large, and the desktop still has points
+		var window = NotedWindow.replace(nativeWindow, "it");
+		@:privateAccess
+		{
+			window.__scale = 2;
+			window.__x = 50;
+			window.__y = 60;
+			var matrix = nativeWindow.stage.__displayMatrix;
+			nativeWindow.stage.__displayMatrix = new Matrix(2, 0, 0, 2, 0, 0);
+			result = nativeWindow.globalToScreen(point);
+			nativeWindow.stage.__displayMatrix = matrix;
+		}
+		Assert.equals("60,80", result.x + "," + result.y);
+		window.putBack();
+		#end
 		nativeWindow.close();
 	}
 
@@ -450,6 +609,9 @@ class NativeWindowTest extends Test
 			Assert.isFalse(nativeWindow.orderToBack());
 			Assert.isFalse(nativeWindow.alwaysInFront);
 			nativeWindow.notifyUser(NotificationType.CRITICAL);
+			#if !flash
+			nativeWindow.alwaysInFront = true;
+			#end
 			var other = create();
 			other.visible = true;
 			Assert.isFalse(nativeWindow.orderInFrontOf(other));
