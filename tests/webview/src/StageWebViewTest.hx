@@ -812,7 +812,7 @@ class StageWebViewTest extends Test
 		]);
 	}
 
-	#if !flash
+	#if (!flash && lime >= "8.4.0")
 	/**
 		The view has more pixels than the view port on a stage that is scaled up.
 	**/
