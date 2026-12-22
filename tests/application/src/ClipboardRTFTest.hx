@@ -40,13 +40,12 @@ class ClipboardRTFTest extends Test
 
 			clipboard.setData(ClipboardFormats.RICH_TEXT_FORMAT, richTextFormatData);
 
-			#if !flash
-			Assert.notEquals(textFormatData, clipboard.getData(ClipboardFormats.TEXT_FORMAT));
-			// Assert.areEqual (richTextFormatData, clipboard.getData (ClipboardFormats.TEXT_FORMAT));
-			#end
+			Assert.equals(textFormatData, clipboard.getData(ClipboardFormats.TEXT_FORMAT));
 
-			// TODO
-			// Assert.areEqual (richTextFormatData, clipboard.getData (ClipboardFormats.RICH_TEXT_FORMAT));
+			var pasted:ByteArray = clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT);
+			richTextFormatData.position = 0;
+
+			Assert.equals(richTextFormatData.readUTFBytes(richTextFormatData.length), pasted.readUTFBytes(pasted.length));
 			async.done();
 		}).onError(function(result)
 		{

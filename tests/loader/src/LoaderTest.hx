@@ -220,6 +220,70 @@ class LoaderTest extends Test
 		Assert.equals(refused, errorOf(function() loader.load(new URLRequest("image.png"), context)));
 	}
 
+	// Which error each call throws, by the order in which AIR 32 looks at what it is given
+
+	private static function idOf(f:Void->Void):Int
+	{
+		try
+		{
+			f();
+		}
+		catch (error:Error)
+		{
+			return error.errorID;
+		}
+		return 0;
+	}
+
+	private static function badContext(parent:Bool, parameters:Bool):LoaderContext
+	{
+		var context = new LoaderContext();
+		if (parent) context.requestedContentParent = new Loader();
+		if (parameters) context.parameters = {a: 1};
+		return context;
+	}
+
+	public function test_load_errors()
+	{
+		var loader = new Loader();
+		var signed = new URLRequest("image.png");
+		signed.digest = "0123456789012345678901234567890123456789012345678901234567890123";
+		var noURL = new URLRequest(null);
+		var good = new URLRequest("image.png");
+		Assert.equals(2007, idOf(function() loader.load(null)));
+		Assert.equals(2007, idOf(function() loader.load(null, badContext(true, true))));
+		Assert.equals(2042, idOf(function() loader.load(signed)));
+		Assert.equals(2042, idOf(function() loader.load(signed, badContext(true, true))));
+		Assert.equals(2194, idOf(function() loader.load(noURL, badContext(true, true))));
+		Assert.equals(2194, idOf(function() loader.load(good, badContext(true, true))));
+		Assert.equals(2196, idOf(function() loader.load(noURL, badContext(false, true))));
+		Assert.equals(2007, idOf(function() loader.load(noURL)));
+	}
+
+	public function test_loadBytes_errors()
+	{
+		var loader = new Loader();
+		var good = image();
+		var empty = new ByteArray();
+		Assert.equals(2196, idOf(function() loader.loadBytes(null, badContext(true, true))));
+		Assert.equals(2196, idOf(function() loader.loadBytes(empty, badContext(true, true))));
+		Assert.equals(2196, idOf(function() loader.loadBytes(good, badContext(true, true))));
+		Assert.equals(2007, idOf(function() loader.loadBytes(null)));
+		Assert.equals(2007, idOf(function() loader.loadBytes(null, badContext(true, false))));
+		Assert.equals(2100, idOf(function() loader.loadBytes(empty)));
+		Assert.equals(2100, idOf(function() loader.loadBytes(empty, badContext(true, false))));
+		Assert.equals(2194, idOf(function() loader.loadBytes(good, badContext(true, false))));
+
+		#if (!flash || flash11_4)
+		var shareable = new ByteArray();
+		shareable.shareable = true;
+		Assert.equals(3735, idOf(function() loader.loadBytes(shareable)));
+		shareable.writeInt(1);
+		Assert.equals(2196, idOf(function() loader.loadBytes(shareable, badContext(false, true))));
+		Assert.equals(3735, idOf(function() loader.loadBytes(shareable, badContext(true, false))));
+		#end
+	}
+
 	public function test_requestedContentParent_throws(async:Async)
 	{
 		var parent = new RefusingParent();

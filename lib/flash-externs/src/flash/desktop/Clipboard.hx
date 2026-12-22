@@ -19,6 +19,9 @@ extern class Clipboard
 	@:flash.property public var supportsFilePromise(get, never):Bool;
 	#end
 	#end
+	#if air
+	public function new():Void;
+	#end
 	public function clear():Void;
 	public function clearData(format:ClipboardFormats):Void;
 	public function getData(format:ClipboardFormats, transferMode:ClipboardTransferMode = null):Object;
