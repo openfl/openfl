@@ -336,8 +336,6 @@ class Context3DShaderRunner
 		if (shader.__hasColorTransform != null) shader.__hasColorTransform.value = [false];
 		if (shader.__matrix != null) shader.__matrix.value = [2 / width, 0, 0, 0, 0, 2 / height, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1];
 		if (shader.__textureSize != null) shader.__textureSize.value = [textureWidth, textureHeight];
-		if (shader.__position != null) shader.__position.__useArray = true;
-		if (shader.__textureCoord != null) shader.__textureCoord.__useArray = true;
 		shader.__update();
 
 		var data = new Float32Array(16);
@@ -345,8 +343,8 @@ class Context3DShaderRunner
 
 		for (i in 0...4)
 		{
-			var x = i & 1 == 0 ? width : 0;
-			var y = i & 2 == 0 ? height : 0;
+			var x = (i & 1) * width;
+			var y = (i >> 1) * height;
 			point.setTo(x, y);
 			if (matrix != null) matrix.__transformPoint(point);
 			data[i * 4] = x;

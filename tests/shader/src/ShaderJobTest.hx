@@ -543,6 +543,55 @@ class ShaderJobTest extends Test
 		}
 	}
 
+	public function test_sources()
+	{
+		if (skip()) return;
+
+		// What OpenFL's own sources declare is as it is for an object without alpha or color transform, whatever a
+		// renderer that drew with the shader left there
+		var shader = new Shader();
+		shader.glVertexSource = "attribute vec4 openfl_Position;
+			attribute float openfl_Alpha;
+			attribute vec4 openfl_ColorMultiplier;
+			attribute vec4 openfl_ColorOffset;
+			uniform mat4 openfl_Matrix;
+			varying vec4 values;
+			void main(void) {
+				values = vec4(openfl_Alpha, openfl_ColorMultiplier.y, openfl_ColorOffset.z, 0.0);
+				gl_Position = openfl_Matrix * openfl_Position;
+			}";
+		shader.glFragmentSource = "varying vec4 values;
+			uniform bool openfl_HasColorTransform;
+			void main(void) { gl_FragColor = vec4(values.xyz, openfl_HasColorTransform ? 0.0 : 1.0); }";
+		shader.data.openfl_Alpha.value = [0.25];
+		shader.data.openfl_ColorMultiplier.value = [0.25, 0.25, 0.25, 0.25];
+		shader.data.openfl_ColorOffset.value = [0.25, 0.25, 0.25, 0.25];
+		shader.data.openfl_HasColorTransform.value = [true];
+		var bitmapData = new BitmapData(1, 1, true, 0);
+		new ShaderJob(shader, bitmapData).start(true);
+		Assert.equals("ffffff00", row(bitmapData, 0));
+
+		// And a shader may leave out all of it
+		@:privateAccess Lib.current.stage.context3D.gl.getError();
+		shader = new Shader();
+		shader.glVertexSource = "attribute vec4 openfl_Position; void main(void) { gl_Position = openfl_Position * vec4(2.0, 2.0, 0.0, 1.0); }";
+		shader.glFragmentSource = "void main(void) { gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0); }";
+		new ShaderJob(shader, bitmapData).start(true);
+		shader = new Shader();
+		shader.glVertexSource = "void main(void) { gl_Position = vec4(0.0); }";
+		shader.glFragmentSource = "void main(void) { gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0); }";
+		new ShaderJob(shader, bitmapData).start(true);
+		Assert.equals(0, @:privateAccess Lib.current.stage.context3D.gl.getError());
+
+		#if (js && html5)
+		// No attribute stays on, as another program would read it from a buffer that is gone
+		var gl = @:privateAccess Lib.current.stage.context3D.gl;
+		for (i in 0...4) @:privateAccess gl.disableVertexAttribArray(i);
+		new ShaderJob(TestShaders.make("coord"), bitmapData).start(true);
+		for (i in 0...4) Assert.isFalse(gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_ENABLED));
+		#end
+	}
+
 	public function test_disposed()
 	{
 		if (skip()) return;

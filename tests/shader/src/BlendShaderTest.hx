@@ -1043,6 +1043,23 @@ class BlendShaderTest extends Test
 		return bitmapData;
 	}
 
+	public function test_numbers()
+	{
+		if (TestDrawing.skip()) return;
+
+		// An input after the first two may hold numbers, which are read again each time
+		var shader = TestShaders.make("three");
+		var numbers = Vector.ofArray([1.0, 0, 0, 1]);
+		shader.data.extra.input = numbers;
+		shader.data.extra.width = 1;
+		shader.data.extra.height = 1;
+		var front = rectangle(0x0000FF, 10, 5, 20, 10);
+		front.blendShader = shader;
+		TestDrawing.equalPixels("ff00c800 ffff0000", drawFront(front), 9, 7);
+		TestDrawing.equalPixels("ff00c800 ffff0000", drawFront(front), 9, 7);
+		Assert.isTrue(@:privateAccess front.__blendShader.data.extra.input == numbers);
+	}
+
 	public function test_textures()
 	{
 		if (TestDrawing.skip()) return;
