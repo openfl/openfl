@@ -903,6 +903,29 @@ class CameraTest extends Test
 		Assert.equals("- - - - - -", render());
 	}
 
+	public function test_mask()
+	{
+		// A picture fills the whole object
+		var camera = open();
+		var video = new Video(40, 30);
+		video.x = 10;
+		video.attachCamera(camera);
+		@:privateAccess camera.__addFrame(makeFrame(8, 4, 0, colors));
+		var red = new Sprite();
+		red.graphics.beginFill(0xFF0000);
+		red.graphics.drawRect(0, 0, 100, 100);
+		red.mask = video;
+		var parent = new Sprite();
+		parent.addChild(red);
+		parent.addChild(video);
+		var image = new BitmapData(100, 100, true, 0);
+		image.draw(parent);
+		for (point in [[12, 2], [48, 28]])
+			Assert.equals("FFFF0000", StringTools.hex(image.getPixel32(point[0], point[1])), "at " + point);
+		for (point in [[8, 2], [52, 2], [12, 32]])
+			Assert.equals(0, image.getPixel32(point[0], point[1]), "at " + point);
+	}
+
 	public function test_3D()
 	{
 		// As the same picture in a Bitmap object is drawn
