@@ -191,6 +191,73 @@ class NetMonitorTest extends Test
 		Assert.equals(count, monitor.listStreams().length);
 	}
 
+	#if !flash
+	/**
+		An application that has only just begun, which the other tests are not.
+	**/
+	public function test_first()
+	{
+		withoutLists(function()
+		{
+			Assert.equals(0, new NetMonitor().listStreams().length);
+		});
+
+		withoutLists(function()
+		{
+			var stream = create();
+			var first = new NetMonitor();
+			Assert.equals(1, first.listStreams().length);
+			Assert.isTrue(has(first, stream));
+			create();
+			Assert.equals(2, first.listStreams().length);
+		});
+	}
+
+	public function test_noNetMonitor()
+	{
+		// A program without the class has no list
+		var onCreate = @:privateAccess NetStream.__onCreate;
+		@:privateAccess NetStream.__onCreate = null;
+		var stream = create();
+		@:privateAccess NetStream.__onCreate = onCreate;
+		Assert.isFalse(has(monitor, stream));
+		Assert.isTrue(has(monitor, create()));
+	}
+
+	#if (js && html5)
+	public function test_noWeakRef()
+	{
+		// An older browser
+		var window:Dynamic = js.Browser.window;
+		var weakRef = window.WeakRef;
+		Reflect.deleteField(window, "WeakRef");
+		withoutLists(function()
+		{
+			var stream = create();
+			var first = new NetMonitor();
+			Assert.isTrue(has(first, stream));
+			Assert.isTrue(has(first, create()));
+		});
+		window.WeakRef = weakRef;
+		Assert.isTrue(has(monitor, create()));
+	}
+	#end
+
+	private static function withoutLists(run:Void->Void):Void
+	{
+		@:privateAccess
+		{
+			var monitors = NetMonitor.__monitors;
+			var streams = NetMonitor.__streams;
+			NetMonitor.__monitors = null;
+			NetMonitor.__streams = null;
+			run();
+			NetMonitor.__monitors = monitors;
+			NetMonitor.__streams = streams;
+		}
+	}
+	#end
+
 	public function test_NetMonitorEvent()
 	{
 		var heard = 0;

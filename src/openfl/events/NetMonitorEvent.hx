@@ -63,12 +63,6 @@ class NetMonitorEvent extends Event
 	{
 		return __formatToString("NetMonitorEvent", ["type", "bubbles", "cancelable", "eventPhase", "netStream"]);
 	}
-
-	@:noCompletion private override function __init():Void
-	{
-		super.__init();
-		netStream = null;
-	}
 }
 #else
 typedef NetMonitorEvent = flash.events.NetMonitorEvent;
