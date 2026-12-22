@@ -175,26 +175,19 @@ class DisplayObjectProjectionTest extends Test
 		var object = child(root, 10, 20);
 		object.rotation = 30;
 
-		#if flash
-		// AIR adds the stage's place in the window for such an object
-		var stage = root.stage;
-		var scaleMode = stage.scaleMode;
-		var align = stage.align;
-		stage.scaleMode = NO_SCALE;
-		stage.align = TOP_LEFT;
-		#end
-
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
-			// AIR 32 (air-oracle) gives these
-			assertPoint(25.207754135131836, 52.07756042480469, object.local3DToGlobal(new Vector3D(10, 20, 30)));
-			assertPoint(8.58725643157959, 42.38227081298828, object.local3DToGlobal(new Vector3D(10, 20, 0)));
+			// AIR 32 (air-oracle) gives these, once the stage's place in the window is taken away, which AIR adds
+			// for such an object in some runs: its origin shows it
+			var place = object.local3DToGlobal(new Vector3D());
+			#if !flash
+			assertPoint(10, 20, place);
+			#end
+			place.offset(-10, -20);
+			assertPoint(25.207754135131836, 52.07756042480469, object.local3DToGlobal(new Vector3D(10, 20, 30)).subtract(place));
+			assertPoint(8.58725643157959, 42.38227081298828, object.local3DToGlobal(new Vector3D(10, 20, 0)).subtract(place));
 			assertLocal(341.15, 10.9, object.globalToLocal3D(new Point(300, 200)));
 
-			#if flash
-			stage.scaleMode = scaleMode;
-			stage.align = align;
-			#end
 			root.removeChild(object);
 			root.transform.perspectiveProjection = null;
 		});
