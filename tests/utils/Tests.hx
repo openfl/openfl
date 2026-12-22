@@ -13,6 +13,7 @@ class Tests
 		runner.addCase(new JSONTest());
 		runner.addCase(new MemoryTest());
 		runner.addCase(new NamespaceTest());
+		runner.addCase(new ObjectTest());
 		runner.addCase(new QNameTest());
 		runner.addCase(new TimerEventTest());
 		runner.addCase(new TimerTest());
