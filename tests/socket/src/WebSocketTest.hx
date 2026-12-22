@@ -81,11 +81,21 @@ class WebSocketTest extends Test
 		Assert.raises(function() client.connect("127.0.0.1", -1), SecurityError);
 		Assert.raises(function() client.connect("127.0.0.1", 65536), SecurityError);
 		Assert.raises(function() client.flush(), IOError);
+		// the first and the last port there are
+		client.connect("127.0.0.1", 0);
+		client.connect("127.0.0.1", 65535);
+		client.connect(null, 80);
+		Assert.raises(function() client.flush(), IOError);
 	}
 
 	public function test_connect_host():Void
 	{
-		client.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent) log.push(event.type));
+		client.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent)
+		{
+			log.push(event.type);
+			Assert.isTrue(event.bubbles);
+			Assert.isFalse(event.cancelable);
+		});
 		client.connect(null, 80);
 		client.connect("", 80);
 		client.connect("ws://", 80);
@@ -106,6 +116,8 @@ class WebSocketTest extends Test
 		{
 			Assert.isFalse(client.connected);
 			Assert.notEquals("", event.text);
+			Assert.isTrue(event.bubbles);
+			Assert.isFalse(event.cancelable);
 			Assert.raises(function() client.flush(), IOError);
 			// a close event would come now
 			haxe.Timer.delay(function()
@@ -125,6 +137,18 @@ class WebSocketTest extends Test
 		Assert.raises(function() server.bind(-1, "127.0.0.1"), RangeError);
 		Assert.raises(function() server.bind(65536, "127.0.0.1"), RangeError);
 		Assert.isFalse(server.bound);
+		// the last port there is: only another program can have it
+		var other = new ServerWebSocket();
+		try
+		{
+			other.bind(65535, "127.0.0.1");
+		}
+		catch (e:RangeError)
+		{
+			Assert.fail(e.message);
+		}
+		catch (e:IOError) {}
+		other.close();
 		// an address for documentation, which no device has
 		Assert.raises(function() server.bind(0, "203.0.113.1"), IOError);
 		Assert.isFalse(server.bound);
@@ -174,6 +198,8 @@ class WebSocketTest extends Test
 			var sizes = [];
 			peer.addEventListener(ProgressEvent.SOCKET_DATA, function(event:ProgressEvent)
 			{
+				Assert.isFalse(event.bubbles);
+				Assert.isFalse(event.cancelable);
 				sizes.push(Std.int(event.bytesLoaded));
 				switch (sizes.length)
 				{
@@ -188,6 +214,8 @@ class WebSocketTest extends Test
 						Assert.equals(0, peer.bytesAvailable);
 					case 3:
 						Assert.equals(200000, peer.bytesAvailable);
+						// what has been read is not kept
+						Assert.equals(200000, @:privateAccess peer.__input.length);
 						var bytes = new ByteArray();
 						peer.readBytes(bytes);
 						Assert.equals(200000, bytes.length);
@@ -307,6 +335,74 @@ class WebSocketTest extends Test
 			Assert.isTrue(peer.connected);
 			peer.close();
 		});
+	}
+
+	/**
+		More was written than may wait for a server that does not take it: the
+		connection is closed, and the text after it goes nowhere.
+	**/
+	@:timeout(20000)
+	public function test_sendText_when_flush_closes(async:Async):Void
+	{
+		__connect(function(peer)
+		{
+			client.addEventListener(IOErrorEvent.IO_ERROR, __log);
+			client.addEventListener(Event.CLOSE, __log);
+			@:privateAccess client.__webSocket.maxQueuedBytes = 1000;
+			var bytes = new ByteArray();
+			bytes.length = 1000000;
+			client.writeBytes(bytes);
+			client.sendText("a");
+			Assert.equals("ioError,close", log.join(","));
+			Assert.isFalse(client.connected);
+			async.done();
+		});
+	}
+
+	/**
+		A server that accepts the connection, and then breaks the protocol.
+	**/
+	@:timeout(20000)
+	public function test_broken_protocol(async:Async):Void
+	{
+		var plain = new ServerSocket();
+		plain.bind(0, "127.0.0.1");
+		var sockets = [];
+		plain.addEventListener(ServerSocketConnectEvent.CONNECT, function(event:ServerSocketConnectEvent)
+		{
+			var socket = event.socket;
+			sockets.push(socket);
+			var request = "";
+			var key = ~/Sec-WebSocket-Key: *([^\r\n]+)\r\n/i;
+			socket.addEventListener(ProgressEvent.SOCKET_DATA, function(_)
+			{
+				if (log.length > 0) return;
+				request += socket.readUTFBytes(socket.bytesAvailable);
+				if (request.indexOf("\r\n\r\n") == -1 || !key.match(request)) return;
+				var hash = haxe.crypto.Sha1.make(haxe.io.Bytes.ofString(key.matched(1) + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"));
+				socket.writeUTFBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+					+ haxe.crypto.Base64.encode(hash) + "\r\n\r\n");
+				socket.flush();
+			});
+			client.addEventListener(Event.CONNECT, function(_)
+			{
+				log.push("connect");
+				// a frame of a kind that there is not
+				socket.writeByte(0x83);
+				socket.writeByte(0);
+				socket.flush();
+			});
+		});
+		plain.listen();
+		client.addEventListener(IOErrorEvent.IO_ERROR, __log);
+		client.addEventListener(Event.CLOSE, function(_)
+		{
+			Assert.equals("connect", log.join(","));
+			Assert.isFalse(client.connected);
+			plain.close();
+			async.done();
+		});
+		client.connect("127.0.0.1", plain.localPort);
 	}
 
 	@:timeout(20000)
@@ -471,7 +567,12 @@ class WebSocketTest extends Test
 	private function __listen(accept:WebSocket->Void):Void
 	{
 		server.bind(0, "127.0.0.1");
-		server.addEventListener(ServerSocketConnectEvent.CONNECT, function(event:ServerSocketConnectEvent) accept(cast event.socket));
+		server.addEventListener(ServerSocketConnectEvent.CONNECT, function(event:ServerSocketConnectEvent)
+		{
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+			accept(cast event.socket);
+		});
 		server.listen();
 	}
 

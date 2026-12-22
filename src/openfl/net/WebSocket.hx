@@ -29,7 +29,9 @@ import lime.net.WebSocket as LimeWebSocket;
 	with the next frame, as one binary message. What arrives, text or binary, is
 	added to what can be read, and a `socketData` event is dispatched for each
 	message: a program that needs to know where a message begins reads it there,
-	or sends its length first.
+	or sends its length first. A native target takes messages of up to one
+	megabyte, and closes the connection for a greater one, so more is sent by
+	several calls of `flush()`.
 
 	WebSocket objects need Lime 8.4.0 or later. Without it, `isSupported` is
 	`false`, and `connect()` ends with an `ioError` event.
@@ -39,8 +41,9 @@ import lime.net.WebSocket as LimeWebSocket;
 	@event connect    Dispatched when the connection is made, and the server
 					  has accepted it.
 	@event ioError    Dispatched when the connection cannot be made, or when it
-					  is lost. A `close` event follows only if there was a
-					  connection.
+					  is given up because the server no longer answers or no
+					  longer takes what is sent. A `close` event follows only
+					  if there was a connection.
 	@event socketData Dispatched for each message that arrives.
 **/
 #if !openfl_debug
