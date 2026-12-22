@@ -886,7 +886,7 @@ class Clipboard
 	private static function copyBitmap(bitmapData:BitmapData):BitmapData
 	{
 		var copy = new BitmapData(bitmapData.width, bitmapData.height, false, 0);
-		copy.copyPixels(bitmapData, bitmapData.rect, new Point(), null, null, true);
+		copy.copyPixels(bitmapData, bitmapData.rect, new Point());
 		return copy;
 	}
 

@@ -673,7 +673,8 @@ class ClipboardDataTest extends Test
 		Assert.equals("mine", LimeClipboard.text);
 
 		// This is what Lime does once the user pastes something in the page
-		HTML5Clipboard.data = [LimeClipboardFormat.HTML => "<b>theirs</b>"];
+		// A page has no File objects, so files that are pasted do not count
+		HTML5Clipboard.data = [LimeClipboardFormat.HTML => "<b>theirs</b>", LimeClipboardFormat.FILE_LIST => ["theirs.txt"]];
 		LimeClipboard.onUpdate.dispatch();
 		Assert.same([HTML_FORMAT], clipboard.formats);
 		Assert.equals("<b>theirs</b>", clipboard.getData(HTML_FORMAT));
@@ -682,6 +683,10 @@ class ClipboardDataTest extends Test
 		clipboard.setData("own", 6);
 		clipboard.setData(TEXT_FORMAT, "mine again");
 		Assert.equals(1, Lambda.count(LimeClipboard.__items));
+		// Beside another format, the text must not replace it
+		clipboard.setData(HTML_FORMAT, "<b>mine</b>");
+		clipboard.setData(TEXT_FORMAT, "mine as well");
+		Assert.equals(2, Lambda.count(LimeClipboard.__items));
 		clipboard.clear();
 		Assert.equals(0, clipboard.formats.length);
 		// Lime would write this again with the next item
