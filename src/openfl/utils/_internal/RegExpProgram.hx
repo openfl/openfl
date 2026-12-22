@@ -199,8 +199,9 @@ package openfl.utils._internal;
 		__openBase = 2 * (groupCount + 1);
 		__markBase = __openBase + groupCount + 1;
 		__keep = __markBase + registerCount;
-		__recursionGroups = [];
-		__recursionPositions = [];
+		// Group -1 stands for the pattern itself, outside every call
+		__recursionGroups = [-1];
+		__recursionPositions = [-1];
 		__skipIgnored = 0;
 		var chars = __chars;
 		var pos = start;
@@ -454,10 +455,11 @@ package openfl.utils._internal;
 		Unicode 8.0 (UAX #29) that PCRE2 10.22 follows: CR LF stay together,
 		a control stands alone, Hangul jamo join into syllables, regional
 		indicators join, and marks and joiners join anything else before them.
+		0 at the end.
 	**/
 	@:noCompletion private function __graphemeLength(pos:Int):Int
 	{
-		if (pos >= __length) return -1;
+		if (pos >= __length) return 0;
 		var chars = __chars;
 		var previous = __graphemeBreak(chars[pos]);
 		var length = 1;
@@ -787,9 +789,6 @@ package openfl.utils._internal;
 					var yes = __condition(pc, count);
 					pc = yes ? pc + 4 + count : code[pc + 2];
 
-				case OP_FAIL:
-					fail = true;
-
 				case OP_ACCEPT:
 					var count = code[pc + 2];
 					for (i in 0...count)
@@ -798,7 +797,7 @@ package openfl.utils._internal;
 						__set(2 * g, __regs[__openBase + g]);
 						__set(2 * g + 1, pos);
 					}
-					if (code[pc + 1] == 0 && __recursionGroups.length == 0 && __refusesEmpty(pos))
+					if (code[pc + 1] == 0 && __recursionGroups.length == 1 && __refusesEmpty(pos))
 					{
 						fail = true;
 					}
@@ -850,6 +849,7 @@ package openfl.utils._internal;
 					pc += 3;
 
 				default:
+					// OP_FAIL
 					fail = true;
 			}
 
@@ -990,13 +990,13 @@ package openfl.utils._internal;
 	**/
 	@:noCompletion private function __condition(pc:Int, count:Int):Bool
 	{
-		var depth = __recursionGroups.length;
+		var called = __recursionGroups[__recursionGroups.length - 1];
 		switch (code[pc + 1])
 		{
 			case COND_TRUE:
 				return true;
 			case COND_RECURSION:
-				return depth > 0;
+				return called >= 0;
 			case COND_GROUP:
 				for (i in 0...count)
 				{
@@ -1005,7 +1005,7 @@ package openfl.utils._internal;
 			case COND_RECURSION_GROUP:
 				for (i in 0...count)
 				{
-					if (depth > 0 && __recursionGroups[depth - 1] == code[pc + 4 + i]) return true;
+					if (called == code[pc + 4 + i]) return true;
 				}
 			default:
 		}
