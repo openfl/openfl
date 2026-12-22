@@ -24,6 +24,10 @@ import openfl.filesystem.FileStream;
 	Expected values are what Adobe AIR 32 gives, for a StageWebView that is not
 	supported what it gives with the `tv` profile. All pages are made here.
 **/
+#if !flash
+@:access(openfl.display.Stage)
+@:access(openfl.media.StageWebView)
+#end
 class StageWebViewTest extends Test
 {
 	private static inline var RED = "<html><head><title>Red</title><style>html, body { margin: 0; background: #ff0000; }</style></head><body></body></html>";
@@ -511,6 +515,35 @@ class StageWebViewTest extends Test
 	}
 
 	@:timeout(20000)
+	public function test_loadString_beforeTheLastIsDone(async:Async):Void
+	{
+		if (!StageWebView.isSupported) return skip(async);
+
+		run(async, [
+			function()
+			{
+				view.loadString("<title>First</title>");
+				view.loadString("<title>Second</title>");
+			},
+			function()
+			{
+				Assert.same(["complete"], events);
+				Assert.equals("Second", view.title);
+
+				events = [];
+				view.loadString("<title>First</title>");
+				view.loadString("<title>Second</title>");
+				view.loadString("<title>Third</title>");
+			},
+			function()
+			{
+				Assert.same(["complete"], events);
+				Assert.equals("Third", view.title);
+			}
+		]);
+	}
+
+	@:timeout(20000)
 	public function test_loadURL_script(async:Async):Void
 	{
 		if (!StageWebView.isSupported) return skip(async);
@@ -838,6 +871,14 @@ class StageWebViewTest extends Test
 		other.assignFocus();
 		Assert.same(["focusOut", "other focusIn"], events);
 
+		// a listener has the last word
+		view.addEventListener(FocusEvent.FOCUS_IN, function(_) stage.focus = field);
+		events = [];
+		view.assignFocus();
+		Assert.equals(field, stage.focus);
+		Assert.same(["other focusOut", "focusIn", "focusOut", "stage focusIn"], events);
+		other.assignFocus();
+
 		// off the stage it says nothing
 		events = [];
 		other.stage = null;
@@ -855,6 +896,230 @@ class StageWebViewTest extends Test
 		stage.removeEventListener(FocusEvent.FOCUS_OUT, logStage);
 		stage.removeChild(field);
 	}
+
+	#if (!flash && lime >= "8.4.0")
+	/**
+		These say what the web view says, and look at where it is.
+	**/
+	public function test_assignFocus_byTheUser():Void
+	{
+		var stage = Lib.current.stage;
+		if (!StageWebView.isSupported || stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		view.stage = stage;
+		view.viewPort = new Rectangle(10, 10, 80, 60);
+		view.loadString(RED);
+
+		var frame = new Event(Event.ENTER_FRAME);
+		var field = new openfl.text.TextField();
+		field.type = INPUT;
+		stage.addChild(field);
+		stage.focus = field;
+
+		view.__webView.onFocusIn.dispatch();
+		Assert.isNull(stage.focus);
+		Assert.same(["focusIn"], events);
+
+		// the page has it already, or loses it for a moment only
+		view.__webView.onFocusIn.dispatch();
+		view.__webView.onFocusOut.dispatch();
+		view.__webView.onFocusIn.dispatch();
+		stage.dispatchEvent(frame);
+		Assert.same(["focusIn"], events);
+
+		view.__webView.onFocusOut.dispatch();
+		stage.dispatchEvent(frame);
+		stage.dispatchEvent(frame);
+		Assert.same(["focusIn", "focusOut"], events);
+
+		view.__webView.onFocusOut.dispatch();
+		view.assignFocus();
+		stage.dispatchEvent(frame);
+		Assert.same(["focusIn", "focusOut", "focusIn"], events);
+
+		// what a page off the stage does with it is its own affair
+		events = [];
+		view.stage = null;
+		view.__webView.onFocusIn.dispatch();
+		Assert.same([], events);
+
+		stage.focus = null;
+		stage.removeChild(field);
+	}
+
+	public function test_viewPort_place():Void
+	{
+		var stage = Lib.current.stage;
+		if (!StageWebView.isSupported || stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var frame = new Event(Event.ENTER_FRAME);
+		var scale = stage.window.scale;
+
+		view.viewPort = new Rectangle(20, 30, 80, 60);
+		view.loadString(RED);
+		Assert.isFalse(view.__webView.visible);
+
+		view.stage = stage;
+		placeIs(20 / scale, 30 / scale, 80 / scale, 60 / scale);
+
+		view.viewPort = new Rectangle(-10, 40, 90, 70);
+		placeIs(-10 / scale, 40 / scale, 90 / scale, 70 / scale);
+
+		// it follows the stage
+		var matrix = stage.__displayMatrix;
+		stage.__displayMatrix = new openfl.geom.Matrix(2, 0, 0, 3, 5, 7);
+		stage.dispatchEvent(frame);
+		placeIs(-15 / scale, 127 / scale, 180 / scale, 210 / scale);
+		stage.__displayMatrix = matrix;
+		stage.dispatchEvent(frame);
+		placeIs(-10 / scale, 40 / scale, 90 / scale, 70 / scale);
+
+		for (rect in [null, new Rectangle(1, 1, 0, 0), new Rectangle(1, 1, 5, 0), new Rectangle(1, 1, 0, 5)])
+		{
+			view.viewPort = rect;
+			Assert.isFalse(view.__webView.visible);
+			view.viewPort = new Rectangle(1, 1, 5, 5);
+			Assert.isTrue(view.__webView.visible);
+		}
+
+		view.stage = null;
+		Assert.isFalse(view.__webView.visible);
+
+		// nor does it follow the stage it was on
+		view.viewPort = new Rectangle(3, 4, 50, 60);
+		view.stage = stage;
+		view.stage = null;
+		stage.__displayMatrix = new openfl.geom.Matrix(2, 0, 0, 3, 5, 7);
+		view.viewPort = new Rectangle(0, 0, 9, 9);
+		stage.dispatchEvent(frame);
+		stage.__displayMatrix = matrix;
+		Assert.equals(Math.round(3 / scale), view.__webView.x);
+	}
+
+	private function placeIs(x:Float, y:Float, width:Float, height:Float):Void
+	{
+		var webView = view.__webView;
+		Assert.isTrue(webView.visible);
+		Assert.same([Math.round(x), Math.round(y), Math.round(x + width) - Math.round(x), Math.round(y + height) - Math.round(y)],
+			[webView.x, webView.y, webView.width, webView.height]);
+	}
+
+	@:timeout(20000)
+	public function test_errors_ofGivenUpLoads(async:Async):Void
+	{
+		if (!StageWebView.isSupported)
+		{
+			skip(async);
+			return;
+		}
+
+		run(async, [
+			function() view.loadString("<title>Title</title>"),
+			function()
+			{
+				// none is on its way: this is what a connection that ended sounds like
+				events = [];
+				view.__webView.onError.dispatch("Navigation failed: 9");
+			},
+			function()
+			{
+				Assert.same(["error"], events);
+
+				// a page that failed tries again by itself
+				events = [];
+				view.__webView.onNavigate.dispatch("about:blank");
+				view.__webView.onError.dispatch("Navigation failed: 9");
+				view.__webView.onError.dispatch("Navigation failed: 0");
+				Assert.same([], events);
+				view.__webView.onNavigate.dispatch("about:other");
+				Assert.same(["locationChanging about:other from about:blank"], events);
+				view.__webView.onLoad.dispatch();
+			},
+			function()
+			{
+				events = [];
+				view.__webView.onNavigate.dispatch("about:blank");
+				Assert.same(["locationChanging about:blank from about:blank"], events);
+
+				view.loadString("<title>Third</title>");
+				view.stop();
+				events = [];
+				view.__webView.onError.dispatch("Navigation failed: 9");
+				Assert.same([], events);
+			}
+		]);
+	}
+
+	#if sys
+	@:timeout(20000)
+	public function test_stage_ofAnotherWindow(async:Async):Void
+	{
+		if (!StageWebView.isSupported || Lib.current.stage == null)
+		{
+			skip(async);
+			return;
+		}
+
+		var options = new openfl.display.NativeWindowInitOptions();
+		options.renderMode = "cpu";
+		var window = new openfl.display.NativeWindow(options);
+		var one = page("One");
+
+		run(async, [
+			function()
+			{
+				view.stage = Lib.current.stage;
+				view.viewPort = new Rectangle(10, 10, 80, 60);
+				view.loadURL(one);
+			},
+			function()
+			{
+				// the page is loaded again, and nothing says so
+				view.stage = window.stage;
+				Assert.equals(window.stage.window, view.__webView.window);
+				Assert.isTrue(view.__webView.visible);
+				Assert.equals(one, view.location);
+				until(function() return view.title == "One" && !view.__isLoading);
+			},
+			function()
+			{
+				Assert.same(["locationChange " + one, "complete"], events);
+
+				// a page that is still on its way says so
+				events = [];
+				view.loadString("<title>Text</title>");
+				view.stage = Lib.current.stage;
+				Assert.equals(Lib.current.stage.window, view.__webView.window);
+			},
+			function()
+			{
+				Assert.same(["locationChange about:blank", "complete"], events);
+				Assert.equals("Text", view.title);
+
+				view.stage = window.stage;
+				window.close();
+				Assert.isNull(view.__webView);
+				Assert.equals("about:blank", view.location);
+				Assert.equals("", view.title);
+
+				// it can still be used
+				events = [];
+				view.stage = null;
+				view.loadURL(one);
+			},
+			function() Assert.same(["locationChange " + one, "complete"], events)
+		]);
+	}
+	#end
+	#end
 
 	// Helpers
 	private var next:Void->Void;

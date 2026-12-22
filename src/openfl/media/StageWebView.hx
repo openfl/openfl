@@ -145,11 +145,11 @@ class StageWebView extends EventDispatcher
 	**/
 	public var viewPort(get, set):Rectangle;
 
+	// How many loads were given up whose end the view may still report
+	@:noCompletion private var __abortedLoads:Int;
+	@:noCompletion private var __hasFailed:Bool;
 	// The page from loadString(), while it is the current one
 	@:noCompletion private var __html:String;
-	@:noCompletion private var __hasFailed:Bool;
-	// Whether the view may still report the end of a load that was given up
-	@:noCompletion private var __isAborted:Bool;
 	@:noCompletion private var __isDisposed:Bool;
 	@:noCompletion private var __isFocusLost:Bool;
 	@:noCompletion private var __isLoading:Bool;
@@ -213,6 +213,7 @@ class StageWebView extends EventDispatcher
 	{
 		super();
 
+		__abortedLoads = 0;
 		__isUsable = isSupported;
 		__mediaPlaybackRequiresUserAction = true;
 		__requests = [];
@@ -237,8 +238,11 @@ class StageWebView extends EventDispatcher
 	{
 		if (!__check() || __stage == null || __viewPort == null) return;
 
+		__takeFocus();
+
 		#if (lime >= "8.4.0")
-		if (__webView != null)
+		// A listener may have given it to something else
+		if (__webView != null && __focused == this)
 		{
 			__webView.focus(switch (direction)
 			{
@@ -248,8 +252,6 @@ class StageWebView extends EventDispatcher
 			});
 		}
 		#end
-
-		__takeFocus();
 	}
 
 	/**
@@ -542,7 +544,7 @@ class StageWebView extends EventDispatcher
 	#if (lime >= "8.4.0")
 	@:noCompletion private function __abort():Void
 	{
-		if (__isLoading) __isAborted = true;
+		if (__isLoading) __abortedLoads++;
 		__isLoading = false;
 	}
 
@@ -668,9 +670,9 @@ class StageWebView extends EventDispatcher
 	@:noCompletion private function __webView_onError(message:String):Void
 	{
 		// WebView2 calls it an error, of this number, when a load ends because the application asked for something else
-		if (__isAborted && message == "Navigation failed: 9")
+		if (__abortedLoads > 0 && message == "Navigation failed: 9")
 		{
-			__isAborted = false;
+			__abortedLoads--;
 			return;
 		}
 
@@ -715,6 +717,9 @@ class StageWebView extends EventDispatcher
 
 		if (__hasFailed && url == __location) return;
 
+		// Lime asks about a string too when another one follows it, by the URL that WebView2 makes of it
+		if (__html != null && __isLoading && StringTools.startsWith(url, "data:")) return;
+
 		var event = new LocationChangeEvent(LocationChangeEvent.LOCATION_CHANGING, false, true, url);
 		dispatchEvent(event);
 
@@ -746,7 +751,7 @@ class StageWebView extends EventDispatcher
 	@:noCompletion private function __endLoad():Bool
 	{
 		var isNews = !__isRestoring;
-		__isAborted = false;
+		__abortedLoads = 0;
 		__isLoading = false;
 		__isRestoring = false;
 		__requests = [];
