@@ -17,17 +17,18 @@ class VectorTest extends Test
 		vector.length = 2;
 
 		Assert.equals(2, vector.length);
-		Assert.equals(0, vector[0]);
+		// used from JavaScript, a Vector does not know what it is one of
+		Assert.equals(#if openfljs null #else 0 #end, vector[0]);
 
 		var vector = new Vector<Float>();
 		vector.length = 2;
 
-		Assert.equals(0, vector[0]);
+		Assert.equals(#if openfljs null #else 0 #end, vector[0]);
 
 		var vector = new Vector<Bool>();
 		vector.length = 2;
 
-		Assert.equals(false, vector[0]);
+		Assert.equals(#if openfljs null #else false #end, vector[0]);
 
 		var vector = new Vector<Int>(10);
 
@@ -83,7 +84,7 @@ class VectorTest extends Test
 		#end
 
 		Assert.equals(10, vector.length);
-		Assert.equals(0, vector[0]);
+		Assert.equals(#if openfljs null #else 0 #end, vector[0]);
 
 		var vector2 = new Vector<Int>();
 		vector2.push(1);
@@ -99,7 +100,7 @@ class VectorTest extends Test
 		vector.shift();
 
 		Assert.equals(9, vector.length);
-		Assert.equals(0, vector[0]);
+		Assert.equals(#if openfljs null #else 0 #end, vector[0]);
 
 		vector.fixed = true;
 		var vector = vector.splice(0, 2);
@@ -177,7 +178,7 @@ class VectorTest extends Test
 		Assert.equals(1, vector.length);
 		Assert.equals(1, vector[0]);
 
-		#if !flash
+		#if (!flash && !openfljs)
 		#if (haxe_ver >= 4.2)
 		vector.push(2, 3);
 
@@ -220,7 +221,7 @@ class VectorTest extends Test
 		Assert.equals(2, vector[0]);
 		Assert.equals(3, vector.length);
 
-		#if !flash
+		#if (!flash && !openfljs)
 		#if (haxe_ver >= 4.2)
 		vector.unshift(3, 4);
 

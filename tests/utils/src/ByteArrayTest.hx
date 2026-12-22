@@ -552,15 +552,7 @@ class ByteArrayTest extends Test
 
 		data.position = 0;
 
-		#if (haxe_ver >= "4.0.0")
-		#if js
-		Assert.equals(4, data.readUnsignedShort());
-		#else
 		Assert.equals(2, data.readUnsignedShort());
-		#end
-		#else
-		Assert.equals(2, data.readUnsignedShort());
-		#end
 
 		data.position = 0;
 
@@ -573,17 +565,7 @@ class ByteArrayTest extends Test
 		var str = "Héllo World !";
 		data.writeUTFBytes(str);
 
-		// Flash is adding a byte for a null terminator
-
-		#if (haxe_ver >= "4.0.0")
-		#if js
-		Assert.equals(16, data.length);
-		#else
 		Assert.equals(14, data.length);
-		#end
-		#else
-		Assert.equals(14, data.length);
-		#end
 
 		data.position = 0;
 
@@ -1262,6 +1244,57 @@ class ByteArrayTest extends Test
 	}
 	#end
 
+	public function test_read_past_end_position()
+	{
+		// as in AIR 32: what cannot be read whole leaves the position where it was
+		var reads:Array<{length:Int, read:ByteArray->Void}> = [
+			{length: 0, read: function(b) b.readBoolean()},
+			{length: 0, read: function(b) b.readByte()},
+			{length: 0, read: function(b) b.readUnsignedByte()},
+			{length: 1, read: function(b) b.readShort()},
+			{length: 1, read: function(b) b.readUnsignedShort()},
+			{length: 3, read: function(b) b.readInt()},
+			{length: 3, read: function(b) b.readUnsignedInt()},
+			{length: 3, read: function(b) b.readFloat()},
+			{length: 5, read: function(b) b.readDouble()},
+			{length: 7, read: function(b) b.readDouble()},
+			{length: 1, read: function(b) b.readUTF()},
+			{length: 3, read: function(b) b.readUTFBytes(4)},
+			{length: 3, read: function(b) b.readUTFBytes(0x7FFFFFFF)},
+			{length: 3, read: function(b) b.readUTFBytes(-1)}
+		];
+		for (endian in [Endian.BIG_ENDIAN, Endian.LITTLE_ENDIAN])
+		{
+			for (i in 0...reads.length)
+			{
+				var bytes = new ByteArray();
+				bytes.endian = endian;
+				for (j in 0...reads[i].length + 1)
+				{
+					bytes.writeByte(1);
+				}
+				bytes.position = 1;
+				var id = 0;
+				try
+				{
+					reads[i].read(bytes);
+				}
+				catch (e:openfl.errors.Error)
+				{
+					id = e.errorID;
+				}
+				Assert.equals(2030, id, "read " + i);
+				Assert.equals(1, (bytes.position : Int), "position after read " + i);
+			}
+		}
+
+		// the length of a string is taken before its characters are missed
+		var bytes = bytesOf([0, 2, 65]);
+		bytes.endian = BIG_ENDIAN;
+		Assert.raises(function() bytes.readUTF(), openfl.errors.EOFError);
+		Assert.equals(2, (bytes.position : Int));
+	}
+
 	private function bytesOf(values:Array<Int>):ByteArray
 	{
 		var byteArray = new ByteArray();
@@ -1356,7 +1389,9 @@ class ByteArrayTest extends Test
 	{
 		Assert.isNull(ByteArray.fromArrayBuffer(null));
 
-		var buffer:lime.utils.ArrayBuffer = haxe.io.Bytes.ofString("abc");
+		var bytes = haxe.io.Bytes.ofString("abc");
+		// an ArrayBuffer is the browser's on JavaScript, and Bytes elsewhere
+		var buffer:lime.utils.ArrayBuffer = #if js bytes.getData() #else bytes #end;
 		var byteArray = ByteArray.fromArrayBuffer(buffer);
 
 		assertBytes([97, 98, 99], byteArray);
@@ -1461,7 +1496,10 @@ class ByteArrayTest extends Test
 
 		byteArray.position = 0;
 
-		Assert.equals("hello", byteArray.readMultiByte(5, "utf-8"));
+		Assert.equals("he", byteArray.readMultiByte(2, "utf-8"));
+		Assert.equals(2, byteArray.position);
+		Assert.equals("llo", byteArray.readMultiByte(3, "utf-8"));
+		Assert.equals(5, byteArray.position);
 		Assert.raises(function() byteArray.readMultiByte(1, "utf-8"), EOFError);
 	}
 

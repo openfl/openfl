@@ -127,6 +127,8 @@ class URLStream extends EventDispatcher implements IDataInput
 	{
 		super();
 
+		objectEncoding = ObjectEncoding.DEFAULT;
+
 		__loader = new URLLoader();
 		__loader.dataFormat = URLLoaderDataFormat.BINARY;
 	}
@@ -458,7 +460,8 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readObject():Dynamic
 	{
-		return null;
+		__data.objectEncoding = objectEncoding;
+		return __data.readObject();
 	}
 
 	/**

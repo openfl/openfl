@@ -4,7 +4,9 @@ import openfl.utils.Dictionary;
 import haxe.Constraints.Function;
 import haxe.PosInfos;
 import haxe.Timer;
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
+import openfl.errors.ReferenceError;
 import openfl.errors.TypeError;
 import openfl.utils._internal.Log;
 import openfl.utils._internal.Lib as InternalLib;
@@ -746,15 +748,23 @@ class Lib
 		to the `registerClassAlias()` method.
 
 		This method does not interact with `getDefinitionByName()` method.
+
+		@param aliasName The alias of the class.
+		@return The class.
+		@throws ReferenceError The alias was not registered.
 	**/
 	public static function getClassByAlias(aliasName:String):Class<Dynamic>
 	{
 		#if flash
 		return untyped __global__["flash.net.getClassByAlias"](aliasName);
 		#else
+		if (aliasName == null)
+		{
+			throw new TypeError("Error #2007: Parameter aliasName must be non-null.", 2007);
+		}
 		if (!__registeredClassAliases.exists(aliasName))
 		{
-			throw new Error('Class $aliasName could not be found.');
+			throw new ReferenceError("Error #1014: Class " + aliasName + " could not be found.", 1014);
 		}
 		return __registeredClassAliases.get(aliasName);
 		#end
@@ -776,19 +786,46 @@ class Lib
 		an alias; they can intentionally change classes, provided that the
 		destination class contains all of the members that the source class
 		serializes.
+
+		A class can have more than one alias. Its objects are written with the
+		one that was registered last, and read by any of them. An alias stands
+		for one class: when it is registered for another, objects of the first
+		are written without an alias.
+
+		On targets other than Flash and AIR, what is written of an object are
+		its variables, and its properties that have both a getter and a setter.
+		Haxe does not tell there which of them are private: those whose names
+		start with `_` are taken to be. With `@:rtti` on the class, exactly the
+		public ones are written.
+
+		@param aliasName   The alias, which must not be empty.
+		@param classObject The class.
+		@throws TypeError     A parameter is null.
+		@throws ArgumentError The alias is empty.
 	**/
 	public static function registerClassAlias(aliasName:String, classObject:Class<Dynamic>):Void
 	{
 		#if flash
 		untyped __global__["flash.net.registerClassAlias"](aliasName, classObject);
 		#else
-		if (classObject == null)
-		{
-			throw new TypeError("Parameter classObject must be non-null");
-		}
 		if (aliasName == null)
 		{
-			throw new TypeError("Parameter aliasName must be non-null");
+			throw new TypeError("Error #2007: Parameter aliasName must be non-null.", 2007);
+		}
+		if (classObject == null)
+		{
+			throw new TypeError("Error #2007: Parameter classObject must be non-null.", 2007);
+		}
+		if (aliasName == "")
+		{
+			throw new ArgumentError("Error #2085: Parameter aliasName must be non-empty string.", 2085);
+		}
+
+		var previous = __registeredClassAliases.get(aliasName);
+		if (previous != null)
+		{
+			// as in Flash Player, also when the class was given another one since
+			__registeredClasses.remove(previous);
 		}
 		__registeredClassAliases.set(aliasName, classObject);
 		__registeredClasses.set(classObject, aliasName);
