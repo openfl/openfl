@@ -1,6 +1,8 @@
 package;
 
 import openfl.display.Sprite;
+import openfl.errors.Error;
+import openfl.errors.TypeError;
 import openfl.geom.Matrix;
 import openfl.geom.Matrix3D;
 import openfl.geom.PerspectiveProjection;
@@ -10,6 +12,7 @@ import openfl.geom.Vector3D;
 import openfl.Lib;
 import openfl.Vector;
 import utest.Assert;
+import utest.Async;
 import utest.Test;
 
 // The expected values are Flash Player's output in Ruffle's geom_transform, perspective_projection,
@@ -193,60 +196,70 @@ class Transform3DTest extends Test
 		Assert.isNull(sprite.transform.matrix3D);
 	}
 
-	public function test_perspectiveProjection_copiedWhenSet()
+	@:timeout(5000)
+	public function test_perspectiveProjection_copiedWhenSet(async:Async)
 	{
-		var sprite = new Sprite();
-		var projection = new PerspectiveProjection();
+		whenLoaded(async, function()
+		{
+			var sprite = new Sprite();
+			var projection = new PerspectiveProjection();
 
-		sprite.transform.perspectiveProjection = projection;
+			sprite.transform.perspectiveProjection = projection;
 
-		// The display object's projection measures its focal length against the stage width
-		var attached = sprite.transform.perspectiveProjection;
-		Assert.equals(55.0, attached.fieldOfView);
-		assertFloat32(focalLength(55, stageWidth()), attached.focalLength);
-		assertPoint(250, 250, attached.projectionCenter);
+			// The display object's projection measures its focal length against the width of the content
+			var attached = sprite.transform.perspectiveProjection;
+			Assert.equals(55.0, attached.fieldOfView);
+			assertFloat32(focalLength(55, contentWidth()), attached.focalLength);
+			assertPoint(250, 250, attached.projectionCenter);
 
-		projection.fieldOfView = 100;
-		assertFloat32(209.77491760253906, projection.focalLength);
-		Assert.equals(55.0, sprite.transform.perspectiveProjection.fieldOfView);
+			projection.fieldOfView = 100;
+			assertFloat32(209.77491760253906, projection.focalLength);
+			Assert.equals(55.0, sprite.transform.perspectiveProjection.fieldOfView);
 
-		sprite.transform.perspectiveProjection.fieldOfView = 150;
-		assertDouble(150, sprite.transform.perspectiveProjection.fieldOfView);
-		assertFloat32(focalLength(150, stageWidth()), sprite.transform.perspectiveProjection.focalLength);
-		Assert.equals(100.0, projection.fieldOfView);
+			sprite.transform.perspectiveProjection.fieldOfView = 150;
+			assertDouble(150, sprite.transform.perspectiveProjection.fieldOfView);
+			assertFloat32(focalLength(150, contentWidth()), sprite.transform.perspectiveProjection.focalLength);
+			Assert.equals(100.0, projection.fieldOfView);
 
-		// Removing the display object's projection leaves the one it was copied from alone
-		sprite.transform.perspectiveProjection = null;
-		Assert.isNull(sprite.transform.perspectiveProjection);
-		Assert.equals(100.0, projection.fieldOfView);
+			// Removing the display object's projection leaves the one it was copied from alone
+			sprite.transform.perspectiveProjection = null;
+			Assert.isNull(sprite.transform.perspectiveProjection);
+			Assert.equals(100.0, projection.fieldOfView);
+		});
 	}
 
-	public function test_perspectiveProjection_linkedWhenRead()
+
+	@:timeout(5000)
+	public function test_perspectiveProjection_linkedWhenRead(async:Async)
 	{
-		var sprite = new Sprite();
-		sprite.transform.perspectiveProjection = new PerspectiveProjection();
+		whenLoaded(async, function()
+		{
+			var sprite = new Sprite();
+			sprite.transform.perspectiveProjection = new PerspectiveProjection();
 
-		sprite.transform.perspectiveProjection.fieldOfView = 100;
-		assertDouble(100, sprite.transform.perspectiveProjection.fieldOfView);
-		assertFloat32(focalLength(100, stageWidth()), sprite.transform.perspectiveProjection.focalLength);
+			sprite.transform.perspectiveProjection.fieldOfView = 100;
+			assertDouble(100, sprite.transform.perspectiveProjection.fieldOfView);
+			assertFloat32(focalLength(100, contentWidth()), sprite.transform.perspectiveProjection.focalLength);
 
-		sprite.transform.perspectiveProjection.focalLength = 10000;
-		assertDouble(fieldOfView(10000, stageWidth()), sprite.transform.perspectiveProjection.fieldOfView);
-		Assert.equals(10000.0, sprite.transform.perspectiveProjection.focalLength);
+			sprite.transform.perspectiveProjection.focalLength = 10000;
+			assertDouble(fieldOfView(10000, contentWidth()), sprite.transform.perspectiveProjection.fieldOfView);
+			Assert.equals(10000.0, sprite.transform.perspectiveProjection.focalLength);
 
-		sprite.transform.perspectiveProjection.projectionCenter = new Point(10, 10);
-		assertPoint(10, 10, sprite.transform.perspectiveProjection.projectionCenter);
+			sprite.transform.perspectiveProjection.projectionCenter = new Point(10, 10);
+			assertPoint(10, 10, sprite.transform.perspectiveProjection.projectionCenter);
 
-		var projection1 = sprite.transform.perspectiveProjection;
-		var projection2 = sprite.transform.perspectiveProjection;
-		projection1.fieldOfView = 100;
-		assertDouble(100, projection2.fieldOfView);
-		assertDouble(100, sprite.transform.perspectiveProjection.fieldOfView);
+			var projection1 = sprite.transform.perspectiveProjection;
+			var projection2 = sprite.transform.perspectiveProjection;
+			projection1.fieldOfView = 100;
+			assertDouble(100, projection2.fieldOfView);
+			assertDouble(100, sprite.transform.perspectiveProjection.fieldOfView);
 
-		projection2.projectionCenter = new Point(20, 30);
-		assertPoint(20, 30, projection1.projectionCenter);
-		assertPoint(20, 30, sprite.transform.perspectiveProjection.projectionCenter);
+			projection2.projectionCenter = new Point(20, 30);
+			assertPoint(20, 30, projection1.projectionCenter);
+			assertPoint(20, 30, sprite.transform.perspectiveProjection.projectionCenter);
+		});
 	}
+
 
 	public function test_perspectiveProjection_center()
 	{
@@ -281,9 +294,11 @@ class Transform3DTest extends Test
 
 	public function test_getRelativeMatrix3D()
 	{
-		// No Flash output covers this; the expected values combine the transforms without projection
+		// AIR 32 (air-oracle) gives these: the transforms combined, without projection
+		var root = Lib.current;
 		var parent = new Sprite();
 		var child = new Sprite();
+		root.addChild(parent);
 		parent.addChild(child);
 
 		parent.x = 10;
@@ -291,11 +306,73 @@ class Transform3DTest extends Test
 		child.y = 20;
 		child.z = 5;
 
-		// against a display object at the identity
+		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 105, 1], child.transform.getRelativeMatrix3D(root));
+		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 20, 5, 1], child.transform.getRelativeMatrix3D(parent));
+		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -20, -5, 1], parent.transform.getRelativeMatrix3D(child));
+		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], parent.transform.getRelativeMatrix3D(parent));
+
+		// In 2D objects, and against one
+		var flat = new Sprite();
+		root.addChild(flat);
+		flat.x = 50;
+		flat.y = 60;
+		flat.rotation = 90;
+		flat.scaleX = 2;
+		var turned = new Sprite();
+		flat.addChild(turned);
+		turned.x = 7;
+		turned.z = 30;
+		turned.rotationY = 30;
+		assertRawDataNear([0, 1.7320507764816284, -0.5, 0, -1, 0, 0, 0, 0, 1, 0.8660253882408142, 0, 50, 74, 30, 1],
+			turned.transform.getRelativeMatrix3D(root));
+		assertRawDataNear([0.8660253882408142, 0, -0.5, 0, 0, 1, 0, 0, 0.5, 0, 0.8660253882408142, 0, 7, 0, 30, 1],
+			turned.transform.getRelativeMatrix3D(flat));
+		assertRawDataNear([0, -1, 0, 0, 0.5, 0, 0, 0, 0, 0, 1, 0, -30, 40, 100, 1], parent.transform.getRelativeMatrix3D(flat));
+
+		// A skew, and its inverse
+		var skewed = new Sprite();
+		root.addChild(skewed);
+		skewed.transform.matrix3D = new Matrix3D(Vector.ofArray([2.0, 3, 0, 0, 4, 5, 0, 0, 0, 0, 1, 0, 6, 7, 8, 1]));
+		assertRawData([2, 3, 0, 0, 4, 5, 0, 0, 0, 0, 1, 0, 6, 7, 8, 1], skewed.transform.getRelativeMatrix3D(root));
+		assertRawDataNear([-2.5, 1.5, 0, 0, 2, -1, 0, 0, 0, 0, 1, 0, -24, 13, 92, 1], parent.transform.getRelativeMatrix3D(skewed));
+
+		root.removeChild(parent);
+		root.removeChild(flat);
+		root.removeChild(skewed);
+
+		#if !flash
+		// Off the display list, or against an object there, OpenFL combines them in the same way. AIR scales
+		// such a matrix by 0.2 or 5.
 		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 105, 1], child.transform.getRelativeMatrix3D(new Sprite()));
 		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 20, 5, 1], child.transform.getRelativeMatrix3D(parent));
 		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -20, -5, 1], parent.transform.getRelativeMatrix3D(child));
+		#end
 	}
+
+	public function test_getRelativeMatrix3D_null()
+	{
+		// AIR 32 (air-oracle) gives these: an object not in 3D itself has none, whatever is above it
+		var root = Lib.current;
+		var parent = new Sprite();
+		var child = new Sprite();
+		root.addChild(parent);
+		parent.addChild(child);
+		parent.rotation = 90;
+		parent.x = 10;
+		child.x = 5;
+		Assert.isNull(child.transform.getRelativeMatrix3D(parent));
+		Assert.isNull(child.transform.getRelativeMatrix3D(root));
+		Assert.isNull(child.transform.getRelativeMatrix3D(child));
+
+		parent.z = 10;
+		Assert.isNull(child.transform.getRelativeMatrix3D(parent));
+		Assert.isNull(child.transform.getRelativeMatrix3D(root));
+
+		assertNullError("relativeTo", function() child.transform.getRelativeMatrix3D(null));
+		assertNullError("relativeTo", function() parent.transform.getRelativeMatrix3D(null));
+		root.removeChild(parent);
+	}
+
 
 	public function test_matrix_oneValueAtATime()
 	{
@@ -328,27 +405,6 @@ class Transform3DTest extends Test
 		Assert.floatEquals(0, matrix.d, 1e-12);
 	}
 
-	public function test_getRelativeMatrix3D_2D()
-	{
-		// Without 3D, the 2D transforms combined
-		var parent = new Sprite();
-		var child = new Sprite();
-		parent.addChild(child);
-		parent.rotation = 90;
-		parent.x = 10;
-		child.x = 5;
-
-		var rawData = child.transform.getRelativeMatrix3D(new Sprite()).rawData;
-		var expected:Array<Float> = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 10, 5, 0, 1];
-		for (i in 0...16)
-		{
-			Assert.floatEquals(expected[i], rawData[i], 1e-12, "rawData[" + i + "]");
-		}
-	}
-
-	// The tests from here to the end of the #if check OpenFL's own rules where no Flash output says what
-	// Flash Player does
-	#if !flash
 	public function test_matrix_sameMatrix()
 	{
 		// Setting the matrix the object has changes nothing, not even the rotation it reads back
@@ -360,48 +416,141 @@ class Transform3DTest extends Test
 
 	public function test_concatenatedMatrix()
 	{
-		var sprite = new Sprite();
-		sprite.x = 5;
-		assertMatrix(1, 0, 0, 1, 5, 0, sprite.transform.concatenatedMatrix);
+		// AIR 32 (air-oracle) gives these: a 3D object has none, and a 2D one inside it has the transforms
+		// below that object
+		var root = Lib.current;
+		var container = new Sprite();
+		root.addChild(container);
+		container.x = 5;
+		container.z = 0;
+		Assert.isNull(container.transform.concatenatedMatrix);
 
-		sprite.z = 0;
-		Assert.isNull(sprite.transform.concatenatedMatrix);
+		var child = new Sprite();
+		container.addChild(child);
+		child.transform.matrix = new Matrix(0, 2, -1, 0, 3, 4);
+		assertMatrix(0, 2, -1, 0, 3, 4, child.transform.concatenatedMatrix);
+
+		var inner = new Sprite();
+		child.addChild(inner);
+		inner.x = 5;
+		inner.y = 6;
+		assertMatrix(0, 2, -1, 0, -3, 14, inner.transform.concatenatedMatrix);
+
+		// Back in 2D, its own is in it again
+		container.transform.matrix = new Matrix(1, 0, 0, 1, 100, 50);
+		#if flash
+		// Within a pixel or so, where the content was drawn in AIR
+		Assert.floatEquals(97, inner.transform.concatenatedMatrix.tx, 3);
+		#else
+		assertMatrix(0, 2, -1, 0, 97, 64, inner.transform.concatenatedMatrix);
+		#end
+		root.removeChild(container);
 	}
 
 	public function test_withoutDisplayObject()
 	{
-		// A Transform made for no display object takes a matrix without failing
-		var transform = new Transform(null);
-		transform.matrix = new Matrix(2, 0, 0, 2, 0, 0);
-		transform.matrix3D = new Matrix3D();
-		Assert.pass();
+		// AIR 32 (air-oracle) gives this
+		assertNullError("displayObject", function() new Transform(null));
 	}
 
-	public function test_perspectiveProjection_removed()
+	@:timeout(5000)
+	public function test_perspectiveProjection_removed(async:Async)
 	{
-		// A projection read before the display object's was removed reads the defaults, and changes
-		// made through it are dropped
-		var sprite = new Sprite();
-		sprite.transform.perspectiveProjection = new PerspectiveProjection();
-		var projection = sprite.transform.perspectiveProjection;
-		sprite.transform.perspectiveProjection = null;
+		whenLoaded(async, function()
+		{
+			// AIR 32 (air-oracle) gives these: a projection read before the display object's was removed keeps
+			// the values it had then, or wrote last, and changes made through it stay its own
+			var sprite = new Sprite();
+			var given = new PerspectiveProjection();
+			given.fieldOfView = 100;
+			given.projectionCenter = new Point(3, 4);
+			sprite.transform.perspectiveProjection = given;
+			var projection = sprite.transform.perspectiveProjection;
+			var other = sprite.transform.perspectiveProjection;
+			other.fieldOfView = 60;
+			other.projectionCenter = new Point(5, 6);
+			assertDouble(60, projection.fieldOfView);
+			assertPoint(5, 6, projection.projectionCenter);
+			sprite.transform.perspectiveProjection = null;
 
-		Assert.equals(55.0, projection.fieldOfView);
-		assertFloat32(focalLength(55, stageWidth()), projection.focalLength);
-		assertPoint(250, 250, projection.projectionCenter);
+			assertDouble(100, projection.fieldOfView);
+			assertFloat32(focalLength(100, contentWidth()), projection.focalLength);
+			assertPoint(3, 4, projection.projectionCenter);
+			assertDouble(60, other.fieldOfView);
+			assertPoint(5, 6, other.projectionCenter);
 
-		projection.fieldOfView = 100;
-		projection.focalLength = 10;
-		projection.projectionCenter = new Point(1, 2);
-		Assert.equals(55.0, projection.fieldOfView);
-		assertPoint(250, 250, projection.projectionCenter);
-		Assert.isNull(sprite.transform.perspectiveProjection);
+			projection.fieldOfView = 70;
+			assertDouble(70, projection.fieldOfView);
+			projection.focalLength = 400;
+			assertDouble(fieldOfView(400, contentWidth()), projection.fieldOfView);
+			projection.projectionCenter = new Point(1, 2);
+			assertPoint(1, 2, projection.projectionCenter);
+			assertDouble(60, other.fieldOfView);
+			Assert.isNull(sprite.transform.perspectiveProjection);
+
+			// It is linked again to the next one
+			given = new PerspectiveProjection();
+			given.fieldOfView = 20;
+			sprite.transform.perspectiveProjection = given;
+			assertDouble(20, projection.fieldOfView);
+			assertPoint(250, 250, projection.projectionCenter);
+			projection.fieldOfView = 80;
+			assertDouble(80, sprite.transform.perspectiveProjection.fieldOfView);
+			assertDouble(80, other.fieldOfView);
+			sprite.transform.perspectiveProjection.fieldOfView = 90;
+			sprite.transform.perspectiveProjection = null;
+			assertDouble(80, projection.fieldOfView);
+			assertPoint(250, 250, projection.projectionCenter);
+
+			// So is the root's, whose default is there without being set
+			var root = Lib.current;
+			root.transform.perspectiveProjection = null;
+			var center = root.transform.perspectiveProjection.projectionCenter;
+			projection = root.transform.perspectiveProjection;
+			projection.fieldOfView = 100;
+			projection.projectionCenter = new Point(3, 4);
+			root.transform.perspectiveProjection = null;
+			assertDouble(100, projection.fieldOfView);
+			assertPoint(3, 4, projection.projectionCenter);
+			Assert.equals(55.0, root.transform.perspectiveProjection.fieldOfView);
+			projection.fieldOfView = 70;
+			assertDouble(70, root.transform.perspectiveProjection.fieldOfView);
+			assertPoint(center.x, center.y, projection.projectionCenter);
+			root.transform.perspectiveProjection = null;
+		});
 	}
-	#end
 
-	private static function stageWidth():Float
+	// Of the SWF file, not of the window, as AIR 32 (air-oracle) measures it, or 500 with no window
+	private static function contentWidth():Float
 	{
-		return Lib.current.stage != null ? Lib.current.stage.stageWidth : 500;
+		return Lib.current.stage != null ? Lib.current.loaderInfo.width : 500;
+	}
+
+	// AIR tells the content's size once it has loaded the file, a frame later
+	private static function whenLoaded(async:Async, check:Void->Void):Void
+	{
+		#if flash
+		var onEnterFrame:openfl.events.Event->Void = null;
+		onEnterFrame = function(_)
+		{
+			Lib.current.removeEventListener(openfl.events.Event.ENTER_FRAME, onEnterFrame);
+
+			try
+			{
+				check();
+			}
+			catch (e:Error)
+			{
+				Assert.fail(Std.string(e));
+			}
+
+			async.done();
+		}
+		Lib.current.addEventListener(openfl.events.Event.ENTER_FRAME, onEnterFrame);
+		#else
+		check();
+		async.done();
+		#end
 	}
 
 	private static function focalLength(fieldOfView:Float, width:Float):Float
@@ -412,6 +561,37 @@ class Transform3DTest extends Test
 	private static function fieldOfView(focalLength:Float, width:Float):Float
 	{
 		return 2 * Math.atan((width / 2) / focalLength) * 180 / Math.PI;
+	}
+
+	private static function assertNullError(parameter:String, f:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		var error:Error = null;
+
+		try
+		{
+			f();
+		}
+		catch (e:TypeError)
+		{
+			error = e;
+		}
+
+		Assert.notNull(error, parameter, pos);
+		if (error == null) return;
+		Assert.equals(2007, error.errorID, null, pos);
+		Assert.equals("Error #2007: Parameter " + parameter + " must be non-null.", error.message, null, pos);
+	}
+
+	// Matrices combined, or made from angles, with the rounding of 32-bit floats in them
+	private static function assertRawDataNear(expected:Array<Float>, matrix3D:Matrix3D, ?pos:haxe.PosInfos):Void
+	{
+		Assert.notNull(matrix3D, null, pos);
+		if (matrix3D == null) return;
+
+		for (i in 0...16)
+		{
+			Assert.floatEquals(expected[i], matrix3D.rawData[i], 1e-6 * Math.max(1, Math.abs(expected[i])), "rawData[" + i + "]", pos);
+		}
 	}
 
 	private static function assertFloat32(expected:Float, actual:Float, ?pos:haxe.PosInfos):Void

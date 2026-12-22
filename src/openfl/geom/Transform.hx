@@ -2,6 +2,8 @@ package openfl.geom;
 
 #if !flash
 import openfl.display.DisplayObject;
+import openfl.errors.ArgumentError;
+import openfl.errors.TypeError;
 
 /**
 	The Transform class provides access to color adjustment properties and two-
@@ -63,6 +65,7 @@ import openfl.display.DisplayObject;
 #end
 @:access(openfl.display.DisplayObject)
 @:access(openfl.geom.ColorTransform)
+@:access(openfl.geom.Matrix3D)
 @:access(openfl.geom.PerspectiveProjection)
 class Transform
 {
@@ -135,6 +138,12 @@ class Transform
 		for example with `appendRotation()`, changes the display object. Setting
 		the property to `null` gives the display object back a two-dimensional
 		transform, reset to the identity matrix.
+
+		A Matrix3D object belongs to one display object at a time. To give two
+		display objects the same transform, set a clone.
+
+		@throws ArgumentError The matrix is another display object's, or it has no
+							  inverse (its `determinant` is 0).
 	**/
 	public var matrix3D(get, set):Matrix3D;
 
@@ -193,6 +202,11 @@ class Transform
 
 	public function new(displayObject:DisplayObject)
 	{
+		if (displayObject == null)
+		{
+			throw new TypeError("Error #2007: Parameter displayObject must be non-null.", 2007);
+		}
+
 		__colorTransform = new ColorTransform();
 		concatenatedColorTransform = new ColorTransform();
 		pixelBounds = new Rectangle();
@@ -209,6 +223,8 @@ class Transform
 
 		The matrix combines the transforms of both display objects and of their
 		ancestors, three-dimensional or not, without any perspective projection.
+		Only a three-dimensional display object has one: the display object that
+		`relativeTo` names, and the ancestors of both, may be two-dimensional.
 
 		@param relativeTo The display object relative to which the
 						  transformation occurs. To get a Matrix3D object
@@ -216,11 +232,18 @@ class Transform
 						  `root` or `stage` object.
 		@return A Matrix3D object that transforms points from the current
 				display object's space to the space of the `relativeTo`
-				display object, or `null` if `relativeTo` is `null`.
+				display object, or `null` if the current display object is
+				two-dimensional.
+		@throws TypeError `relativeTo` is `null`.
 	**/
 	public function getRelativeMatrix3D(relativeTo:DisplayObject):Matrix3D
 	{
-		if (__displayObject == null || relativeTo == null) return null;
+		if (relativeTo == null)
+		{
+			throw new TypeError("Error #2007: Parameter relativeTo must be non-null.", 2007);
+		}
+
+		if (__displayObject.__transform3D == null) return null;
 
 		var matrix = __displayObject.__getTransform3DTo(null);
 		var inverse = relativeTo.__getTransform3DTo(null);
@@ -255,12 +278,34 @@ class Transform
 
 	@:noCompletion private function get_concatenatedMatrix():Matrix
 	{
-		if (__displayObject.__transform3D == null)
+		if (__displayObject.__transform3D != null)
+		{
+			return null;
+		}
+
+		// Inside a 3D object, Flash concatenates up to that object, whose own transform no Matrix can hold
+		var container = __displayObject.parent;
+
+		while (container != null && container.__transform3D == null)
+		{
+			container = container.parent;
+		}
+
+		if (container == null)
 		{
 			return __displayObject.__getWorldTransform().clone();
 		}
 
-		return null;
+		var matrix = __displayObject.__transform.clone();
+		var current = __displayObject.parent;
+
+		while (current != container)
+		{
+			matrix.concat(current.__transform);
+			current = current.parent;
+		}
+
+		return matrix;
 	}
 
 	@:noCompletion private function get_matrix():Matrix
@@ -275,11 +320,6 @@ class Transform
 
 	@:noCompletion private function set_matrix(value:Matrix):Matrix
 	{
-		if (__displayObject == null)
-		{
-			return value;
-		}
-
 		if (value == null)
 		{
 			// Flash keeps the matrix and makes the object 3D
@@ -311,11 +351,6 @@ class Transform
 	{
 		var displayObject = __displayObject;
 
-		if (displayObject == null)
-		{
-			return value;
-		}
-
 		if (value == null)
 		{
 			// Flash resets a 3D object to the identity matrix; a 2D object is left as it is
@@ -326,6 +361,19 @@ class Transform
 			}
 
 			return null;
+		}
+
+		// The matrix it has already changes nothing, not even an angle past a full turn
+		if (value == displayObject.__transform3D) return value;
+
+		if (value.__displayObject != null)
+		{
+			throw new ArgumentError("Error #2189: A Matrix3D can not be assigned to more than one DisplayObject.", 2189);
+		}
+
+		if (!value.__isInvertible())
+		{
+			throw new ArgumentError("Error #2188: Invalid raw matrix. Matrix must be invertible.", 2188);
 		}
 
 		displayObject.__setTransform3D(value);
