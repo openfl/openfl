@@ -31,7 +31,8 @@ class EncryptedLocalStoreTest extends Test
 
 	#if (!flash && lime >= "8.4.0")
 	private var application:Application;
-	private var hadDirectory:Bool;
+	private var ownApplication:Application;
+	private var ownDirectory:String;
 	private var storageDirectory:String;
 
 	public function setup():Void
@@ -40,33 +41,42 @@ class EncryptedLocalStoreTest extends Test
 		storageDirectory = System.__applicationStorageDirectory;
 
 		// Lime keeps the items by the package name, and where Windows keeps files, in the application's directory
-		var testApplication = Type.createEmptyInstance(Application);
-		testApplication.meta = ["packageName" => "org.openfl.test.encryptedlocalstore", "company" => "OpenFLTest", "file" => "EncryptedLocalStoreTest"];
-		Application.current = testApplication;
+		ownApplication = Type.createEmptyInstance(Application);
+		ownApplication.meta = ["packageName" => "org.openfl.test.encryptedlocalstore", "company" => "OpenFLTest", "file" => "EncryptedLocalStoreTest"];
+		Application.current = ownApplication;
 		var directory = Sys.getEnv("TEMP");
 		if (directory == null) directory = "/tmp";
-		System.__applicationStorageDirectory = directory + "/openfl-encrypted-local-store-" + Std.random(0x3FFFFFFF) + "/";
-		FileSystem.createDirectory(System.__applicationStorageDirectory);
+		ownDirectory = directory + "/openfl-encrypted-local-store-" + Std.random(0x3FFFFFFF) + "/";
+		System.__applicationStorageDirectory = ownDirectory;
+		FileSystem.createDirectory(ownDirectory);
 		// Lime has a directory for the items on Windows only where that is the target, so not on Neko
 		isUsable = EncryptedLocalStore.isSupported #if !windows && Sys.systemName() != "Windows" #end;
 	}
 
 	public function teardown():Void
 	{
+		// Whatever a test left there, only the items and the directory that are the test's own are deleted
 		if (isUsable)
 		{
-			Application.current.meta.set("packageName", "org.openfl.test.encryptedlocalstore");
+			ownApplication.meta.set("packageName", "org.openfl.test.encryptedlocalstore");
+			Application.current = ownApplication;
+			System.__applicationStorageDirectory = ownDirectory;
 			EncryptedLocalStore.reset();
 		}
 
-		var directory = System.__applicationStorageDirectory;
-		if (FileSystem.exists(directory + "SecureStorage"))
+		if (ownDirectory != null && FileSystem.exists(ownDirectory))
 		{
-			for (file in FileSystem.readDirectory(directory + "SecureStorage")) FileSystem.deleteFile(directory + "SecureStorage/" + file);
-			FileSystem.deleteDirectory(directory + "SecureStorage");
+			var items = ownDirectory + "SecureStorage";
+			if (FileSystem.exists(items))
+			{
+				for (file in FileSystem.readDirectory(items)) FileSystem.deleteFile(items + "/" + file);
+				FileSystem.deleteDirectory(items);
+			}
+			FileSystem.deleteDirectory(ownDirectory);
 		}
-		FileSystem.deleteDirectory(directory);
 
+		isUsable = false;
+		ownDirectory = null;
 		System.__applicationStorageDirectory = storageDirectory;
 		Application.current = application;
 	}
