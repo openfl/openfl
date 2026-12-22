@@ -14,8 +14,10 @@ import openfl.display3D.textures.VideoTexture;
 import openfl.display.BitmapData;
 import openfl.display.Stage;
 import openfl.display.Stage3D;
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
+import openfl.errors.TypeError;
 import openfl.events.EventDispatcher;
 import openfl.geom.Matrix3D;
 import openfl.geom.Point;
@@ -150,7 +152,7 @@ import lime.math.Vector2;
 	/**
 		Indicates if Context3D supports video texture.
 	**/
-	public static var supportsVideoTexture(default, null):Bool = #if (js && html5) true #else false #end;
+	public static var supportsVideoTexture(default, null):Bool = #if ((js && html5) || lime >= "8.4.0") true #else false #end;
 
 	/**
 		Specifies the height of the back buffer, which can be changed by a successful
@@ -1019,7 +1021,7 @@ import lime.math.Vector2;
 	**/
 	public function createVideoTexture():VideoTexture
 	{
-		#if (js && html5)
+		#if ((js && html5) || lime >= "8.4.0")
 		return new VideoTexture(this);
 		#else
 		throw new Error("Video textures are not supported on this platform");
@@ -1378,6 +1380,35 @@ import lime.math.Vector2;
 	public function setCulling(triangleFaceToCull:Context3DTriangleFace):Void
 	{
 		__state.culling = triangleFaceToCull;
+	}
+
+	/**
+		Sets how triangles are drawn: filled, which is the default, or as the lines
+		of their edges only, which shows the mesh of a model.
+
+		**OpenFL target support:** Lines need desktop OpenGL and Lime 8.4 or later.
+		OpenGL ES and WebGL have no such mode: there the triangles are drawn filled
+		in either mode, as Adobe AIR draws them without a GPU.
+
+		@param	fillMode	the fill mode. Use one of the constants defined in the
+		Context3DFillMode class.
+		@throws	TypeError	when `fillMode` is `null`.
+		@throws	ArgumentError	when `fillMode` is not one of the values defined in the
+		Context3DFillMode class.
+	**/
+	public function setFillMode(fillMode:Context3DFillMode):Void
+	{
+		if (fillMode == null)
+		{
+			throw new TypeError("Error #2007: Parameter fillmode must be non-null.", 2007);
+		}
+
+		if (fillMode != SOLID && fillMode != WIREFRAME)
+		{
+			throw new ArgumentError("Error #2008: Parameter fillmode must be one of the accepted values.", 2008);
+		}
+
+		__state.fillMode = fillMode;
 	}
 
 	/**
@@ -2135,6 +2166,7 @@ import lime.math.Vector2;
 		__flushGLColor();
 		__flushGLCulling();
 		__flushGLDepth();
+		__flushGLFillMode();
 		__flushGLScissor();
 		__flushGLStencil();
 		__flushGLTextures();
@@ -2249,6 +2281,18 @@ import lime.math.Vector2;
 
 			__contextState.depthCompareMode = __state.depthCompareMode;
 		}
+	}
+
+	@:noCompletion private function __flushGLFillMode():Void
+	{
+		#if (lime >= "8.4.0")
+		if (#if openfl_disable_context_cache true #else __contextState.fillMode != __state.fillMode #end)
+		{
+			// Does nothing in OpenGL ES and WebGL, which always fill
+			GL.polygonMode(GL.FRONT_AND_BACK, __state.fillMode == WIREFRAME ? GL.LINE : GL.FILL);
+			__contextState.fillMode = __state.fillMode;
+		}
+		#end
 	}
 
 	@:noCompletion private function __flushGLFramebuffer():Void

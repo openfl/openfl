@@ -292,6 +292,19 @@ class DisplayObjectRenderer extends EventDispatcher
 			cacheAsBitmap = false;
 		}
 
+		#if lime
+		// As in AIR 32, a child with a blendShader blends with all that is behind the cached object too, which
+		// is then drawn as if it were not cached
+		if (cacheAsBitmap
+			&& DisplayObject.__hasBlendShaders
+			&& displayObject.__filters == null
+			&& renderer.__type == OPENGL
+			&& displayObject.__hasBlendShaderDescendant())
+		{
+			cacheAsBitmap = false;
+		}
+		#end
+
 		if (cacheAsBitmap
 			|| tilemapIn3D
 			|| (renderer.__type != OPENGL

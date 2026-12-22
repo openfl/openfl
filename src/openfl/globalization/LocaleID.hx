@@ -1,6 +1,13 @@
 package openfl.globalization;
 
 #if !flash
+import openfl.globalization._internal.LocaleChoice;
+import openfl.globalization._internal.LocaleData;
+import openfl.globalization._internal.LocaleName;
+import openfl.globalization._internal.PreferredLocales;
+import openfl.utils.Object;
+import openfl.Vector;
+
 /**
 	The LocaleID class provides methods for parsing and using locale ID names.
 	This class supports locale ID names that use the syntax defined by the
@@ -30,27 +37,10 @@ package openfl.globalization;
 	**/
 	public static inline var DEFAULT:String = "i-default";
 
-	@:noCompletion private static var RTL_LANGUAGES = [
-		"ae", // Avestan
-		"ar", // Arabic
-		"arc", // Aramaic
-		"bcc", // Southern Balochi
-		"bqi", // Bakthiari
-		"ckb", // Sorani
-		"dv", // Dhivehi
-		"fa", // Persian
-		"glk", // Gilaki
-		"he", // Hebrew
-		"ku", // Kurdish
-		"mzn", // Mazanderani
-		"nqo", // N"Ko
-		"pnb", // Western Punjabi
-		"ps", // Pashto
-		"sd", // Sindhi
-		"ug", // Uyghur
-		"ur", // Urdu
-		"yi" // Yiddish
-	];
+	/**
+		The scripts that are written from right to left, of those Flash knows.
+	**/
+	@:noCompletion private static var RTL_SCRIPTS = ["Arab", "Hebr", "Syrc", "Thaa"];
 
 	@:noCompletion private static function normalizeRequestedLocaleIDName(requestedLocaleIDName:String):String
 	{
@@ -140,60 +130,10 @@ package openfl.globalization;
 	**/
 	public function new(name:String)
 	{
-		if (name == DEFAULT)
-		{
-			this.name = name;
-			language = name;
-			region = "";
-			script = "";
-			rtl = false;
-			this.lastOperationStatus = NO_ERROR;
-		}
-		else
-		{
-			try
-			{
-				#if html5
-				var intlLocale = untyped #if haxe4 js.Syntax.code #else __js__ #end ('new Intl.Locale')(name).maximize();
-				this.name = Reflect.field(intlLocale, "baseName");
-				language = Reflect.field(intlLocale, "language");
-				region = Reflect.field(intlLocale, "region");
-				script = Reflect.field(intlLocale, "script");
-				#else
-				this.name = normalizeRequestedLocaleIDName(name);
-				var parts = this.name.split("-");
-				language = parts.shift();
-				if (parts.length > 0)
-				{
-					var next = parts.shift();
-					if (next != null && next.length == 4)
-					{
-						script = next;
-						next = parts.shift();
-					}
-					else
-					{
-						script = "";
-					}
-					if (next != null && (next.length == 2 || next.length == 3))
-					{
-						region = next;
-						next = parts.shift();
-					}
-					else
-					{
-						region = "";
-					}
-				}
-				#end
-				rtl = RTL_LANGUAGES.indexOf(language) != -1;
-				this.lastOperationStatus = NO_ERROR;
-			}
-			catch (e:Dynamic)
-			{
-				this.lastOperationStatus = ERROR_CODE_UNKNOWN;
-			}
-		}
+		LocaleChoice.checkNonNull(name, "name");
+		__name = new LocaleName(name);
+		this.name = __name.name;
+		lastOperationStatus = NO_ERROR;
 	}
 
 	/**
@@ -226,10 +166,60 @@ package openfl.globalization;
 	**/
 	public var lastOperationStatus(default, null):LastOperationStatus;
 
-	@:noCompletion private var language:String;
-	@:noCompletion private var region:String;
-	@:noCompletion private var script:String;
-	@:noCompletion private var rtl:Bool;
+	@:noCompletion private var __name:LocaleName;
+
+	/**
+		Picks from the locales an application has those that suit a user, the
+		best first.
+
+		Only locales whose language and script are wanted are picked. Those of the
+		region that is wanted come first, then those of other regions.
+
+		@param	want	The locales the user prefers, the best first, such as
+						those of `Capabilities.languages`. Items that are `null`
+						are ignored.
+		@param	have	The locales the application has data for. Items that are
+						`null` are ignored.
+		@param	keyword	What the locales are for. With "userinterface" a region
+						that is given and one that is only likely are told
+						apart. With any other keyword, a locale that gives it the
+						same value as the wanted one is preferred.
+		@return	The items of `have` that suit, as they are written there.
+		@throws TypeError If `want` or `have` is `null`.
+	**/
+	public static function determinePreferredLocales(want:Vector<String>, have:Vector<String>, keyword:String = "userinterface"):Vector<String>
+	{
+		LocaleChoice.checkNonNull(want, "want");
+		LocaleChoice.checkNonNull(have, "have");
+		return PreferredLocales.determine(want, have, keyword);
+	}
+
+	/**
+		Returns an object with the keywords of the locale ID name and their
+		values, all of them strings. It has no properties if there are none.
+
+		For example, the object for "de-DE@collation=phonebook" has a property
+		`collation` whose value is "phonebook".
+
+		When this method is called and it completes successfully, the
+		`lastOperationStatus` property is set to:
+
+		- `LastOperationStatus.NO_ERROR`
+
+		The property of a keyword without a value is an empty string. If the
+		last keyword has none, the `lastOperationStatus` property is set to
+		`LastOperationStatus.UNEXPECTED_TOKEN`.
+	**/
+	public function getKeysAndValues():Object
+	{
+		lastOperationStatus = __name.get(__name.lastKey) == "" ? UNEXPECTED_TOKEN : NO_ERROR;
+		var object:Dynamic = {};
+		for (key in __name.keys)
+		{
+			Reflect.setField(object, key, __name.get(key));
+		}
+		return object;
+	}
 
 	/**
 		Returns the language code specified by the locale ID name.
@@ -247,7 +237,8 @@ package openfl.globalization;
 	**/
 	public function getLanguage():String
 	{
-		return language;
+		lastOperationStatus = NO_ERROR;
+		return __name.language;
 	}
 
 	/**
@@ -273,7 +264,8 @@ package openfl.globalization;
 	**/
 	public function getRegion():String
 	{
-		return region;
+		lastOperationStatus = __name.region != "" ? NO_ERROR : USING_FALLBACK_WARNING;
+		return __name.region != "" ? __name.region : LocaleData.getLikelyRegion(__name.language, __name.script);
 	}
 
 	/**
@@ -304,7 +296,8 @@ package openfl.globalization;
 	**/
 	public function getScript():String
 	{
-		return script;
+		lastOperationStatus = __name.script != "" ? NO_ERROR : USING_FALLBACK_WARNING;
+		return __getScript();
 	}
 
 	/**
@@ -324,7 +317,8 @@ package openfl.globalization;
 	**/
 	public function getVariant():String
 	{
-		return "";
+		lastOperationStatus = NO_ERROR;
+		return __name.variant;
 	}
 
 	/**
@@ -345,7 +339,13 @@ package openfl.globalization;
 	**/
 	public function isRightToLeft():Bool
 	{
-		return rtl;
+		lastOperationStatus = NO_ERROR;
+		return RTL_SCRIPTS.indexOf(__getScript()) >= 0;
+	}
+
+	@:noCompletion private function __getScript():String
+	{
+		return __name.script != "" ? __name.script : LocaleData.getLikelyScript(__name.language, __name.region);
 	}
 }
 #else

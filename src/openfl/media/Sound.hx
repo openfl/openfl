@@ -2,7 +2,10 @@ package openfl.media;
 
 #if !flash
 import haxe.Int64;
+import openfl.errors.ArgumentError;
+import openfl.errors.EOFError;
 import openfl.errors.IOError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.IOErrorEvent;
@@ -17,6 +20,12 @@ import lime.media.WebAudioContext;
 #if lime_openal
 import lime.media.AudioManager;
 import lime.media.OpenALAudioContext;
+#end
+#if (lime >= "8.4.0")
+import haxe.io.Bytes;
+#end
+#if lime_howlerjs
+import lime.media.howlerjs.Howler;
 #end
 #if lime
 import openfl.utils._internal.UInt8Array;
@@ -250,6 +259,11 @@ class Sound extends EventDispatcher
 	**/
 	public var url(default, null):String;
 
+	@:noCompletion private static inline var EXTRACT_RATE:Int = 44100;
+	@:noCompletion private static inline var EXTRACT_BLOCK:Int = 4096;
+
+	@:noCompletion private var __extractPosition:Int = 0;
+	@:noCompletion private var __isPCM:Bool = false;
 	@:noCompletion private var __urlLoading:Bool = false;
 
 	#if lime
@@ -259,6 +273,9 @@ class Sound extends EventDispatcher
 	#end
 
 	#if (js && html5)
+	@:noCompletion private var __decodedBuffer:js.html.audio.AudioBuffer;
+	@:noCompletion private var __decodedFrom:Dynamic;
+
 	public var sampleRate(get, never):Int;
 
 	private var __webAudioContext:WebAudioContext = null;
@@ -359,9 +376,9 @@ class Sound extends EventDispatcher
 		#end
 	}
 
-	#if false
 	/**
 		Extracts raw sound data from a Sound object.
+
 		This method is designed to be used when you are working with
 		dynamically generated audio, using a function you assign to the
 		`sampleData` event for a different Sound object. That is, you can use
@@ -374,16 +391,59 @@ class Sound extends EventDispatcher
 		as 44100 Hz Stereo. The sample type is a 32-bit floating-point value,
 		which can be converted to a Number using `ByteArray.readFloat()`.
 
+		A sound file at 22050 Hz, 11025 Hz or another whole fraction of 44100
+		Hz gives each of its samples two times, four times and so on. Sound at
+		any other rate, and sound from `loadPCMFromByteArray()`, is converted.
+
+		On HTML5, only sounds the browser has decoded whole can be read, not
+		those that play through an audio element. Reading a sound needs Lime
+		8.4 or newer.
+
 		@param target A ByteArray object in which the extracted sound samples
 					  are placed.
 		@param length The number of sound samples to extract. A sample
-					  contains both the left and right channels — that is,
-					  two 32-bit floating-point values.
+					  contains both the left and right channels, that is, two
+					  32-bit floating-point values.
+		@param startPosition The sample at which extraction begins, counted at
+					  the rate of the sound file. If you don't specify a value,
+					  the first call to `Sound.extract()` starts at the
+					  beginning of the sound, and later calls without a value
+					  carry on through the file.
 		@return The number of samples written to the ByteArray specified in
-				the `target` parameter.
+				the `target` parameter, or, once the end of a sound file cut
+				the call short, the number read from the file.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public function extract (target:ByteArray, length:Float, startPosition:Float = -1):Float;
-	#end
+	public function extract(target:ByteArray, length:Float, startPosition:Float = -1):Float
+	{
+		// Not a number as well, as in AIR
+		if (target == null || !(length > 0)) return 0;
+
+		var rate = __getFrameRate();
+		if (rate <= 0) return 0;
+
+		if (Math.isNaN(startPosition))
+		{
+			__extractPosition = 0;
+		}
+		else if (startPosition >= 0)
+		{
+			__extractPosition = __toFrameCount(startPosition);
+		}
+
+		var count = __toFrameCount(length);
+		var repeats = Math.round(EXTRACT_RATE / rate);
+
+		if (rate == EXTRACT_RATE)
+		{
+			return __extractRepeated(target, count, 1);
+		}
+		// 5512 Hz stands for the 5512.5 Hz that a SWF and an MP3 have
+		else if (!__isPCM && Math.abs(rate * repeats - EXTRACT_RATE) <= 4)
+		{
+			return __extractRepeated(target, count, repeats);
+		}
+		return __extractConverted(target, count, rate);
+	}
 
 	#if lime
 	/**
@@ -562,13 +622,24 @@ class Sound extends EventDispatcher
 
 		@param	bytes
 		@param	bytesLength
+		@throws	TypeError	The ByteArray is `null`.
+		@throws	ArgumentError	The ByteArray is shareable, the length is not above 0 or there are fewer bytes than that.
 	**/
 	public function loadCompressedDataFromByteArray(bytes:ByteArray, bytesLength:Int):Void
 	{
-		if (bytes == null || bytesLength <= 0)
+		if (bytes == null)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
-			return;
+			throw new TypeError("Error #2007: Parameter byteArray must be non-null.", 2007);
+		}
+
+		if (bytes.shareable)
+		{
+			throw new ArgumentError("Error #3735: This API cannot accept shared ByteArrays.", 3735);
+		}
+
+		if (bytesLength <= 0 || bytesLength > (bytes.length : Int) - (bytes.position : Int))
+		{
+			throw new ArgumentError("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", 2084);
 		}
 
 		if (bytes.position > 0 || bytes.length > bytesLength)
@@ -579,7 +650,15 @@ class Sound extends EventDispatcher
 		}
 
 		#if lime
-		__buffer = AudioBuffer.fromBytes(bytes);
+		try
+		{
+			__buffer = AudioBuffer.fromBytes(bytes);
+		}
+		catch (e:Dynamic)
+		{
+			// Lime throws on HTML5 when it does not know the format, and gives `null` elsewhere
+			__buffer = null;
+		}
 
 		if (__buffer == null)
 		{
@@ -696,34 +775,78 @@ class Sound extends EventDispatcher
 		@param	format
 		@param	stereo
 		@param	sampleRate
+		@throws	TypeError	The ByteArray is `null`.
+		@throws	ArgumentError	The format is neither `"float"` nor `"short"`, or there are too few samples, a rate below 1
+								or too few bytes.
+		@throws	EOFError	There are bytes enough for 16-bit samples but not for floats.
 	**/
 	public function loadPCMFromByteArray(bytes:ByteArray, samples:Int, format:String = "float", stereo:Bool = true, sampleRate:Float = 44100):Void
 	{
 		if (bytes == null)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
-			return;
+			throw new TypeError("Error #2007: Parameter byteArray must be non-null.", 2007);
+		}
+
+		if (format != "float" && format != "short")
+		{
+			throw new ArgumentError("Error #2005: Parameter  is of the incorrect type. Should be type .", 2005);
+		}
+
+		var available = (bytes.length : Int) - (bytes.position : Int);
+
+		// Flash first asks for the bytes that 16-bit samples would take, whatever the format is
+		if (samples == 0 || sampleRate < 1 || samples * (stereo ? 2 : 1) * 2 > available)
+		{
+			throw new ArgumentError("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", 2084);
+		}
+
+		if (samples < 0)
+		{
+			throw new ArgumentError("Error #3767: The argument samples is too big. More than 1800 seconds of audio data is not permitted in a single call of loadPCMFromByteArray.",
+				3767);
 		}
 
 		var bitsPerSample = (format == "float" ? 32 : 16); // "short"
 		var channels = (stereo ? 2 : 1);
 		var bytesLength = Std.int(samples * channels * (bitsPerSample / 8));
 
+		if (bytesLength > available)
+		{
+			throw new EOFError("Error #2030: End of file was encountered.", 2030);
+		}
+
+		#if !js
+		// On JavaScript the array below would take all that a ByteArray has room for
 		if (bytes.position > 0 || bytes.length > bytesLength)
+		#end
 		{
 			var copy = new ByteArray(bytesLength);
+			copy.endian = bytes.endian;
 			copy.writeBytes(bytes, bytes.position, bytesLength);
 			bytes = copy;
 		}
 
 		#if lime
+		if (bitsPerSample == 32 || bytes.endian != LITTLE_ENDIAN)
+		{
+			// Lime plays samples of 8 and 16 bits, and Flash turns floats into 16 bits as well
+			bytes = __toShorts(bytes, samples * channels, bitsPerSample == 32);
+			bitsPerSample = 16;
+		}
+
 		var audioBuffer = new AudioBuffer();
 		audioBuffer.bitsPerSample = bitsPerSample;
 		audioBuffer.channels = channels;
 		audioBuffer.data = new UInt8Array(bytes);
 		audioBuffer.sampleRate = Std.int(sampleRate);
 
+		#if lime_howlerjs
+		// The browser only plays files
+		audioBuffer.src = AudioBuffer.fromBytes(__toWave(audioBuffer)).src;
+		#end
+
 		__buffer = audioBuffer;
+		__isPCM = true;
 
 		#if openfl_pool_events
 		var openEvent = Event.__pool.get();
@@ -852,6 +975,230 @@ class Sound extends EventDispatcher
 		#end
 	}
 
+	// Writes samples as the sound has them, each `repeats` times
+	@:noCompletion private function __extractRepeated(target:ByteArray, length:Int, repeats:Int):Float
+	{
+		var samples:Array<Float> = [];
+		var count = Std.int(length / repeats);
+		var total = 0;
+
+		while (total < count)
+		{
+			var read = __readFrames(__extractPosition, Std.int(Math.min(count - total, EXTRACT_BLOCK)), samples);
+			if (read == 0) break;
+
+			for (i in 0...read)
+			{
+				for (j in 0...repeats)
+				{
+					target.writeFloat(samples[i * 2]);
+					target.writeFloat(samples[i * 2 + 1]);
+				}
+			}
+
+			__extractPosition += read;
+			total += read;
+		}
+
+		// AIR counts the samples it read, rather than those it wrote, when the sound ends first
+		return total < count ? total : total * repeats;
+	}
+
+	// Writes samples at 44100 Hz on straight lines between those of the sound. The position counts samples at 44100 Hz.
+	@:noCompletion private function __extractConverted(target:ByteArray, length:Int, rate:Int):Float
+	{
+		var samples:Array<Float> = [];
+		var step = rate / EXTRACT_RATE;
+		var total = 0;
+
+		while (total < length)
+		{
+			var count = Std.int(Math.min(length - total, EXTRACT_BLOCK));
+			var first = Math.floor(__extractPosition * step);
+			var needed = Math.floor((__extractPosition + count - 1) * step) - first + 2;
+			var read = __readFrames(first, needed, samples);
+			var written = 0;
+
+			while (written < count)
+			{
+				var position = (__extractPosition + written) * step - first;
+				// The last sample is given only when all of it lies in the sound
+				if (position + step > read + 0.000001) break;
+
+				var index = Math.floor(position);
+				var next = index + 1 < read ? index + 1 : index;
+				var part = position - index;
+
+				target.writeFloat(samples[index * 2] + (samples[next * 2] - samples[index * 2]) * part);
+				target.writeFloat(samples[index * 2 + 1] + (samples[next * 2 + 1] - samples[index * 2 + 1]) * part);
+				written++;
+			}
+
+			__extractPosition += written;
+			total += written;
+			if (written < count) break;
+		}
+
+		return total;
+	}
+
+	@:noCompletion private static function __toShorts(samples:ByteArray, count:Int, floats:Bool):ByteArray
+	{
+		var shorts = new ByteArray(count * 2);
+		shorts.endian = LITTLE_ENDIAN;
+		samples.position = 0;
+
+		for (i in 0...count)
+		{
+			if (floats)
+			{
+				// To the nearest, and from halfway to the louder, as in AIR
+				var sample = samples.readFloat() * 0x7FFF;
+				if (sample > 0x7FFF) sample = 0x7FFF;
+				if (sample < -0x8000) sample = -0x8000;
+				shorts.writeShort(sample < 0 ? -Math.round(-sample) : Math.round(sample));
+			}
+			else
+			{
+				shorts.writeShort(samples.readShort());
+			}
+		}
+
+		samples.position = 0;
+		return shorts;
+	}
+
+	#if lime_howlerjs
+	@:noCompletion private static function __toWave(buffer:AudioBuffer):ByteArray
+	{
+		var length = buffer.data.length;
+		var frameSize = buffer.channels * 2;
+		var wave = new ByteArray(44 + length);
+		wave.endian = LITTLE_ENDIAN;
+		wave.writeUTFBytes("RIFF");
+		wave.writeInt(36 + length);
+		wave.writeUTFBytes("WAVEfmt ");
+		wave.writeInt(16);
+		wave.writeShort(1);
+		wave.writeShort(buffer.channels);
+		wave.writeInt(buffer.sampleRate);
+		wave.writeInt(buffer.sampleRate * frameSize);
+		wave.writeShort(frameSize);
+		wave.writeShort(16);
+		wave.writeUTFBytes("data");
+		wave.writeInt(length);
+		for (i in 0...length)
+			wave.writeByte(buffer.data[i]);
+		return wave;
+	}
+	#end
+
+	@:noCompletion private static function __toFrameCount(value:Float):Int
+	{
+		// A sound has fewer samples than this, which every target's integers hold
+		return value < 0x3FFFFFFF ? Std.int(value) : 0x3FFFFFFF;
+	}
+
+	// The rate of what __readFrames() gives, or 0 when there is nothing to read
+	@:noCompletion private function __getFrameRate():Int
+	{
+		#if (js && html5)
+		var decoded = __getDecodedBuffer();
+		if (decoded != null) return Std.int(decoded.sampleRate);
+		#end
+		#if (lime >= "8.4.0")
+		if (__buffer != null)
+		{
+			// Null on Neko while the buffer holds nothing
+			var rate:Null<Int> = __buffer.sampleRate;
+			if (rate != null) return rate;
+		}
+		#end
+		return 0;
+	}
+
+	// Puts samples from `position` on into `output`, left and right in turn, from -1 to 1, and gives how many there were
+	@:noCompletion private function __readFrames(position:Int, count:Int, output:Array<Float>):Int
+	{
+		#if (js && html5)
+		var decoded = __getDecodedBuffer();
+		if (decoded != null)
+		{
+			var left = decoded.getChannelData(0);
+			var right = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : left;
+			if (count > left.length - position) count = left.length - position;
+			if (count < 0) count = 0;
+
+			for (i in 0...count)
+			{
+				output[i * 2] = left[position + i];
+				output[i * 2 + 1] = right[position + i];
+			}
+			return count;
+		}
+		#end
+		#if (lime >= "8.4.0")
+		if (__buffer != null)
+		{
+			var channels = __buffer.channels;
+			var sampleSize = __buffer.bitsPerSample >> 3;
+			var frameSize = channels * sampleSize;
+			var bytes = Bytes.alloc(count * frameSize);
+			var read = __buffer.readSamples(position, count, bytes);
+			// A mono sound is heard on both sides, and sides past the second are left out
+			var second = channels > 1 ? sampleSize : 0;
+
+			for (i in 0...read)
+			{
+				output[i * 2] = __readSample(bytes, i * frameSize, sampleSize);
+				output[i * 2 + 1] = __readSample(bytes, i * frameSize + second, sampleSize);
+			}
+			return read;
+		}
+		#end
+		return 0;
+	}
+
+	#if (lime >= "8.4.0")
+	@:noCompletion private static function __readSample(bytes:Bytes, position:Int, sampleSize:Int):Float
+	{
+		return switch (sampleSize)
+		{
+			case 1: (bytes.get(position) - 128) / 128;
+			case 2:
+				var value = bytes.getUInt16(position);
+				(value >= 0x8000 ? value - 0x10000 : value) / 0x8000;
+			default: bytes.getFloat(position);
+		}
+	}
+	#end
+
+	#if (js && html5)
+	// Howler decodes a sound into a buffer that it only gives to the nodes it plays
+	@:noCompletion private function __getDecodedBuffer():js.html.audio.AudioBuffer
+	{
+		#if lime_howlerjs
+		// loadPCMFromByteArray() leaves the samples beside the file it makes of them
+		if (__buffer != null && __buffer.data != null) return null;
+
+		var howl:Dynamic = __buffer != null ? __buffer.src : null;
+		if (howl == null || !Howler.usingWebAudio || howl.state() != "loaded") return null;
+
+		if (__decodedFrom != howl)
+		{
+			__decodedFrom = howl;
+			__decodedBuffer = null;
+			var node:Dynamic = Howler.ctx.createGain();
+			howl._refreshBuffer({_node: node, _loop: false, _rate: 1});
+			if (node.bufferSource != null) __decodedBuffer = node.bufferSource.buffer;
+		}
+		return __decodedBuffer;
+		#else
+		return null;
+		#end
+	}
+	#end
+
 	#if (js && html5)
 	private function get_sampleRate():Int
 	{
@@ -877,21 +1224,21 @@ class Sound extends EventDispatcher
 		#if lime
 		if (__buffer != null)
 		{
-			#if (js && html5 && howlerjs)
-			return Std.int(__buffer.src.duration() * 1000);
-			#else
 			if (__buffer.data != null)
 			{
 				var samples = (__buffer.data.length * 8.0) / (__buffer.channels * __buffer.bitsPerSample);
 				return Std.int(samples / __buffer.sampleRate * 1000);
 			}
+			#if (js && html5 && howlerjs)
+			return Std.int(__buffer.src.duration() * 1000);
+			#else
 			#if (lime >= "8.4.0")
-			else if (__buffer.__srcSDLSoundDuration > 0)
+			if (__buffer.__srcSDLSoundDuration > 0)
 			{
 				return __buffer.__srcSDLSoundDuration;
 			}
 			#end
-			else if (__buffer.__srcVorbisFile != null)
+			if (__buffer.__srcVorbisFile != null)
 			{
 				var samples = Int64.toInt(__buffer.__srcVorbisFile.pcmTotal());
 				return Std.int(samples / __buffer.sampleRate * 1000);
