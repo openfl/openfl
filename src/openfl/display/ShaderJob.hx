@@ -1,10 +1,23 @@
 package openfl.display;
 
 #if !flash
+import haxe.Timer;
+import openfl.display3D.Context3D;
+import openfl.display._internal.Context3DShaderRunner;
+import openfl.errors.ArgumentError;
+import openfl.errors.IllegalOperationError;
+import openfl.errors.RangeError;
+import openfl.errors.TypeError;
 import openfl.events.EventDispatcher;
+import openfl.events.ShaderEvent;
+import openfl.utils.ByteArray;
+import openfl.Lib;
+import openfl.Vector;
+#if lime
+import lime.math.Vector2;
+#end
 
 /**
-	// TODO: Document GLSL Shaders
 	A ShaderJob instance is used to execute a shader operation in stand-alone
 	mode. The shader operation executes and returns its result data. It is up
 	to the developer to determine how to use the result.
@@ -43,6 +56,17 @@ import openfl.events.EventDispatcher;
 	`target` object. At that point the application continues running at the
 	next line of code.
 
+	_OpenFL target support:_ The shader is GLSL, and it runs on the graphics
+	processor with OpenGL or WebGL, once for each pixel or group of numbers of
+	the result. A window that is drawn in software, and a program without one,
+	cannot run it: `start()` throws an IllegalOperationError there, as it does
+	for a ByteArray or Vector where the graphics processor's textures hold no
+	numbers beyond 0 through 1. In the fragment shader, `openfl_TextureCoordv`
+	times `openfl_TextureSize` is the position in the result, in pixels.
+	`gl_FragColor` has four channels, so the result has four numbers for each
+	pixel. An input of numbers has as many channels as its data fills, up to
+	four.
+
 	@event complete Dispatched when a ShaderJob that executes asynchronously
 					finishes processing the data using the shader. A ShaderJob
 					instance executes asynchronously when the `start()` method
@@ -53,6 +77,11 @@ import openfl.events.EventDispatcher;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.display3D.Context3D)
+@:access(openfl.display3D.textures.TextureBase)
+@:access(openfl.display.BitmapData)
+@:access(openfl.display.Shader)
+@:access(openfl.display.Stage)
 class ShaderJob extends EventDispatcher
 {
 	/**
@@ -64,11 +93,10 @@ class ShaderJob extends EventDispatcher
 
 	/**
 		The progress of a running shader. This property is a value from 0
-		through 1. Zero is the initial value (0% complete). One indicates that
-		the shader has completed its operation.
-		If the `cancel()` method is called this property becomes `undefined`,
-		and its value cannot be used reliably until the shader operation
-		starts again.
+		through 1. It is `NaN` until the `start()` method is called. Zero
+		indicates that the operation waits or runs (0% complete), or that it
+		was canceled. One indicates that the shader has completed its
+		operation.
 	**/
 	public var progress(default, null):Float;
 
@@ -100,6 +128,15 @@ class ShaderJob extends EventDispatcher
 	**/
 	public var width:Int;
 
+	@:noCompletion private static var __queue:Array<ShaderJob> = [];
+
+	@:noCompletion private var __context:Context3D;
+	@:noCompletion private var __runningHeight:Int;
+	@:noCompletion private var __runningShader:Shader;
+	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __runningTarget:Dynamic;
+	@:noCompletion private var __runningWidth:Int;
+	@:noCompletion private var __started:Bool;
+
 	/**
 		@param shader The shader to use for the operation.
 		@param target The object into which the result of the shader operation
@@ -120,9 +157,12 @@ class ShaderJob extends EventDispatcher
 		super();
 
 		this.height = height;
-		this.width = 0;
+		this.shader = shader;
+		this.target = target;
+		this.width = width;
 
-		progress = 0;
+		progress = Math.NaN;
+		__started = false;
 	}
 
 	/**
@@ -132,7 +172,10 @@ class ShaderJob extends EventDispatcher
 		Calling `cancel()` multiple times has no additional effect.
 
 	**/
-	public function cancel():Void {}
+	public function cancel():Void
+	{
+		__queue.remove(this);
+	}
 
 	/**
 		Starts a shader operation in synchronous or asynchronous mode,
@@ -163,8 +206,8 @@ class ShaderJob extends EventDispatcher
 		shader, such as changing a parameter value, input, or bytecode, are
 		not applied to the copied shader that's used for the shader
 		processing. To incorporate shader changes into the shader processing,
-		call the `cancel()` method (if necessary) and call the `start()`
-		method again to restart the shader processing.
+		call the `cancel()` method (if necessary) and start a new ShaderJob: one
+		that was started cannot be started again.
 
 		While a shader operation is executing, the `target` object's value is
 		not changed. When the operation finishes (and the `complete` event is
@@ -178,9 +221,14 @@ class ShaderJob extends EventDispatcher
 		@param waitForCompletion Specifies whether to execute the shader in
 								 the background (`false`, the default) or in
 								 the main program execution (`true`).
-		@throws ArgumentError When the `target` property is `null` or is not a
-							  BitmapData, ByteArray, or Vector<Float>
-							  instance.
+		@throws TypeError     When the `shader` or the `target` property is
+							  `null`.
+		@throws ArgumentError When the `target` property is not a BitmapData,
+							  ByteArray, or Vector<Float> instance, when it is
+							  a disposed BitmapData, or when it is one of the
+							  others and `width` or `height` is not above 0.
+		@throws ArgumentError When the job was started before, or its shader
+							  has no program.
 		@throws ArgumentError When the shader specifies an image input that
 							  isn't provided.
 		@throws ArgumentError When a ByteArray or Vector<Float> instance is
@@ -190,11 +238,193 @@ class ShaderJob extends EventDispatcher
 							  of data in the input object. See the
 							  `ShaderInput.input` property for more
 							  information.
+		@throws RangeError    When the `target` property is a fixed Vector of
+							  another length than the result's.
+		@throws IllegalOperationError When there is no OpenGL or WebGL to run
+							  the shader.
 		@event complete Dispatched when the operation finishes, if the
 						`start()` method is called with a `waitForCompletion`
-						argument of `true`.
+						argument of `false`.
 	**/
-	public function start(waitForCompletion:Bool = false):Void {}
+	public function start(waitForCompletion:Bool = false):Void
+	{
+		if (__started)
+		{
+			throw new ArgumentError("Error #2172: The ShaderJob is already running or finished.", 2172);
+		}
+
+		if (shader == null)
+		{
+			throw new TypeError("Error #2007: Parameter shader must be non-null.", 2007);
+		}
+
+		if (target == null)
+		{
+			throw new TypeError("Error #2007: Parameter target must be non-null.", 2007);
+		}
+
+		if (!Context3DShaderRunner.hasProgram(shader))
+		{
+			throw new ArgumentError("Error #2171: The Shader object contains no byte code to execute.", 2171);
+		}
+
+		var width = width, height = height;
+		var bitmapData:BitmapData = (target is BitmapData) ? target : null;
+
+		if (bitmapData != null)
+		{
+			width = bitmapData.width;
+			height = bitmapData.height;
+		}
+
+		if ((bitmapData != null && !bitmapData.__isValid)
+			|| (bitmapData == null && Context3DShaderRunner.getNumberCount(target) == -1)
+			|| width <= 0
+			|| height <= 0)
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
+		var copy = Context3DShaderRunner.copy(shader);
+		Context3DShaderRunner.checkInputs(copy);
+
+		if (bitmapData == null && !(target is ByteArrayData))
+		{
+			var vector:Vector<Float> = target;
+
+			if (vector.fixed && vector.length != width * height * 4)
+			{
+				throw new RangeError("Error #1126: Cannot change the length of a fixed Vector.", 1126);
+			}
+		}
+
+		var stage = Lib.current.stage;
+		var context = stage != null ? stage.context3D : null;
+
+		if (context == null || (bitmapData == null && !Context3DShaderRunner.supportsNumbers(context)))
+		{
+			throw new IllegalOperationError("Error #2014: Feature is not available at this time.", 2014);
+		}
+
+		__context = context;
+		__runningHeight = height;
+		__runningShader = copy;
+		__runningTarget = target;
+		__runningWidth = width;
+		__started = true;
+		progress = 0;
+
+		if (waitForCompletion)
+		{
+			__execute();
+		}
+		else
+		{
+			__queue.push(this);
+			if (__queue.length == 1) Timer.delay(__runNext, 1);
+		}
+	}
+
+	@:noCompletion private static function __runNext():Void
+	{
+		var job = __queue.shift();
+		// The one that was waited for may have been canceled
+		if (job == null) return;
+		if (__queue.length > 0) Timer.delay(__runNext, 1);
+		// A lost context took the shader's program and textures with it
+		if (Lib.current.stage.context3D != job.__context) return;
+
+		var target:Dynamic = job.__runningTarget;
+		job.__execute();
+
+		var event = new ShaderEvent(ShaderEvent.COMPLETE);
+		if ((target is BitmapData)) event.bitmapData = target;
+		else if ((target is ByteArrayData)) event.byteArray = target;
+		else event.vector = target;
+		job.dispatchEvent(event);
+	}
+
+	@:noCompletion private function __execute():Void
+	{
+		var contextStage = __context.__stage.__beginContext();
+
+		if ((__runningTarget is BitmapData))
+		{
+			var bitmapData:BitmapData = __runningTarget;
+			// The event comes for a disposed target too, without a result
+			if (bitmapData.__isValid) __runToBitmapData(bitmapData);
+		}
+		else
+		{
+			__runToNumbers();
+		}
+
+		Stage.__endContext(contextStage);
+
+		__context = null;
+		__runningShader = null;
+		__runningTarget = null;
+		progress = 1;
+	}
+
+	@:noCompletion private function __runToBitmapData(bitmapData:BitmapData):Void
+	{
+		#if lime
+		var texture = __context.createRectangleTexture(__runningWidth, __runningHeight, BGRA, false);
+		Context3DShaderRunner.run(__context, __runningShader, texture, __runningWidth, __runningHeight);
+
+		if (bitmapData.readable)
+		{
+			var image = Context3DShaderRunner.readImage(__context, texture, __runningWidth, __runningHeight, bitmapData.transparent);
+			bitmapData.image.copyPixels(image, image.rect, new Vector2());
+		}
+		else
+		{
+			// Kept on the graphics processor only, and it may be one of the inputs
+			var shader = new DisplayObjectShader();
+			shader.__init();
+			shader.__texture.input = BitmapData.fromTexture(texture);
+			Context3DShaderRunner.run(__context, shader, bitmapData.getTexture(__context), __runningWidth, __runningHeight, null, bitmapData.transparent);
+			bitmapData.__dropOtherTextures();
+		}
+
+		texture.dispose();
+		#end
+	}
+
+	@:noCompletion private function __runToNumbers():Void
+	{
+		#if lime
+		var texture = Context3DShaderRunner.createNumberTexture(__context, __runningWidth, __runningHeight, null);
+		Context3DShaderRunner.run(__context, __runningShader, texture, __runningWidth, __runningHeight);
+		var numbers = Context3DShaderRunner.readNumberTexture(__context, texture, __runningWidth, __runningHeight);
+		texture.dispose();
+
+		var length = __runningWidth * __runningHeight * 4;
+
+		if ((__runningTarget is ByteArrayData))
+		{
+			var byteArray:ByteArray = __runningTarget;
+			byteArray.length = length * 4;
+			byteArray.position = 0;
+
+			for (i in 0...length)
+			{
+				byteArray.writeFloat(numbers[i]);
+			}
+		}
+		else
+		{
+			var vector:Vector<Float> = __runningTarget;
+			vector.length = length;
+
+			for (i in 0...length)
+			{
+				vector[i] = numbers[i];
+			}
+		}
+		#end
+	}
 }
 #else
 typedef ShaderJob = flash.display.ShaderJob;
