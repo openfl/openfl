@@ -341,6 +341,15 @@ class SQLConnectionTest extends SQLTest
 		Assert.equals(after, __read("a.db", "pragma schema_version", "schema_version"));
 	}
 
+	public function test_text_in_boolean_column():Void
+	{
+		__openFolder();
+		__write("a.db", ["create table a(b Boolean)", "insert into a values('abc')", "insert into a values('')", "insert into a values('false')",
+			"insert into a values('0')", "insert into a values(0.5)"]);
+		connection.open(folder.resolvePath("a.db"), SQLMode.READ);
+		__check(connection, "select b from a", null, "[{b: true}, {b: false}, {b: true}, {b: false}, {b: true}] 0 0");
+	}
+
 	public function test_attached_tables_of_AIR():Void
 	{
 		__openFolder();
@@ -1698,9 +1707,20 @@ class SQLConnectionTest extends SQLTest
 			["create trigger g after insert on t begin select zz from t; end", "null 0 0"],
 			["insert into t values(1, 'x')", "SQLError 3115 2036 no such column: 'zz' [zz]"],
 			["create trigger g2 after insert on t begin insert into nodb.t values(1); end",
-				"SQLError 3115 2512 qualified table names are not allowed on INSERT, UPDATE, and DELETE statements within triggers []"]
+				"SQLError 3115 2512 qualified table names are not allowed on INSERT, UPDATE, and DELETE statements within triggers []"],
+			["create view v as select a from t", "null 0 0"]
 		]);
-		Assert.equals("t:2 |  |  | g", __load(null, null, "main", true));
+		// AIR has the name with that of its database
+		var database = #if flash "main." #else "" #end;
+		__checkAll([
+			["create trigger g3 before insert on v begin select 1; end",
+				"SQLError 3115 2032 cannot create BEFORE trigger on view: '" + database + "v' [" + database + "v]"],
+			["create trigger g3 after insert on v begin select 1; end",
+				"SQLError 3115 2032 cannot create AFTER trigger on view: '" + database + "v' [" + database + "v]"],
+			["create trigger g3 instead of insert on t begin select 1; end",
+				"SQLError 3115 2033 cannot create INSTEAD OF trigger on table: '" + database + "t' [" + database + "t]"]
+		]);
+		Assert.equals("t:2 | v:1 |  | g", __load(null, null, "main", true));
 	}
 
 	private function __checkAll(cases:Array<Array<String>>, ?pos:haxe.PosInfos):Void

@@ -110,7 +110,6 @@ private typedef NativeResultSet = Dynamic;
 		pageSize = 0;
 		totalChanges = 0;
 		__attached = ["main", "temp"];
-		__canCreate = false;
 		__hasBegun = false;
 		__hasLog = false;
 		__ownChanges = 0;
@@ -1327,7 +1326,7 @@ private typedef NativeResultSet = Dynamic;
 	private function __readTable(database:String, table:String, isCached:Bool = true):Array<SQLTableColumn>
 	{
 		if (database != null && __attached.indexOf(database.toLowerCase()) == -1) return [];
-		var key = (database == null ? "" : database + ".") + table;
+		var key = database + "." + table;
 		if (isCached && __tables.exists(key)) return __tables[key];
 		var results = __request("PRAGMA " + (database == null ? "" : __quote(database) + ".") + "table_info(" + __quote(table) + ")");
 		var rows:Array<Dynamic> = [while (results.hasNext()) results.next()];

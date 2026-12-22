@@ -215,7 +215,7 @@ package openfl.data._internal;
 			if (i == -1) return columns;
 			i++;
 			if (__is(i, "COLUMN")) i++;
-			if (i < tokens.length) columns.push(__readColumn(i, tokens.length));
+			columns.push(__readColumn(i, tokens.length));
 			return columns;
 		}
 		// CREATE TABLE ... AS SELECT has no list of columns

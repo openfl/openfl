@@ -287,6 +287,8 @@ class SQLConnectionAsyncTest extends SQLTest
 			{
 				Assert.equals(3115, event.errorID);
 				Assert.equals("Error #3115: SQL Error.", event.text);
+				Assert.isFalse(event.bubbles);
+				Assert.isFalse(event.cancelable);
 				Assert.equals("execute", (cast event.error.operation : String));
 				connection.begin();
 			},
@@ -614,6 +616,8 @@ class SQLConnectionAsyncTest extends SQLTest
 		var bare = new SQLConnection();
 		var uncaught = function(event:UncaughtErrorEvent)
 		{
+			Assert.isTrue(event.bubbles);
+			Assert.isTrue(event.cancelable);
 			event.preventDefault();
 			log.push("uncaught " + SQLTest.describeError((event.error : SQLErrorEvent).error));
 		}
