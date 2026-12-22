@@ -28,6 +28,27 @@ class AMFXmlTest extends Test
 		return bytes.readObject();
 	}
 
+	private function write(encoding:ObjectEncoding, value:Dynamic):String
+	{
+		var bytes = new ByteArray();
+		bytes.objectEncoding = encoding;
+		bytes.writeObject(value);
+		var hex = "";
+		for (i in 0...bytes.length)
+		{
+			hex += StringTools.hex(bytes[i], 2).toLowerCase();
+		}
+		return hex;
+	}
+
+	public function test_write():Void
+	{
+		// the bytes that AIR writes for its class XML, which AMF0 has no type for
+		var value = Xml.parse("<a/>").firstElement();
+		Assert.equals("0b093c612f3e", write(AMF3, value));
+		Assert.equals("03000009", write(AMF0, value));
+	}
+
 	public function test_read():Void
 	{
 		Assert.isNull(Type.resolveClass("openfl.xml.XMLDocument"));

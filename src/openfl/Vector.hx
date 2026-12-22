@@ -6,7 +6,6 @@ import haxe.Constraints.Function;
 #if openfl_vector_range_errors
 import openfl.errors.RangeError;
 #end
-import openfl.utils.Object;
 
 /**
 	The Vector class lets you access and manipulate a vector — an array whose elements
@@ -725,17 +724,11 @@ abstract Vector<T>(IVector<T>)
 	}
 
 	#if !flash
-	// These come first, and name their types instead of asking for one that fits: a value of
-	// one of them fits Bool too, and hxcpp would keep nothing else of it
+	// This comes first, and names its type instead of asking for one that fits: Any, Dynamic and
+	// Object fit Bool too, and hxcpp would keep nothing else of their values
 	@:to #if (!js && !flash) inline #end private static function toAnyVector(t:IVector<Any>, length:Int, fixed:Bool, array:Array<Any>):ObjectVector<Any>
 	{
 		return new ObjectVector<Any>(length, fixed, cast array, true);
-	}
-
-	@:to #if (!js && !flash) inline #end private static function toUtilsObjectVector(t:IVector<Object>, length:Int, fixed:Bool,
-			array:Array<Object>):ObjectVector<Object>
-	{
-		return new ObjectVector<Object>(length, fixed, cast array, true);
 	}
 
 	@:to #if (!js && !flash) inline #end private static function toBoolVector<T:Bool>(t:IVector<T>, length:Int, fixed:Bool, array:Array<T>):BoolVector

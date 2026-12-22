@@ -84,26 +84,29 @@ class RemotingGateway
 		if (__messages.push(message) == 1) Timer.delay(__send, 1);
 	}
 
+	/**
+		The address to send requests to, or null for one that takes none, which
+		is an error in Lime. Lime would read a file there, also when the protocol
+		is in capitals.
+	**/
+	@:noCompletion private static function __getAddress(uri:String):String
+	{
+		var address = StringTools.ltrim(uri);
+		#if (js && html5)
+		return address;
+		#else
+		var index = address.indexOf(":");
+		var protocol = address.substring(0, index).toLowerCase();
+		return protocol == "http" || protocol == "https" ? protocol + address.substr(index) : null;
+		#end
+	}
+
 	@:noCompletion private function __send():Void
 	{
 		var responders = __responders;
 		var data = __takeCalls();
 
-		var address = StringTools.ltrim(uri);
-		#if !(js && html5)
-		// nothing else can take a request, and Lime would read a file, also when
-		// the protocol is in capitals
-		var index = address.indexOf(":");
-		var protocol = address.substring(0, index).toLowerCase();
-		if (protocol != "http" && protocol != "https")
-		{
-			__receive(0, null, responders);
-			return;
-		}
-		address = protocol + address.substr(index);
-		#end
-
-		var request = new URLRequest(address);
+		var request = new URLRequest(__getAddress(uri));
 		request.method = URLRequestMethod.POST;
 		request.contentType = "application/x-amf";
 		request.data = data;

@@ -88,6 +88,20 @@ class VectorTest extends Test
 		}
 		checkValues(dynamics, values);
 		checkValues(anys, values);
+
+		#if !flash // whose constructor takes no Array
+		// the Array stays the caller's own
+		var array:Array<Object> = ["a", 5];
+		objects = new Vector<Object>(0, false, array);
+		objects.push("b");
+		Assert.equals(3, (objects.length : Int));
+		Assert.equals(2, array.length);
+		var anyArray:Array<Any> = ["a", 5];
+		anys = new Vector<Any>(0, false, anyArray);
+		anys.push("b");
+		Assert.equals(3, (anys.length : Int));
+		Assert.equals(2, anyArray.length);
+		#end
 	}
 
 	public function test_fixed()
