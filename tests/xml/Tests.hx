@@ -12,6 +12,11 @@ class Tests
 		runner.addCase(new XMLDeleteTest());
 		runner.addCase(new XMLTest());
 		runner.addCase(new XMLListTest());
+		#if !flash
+		runner.addCase(new XMLPropertyTest());
+		runner.addCase(new XMLOperatorTest());
+		runner.addCase(new XMLDefaultNamespaceTest());
+		#end
 		Report.create(runner);
 		runner.run();
 	}

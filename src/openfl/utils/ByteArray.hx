@@ -3,26 +3,20 @@ package openfl.utils;
 import haxe.Int64;
 import haxe.io.Bytes;
 import haxe.io.BytesData;
-import haxe.io.BytesInput;
-import haxe.io.BytesOutput;
 import haxe.io.FPHelper;
 import haxe.Json;
 import haxe.Serializer;
 import haxe.Unserializer;
 import openfl.errors.EOFError;
+import openfl.errors.Error;
 import openfl.errors.IOError;
+import openfl.errors.MemoryError;
 import openfl.errors.RangeError;
 import openfl.net.ObjectEncoding;
 #if !flash
 import openfl.system.ApplicationDomain;
-import openfl.utils._internal.format.amf.AMFReader;
-import openfl.utils._internal.format.amf.AMFTools;
-import openfl.utils._internal.format.amf.AMFWriter;
-import openfl.utils._internal.format.amf.AMFValue;
-import openfl.utils._internal.format.amf3.AMF3Reader;
-import openfl.utils._internal.format.amf3.AMF3Tools;
-import openfl.utils._internal.format.amf3.AMF3Value;
-import openfl.utils._internal.format.amf3.AMF3Writer;
+import openfl.utils._internal.AMFReader;
+import openfl.utils._internal.AMFWriter;
 #end
 #if lime
 import lime.system.System;
@@ -31,6 +25,9 @@ import lime.utils.BytePointer;
 import lime.utils.Bytes as LimeBytes;
 import lime.utils.DataPointer;
 import lime.utils.Int8Array;
+#end
+#if target.threaded
+import sys.thread.Mutex;
 #end
 
 /**
@@ -170,6 +167,18 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	public var position(get, set):UInt;
 
 	/**
+		Whether other workers share the bytes of this ByteArray, instead of
+		getting a copy, when it is sent to them with a MessageChannel object or
+		as a shared property. It is `false` for a new ByteArray, and stays
+		`true` once it has been set to `true`.
+
+		_OpenFL target support:_ Only the Flash and AIR targets have other
+		workers (see `openfl.system.Worker`). On other targets the value makes
+		no difference.
+	**/
+	public var shareable(get, set):Bool;
+
+	/**
 		Creates a ByteArray instance representing a packed array of bytes, so that
 		you can use the methods and properties in this class to optimize your data
 		storage and stream.
@@ -182,6 +191,53 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		#else
 		this = new ByteArrayData(length);
 		#end
+	}
+
+	/**
+		Replaces the 32-bit integer at a position of the byte array, if it has
+		the value that is expected, in a single step: when several threads call
+		this method, none of them can change the integer between another one's
+		look at it and its change.
+
+		The integer is read and written as little endian, whatever the `endian`
+		property says. The `position` property does not change.
+
+		@param byteIndex     The position of the integer, which must be a
+							 multiple of 4.
+		@param expectedValue The value that the integer must have to be
+							 replaced.
+		@param newValue      The value to replace it with.
+		@return The value that the integer had before. It was replaced if this
+				is `expectedValue`.
+		@throws RangeError The position is not a multiple of 4, or the byte
+						   array has no 4 bytes there.
+	**/
+	public inline function atomicCompareAndSwapIntAt(byteIndex:Int, expectedValue:Int, newValue:Int):Int
+	{
+		return this.atomicCompareAndSwapIntAt(byteIndex, expectedValue, newValue);
+	}
+
+	/**
+		Changes the length of the byte array, if it has the length that is
+		expected, in a single step: when several threads call this method, none
+		of them can change the length between another one's look at it and its
+		change.
+
+		The change has the same effect as setting the `length` property.
+
+		@param expectedLength The length that the byte array must have to be
+							  changed.
+		@param newLength      The length to give it.
+		@return The length that the byte array had before. It was changed if
+				this is `expectedLength`.
+		@throws Error       The new length is less than
+							`ApplicationDomain.MIN_DOMAIN_MEMORY_LENGTH`, and
+							the byte array is domain memory.
+		@throws MemoryError The new length is negative.
+	**/
+	public inline function atomicCompareAndSwapLength(expectedLength:Int, newLength:Int):Int
+	{
+		return this.atomicCompareAndSwapLength(expectedLength, newLength);
 	}
 
 	/**
@@ -1146,6 +1202,16 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		return this.position = value;
 	}
+
+	@:noCompletion private inline function get_shareable():Bool
+	{
+		return this.shareable;
+	}
+
+	@:noCompletion private inline function set_shareable(value:Bool):Bool
+	{
+		return this.shareable = value;
+	}
 }
 
 #if (!display && !flash)
@@ -1167,15 +1233,19 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	public var endian(get, set):Endian;
 	public var objectEncoding:ObjectEncoding;
 	public var position:Int;
+	public var shareable(get, set):Bool;
+
+	#if target.threaded
+	@:noCompletion private static var __atomicMutex:Mutex = new Mutex();
+	#end
 
 	@:noCompletion private var __endian:Endian;
+	@:noCompletion private var __shareable:Bool;
 
 	/**
 		The number of bytes allocated. May be ~50% larger than `length`.
 	**/
 	@:noCompletion private var __allocated:Int;
-
-	@:noCompletion private var __amf3Reader:AMF3Reader;
 
 	/**
 		An alias for `length`, except guaranteed not to have side effects. This
@@ -1206,6 +1276,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 			"length": {
 				get: ByteArrayData.prototype.openfljs_get_length,
 				set: ByteArrayData.prototype.openfljs_set_length
+			},
+			"shareable": {
+				get: ByteArrayData.prototype.get_shareable,
+				set: ByteArrayData.prototype.set_shareable
 			}
 		});
 	}
@@ -1248,6 +1322,62 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		endian = defaultEndian;
 		objectEncoding = defaultObjectEncoding;
 		position = 0;
+		__shareable = false;
+	}
+
+	public function atomicCompareAndSwapIntAt(byteIndex:Int, expectedValue:Int, newValue:Int):Int
+	{
+		if (byteIndex < 0 || byteIndex > __length - 4 || byteIndex % 4 != 0)
+		{
+			throw new RangeError("Error #1506: The specified range is invalid.", 1506);
+		}
+
+		#if (cpp && !cppia && haxe_ver >= 4.3)
+		// In step with threads that write the bytes in any other way too
+		return untyped __cpp__("_hx_atomic_compare_exchange((volatile int *)({0}->GetBase() + {1}), {2}, {3})", b, byteIndex, expectedValue, newValue);
+		#else
+		#if target.threaded
+		__atomicMutex.acquire();
+		#end
+
+		var value = getInt32(byteIndex);
+		if (value == expectedValue) setInt32(byteIndex, newValue);
+
+		#if target.threaded
+		__atomicMutex.release();
+		#end
+
+		return value;
+		#end
+	}
+
+	public function atomicCompareAndSwapLength(expectedLength:Int, newLength:Int):Int
+	{
+		if (this == ApplicationDomain.__domainMemory && newLength < Std.int(ApplicationDomain.MIN_DOMAIN_MEMORY_LENGTH))
+		{
+			// As in AIR, not the RangeError that the length property throws
+			throw new Error("Error #1506: The specified range is invalid.", 1506);
+		}
+
+		#if target.threaded
+		__atomicMutex.acquire();
+		#end
+
+		var oldLength:Int = __length;
+		// A negative length changes nothing
+		if (oldLength == expectedLength) (this : ByteArray).length = newLength;
+
+		#if target.threaded
+		__atomicMutex.release();
+		#end
+
+		if (oldLength == expectedLength && newLength < 0)
+		{
+			// Flash takes it as an unsigned number, and has no memory for that many bytes
+			throw new MemoryError("Error #1000: The system is out of memory.", 1000);
+		}
+
+		return oldLength;
 	}
 
 	public function clear():Void
@@ -1392,6 +1522,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		}
 		else
 		{
+			__checkAvailable(8);
 			var ch1:Int = readInt();
 			var ch2:Int = readInt();
 
@@ -1420,6 +1551,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readInt():Int
 	{
+		__checkAvailable(4);
 		var ch1:Int = readUnsignedByte();
 		var ch2:Int = readUnsignedByte();
 		var ch3:Int = readUnsignedByte();
@@ -1462,40 +1594,14 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	public function readMultiByte(length:Int, charSet:String):String
 	{
 		#if (js && lime)
-		if (position + length > __length)
-		{
-			throw new EOFError();
-		}
+		__checkAvailable(length);
 		try
 		{
 			var decoder = new js.html.TextDecoder(charSet, {fatal: true});
-
-			// decode reads the full ArrayBuffer, so if we're starting from a
-			// greater than 0, or we need to read fewer characters than the
-			// total length of the existig buffer, we need to make a copy to
-			// pass to the TextDecoder
-			var arrayBuffer:ArrayBuffer = null;
-			if (position == 0)
-			{
-				arrayBuffer = (this : Bytes).getData();
-				// the ArrayBuffer may actually be longer than the length of the
-				// ByteArray, so we may still need to make a copy
-				if (arrayBuffer.byteLength > length)
-				{
-					arrayBuffer = arrayBuffer.slice(0, length);
-				}
-			}
-			else
-			{
-				arrayBuffer = new ArrayBuffer(length);
-				var int8Array = new Int8Array(arrayBuffer);
-				for (i in 0...length)
-				{
-					var byte = this.readByte();
-					int8Array[i] = byte;
-				}
-			}
-			return decoder.decode(arrayBuffer);
+			var start = position;
+			var text = decoder.decode((this : Bytes).getData().slice(start, start + length));
+			position = start + length;
+			return text;
 		}
 		catch (e:Dynamic)
 		{
@@ -1511,19 +1617,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		switch (objectEncoding)
 		{
-			case AMF0:
-				var input:BytesInput = new BytesInput(this, position);
-				var reader:AMFReader = new AMFReader(input);
-				var data = AMFTools.unwrapValue(reader.read());
-				position = input.position;
-				return data;
-
-			case AMF3:
-				var input = new BytesInput(this, position);
-				var reader = new AMF3Reader(input, __amf3Reader);
-				var data = AMF3Tools.decode(reader.read());
-				position = input.position;
-				return data;
+			case AMF0, AMF3:
+				return AMFReader.readFrom(this, objectEncoding);
 
 			case HXSF:
 				var data:String = readUTF();
@@ -1548,6 +1643,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readShort():Int
 	{
+		__checkAvailable(2);
 		var ch1:Int = readUnsignedByte();
 		var ch2:Int = readUnsignedByte();
 
@@ -1587,6 +1683,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readUnsignedInt():Int
 	{
+		__checkAvailable(4);
 		var ch1:Int = readUnsignedByte();
 		var ch2:Int = readUnsignedByte();
 		var ch3:Int = readUnsignedByte();
@@ -1604,6 +1701,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readUnsignedShort():Int
 	{
+		__checkAvailable(2);
 		var ch1:Int = readUnsignedByte();
 		var ch2:Int = readUnsignedByte();
 
@@ -1631,10 +1729,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readUTFBytes(length:Int):String
 	{
-		if (position + length > __length)
-		{
-			throw new EOFError();
-		}
+		__checkAvailable(length);
 
 		position += length;
 
@@ -1787,28 +1882,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		switch (objectEncoding)
 		{
-			case AMF0:
-				var value = AMFTools.encode(object);
-				var output:BytesOutput = new BytesOutput();
-				var writer:AMFWriter = new AMFWriter(output);
-				writer.write(value);
-				writeBytes(output.getBytes());
-
-			case AMF3:
-				var output:BytesOutput = new BytesOutput();
-				var writer:AMF3Writer = new AMF3Writer(output);
-
-				if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (object, ByteArrayData))
-				{
-					writer.write(AByteArray(object));
-				}
-				else
-				{
-					var value = AMF3Tools.encode(object);
-					writer.write(value);
-				}
-
-				writeBytes(output.getBytes());
+			case AMF0, AMF3:
+				AMFWriter.writeTo(this, objectEncoding, object);
 
 			case HXSF:
 				var value:String = Serializer.run(object);
@@ -1883,6 +1958,19 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		__setData(bytes);
 		__length = bytes.length;
+	}
+
+	/**
+		Throws an error if there are not as many bytes to read, before any of
+		them is taken: the position stays, so that a program can read again
+		when more has come. A length above 2147483647 is negative here.
+	**/
+	@:noCompletion private function __checkAvailable(count:Int):Void
+	{
+		if (count < 0 || count > __length - position)
+		{
+			throw new EOFError();
+		}
 	}
 
 	@:noCompletion private function __resize(size:Int):Void
@@ -1974,6 +2062,18 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		return __endian = value;
 	}
 
+	@:noCompletion private inline function get_shareable():Bool
+	{
+		return __shareable;
+	}
+
+	@:noCompletion private function set_shareable(value:Bool):Bool
+	{
+		// As in Flash, a ByteArray that was shareable once stays so
+		if (value) __shareable = true;
+		return value;
+	}
+
 	#if !openfljs
 	@:noCompletion private inline function get___length():Int
 	{
@@ -2063,10 +2163,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function new();
 
-	#if flash
 	@:noCompletion @:dox(hide) @:require(flash11_4) public function atomicCompareAndSwapIntAt(byteIndex:Int, expectedValue:Int, newValue:Int):Int;
 	@:noCompletion @:dox(hide) @:require(flash11_4) public function atomicCompareAndSwapLength(expectedLength:Int, newLength:Int):Int;
-	#end
 
 	/**
 		Clears the contents of the byte array and resets the `length`

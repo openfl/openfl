@@ -100,6 +100,7 @@ import lime.media.AudioSource;
 @:access(openfl.events.Event)
 @:access(openfl.media.SoundMixer)
 @:access(openfl.media.SoundChannel)
+@:access(openfl.net.URLRequest)
 @:autoBuild(openfl.utils._internal.AssetsMacro.embedSound())
 class Sound extends EventDispatcher
 {
@@ -208,7 +209,12 @@ class Sound extends EventDispatcher
 	**/
 	public var isBuffering(default, null):Bool;
 
-	// @:noCompletion @:dox(hide) @:require(flash10_1) public var isURLInaccessible (default, null):Bool;
+	/**
+		Indicates whether the `url` property has been truncated, because the
+		sound is in a security sandbox that this code has no access to. OpenFL
+		truncates no URL, so this is always `false`.
+	**/
+	public var isURLInaccessible(default, null):Bool;
 
 	/**
 		The length of the current sound in milliseconds.
@@ -303,6 +309,7 @@ class Sound extends EventDispatcher
 		bytesLoaded = 0;
 		bytesTotal = 0;
 		isBuffering = false;
+		isURLInaccessible = false;
 		url = null;
 
 		if (stream != null)
@@ -497,6 +504,7 @@ class Sound extends EventDispatcher
 	**/
 	public function load(stream:URLRequest, context:SoundLoaderContext = null):Void
 	{
+		stream.__checkDigest();
 		url = stream.url;
 		__urlLoading = true;
 

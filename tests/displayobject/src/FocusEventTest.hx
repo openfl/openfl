@@ -25,6 +25,16 @@ class FocusEventTest extends Test
 		Assert.isNull(exists);
 	}
 
+	public function test_isRelatedObjectInaccessible()
+	{
+		// as in AIR 32: false, may be set, is not cloned
+		var focusEvent = new FocusEvent(FocusEvent.FOCUS_IN);
+		Assert.isFalse(focusEvent.isRelatedObjectInaccessible);
+		focusEvent.isRelatedObjectInaccessible = true;
+		Assert.isTrue(focusEvent.isRelatedObjectInaccessible);
+		Assert.isFalse(cast(focusEvent.clone(), FocusEvent).isRelatedObjectInaccessible);
+	}
+
 	public function test_shiftKey()
 	{
 		var focusEvent = new FocusEvent(FocusEvent.FOCUS_IN);

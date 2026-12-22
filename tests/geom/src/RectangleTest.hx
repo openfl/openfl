@@ -696,4 +696,11 @@ class RectangleTest extends Test
 	}
 	#end
 
+	public function test_toString()
+	{
+		// what AIR 32 gives
+		Assert.equals("(x=0, y=0, w=0, h=0)", new Rectangle().toString());
+		Assert.equals("(x=1, y=2, w=3.5, h=-4)", new Rectangle(1, 2, 3.5, -4).toString());
+		Assert.equals("(x=NaN, y=1e+21, w=1e-7, h=Infinity)", new Rectangle(Math.NaN, 1e21, 1e-7, Math.POSITIVE_INFINITY).toString());
+	}
 }

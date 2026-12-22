@@ -12,8 +12,15 @@ import openfl.utils.QName;
 	The public methods are the ones `XMLList` has in ActionScript 3.0, and
 	they follow ECMA-357 (ECMAScript for XML), second edition. Section numbers
 	in the comments below refer to it.
+
+	It is the class of XMLList values at run time, and is kept whole in every
+	build, so that code that handles values of unknown type, such as compiled
+	ActionScript 3.0, can find an XMLList value with
+	`Std.isOfType(value, E4XList)` and reach its properties through
+	`IE4XObject`.
 **/
 @:access(openfl.xml._internal.E4XNode)
+@:keep
 @:noCompletion
 @SuppressWarnings(["checkstyle:FieldDocComment", "checkstyle:Dynamic"])
 class E4XList implements IE4XObject
@@ -28,6 +35,37 @@ class E4XList implements IE4XObject
 	@:noCompletion private function new()
 	{
 		__nodes = [];
+	}
+
+	/**
+		The `+` operator of two XML or XMLList values: section 11.4.1. A new
+		list of the items of `a` then those of `b`, the same nodes, not
+		copies, with the target of `b`, as in Flash Player: when `b` is an
+		XMLList, a name assigned through an empty result is created where `b`
+		was read, and when it is an XML value, the result has no target.
+
+		Serves compiled ActionScript 3.0 code, for `+` and `+=`.
+	**/
+	public static function concat(a:Dynamic, b:Dynamic):E4XList
+	{
+		var list = new E4XList();
+		list.__append(convert(a));
+		list.__append(convert(b));
+		return list;
+	}
+
+	/**
+		The `XMLList()` function: section 13.5.1. An XMLList value is returned
+		as it is; anything else is converted as `new XMLList(value)` converts
+		it, an XML value into a new list that holds it.
+	**/
+	public static function convert(value:Dynamic):E4XList
+	{
+		if ((value is E4XList))
+		{
+			return cast value;
+		}
+		return create(value);
 	}
 
 	/**
@@ -48,7 +86,7 @@ class E4XList implements IE4XObject
 		}
 		else
 		{
-			list.__nodes = E4XParser.parse(Std.string(value));
+			list.__nodes = E4XParser.parse(E4XNode.__toString(value));
 		}
 		return list;
 	}
@@ -130,16 +168,16 @@ class E4XList implements IE4XObject
 		return list;
 	}
 
-	public function deleteProperty(name:Dynamic):Bool
+	public function deleteProperty(name:Dynamic, attribute:Bool = false):Bool
 	{
-		var index = E4XName.toIndex(name);
+		var index = attribute ? -1 : E4XName.toIndex(name);
 		if (index >= 0)
 		{
 			__deleteByIndex(index);
 		}
 		else
 		{
-			__deleteProperty(E4XName.from(name));
+			__deleteProperty(E4XName.fromProperty(name, attribute));
 		}
 		return true;
 	}
@@ -171,6 +209,37 @@ class E4XList implements IE4XObject
 		return list;
 	}
 
+	public function filter(predicate:Dynamic->Bool):E4XList
+	{
+		var list = new E4XList();
+		for (node in __nodes.copy())
+		{
+			if (predicate(node)) list.__nodes.push(node);
+		}
+		return list;
+	}
+
+	public function getDescendants(name:Dynamic, attribute:Bool = false):E4XList
+	{
+		var list = new E4XList();
+		var descendantName = E4XName.fromProperty(name, attribute);
+		for (node in __nodes)
+		{
+			node.__descendants(descendantName, list.__nodes);
+		}
+		return list;
+	}
+
+	public function getProperty(name:Dynamic, attribute:Bool = false):Dynamic
+	{
+		var index = attribute ? -1 : E4XName.toIndex(name);
+		if (index >= 0)
+		{
+			return __getByIndex(index);
+		}
+		return __getProperty(E4XName.fromProperty(name, attribute));
+	}
+
 	public function hasComplexContent():Bool
 	{
 		if (__nodes.length == 1) return __nodes[0].hasComplexContent();
@@ -188,6 +257,20 @@ class E4XList implements IE4XObject
 		for (node in __nodes)
 		{
 			if (node.hasOwnProperty(name)) return true;
+		}
+		return false;
+	}
+
+	public function hasProperty(name:Dynamic):Bool
+	{
+		if ((name is QName)) name = Std.string(name);
+		var index = E4XName.toIndex(name);
+		if (index >= 0) return index < __nodes.length;
+		if (E4XNode.__prototypeNames.indexOf(Std.string(name)) != -1) return true;
+		var property = E4XName.from(name);
+		for (node in __nodes)
+		{
+			if (node.__hasProperty(property)) return true;
 		}
 		return false;
 	}
@@ -351,6 +434,19 @@ class E4XList implements IE4XObject
 	public function setNamespace(ns:Dynamic):Void
 	{
 		__single("setNamespace").setNamespace(ns);
+	}
+
+	public function setProperty(name:Dynamic, value:Dynamic, attribute:Bool = false):Void
+	{
+		var index = attribute ? -1 : E4XName.toIndex(name);
+		if (index >= 0)
+		{
+			__putByIndex(index, value);
+		}
+		else
+		{
+			__setProperty(E4XName.fromProperty(name, attribute), value);
+		}
 	}
 
 	public function text():E4XList
@@ -631,7 +727,7 @@ class E4XList implements IE4XObject
 		}
 		else if (!(value is E4XList))
 		{
-			content = Std.string(value);
+			content = E4XNode.__toString(value);
 		}
 
 		var current = __nodes[index];

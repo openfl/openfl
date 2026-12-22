@@ -3,6 +3,7 @@ package openfl.xml;
 #if !flash
 import openfl.utils.Namespace;
 import openfl.utils.QName;
+import openfl.xml._internal.E4XList;
 import openfl.xml._internal.E4XName;
 import openfl.xml._internal.E4XNode;
 
@@ -29,7 +30,7 @@ import openfl.xml._internal.E4XNode;
 	| `xml..item` | `xml.descendants("item")` |
 	| `xml.ns::item` | `xml.elements(new QName(ns, "item"))` |
 	| `xml.item = value` | `xml.item = value` (Haxe 4 or newer) |
-	| `xml.item.(@id == "1")` | a loop over `xml.item` |
+	| `xml.item.(@id == "1")` | `xml.item.filter(item -> item.attribute("id") == "1")` |
 	| `for each (var item:XML in xml.item)` | `for (item in xml.item)` |
 	| `delete xml.item` | `Lib.delete(xml, "item")` |
 
@@ -38,7 +39,8 @@ import openfl.xml._internal.E4XNode;
 
 	The `==` operator compares XML objects as E4X does: two XML objects are
 	equal when their content is, and an XML object with simple content is equal
-	to a string with the same text.
+	to a string with the same text. The `+` operator joins XML and XMLList
+	objects into a new XMLList object, as in ActionScript 3.0.
 
 	Because XML is an abstract in Haxe, a value cannot be tested with
 	`Std.isOfType(value, XML)`.
@@ -109,6 +111,46 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	public inline function new(?value:Dynamic)
 	{
 		this = E4XNode.create(value);
+	}
+
+	/**
+		The `XML()` function of ActionScript 3.0, which converts without
+		copying: an XML object is returned as it is, and the one item of an
+		XMLList object; any other value is converted as by `new XML(value)`.
+
+		Serves compiled ActionScript 3.0 code.
+
+		@throws TypeError The value is an XMLList object that does not hold
+		exactly one item (#1088), or markup that is not well-formed.
+	**/
+	@:noCompletion public static inline function convert(value:Dynamic):XML
+	{
+		return E4XNode.convert(value);
+	}
+
+	/**
+		The text of a value written with `{}` into an attribute value of an
+		ActionScript 3.0 XML or XMLList literal: the value's string, escaped
+		so that the attribute reads back as that string.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public static inline function escapeAttributeValue(value:Dynamic):String
+	{
+		return E4XNode.escapeAttributeValue(value);
+	}
+
+	/**
+		The text of a value written with `{}` into the content of an
+		ActionScript 3.0 XML or XMLList literal: the markup of an XML or
+		XMLList object, and the string of any other value, escaped so that it
+		is read as text.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public static inline function escapeElementValue(value:Dynamic):String
+	{
+		return E4XNode.escapeElementValue(value);
 	}
 
 	/**
@@ -291,6 +333,19 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	}
 
 	/**
+		The `delete` operator, as `openfl.Lib.delete()`: removes the
+		properties of the given name. With `attribute`, a QName or a String is
+		the name of an attribute.
+
+		Serves compiled ActionScript 3.0 code. In Haxe, use the methods of the
+		class, or field access, which this is the same as.
+	**/
+	@:noCompletion public inline function deleteProperty(name:Dynamic, attribute:Bool = false):Bool
+	{
+		return this.deleteProperty(name, attribute);
+	}
+
+	/**
 		Returns all descendants (children, grandchildren, great-grandchildren,
 		and so on) of the XML object that have the given `name` parameter.
 		The `name` parameter is optional. The `name` parameter can be a QName
@@ -339,6 +394,47 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	}
 
 	/**
+		The filtering predicate operator of ActionScript 3.0,
+		`xml.(predicate)`: an XMLList object of this XML object if `predicate`
+		returns `true` for it, and an empty one if not.
+
+		This method is not available when targeting Flash.
+
+		@param predicate The test, given the XML object.
+		@return A new XMLList object.
+	**/
+	public inline function filter(predicate:XML->Bool):XMLList
+	{
+		return this.filter(cast predicate);
+	}
+
+	/**
+		The descendant accessor (`..`) of ActionScript 3.0: the descendants of
+		the given name, a QName matching its namespace only.
+
+		Serves compiled ActionScript 3.0 code. In Haxe, use the methods of the
+		class, or field access, which this is the same as.
+	**/
+	@:noCompletion public inline function getDescendants(name:Dynamic, attribute:Bool = false):XMLList
+	{
+		return this.getDescendants(name, attribute);
+	}
+
+	/**
+		The value of a property, as ActionScript 3.0 reads `xml.name`,
+		`xml.@name`, `xml[name]` or `xml.ns::name`: an XMLList object for a
+		name, a QName matching its namespace only, and for an index the XML
+		object itself (index 0) or `null`.
+
+		Serves compiled ActionScript 3.0 code. In Haxe, use the methods of the
+		class, or field access, which this is the same as.
+	**/
+	@:noCompletion public inline function getProperty(name:Dynamic, attribute:Bool = false):Dynamic
+	{
+		return this.getProperty(name, attribute);
+	}
+
+	/**
 		Checks to see whether the XML object contains complex content. An XML
 		object contains complex content if it has child elements. XML objects
 		that represent attributes, comments, processing instructions, and
@@ -363,6 +459,19 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	public inline function hasOwnProperty(name:Dynamic):Bool
 	{
 		return this.hasOwnProperty(name);
+	}
+
+	/**
+		The `in` operator of ActionScript 3.0, `name in object`: whether the
+		XML object has a property of the name, as `hasOwnProperty()`
+		tells, or the name is one that the prototype of XML has in Flash
+		Player, such as `"toString"`. A QName is taken as its string.
+
+		Serves compiled ActionScript 3.0 code.
+	**/
+	@:noCompletion public inline function hasProperty(name:Dynamic):Bool
+	{
+		return this.hasProperty(name);
 	}
 
 	/**
@@ -647,6 +756,20 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	}
 
 	/**
+		Assigns a property, as ActionScript 3.0 assigns `xml.name`,
+		`xml.@name`, `xml[name]` or `xml.ns::name`.
+
+		Serves compiled ActionScript 3.0 code. In Haxe, use the methods of the
+		class, or field access, which this is the same as.
+
+		@throws TypeError The name is an index (#1087).
+	**/
+	@:noCompletion public inline function setProperty(name:Dynamic, value:Dynamic, attribute:Bool = false):Void
+	{
+		this.setProperty(name, value, attribute);
+	}
+
+	/**
 		Returns an XMLList object of all XML properties of the XML object that
 		represent XML text nodes.
 	**/
@@ -713,32 +836,42 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 
 	@:op(A == B) @:noCompletion private static inline function __equals(a:XML, b:XML):Bool
 	{
-		return E4XNode.equals(a, b);
+		return E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A == B) @:noCompletion private static inline function __equalsList(a:XML, b:XMLList):Bool
 	{
-		return E4XNode.equals(a, b);
+		return E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A == B) @:commutative @:noCompletion private static inline function __equalsString(a:XML, b:String):Bool
 	{
-		return E4XNode.equals(a, b);
+		return E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A != B) @:noCompletion private static inline function __notEquals(a:XML, b:XML):Bool
 	{
-		return !E4XNode.equals(a, b);
+		return !E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A != B) @:noCompletion private static inline function __notEqualsList(a:XML, b:XMLList):Bool
 	{
-		return !E4XNode.equals(a, b);
+		return !E4XNode.__operatorEquals(a, b);
 	}
 
 	@:op(A != B) @:commutative @:noCompletion private static inline function __notEqualsString(a:XML, b:String):Bool
 	{
-		return !E4XNode.equals(a, b);
+		return !E4XNode.__operatorEquals(a, b);
+	}
+
+	@:op(A + B) @:noCompletion private static inline function __concat(a:XML, b:XML):XMLList
+	{
+		return E4XList.concat(a, b);
+	}
+
+	@:op(A + B) @:noCompletion private static inline function __concatList(a:XML, b:XMLList):XMLList
+	{
+		return E4XList.concat(a, b);
 	}
 
 	@:op(a.b) @:noCompletion private inline function __fieldRead(name:String):XMLList

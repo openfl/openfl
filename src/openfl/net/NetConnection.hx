@@ -1,6 +1,9 @@
 package openfl.net;
 
 #if !flash
+import openfl.errors.ArgumentError;
+import openfl.errors.ReferenceError;
+import openfl.errors.TypeError;
 import openfl.events.EventDispatcher;
 import openfl.events.NetStatusEvent;
 
@@ -55,9 +58,36 @@ class NetConnection extends EventDispatcher
 	@SuppressWarnings("checkstyle:FieldDocComment")
 	@:noCompletion @:dox(hide) public static inline var CONNECT_SUCCESS:String = "NetConnection.Connect.Success";
 
+	@:noCompletion private var __client:Dynamic;
 	@:noCompletion private var __connected:Bool = false;
+	@:noCompletion private var __objectEncoding:ObjectEncoding;
+	@:noCompletion private var __proxyType:String = "none";
 
-	#if false
+	#if openfljs
+	@:noCompletion private static function __init__()
+	{
+		untyped global.Object.defineProperties(NetConnection.prototype, {
+			"client": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_client (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_client (v); }")
+			},
+			"connected": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_connected (); }")},
+			"connectedProxyType": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_connectedProxyType (); }")},
+			"objectEncoding": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_objectEncoding (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_objectEncoding (v); }")
+			},
+			"protocol": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_protocol (); }")},
+			"proxyType": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_proxyType (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_proxyType (v); }")
+			},
+			"uri": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_uri (); }")},
+			"usingTLS": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_usingTLS (); }")},
+		});
+	}
+	#end
+
 	/**
 		The default object encoding for NetConnection objects. When an object
 		is written to or read from binary data, the `defaultObjectEncoding`
@@ -77,31 +107,34 @@ class NetConnection extends EventDispatcher
 		For more detailed information, see the description of the
 		`objectEncoding` property.
 	**/
-	// @:noCompletion @:dox(hide) public static var defaultObjectEncoding:ObjectEncoding;
-	#end
-	#if false
+	public static var defaultObjectEncoding:ObjectEncoding = ObjectEncoding.AMF3;
+
 	/**
 		Indicates the object on which callback methods are invoked. The
 		default is this NetConnection instance. If you set the `client`
 		property to another object, callback methods will be invoked on that
 		object.
 
+		OpenFL only connects locally (`connect(null)`), so nothing calls
+		these methods.
+
 		@throws TypeError The `client` property must be set to a non-null
 						  object.
 	**/
-	// @:noCompletion @:dox(hide) public var client:Dynamic;
-	#end
-	#if false
+	public var client(get, set):Dynamic;
+
 	/**
 		Indicates whether the application is connected to a server through a
 		persistent RTMP connection (`true`) or not (`false`). When connected
 		through HTTP, this property is `false`, except when connected to Flash
 		Remoting services on an application server, in which case it is
 		`true`.
+
+		OpenFL only connects locally (`connect(null)`), so this is `true` from a
+		call to `connect()` to a call to `close()`, as in AIR.
 	**/
-	// @:noCompletion @:dox(hide) public var connected (default, null):Bool;
-	#end
-	#if false
+	public var connected(get, never):Bool;
+
 	/**
 		The proxy type used to make a successful connection to Flash Media
 		Server. Possible values are: `"none"`, `"HTTP"`, `"HTTPS"`, or
@@ -116,11 +149,13 @@ class NetConnection extends EventDispatcher
 		The value is `"CONNECT"` if the connection is tunneled using the
 		CONNECT method through a proxy server.
 
+		OpenFL only connects locally (`connect(null)`), so this is `"none"`.
+
 		@throws ArgumentError An attempt was made to access this property when
 							  the NetConnection instance was not connected.
 	**/
-	// @:noCompletion @:dox(hide) public var connectedProxyType (default, null):String;
-	#end
+	public var connectedProxyType(get, never):String;
+
 	#if false
 	/**
 		The identifier of the Flash Media Server instance to which this Flash
@@ -175,7 +210,6 @@ class NetConnection extends EventDispatcher
 	**/
 	// @:noCompletion @:dox(hide) @:require(flash10) public var nearNonce (default, null):String;
 	#end
-	#if false
 	/**
 		The object encoding for this NetConnection instance.
 		When an object is written to or read from binary data, the
@@ -224,9 +258,8 @@ class NetConnection extends EventDispatcher
 							   `objectEncoding` property while the
 							   NetConnection instance was connected.
 	**/
-	// @:noCompletion @:dox(hide) public var objectEncoding:ObjectEncoding;
-	#end
-	#if false
+	public var objectEncoding(get, set):ObjectEncoding;
+
 	/**
 		The protocol used to establish the connection. This property is
 		relevant when using Flash Media Server. Possible values are as
@@ -238,12 +271,14 @@ class NetConnection extends EventDispatcher
 		* `"rtmps"`: HTTPS-based RTMP
 		* `"rtmfp"`: Real-Time Media Flow Protocol (RTMFP)
 
+		OpenFL only connects locally (`connect(null)`), so this is `"rtmp"`, as in
+		AIR.
+
 		@throws ArgumentError An attempt was made to access this property when
 							  the NetConnection instance was not connected.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var protocol (default, null):String;
-	#end
-	#if false
+	public var protocol(get, never):String;
+
 	/**
 		Determines which fallback methods are tried if an initial connection
 		attempt to Flash Media Server fails. Set the `proxyType` property
@@ -266,8 +301,8 @@ class NetConnection extends EventDispatcher
 		`CONNECT` method is applicable only to users who are connected to the
 		network by a proxy server.
 	**/
-	// @:noCompletion @:dox(hide) public var proxyType:String;
-	#end
+	public var proxyType(get, set):String;
+
 	#if false
 	/**
 		An object that holds all of the peer subscriber NetStream objects that
@@ -277,25 +312,25 @@ class NetConnection extends EventDispatcher
 	**/
 	// @:noCompletion @:dox(hide) @:require(flash10) public var unconnectedPeerStreams (default, null):Array<Dynamic>;
 	#end
-	#if false
 	/**
 		The URI passed to the NetConnection.connect() method. If
-		`NetConnection.connect()` hasn't been called or if no URI was passed,
-		this property is `undefined`.
+		`NetConnection.connect()` hasn't been called, or the connection was
+		closed, this property is `null`. After `connect(null)` it is the text
+		`"null"`, as in AIR.
 	**/
-	// @:noCompletion @:dox(hide) public var uri (default, null):String;
-	#end
-	#if false
+	public var uri(get, never):String;
+
 	/**
 		Indicates whether a secure connection was made using native Transport
 		Layer Security (TLS) rather than HTTPS. This property is valid only
 		when a NetConnection object is connected.
 
+		OpenFL only connects locally (`connect(null)`), so this is `false`.
+
 		@throws ArgumentError An attempt was made to access this property when
 							  the NetConnection instance was not connected.
 	**/
-	// @:noCompletion @:dox(hide) public var usingTLS (default, null):Bool;
-	#end
+	public var usingTLS(get, never):Bool;
 
 	/**
 		Creates a NetConnection object. Call the `connect()` method to make a
@@ -313,6 +348,8 @@ class NetConnection extends EventDispatcher
 	public function new()
 	{
 		super();
+		__client = this;
+		__objectEncoding = defaultObjectEncoding;
 	}
 
 	#if false
@@ -519,13 +556,103 @@ class NetConnection extends EventDispatcher
 	**/
 	public function connect(command:String, p1 = null, p2 = null, p3 = null, p4 = null, p5 = null):Void
 	{
+		if (command == "")
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
 		if (command != null)
 		{
 			throw "Error: Can only connect in \"HTTP streaming\" mode";
 		}
 
+		// an open connection is closed first
+		close();
 		__connected = true;
-		this.dispatchEvent(new NetStatusEvent(NetStatusEvent.NET_STATUS, false, true, {code: NetConnection.CONNECT_SUCCESS}));
+		this.dispatchEvent(new NetStatusEvent(NetStatusEvent.NET_STATUS, false, false, {code: NetConnection.CONNECT_SUCCESS, level: "status"}));
+	}
+
+	@:noCompletion private function __checkConnected():Void
+	{
+		if (!__connected)
+		{
+			throw new ArgumentError("Error #2126: NetConnection object must be connected.", 2126);
+		}
+	}
+
+	// Get & Set Methods
+	@:noCompletion private function get_client():Dynamic
+	{
+		return __client;
+	}
+
+	@:noCompletion private function set_client(value:Dynamic):Dynamic
+	{
+		// Haxe takes a String for an object
+		if (value == null || !Reflect.isObject(value) || (value is String))
+		{
+			throw new TypeError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+		return __client = value;
+	}
+
+	@:noCompletion private function get_connected():Bool
+	{
+		return __connected;
+	}
+
+	@:noCompletion private function get_connectedProxyType():String
+	{
+		__checkConnected();
+		return "none";
+	}
+
+	@:noCompletion private function get_objectEncoding():ObjectEncoding
+	{
+		return __objectEncoding;
+	}
+
+	@:noCompletion private function set_objectEncoding(value:ObjectEncoding):ObjectEncoding
+	{
+		if (__connected)
+		{
+			throw new ReferenceError("Error #1074: Illegal write to read-only property objectEncoding on flash.net.NetConnection.", 1074);
+		}
+		if (value != ObjectEncoding.AMF0 && value != ObjectEncoding.AMF3)
+		{
+			throw new ArgumentError("Error #2008: Parameter objectEncoding must be one of the accepted values.", 2008);
+		}
+		return __objectEncoding = value;
+	}
+
+	@:noCompletion private function get_protocol():String
+	{
+		__checkConnected();
+		return "rtmp";
+	}
+
+	@:noCompletion private function get_proxyType():String
+	{
+		return __proxyType;
+	}
+
+	@:noCompletion private function set_proxyType(value:String):String
+	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter proxyType must be non-null.", 2007);
+		}
+		return __proxyType = value;
+	}
+
+	@:noCompletion private function get_uri():String
+	{
+		return __connected ? "null" : null;
+	}
+
+	@:noCompletion private function get_usingTLS():Bool
+	{
+		__checkConnected();
+		return false;
 	}
 }
 #else
