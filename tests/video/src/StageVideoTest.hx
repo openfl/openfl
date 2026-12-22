@@ -874,19 +874,26 @@ class StageVideoTest extends Test
 				var video = element.querySelector("video");
 				var bounds = video.getBoundingClientRect();
 				Assert.equals("20 30 160 90", [bounds.left, bounds.top, bounds.width, bounds.height].join(" "));
-				Assert.isTrue(Std.parseInt(video.style.zIndex) < Std.parseInt(element.querySelector("canvas").style.zIndex));
+				var depth = element.querySelector("canvas").style.zIndex;
+				Assert.isTrue(Std.parseInt(video.style.zIndex) < Std.parseInt(depth));
 
-				stageVideo.attachNetStream(null);
+				sprite.x++;
 				waitFor(0.1, function()
 				{
-					Assert.isNull(element.querySelector("video"));
-					Assert.notNull(element.querySelector("canvas"));
+					// Each frame counts from the beginning
+					Assert.equals(depth, element.querySelector("canvas").style.zIndex);
+					stageVideo.attachNetStream(null);
+					waitFor(0.1, function()
+					{
+						Assert.isNull(element.querySelector("video"));
+						Assert.notNull(element.querySelector("canvas"));
 
-					stage.removeChild(sprite);
-					stage.__renderer = before;
-					DisplayObject.__supportDOM = false;
-					element.remove();
-					async.done();
+						stage.removeChild(sprite);
+						stage.__renderer = before;
+						DisplayObject.__supportDOM = false;
+						element.remove();
+						async.done();
+					});
 				});
 			});
 		});
