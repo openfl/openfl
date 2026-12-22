@@ -1229,6 +1229,11 @@ class SQLStatementTest extends SQLTest
 		__check(connection, "select d from t", null, "[{d: Date(1968-05-24 00:00:00)}] 0 0");
 		__check(connection, "update t set d = 5373483.5", null, "null 1 0");
 		__check(connection, "select d from t", null, "[{d: Date(9999-12-31 00:00:00)}] 0 0");
+		#if !flash
+		__check(connection, "update t set d = 1721059.5", null, "null 1 0");
+		var date:Date = __query(connection, "select d from t").data[0].d;
+		Assert.equals("0 0 1", date.getFullYear() + " " + date.getMonth() + " " + date.getDate());
+		#end
 		#else
 		__query(connection, "delete from t");
 		__check(connection, "insert into t(d) values(2440000.5)", null, "null 1 1");
