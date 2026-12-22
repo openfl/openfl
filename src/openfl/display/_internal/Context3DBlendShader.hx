@@ -302,17 +302,13 @@ class Context3DBlendShader
 
 		renderer.__pushMaskObject(object);
 
-		if (object.__renderTransform3D != null)
-		{
-			coverPlane(object);
-		}
-		else if (object.__cacheBitmap != null)
+		if (object.__cacheBitmap != null && object.__renderTransform3D == null)
 		{
 			coverCacheBitmap(object);
 		}
-
-		if (object.__cacheBitmap == null)
+		else
 		{
+			if (object.__renderTransform3D != null) coverPlane(object);
 			if (object.opaqueBackground != null) Context3DDisplayObject.renderBackground(object, renderer);
 
 			switch (object.__drawableType)

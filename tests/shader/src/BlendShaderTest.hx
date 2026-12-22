@@ -596,7 +596,9 @@ class BlendShaderTest extends Test
 		// and one that has none covers nothing
 		front = new Sprite();
 		front.addChild(rectangle(0x0000FF, 6, 5, 6, 10));
-		front.addChild(new SimpleButton());
+		button = new SimpleButton(rectangle(0x0000FF, 0, 0, 40, 20));
+		button.upState = null;
+		front.addChild(button);
 		front.blendShader = constant(1, 0, 0, 1);
 		TestDrawing.equalPixels("ffff0000 ff00c800", drawFront(front), 11, 7);
 	}
@@ -632,21 +634,22 @@ class BlendShaderTest extends Test
 		}
 
 		// The edges are those that the fill itself has
-		for (gradient in [false, true])
+		for (kind in 0...4)
 		{
-			var circles = [
+			var fronts = [
 				for (color in [0xFF0000, 0x0000FF])
 				{
-					var circle = new Shape();
-					if (gradient) circle.graphics.beginGradientFill(LINEAR, [color, color], [1, 1], [0, 255], matrix);
-					else circle.graphics.beginFill(color);
-					circle.graphics.drawCircle(10, 10, 7);
-					circle;
+					var front = new Shape();
+					if (kind < 2) front.graphics.beginGradientFill(LINEAR, [color, color], [1, 1], [0, 255], matrix);
+					else front.graphics.beginFill(color);
+					if (kind % 2 == 0) front.graphics.drawCircle(10, 10, 7);
+					else front.graphics.drawRect(4, 5, 9.7, 8.7);
+					front;
 				}
 			];
-			circles[1].blendShader = constant(1, 0, 0, 1);
-			var expected = drawFront(circles[0]);
-			var actual = drawFront(circles[1]);
+			fronts[1].blendShader = constant(1, 0, 0, 1);
+			var expected = drawFront(fronts[0]);
+			var actual = drawFront(fronts[1]);
 
 			for (y in 0...20)
 			{
@@ -1119,6 +1122,19 @@ class BlendShaderTest extends Test
 		Assert.isTrue(renderer == @:privateAccess front.__blendRenderer);
 		var again = getShaders();
 		for (i in 0...3) Assert.isTrue(shaders[i] != null && shaders[i] == again[i]);
+
+		var plane:Shape = null;
+		var front3D = rectangle(0x0000FF, 10, 5, 20, 10);
+		front3D.z = 0;
+		front3D.blendShader = constant(1, 0, 0, 1);
+		for (i in 0...2)
+		{
+			drawFront(front3D);
+			var shape = @:privateAccess openfl.display._internal.Context3DBlendShader.__planeShape;
+			Assert.isTrue(i == 0 ? shape != null : shape == plane);
+			plane = shape;
+		}
+
 		TestDrawing.drawOnStage(new Sprite(), 40, 20);
 		Assert.isNull(@:privateAccess window.__textureID);
 		Assert.isNull(@:privateAccess front.__blendRenderer);
