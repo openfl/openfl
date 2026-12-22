@@ -45,6 +45,8 @@ class NativeDragWindowTest extends Test
 
 	public function test_windowsTakeDropsOnceAnObjectListens():Void
 	{
+		// Nothing listened as the application began
+		Assert.isFalse(Lib.application.window.dropTarget);
 		NativeDragManager.__listening = false;
 		var before = create();
 		Assert.isFalse(before.stage.window.dropTarget);
