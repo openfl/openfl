@@ -154,7 +154,8 @@ import openfl.errors.SQLError;
 		["is malformed", 3123],
 		["is not a database", 3138],
 		["unable to open database file", 3125],
-		["out of memory", 3121]
+		["out of memory", 3121],
+		["string or blob too big", 3130]
 	];
 
 	/**
@@ -165,7 +166,6 @@ import openfl.errors.SQLError;
 		"integer overflow",
 		"ESCAPE expression must be a single character",
 		"LIKE or GLOB pattern too complex",
-		"string or blob too big",
 		"SQL logic error",
 		"unable to use function",
 		"not authorized"
@@ -189,7 +189,7 @@ import openfl.errors.SQLError;
 	**/
 	public static function create(details:String, detailID:Int, arguments_:Array<String> = null, errorID:Int = 3115):SQLFailure
 	{
-		return new SQLFailure(errorID, details, detailID, arguments_ == null ? [] : arguments_);
+		return new SQLFailure(errorID, details, detailID, arguments_);
 	}
 
 	/**
@@ -197,15 +197,15 @@ import openfl.errors.SQLError;
 	**/
 	public static function createPlain(errorID:Int):SQLFailure
 	{
-		return new SQLFailure(errorID, "", -1, []);
+		return new SQLFailure(errorID, "", -1, null);
 	}
 
 	/**
-		The failure for a message of SQLite. `isRunning` says whether the
-		statement had begun to run, and `errorID` is the number of the error for
-		a message that is not about the whole operation.
+		The failure for a message of SQLite. `errorID` is the number of the
+		error for a message that is not about the whole operation, and
+		`isRunning` says whether the statement had begun to run.
 	**/
-	public static function fromMessage(message:String, isRunning:Bool = false, errorID:Int = 3115):SQLFailure
+	public static function fromMessage(message:String, errorID:Int = 3115, isRunning:Bool = false):SQLFailure
 	{
 		for (kind in KINDS)
 		{
@@ -229,13 +229,13 @@ import openfl.errors.SQLError;
 			if ((detail[2] == 2013 || detail[2] == 2036) && arguments_[0].indexOf(".") != -1) arguments_ = arguments_[0].split(".");
 			return new SQLFailure(errorID, text, detail[2], arguments_);
 		}
-		if (!isRunning) return new SQLFailure(errorID, message, -1, []);
+		if (!isRunning) return new SQLFailure(errorID, message, -1, null);
 		for (text in RUNTIME)
 		{
 			if (message.indexOf(text) != -1) return createPlain(3115);
 		}
 		// What is left is the text of a RAISE() in a trigger
-		return new SQLFailure(3131, message, 2412, []);
+		return new SQLFailure(3131, message, 2412, null);
 	}
 
 	public function toError(operation:String):SQLError

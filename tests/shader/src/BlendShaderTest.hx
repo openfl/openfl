@@ -12,6 +12,8 @@ import openfl.errors.Error;
 import openfl.filters.DropShadowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
+import openfl.geom.PerspectiveProjection;
+import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.Lib;
 import openfl.Vector;
@@ -386,6 +388,19 @@ class BlendShaderTest extends Test
 		TestDrawing.equalPixels("ff0000ff ff204060 ff204060", drawFront(front), 13, 7);
 		front.z = 0;
 		TestDrawing.equalPixels("ff204060 ff204060", drawFront(front), 18, 8);
+		// lies in the plane of an object in 3D
+		var root = new Sprite();
+		root.transform.perspectiveProjection = new PerspectiveProjection();
+		root.transform.perspectiveProjection.focalLength = 500;
+		root.transform.perspectiveProjection.projectionCenter = new Point(10, 10);
+		root.addChild(front);
+		front.rotationY = 60;
+		bitmapData = TestDrawing.draw(root, 40, 20);
+		// away from the edges, which AIR moves by a pixel or two
+		TestDrawing.equalPixels("ff204060 ff204060 ff204060 ff204060 ff204060 ff204060", bitmapData, 13, 6);
+		TestDrawing.equalPixels("ff204060 ff204060 ff204060 ff204060 ff204060", bitmapData, 11, 12);
+		TestDrawing.equalPixels("ff0000ff", bitmapData, 19, 12);
+		TestDrawing.equalPixels("0 0 0 0 0", bitmapData, 24, 12);
 	}
 
 	public function test_edges()

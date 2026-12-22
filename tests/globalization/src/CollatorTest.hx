@@ -617,7 +617,17 @@ class CollatorTest extends Test
 		"en-US||A\u0301|a\u0301|>", "en-US||ab|aB|<", "en-US||abc|ab|>", "en-US|c|abc|AB|>", "en-US||\ue000|\uac00|<", "en-US||\uac00|\ud7a3|<",
 		"en-US||\ud7a3|\u4e00|<", "en-US||\u4e00|\u4e01|<", "en-US||\u4e01|\u9fa5|<", "en-US||\u9fa5|\u3400|<", "en-US||\u3400|\u4db5|<",
 		"en-US||\u4db5|\u{20000}|<", "en-US||\u{20000}|\u{2a6d6}|<", "en-US||a|\ue000|<", "en-US||\u4dc0|\ue000|<", "en-US||\u4dc0|\u4e00|<",
-		"en-US||\uf900|\u4e00|>", "en-US||\uf900|\u3400|<", "en-US||\ufa2d|\u3400|<"
+		"en-US||\uf900|\u4e00|>", "en-US||\uf900|\u3400|<", "en-US||\ufa2d|\u3400|<",
+		"en-US||-\u030a|\u030a|<", "en-US||A\u030a|\u030aa|<", "en-US||\u0301\u00e1|\u00e1|>", "en-US||\u0303O\u0303|O\u0303|>",
+		"en-US||-\u0308\u0300|\u0302|<", "en-US||n-\u030aeA|n\u030aeA|<", "en-US|c|\u0301e\u0303|e\u0303|>",
+		"en-US|wk|\u00ad\u0300|-\u0300|>", "en-US||-\u00ade\u0303n|-\u00ad\u030aE\u0303n|<", "en-US||-A\u0302|\u0302A\u0302|<",
+		"en-US|cs|\u0302a\u030ae|a\u030ae|>", "en-US||\u30ac-\uff9e|\u30ac\uff9e|<", "en-US||\u00e9-\u0303|\u00e9\u0303|<",
+		"en-US||\u0300-\u0300e|E\u0301\u0302|>", "en-US|cw|\u0303-\u0301|\u0303\u0301|<",
+		"en-US||-\u00e9O\u200d|-\u0301\u00c9O\u200d|<", "en-US||\u030a|-\u0302\u0303\u0303\u030a\u030a|>",
+		"en-US|c|Ae-\u0302\u0303|Ae\u0302\u0303|<", "en-US||o\u0300|-\u0308\u030a\u00ad-o|<", "en-US||-\u030a\u00e9A|-\u0300\u00c9A|>",
+		"en-US||En|-\u0303e\u200dn|<", "en-US||\u00e1-\u0302e|\u00e1\u00ad-E|>",
+		"en-US|d|\u4e2d\u3042\uff9e\u30ab\u4e2d|\u4e2d\u3042-\uff9e\u30ab\u4e2d|<", "en-US||\u0301a|\u00e1|>",
+		"en-US||\u0304a|\u0301a|>", "en-US||\u0301ab|a\u0301b|>", "en-US||\u25a0|\u2600|<"
 	];
 
 	public function test_compare_likeAir()

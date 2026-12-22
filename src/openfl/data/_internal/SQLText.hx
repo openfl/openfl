@@ -65,13 +65,22 @@ package openfl.data._internal;
 
 	public var tokens:Array<SQLToken>;
 
+	private var __lastEnd:Int;
+	private var __lastStart:Int;
 	private var __source:String;
+
+	/**
+		The place of the first token that is not part of the common tables of
+		a `WITH` clause.
+	**/
+	private var __start:Int;
 
 	public function new(source:String)
 	{
 		__source = source;
 		parameters = [];
 		tokens = [];
+		__start = 0;
 		__scan();
 		kind = __findKind();
 	}
@@ -90,10 +99,6 @@ package openfl.data._internal;
 		if (kind == "CREATE" && __is(1, "VIRTUAL"))
 		{
 			throw SQLFailure.create("CREATE VIRTUAL TABLE is not allowed in SQL.", 2038);
-		}
-		if (parameters.length > 0 && kind == "CREATE" && (__is(1, "VIEW") || __is(2, "VIEW")))
-		{
-			throw SQLFailure.create("parameters are not allowed in views", 2068);
 		}
 		for (token in tokens)
 		{
@@ -134,16 +139,16 @@ package openfl.data._internal;
 	**/
 	public function getText():String
 	{
-		return tokens.length == 0 ? "" : __source.substring(tokens[0].start, tokens[tokens.length - 1].end);
+		return __source.substring(tokens[0].start, tokens[tokens.length - 1].end);
 	}
 
 	/**
-		What AIR names in the error for a statement that ends too soon.
+		What AIR names in the error for a statement that ends too soon: what
+		comes last in it, even if that is a comment, spaces or the semicolon.
 	**/
 	public function getLastText():String
 	{
-		if (StringTools.isSpace(__source, __source.length - 1)) return " ";
-		return tokens[tokens.length - 1].text;
+		return __source.substring(__lastStart, __lastEnd);
 	}
 
 	/**
@@ -174,28 +179,12 @@ package openfl.data._internal;
 	}
 
 	/**
-		Whether a `DELETE` statement removes all the rows.
+		The table that a `DELETE` statement removes all the rows of, or `null`
+		for another statement.
 	**/
-	public function deletesAll():Bool
+	public function getEmptiedTable():String
 	{
-		return kind == "DELETE" && __find("WHERE", 0) == -1;
-	}
-
-	/**
-		The place of the first token of the statement that is not part of the
-		common tables of a `WITH` clause.
-	**/
-	public function getStart():Int
-	{
-		var i = 0;
-		if (__is(0, "WITH"))
-		{
-			while (i < tokens.length && (tokens[i].depth > 0 || tokens[i].word != kind))
-			{
-				i++;
-			}
-		}
-		return i;
+		return kind == "DELETE" && __find("WHERE", 0) == -1 ? __readTarget(__start + 2).table : null;
 	}
 
 	/**
@@ -215,28 +204,14 @@ package openfl.data._internal;
 			if (i < tokens.length) columns.push(__readColumn(i, tokens.length));
 			return columns;
 		}
-		if (kind != "CREATE" || !(__is(1, "TABLE") || __is(2, "TABLE"))) return columns;
+		// CREATE TABLE ... AS SELECT has no list of columns
+		if (kind != "CREATE" || !(__is(1, "TABLE") || __is(2, "TABLE")) || __find("SELECT", 0) != -1) return columns;
 
-		var i = 0;
-		while (i < tokens.length && tokens[i].text != "(")
+		var open = __find("(", 0);
+		if (open == -1) return columns;
+		for (part in __split(open + 1, __findClose(open)))
 		{
-			// CREATE TABLE ... AS SELECT has no list of columns
-			if (tokens[i].word == "SELECT") return columns;
-			i++;
-		}
-		i++;
-		while (i < tokens.length && tokens[i].depth > 0)
-		{
-			var end = i;
-			while (end < tokens.length && !(tokens[end].depth == 1 && tokens[end].text == ",") && tokens[end].depth > 0)
-			{
-				end++;
-			}
-			if (end > i && TABLE_CONSTRAINTS.indexOf(tokens[i].word) == -1)
-			{
-				columns.push(__readColumn(i, end));
-			}
-			i = end + 1;
+			if (TABLE_CONSTRAINTS.indexOf(tokens[part.start].word) == -1) columns.push(__readColumn(part.start, part.end));
 		}
 		return columns;
 	}
@@ -247,10 +222,12 @@ package openfl.data._internal;
 	**/
 	public function getAssignments():SQLAssignments
 	{
-		var i = getStart();
-		if (kind == "INSERT" || kind == "REPLACE") return __readInsert(i);
-		if (kind == "UPDATE") return __readUpdate(i);
-		return null;
+		return switch (kind)
+		{
+			case "INSERT", "REPLACE": __readInsert();
+			case "UPDATE": __readUpdate();
+			default: null;
+		}
 	}
 
 	/**
@@ -261,15 +238,15 @@ package openfl.data._internal;
 		var casts:Array<SQLCastText> = [];
 		for (i in 0...tokens.length)
 		{
-			if (tokens[i].word != "CAST" || i + 1 >= tokens.length || tokens[i + 1].text != "(") continue;
+			if (tokens[i].word != "CAST" || !__is(i + 1, "(")) continue;
 			var end = __findClose(i + 1);
-			if (end == -1) continue;
-			var valueEnd = end - 2;
-			while (valueEnd > i + 2 && !(tokens[valueEnd].word == "AS" && tokens[valueEnd].depth == tokens[i].depth + 1))
+			// The last AS is that of the cast, whatever its value has
+			var valueEnd = -1;
+			for (j in i + 2...end)
 			{
-				valueEnd--;
+				if (tokens[j].word == "AS") valueEnd = j;
 			}
-			if (valueEnd <= i + 2) continue;
+			if (valueEnd == -1) continue;
 			casts.push({
 				start: i,
 				value: i + 2,
@@ -287,21 +264,21 @@ package openfl.data._internal;
 	**/
 	public function getResultColumns():Array<SQLResultColumnText>
 	{
-		var columns:Array<SQLResultColumnText> = [];
-		var i = getStart() + 1;
-		if (__is(i, "DISTINCT") || __is(i, "ALL")) i++;
-		while (i < tokens.length)
+		var start = __start + 1;
+		if (__is(start, "DISTINCT") || __is(start, "ALL")) start++;
+		var end = start;
+		while (end < tokens.length && !(tokens[end].depth == 0 && __endsColumns(tokens[end].word)))
 		{
-			var end = i;
-			while (end < tokens.length && !(tokens[end].depth == 0 && (tokens[end].text == "," || __endsColumns(tokens[end].word))))
-			{
-				end++;
-			}
-			if (end > i) columns.push({text: __source.substring(tokens[i].start, tokens[end - 1].end), hasAlias: __hasAlias(i, end), isAll: tokens[end - 1].text == "*"});
-			if (end == tokens.length || tokens[end].text != ",") break;
-			i = end + 1;
+			end++;
 		}
-		return columns;
+		return [
+			for (part in __split(start, end))
+				{
+					text: __source.substring(tokens[part.start].start, tokens[part.end - 1].end),
+					hasAlias: __hasAlias(part.start, part.end),
+					isAll: tokens[part.end - 1].text == "*"
+				}
+		];
 	}
 
 	/**
@@ -310,8 +287,7 @@ package openfl.data._internal;
 	public function getIndexedTable():String
 	{
 		if (kind != "CREATE" || !(__is(1, "INDEX") || __is(2, "INDEX"))) return null;
-		var on = __find("ON", 0);
-		return on == -1 || on + 1 >= tokens.length ? null : tokens[on + 1].getName();
+		return tokens[__find("ON", 0) + 1].getName();
 	}
 
 	/**
@@ -322,7 +298,7 @@ package openfl.data._internal;
 	{
 		for (i in 0...tokens.length)
 		{
-			if (tokens[i].depth == 0 && (tokens[i].word == "LIMIT" || (tokens[i].word == "ORDER" && __is(i + 1, "BY")))) return i;
+			if (tokens[i].depth == 0 && (tokens[i].word == "LIMIT" || tokens[i].word == "ORDER")) return i;
 		}
 		return tokens.length;
 	}
@@ -337,17 +313,14 @@ package openfl.data._internal;
 		}
 		else if (name.charAt(0) == "?")
 		{
-			var number = name.length > 5 ? MAX_PARAMETER + 1 : Std.parseInt(name.substr(1));
+			// one with many digits is no Int
+			var number = Std.parseFloat(name.substr(1));
 			if (number < 1 || number > MAX_PARAMETER)
 			{
 				throw SQLFailure.create("variable number must be between ?1 and ?" + MAX_PARAMETER, 2090, [Std.string(MAX_PARAMETER - 1)]);
 			}
-			token.parameter = number - 1;
-			while (parameters.length < number)
-			{
-				parameters.push(null);
-			}
-			parameters[number - 1] = name;
+			token.parameter = Std.int(number) - 1;
+			parameters[token.parameter] = name;
 		}
 		else
 		{
@@ -391,16 +364,15 @@ package openfl.data._internal;
 	{
 		if (tokens.length == 0) return "";
 		if (tokens[0].word != "WITH") return tokens[0].word;
-		for (token in tokens)
+		for (i in 0...tokens.length)
 		{
-			if (token.depth == 0)
+			if (tokens[i].depth != 0) continue;
+			switch (tokens[i].word)
 			{
-				switch (token.word)
-				{
-					case "SELECT", "INSERT", "UPDATE", "DELETE", "REPLACE", "VALUES":
-						return token.word;
-					default:
-				}
+				case "SELECT", "INSERT", "UPDATE", "DELETE", "REPLACE", "VALUES":
+					__start = i;
+					return tokens[i].word;
+				default:
 			}
 		}
 		return "WITH";
@@ -408,12 +380,8 @@ package openfl.data._internal;
 
 	private function __hasAlias(from:Int, to:Int):Bool
 	{
-		for (i in from...to)
-		{
-			if (tokens[i].depth == tokens[from].depth && tokens[i].word == "AS") return true;
-		}
 		if (to - from < 2 || !tokens[to - 1].isName() || tokens[to - 1].word == "END") return false;
-		// a name after a value, without AS
+		// a name after AS, or after a value without one
 		var before = tokens[to - 2];
 		return before.text == ")" || before.type != SQLToken.SYMBOL && (before.type != SQLToken.WORD || !__isOperator(before.word));
 	}
@@ -434,11 +402,10 @@ package openfl.data._internal;
 
 	private function __isWholeColumn(from:Int, to:Int):Bool
 	{
-		if (from == 0) return false;
 		var before = tokens[from - 1];
 		if (before.text != "," && before.word != "SELECT" && before.word != "DISTINCT" && before.word != "ALL") return false;
-		if (to + 1 >= tokens.length) return true;
 		var after = tokens[to + 1];
+		if (after == null) return true;
 		return after.text == "," || after.text == ")" || __endsColumns(after.word) || (after.isName() && !__isOperator(after.word));
 	}
 
@@ -449,14 +416,12 @@ package openfl.data._internal;
 		{
 			end++;
 		}
-		var isKey = false;
 		var isAutoIncrement = false;
 		var collation:String = null;
-		for (i in end...to)
+		for (i in end + 1...to)
 		{
 			if (tokens[i].word == "AUTOINCREMENT") isAutoIncrement = true;
-			if (tokens[i].word == "PRIMARY") isKey = true;
-			if (tokens[i].word == "COLLATE" && i + 1 < to) collation = tokens[i + 1].getName();
+			if (tokens[i - 1].word == "COLLATE") collation = tokens[i].getName();
 		}
 		var type = "";
 		var typeToken = -1;
@@ -477,29 +442,20 @@ package openfl.data._internal;
 			type: type,
 			typeToken: typeToken,
 			isTypeQuoted: isTypeQuoted,
-			isKey: isKey,
 			isAutoIncrement: isAutoIncrement,
 			collation: collation
 		};
 	}
 
-	private function __readInsert(i:Int):SQLAssignments
+	private function __readInsert():SQLAssignments
 	{
-		var into = __find("INTO", i);
-		if (into == -1) return null;
-		var result = __readTarget(into + 1);
+		var result = __readTarget(__find("INTO", __start) + 1);
 		if (result == null) return null;
-		i = result.next;
+		var i = result.next;
 		if (__is(i, "("))
 		{
 			var close = __findClose(i);
-			if (close == -1) return null;
-			result.columns = [];
-			for (part in __split(i + 1, close))
-			{
-				if (part.end - part.start != 1) return null;
-				result.columns.push(tokens[part.start].getName());
-			}
+			result.columns = [for (part in __split(i + 1, close)) tokens[part.start].getName()];
 			i = close + 1;
 		}
 		result.next = i;
@@ -509,16 +465,13 @@ package openfl.data._internal;
 			return result;
 		}
 		if (!__is(i, "VALUES")) return null;
-		i++;
-		while (__is(i, "("))
+		do
 		{
-			var close = __findClose(i);
-			if (close == -1) return null;
-			result.rows.push(__split(i + 1, close));
+			var close = __findClose(i + 1);
+			result.rows.push(__split(i + 2, close));
 			i = close + 1;
-			if (!__is(i, ",")) break;
-			i++;
 		}
+		while (__is(i, ","));
 		// what follows is not for this table: ON CONFLICT, RETURNING
 		result.end = i;
 		return result;
@@ -529,7 +482,7 @@ package openfl.data._internal;
 	**/
 	private function __readTarget(i:Int):SQLAssignments
 	{
-		if (i >= tokens.length || !tokens[i].isName()) return null;
+		if (i >= tokens.length) return null;
 		var database:String = null;
 		var table = tokens[i].getName();
 		i++;
@@ -551,13 +504,13 @@ package openfl.data._internal;
 		};
 	}
 
-	private function __readUpdate(i:Int):SQLAssignments
+	private function __readUpdate():SQLAssignments
 	{
-		i++;
+		var i = __start + 1;
 		if (__is(i, "OR")) i += 2;
 		var result = __readTarget(i);
 		var set = __find("SET", i);
-		if (result == null || set == -1) return null;
+		if (result == null) return null;
 		var end = set + 1;
 		while (end < tokens.length && !(tokens[end].depth == 0 && __endsColumns(tokens[end].word) || tokens[end].word == "RETURNING"))
 		{
@@ -567,10 +520,11 @@ package openfl.data._internal;
 		var row:Array<SQLSpan> = [];
 		for (part in __split(set + 1, end))
 		{
-			if (part.end - part.start < 3 || tokens[part.start + 1].text != "=") return null;
+			if (!__is(part.start + 1, "=")) return null;
 			result.columns.push(tokens[part.start].getName());
 			row.push({start: part.start + 2, end: part.end});
 		}
+		if (row.length == 0) return null;
 		result.rows.push(row);
 		return result;
 	}
@@ -583,31 +537,35 @@ package openfl.data._internal;
 		while (position < length)
 		{
 			var code = StringTools.fastCodeAt(__source, position);
-			var next = position + 1 < length ? StringTools.fastCodeAt(__source, position + 1) : 0;
+			var next = StringTools.fastCodeAt(__source, position + 1);
 			// AIR hands SQLite a string that ends with the first NUL
 			if (code == 0) break;
+			var end = position + 1;
+			__lastStart = position;
+			__lastEnd = end;
 			if (code <= " ".code)
 			{
-				position++;
+				while (StringTools.isSpace(__source, end))
+				{
+					end++;
+				}
+				__lastEnd = position = end;
 				continue;
 			}
 			if (code == "-".code && next == "-".code)
 			{
-				while (position < length && StringTools.fastCodeAt(__source, position) != "\n".code)
-				{
-					position++;
-				}
+				var line = __source.indexOf("\n", position);
+				__lastEnd = position = line == -1 ? length : line;
 				continue;
 			}
 			if (code == "/".code && next == "*".code)
 			{
 				var close = __source.indexOf("*/", position + 2);
-				position = close == -1 ? length : close + 2;
+				__lastEnd = position = close == -1 ? length : close + 2;
 				continue;
 			}
 
 			var type = SQLToken.SYMBOL;
-			var end = position + 1;
 			if (code == "'".code || code == "\"".code || code == "`".code || code == "[".code)
 			{
 				type = code == "'".code ? SQLToken.STRING : SQLToken.QUOTED;
@@ -648,12 +606,12 @@ package openfl.data._internal;
 					continue;
 				}
 			}
-			if (code == ")".code && depth > 0) depth--;
+			if (code == ")".code) depth--;
 			var token = new SQLToken(type, __source.substring(position, end), position, end, depth);
 			if (code == "(".code) depth++;
 			if (type == SQLToken.PARAMETER) __addParameter(token);
 			tokens.push(token);
-			position = end;
+			__lastEnd = position = end;
 		}
 	}
 
@@ -675,7 +633,7 @@ package openfl.data._internal;
 
 	private function __skipName(position:Int):Int
 	{
-		while (position < __source.length && __isNameCode(StringTools.fastCodeAt(__source, position)))
+		while (__isNameCode(StringTools.fastCodeAt(__source, position)))
 		{
 			position++;
 		}
@@ -684,21 +642,15 @@ package openfl.data._internal;
 
 	private function __skipNumber(position:Int):Int
 	{
-		while (position < __source.length)
+		position++;
+		while (true)
 		{
 			var code = StringTools.fastCodeAt(__source, position);
-			if (code == "+".code || code == "-".code)
-			{
-				var before = __source.charAt(position - 1);
-				if (before != "e" && before != "E") break;
-			}
-			else if (code != ".".code && !__isNameCode(code))
-			{
-				break;
-			}
+			var isSign = code == "+".code || code == "-".code;
+			// one after an E is that of the exponent
+			if (isSign ? __source.charAt(position - 1).toUpperCase() != "E" : code != ".".code && !__isNameCode(code)) return position;
 			position++;
 		}
-		return position;
 	}
 
 	private function __skipQuoted(position:Int, quote:Int, doubled:Bool):Int
@@ -708,7 +660,7 @@ package openfl.data._internal;
 		{
 			if (StringTools.fastCodeAt(__source, position) == quote)
 			{
-				if (!doubled || position + 1 >= __source.length || StringTools.fastCodeAt(__source, position + 1) != quote) return position + 1;
+				if (!doubled || StringTools.fastCodeAt(__source, position + 1) != quote) return position + 1;
 				position++;
 			}
 			position++;
@@ -798,7 +750,6 @@ package openfl.data._internal;
 
 	var isTypeQuoted:Bool;
 
-	var isKey:Bool;
 	var isAutoIncrement:Bool;
 	var collation:String;
 }

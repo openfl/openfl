@@ -319,7 +319,7 @@ class URLStream extends EventDispatcher implements IDataInput
 		}
 
 		__removeEventListeners();
-		if (__connected) __loader.close();
+		__loader.close();
 		__setData(null);
 		__connected = true;
 		__addEventListeners();

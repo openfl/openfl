@@ -28,8 +28,6 @@ import openfl.xml._internal.E4XNode;
 
 	private static inline var MILLISECONDS:Float = 86400000;
 
-	private static inline var POWER_60:String = "1152921504606846976.0";
-
 	/**
 		The hexadecimal digits of the value if it is a blob, or `null`.
 	**/
@@ -73,17 +71,7 @@ import openfl.xml._internal.E4XNode;
 		if ((value is E4XNode)) return new SQLValue(fromString((value : XML).toXMLString()));
 		if ((value is E4XList)) return new SQLValue(fromString((value : XMLList).toXMLString()));
 
-		// Anything else is written in the format of ByteArray.writeObject()
-		var bytes = new ByteArray();
-		if ((value is ByteArrayData))
-		{
-			// all of it, wherever its position is
-			var source:ByteArray = value;
-			return fromBlob(wrap((source : Bytes).sub(0, source.length).toHex()));
-		}
-		bytes.objectEncoding = ObjectEncoding.AMF3;
-		bytes.writeObject(value);
-		return fromBlob((bytes : Bytes).sub(0, bytes.length).toHex());
+		return fromBlob(__writeObject(value));
 	}
 
 	public static function fromBlob(digits:String):SQLValue
@@ -92,25 +80,11 @@ import openfl.xml._internal.E4XNode;
 	}
 
 	/**
-		A blob as AMF 3 writes a ByteArray object that holds it: a marker, the
-		length in up to four bytes of seven bits, and the bytes.
+		A blob as AMF 3 writes a ByteArray object that holds it.
 	**/
 	public static function wrap(digits:String):String
 	{
-		var length = digits.length + 1;
-		var header = "";
-		if (length >= 0x200000)
-		{
-			header = StringTools.hex(length >> 22 | 0x80, 2) + StringTools.hex(length >> 15 & 0x7F | 0x80, 2)
-				+ StringTools.hex(length >> 8 & 0x7F | 0x80, 2) + StringTools.hex(length & 0xFF, 2);
-		}
-		else
-		{
-			if (length >= 0x4000) header += StringTools.hex(length >> 14 | 0x80, 2);
-			if (length >= 0x80) header += StringTools.hex(length >> 7 & 0x7F | 0x80, 2);
-			header += StringTools.hex(length & 0x7F, 2);
-		}
-		return "0C" + header + digits;
+		return __writeObject((ByteArray.fromBytes(Bytes.ofHex(digits)) : ByteArrayData));
 	}
 
 	/**
@@ -127,34 +101,32 @@ import openfl.xml._internal.E4XNode;
 		if (value >= -2147483648.0 && value <= 2147483647.0 && value == Math.ffloor(value)) return "(" + __toDigits(value) + "+0)";
 
 		// Neko keeps a whole number an integer, whose arithmetic wraps
-		var mantissa = Math.abs(value) * 1.0;
+		var mantissa = value * 1.0;
+		var operator_ = "*";
 		var exponent = 0;
-		while (mantissa >= 9007199254740992.0)
+		// the largest whole number up to which every one is exact
+		while (Math.abs(mantissa) > 9007199254740991.0)
 		{
 			mantissa /= 2;
 			exponent++;
 		}
-		while (mantissa < 4503599627370496.0)
+		while (mantissa != Math.ffloor(mantissa))
 		{
 			mantissa *= 2;
-			exponent--;
+			operator_ = "/";
+			exponent++;
 		}
-		var operator_ = exponent < 0 ? "/" : "*";
-		if (exponent < 0) exponent = -exponent;
 		var buffer = new StringBuf();
-		buffer.add(value < 0 ? "(-" : "(");
-		buffer.add(__toDigits(mantissa));
-		while (exponent >= 60)
+		buffer.add("(" + __toDigits(mantissa));
+		do
 		{
-			buffer.add(operator_ + POWER_60);
-			exponent -= 60;
+			// in steps that are whole numbers for SQLite
+			var step = Std.int(Math.min(exponent, 60));
+			buffer.add(operator_ + __toDigits(Math.pow(2, step)) + ".0");
+			exponent -= step;
 		}
-		var power = 1.0;
-		for (i in 0...exponent)
-		{
-			power *= 2;
-		}
-		buffer.add(operator_ + __toDigits(power) + ".0)");
+		while (exponent > 0);
+		buffer.add(")");
 		return buffer.toString();
 	}
 
@@ -194,7 +166,6 @@ import openfl.xml._internal.E4XNode;
 	**/
 	public static function toResult(value:Dynamic, affinity:Int, isRaw:Bool):Dynamic
 	{
-		if (value == null) return null;
 		if ((value is Bytes))
 		{
 			var bytes = ByteArray.fromBytes(value);
@@ -256,15 +227,15 @@ import openfl.xml._internal.E4XNode;
 		var yearOfEra = Std.int((dayOfEra - Std.int(dayOfEra / 1460) + Std.int(dayOfEra / 36524) - Std.int(dayOfEra / 146096)) / 365);
 		var dayOfYear = dayOfEra - (365 * yearOfEra + Std.int(yearOfEra / 4) - Std.int(yearOfEra / 100));
 		var shifted = Std.int((5 * dayOfYear + 2) / 153);
-		var month = shifted < 10 ? shifted + 3 : shifted - 9;
-		var year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+		var month = (shifted + 2) % 12;
+		var year = yearOfEra + era * 400 + Std.int(shifted / 10);
 		if (year < 0 || year > 9999) return null;
 
 		var second = Std.int(seconds);
 		var date:Date = null;
 		try
 		{
-			date = new Date(Std.int(year), month - 1, dayOfYear - Std.int((153 * shifted + 2) / 5) + 1, Std.int(second / 3600), Std.int(second / 60) % 60,
+			date = new Date(Std.int(year), month, dayOfYear - Std.int((153 * shifted + 2) / 5) + 1, Std.int(second / 3600), Std.int(second / 60) % 60,
 				second % 60);
 		}
 		catch (e:Dynamic)
@@ -272,7 +243,7 @@ import openfl.xml._internal.E4XNode;
 			// Neko has the dates of the C library, which on Windows begin in 1970
 			return null;
 		}
-		return milliseconds == 0 ? date : Date.fromTime(date.getTime() + milliseconds);
+		return Date.fromTime(date.getTime() + milliseconds);
 	}
 
 	/**
@@ -298,6 +269,17 @@ import openfl.xml._internal.E4XNode;
 		{
 			return text;
 		}
+	}
+
+	/**
+		The hexadecimal digits of what `ByteArray.writeObject()` writes.
+	**/
+	private static function __writeObject(value:Dynamic):String
+	{
+		var bytes = new ByteArray();
+		bytes.objectEncoding = ObjectEncoding.AMF3;
+		bytes.writeObject(value);
+		return (bytes : Bytes).sub(0, bytes.length).toHex();
 	}
 
 	/**

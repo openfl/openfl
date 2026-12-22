@@ -104,7 +104,7 @@ import StringTools;
 	public function matchNumber():Bool
 	{
 		currency = "";
-		return __match(__first, ~/[ $]/g.replace(__format.getNegativePattern(), "")) == __last;
+		return __match(__first, ~/[ $]/g.replace(__format.getNegativePattern(), "")) >= __last;
 	}
 
 	/**
@@ -181,7 +181,7 @@ import StringTools;
 		if (!signAtEdge && __isSign(edge)) return false;
 		if (!gap && !signInside && __isSign(__codes[before ? to - 1 : from])) return false;
 		if (__isBlank(edge) && (before || to - from > 1)) return false;
-		for (i in (before ? from : from + 1)...to)
+		for (i in from + 1...to)
 		{
 			if (!spaces && __isBlank(__codes[i])) return false;
 		}
@@ -208,12 +208,12 @@ import StringTools;
 	**/
 	private function __matchNegative(i:Int, pattern:String):Int
 	{
-		if (i >= __codes.length) return -1;
+		// past the end of the text, the codes give nothing that matches
 		var opening = pattern.charAt(0);
 		if (opening == "(" && __codes[i] == LEFT_PARENTHESIS || opening == "-" && __isMinus(__codes[i]))
 		{
 			i++;
-			if (i < __codes.length && __isSpace(__codes[i])) i++;
+			if (__isSpace(__codes[i])) i++;
 		}
 		else if (opening != "n")
 		{
@@ -223,8 +223,7 @@ import StringTools;
 		if (i < 0) return -1;
 		if (opening != "-")
 		{
-			if (i < __codes.length && __isSpace(__codes[i])) i++;
-			if (i == __codes.length) return -1;
+			if (__isSpace(__codes[i])) i++;
 			if (opening == "(" ? __codes[i] != RIGHT_PARENTHESIS : !__isMinus(__codes[i])) return -1;
 			i++;
 		}
@@ -284,7 +283,6 @@ import StringTools;
 	**/
 	private function __matchSeparator(separator:Array<Int>, i:Int):Int
 	{
-		if (i + separator.length > __codes.length) return i;
 		for (j in 0...separator.length)
 		{
 			var code = __codes[i + j];

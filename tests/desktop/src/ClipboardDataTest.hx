@@ -544,6 +544,8 @@ class ClipboardDataTest extends Test
 		Assert.isNull(clipboard.getData("own"));
 
 		clipboard.setData("own", 6);
+		clipboard.setData(TEXT_FORMAT, "mine again");
+		Assert.equals(1, Lambda.count(LimeClipboard.__items));
 		clipboard.clear();
 		Assert.equals(0, clipboard.formats.length);
 		// Lime would write this again with the next item

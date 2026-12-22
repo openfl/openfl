@@ -124,7 +124,7 @@ class AMFClass
 	{
 		return [
 			for (field in Reflect.fields(object))
-				if (!__declared.exists(field) && __accessors.indexOf(field) == -1) field
+				if (!__declared.exists(field)) field
 		];
 	}
 

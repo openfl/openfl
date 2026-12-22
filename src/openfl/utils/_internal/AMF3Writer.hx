@@ -153,9 +153,8 @@ class AMF3Writer extends AMFWriter
 	@:noCompletion override private function __writeByteArray(value:ByteArrayData):Void
 	{
 		if (__startObject(0x0C, value)) return;
-		var length = (value : ByteArray).length;
-		__writeUInt29(length << 1 | 1);
-		if (length > 0) output.writeBytes(value, 0, length);
+		__writeUInt29((value : ByteArray).length << 1 | 1);
+		output.writeBytes(value);
 	}
 
 	@:noCompletion override private function __writeDate(value:Date):Void
