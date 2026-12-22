@@ -142,8 +142,6 @@ class Context3DShaderRunner
 	**/
 	public static function getNumberCount(value:Dynamic):Int
 	{
-		if (value == null) return -1;
-
 		if ((value is ByteArrayData))
 		{
 			var bytes:ByteArray = value;
@@ -323,8 +321,7 @@ class Context3DShaderRunner
 
 		// The position is measured in the first input's pixels
 		var textureWidth:Float = width, textureHeight:Float = height;
-		var input = shader.__bitmap != null ? shader.__bitmap : shader.__texture;
-		if (input == null || input.input == null) input = shader.__inputBitmapData[0];
+		var input = shader.__inputBitmapData[0];
 
 		if (input != null && input.input != null)
 		{

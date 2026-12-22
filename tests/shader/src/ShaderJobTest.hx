@@ -92,6 +92,10 @@ class ShaderJobTest extends Test
 		shader.data.src.width = 5;
 		throws(2165, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
 
+		shader.data.src.width = 2;
+		shader.data.src.height = 3;
+		throws(2165, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+
 		var bytes = new ByteArray();
 		for (i in 0...19) bytes.writeByte(0);
 		shader.data.src.input = bytes;
@@ -306,6 +310,14 @@ class ShaderJobTest extends Test
 			new ShaderJob(shader, result, 1, 1).start(true);
 			equalNumbers(expected[i], result);
 		}
+
+		var shader = TestShaders.make("src");
+		shader.data.src.input = Vector.ofArray([7.0, 8, 9, 10]);
+		shader.data.src.width = 2;
+		shader.data.src.height = 1;
+		var result = new Vector<Float>();
+		new ShaderJob(shader, result, 2, 1).start(true);
+		equalNumbers([7, 8, 0, 1, 9, 10, 0, 1], result);
 	}
 
 	public function test_context_state()

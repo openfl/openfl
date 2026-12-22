@@ -67,19 +67,21 @@ class TestDrawing
 		stage.__render(stage.window.context);
 		stage.__forceRender = false;
 
-		// The rows of the window's pixels go from the bottom up
+		// The rows of the window's pixels go from the bottom up, and a point of the stage may be more than one of them
 		var gl = context.gl;
-		var data = new openfl.utils._internal.UInt8Array(width * height * 4);
+		var scale = Std.int(stage.window.scale);
+		var rowLength = width * scale;
+		var data = new openfl.utils._internal.UInt8Array(rowLength * height * scale * 4);
 		context.setRenderToBackBuffer();
 		context.__flushGLFramebuffer();
-		gl.readPixels(0, Std.int(stage.window.height * stage.window.scale) - height, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+		gl.readPixels(0, (stage.window.height - height) * scale, rowLength, height * scale, gl.RGBA, gl.UNSIGNED_BYTE, data);
 		var bitmapData = new BitmapData(width, height, true, 0);
 
 		for (y in 0...height)
 		{
 			for (x in 0...width)
 			{
-				var i = ((height - 1 - y) * width + x) * 4;
+				var i = ((height - y) * scale - 1) * rowLength * 4 + x * scale * 4;
 				bitmapData.setPixel32(x, y, (data[i + 3] << 24) | (data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
 			}
 		}
