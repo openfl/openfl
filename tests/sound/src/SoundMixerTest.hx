@@ -1,0 +1,374 @@
+package;
+
+import openfl.errors.ArgumentError;
+import openfl.errors.RangeError;
+import openfl.errors.TypeError;
+import openfl.media.SoundMixer;
+import openfl.media.SoundTransform;
+import openfl.utils.ByteArray;
+import openfl.utils.Endian;
+import utest.Assert;
+import utest.Async;
+import utest.Test;
+#if !flash
+import openfl.media.AudioPlaybackMode;
+import openfl.media.Sound;
+#if (lime >= "8.4.0")
+import haxe.io.Bytes;
+import lime.media.AudioBuffer;
+import lime.media.AudioManager;
+import lime.utils.UInt8Array;
+#end
+#end
+
+/**
+	Expected values are what Adobe AIR 32 gives, except where a test says
+	otherwise.
+**/
+@:access(openfl.media.SoundMixer)
+class SoundMixerTest extends Test
+{
+	#if !flash
+	public function teardown()
+	{
+		SoundMixer.stopAll();
+		SoundMixer.soundTransform = new SoundTransform();
+		SoundMixer.audioPlaybackMode = AudioPlaybackMode.MEDIA;
+	}
+	#end
+
+	private function errorOf(type:Class<Dynamic>, call:Void->Void):Int
+	{
+		try
+		{
+			call();
+		}
+		catch (error:Dynamic)
+		{
+			Assert.isOfType(error, type);
+			return (error : openfl.errors.Error).errorID;
+		}
+		Assert.fail("no error");
+		return 0;
+	}
+
+	public function test_bufferTime()
+	{
+		Assert.equals(5, SoundMixer.bufferTime);
+		SoundMixer.bufferTime = 2;
+		Assert.equals(2, SoundMixer.bufferTime);
+		SoundMixer.bufferTime = 5;
+	}
+
+	public function test_areSoundsInaccessible()
+	{
+		Assert.isFalse(SoundMixer.areSoundsInaccessible());
+	}
+
+	#if (air || !flash)
+	public function test_useSpeakerphoneForVoice()
+	{
+		Assert.isFalse(SoundMixer.useSpeakerphoneForVoice);
+		SoundMixer.useSpeakerphoneForVoice = true;
+		Assert.isTrue(SoundMixer.useSpeakerphoneForVoice);
+		SoundMixer.useSpeakerphoneForVoice = false;
+	}
+
+	public function test_audioPlaybackMode()
+	{
+		Assert.equals("media", (SoundMixer.audioPlaybackMode : String));
+		for (mode in ["ambient", "voice", "media"])
+		{
+			SoundMixer.audioPlaybackMode = mode;
+			Assert.equals(mode, (SoundMixer.audioPlaybackMode : String));
+		}
+		Assert.equals(2007, errorOf(TypeError, function() SoundMixer.audioPlaybackMode = null));
+		#if (flash || openfljs)
+		// Elsewhere a string that is no mode is null
+		Assert.equals(2004, errorOf(ArgumentError, function() SoundMixer.audioPlaybackMode = "loud"));
+		#else
+		Assert.equals(2004, errorOf(ArgumentError, function() SoundMixer.audioPlaybackMode = cast 3));
+		#end
+		Assert.equals("media", (SoundMixer.audioPlaybackMode : String));
+	}
+	#end
+
+	#if (!flash && lime >= "8.4.0")
+	public function test_audioPlaybackModeInLime()
+	{
+		SoundMixer.audioPlaybackMode = AudioPlaybackMode.AMBIENT;
+		Assert.equals("ambient", (AudioManager.playbackMode : String));
+		SoundMixer.audioPlaybackMode = AudioPlaybackMode.VOICE;
+		Assert.equals("media", (AudioManager.playbackMode : String));
+		SoundMixer.audioPlaybackMode = AudioPlaybackMode.AMBIENT;
+		SoundMixer.audioPlaybackMode = AudioPlaybackMode.MEDIA;
+		Assert.equals("media", (AudioManager.playbackMode : String));
+	}
+	#end
+
+	public function test_computeSpectrumErrors()
+	{
+		Assert.equals(2007, errorOf(TypeError, function() SoundMixer.computeSpectrum(null)));
+		var output = new ByteArray();
+		output.writeInt(1);
+		Assert.equals(2027, errorOf(RangeError, function() SoundMixer.computeSpectrum(output, false, -1)));
+		Assert.equals(4, output.length);
+	}
+
+	public function test_computeSpectrumWithoutSound()
+	{
+		for (transformed in [false, true])
+		{
+			var output = new ByteArray();
+			output.endian = Endian.LITTLE_ENDIAN;
+			for (i in 0...1000)
+				output.writeInt(-1);
+			SoundMixer.computeSpectrum(output, transformed);
+			Assert.equals(2048, output.length);
+			Assert.equals(0, output.position);
+			Assert.equals(Endian.LITTLE_ENDIAN, output.endian);
+			var bits = 0;
+			while (output.bytesAvailable > 0)
+				bits |= output.readInt();
+			Assert.equals(0, bits);
+		}
+	}
+
+	#if !flash
+	// The values for one side in hundredths, as Flash Player's tests round them
+	private function valuesOf(level:Float, transformed:Bool, stretchFactor:Int):Array<Int>
+	{
+		var output = new ByteArray();
+		var left = [for (i in 0...512) level];
+		var right = [for (i in 0...512) -level];
+		SoundMixer.__writeSpectrum(output, left, right, transformed, stretchFactor);
+		Assert.equals(2048, output.length);
+		Assert.equals(0, output.position);
+		var values = [for (i in 0...256) Math.round(output.readFloat() * 100)];
+		var others = [for (i in 0...256) Math.round(output.readFloat() * 100)];
+		// Two opposite waves hold the same frequencies
+		Assert.same(values, transformed ? others : [for (value in others) -value]);
+		return values;
+	}
+
+	private function padded(values:Array<Int>):Array<Int>
+	{
+		return values.concat([for (i in 0...256 - values.length) 0]);
+	}
+
+	/**
+		What Flash Player gives for a sound that stays at one level, from
+		Ruffle's `audio_computespectrum` test. AIR plays nothing on a machine
+		without an audio device, so these are not run there.
+	**/
+	public function test_computeSpectrumFrequencies()
+	{
+		Assert.same(padded([69]), valuesOf(0.031, true, 0));
+		var quiet = [69, 58, 0, 30, 0, 18, 0, 9, 0, 3];
+		Assert.same(padded(quiet), valuesOf(0.031, true, 1));
+		Assert.same(padded(quiet), valuesOf(0.031, true, 2));
+		Assert.same(padded([69, 69, 58, 58, 0, 0, 30, 30, 0, 0, 18, 18, 0, 0, 9, 9, 0, 0, 3, 3]), valuesOf(0.031, true, 3));
+
+		Assert.same(padded([104]), valuesOf(0.125, true, 0));
+		var louder = [
+			104, 93, 0, 65, 0, 53, 0, 44, 0, 38, 0, 32, 0, 29, 0, 24, 0, 22, 0, 18, 0, 17, 0, 13, 0, 13, 0, 9, 0, 10, 0, 6, 0, 6, 0, 2, 0, 4, 0, 0, 0, 1
+		];
+		Assert.same(padded(louder), valuesOf(-0.125, true, 1));
+	}
+
+	public function test_computeSpectrumTone()
+	{
+		// Eight waves in the 512 samples lie at the 32nd of 2048 points. AIR could not be asked, so this is the
+		// definition: half of the samples add up there, and a quarter of the logarithm of that is given.
+		var samples = [for (i in 0...512) 0.5 * Math.cos(2 * Math.PI * i * 8 / 512)];
+		var output = new ByteArray();
+		SoundMixer.__writeSpectrum(output, samples, [for (i in 0...512) 0.0], true, 1);
+		output.position = 32 * 4;
+		Assert.floatEquals(Math.log(128) / 4, output.readFloat(), 0.00001);
+		output.position = 0;
+		var highest = 0, value = 0.0;
+		for (i in 0...256)
+		{
+			var next = output.readFloat();
+			if (next > value)
+			{
+				value = next;
+				highest = i;
+			}
+		}
+		Assert.equals(32, highest);
+		for (i in 0...256)
+			if (output.readFloat() != 0) Assert.fail("the other side is silent");
+
+		SoundMixer.__writeSpectrum(output, samples, samples, true, 0);
+		output.position = 16 * 4;
+		Assert.floatEquals(Math.log(128) / 4, output.readFloat(), 0.00001);
+	}
+
+	public function test_computeSpectrumWave()
+	{
+		var samples = [for (i in 0...512) i / 1000];
+		function values(stretchFactor:Int):Array<Int>
+		{
+			var output = new ByteArray();
+			SoundMixer.__writeSpectrum(output, samples, samples, false, stretchFactor);
+			return [for (i in 0...256) Math.round(output.readFloat() * 1000)];
+		}
+		Assert.same([for (i in 0...256) i * 2], values(0));
+		Assert.same([for (i in 0...256) i], values(1));
+		Assert.same([for (i in 0...256) i], values(2));
+		Assert.same([for (i in 0...256) i >> 1], values(3));
+
+		// Never past full volume
+		Assert.same([for (i in 0...256) 100], valuesOf(1.5, false, 0));
+		Assert.same([for (i in 0...256) -100], valuesOf(-1.5, false, 0));
+		Assert.same(valuesOf(1, true, 1), valuesOf(9, true, 1));
+	}
+
+	#if (lime >= "8.4.0" && !js)
+	private function sound(rate:Int, count:Int, left:Int->Int, right:Int->Int):Sound
+	{
+		var bytes = Bytes.alloc(count * 4);
+		for (i in 0...count)
+		{
+			bytes.setUInt16(i * 4, left(i) & 0xFFFF);
+			bytes.setUInt16(i * 4 + 2, right(i) & 0xFFFF);
+		}
+		var buffer = new AudioBuffer();
+		buffer.sampleRate = rate;
+		buffer.channels = 2;
+		buffer.bitsPerSample = 16;
+		buffer.data = UInt8Array.fromBytes(bytes);
+		return Sound.fromAudioBuffer(buffer);
+	}
+
+	private function wave():{left:Array<Int>, right:Array<Int>}
+	{
+		var output = new ByteArray();
+		SoundMixer.computeSpectrum(output, false, 1);
+		var left = [for (i in 0...256) Math.round(output.readFloat() * 32768)];
+		return {left: left, right: [for (i in 0...256) Math.round(output.readFloat() * 32768)]};
+	}
+
+	/**
+		No audio device opens in these tests, so a channel stays where it
+		started.
+	**/
+	public function test_computeSpectrumOfChannels()
+	{
+		if (AudioManager.context != null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var ramp = sound(44100, 44100, function(i) return i & 0x3FFF, function(i) return -(i & 0x3FFF));
+		var channel = ramp.play(0);
+		Assert.same([for (i in 0...256) i], wave().left);
+		Assert.same([for (i in 0...256) -i], wave().right);
+		channel.stop();
+		Assert.same([for (i in 0...256) 0], wave().left);
+
+		// From where it plays, and with the other sounds that do
+		channel = ramp.play(100);
+		Assert.same([for (i in 0...256) 4410 + i], wave().left);
+		var other = sound(44100, 200, function(i) return 1000, function(i) return 0).play();
+		Assert.same([for (i in 0...256) 4410 + i + (i < 200 ? 1000 : 0)], wave().left);
+		Assert.same([for (i in 0...256) -4410 - i], wave().right);
+		channel.stop();
+		Assert.same([for (i in 0...256) i < 200 ? 1000 : 0], wave().left);
+		other.stop();
+	}
+
+	public function test_computeSpectrumVolume()
+	{
+		if (AudioManager.context != null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var level = sound(44100, 44100, function(i) return 10000, function(i) return 8000);
+		var channel = level.play(0, 0, new SoundTransform(0.5));
+		Assert.equals(5000, wave().left[0]);
+		Assert.equals(4000, wave().right[0]);
+		SoundMixer.soundTransform = new SoundTransform(0.5);
+		Assert.equals(2500, wave().left[255]);
+		Assert.equals(2000, wave().right[255]);
+		SoundMixer.soundTransform = new SoundTransform(0);
+		Assert.equals(0, wave().left[0]);
+		SoundMixer.soundTransform = new SoundTransform();
+
+		// AIR's leftToLeft and rightToRight for a pan of 0.25
+		channel.soundTransform = new SoundTransform(1, 0.25);
+		Assert.equals(8660, wave().left[0]);
+		Assert.equals(8944, wave().right[0]);
+		channel.soundTransform = new SoundTransform(1, 1);
+		Assert.equals(0, wave().left[0]);
+		SoundMixer.soundTransform = new SoundTransform(1, 0.5);
+		Assert.equals(11314, wave().right[0]);
+		channel.soundTransform = new SoundTransform(1, -1);
+		SoundMixer.soundTransform = new SoundTransform(1, -0.5);
+		Assert.equals(14142, wave().left[0]);
+		Assert.equals(0, wave().right[0]);
+	}
+
+	public function test_computeSpectrumRate()
+	{
+		if (AudioManager.context != null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		sound(22050, 22050, function(i) return i & 0x3FFF, function(i) return 0).play(100);
+		Assert.same([for (i in 0...256) 2205 + (i >> 1)], wave().left);
+	}
+	#end
+
+	#if (lime >= "8.4.0" && (js || lime_cffi))
+	/**
+		A sound of a second that goes from silence to its loudest, played with
+		the sound off, or not at all where there is no audio device.
+	**/
+	@:timeout(4000)
+	public function test_computeSpectrumPlaying(async:Async)
+	{
+		var bytes = new ByteArray();
+		bytes.endian = Endian.LITTLE_ENDIAN;
+		for (i in 0...44100)
+			bytes.writeFloat(i / 44100);
+		bytes.position = 0;
+		var sound = new Sound();
+		sound.loadPCMFromByteArray(bytes, 44100, "float", false);
+		Assert.equals(1000, sound.length);
+		#if js
+		// Howler makes its context with the first sound, and a sound played before that runs never starts
+		untyped Howler.ctx.resume();
+		#end
+		haxe.Timer.delay(function() playingSound(sound, async), #if js 500 #else 0 #end);
+	}
+
+	private function playingSound(sound:Sound, async:Async):Void
+	{
+		var channel = sound.play();
+		haxe.Timer.delay(function()
+		{
+			var output = new ByteArray();
+			SoundMixer.computeSpectrum(output, false, 1);
+			// Where a sound is and what is read of it are as far along
+			var at = channel.position / 1000;
+			var first = output.readFloat();
+			Assert.isTrue(Math.abs(first - at) < 0.06, first + " at " + at);
+			output.position = 255 * 4;
+			Assert.floatEquals(first + 255 / 44100, output.readFloat(), 0.0001);
+			#if js
+			Assert.isTrue(at > 0, "it does not play");
+			#end
+			channel.stop();
+			async.done();
+		}, 300);
+	}
+	#end
+	#end
+}

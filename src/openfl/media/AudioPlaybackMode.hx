@@ -1,6 +1,6 @@
 package openfl.media;
 
-#if (!flash && sys && (!flash_doc_gen || air_doc_gen))
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 #if !openfljs
 /**
 	The AudioPlaybackMode class defines constants for the `audioPlaybackMode`
