@@ -90,6 +90,7 @@ import lime.graphics.RenderContext;
 @:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
 @:access(openfl.media.Camera)
+@:access(openfl.media.StageVideo)
 @:access(openfl.net.NetStream)
 class Video extends DisplayObject
 {
@@ -306,6 +307,14 @@ class Video extends DisplayObject
 	{
 		if (camera != null) camera.__attach();
 		if (__camera != null) __camera.__detach();
+
+		if (__stream != null && __stream.__videoObject == this) __stream.__videoObject = null;
+		if (stream != null)
+		{
+			// A StageVideo object loses it
+			if (stream.__stageVideo != null) stream.__stageVideo.__detach();
+			stream.__videoObject = this;
+		}
 
 		#if !(js && html5)
 		// The last picture stays when the video goes, until clear() is called

@@ -9,6 +9,7 @@ class Tests
 		runner.addCase(new CameraRollTest());
 		runner.addCase(new CameraTest());
 		runner.addCase(new NetStreamTest());
+		runner.addCase(new StageVideoTest());
 		runner.addCase(new VideoEventsTest());
 		runner.addCase(new VideoStreamSettingsTest());
 		runner.addCase(new VideoTest());

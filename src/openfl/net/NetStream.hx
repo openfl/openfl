@@ -11,6 +11,8 @@ import openfl.events.NetStatusEvent;
 import openfl.media._internal.VideoPicture;
 import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
+import openfl.media.StageVideo;
+import openfl.media.Video;
 import openfl.net._internal.AppendedVideo;
 #if (lime >= "8.4.0")
 import openfl.net._internal.AppendPlayer;
@@ -1165,6 +1167,10 @@ class NetStream extends EventDispatcher
 	@:noCompletion private var __resourceName:String;
 	@:noCompletion private var __soundTransform:SoundTransform;
 	@:noCompletion private var __speed:Float = 1;
+	@:noCompletion private var __stageVideo:StageVideo;
+
+	// The Video object that the stream was attached to last
+	@:noCompletion private var __videoObject:Video;
 	@:noCompletion private var __timer:Timer;
 	#if (js && html5)
 	// Plays files and URLs on HTML5

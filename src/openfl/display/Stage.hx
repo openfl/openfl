@@ -16,6 +16,7 @@ import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
+import openfl.events.EventType;
 import openfl.events.FocusEvent;
 import openfl.events.FullScreenEvent;
 import openfl.events.GestureEvent;
@@ -23,6 +24,7 @@ import openfl.events.GesturePhase;
 import openfl.events.KeyboardEvent;
 import openfl.events.MouseEvent;
 import openfl.events.StageOrientationEvent;
+import openfl.events.StageVideoAvailabilityEvent;
 import openfl.events.TextEvent;
 import openfl.events.TouchEvent;
 import openfl.events.TransformGestureEvent;
@@ -32,6 +34,10 @@ import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.geom.Transform;
+import openfl.media._internal.StageVideoLayer;
+import openfl.media.StageVideo;
+import openfl.media.StageVideoAvailability;
+import openfl.media.StageVideoAvailabilityReason;
 import openfl.system.Capabilities;
 import openfl.text.TextField;
 import openfl.ui.GameInput;
@@ -56,6 +62,9 @@ import lime.ui.MouseWheelMode;
 import lime.ui.Window;
 #if (lime >= "8.3.0")
 import lime.system.Orientation;
+#end
+#if (lime >= "8.4.0")
+import lime.media.VideoSource;
 #end
 #end
 #if hxtelemetry
@@ -197,7 +206,9 @@ typedef Element = Dynamic;
 @:access(openfl.display.Sprite)
 @:access(openfl.display.Stage3D)
 @:access(openfl.events.Event)
+@:access(openfl.events.StageVideoAvailabilityEvent)
 @:access(openfl.events.UncaughtErrorEvents)
+@:access(openfl.media.StageVideo)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Point)
 @:access(openfl.ui.GameInput)
@@ -814,34 +825,16 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	**/
 	public var stageHeight(default, null):Int;
 
-	#if false
 	/**
-		A list of StageVideo objects available for playing external videos.
-		You can use only a limited number of StageVideo objects at a time.
-		When a SWF begins to run, the number of available StageVideo objects
-		depends on the platform and on available hardware.
+		The StageVideo objects that can show videos, behind everything else on the
+		stage. There are eight of them, or none on a target that shows no video.
+		The `stageVideoAvailability` event says which.
 
-		To use a StageVideo object, assign a member of the `stageVideos`
-		Vector object to a StageVideo variable.
-
-		All StageVideo objects are displayed on the stage behind any display
-		objects. The StageVideo objects are displayed on the stage in the
-		order they appear in the `stageVideos` Vector object. For example, if
-		the `stageVideos` Vector object contains three entries:
-
-		1. The StageVideo object in the 0 index of the `stageVideos` Vector
-		object is displayed behind all StageVideo objects.
-		2. The StageVideo object at index 1 is displayed in front of the
-		StageVideo object at index 0.
-		3. The StageVideo object at index 2 is displayed in front of the
-		StageVideo object at index 1.
-
-		Use the `StageVideo.depth` property to change this ordering.
-
-		**Note:** AIR for TV devices support only one StageVideo object.
+		They are drawn in the order of the list, the first one at the back, unless
+		their `StageVideo.depth` says otherwise. The Stage3D objects are in front of
+		them, and the display list is in front of those.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10_2) public var stageVideos (default, null):Vector<openfl.media.StageVideo>;
-	#end
+	public var stageVideos(get, never):Vector<StageVideo>;
 
 	/**
 		Specifies the current width, in pixels, of the Stage.
@@ -1003,6 +996,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __rollOutStack:Array<DisplayObject>;
 	@:noCompletion private var __scaleMode:StageScaleMode;
 	@:noCompletion private var __stack:Array<DisplayObject>;
+	@:noCompletion private var __stageVideoLayer:StageVideoLayer;
+	@:noCompletion private var __stageVideoListenerAdded:Bool = false;
+	@:noCompletion private var __stageVideos:Vector<StageVideo>;
 	@:noCompletion private var __touchData:Map<Int, TouchData>;
 	@:noCompletion private var __transform3DObjects:Array<DisplayObject>;
 	@:noCompletion private var __transparent:Bool;
@@ -1077,6 +1073,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			"quality": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_quality (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_quality (v); }")
+			},
+			"stageVideos": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_stageVideos (); }")
 			},
 			"scaleMode": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_scaleMode (); }"),
@@ -1275,6 +1274,16 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		#end
 	}
 
+	@SuppressWarnings("checkstyle:Dynamic")
+	public override function addEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false, priority:Int = 0,
+			useWeakReference:Bool = false):Void
+	{
+		super.addEventListener(type, listener, useCapture, priority, useWeakReference);
+
+		// What is known already is said once more, at the end of the frame
+		if (type == StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY) __stageVideoListenerAdded = true;
+	}
+
 	/**
 		Calling the `invalidate()` method signals Flash runtimes to
 		alert display objects on the next opportunity it has to render the display
@@ -1470,6 +1479,16 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			__renderer.__resize(windowWidth, windowHeight);
 		}
 		#end
+	}
+
+	@:noCompletion private function __dispatchStageVideoAvailability():Void
+	{
+		var isAvailable = __showsVideos();
+		var event = new StageVideoAvailabilityEvent(StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY, false, false,
+			isAvailable ? StageVideoAvailability.AVAILABLE : StageVideoAvailability.UNAVAILABLE);
+		event.driver = context3D != null ? context3D.driverInfo : "software";
+		event.reason = isAvailable ? StageVideoAvailabilityReason.NO_ERROR : StageVideoAvailabilityReason.UNAVAILABLE;
+		__dispatchEvent(event);
 	}
 
 	@SuppressWarnings(["checkstyle:Dynamic", "checkstyle:LeftCurly"])
@@ -2616,8 +2635,23 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (__renderer != null)
 		{
+			if (__stageVideoLayer != null) __stageVideoLayer.__update(false, true);
+
 			if (context3D != null)
 			{
+				if (__stageVideoLayer != null && !__stageVideoLayer.isEmpty)
+				{
+					#if !openfl_disable_display_render
+					// The Stage3D objects are drawn each time, over the videos
+					for (stage3D in stage3Ds)
+					{
+						if (stage3D.context3D != null) shouldRender = true;
+					}
+					#end
+
+					if (shouldRender) __renderer.__render(__stageVideoLayer);
+				}
+
 				for (stage3D in stage3Ds)
 				{
 					context3D.__renderStage3D(stage3D);
@@ -2640,6 +2674,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 				if (context3D == null)
 				{
 					__renderer.__clear();
+					if (__stageVideoLayer != null) __renderer.__render(__stageVideoLayer);
 				}
 
 				__renderer.__render(this);
@@ -2725,8 +2760,15 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__broadcastEvent(new Event(Event.EXIT_FRAME));
 		#end
 
+		if (__stageVideoListenerAdded)
+		{
+			__stageVideoListenerAdded = false;
+			__dispatchStageVideoAvailability();
+		}
+
 		__renderable = true;
 		__enterFrame(__deltaTime);
+		if (__stageVideoLayer != null) __stageVideoLayer.__enterFrame(__deltaTime);
 		__deltaTime = 0;
 
 		var cancelled = __render(context);
@@ -3631,6 +3673,12 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	#end
 
 	#if lime
+	@:noCompletion private function __getStageVideoLayer():StageVideoLayer
+	{
+		if (__stageVideoLayer == null) __stageVideoLayer = new StageVideoLayer(this);
+		return __stageVideoLayer;
+	}
+
 	@:noCompletion private function __getTouchStagePoint(touch:Touch, point:Point):Void
 	{
 		point.setTo(Math.round(touch.x * window.width * window.scale), Math.round(touch.y * window.height * window.scale));
@@ -4313,6 +4361,17 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 	}
 	#else
+	@:noCompletion private function __showsVideos():Bool
+	{
+		#if (js && html5)
+		return __renderer != null;
+		#elseif (lime >= "8.4.0")
+		return __renderer != null && VideoSource.isSupported;
+		#else
+		return false;
+		#end
+	}
+
 	@:noCompletion private override function __update(transformOnly:Bool, updateChildren:Bool):Void
 	{
 		if (transformOnly)
@@ -4737,6 +4796,21 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private override function set_scaleZ(value:Float):Float
 	{
 		return 0;
+	}
+
+	@:noCompletion private function get_stageVideos():Vector<StageVideo>
+	{
+		if (!__showsVideos()) return new Vector();
+
+		if (__stageVideos == null)
+		{
+			__stageVideos = new Vector();
+			for (i in 0...8)
+			{
+				__stageVideos.push(new StageVideo(this, i));
+			}
+		}
+		return __stageVideos;
 	}
 
 	@:noCompletion private function get_supportedOrientations():Vector<StageOrientation>
