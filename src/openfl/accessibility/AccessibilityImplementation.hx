@@ -21,12 +21,20 @@ import openfl.geom.Rectangle;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+#if cpp
+// C's errno is a macro, which would be put in the place of the field's name
+@:headerCode("#undef errno")
+#end
 class AccessibilityImplementation
 {
 	/**
 		The number of the last error, which an override can set for what it
 		does not support.
 	**/
+	#if hlc
+	// C's errno is a macro, which would be put in the place of the field's name
+	@:native("errorNumber")
+	#end
 	public var errno:UInt;
 
 	/**

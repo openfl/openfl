@@ -30,6 +30,13 @@ class AccessibilityImplementationTest extends Test
 		var implementation = new AccessibilityImplementation();
 		Assert.isFalse(implementation.stub);
 		Assert.isTrue(implementation.errno == 0);
+
+		implementation.stub = true;
+		implementation.errno = 5;
+		Assert.isTrue(implementation.stub);
+		Assert.isTrue(implementation.errno == 5);
+		// errno is a macro in C++, where the field needs help to keep its name
+		Assert.equals(5, Reflect.field(implementation, "errno"));
 	}
 
 	public function test_defaults()
