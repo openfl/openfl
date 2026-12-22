@@ -803,15 +803,20 @@ class SQLStatementTest extends SQLTest
 		__check(connection, "select 1 as a", null, "[{a: 1}] 0 0");
 	}
 
-	/**
-		AIR's order of the names is that of its hash table.
-	**/
 	public function test_unknown_parameters():Void
 	{
-		__checkAll([
-			["select 1 as a", "SQLError 3115 1003 ':x' and ':y' parameter name(s) found in parameters property but not in the SQL specified. [:x, :y]", {x: 1, y: 2}],
-			["select 1 as a", "SQLError 3115 1003 ':x', ':y' and ':z' parameter name(s) found in parameters property but not in the SQL specified. [:x, :y, :z]", {x: 1, y: 2, z: 3}]
-		]);
+		// each target has its own order of an object's fields
+		var two = __run(connection, "select 1 as a", {x: 1, y: 2});
+		Assert.isTrue(~/^SQLError 3115 1003 ':[xy]' and ':[xy]' parameter name\(s\) found in parameters property but not in the SQL specified\. \[:[xy], :[xy]\]$/.match(two),
+			two);
+		var three = __run(connection, "select 1 as a", {x: 1, y: 2, z: 3});
+		Assert.isTrue(~/^SQLError 3115 1003 ':[xyz]', ':[xyz]' and ':[xyz]' parameter name\(s\) found in parameters property but not in the SQL specified\. \[:[xyz], :[xyz], :[xyz]\]$/.match(three),
+			three);
+		for (name in [":x", ":y", ":z"])
+		{
+			Assert.equals(3, three.split(name).length, name);
+			if (name != ":z") Assert.equals(3, two.split(name).length, name);
+		}
 	}
 	#end
 

@@ -183,8 +183,6 @@ private typedef NativeResultSet = Dynamic;
 		__cursor = null;
 		if (__connection != null)
 		{
-			// A statement that is not done, or that failed, keeps it from closing
-			__clearError();
 			var connection = __connection;
 			__connection = null;
 			try
@@ -514,7 +512,6 @@ private typedef NativeResultSet = Dynamic;
 		catch (e:SQLFailure)
 		{
 			// Another connection has locked the file, or it is read only
-			__clearError();
 			try
 			{
 				__request("ROLLBACK");
@@ -613,23 +610,6 @@ private typedef NativeResultSet = Dynamic;
 		__queryCount = 0;
 		__tables = new Map();
 		__logsChanges = false;
-	}
-
-	/**
-		Lets the library forget a statement that failed. Some versions throw its
-		error a second time from the request after it.
-	**/
-	private function __clearError():Void
-	{
-		for (i in 0...3)
-		{
-			try
-			{
-				__connection.request("SELECT 1 AS n");
-				return;
-			}
-			catch (e:Dynamic) {}
-		}
 	}
 
 	/**
@@ -1241,30 +1221,31 @@ private typedef NativeResultSet = Dynamic;
 		prefix = "Sqlite error : ";
 		if (StringTools.startsWith(text, prefix)) text = text.substr(prefix.length);
 
-		// For a statement that fails as it runs, most versions have SQLite's message
-		// only after the statement is closed, which the next request does; it then
+		#if neko
+		// For a statement that fails as it runs, Neko has SQLite's message only
+		// after the statement is closed, which the next request does; it then
 		// comes with the next failure
-		var next = "";
-		for (i in 0...2)
+		try
 		{
-			try
-			{
-				__connection.request("SELECT " + FAIL_FRACTION + " AS n");
-			}
-			catch (e:Dynamic)
-			{
-				next = Std.string(e);
-			}
-			if (next.indexOf("Could not finalize") == -1) break;
+			__connection.request("SELECT " + FAIL_FRACTION + " AS n");
 		}
-		__clearError();
-		prefix = "Sqlite error : ";
-		var start = next.indexOf(prefix);
-		if (start != -1)
+		catch (e:Dynamic)
 		{
-			next = next.substring(start + prefix.length, StringTools.endsWith(next, ")") ? next.length - 1 : next.length);
-			if (next != "SQL logic error" && (next != "integer overflow" || text == "SQL logic error")) text = next;
+			var next = Std.string(e);
+			next = next.substring(next.indexOf(prefix) + prefix.length, next.length - 1);
+			// it says nothing more of a database that is busy
+			if (next != "SQL logic error") text = next;
 		}
+		#elseif cpp
+		// The released hxcpp closes a failed statement with the next request,
+		// which it refuses for it, and would never close that one: it has to
+		// be an empty one. SQLite's message is lost there
+		try
+		{
+			__connection.request("");
+		}
+		catch (e:Dynamic) {}
+		#end
 		return {text: text, isRunning: true};
 	}
 
