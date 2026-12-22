@@ -1004,7 +1004,8 @@ class Event
 
 		for (param in parameters)
 		{
-			arg = Reflect.field(this, param);
+			// getProperty(), since some events work out a property when it is asked for
+			arg = Reflect.getProperty(this, param);
 
 			if ((arg is String))
 			{
