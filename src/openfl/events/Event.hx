@@ -341,7 +341,7 @@ class Event
 		| `bubbles` | `false` |
 		| `cancelable` | `false`; there is no default behavior to cancel. |
 		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
-		| `target` | The NativeMenu object that is about to display. |
+		| `target` | The NativeMenu or NativeMenuItem object that is about to display. |
 	**/
 	public static inline var DISPLAYING:EventType<Event> = "displaying";
 
@@ -526,6 +526,22 @@ class Event
 		actions such as keyboard shortcuts and context menus.
 	**/
 	public static inline var PASTE:EventType<Event> = "paste";
+
+	/**
+		The `Event.PREPARING` constant defines the value of the `type`
+		property of a `preparing` event object. A menu dispatches it before
+		`displaying`, so that its items can be brought up to date.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The NativeMenu or NativeMenuItem object that is about to display. |
+	**/
+	public static inline var PREPARING:EventType<Event> = "preparing";
 
 	/**
 		The `Event.REMOVED` constant defines the value of the `type` property

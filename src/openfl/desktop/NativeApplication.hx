@@ -4,7 +4,12 @@ package openfl.desktop;
 #if lime
 import lime.system.System;
 #end
+import openfl.display.NativeMenu;
 import openfl.display.NativeWindow;
+#if (lime >= "8.4.0")
+import lime.app.Application as LimeApplication;
+import openfl.display._internal.NativeMenuView;
+#end
 import openfl.events.EventDispatcher;
 import openfl.system.Capabilities;
 import openfl.utils._internal.Lib;
@@ -86,9 +91,7 @@ class NativeApplication extends EventDispatcher
 
 	/**
 		Specifies whether the current operating system supports a global
-		application menu bar.
-
-		_OpenFL target support:_ Not currently supported, except when targeting AIR.
+		application menu bar, as macOS does.
 
 		When `true`, the `NativeApplication.menu` property can be used to
 		define (or access) a native application menu.
@@ -103,7 +106,11 @@ class NativeApplication extends EventDispatcher
 
 	@:noCompletion private static function get_supportsMenu():Bool
 	{
+		#if (lime >= "8.4.0")
+		return LimeApplication.supportsMenu;
+		#else
 		return false;
+		#end
 	}
 
 	/**
@@ -243,6 +250,59 @@ class NativeApplication extends EventDispatcher
 	@:noCompletion private function get_isCompiledAOT():Bool
 	{
 		return false;
+	}
+
+	/**
+		The application menu, or `null` for none.
+
+		When `NativeApplication.supportsMenu` is `true`, this menu is displayed
+		as the menu bar of the application. Assigning a menu when `supportsMenu`
+		is `false` is allowed, but does nothing.
+
+		On macOS, the menu starts with the items of the default menu bar, and
+		your own may be added to it. Items such as Quit still do what they do on
+		the default menu bar, also in a menu of your own that they are moved to.
+		The submenu of the first item becomes the application menu, and the items
+		of the menu bar should all have submenus.
+
+		@see `openfl.display.NativeWindow.menu`
+	**/
+	public var menu(get, set):NativeMenu;
+
+	@:noCompletion private var __menu:NativeMenu;
+	#if (lime >= "8.4.0")
+	@:noCompletion private var __menuView:NativeMenuView;
+	#end
+
+	@:noCompletion private function get_menu():NativeMenu
+	{
+		#if (lime >= "8.4.0")
+		var application = LimeApplication.current;
+
+		if (__menu == null && application != null && application.menu != null)
+		{
+			menu = NativeMenuView.read(application.menu);
+		}
+		#end
+
+		return __menu;
+	}
+
+	@:noCompletion private function set_menu(value:NativeMenu):NativeMenu
+	{
+		__menu = value;
+
+		#if (lime >= "8.4.0")
+		if (supportsMenu && LimeApplication.current != null)
+		{
+			var previousView = __menuView;
+			__menuView = value != null ? new NativeMenuView(value, true) : null;
+			LimeApplication.current.menu = value != null ? __menuView.menu : null;
+			if (previousView != null) previousView.dispose();
+		}
+		#end
+
+		return value;
 	}
 
 	@:noCompletion private var __openedWindows:Array<NativeWindow> = [];
