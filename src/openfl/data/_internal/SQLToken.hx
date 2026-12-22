@@ -44,8 +44,7 @@ package openfl.data._internal;
 	public var parameter:Int;
 
 	/**
-		The text in upper case if the token is a word, to compare with a
-		keyword, and the text as it is for any other token.
+		The text in upper case, to compare with a keyword.
 	**/
 	public var word:String;
 
@@ -57,7 +56,7 @@ package openfl.data._internal;
 		this.end = end;
 		this.depth = depth;
 		parameter = -1;
-		word = type == WORD ? text.toUpperCase() : text;
+		word = text.toUpperCase();
 	}
 
 	/**

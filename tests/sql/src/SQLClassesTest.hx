@@ -71,6 +71,10 @@ class SQLClassesTest extends Test
 		Assert.equals("Error", error.name);
 		Assert.equals("SQLError: '', details:'', operation:'open'", StringTools.trim(error.toString()));
 
+		error = new SQLError(SQLErrorOperation.OPEN, null);
+		Assert.equals("SQLError: '', details:'', operation:'open'", StringTools.trim(error.toString()));
+		Assert.equals("", error.details#if !flash () #end);
+
 		error = new SQLError(SQLErrorOperation.EXECUTE, "det", "msg", 5, 7, ["a", 1]);
 		Assert.equals("execute", (cast error.operation : String));
 		Assert.equals("msg", error.message);

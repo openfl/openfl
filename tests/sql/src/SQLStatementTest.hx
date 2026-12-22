@@ -196,6 +196,23 @@ class SQLStatementTest extends SQLTest
 		Assert.isFalse(connection.inTransaction);
 		connection.compact();
 		Assert.equals("[{n: 2}]", SQLTest.describe(__query(connection, "select count(*) as n from e").data));
+
+		// the same if another statement comes between, and the rows before the
+		// one that fails are given
+		for (escape in ["!", "!", "!!"])
+		{
+			__run(connection, "insert into e values('x', ?)", [escape]);
+		}
+		statement.text = "select a like 'x' escape b as c, a from e where rowid > 2";
+		statement.execute(1);
+		Assert.equals("[{a: 'x', c: 1}]", SQLTest.describe(statement.getResult().data));
+		__check(connection, "select 1 as x", null, "[{x: 1}] 0 0");
+		statement.next(1);
+		Assert.equals("[{a: 'x', c: 1}]", SQLTest.describe(statement.getResult().data));
+		Assert.equals("SQLError 3115 -1  []", __getError(function() statement.next(1)));
+		Assert.isFalse(statement.executing);
+		Assert.isNull(statement.getResult());
+		__check(connection, "select 1 as x", null, "[{x: 1}] 0 0");
 	}
 
 	public function test_next_between_other_statements():Void
@@ -240,6 +257,15 @@ class SQLStatementTest extends SQLTest
 			__getError(function() statement.next()));
 		statement.execute(2);
 		Assert.equals("[{a: 1}, {a: 2}]", SQLTest.describe(statement.getResult().data));
+		statement.cancel();
+
+		// after an error too
+		statement.text = "select nosuch";
+		Assert.equals("SQLError 3115 2036 no such column: 'nosuch' [nosuch]", __getError(function() statement.execute()));
+		statement.text = "select 1 as a union all select 2";
+		statement.execute(1);
+		statement.cancel();
+		Assert.isFalse(statement.executing);
 	}
 
 	#if !flash
@@ -356,6 +382,448 @@ class SQLStatementTest extends SQLTest
 		Assert.equals("ReferenceError Error #1056: Cannot create property nosuch on Item.", __getError(function() statement.execute()).split("_SQLStatementTest.").join(""));
 	}
 	#end
+
+	/**
+		Where the parts of a statement begin and end.
+	**/
+	public function test_scanning():Void
+	{
+		var nul = String.fromCharCode(0);
+		var del = String.fromCharCode(127);
+		__checkAll([
+			["select 'sqlite_master' as a", "[{a: 'sqlite_master'}] 0 0"],
+			["select * from \"sqlite_master\"", "SQLError 3115 2013 no such table: 'sqlite_master' [sqlite_master]"],
+			["select 1 as a" + nul + " nonsense", "[{a: 1}] 0 0"],
+			["select 1 as a -- c\n, 2 as b", "[{a: 1, b: 2}] 0 0"],
+			["select 1 as a /* open", "[{a: 1}] 0 0"],
+			["select 1 as a /* c */, 2 as b", "[{a: 1, b: 2}] 0 0"],
+			["select 1 + ", "SQLError 3115 2003 near ' ': syntax error [ ]"],
+			["select 1 +\n", "SQLError 3115 2003 near '|': syntax error [\n]"],
+			["select (1.5", "SQLError 3115 2003 near '1.5': syntax error [1.5]"],
+			["select (0.5", "SQLError 3115 2003 near '0.5': syntax error [0.5]"],
+			["select (9.5", "SQLError 3115 2003 near '9.5': syntax error [9.5]"],
+			["select (.5", "SQLError 3115 2003 near '.5': syntax error [.5]"],
+			["select (.05", "SQLError 3115 2003 near '.05': syntax error [.05]"],
+			["select (.95", "SQLError 3115 2003 near '.95': syntax error [.95]"],
+			["select (1e+5", "SQLError 3115 2003 near '1e+5': syntax error [1e+5]"],
+			["select (1E-5", "SQLError 3115 2003 near '1E-5': syntax error [1E-5]"],
+			["select (1e5", "SQLError 3115 2003 near '1e5': syntax error [1e5]"],
+			["select (1+5", "SQLError 3115 2003 near '5': syntax error [5]"],
+			["select (1-5", "SQLError 3115 2003 near '5': syntax error [5]"],
+			["select (", "SQLError 3115 2003 near '(': syntax error [(]"],
+			["select cast", "SQLError 3115 2003 near 'cast': syntax error [cast]"],
+			["select cast(1 as text", "SQLError 3115 2003 near 'text': syntax error [text]"],
+			["select cast(1)", "SQLError 3115 2003 near ')': syntax error [)]"],
+			["select 1)", "SQLError 3115 2003 near ')': syntax error [)]"],
+			["select x'41''42' as a", "SQLError 3115 2003 near 'as': syntax error [as]"],
+			["select X'0403' as a", "[{a: 3}] 0 0"],
+			["select x'0403' as a", "[{a: 3}] 0 0"],
+			["select ?999 as a", "SQLError 3115 1004 Mismatch in parameter count. Found 999 in SQL specified and 1 value(s) set in parameters property.| and '?999' [999, 1, ?999]", [1]],
+			["select ?99999999999 as a", "SQLError 3115 2090 variable number must be between ?1 and ?999 [998]", [1]],
+			["select ?4294967297 as a", "SQLError 3115 2090 variable number must be between ?1 and ?999 [998]", [1]],
+			["select ?0001 as a", "[{a: 1}] 0 0", [1]],
+			["select ?00001 as a", "[{a: 1}] 0 0", [1]],
+			["select :Zz_9 as a", "[{a: 3}] 0 0", {Zz_9: 3}],
+			["select :z as a", "[{a: 3}] 0 0", {z: 3}],
+			["select :A as a", "[{a: 3}] 0 0", {A: 3}],
+			["select :a" + del, "SQLError 3115 2209 unrecognized token: '' []", {a: 1}],
+			["select 1 as a" + del, "SQLError 3115 2209 unrecognized token: '' []"],
+			["select :a as a", "SQLError 3115 1004 Mismatch in parameter count. Found 1 in SQL specified and 3 value(s) set in parameters property.|Expecting values for ':a' [1, 3, :a]", {a: 1, x: 2, y: 3}],
+			["select exists(select 1 as date) as a", "[{a: 1}] 0 0"],
+			["select (select 1 as date) as a", "[{a: 1}] 0 0"],
+			["select ? as a", "[{a: '<a>\n  <b/>\n</a>'}] 0 0", [new XML("<a><b/></a>")]],
+			["select ? as a", "[{a: '<a/>\n<b/>'}] 0 0", [new XMLList("<a/><b/>")]],
+			["select typeof(?) as a", "[{a: 'text'}] 0 0", [new XML("<a/>")]],
+			["select 1 as \"1\", 2 as \"11\"", "[{1: 1, 11: 2}] 0 0"],
+			["select 1 as \"a:5\"", "[{a:5: 1}] 0 0"],
+			["select 1 as a, 2 as \"a:5\"", "[{a: 1, a:5: 2}] 0 0"]
+		]);
+	}
+
+	public function test_insert_and_update():Void
+	{
+		var date = new Date(2020, 0, 2, 3, 4, 5);
+		var bytes = __getBytes();
+		__checkAll([
+			["create table t(a, b date, s string, y bytearray, bb boolean)", "null 0 0"],
+			["insert into", "SQLError 3115 2003 near 'into': syntax error [into]"],
+			["insert into 5 values(1)", "SQLError 3115 2003 near '5': syntax error [5]"],
+			["insert into main.", "SQLError 3115 2003 near '.': syntax error [.]"],
+			["insert into t(a", "SQLError 3115 2003 near 'a': syntax error [a]"],
+			["insert into t(a) values(1", "SQLError 3115 2003 near '1': syntax error [1]"],
+			["insert into t(a a) values(1)", "SQLError 3115 2003 near 'a': syntax error [a]"],
+			["insert t values(1)", "SQLError 3115 2003 near 't': syntax error [t]"],
+			["insert into t() values()", "SQLError 3115 2003 near ')': syntax error [)]"],
+			["insert into t(a) values()", "SQLError 3115 2003 near ')': syntax error [)]"],
+			["update", "SQLError 3115 2003 near 'update': syntax error [update]"],
+			["update t", "SQLError 3115 2003 near 't': syntax error [t]"],
+			["update t set", "SQLError 3115 2003 near 'set': syntax error [set]"],
+			["update t set a", "SQLError 3115 2003 near 'a': syntax error [a]"],
+			["update t set a =", "SQLError 3115 2003 near '=': syntax error [=]"],
+			["update t set a = 1,", "SQLError 3115 2003 near ',': syntax error [,]"],
+			["update nosuch set a = 1, b = 2", "SQLError 3115 2013 no such table: 'nosuch' [nosuch]"],
+			["alter table t add", "SQLError 3115 2003 near 'add': syntax error [add]"],
+			["alter table t", "SQLError 3115 2003 near 't': syntax error [t]"],
+			["create table x", "SQLError 3115 2003 near 'x': syntax error [x]"],
+			["create table", "SQLError 3115 2003 near 'table': syntax error [table]"],
+			["create index i on", "SQLError 3115 2003 near 'on': syntax error [on]"],
+			["create index", "SQLError 3115 2003 near 'index': syntax error [index]"],
+			["insert into main.t(a, b) values(1, '2020-01-02')", "null 1 1"],
+			["select typeof(b) as b from t", "[{b: 'real'}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(a, b) select 1, '2020-01-02'", "null 1 1"],
+			["select typeof(b) as b from t", "[{b: 'real'}] 0 0"],
+			["insert into t(a, bb) select 2, 7", "null 1 2"],
+			["select bb, typeof(bb) as t, bb = 1 as e from t where a = 2", "[{bb: true, e: 1, t: 'integer'}] 0 0"],
+			["insert into t(a, bb) select 3, 'x'", "null 1 3"],
+			["select bb, typeof(bb) as t, bb = 1 as e from t where a = 3", "[{bb: true, e: 1, t: 'integer'}] 0 0"],
+			["insert into t(b) select 'x'", "SQLError 3132 could not convert string value to date"],
+			["delete from t", "null 3 0"],
+			["insert into t(a, b) values(1, null)", "null 1 1"],
+			["update or replace t set b = '2020-01-02'", "null 1 0"],
+			["select typeof(b) as b from t", "[{b: 'real'}] 0 0"],
+			["update t set s = ? || 'x'", "null 1 0", [date]],
+			["insert into t(s) values(? || 'x')", "null 1 2", [date]],
+			["delete from t", "null 2 0"],
+			["insert into t(y) values(x'0102')", "null 1 1"],
+			["select hex(y) as h, y from t", "[{h: '0C050102', y: ByteArray(0102)}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(X'0102')", "null 1 1"],
+			["select hex(y) as h from t", "[{h: '0C050102'}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(x'0c03' || x'01')", "null 1 1"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(? || 'x')", "null 1 1", [bytes]],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(cast(x'0102ff' as bytearray))", "null 1 1"],
+			["select hex(y) as h from t", "[{h: '0C0B0C070102FF'}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(cast(? as bytearray))", "null 1 1", [bytes]],
+			["select hex(y) as h from t", "[{h: '0C0F0C0B0C070100FF'}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(cast(x'0102ff' as blob))", "null 1 1"],
+			["select hex(y) as h from t", "[{h: '0C070102FF'}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(cast(cast(x'0102ff' as blob) as bytearray))", "null 1 1"],
+			["select hex(y) as h from t", "[{h: '0C0B0C070102FF'}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(cast(cast(x'0102ff' as bytearray) as blob))", "null 1 1"],
+			["select hex(y) as h from t", "[{h: '0C0B0C070102FF'}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(cast(x'0102ff' as text))", "null 1 1"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(cast('ab' as bytearray))", "null 1 1"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) values(abs(1) + 1)", "null 1 1"],
+			["select y, typeof(y) as t from t", "[{t: 'integer', y: 2}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(a) values(cast(x'0102ff' as bytearray))", "null 1 1"],
+			["select hex(a) as h from t", "[{h: '0C070102FF'}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(a) select cast(x'0102ff' as bytearray)", "null 1 1"],
+			["select hex(a) as h from t", "[{h: '0C070102FF'}] 0 0"],
+			["delete from t", "null 1 0"],
+			["insert into t(y) select cast(x'0102ff' as bytearray)", "null 1 1"],
+			["delete from t", "null 1 0"],
+			["insert into t(s) values(cast(5 as string))", "null 1 1"],
+			["update t set y = cast(x'01' as bytearray)", "null 1 0"],
+			["select hex(y) as h from t", "[{h: '0C070C0301'}] 0 0"],
+			["insert into t(a) values(zeroblob(3000000000))", "SQLError 3130 -1  []"],
+			["select zeroblob(3000000000) as a", "SQLError 3130 -1  []"]
+		]);
+	}
+
+	public function test_cast_columns():Void
+	{
+		var bytes = __getBytes();
+		__checkAll([
+			["create table r(y bytearray, n)", "null 0 0"],
+			["insert into r values(?, 1)", "null 1 1", [bytes]],
+			["select hex(cast(x'0102' as bytearray)) as h", "[{h: '0C050102'}] 0 0"],
+			["select hex(cast(? as bytearray)) as h", "[{h: '0C0B0C070100FF'}] 0 0", [bytes]],
+			["select length(cast(x'0102' as bytearray)) as h", "[{h: 4}] 0 0"],
+			["select typeof(cast(x'0102' as bytearray)) as h", "[{h: 'blob'}] 0 0"],
+			["select cast(x'0102' as bytearray)", "[{cast(x'0102' as bytearray): ByteArray(0102)}] 0 0"],
+			["select cast(x'0102' as bytearray), 1 as b", "[{b: 1, cast(x'0102' as bytearray): ByteArray(0102)}] 0 0"],
+			["select 1 as b, cast(x'0102' as bytearray)", "[{b: 1, cast(x'0102' as bytearray): ByteArray(0102)}] 0 0"],
+			["select cast(x'0102' as bytearray) y", "[{y: ByteArray(0102)}] 0 0"],
+			["select cast(x'0102' as bytearray) y, 1 as b", "[{b: 1, y: ByteArray(0102)}] 0 0"],
+			["select distinct cast(x'0102' as bytearray) as y", "[{y: ByteArray(0102)}] 0 0"],
+			["select all cast(x'0102' as bytearray) as y", "[{y: ByteArray(0102)}] 0 0"],
+			["select cast(x'0102' as bytearray) is null as c", "[{c: 0}] 0 0"],
+			["select cast(x'0102' as bytearray) = x'0102' as c", "[{c: 0}] 0 0"],
+			["select cast(x'0102' as bytearray) || 'x' as c", "[{c: 'Ԍȁx'}] 0 0"],
+			["select (cast(x'0102' as bytearray)) as y", "[{y: ByteArray(0102)}] 0 0"],
+			["select (select cast(x'0102' as bytearray)) as y", "[{y: ByteArray(0102)}] 0 0"],
+			["select * from (select cast(x'0102' as bytearray))", "[{cast(x'0102' as bytearray): ByteArray(0102)}] 0 0"],
+			["select * from (select cast(x'0102' as bytearray) as y)", "[{y: ByteArray(0102)}] 0 0"],
+			["select exists(select cast(x'0102' as bytearray)) as c", "[{c: 1}] 0 0"],
+			["select cast(y as bytearray) from r", "[{cast(y as bytearray): ByteArray(0C0B0C070100FF)}] 0 0"],
+			["select cast(y as bytearray) y from r", "[{y: ByteArray(0C0B0C070100FF)}] 0 0"],
+			["select cast(y as bytearray), n from r where n = 1", "[{cast(y as bytearray): ByteArray(0C0B0C070100FF), n: 1}] 0 0"],
+			["select cast(y as bytearray) from r order by n", "[{cast(y as bytearray): ByteArray(0C0B0C070100FF)}] 0 0"],
+			["select n from r where cast(y as bytearray) is not null", "[{n: 1}] 0 0"],
+			["select cast(y as bytearray) as y from r union select null", "[{y: null}, {y: ByteArray(0C0B0C070100FF)}] 0 0"],
+			["select -cast('5' as integer) as y", "[{y: -5}] 0 0"],
+			["select cast(5 as date) as y", "[{y: 5}] 0 0"],
+			["select cast(cast(x'0102' as blob) as bytearray) as y", "[{y: ByteArray(0102)}] 0 0"],
+			["select cast((select 1 as a) as text) as y", "[{y: '1'}] 0 0"],
+			["select cast(1 as varchar(10)) as y", "[{y: '1'}] 0 0"],
+			["select hex(cast(cast(x'0102' as blob) as bytearray)) as h", "[{h: '0C050102'}] 0 0"],
+			["select hex(cast(cast(x'0102' as bytearray) as bytearray)) as h", "[{h: '0C090C050102'}] 0 0"]
+		]);
+	}
+
+	public function test_schema_changes():Void
+	{
+		__checkAll([
+			["create table t(a, string)", "null 0 0"],
+			["insert into t values('x', 'y')", "null 1 1"],
+			["alter table t rename to strings", "null 0 0"],
+			["select * from strings", "[{a: 'x', string: 'y'}] 0 0"],
+			["alter table strings rename to t", "null 0 0"],
+			["alter table t add column hint string", "null 0 0"],
+			["insert into t(hint) values('007')", "null 1 2"],
+			["select hint from t where hint is not null", "[{hint: '007'}] 0 0"],
+			["alter table t add points string", "null 0 0"],
+			["insert into t(points) values('007')", "null 1 3"],
+			["select points from t where points is not null", "[{points: '007'}] 0 0"],
+			["create view v as select (a || string) as c from t", "null 0 0"],
+			["select * from v", "[{c: 'xy'}, {c: null}, {c: null}] 0 0"],
+			["create table t2 as select (a || string) as c from t", "null 0 0"],
+			["select * from t2", "[{c: 'xy'}, {c: null}, {c: null}] 0 0"],
+			["create table t3(a, string, unique(a, string))", "null 0 0"],
+			["insert into t3 values(1, 2)", "null 1 1"],
+			["insert into t3 values(1, 2)", "SQLError 3131 columns 'a', 'string' are not unique"],
+			["create trigger tr after insert on t3 when (new.a > 5 and new.string is null) begin update t2 set c = 'changed'; end", "null 0 0"],
+			["insert into t3(a) values(7)", "null 1 2"],
+			["select c from t2 limit 1", "[{c: 'changed'}] 0 0"],
+			["create table c(v string check (cast(v as string) = '7'))", "null 0 0"],
+			["insert into c values(7)", "null 1 1"],
+			["insert into c values('8')", "SQLError 3131 "],
+			["create table c2(v check (cast(v as string) = '7'))", "null 0 0"],
+			["insert into c2 values(7)", "null 1 1"],
+			["insert into c2 values(8)", "SQLError 3131 "],
+			["create table j as select * from t join t2 on zz = 1", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["select t.a from t join t2 on zz = 1", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["create table m(a); select ?", "null 0 0"],
+			["create table m2(a); insert into m2 values(1)", "null 0 0"],
+			["select * from m2", "null 0 0"],
+			["create temp trigger tt2 after insert on m2 begin select 1; end; select ?", "null 0 0"],
+			["create table q1([a[[b] date)", "null 0 0"],
+			["insert into q1([a[[b]) values('2020-01-02')", "null 1 1"],
+			["select typeof([a[[b]) as t from q1", "[{t: 'real'}] 0 0"],
+			["create table dv(b boolean default 'x', d date default 'x', e date default 7)", "null 0 0"],
+			["create table k(k text primary key, i integer)", "null 0 0"],
+			["insert into k values('a', 1.5)", "SQLError 3132 could not convert floating point value to integer without loss of data."],
+			["create table k2(a integer, b integer, primary key(a, b))", "null 0 0"],
+			["insert into k2 values(1.5, 1)", "SQLError 3132 could not convert floating point value to integer without loss of data."],
+			["insert into k2 values('1', 1)", "null 1 1"],
+			["select a, typeof(a) as t from k2", "[{a: 1, t: 'integer'}] 0 0"],
+			["create table rt(d date)", "null 0 0"],
+			["create trigger rtt before insert on rt begin select raise(abort, 'no'); end", "null 0 0"],
+			["insert into rt values('2020-01-02')", "SQLError 3131 no"],
+			["drop trigger rtt", "null 0 0"],
+			["insert into rt values(1e10)", "null 1 1"],
+			["delete from rt", "null 1 0"],
+			["insert into rt values(-1e10)", "null 1 1"],
+			["delete from rt", "null 1 0"],
+			["insert into rt values(1721059.5)", "null 1 1"],
+			["delete from rt", "null 1 0"],
+			["insert into rt values(1721058.5)", "null 1 1"],
+			["delete from rt", "null 1 0"],
+			["insert into rt values(5373484.5)", "null 1 1"],
+			["delete from rt", "null 1 0"],
+			["insert into rt values(5373485.5)", "null 1 1"],
+			["delete from rt", "null 1 0"],
+			["insert into rt values(2440000.5)", "null 1 1"],
+			["delete from rt", "null 1 0"],
+			["insert into rt values(0)", "null 1 1"]
+		]);
+	}
+
+	public function test_wrong_statements():Void
+	{
+		__checkAll([
+			["create table t(a, d date)", "null 0 0"],
+			["insert into nodb.t values(1)", "SQLError 3115 2013 no such table: 'nodb.t' [nodb, t]"],
+			["insert into nodb.t(a) values(1)", "SQLError 3115 2013 no such table: 'nodb.t' [nodb, t]"],
+			["update nodb.t set a = 1", "SQLError 3115 2013 no such table: 'nodb.t' [nodb, t]"],
+			["delete from nodb.t", "SQLError 3115 2013 no such table: 'nodb.t' [nodb, t]"],
+			["select * from nodb.t", "SQLError 3115 2013 no such table: 'nodb.t' [nodb, t]"],
+			["drop table nodb.t", "SQLError 3115 2013 no such table: 'nodb.t' [nodb, t]"],
+			["create index nodb.i on t(a)", "SQLError 3115 2408 no such database: 'nodb' [nodb]"],
+			["insert into nodb.t select 1", "SQLError 3115 2013 no such table: 'nodb.t' [nodb, t]"],
+			["alter table nodb.t add x", "SQLError 3115 2013 no such table: 'nodb.t' [nodb, t]"],
+			["insert into \"no db\".t values(1)", "SQLError 3115 2013 no such table: 'no db.t' [no db, t]"],
+			["drop index nodb.i", "SQLError 3115 2081 no such index: 'nodb.i' [nodb.i]"],
+			["create view nodb.v as select 1", "SQLError 3115 2408 no such database: 'nodb' [nodb]"],
+			["insert into t values(1) garbage", "SQLError 3115 2003 near 'garbage': syntax error [garbage]"],
+			["insert into t values(1, 2) garbage", "SQLError 3115 2003 near 'garbage': syntax error [garbage]"],
+			["insert into t values(1, 2, 3)", "SQLError 3115 2100 table 't' has 2 columns but 3 values were supplied [t, 2, 3]"],
+			["insert into t(a) values(1, '2020-01-01')", "SQLError 3115 2100 2 values for 1 columns [2, 1]"],
+			["insert into t(a, d) values(1)", "SQLError 3115 2100 1 values for 2 columns [1, 2]"],
+			["insert into t(d) values('2020-01-01'),", "SQLError 3115 2003 near ',': syntax error [,]"],
+			["update t set d = '2020-01-01' garbage", "SQLError 3115 2003 near 'garbage': syntax error [garbage]"],
+			["update t set a = 1, garbage", "SQLError 3115 2003 near 'garbage': syntax error [garbage]"],
+			["update set a = 1", "SQLError 3115 2003 near 'set': syntax error [set]"],
+			["update t a = 1", "SQLError 3115 2003 near 'a': syntax error [a]"],
+			["insert into t(zz, d) values(1, '2020-01-01')", "SQLError 3115 2409 table 't' has no column named 'zz' [t, zz]"],
+			["update t set zz = 1, d = 'x'", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["insert into t select 1", "SQLError 3115 2100 table 't' has 2 columns but 1 values were supplied [t, 2, 1]"],
+			["insert into t(d) select 1, 2", "SQLError 3115 2100 2 values for 1 columns [2, 1]"]
+		]);
+	}
+
+	/**
+		Two words that both say something of the type: what became of each
+		value, and what was stored.
+	**/
+	public function test_types_of_two_words():Void
+	{
+		for (row in [
+			["real blob", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: 5}, {a: 1.5}, {a: '2020-01-02'}, {a: 3}]"],
+			["text blob", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}, {a: 3}]"],
+			["real bool", "- numeric - - numeric numeric", "[{a: 5}, {a: 5}, {a: 1.5}]"],
+			["bool real", "- - - - - -", "[{a: true}, {a: true}, {a: true}, {a: true}, {a: true}, {a: 3}]"],
+			["real date", "- numeric - - numeric numeric", "[{a: 5}, {a: 5}, {a: 1.5}]"],
+			["string blob", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}, {a: 3}]"],
+			["blob string", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}, {a: 3}]"],
+			["text date", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}, {a: 3}]"],
+			["date text", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}, {a: 3}]"],
+			["string date", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}, {a: 3}]"],
+			["date string", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}, {a: 3}]"],
+			["xml text", "- - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}]"],
+			["object real", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: 5}, {a: 1.5}, {a: '2020-01-02'}, {a: 3}]"],
+			["bytearray text", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}, {a: 3}]"],
+			["string integer", "- numeric - fraction numeric numeric", "[{a: 5}, {a: 5}]"],
+			["integer string", "- numeric - fraction numeric numeric", "[{a: 5}, {a: 5}]"],
+			["int blob", "- numeric - fraction numeric numeric", "[{a: 5}, {a: 5}]"],
+			["number text", "- - - - - -", "[{a: '5'}, {a: 'abc'}, {a: '5'}, {a: '1.5'}, {a: '2020-01-02'}, {a: 3}]"]
+		])
+		{
+			__run(connection, "create table w(a " + row[0] + ")");
+			var found = [];
+			for (value in ["'5'", "'abc'", "5", "1.5", "'2020-01-02'", "x'0403'"])
+			{
+				if (row[0] == "xml text" && value == "x'0403'") continue;
+				var text = __run(connection, "insert into w values(" + value + ")");
+				found.push(StringTools.startsWith(text, "null 1 ") ? "-" : text);
+			}
+			var text = found.join(" ");
+			text = StringTools.replace(text, "SQLError 3132 could not convert floating point value to integer without loss of data.", "fraction");
+			text = StringTools.replace(text, "SQLError 3132 could not convert text value to numeric value.", "numeric");
+			Assert.equals(row[1], text, row[0]);
+			Assert.equals(row[2], SQLTest.describe(__query(connection, "select a from w").data), row[0]);
+			__run(connection, "drop table w");
+		}
+	}
+
+	public function test_converted_values():Void
+	{
+		__checkAll([
+			["create table t(b boolean, i integer, n number, d date)", "null 0 0"],
+			["insert into t values(2, 1.0, '5', null)", "null 1 1"],
+			["insert into t(i) values(2.5)", "SQLError 3132 could not convert floating point value to integer without loss of data."],
+			["insert into t(i) select 2.5", "SQLError 3132 could not convert floating point value to integer without loss of data."],
+			["insert into t(i) values('x')", "SQLError 3132 could not convert text value to numeric value."],
+			["insert into t(i, d) select 5, julianday('2020-01-02')", "null 1 2"],
+			["select b, i, n, d from t", "[{b: true, d: null, i: 1, n: 5}, {b: null, d: Date(2020-01-02 00:00:00), i: 5, n: null}] 0 0"],
+			["select typeof(b) as b, typeof(i) as i, typeof(n) as n, typeof(d) as d from t", "[{b: 'integer', d: 'null', i: 'integer', n: 'integer'}, {b: 'null', d: 'real', i: 'integer', n: 'null'}] 0 0"],
+			["insert into t(b) select b from t where b is not null", "null 1 3"],
+			["select count(*) as n from t where b", "[{n: 2}] 0 0"],
+			["insert into t(b) values(b)", "SQLError 3115 2036 no such column: 'b' [b]"]
+		]);
+	}
+
+	public function test_numbers_as_expressions():Void
+	{
+		__checkAll([
+			["create table t(a)", "null 0 0"],
+			["insert into t values(2)", "null 1 1"],
+			["insert into t values(1)", "null 1 2"],
+			["select a from t order by ?", "[{a: 2}, {a: 1}] 0 0", [1]],
+			["select a from t order by ?", "[{a: 2}, {a: 1}] 0 0", [1.5]],
+			["select a from t limit ?", "[{a: 2}] 0 0", [1.0]],
+			["select 4503599627370497.5 = ? as a", "[{a: 1}] 0 0", [4503599627370497.5]],
+			["select ? as a, typeof(?) as t", "[{a: -9007199254740992, t: 'real'}] 0 0", [-9007199254740993.0, -9007199254740993.0]],
+			["select ? as a, typeof(?) as t", "[{a: -1000000000000000131072113193984825424384047651840514255872207115776466718208924614656453395456855430144879323648932446720122797568051067904709936640886468096577819648751351296029327360509857792610084864485048320146376192694016000593292288370177024664840192561173504610946560700211200474026496400540160, t: 'integer'}] 0 0", [-1e300, -0.0]],
+			["select ? as a, typeof(?) as t", "[{a: -2147483649, t: 'real'}] 0 0", [-2147483649.0, -2147483649.0]],
+			["select ? as a", "[{a: -0.1}] 0 0", [-0.1]],
+			["select ? as a", "[{a: 1000000000}] 0 0", [1e9]],
+			["select ? as a", "[{a: 999999999}] 0 0", [999999999]],
+			["select ? as a", "[{a: -1000000001}] 0 0", [-1000000001.0]]
+		]);
+	}
+
+	#if !flash
+	/**
+		What only newer versions of SQLite than AIR's take.
+	**/
+	public function test_newer_statements():Void
+	{
+		__checkAll([
+			["create table t(a integer primary key, d date, s string)", "null 0 0"],
+			["insert into t values(1, '2020-01-02', 5), (2, '2020-01-03', 6)", "null 2 2"],
+			["select a, d, s, typeof(d) as t from t", "[{a: 1, d: Date(2020-01-02 00:00:00), s: '5', t: 'real'}, {a: 2, d: Date(2020-01-03 00:00:00), s: '6', t: 'real'}] 0 0"],
+			["insert into t values(1, '2020-01-04', 7) on conflict(a) do update set s = 'again'", "null 1 2"],
+			["insert into t(a, d) values(3, '2020-01-04') returning (a)", "null 1 3"],
+			["insert into t(a, s) select 1, 'x' where 1 on conflict(a) do update set s = 'selected'", "null 1 3"],
+			["insert into t(a, s) select 4, 'x' returning a", "null 1 4"],
+			["select a, s, typeof(d) as t from t", "[{a: 1, s: 'selected', t: 'real'}, {a: 2, s: '6', t: 'real'}, {a: 3, s: null, t: 'real'}, {a: 4, s: 'x', t: 'null'}] 0 0"],
+			["update t set (d, s) = ('2020-01-05', 9) where a = 4", "null 1 0"], ["select s from t where a = 4", "[{s: '9'}] 0 0"],
+			["with c as (select 1 as b, 2 as update_) select b from c", "[{b: 1}] 0 0"],
+			["with c(x) as (select '2020-02-0' || a from t) insert into t(d) select x from c where x > '2020-02-02' order by x", "null 2 6"],
+			["select a, d, typeof(d) as t from t where a > 4", "[{a: 5, d: Date(2020-02-03 00:00:00), t: 'real'}, {a: 6, d: Date(2020-02-04 00:00:00), t: 'real'}] 0 0"],
+			["with c as (select 5 as b) update t set d = '2020-03-04' where a in (select b from c)", "null 1 0"],
+			["select typeof(d) as t from t where a = 5", "[{t: 'real'}] 0 0"], ["insert into t(d) with c as (select '2020-04-05' as x) select x from c", "null 1 7"],
+			["select typeof(d) as t from t where a = 7", "[{t: 'real'}] 0 0"], ["with c as (select 1) delete from t", "null 7 0"],
+			["with c as (select 1)", "SQLError 3115 2003 near ')': syntax error [)]"], ["values(1, 2)", "[{column1: 1, column2: 2}] 0 0"]
+		]);
+		for (style in [SQLColumnNameStyle.DEFAULT, SQLColumnNameStyle.LONG])
+		{
+			connection.columnNameStyle = style;
+			__checkAll([
+				["values(1, 2)", "[{column1: 1, column2: 2}] 0 0"], ["values(1, 2), (3, 4)", "[{column1: 1, column2: 2}, {column1: 3, column2: 4}] 0 0"],
+				["with c as (select 1 as b) select b from c", "[{" + (style == SQLColumnNameStyle.LONG ? "c_b" : "b") + ": 1}] 0 0"],
+				["with c as (select 1 as b) select c.b, B + 1 from c", "[{B + 1: 2, " + (style == SQLColumnNameStyle.LONG ? "c_b" : "c_b") + ": 1}] 0 0"]
+			]);
+		}
+	}
+
+	/**
+		AIR ends the whole program for these.
+	**/
+	public function test_blobs_that_end_too_soon():Void
+	{
+		for (blob in ["", "0c", "0c09", "0a", "05"])
+		{
+			Assert.isTrue(StringTools.startsWith(__run(connection, "select x'" + blob + "' as a"), "EOFError "));
+		}
+		__check(connection, "select 1 as a", null, "[{a: 1}] 0 0");
+	}
+
+	/**
+		AIR's order of the names is that of its hash table.
+	**/
+	public function test_unknown_parameters():Void
+	{
+		__checkAll([
+			["select 1 as a", "SQLError 3115 1003 ':x' and ':y' parameter name(s) found in parameters property but not in the SQL specified. [:x, :y]", {x: 1, y: 2}],
+			["select 1 as a", "SQLError 3115 1003 ':x', ':y' and ':z' parameter name(s) found in parameters property but not in the SQL specified. [:x, :y, :z]", {x: 1, y: 2, z: 3}]
+		]);
+	}
+	#end
+
+	public function test_whole_numbers_are_Int():Void
+	{
+		var row = __query(connection, "select 1 as a, 2147483647 as b, -2147483648 as c, 2147483648 as d, -2147483649 as e").data[0];
+		Assert.isTrue((row.a is Int));
+		Assert.isTrue((row.b is Int));
+		Assert.isTrue((row.c is Int));
+		Assert.isFalse((row.d is Int));
+		Assert.isFalse((row.e is Int));
+	}
 
 	public function test_errors():Void
 	{
@@ -693,6 +1161,33 @@ class SQLStatementTest extends SQLTest
 			// the same day and time for SQLite, in local time
 			__check(connection, "select strftime('%Y-%m-%d %H:%M:%S', d) as d from t", null, "[{d: '" + DateTools.format(date, "%Y-%m-%d %H:%M:%S") + "'}] 0 0");
 		}
+		#if !neko
+		// Neko's dates are whole seconds, and begin in 1970
+		var exact = Date.fromTime(new Date(2020, 0, 1, 12, 30, 15).getTime() + 123);
+		__query(connection, "delete from t");
+		__query(connection, "insert into t values(?, ?)", [exact, exact]);
+		var row = __query(connection, "select d, t from t").data[0];
+		Assert.isTrue(Math.abs(exact.getTime() - (row.d : Date).getTime()) <= 1);
+		// AIR has one less in the text
+		Assert.equals("2020-01-01 12:30:15.12", row.t.substr(0, 22));
+		__check(connection, "delete from t", null, "null 1 0");
+		__check(connection, "insert into t(d) values(2440000.5)", null, "null 1 1");
+		__check(connection, "select d from t", null, "[{d: Date(1968-05-24 00:00:00)}] 0 0");
+		__check(connection, "update t set d = 5373483.5", null, "null 1 0");
+		__check(connection, "select d from t", null, "[{d: Date(9999-12-31 00:00:00)}] 0 0");
+		#else
+		__query(connection, "delete from t");
+		__check(connection, "insert into t(d) values(2440000.5)", null, "null 1 1");
+		__check(connection, "select d from t", null, "[{d: null}] 0 0");
+		#end
+		#if !flash
+		// AIR makes years after 9999, and takes those before 100 for later ones
+		for (day in ["5373484.5", "1721058.5", "1e10", "-1e10", "1e300"])
+		{
+			__check(connection, "update t set d = " + day, null, "null 1 0");
+			__check(connection, "select d from t", null, "[{d: null}] 0 0");
+		}
+		#end
 		#if !flash
 		// AIR loses the time of a whole minute
 		__query(connection, "delete from t");
@@ -706,10 +1201,7 @@ class SQLStatementTest extends SQLTest
 
 	public function test_objects():Void
 	{
-		var bytes = new ByteArray();
-		bytes.writeByte(1);
-		bytes.writeByte(0);
-		bytes.writeByte(255);
+		var bytes = __getBytes();
 		var cases:Array<Array<Dynamic>> = [
 			[bytes, "ByteArray(0100FF)", "0C070100FF"], [{x: 1}, "{x: 1}", "0A0B010378040101"], [[1, "a"], "[1, 'a']", "09050104010603" + "61"],
 			[{}, "{}", "0A0B0101"]
@@ -872,10 +1364,7 @@ class SQLStatementTest extends SQLTest
 	public function test_reading():Void
 	{
 		var date = new Date(2020, 0, 2, 3, 4, 5);
-		var bytes = new ByteArray();
-		bytes.writeByte(1);
-		bytes.writeByte(0);
-		bytes.writeByte(255);
+		var bytes = __getBytes();
 		__checkAll([
 			["create table r(b boolean, d date, x xml, l xmllist, y bytearray, o object, s string, n number, i integer)", "null 0 0"],
 			["insert into r values(1, ?, '<a/>', '<a/><b/>', ?, ?, 'text', 1.5, 3)", "null 1 1", [date, bytes, {k: 1}]],
@@ -1101,7 +1590,30 @@ class SQLStatementTest extends SQLTest
 			["select 'it''s'", "'it''s'", "'it''s'", "'it''s'"],
 			["select x'4100' is null", "x'4100' is null", "x'4100' is null", "x'4100' is null"],
 			["select a isnull from p", "a isnull", "a isnull", "a isnull"],
-			["select a notnull from p", "a notnull", "a notnull", "a notnull"]
+			["select a notnull from p", "a notnull", "a notnull", "a notnull"],
+			["select *, a as z, 1 + 1 from p", "1 + 1|a|b|z", "1 + 1|a|b|z", "1 + 1|p_a|p_b|z"],
+			["select *, 2 + 2, b, a + 1 from p", "2 + 2|a|a + 1|b", "2 + 2|a|a + 1|b", null],
+			["select *, P.A as c, P.B, 5 z from p", "a|b|c|z", "P_B|a|b|c|z", null],
+			["select P.A, *, P.B from p", "a|b", "P_A|P_B|a|b", null],
+			["select P.A, *, 3 + 3, *, P.B, 1 from p", "1|3 + 3|a|b", "1|3 + 3|P_A|P_B|a|b", null],
+			["select distinct P.A from p", "a", "P_A", "p_a"],
+			["select all P.A from p", "a", "P_A", "p_a"],
+			["select P.A from p order by b", "a", "P_A", "p_a"],
+			["select a from p group by a", "a", "a", "p_a"],
+			["select count(*), a from p group by a having a = 1", "a|count(*)", "a|count(*)", "count(*)|p_a"],
+			["select a + 1 [b c], 5 from p", "5|b c", "5|b c", "5|b c"],
+			["select P.A \"x\" from p", "x", "x", "x"],
+			["select P.A 'x' from p", "x", "x", "x"],
+			["select case when a then 1 end from p", "case when a then 1 end", "case when a then 1 end", "case when a then 1 end"],
+			["select P.A || 'x' from p", "P_A || 'x'", "P_A || 'x'", "P_A || 'x'"],
+			["select a, a, a from p", "a", "a", null],
+			["select a, b as a from p", "a", "a", "a|p_a"],
+			["select P.B from p limit 1", "b", "P_B", "p_b"],
+			["select P.B from p union select 5", null, "P_B", null],
+			["select P.A in (1), exists(select 1 as date) from p", "P_A in (1)|exists(select 1 as date)", "P_A in (1)|exists(select 1 as date)", "P_A in (1)|exists(select 1 as date)"],
+			["select x'0403''z' from p", "z", "z", "z"],
+			["select X'0403' as q, P.A from p", "a|q", "P_A|q", "p_a|q"],
+			["select P.A/* c */, P.B -- d\n from p", "a|b", "P_A|P_B", "p_a|p_b"]
 		];
 		for (place in 1...5)
 		{
@@ -1124,6 +1636,15 @@ class SQLStatementTest extends SQLTest
 				Assert.equals(expected, names.join("|"), row[0] + ", expected " + expected + " but it is " + names.join("|"));
 			}
 		}
+	}
+
+	private function __getBytes():ByteArray
+	{
+		var bytes = new ByteArray();
+		bytes.writeByte(1);
+		bytes.writeByte(0);
+		bytes.writeByte(255);
+		return bytes;
 	}
 
 	private function __create(sql:String):SQLStatement
