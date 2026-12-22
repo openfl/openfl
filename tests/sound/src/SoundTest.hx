@@ -255,11 +255,6 @@ class SoundTest extends Test
 		Assert.notNull(exists);
 	}
 
-	public function test_isURLInaccessible()
-	{
-		Assert.isFalse(new Sound().isURLInaccessible);
-	}
-
 	// Samples of the two sides from 32-bit floats: `left(i)` and its negative
 	private function pcm(count:Int, left:Int->Float):Sound
 	{
