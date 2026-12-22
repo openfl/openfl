@@ -72,8 +72,8 @@ class Context3DDisplayObject
 		}
 	}
 
-	// The opaqueBackground of an object drawn in 3D, as AIR 32 (air-oracle) draws it: the box of its content,
-	// in its plane, drawn as a quad of an opaque pixel colored with the background color
+	// The opaqueBackground of an object drawn in 3D, as AIR 32 draws it: the box of its content, in its
+	// plane, drawn as a quad of an opaque pixel colored with the background color
 	private static function renderBackground3D(displayObject:DisplayObject, renderer:OpenGLRenderer):Void
 	{
 		var context = renderer.__context3D;
