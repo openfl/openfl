@@ -212,11 +212,12 @@ class CairoGraphics
 				}
 				else
 				{
-					// a degenerate matrix: a circle of no size, its colour the last one all around
+					// a degenerate matrix: a circle as good as a point, the last colour all around it. Cairo draws
+					// nothing for one of no size at all.
 					Matrix.__pool.release(inverse);
 					inverse = null;
 					pattern = CairoPattern.createRadial(point.x + graphics.__bounds.x, point.y + graphics.__bounds.y, 0.0, point.x + graphics.__bounds.x,
-						point.y + graphics.__bounds.y, 0.0);
+						point.y + graphics.__bounds.y, 0.001);
 				}
 
 			case LINEAR:

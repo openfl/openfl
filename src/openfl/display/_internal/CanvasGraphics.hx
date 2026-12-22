@@ -153,9 +153,34 @@ class CanvasGraphics
 		#end
 	}
 
+	#if (js && html5)
+	private static function addColorStops(gradient:CanvasGradient, colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>):Void
+	{
+		var ended = false;
+
+		for (i in 0...colors.length)
+		{
+			var ratio = ratios[i] / 0xFF;
+			if (ratio < 0) ratio = 0;
+			else if (ratio > 1) ratio = 1;
+
+			// In Flash, a gradient ends with the first stop at ratio 255: the ones after it never show,
+			// while a canvas would pad with the last one
+			if (ratio == 1)
+			{
+				if (ended) continue;
+				ended = true;
+			}
+
+			gradient.addColorStop(ratio, getRGBA(colors[i], alphas[i]));
+		}
+	}
+	#end
+
 	@SuppressWarnings("checkstyle:Dynamic")
 	private static function createGradientPattern(type:GradientType, colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>, matrix:Matrix,
-			spreadMethod:SpreadMethod, interpolationMethod:InterpolationMethod, focalPointRatio:Float):#if (js && html5) CanvasPattern #else Void #end
+			spreadMethod:SpreadMethod, interpolationMethod:InterpolationMethod, focalPointRatio:Float,
+			isStroke:Bool = false):#if (js && html5) CanvasPattern #else Void #end
 	{
 		#if (js && html5)
 		var gradientFill:CanvasGradient = null,
@@ -176,21 +201,17 @@ class CanvasGraphics
 			case RADIAL:
 				focalPointRatio = focalPointRatio > 1.0 ? 1.0 : focalPointRatio < -1.0 ? -1.0 : focalPointRatio;
 
-				// focal center
+				// the centre of the gradient's circle and the ends of its two radii, where the shape is drawn
 				point = Point.__pool.get();
-				point.x = focalPointRatio * 819.2;
-				point.y = 0.0;
+				point.setTo(0.0, 0.0);
 				matrix.__transformPoint(point);
 
-				// center
 				point2 = Point.__pool.get();
-				point2.setTo(0.0, 0.0);
+				point2.setTo(819.2, 0.0);
 				matrix.__transformPoint(point2);
 
-				// end
 				var point3 = Point.__pool.get();
-				point3.x = 819.2;
-				point3.y = 0.0;
+				point3.setTo(0.0, 819.2);
 				matrix.__transformPoint(point3);
 
 				var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
@@ -203,47 +224,43 @@ class CanvasGraphics
 				#end
 				if (hasScale9Grid)
 				{
-					point.x = bounds.x
-						+ toScale9Position(point.x - bounds.x, scale9Grid.x - bounds.x, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
-					point.y = bounds.y
-						+ toScale9Position(point.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
-					point2.x = bounds.x
-						+ toScale9Position(point2.x - bounds.x, scale9Grid.x - bounds.x, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
-					point2.y = bounds.y
-						+ toScale9Position(point2.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
-					point3.x = bounds.x
-						+ toScale9Position(point3.x - bounds.x, scale9Grid.x - bounds.x, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
-					point3.y = bounds.y
-						+ toScale9Position(point3.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
+					toScale9Point(point, scale9Grid);
+					toScale9Point(point2, scale9Grid);
+					toScale9Point(point3, scale9Grid);
 				}
 
-				var dx = point3.x - point2.x;
-				var dy = point3.y - point2.y;
+				var dx = point2.x - point.x;
+				var dy = point2.y - point.y;
+				var gradientMatrix = new Matrix(dx / 819.2, dy / 819.2, (point3.x - point.x) / 819.2, (point3.y - point.y) / 819.2, point.x, point.y);
+				var isDegenerate = gradientMatrix.a * gradientMatrix.d - gradientMatrix.b * gradientMatrix.c == 0;
 
-				Point.__pool.release(point3);
-
-				// canvas can't draw ellipical radial gradients; they must be
-				// circular. in other words, the same radius in both directions.
-				// we basically take the average and use that. not ideal, but
-				// probably as close as we can get to flash.
-				var radius = Math.sqrt(dx * dx + dy * dy);
-
-				gradientFill = context.createRadialGradient(point.x, point.y, 0.0, point2.x, point2.y, radius);
-
-				pendingMatrix = null;
-				inversePendingMatrix = null;
-
-				for (i in 0...colors.length)
+				if (!isStroke && !isDegenerate)
 				{
-					ratio = ratios[i] / 0xFF;
-					if (ratio < 0) ratio = 0;
-					else if (ratio > 1) ratio = 1;
-
-					gradientFill.addColorStop(ratio, getRGBA(colors[i], alphas[i]));
+					// As in Flash, a matrix scaled more on one axis gives an ellipse, which a canvas gradient cannot be:
+					// it is made as a circle in its own space, and the fill is drawn through the matrix that leads there.
+					// With a scale9Grid, that matrix maps the centre and the two radii where they are drawn.
+					gradientFill = context.createRadialGradient(focalPointRatio * 819.2, 0.0, 0.0, 0.0, 0.0, 819.2);
+					pendingMatrix = gradientMatrix;
+					inversePendingMatrix = gradientMatrix.clone();
+					inversePendingMatrix.invert();
+				}
+				else
+				{
+					// A stroke cannot be drawn through the matrix, which would change its thickness too: it gets a circle.
+					// So does a degenerate matrix, whose circle is as good as a point, its last colour all around it.
+					var radius = isDegenerate ? 0.001 : Math.sqrt(dx * dx + dy * dy);
+					var focalX = isDegenerate ? point.x : point.x + dx * focalPointRatio;
+					var focalY = isDegenerate ? point.y : point.y + dy * focalPointRatio;
+					gradientFill = context.createRadialGradient(focalX, focalY, 0.0, point.x, point.y, radius);
+					pendingMatrix = null;
+					inversePendingMatrix = null;
 				}
 
-				if (point != null) Point.__pool.release(point);
-				if (point2 != null) Point.__pool.release(point2);
+				addColorStops(gradientFill, colors, alphas, ratios);
+
+				Point.__pool.release(point);
+				Point.__pool.release(point2);
+				Point.__pool.release(point3);
 				if (releaseMatrix) Matrix.__pool.release(matrix);
 
 				return cast(gradientFill);
@@ -297,14 +314,7 @@ class CanvasGraphics
 					pendingMatrix = null;
 					inversePendingMatrix = null;
 
-					for (i in 0...colors.length)
-					{
-						ratio = ratios[i] / 0xFF;
-						if (ratio < 0) ratio = 0;
-						else if (ratio > 1) ratio = 1;
-
-						gradientFill.addColorStop(ratio, getRGBA(colors[i], alphas[i]));
-					}
+					addColorStops(gradientFill, colors, alphas, ratios);
 
 					if (point != null) Point.__pool.release(point);
 					if (point2 != null) Point.__pool.release(point2);
@@ -735,6 +745,12 @@ class CanvasGraphics
 		playCommands(strokeCommands, true);
 		context.closePath();
 		#end
+	}
+
+	private static function toScale9Point(point:Point, scale9Grid:Rectangle):Void
+	{
+		point.x = bounds.x + toScale9Position(point.x - bounds.x, scale9Grid.x - bounds.x, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
+		point.y = bounds.y + toScale9Position(point.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
 	}
 
 	private static function toScale9Position(pos:Float, scale9Start:Float, scale9Center:Float, unscaledSize:Float, scale:Float):Float
@@ -1515,7 +1531,7 @@ class CanvasGraphics
 					}
 
 					strokePattern = createGradientPattern(c.type, c.colors, c.alphas, c.ratios, c.matrix, c.spreadMethod, c.interpolationMethod,
-						c.focalPointRatio);
+						c.focalPointRatio, true);
 					context.strokeStyle = strokePattern;
 
 					setSmoothing(true);
