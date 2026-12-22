@@ -1273,6 +1273,109 @@ class DateTimeFormatterTest extends Test
 		}
 	}
 
+	public function test_setDateTimePattern_severalFaults()
+	{
+		// the pattern, the status and the pattern that is kept
+		for (line in [
+			"J|patternSyntaxError|M/d/yyyy", "JK|patternSyntaxError|M/d/yyyy", "J'abc|patternSyntaxError|M/d/yyyy", "JQ|patternSyntaxError|M/d/yyyy",
+			"Qj|patternSyntaxError|M/d/yyyy", "QK|unsupportedError|QK", "Q'abc|unsupportedError|Q'abc'", "'abc|usingFallbackWarning|'abc'",
+			"QMMMMMMMM|unsupportedError|QMMMM", "KQ|unsupportedError|KQ", "K|usingFallbackWarning|K", "QKJ|patternSyntaxError|M/d/yyyy",
+			"yyyyC K|patternSyntaxError|M/d/yyyy", "C'abc|patternSyntaxError|M/d/yyyy"
+		])
+		{
+			var parts = line.split("|");
+			var formatter = new DateTimeFormatter("en-US", DateTimeStyle.SHORT, DateTimeStyle.NONE);
+			formatter.setDateTimePattern(parts[0]);
+			Assert.equals(parts[1], "" + formatter.lastOperationStatus, parts[0]);
+			Assert.equals(parts[2], formatter.getDateTimePattern(), parts[0]);
+		}
+	}
+
+	public function test_format_withoutMeridiems()
+	{
+		// German has no words for the time of the day: the text before one goes with it, but not after a part of a date
+		for (line in [
+			"h a a|3", "a a|", "a, a|", "h 'x' a a|3", "h a a a|3", "a h a| 3", "aa|", "h a-a|3", "a|", "-a|", "- a a|", "yyyy a a|2005 ",
+			"h a yyyy a|3 2005 ", "h: a: a|3", "'x' a|", "'x' a h| 3", "yyyy 'x' a|2005 x ", "yyyy a 'x' a|2005 ", "EEEE a|Freitag ", "a yyyy a| 2005 ",
+			"a, yyyy|, 2005", "'x'yyyy'y'a|x2005y", "- h a yyyy - a|- 3 2005 - ", "Q a| ", "x a|Freitag, 18. März 2005 15:00:00", "- Q a|-  ",
+			"yyyy Q a|2005  ", "h Q a|3  ", "h S a|3", "yyyy S a|2005 ", "- S a|", "h a S a|3", "-yyyy-h-a|-2005-3", "M a|3 ", "h 'x'|3 x", "a 'x'| x",
+			"a 'x' yyyy| x 2005"
+		])
+		{
+			var parts = line.split("|");
+			var formatter = new DateTimeFormatter("de-DE");
+			formatter.setDateTimePattern(parts[0]);
+			Assert.equals(parts[1], formatter.format(new Date(2005, 2, 18, 15, 0, 0)), parts[0]);
+			assertStatus(LastOperationStatus.NO_ERROR, formatter);
+		}
+	}
+
+	public function test_format_calendars()
+	{
+		// for three dates the long and the short style, and four patterns
+		var dates = [
+			new Date(2005, 2, 18, 12, 0, 0),
+			new Date(2010, 10, 15, 12, 0, 0),
+			new Date(2024, 7, 1, 12, 0, 0)
+		];
+		var lines = [
+			"ar-SA|08/\u0635\u0641\u0631/1426|08/02/26|\u0627\u0644\u062c\u0645\u0639\u0629 8 \u0635\u0641\u0631 1426|\u0627\u0644"
+			+ "\u062c\u0645\u0639\u0629 8 \u0635\u0641\u0631 26|\u0635\u0641\u0631|\u0635\u0641\u0631",
+			"ar-SA|09/\u0630\u0648\u00a0\u0627\u0644\u062d\u062c\u0629/1431|09/12/31|\u0627\u0644\u0625\u062b\u0646\u064a\u0646 9 "
+			+ "\u0630\u0648\u00a0\u0627\u0644\u062d\u062c\u0629 1431|\u0627\u0644\u0625\u062b\u0646\u064a\u0646 9 \u0630\u0648\u00a0"
+			+ "\u0627\u0644\u062d\u062c\u0629 31|\u0630\u0648\u00a0\u0627\u0644\u062d\u062c\u0629|\u0630\u0648\u00a0\u0627\u0644\u062d"
+			+ "\u062c\u0629",
+			"ar-SA|26/\u0645\u062d\u0631\u0645/1446|26/01/46|\u0627\u0644\u062e\u0645\u064a\u0633 26 \u0645\u062d\u0631\u0645 1446|"
+			+ "\u0627\u0644\u062e\u0645\u064a\u0633 26 \u0645\u062d\u0631\u0645 46|\u0645\u062d\u0631\u0645|\u0645\u062d\u0631\u0645",
+			"th-TH|18 \u0e21\u0e35\u0e19\u0e32\u0e04\u0e21 2548|18/3/2548|\u0e28\u0e38\u0e01\u0e23\u0e4c 18 \u0e21\u0e35\u0e19\u0e32"
+			+ "\u0e04\u0e21 2548|\u0e28. 18 \u0e21\u0e35.\u0e04. 48|\u0e21\u0e35\u0e19\u0e32\u0e04\u0e21|\u0e21\u0e35.\u0e04.",
+			"th-TH|15 \u0e1e\u0e24\u0e28\u0e08\u0e34\u0e01\u0e32\u0e22\u0e19 2553|15/11/2553|\u0e08\u0e31\u0e19\u0e17\u0e23\u0e4c 15 "
+			+ "\u0e1e\u0e24\u0e28\u0e08\u0e34\u0e01\u0e32\u0e22\u0e19 2553|\u0e08. 15 \u0e1e.\u0e22. 53|\u0e1e\u0e24\u0e28\u0e08\u0e34"
+			+ "\u0e01\u0e32\u0e22\u0e19|\u0e1e.\u0e22.",
+			"th-TH|1 \u0e2a\u0e34\u0e07\u0e2b\u0e32\u0e04\u0e21 2567|1/8/2567|\u0e1e\u0e24\u0e2b\u0e31\u0e2a\u0e1a\u0e14\u0e35 1 "
+			+ "\u0e2a\u0e34\u0e07\u0e2b\u0e32\u0e04\u0e21 2567|\u0e1e\u0e24. 1 \u0e2a.\u0e04. 67|\u0e2a\u0e34\u0e07\u0e2b\u0e32\u0e04"
+			+ "\u0e21|\u0e2a.\u0e04.",
+			"fa-IR|\u062c\u0645\u0639\u0647, 28 \u0627\u0633\u0641\u0646\u062f 1383|28/12/1383|\u062c\u0645\u0639\u0647 28 \u0627"
+			+ "\u0633\u0641\u0646\u062f 1383|\u062c\u0645\u0639\u0647 28 \u0627\u0633\u0641\u0646\u062f 83|\u0627\u0633\u0641\u0646"
+			+ "\u062f|\u0627\u0633\u0641\u0646\u062f",
+			"fa-IR|\u062f\u0648\u0634\u0646\u0628\u0647, 24 \u0622\u0628\u0627\u0646 1389|24/08/1389|\u062f\u0648\u0634\u0646\u0628"
+			+ "\u0647 24 \u0622\u0628\u0627\u0646 1389|\u062f\u0648\u0634\u0646\u0628\u0647 24 \u0622\u0628\u0627\u0646 89|\u0622\u0628"
+			+ "\u0627\u0646|\u0622\u0628\u0627\u0646",
+			"fa-IR|\u067e\u0646\u062c\u0634\u0646\u0628\u0647, 11 \u0645\u0631\u062f\u0627\u062f 1403|11/05/1403|\u067e\u0646\u062c"
+			+ "\u0634\u0646\u0628\u0647 11 \u0645\u0631\u062f\u0627\u062f 1403|\u067e\u0646\u062c\u0634\u0646\u0628\u0647 11 \u0645"
+			+ "\u0631\u062f\u0627\u062f 03|\u0645\u0631\u062f\u0627\u062f|\u0645\u0631\u062f\u0627\u062f",
+			"ps-AF|28 \u0643\u0628 1383|1383/12/28|\u062c\u0645\u0639\u0647 28 \u0643\u0628 1383|\u062c\u0645\u0639\u0647 28 \u0643"
+			+ "\u0628 83|\u0643\u0628|\u0643\u0628",
+			"ps-AF|24 \u0644\u0693\u0645 1389|1389/8/24|\u062f\u0648\u0634\u0646\u0628\u0647 24 \u0644\u0693\u0645 1389|\u062f\u0648"
+			+ "\u0634\u0646\u0628\u0647 24 \u0644\u0693\u0645 89|\u0644\u0693\u0645|\u0644\u0693\u0645",
+			"ps-AF|11 \u0632\u0645\u0631\u06cc 1403|1403/5/11|\u067e\u0646\u062c\u0634\u0646\u0628\u0647 11 \u0632\u0645\u0631\u06cc "
+			+ "1403|\u067e\u0646\u062c\u0634\u0646\u0628\u0647 11 \u0632\u0645\u0631\u06cc 03|\u0632\u0645\u0631\u06cc|\u0632\u0645"
+			+ "\u0631\u06cc",
+			"uz-Arab-AF|\u062c\u0645\u0639\u0647 28 \u062d\u0648\u062a 1383|28/12 1383|\u062c\u0645\u0639\u0647 28 \u062d\u0648\u062a"
+			+ " 1383|\u062c. 28 \u062d\u0648\u062a 83|\u062d\u0648\u062a|\u062d\u0648\u062a",
+			"uz-Arab-AF|\u062f\u0648\u0634\u0646\u0628\u0647 24 \u0639\u0642\u0631\u0628 1389|24/08 1389|\u062f\u0648\u0634\u0646"
+			+ "\u0628\u0647 24 \u0639\u0642\u0631\u0628 1389|\u062f. 24 \u0639\u0642\u0631\u0628 89|\u0639\u0642\u0631\u0628|\u0639"
+			+ "\u0642\u0631\u0628",
+			"uz-Arab-AF|\u067e\u0646\u062c\u0634\u0646\u0628\u0647 11 \u0627\u0633\u062f 1403|11/05 1403|\u067e\u0646\u062c\u0634"
+			+ "\u0646\u0628\u0647 11 \u0627\u0633\u062f 1403|\u067e. 11 \u0627\u0633\u062f 03|\u0627\u0633\u062f|\u0627\u0633\u062f"
+		];
+		var patterns = ["EEEE d MMMM yyyy", "EEE d MMM yy", "MMMM", "MMM"];
+		for (i in 0...lines.length)
+		{
+			var parts = lines[i].split("|");
+			var date = dates[i % 3];
+			var formatter = new DateTimeFormatter(parts[0], DateTimeStyle.LONG, DateTimeStyle.NONE);
+			Assert.equals(parts[1], formatter.format(date), parts[0]);
+			formatter.setDateTimeStyles(DateTimeStyle.SHORT, DateTimeStyle.NONE);
+			Assert.equals(parts[2], formatter.format(date), parts[0]);
+			for (k in 0...patterns.length)
+			{
+				formatter.setDateTimePattern(patterns[k]);
+				Assert.equals(parts[3 + k], formatter.format(date), parts[0] + " " + patterns[k]);
+			}
+		}
+	}
+
 	public function test_setDateTimePattern_null()
 	{
 		var formatter = new DateTimeFormatter("en-US", DateTimeStyle.SHORT, DateTimeStyle.SHORT);
@@ -1412,6 +1515,24 @@ class DateTimeFormatterTest extends Test
 			assertStatus(date.text == "" ? LastOperationStatus.ILLEGAL_ARGUMENT_ERROR : LastOperationStatus.NO_ERROR, formatter);
 		}
 	}
+
+	#if !flash
+	public function test_calendar_lastYears()
+	{
+		// what AIR can write goes from 1601 to 30827, and to 9999 in the Persian calendar
+		for (row in [
+			{calendar: "G", from: 1601, to: 30827},
+			{calendar: "B", from: 1601, to: 30827},
+			{calendar: "P", from: 1601, to: 9999}
+		])
+		{
+			Assert.isFalse(new DateCalendar(row.calendar, row.from - 1, 12, 31).valid);
+			Assert.isTrue(new DateCalendar(row.calendar, row.from, 1, 1).valid);
+			Assert.isTrue(new DateCalendar(row.calendar, row.to, 12, 31).valid);
+			Assert.isFalse(new DateCalendar(row.calendar, row.to + 1, 1, 1).valid);
+		}
+	}
+	#end
 
 	public function test_formatUTC_hijri()
 	{
