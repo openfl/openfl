@@ -433,7 +433,12 @@ class DisplayObjectProjectionTest extends Test
 		textField.width = 100;
 		textField.height = 100;
 
-		for (mask in ([shape, bitmap, textField] : Array<DisplayObject>))
+		var sprite = new Sprite();
+		sprite.graphics.beginFill(0xFF0000);
+		sprite.graphics.drawRect(0, 0, 100, 100);
+		sprite.graphics.endFill();
+
+		for (mask in ([shape, bitmap, textField, sprite] : Array<DisplayObject>))
 		{
 			root.addChild(mask);
 			mask.x = 300;
@@ -446,6 +451,11 @@ class DisplayObjectProjectionTest extends Test
 			masked.mask = null;
 			root.removeChild(mask);
 		}
+
+		// One that draws nothing shows nothing
+		masked.mask = new Sprite();
+		Assert.isFalse(@:privateAccess masked.__hitTest(313, 200, true, null, false, masked));
+		masked.mask = null;
 
 		root.removeChild(masked);
 		root.transform.perspectiveProjection = null;
@@ -968,6 +978,17 @@ class DisplayObjectProjectionTest extends Test
 	}
 
 	#if !flash
+	public function test_hitTestOfPlainContainer()
+	{
+		// Flash has no container that is not a Sprite, a Loader or a Stage; a scrollRect clips any
+		var container = new PlainContainer();
+		container.x = 10;
+		square(container, 0, 0);
+		container.scrollRect = new Rectangle(0, 0, 50, 50);
+		Assert.isTrue(@:privateAccess container.__hitTest(35, 25, true, null, false, container));
+		Assert.isFalse(@:privateAccess container.__hitTest(75, 25, true, null, false, container));
+	}
+
 	public function test_hitTestInternals()
 	{
 		var root = Lib.current;
@@ -1355,3 +1376,13 @@ class DisplayObjectProjectionTest extends Test
 		Assert.floatEquals(0, local.z, 1e-9, null, pos);
 	}
 }
+
+#if !flash
+private class PlainContainer extends DisplayObjectContainer
+{
+	public function new()
+	{
+		super();
+	}
+}
+#end
