@@ -8,6 +8,9 @@ import utest.Assert;
 import utest.Test;
 
 // The expected values are what AIR 32 gives
+#if !flash
+@:access(openfl.events.GestureEvent)
+#end
 class GestureEventTest extends Test
 {
 	public function test_constants()
@@ -136,7 +139,15 @@ class GestureEventTest extends Test
 
 	public function test_updateAfterEvent()
 	{
-		new GestureEvent(GestureEvent.GESTURE_TWO_FINGER_TAP).updateAfterEvent();
+		var event = new GestureEvent(GestureEvent.GESTURE_TWO_FINGER_TAP);
+		#if flash
+		event.updateAfterEvent();
 		Assert.pass();
+		#else
+		// what the stage reads when the event has been dispatched
+		Assert.isFalse(event.__updateAfterEventFlag);
+		event.updateAfterEvent();
+		Assert.isTrue(event.__updateAfterEventFlag);
+		#end
 	}
 }

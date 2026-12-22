@@ -12,9 +12,9 @@ import openfl.display.DisplayObject;
 import openfl.display.PNGEncoderOptions;
 import openfl.display.Sprite;
 import openfl.errors.Error;
-import openfl.errors.IllegalOperationError;
 import openfl.events.AsyncErrorEvent;
 import openfl.events.Event;
+import openfl.events.IOErrorEvent;
 import openfl.net.URLRequest;
 import openfl.system.LoaderContext;
 import openfl.utils.ByteArray;
@@ -75,7 +75,7 @@ class LoaderTest extends Test
 		{
 			f();
 		}
-		catch (error:IllegalOperationError)
+		catch (error:Error)
 		{
 			return error.message;
 		}
@@ -258,6 +258,12 @@ class LoaderTest extends Test
 		Assert.equals(2194, idOf(function() loader.load(good, badContext(true, true))));
 		Assert.equals(2196, idOf(function() loader.load(noURL, badContext(false, true))));
 		Assert.equals(2007, idOf(function() loader.load(noURL)));
+		Assert.equals("Error #2007: Parameter request must be non-null.", errorOf(function() loader.load(null)));
+		Assert.equals("Error #2007: Parameter url must be non-null.", errorOf(function() loader.load(noURL)));
+
+		// a file that there is not is no error of the call
+		loader.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR, function(_) {});
+		Assert.equals(0, idOf(function() loader.load(good)));
 	}
 
 	public function test_loadBytes_errors()
@@ -273,11 +279,15 @@ class LoaderTest extends Test
 		Assert.equals(2100, idOf(function() loader.loadBytes(empty)));
 		Assert.equals(2100, idOf(function() loader.loadBytes(empty, badContext(true, false))));
 		Assert.equals(2194, idOf(function() loader.loadBytes(good, badContext(true, false))));
+		Assert.equals("Error #2007: Parameter bytes must be non-null.", errorOf(function() loader.loadBytes(null)));
+		Assert.equals("Error #2100: The ByteArray parameter in Loader.loadBytes() must have length greater than 0.",
+			errorOf(function() loader.loadBytes(empty)));
 
 		#if (!flash || flash11_4)
 		var shareable = new ByteArray();
 		shareable.shareable = true;
 		Assert.equals(3735, idOf(function() loader.loadBytes(shareable)));
+		Assert.equals("Error #3735: This API cannot accept shared ByteArrays.", errorOf(function() loader.loadBytes(shareable)));
 		shareable.writeInt(1);
 		Assert.equals(2196, idOf(function() loader.loadBytes(shareable, badContext(false, true))));
 		Assert.equals(3735, idOf(function() loader.loadBytes(shareable, badContext(true, false))));

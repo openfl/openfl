@@ -3784,7 +3784,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		switch (type)
 		{
 			case TouchEvent.TOUCH_BEGIN:
-				if (!__gestures.hasTouches) __gestures.pointScale = __getPointScale();
+				__gestures.pointScale = __getPointScale();
 				__gestures.begin(touch.id, point.x, point.y, timestamp);
 
 			case TouchEvent.TOUCH_END:
@@ -3802,8 +3802,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __getPointScale():Float
 	{
 		var pixels = #if mobile Capabilities.screenDPI / 160 #else window.scale #end;
-		var matrix = __displayMatrix;
-		return pixels / Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
+		return pixels / Math.sqrt(__displayMatrix.a * __displayMatrix.d);
 	}
 
 	@:noCompletion private function __onGesture(gesture:Gesture):Void
@@ -3815,8 +3814,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		if (gesture.phase == GesturePhase.ALL || (gesture.phase == GesturePhase.BEGIN && !__gestures.active))
 		{
 			var hits:Array<DisplayObject> = [];
-			target = __hitTest(gesture.x, gesture.y, false, hits, true, this) ? cast hits[hits.length - 1] : this;
-			if (gesture.phase == GesturePhase.BEGIN) __gestureTarget = target;
+			target = __hitTest(gesture.x, gesture.y, true, hits, true, this) ? cast hits[hits.length - 1] : this;
+			__gestureTarget = target;
 		}
 
 		var local = Point.__pool.get();
@@ -3849,7 +3848,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			__renderAfterEvent();
 		}
 
-		if (!__gestures.active && gesture.phase == GesturePhase.END) __gestureTarget = null;
+		if (!__gestures.active && gesture.phase != GesturePhase.BEGIN) __gestureTarget = null;
 	}
 
 	@:noCompletion private function __releaseTouchData(touchId:Int):Void

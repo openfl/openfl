@@ -311,6 +311,7 @@ class TouchEventTest extends Test
 		catch (error:TypeError)
 		{
 			Assert.equals(2007, error.errorID);
+			Assert.equals("Error #2007: Parameter bytes must be non-null.", error.message);
 		}
 	}
 
