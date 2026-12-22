@@ -59,7 +59,7 @@ import sys.thread.Thread;
 		Whether the Condition class is supported on the current platform. Where
 		it is not, `new Condition()` throws an error.
 	**/
-	public static var isSupported(default, never):Bool = Mutex.isSupported;
+	public static var isSupported(default, never):Bool = #if target.threaded true #else false #end;
 
 	/**
 		The mutex that a thread must own to call the methods of this object.
