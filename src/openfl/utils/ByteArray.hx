@@ -1733,8 +1733,53 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 		position += length;
 
+		#if js
+		return __decodeUTF8(position - length, length);
+		#else
 		return getString(position - length, length);
+		#end
 	}
+
+	#if js
+	/**
+		Haxe's `getString()` has a RangeError of the browser's for some bytes
+		that are not UTF-8, and takes a good character with others. Flash
+		Player makes a character of each byte that is not part of one.
+	**/
+	@:noCompletion private function __decodeUTF8(start:Int, length:Int):String
+	{
+		var result = "";
+		var end = start + length;
+		while (start < end)
+		{
+			var code = get(start++);
+			var count = code < 0xC0 ? 0 : (code < 0xE0 ? 1 : (code < 0xF0 ? 2 : 3));
+			if (count > 0 && start + count <= end)
+			{
+				var value = code & (0x3F >> count);
+				var i = 0;
+				while (i < count && (get(start + i) & 0xC0) == 0x80)
+				{
+					value = (value << 6) | (get(start + i) & 0x3F);
+					i++;
+				}
+				// a character that takes more bytes than it needs is none
+				if (i == count && value >= (count == 1 ? 0x80 : (count == 2 ? 0x800 : 0x10000)))
+				{
+					code = value;
+					start += count;
+				}
+			}
+			if (code >= 0x10000)
+			{
+				result += String.fromCharCode(0xD800 | (((code - 0x10000) >> 10) & 0x3FF));
+				code = 0xDC00 | (code & 0x3FF);
+			}
+			result += String.fromCharCode(code);
+		}
+		return result;
+	}
+	#end
 
 	public function uncompress(algorithm:CompressionAlgorithm = ZLIB):Void
 	{

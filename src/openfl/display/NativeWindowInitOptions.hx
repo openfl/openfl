@@ -1,6 +1,8 @@
 package openfl.display;
 
 #if (!flash && sys && (!flash_doc_gen || air_doc_gen))
+import openfl.errors.ArgumentError;
+
 /**
 	The NativeWindowInitOptions class defines the initialization options used
 	to construct a new NativeWindow instance.
@@ -24,6 +26,7 @@ class NativeWindowInitOptions
 		The default values of the newly created object are:
 
 		- `systemChrome = NativeWindowSystemChrome.STANDARD`
+		- `renderMode = NativeWindowRenderMode.AUTO`
 		- `type = NativeWindowType.NORMAL`
 		- `transparent = false`
 		- `owner = null`
@@ -86,8 +89,29 @@ class NativeWindowInitOptions
 
 		Constants for the valid values of this property are defined in the
 		NativeWindowRenderMode class.
+
+		@default NativeWindowRenderMode.AUTO
+		@throws ArgumentError It is set to another value (#2004).
 	**/
-	public var renderMode:String = null;
+	public var renderMode(get, set):String;
+
+	@:noCompletion private var __renderMode:NativeWindowRenderMode = AUTO;
+
+	@:noCompletion private function get_renderMode():String
+	{
+		return __renderMode;
+	}
+
+	@:noCompletion private function set_renderMode(value:String):String
+	{
+		switch (value)
+		{
+			case "auto", "cpu", "direct", "gpu":
+				return __renderMode = value;
+			default:
+				throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+	}
 
 	/**
 		Specifies whether the window can be resized by the user.
@@ -121,8 +145,24 @@ class NativeWindowInitOptions
 
 		Setting the `transparent` property to true for a window with system
 		chrome is not supported.
+
+		@throws ArgumentError It is set to a value that is not of the
+							  NativeWindowSystemChrome class (#2004).
 	**/
-	public var systemChrome:NativeWindowSystemChrome = NativeWindowSystemChrome.STANDARD;
+	public var systemChrome(get, set):NativeWindowSystemChrome;
+
+	@:noCompletion private var __systemChrome:NativeWindowSystemChrome = STANDARD;
+
+	@:noCompletion private function get_systemChrome():NativeWindowSystemChrome
+	{
+		return __systemChrome;
+	}
+
+	@:noCompletion private function set_systemChrome(value:NativeWindowSystemChrome):NativeWindowSystemChrome
+	{
+		if (value == null) throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		return __systemChrome = value;
+	}
 
 	/**
 		Specifies whether the window supports transparency and alpha blending
@@ -163,10 +203,26 @@ class NativeWindowInitOptions
 		lightweight type is used, `systemChrome` must be set to
 		`NativeWindowSystemChrome.NONE`.
 
-		_OpenFL target support:_ This property is not currently supported on
-		any target, except Adobe AIR.
+		_OpenFL target support:_ Except when targeting AIR, a window of any
+		type looks and behaves like a normal one.
+
+		@throws ArgumentError It is set to a value that is not of the
+							  NativeWindowType class (#2004).
 	**/
-	public var type:NativeWindowType = NativeWindowType.NORMAL;
+	public var type(get, set):NativeWindowType;
+
+	@:noCompletion private var __type:NativeWindowType = NORMAL;
+
+	@:noCompletion private function get_type():NativeWindowType
+	{
+		return __type;
+	}
+
+	@:noCompletion private function set_type(value:NativeWindowType):NativeWindowType
+	{
+		if (value == null) throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		return __type = value;
+	}
 
 	// used by openfl.display.Application for the initial window
 	@:noCompletion private var __window:Window;

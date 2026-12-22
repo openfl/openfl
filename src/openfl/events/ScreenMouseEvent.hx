@@ -166,6 +166,13 @@ class ScreenMouseEvent extends MouseEvent
 	{
 		return new ScreenMouseEvent(type, bubbles, cancelable, screenX, screenY, ctrlKey, altKey, shiftKey, buttonDown, commandKey, controlKey);
 	}
+
+	public override function toString():String
+	{
+		return __formatToString("ScreenMouseEvent", [
+			"type", "bubbles", "cancelable", "screenX", "screenY", "ctrlKey", "altKey", "shiftKey", "buttonDown", "commandKey", "controlKey"
+		]);
+	}
 }
 #else
 #if air

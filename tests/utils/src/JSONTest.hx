@@ -14,7 +14,7 @@ import utest.Test;
 
 /**
 	Expected values are Flash's: those of Ruffle's json_* tests come from
-	Flash Player (their output.txt), the others from AIR 32 (air-oracle), each
+	Flash Player (their output.txt), the others from AIR 32, each
 	marked where it is used.
 **/
 class JSONTest extends Test
@@ -109,8 +109,8 @@ class JSONTest extends Test
 
 	public function test_parseTextOfOtherTypes()
 	{
-		// AIR 32 (air-oracle), probe reviver: text that is not a String is
-		// converted to one, as JSON.parse(123) gives 123
+		// AIR 32, probe reviver: text that is not a String is converted to
+		// one, as JSON.parse(123) gives 123
 		var number:Dynamic = 123;
 		Assert.equals(123, JSON.parse(number));
 		var large:Dynamic = 1e21;
@@ -172,8 +172,8 @@ class JSONTest extends Test
 		}
 	}
 
-	// AIR 32 (air-oracle), probes parse_numbers and parse_numbers_edge: Flash's
-	// own reading, which is not always the nearest double
+	// AIR 32, probes parse_numbers and parse_numbers_edge: Flash's own reading,
+	// which is not always the nearest double
 
 	public function test_parseNumbersAsFlashReads()
 	{
@@ -202,8 +202,8 @@ class JSONTest extends Test
 
 	public function test_parseNumberLimits()
 	{
-		// AIR 32 (air-oracle), probe open_parse: the exponent wraps at 32 bits,
-		// and only a number of more than 15 digits is read as a big integer
+		// AIR 32, probe open_parse: the exponent wraps at 32 bits, and only a
+		// number of more than 15 digits is read as a big integer
 		var cases = [
 			["1.5e-2147483648", "Infinity"], ["1e-2147483648", "0"], ["1e-2147483649", "Infinity"], ["123456789012345e400", "Infinity"],
 			["12345678901234e400", "Infinity"]
@@ -220,9 +220,9 @@ class JSONTest extends Test
 
 	public function test_parseBigIntegerRounding()
 	{
-		// AIR 32 (air-oracle), probe rounding: over 15 digits Flash rounds the
-		// integer to 53 bits to even, but looks for the bits that break a tie
-		// only down to the 32-bit word below the last bit it keeps
+		// AIR 32, probe rounding: over 15 digits Flash rounds the integer to
+		// 53 bits to even, but looks for the bits that break a tie only down
+		// to the 32-bit word below the last bit it keeps
 		var low = Math.pow(2, 152);
 		var high = Math.pow(2, 152) + Math.pow(2, 100);
 		// 2^152 + 2^99 + 1: the 1 is below that word, so a tie to even
@@ -244,13 +244,13 @@ class JSONTest extends Test
 
 	public function test_parseBigIntegerLimit()
 	{
-		// AIR 32 (air-oracle), probe words_limit: digits and a power of ten that
-		// together need more than the 130 words of Flash's big integers read as NaN
+		// AIR 32, probe words_limit: digits and a power of ten that together need
+		// more than the 130 words of Flash's big integers read as NaN
 		Assert.equals(Math.POSITIVE_INFINITY, JSON.parse(ones(1200) + "e48"));
 		Assert.isTrue(Math.isNaN(JSON.parse(ones(1200) + "e49")));
 	}
 
-	// AIR 32 (air-oracle), probe parse_grammar
+	// AIR 32, probe parse_grammar
 
 	public function test_parseWhiteSpace()
 	{
@@ -296,7 +296,7 @@ class JSONTest extends Test
 	#if target.utf16
 	public function test_parseLoneSurrogates()
 	{
-		// AIR 32 (air-oracle): a surrogate given alone as an escape is kept
+		// AIR 32: a surrogate given alone as an escape is kept
 		var high:String = JSON.parse('"\\ud800"');
 		Assert.equals(1, high.length);
 		Assert.equals(0xD800, high.charCodeAt(0));
@@ -326,8 +326,8 @@ class JSONTest extends Test
 
 	public function test_parseEscapeLimits()
 	{
-		// AIR 32 (air-oracle), probe open_parse: the first and last characters
-		// of each length in UTF-8 and UTF-16, and the first and last hex digits
+		// AIR 32, probe open_parse: the first and last characters of each
+		// length in UTF-8 and UTF-16, and the first and last hex digits
 		Assert.equals("\u007F\u0080\u07FF\u0800\uFFFF", JSON.parse('"\\u007f\\u0080\\u07ff\\u0800\\uffff"'));
 		Assert.equals("\u{10000}\u{10FFFF}", JSON.parse('"\\ud800\\udc00\\udbff\\udfff"'));
 		Assert.equals("\uD7FF\uE000", JSON.parse('"\\ud7ff\\ue000"'));
@@ -377,7 +377,7 @@ class JSONTest extends Test
 		#end
 		Assert.equals(2147483648.0, JSON.parse("2147483648"));
 		Assert.equals(-2147483649.0, JSON.parse("-2147483649"));
-		// AIR 32 (air-oracle): -0 keeps its sign
+		// AIR 32: -0 keeps its sign
 		var negativeZero:Float = JSON.parse("-0");
 		Assert.equals(0, negativeZero);
 		Assert.isTrue(1 / negativeZero < 0);
@@ -409,7 +409,7 @@ class JSONTest extends Test
 
 	public function test_parseDeepNesting()
 	{
-		// AIR 32 (air-oracle), probe misc: 100000 nested arrays parse
+		// AIR 32, probe misc: 100000 nested arrays parse
 		var open = new StringBuf();
 		var close = new StringBuf();
 		for (i in 0...100000)
@@ -428,7 +428,7 @@ class JSONTest extends Test
 		assertSyntaxError(open.toString());
 	}
 
-	// AIR 32 (air-oracle), probe reviver
+	// AIR 32, probe reviver
 
 	#if !flash
 	public function test_reviverDeletes()
@@ -505,8 +505,8 @@ class JSONTest extends Test
 	#if !flash
 	public function test_reviverChangesHolder()
 	{
-		// AIR 32 (air-oracle), probe open_misc: an element the reviver took
-		// away is revived as null, and a property it deleted is not revived
+		// AIR 32, probe open_misc: an element the reviver took away is
+		// revived as null, and a property it deleted is not revived
 		JSON.__undefined = new Undefined();
 		var made:Array<RuntimeArray> = [];
 		JSON.__makeArray = function(elements:Array<Dynamic>):Dynamic
@@ -539,7 +539,7 @@ class JSONTest extends Test
 
 	public function test_reviverUndefined()
 	{
-		// AIR 32 (air-oracle), probe open_misc: undefined for the reviver is as none
+		// AIR 32, probe open_misc: undefined for the reviver is as none
 		JSON.__undefined = new Undefined();
 		Assert.same([1], JSON.parse("[1]", JSON.__undefined));
 
@@ -558,8 +558,8 @@ class JSONTest extends Test
 
 	public function test_reviverErrors()
 	{
-		// AIR 32 (air-oracle): the reviver's error comes through, and a reviver
-		// that is not a function is a coercion error
+		// AIR 32: the reviver's error comes through, and a reviver that is not
+		// a function is a coercion error
 		var error = catchError(function()
 		{
 			JSON.parse("1", function(key:String, value:Dynamic):Dynamic
@@ -750,7 +750,7 @@ class JSONTest extends Test
 		#end
 	}
 
-	// AIR 32 (air-oracle), probe stringify_basic
+	// AIR 32, probe stringify_basic
 
 	public function test_stringifyPrimitives()
 	{
@@ -803,7 +803,7 @@ class JSONTest extends Test
 	#if target.utf16
 	public function test_stringifyLoneSurrogates()
 	{
-		// AIR 32 (air-oracle): a surrogate that is not one of a pair is written as U+FFFD
+		// AIR 32: a surrogate that is not one of a pair is written as U+FFFD
 		Assert.equals('"\uFFFD"', JSON.stringify(String.fromCharCode(0xD800)));
 		Assert.equals('"\uFFFDx"', JSON.stringify(String.fromCharCode(0xDC00) + "x"));
 		Assert.equals('"a\uFFFD"', JSON.stringify("a" + String.fromCharCode(0xD83D)));
@@ -860,7 +860,7 @@ class JSONTest extends Test
 		#end
 	}
 
-	// AIR 32 (air-oracle), probe stringify_space
+	// AIR 32, probe stringify_space
 
 	public function test_stringifySpace()
 	{
@@ -893,7 +893,7 @@ class JSONTest extends Test
 		Assert.equals("{}", JSON.stringify({}, null, 2));
 	}
 
-	// AIR 32 (air-oracle), probe stringify_replacer
+	// AIR 32, probe stringify_replacer
 
 	public function test_stringifyReplacerFunction()
 	{
@@ -970,7 +970,7 @@ class JSONTest extends Test
 		Assert.equals('{"arr":[{"a":6}],"a":1}', JSON.stringify(value, ["arr", "a"]));
 		Assert.equals('[{"a":1},[{"a":3}]]', JSON.stringify(([{a: 1, b: 2}, [{a: 3, b: 4}]] : Array<Dynamic>), ["a"]));
 		Assert.equals('{"a":1}', JSON.stringify({a: 1}, ["a", "zz"]));
-		// AIR 32 (air-oracle), probe misc: numbers as Flash writes them
+		// AIR 32, probe misc: numbers as Flash writes them
 		var numbers:Dynamic = {};
 		for (key in ["1e+21", "0.1", "100", "0", "NaN", "1e-7"])
 		{
@@ -982,7 +982,7 @@ class JSONTest extends Test
 
 	public function test_stringifyInfiniteNames()
 	{
-		// AIR 32 (air-oracle), probe open_misc
+		// AIR 32, probe open_misc
 		var value:Dynamic = {a: 3};
 		Reflect.setField(value, "Infinity", 1);
 		Reflect.setField(value, "-Infinity", 2);
@@ -1003,7 +1003,7 @@ class JSONTest extends Test
 		}
 	}
 
-	// AIR 32 (air-oracle), probe stringify_tojson
+	// AIR 32, probe stringify_tojson
 
 	public function test_stringifyToJSON()
 	{
@@ -1052,8 +1052,8 @@ class JSONTest extends Test
 
 	public function test_stringifyDates()
 	{
-		// AIR 32 (air-oracle): Date.toString(), as Date's toJSON() gives it,
-		// "Sat Feb 3 04:05:06 GMT-0500 2001" where the time zone is 5 hours west
+		// AIR 32: Date.toString(), as Date's toJSON() gives it, "Sat Feb 3
+		// 04:05:06 GMT-0500 2001" where the time zone is 5 hours west
 		var date = new Date(2001, 1, 3, 4, 5, 6);
 		var text:String = JSON.parse(JSON.stringify(date));
 		var pattern = ~/^Sat Feb 3 04:05:06 GMT[+-][0-9]{4} 2001$/;
@@ -1068,8 +1068,8 @@ class JSONTest extends Test
 
 	public function test_stringifyDateNames()
 	{
-		// AIR 32 (air-oracle), probe open_misc: each month, every day of the
-		// week, and hours, minutes and seconds of two digits
+		// AIR 32, probe open_misc: each month, every day of the week, and
+		// hours, minutes and seconds of two digits
 		var expected = [
 			"Wed Jan 10", "Sun Feb 11", "Mon Mar 12", "Fri Apr 13", "Mon May 14", "Fri Jun 15", "Mon Jul 16", "Fri Aug 17", "Tue Sep 18", "Fri Oct 19",
 			"Tue Nov 20", "Fri Dec 21", "Thu Jan 10", "Sat Feb 9"
@@ -1084,7 +1084,7 @@ class JSONTest extends Test
 
 	public function test_stringifyInvalidDate()
 	{
-		// AIR 32 (air-oracle), probe misc2: {"d":"Invalid Date"}
+		// AIR 32, probe misc2: {"d":"Invalid Date"}
 		var invalid = Date.fromTime(Math.NaN);
 		if (Math.isNaN(invalid.getTime()))
 		{
@@ -1117,8 +1117,8 @@ class JSONTest extends Test
 
 	public function test_stringifyClassInstances()
 	{
-		// AIR 32 (air-oracle), probe stringify_classes: the variables (null
-		// ones too, functions and undefined left out), then the getters
+		// AIR 32, probe stringify_classes: the variables (null ones too,
+		// functions and undefined left out), then the getters
 		var derived = JSON.stringify(new Derived());
 		var parsed:Dynamic = JSON.parse(derived);
 		Assert.same(["aGetter", "alpha", "baseConst", "baseGetter", "baseVar", "derivedGetter", "nul", "zGetter", "zeta"], sortedFields(parsed));
@@ -1137,8 +1137,8 @@ class JSONTest extends Test
 
 	public function test_stringifyClassNames()
 	{
-		// AIR 32 (air-oracle), probe open_misc: a class's own members are
-		// written whatever they are called, and a toJSON that is no method is one
+		// AIR 32, probe open_misc: a class's own members are written whatever
+		// they are called, and a toJSON that is no method is one
 		Assert.equals('{"details":"d","getter":6,"native_":2,"previous":7,"stack":1,"toJSON":5}', sortedText(JSON.stringify(new Fields())));
 		Assert.equals('{"details":"d","stack":1,"toJSON":5}', JSON.stringify(new Fields(), ["details", "stack", "toJSON"]));
 		Assert.equals('{"getter":6}', JSON.stringify(new Fields(), ["getter"]));
@@ -1180,13 +1180,13 @@ class JSONTest extends Test
 		native.captureStackTrace = null;
 		var error = new Error("text", 5);
 		native.captureStackTrace = capture;
-		// AIR 32 (air-oracle): these three
+		// AIR 32: these three
 		Assert.equals('{"errorID":5,"message":"text","name":"Error"}', sortedText(JSON.stringify(error)));
 	}
 
 	public function test_stringifyHolder()
 	{
-		// AIR 32 (air-oracle): the replacer's `this` is {"": value} for the value itself
+		// AIR 32: the replacer's `this` is {"": value} for the value itself
 		var holders:Array<Dynamic> = [];
 		JSON.stringify(5, function(key:String, value:Dynamic):Dynamic
 		{
@@ -1202,8 +1202,8 @@ class JSONTest extends Test
 	#if !flash
 	public function test_stringifyClassFilters()
 	{
-		// AIR 32 (air-oracle): a replacer array that names what a sealed class
-		// does not have, or a write-only property, is an error
+		// AIR 32: a replacer array that names what a sealed class does not
+		// have, or a write-only property, is an error
 		Assert.equals('{"alpha":11,"baseGetter":"bg","zeta":10}', JSON.stringify(new Derived(), ["alpha", "baseGetter", "fn", "zeta"]));
 		Assert.equals("{}", JSON.stringify(new Derived(), ["method"]));
 		var missing = catchError(function() JSON.stringify(new Derived(), ["nope"]));
@@ -1219,7 +1219,7 @@ class JSONTest extends Test
 
 	public function test_stringifyErrorObjects()
 	{
-		// AIR 32 (air-oracle): {"message":"m","name":"Error","errorID":5}
+		// AIR 32: {"message":"m","name":"Error","errorID":5}
 		Assert.equals('{"errorID":5,"message":"m","name":"Error"}', sortedText(JSON.stringify(new Error("m", 5))));
 		Assert.equals('{"errorID":0,"message":"t","name":"TypeError"}', sortedText(JSON.stringify(new openfl.errors.TypeError("t"))));
 	}
@@ -1233,7 +1233,7 @@ class JSONTest extends Test
 	}
 	#end
 
-	// AIR 32 (air-oracle), probe number_format: String() and JSON.stringify() of each
+	// AIR 32, probe number_format: String() and JSON.stringify() of each
 
 	public function test_stringifyNumbers()
 	{
@@ -1255,8 +1255,8 @@ class JSONTest extends Test
 		}
 	}
 
-	// AIR 32 (air-oracle), probe open_powers: powers of two, whose lower
-	// neighbour is nearer, and numbers halfway between two texts
+	// AIR 32, probe open_powers: powers of two, whose lower neighbour is
+	// nearer, and numbers halfway between two texts
 
 	public function test_stringifyPowersOfTwo()
 	{
@@ -1327,8 +1327,8 @@ class JSONTest extends Test
 		cyclic.elements.push(cyclic);
 		Assert.equals(1129, catchError(function() JSON.stringify(cyclic)).errorID);
 
-		// AIR 32 (air-oracle), probe open_misc: an element the replacer took
-		// away is undefined for it, and null in the text
+		// AIR 32, probe open_misc: an element the replacer took away is
+		// undefined for it, and null in the text
 		var shrinking = new RuntimeArray([1, 2, 3]);
 		var gone:Dynamic = null;
 		Assert.equals("[1,2,null]", JSON.stringify(shrinking, function(key:String, value:Dynamic):Dynamic

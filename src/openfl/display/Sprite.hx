@@ -1,7 +1,6 @@
 package openfl.display;
 
 #if !flash
-import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.media.SoundTransform;
 import openfl.ui.MouseCursor;
@@ -36,7 +35,6 @@ import openfl.utils.AssetLibrary;
 @:access(openfl.display.Graphics)
 @:access(openfl.display.Stage)
 @:access(openfl.geom.Matrix)
-@:access(openfl.geom.Point)
 #if !macro
 @:autoBuild(openfl.utils._internal.AssetsMacro.initBinding())
 #end
@@ -326,26 +324,16 @@ class Sprite extends DisplayObjectContainer
 		if (!hitObject.visible || __isMask) return __hitTestHitArea(x, y, shapeFlag, stack, interactiveOnly, hitObject);
 		if (mask != null && !mask.__hitTestMask(x, y)) return __hitTestHitArea(x, y, shapeFlag, stack, interactiveOnly, hitObject);
 
-		if (__scrollRect != null)
+		if (__isClippedAt(x, y))
 		{
-			var point = Point.__pool.get();
-			point.setTo(x, y);
-			__getRenderTransform().__transformInversePoint(point);
-
-			if (!__scrollRect.containsPoint(point))
-			{
-				Point.__pool.release(point);
-				return __hitTestHitArea(x, y, shapeFlag, stack, true, hitObject);
-			}
-
-			Point.__pool.release(point);
+			return __hitTestHitArea(x, y, shapeFlag, stack, true, hitObject);
 		}
 
 		if (super.__hitTest(x, y, shapeFlag, stack, interactiveOnly, hitObject))
 		{
 			return (stack == null || interactiveOnly);
 		}
-		else if (hitArea == null && __graphics != null && __graphics.__hitTest(x, y, shapeFlag, __getRenderTransform()))
+		else if (hitArea == null && __graphics != null && __hitTestGraphics(x, y, shapeFlag, stack))
 		{
 			if (stack != null && (!interactiveOnly || mouseEnabled))
 			{
@@ -387,7 +375,7 @@ class Sprite extends DisplayObjectContainer
 		{
 			return true;
 		}
-		else if (__graphics != null && __graphics.__hitTest(x, y, true, __getRenderTransform()))
+		else if (__graphics != null && __hitTestGraphics(x, y, true))
 		{
 			return true;
 		}

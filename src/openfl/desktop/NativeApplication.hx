@@ -9,6 +9,8 @@ import openfl.display.NativeWindow;
 #if (lime >= "8.4.0")
 import lime.app.Application as LimeApplication;
 import lime.net.NetworkInterface;
+import lime.ui.DockIcon as LimeDockIcon;
+import lime.ui.TrayIcon;
 import openfl.display._internal.NativeMenuView;
 #end
 import openfl.events.Event;
@@ -31,6 +33,8 @@ import openfl.utils._internal.Lib;
 						 comes, goes, or gets other addresses. It needs Lime
 						 8.4.0 or later.
 **/
+@:access(openfl.desktop.DockIcon)
+@:access(openfl.desktop.SystemTrayIcon)
 class NativeApplication extends EventDispatcher
 {
 	@:noCompletion private static var __nativeApplication:NativeApplication;
@@ -80,7 +84,8 @@ class NativeApplication extends EventDispatcher
 		Indicates whether OpenFL supports dock-style application icons on the
 		current operating system.
 
-		_OpenFL target support:_ Not currently supported, except when targeting AIR.
+		_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0
+		or later.
 
 		If `true`, the `NativeApplication.icon` property is of type `DockIcon`.
 
@@ -97,7 +102,11 @@ class NativeApplication extends EventDispatcher
 
 	@:noCompletion private static function get_supportsDockIcon():Bool
 	{
+		#if (lime >= "8.4.0")
+		return LimeDockIcon.isSupported;
+		#else
 		return false;
+		#end
 	}
 
 	/**
@@ -145,7 +154,9 @@ class NativeApplication extends EventDispatcher
 		Specifies whether OpenFL supports system tray icons on the current
 		operating system.
 
-		_OpenFL target support:_ Not currently supported, except when targeting AIR.
+		_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0
+		or later. On Linux it needs AppIndicator, and a desktop that shows such
+		icons.
 
 		If true, the `NativeApplication.icon` property is of type
 		`SystemTrayIcon`.
@@ -165,7 +176,12 @@ class NativeApplication extends EventDispatcher
 
 	@:noCompletion private static function get_supportsSystemTrayIcon():Bool
 	{
+		#if (lime >= "8.4.0")
+		// Lime has tray icons on macOS too, where the application has the dock icon
+		return !supportsDockIcon && TrayIcon.isSupported;
+		#else
 		return false;
+		#end
 	}
 
 	#if openfljs
@@ -228,7 +244,8 @@ class NativeApplication extends EventDispatcher
 	/**
 		The application icon.
 
-		_OpenFL target support:_ Not currently supported, except when targeting AIR.
+		_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0
+		or later.
 
 		Use `NativeApplication.supportsDockIcon` and
 		`NativeApplication.supportsSystemTrayIcon` to determine the icon class.
@@ -248,7 +265,20 @@ class NativeApplication extends EventDispatcher
 		then the operating system chooses the image that is closest in size to
 		the icon's display dimensions, scaling the image if necessary.
 	**/
-	public var icon(default, never):InteractiveIcon = null;
+	public var icon(get, never):InteractiveIcon;
+
+	@:noCompletion private var __icon:InteractiveIcon;
+
+	@:noCompletion private function get_icon():InteractiveIcon
+	{
+		if (__icon == null)
+		{
+			if (supportsDockIcon) __icon = new DockIcon();
+			else if (supportsSystemTrayIcon) __icon = new SystemTrayIcon();
+		}
+
+		return __icon;
+	}
 
 	/**
 		In Adobe AIR, when targeting iOS, this property indicates if the

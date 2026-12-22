@@ -220,26 +220,17 @@ class Vector3D
 
 		@param	a	The first Vector3D object.
 		@param	b	The second Vector3D object.
-		@returns	The angle between two Vector3D objects.
+		@returns	The angle between two Vector3D objects, `NaN` when one of them has no
+		length.
 
 	**/
 	public static function angleBetween(a:Vector3D, b:Vector3D):Float
 	{
-		var la = a.length;
-		var lb = b.length;
-		var dot = a.dotProduct(b);
+		// A vector of no length has no angle to another: NaN, as Flash gives
+		var cosine = a.dotProduct(b) / (a.length * b.length);
 
-		if (la != 0)
-		{
-			dot /= la;
-		}
-
-		if (lb != 0)
-		{
-			dot /= lb;
-		}
-
-		return Math.acos(dot);
+		// Rounding can take the cosine of parallel vectors past 1
+		return Math.acos(cosine > 1 ? 1 : (cosine < -1 ? -1 : cosine));
 	}
 
 	/**
@@ -413,9 +404,12 @@ class Vector3D
 		Vector3D objects are nearly equal if the value of all the elements of the two
 		vertices are equal, or the result of the comparison is within the tolerance range.
 		The difference between two elements must be less than the number specified as the
-		tolerance parameter. If the third optional parameter is set to true, all four
-		elements of the Vector3D objects, including the w property, are compared.
-		Otherwise, only the x, y, and z elements are included in the comparison.
+		tolerance parameter. Unless the third optional parameter is set to true, only the
+		x, y, and z elements are included in the comparison.
+
+		If it is set to true, and the x, y, and z elements are near enough, Flash gives the current Vector3D object the w property of
+		`toCompare`, and compares that with the tolerance, not the difference of the two.
+		So does OpenFL.
 
 		@param	toCompare	The Vector3D object to be compared with the current Vector3D
 		object.
@@ -423,16 +417,18 @@ class Vector3D
 		between the values of the Vector3D element specified in the toCompare parameter
 		and the current Vector3D element is less than the tolerance number, the two values
 		are considered nearly equal.
-		@param	allFour	An optional parameter that specifies whether the `w` property of
-		the Vector3D objects is used in the comparison.
+		@param	allFour	An optional parameter that specifies whether the `w` property is
+		used in the comparison.
 		@returns	A value of `true` if the specified Vector3D object is nearly equal to the current Vector3D object; `false` if it is not equal.
 	**/
 	public function nearEquals(toCompare:Vector3D, tolerance:Float, ?allFour:Bool = false):Bool
 	{
-		return Math.abs(x - toCompare.x) < tolerance
-			&& Math.abs(y - toCompare.y) < tolerance
-			&& Math.abs(z - toCompare.z) < tolerance
-			&& (!allFour || Math.abs(w - toCompare.w) < tolerance);
+		if (!(Math.abs(x - toCompare.x) < tolerance && Math.abs(y - toCompare.y) < tolerance && Math.abs(z - toCompare.z) < tolerance)) return false;
+		if (!allFour) return true;
+
+		// Flash sets w where a difference would be expected
+		w = toCompare.w;
+		return Math.abs(w) < tolerance;
 	}
 
 	/**
