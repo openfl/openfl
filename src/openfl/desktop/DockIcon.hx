@@ -1,7 +1,12 @@
 package openfl.desktop;
 
 #if (!flash && sys && (!flash_doc_gen || air_doc_gen))
+import openfl.display.NativeMenu;
 import openfl.errors.IllegalOperationError;
+#if (lime >= "8.4.0")
+import lime.ui.DockIcon as LimeDockIcon;
+import openfl.display._internal.NativeMenuView;
+#end
 
 /**
 	The DockIcon class represents the macOS-style dock icon.
@@ -9,7 +14,8 @@ import openfl.errors.IllegalOperationError;
 	You can test for support at run time using the
 	`NativeApplication.supportsDockIcon` property.
 
-	_OpenFL target support:_ Not currently supported, except when targeting AIR.
+	_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0 or
+	later.
 
 	_Adobe AIR profile support:_ This feature is supported on all desktop
 	operating systems, but it is not supported on mobile devices or AIR for TV
@@ -38,20 +44,36 @@ import openfl.errors.IllegalOperationError;
 **/
 class DockIcon extends InteractiveIcon
 {
-	@:noCompletion public function new()
+	#if (lime >= "8.4.0")
+	@:noCompletion private var __menuView:NativeMenuView;
+	#end
+
+	private function new()
 	{
 		super();
 	}
 
-	#if false
 	/**
 		The system-supplied menu of this dock icon.
 
 		Any items in the menu are displayed above the standard items. The
 		standard items cannot be modified or removed.
 	**/
-	// public var menu:NativeMenu;
-	#end
+	public var menu(default, set):NativeMenu;
+
+	@:noCompletion private function set_menu(value:NativeMenu):NativeMenu
+	{
+		menu = value;
+
+		#if (lime >= "8.4.0")
+		var previousView = __menuView;
+		__menuView = value != null ? new NativeMenuView(value, true) : null;
+		LimeDockIcon.menu = value != null ? __menuView.menu : null;
+		if (previousView != null) previousView.dispose();
+		#end
+
+		return value;
+	}
 
 	/**
 		Notifies the user that an event has occurred that may require attention.
@@ -64,8 +86,24 @@ class DockIcon extends InteractiveIcon
 	**/
 	public function bounce(priority:NotificationType = INFORMATIONAL):Void
 	{
+		#if (lime >= "8.4.0")
+		LimeDockIcon.bounce(priority == CRITICAL);
+		#else
 		throw new IllegalOperationError("Not supported");
+		#end
 	}
+
+	#if (lime >= "8.4.0")
+	@:noCompletion private override function __getSize():Float
+	{
+		return 128;
+	}
+
+	@:noCompletion private override function __updateBitmap():Void
+	{
+		LimeDockIcon.icon = __bitmap != null ? __bitmap.image : null;
+	}
+	#end
 }
 #else
 #if air

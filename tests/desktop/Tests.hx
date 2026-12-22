@@ -1,0 +1,27 @@
+import utest.Runner;
+import utest.ui.Report;
+
+class Tests
+{
+	public static function main()
+	{
+		var runner = new Runner();
+		#if (!flash || air)
+		runner.addCase(new ClipboardDataTest());
+		#if (sys || air)
+		runner.addCase(new InteractiveIconTest());
+		#end
+		runner.addCase(new NativeDragEventTest());
+		runner.addCase(new NativeDragManagerTest());
+		#if (sys || air)
+		runner.addCase(new ScreenMouseEventTest());
+		#end
+		runner.addCase(new StageFocusTest());
+		#end
+		#if (!flash && lime >= "8.4.0")
+		runner.addCase(new NativeDragTest());
+		#end
+		Report.create(runner);
+		runner.run();
+	}
+}
