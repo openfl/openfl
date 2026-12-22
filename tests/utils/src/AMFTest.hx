@@ -26,6 +26,7 @@ class AMFTest extends Test
 		Lib.registerClassAlias("al.One", AMFOne);
 		Lib.registerClassAlias("al.Two", AMFTwo);
 		Lib.registerClassAlias("al.Ext", AMFExternal);
+		Lib.registerClassAlias("al.Err", AMFError);
 		AMFExternal.reads = null;
 		AMFExternal.writes = null;
 	}
@@ -289,6 +290,14 @@ class AMFTest extends Test
 		floats[1.5] = "x";
 		checkWrites("030003312e3502000178000009", "1103000607312e35060378", floats);
 
+		// ActionScript has more digits of it than most targets of Haxe
+		floats = new Dictionary<Float, String>();
+		floats[0.1 + 0.2] = "x";
+		checkWrites("0300" + "13302e3330303030303030303030303030303034" + "02000178000009", "11030006" + "27302e3330303030303030303030303030303034" + "060378", floats);
+		var bools = new Dictionary<Object, Int>();
+		bools[true] = 1;
+		checkWrites("03000474727565003ff0000000000000000009", "11030006097472756504" + "01", bools);
+
 		var key = {a: 1};
 		var objects = new Dictionary<{}, Dynamic>();
 		objects[key] = key;
@@ -304,6 +313,54 @@ class AMFTest extends Test
 		checkName("[class AMFOne]", AMFOne);
 		checkName("[object AMFOne]", new AMFOne());
 		checkName("named", new AMFNamed());
+	}
+
+	#if !flash
+	public function test_write_what_flash_does_not_have()
+	{
+		Assert.equals("0c0361", write(AMF3, haxe.io.Bytes.ofString("a")));
+		Assert.equals("0c01", write(AMF3, haxe.io.Bytes.ofString("")));
+		var type:Dynamic = haxe.ds.Option;
+		Assert.equals(2004, errorID(function() write(AMF3, type)));
+		Assert.equals(2004, errorID(function() write(AMF3, haxe.ds.Option.None)));
+		// the bits that AIR writes for its own NaN
+		checkWrites("007fffffffe0000000", "057fffffffe0000000", Math.NaN);
+	}
+
+	public function test_write_rtti()
+	{
+		// `@:rtti` tells what is public, where a name with _ is private otherwise
+		Assert.equals("0a1301" + "0f5f7075626c6963" + "0401", write(AMF3, new AMFRtti()));
+	}
+
+	public function test_read_numbers_kinds()
+	{
+		// a whole number is an int in ActionScript
+		var ints = [0, 5, -5, 268435456];
+		for (value in ints)
+		{
+			Assert.equals("TInt", Std.string(Type.typeof(read(AMF0, write(AMF0, value)))), Std.string(value));
+		}
+		for (value in [1.5, 2147483648.0, -2147483649.0, 1e21])
+		{
+			Assert.equals("TFloat", Std.string(Type.typeof(read(AMF0, write(AMF0, value)))), Std.string(value));
+		}
+	}
+	#end
+
+	public function test_read_negative_zero()
+	{
+		var zero:Float = read(AMF0, "008000000000000000");
+		Assert.isTrue(1 / zero < 0);
+		zero = read(AMF0, "000000000000000000");
+		Assert.isTrue(1 / zero > 0);
+	}
+
+	public function test_read_error()
+	{
+		var error:AMFError = read(AMF3, "0a130d616c2e457272" + "0f6d657373616765" + "0603" + "61");
+		Assert.isTrue((error is AMFError));
+		Assert.equals("a", error.message);
 	}
 
 	private static function checkName(name:String, key:Dynamic, ?pos:haxe.PosInfos):Void
@@ -898,6 +955,9 @@ class AMFTest extends Test
 	{
 		var array:Array<Dynamic> = read(AMF0, "08000fffff000009");
 		Assert.equals(0xFFFFF, array.length);
+		array = read(AMF0, "0800000000" + "000731303438353735" + "0101" + "000009");
+		Assert.equals(0x100000, array.length);
+		Assert.equals(true, array[0xFFFFF]);
 	}
 
 	public function test_read_dictionary_in_itself()
@@ -933,6 +993,11 @@ class AMFTest extends Test
 		var ints:Dictionary<Object, String> = read(AMF3, "110300060335060378");
 		Assert.equals("x", ints[5]);
 
+		// what only starts with a number is none
+		names = read(AMF3, "1103000605" + "3561" + "0401");
+		Assert.equals(1, names["5a"]);
+		Assert.isFalse(names.exists("5"));
+
 		var mixed:Dictionary<Object, Int> = read(AMF3, "11050006036b0401" + "0a0b01010402");
 		var count = 0;
 		for (key in mixed)
@@ -941,6 +1006,20 @@ class AMFTest extends Test
 		}
 		Assert.equals(3, count);
 		Assert.equals(1, mixed["k"]);
+		mixed["m"] = 5;
+		Assert.isTrue(mixed.exists("m"));
+		Assert.isTrue(mixed.remove("k"));
+		Assert.isFalse(mixed.exists("k"));
+		Assert.equals(5, mixed["m"]);
+
+		mixed = read(AMF3, "11050006" + "03350401" + "0a0b01010402");
+		count = 0;
+		for (key in mixed)
+		{
+			count += mixed[key];
+		}
+		Assert.equals(3, count);
+		Assert.equals(1, mixed[5]);
 
 		// and those that were not read
 		var other = new Dictionary<Object, Int>();
@@ -1314,7 +1393,29 @@ class AMFOther
 class AMFStatic
 {
 	public static var stat:Int = 12;
+	#if !flash // where Haxe makes it public
+	private static var _hidden:Int = 13;
+	#end
+
+	public static function method():Int
+	{
+		return stat;
+	}
 }
+
+class AMFError extends Error {}
+
+#if !flash
+@:rtti
+class AMFRtti
+{
+	public var _public:Int = 1;
+
+	private var hidden:Int = 2;
+
+	public function new() {}
+}
+#end
 
 class AMFThrows
 {

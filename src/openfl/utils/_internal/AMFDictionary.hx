@@ -66,7 +66,6 @@ class AMFDictionary implements IMap<Dynamic, Dynamic>
 
 	@:noCompletion private static function __getKey(key:Dynamic):Dynamic
 	{
-		if ((key is Int)) return Std.int(key);
 		if (!(key is String) && !(key is Float) && !(key is Bool)) return key;
 		var name = Std.string(key);
 		var index = parseIndex(name);

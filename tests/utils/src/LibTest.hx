@@ -86,6 +86,12 @@ class LibTest extends Test
 		Assert.equals("é", Lib.unescapeMultiByte("%c3%a9"));
 		Assert.equals("é", Lib.unescapeMultiByte("é"));
 		Assert.equals("éé", Lib.unescapeMultiByte("%C3%A9é"));
+		// what starts no character, though as many bytes follow as after F0
+		#if !flash
+		// Flash Player gives two halves of a character above the last one there is
+		Assert.equals("\u00F5\u0080\u0080\u0080", Lib.unescapeMultiByte("%F5%80%80%80"));
+		#end
+		Assert.equals("\u0080\u0080\u0080\u0080", Lib.unescapeMultiByte("%80%80%80%80"));
 		Assert.equals("€", Lib.unescapeMultiByte("%E2%82%AC"));
 		Assert.equals("😀", Lib.unescapeMultiByte("%F0%9F%98%80"));
 		Assert.equals("A1", Lib.unescapeMultiByte("%411"));
