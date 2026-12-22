@@ -18,7 +18,8 @@ class NativeApplicationTest extends Test
 {
 	private var application:NativeApplication = NativeApplication.nativeApplication;
 
-	public function test_activate():Void
+	@:timeout(5000)
+	public function test_activate(async:utest.Async):Void
 	{
 		// AIR 32 gives no error for any of these
 		application.activate();
@@ -26,7 +27,12 @@ class NativeApplicationTest extends Test
 		var window = new NativeWindow(new NativeWindowInitOptions());
 		window.close();
 		application.activate(window);
-		Assert.notEquals(window, application.activeWindow);
+		// at once, AIR still names the closed window as the active one
+		haxe.Timer.delay(function():Void
+		{
+			Assert.notEquals(window, application.activeWindow);
+			async.done();
+		}, 300);
 	}
 
 	#if !flash
