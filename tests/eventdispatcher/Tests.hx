@@ -11,6 +11,7 @@ class Tests
 		runner.addCase(new EventPhaseTest());
 		runner.addCase(new EventTest());
 		runner.addCase(new ProgressEventTest());
+		runner.addCase(new StatusEventTest());
 		runner.addCase(new TextEventTest());
 		Report.create(runner);
 		runner.run();

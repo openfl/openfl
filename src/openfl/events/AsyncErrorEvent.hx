@@ -1,6 +1,8 @@
 package openfl.events;
 
 #if !flash
+import openfl.errors.Error;
+
 // import openfl.utils.ObjectPool;
 /**
 	An object dispatches an AsyncErrorEvent when an exception is thrown from
@@ -57,8 +59,8 @@ class AsyncErrorEvent extends ErrorEvent
 						  listeners can access this information through the
 						  `text` property.
 		@param error      The exception that occurred. If error is non-null,
-						  the event's `errorId` property is set from the
-						  error's `errorId` property.
+						  the event's `errorID` property is set from the
+						  error's `errorID` property.
 	**/
 	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, text:String = "", error:Dynamic = null):Void
 	{
@@ -66,6 +68,11 @@ class AsyncErrorEvent extends ErrorEvent
 
 		this.text = text;
 		this.error = error;
+
+		if ((error is Error))
+		{
+			errorID = (error : Error).errorID;
+		}
 	}
 
 	public override function clone():AsyncErrorEvent
