@@ -339,7 +339,8 @@ class SharedObjectTest extends Test
 	public function test_preventBackup()
 	{
 		Assert.isFalse(SharedObject.preventBackup);
-		SharedObject.preventBackup = true;
+		// an assignment has the value that was assigned, whatever the property makes of it
+		Assert.isTrue(SharedObject.preventBackup = true);
 		Assert.isFalse(SharedObject.preventBackup);
 	}
 
