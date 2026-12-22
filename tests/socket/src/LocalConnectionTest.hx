@@ -615,6 +615,22 @@ class LocalConnectionTest extends Test
 	}
 	#end
 
+	#if (!integration && !flash)
+	// Without an application there is no LoaderInfo to tell either
+	@:timeout(5000)
+	public function test_asyncError_noApplication(async:Async)
+	{
+		var log = [];
+		connect(name, {boom: function() throw new Error("from the method"), method: function() log.push("called")});
+
+		var connection = sender(log);
+		connection.send(name, "boom");
+		connection.send(name, "method");
+
+		expect(async, log, ["status", "status", "called"]);
+	}
+	#end
+
 	#if (integration && lime >= "8.4.0")
 	/**
 		The tests below stand in for another application with Lime's sockets,
