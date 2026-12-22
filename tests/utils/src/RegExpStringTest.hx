@@ -197,6 +197,26 @@ class RegExpStringTest extends Test
 		Assert.equals("a[" + nul + "]b", replace("a" + nul + "b", new RegExp("(" + nul + ")"), "[$1]"));
 	}
 
+	public function test_replaceDollarEdges()
+	{
+		// AIR 32 (air-oracle): a digit, or what stands next to the digits, after a $, with eleven groups
+		var eleven = new RegExp("(1)(2)(3)(4)(5)(6)(7)(8)(9)(0)(a)");
+		var cases = [
+			"$:" => "x$:y", "$/" => "x$/y", "$09" => "x99y", "$08" => "x88y", "$010" => "x110y", "$11" => "xay", "$12" => "x12y", "$1:" => "x1:y",
+			"$1/" => "x1/y", "$1" => "x1y", "$A" => "x$Ay", "$" => "x$y", "$$" => "x$y", "$$$" => "x$$y", "$&$" => "x1234567890a$y",
+			"a$b$1" => "xa$b1y", "$1$2" => "x12y", "$9" => "x9y", "$10$11" => "x0ay", "$0" => "x$0y", "$00" => "x$00y"
+		];
+		for (replacement => expected in cases)
+		{
+			Assert.equals(expected, replace("x1234567890ay", eleven, replacement), replacement);
+		}
+		var nineteen = new RegExp("(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)(l)(m)(n)(o)(p)(q)(r)(s)");
+		Assert.equals("<srb0>tu", replace("abcdefghijklmnopqrstu", nineteen, "<$19$18$20>"));
+		// a group that took no part, next to characters of more than one code unit
+		Assert.equals("x\u00e9<a>y\u00e9", replace("x\u00e9ay\u00e9", new RegExp("(a)(b)?"), "<$2$1>"));
+		Assert.equals("\u00e9<a>y\u00e9", replace("\u00e9ay\u00e9", new RegExp("(b)?(a)"), "<$1$2>"));
+	}
+
 	public function test_replaceFunction()
 	{
 		// Ruffle's string_replace: Flash Player's output
@@ -206,6 +226,11 @@ class RegExpStringTest extends Test
 		Assert.equals("undefinedbbbb", replaceFunction("abbbb", new RegExp("a"), function(arguments) return "undefined"));
 		// the arguments: the match, each group (an empty string when unset), the index and the subject
 		Assert.equals("<<a,a,,,2,<<a>>>>", replaceFunction("<<a>>", new RegExp("(a)(b)?|(c)"), join));
+		// AIR 32 (air-oracle)
+		Assert.equals("ab\u00e9,a,,\u00e9,0,ab\u00e9", replaceFunction("ab\u00e9", new RegExp("(a)(x)?b(\u00e9)"), join));
+		Assert.equals("\u00e9a,,a,2,\u00e9abb", replaceFunction("\u00e9ab", new RegExp("(x)?(a)"), join));
+		Assert.equals("-aa", replaceFunction("aaa", new RegExp("a"), function(arguments) return "-"));
+		Assert.equals("---", replaceFunction("aaa", new RegExp("a", "g"), function(arguments) return "-"));
 
 		var pattern = new RegExp("simple", "g");
 		Assert.equals("this is complicated, really complicated.", replaceFunction("this is simple, really simple.", pattern, function(arguments)
@@ -229,6 +254,11 @@ class RegExpStringTest extends Test
 		Assert.equals("abc-", replaceFunction("abc", new RegExp("$"), dash));
 		// an empty match copies a whole character
 		Assert.equals("-\u{1F600}-é-", replace("\u{1F600}é", new RegExp("(?:)", "g"), "-"));
+		Assert.equals("é-", replace("é", new RegExp("$", "g"), "-"));
+		Assert.equals("é-", replaceFunction("é", new RegExp("$", "g"), dash));
+		Assert.equals("é-", replaceFunction("é", new RegExp("$"), dash));
+		Assert.equals("-é-一", replaceFunction("é一", new RegExp("x*", "g"), dash));
+		Assert.equals("-é-一-", replace("é一", new RegExp("x*", "g"), "-"));
 		// not global: from the start, once, lastIndex left
 		var re = new RegExp("a");
 		re.lastIndex = 3;
@@ -248,6 +278,72 @@ class RegExpStringTest extends Test
 		var count = function(arguments:Array<Dynamic>) return arguments.length + "";
 		Assert.equals("5b", replaceFunction("ab", new RegExp("(?P<x>a)(?P<y>z)?"), count));
 	}
+
+	public function test_codePoints()
+	{
+		// AIR 32 (air-oracle): UTF-16 code units, the characters a RegExp reads there, and the UTF-8 bytes they take. A lone
+		// surrogate reads as U+FFFD; Neko's strings hold none, and are given U+FFFD itself.
+		var cases = [
+			{units: [0x7F], points: [0x7F], bytes: 1},
+			{units: [0x80], points: [0x80], bytes: 2},
+			{units: [0x7FF], points: [0x7FF], bytes: 2},
+			{units: [0x800], points: [0x800], bytes: 3},
+			{units: [0xFFFF], points: [0xFFFF], bytes: 3},
+			{units: [0xD800, 0xDC00], points: [0x10000], bytes: 4},
+			{units: [0xDBFF, 0xDFFF], points: [0x10FFFF], bytes: 4},
+			{units: [0xD800], points: [0xFFFD], bytes: 3},
+			{units: [0xDBFF], points: [0xFFFD], bytes: 3},
+			{units: [0xDC00], points: [0xFFFD], bytes: 3},
+			{units: [0xDFFF], points: [0xFFFD], bytes: 3},
+			{units: [0xDFFF, 0xD800], points: [0xFFFD, 0xFFFD], bytes: 6},
+			{units: [0xD83D, 0xDE00, 0xD83D], points: [0x1F600, 0xFFFD], bytes: 7},
+			{units: [0xD83D, 0x78], points: [0xFFFD, 0x78], bytes: 4},
+			{units: [0xDBFF, 0xE000], points: [0xFFFD, 0xE000], bytes: 6},
+			{units: [0xD800, 0xDBFF], points: [0xFFFD, 0xFFFD], bytes: 6},
+			{units: [0xD7FF, 0xDC00], points: [0xD7FF, 0xFFFD], bytes: 6},
+			{units: [0xE000, 0xDC00], points: [0xE000, 0xFFFD], bytes: 6},
+			{units: [0xDC00, 0xDFFF], points: [0xFFFD, 0xFFFD], bytes: 6},
+			{units: [0xD800, 0xD800, 0xDC00], points: [0xFFFD, 0x10000], bytes: 7},
+			{units: [0xDC00, 0xD800, 0xDC00, 0xDC00], points: [0xFFFD, 0x10000, 0xFFFD], bytes: 10}
+		];
+		var utf16 = "\u{1F600}".length == 2;
+		for (item in cases)
+		{
+			var characters = [for (c in item.points) RegExpCorpusTest.codePoint(c)];
+			var clean = characters.join("");
+			var text = utf16 ? [for (unit in item.units) String.fromCharCode(unit)].join("") : clean;
+			var name = item.units.join(" ");
+			Assert.equals(characters.concat(["a"]).join(","), show(match(text + "a", new RegExp(".", "gs"))), name);
+			Assert.equals(clean, show(match(text, new RegExp(text))), name);
+			Assert.equals(characters.length + 1, search("b" + text + "a", new RegExp("a")), name);
+			Assert.equals("é" + clean + "[aé" + clean + "]b", replace("é" + text + "ab", new RegExp("a"), "[$&$`]"), name);
+			Assert.equals(clean + "-", replace(text, new RegExp("$", "g"), "-"), name);
+			Assert.equals(clean + "\u{1F600},", join(split(text + "\u{1F600}a", new RegExp("a"))), name);
+			Assert.equals(clean + item.bytes, replaceFunction(text + "a", new RegExp("a"), function(arguments) return Std.string(arguments[1])), name);
+		}
+	}
+
+	#if neko
+	public function test_malformedUtf8()
+	{
+		// AIR 32 (air-oracle): the characters in the string ByteArray.readUTFBytes() makes of these bytes. Neko's strings are
+		// the bytes themselves.
+		var cases = [
+			"80" => "80", "bf" => "bf", "c0" => "c0", "c3" => "c3", "c3 28" => "c3 28", "c3 a9" => "e9", "c2 80" => "80", "df bf" => "7ff",
+			"e0 a0 80" => "800", "e4 b8" => "e4 b8", "e4 b8 41" => "e4 b8 41", "e4 41 b8" => "e4 41 b8", "e4 b8 80" => "4e00", "ef bf bf" => "ffff",
+			"f0 90 80 80" => "10000", "f0 9f 98" => "f0 9f 98", "f0 9f 98 41" => "f0 9f 98 41", "f0 9f 98 80" => "1f600", "f4 8f bf bf" => "10ffff",
+			"41 c3" => "41 c3", "41 c3 a9 80 42" => "41 e9 80 42", "c3 c3 a9" => "c3 e9", "ff" => "ff", "e9 41 42" => "e9 41 42", "c1 81" => "c1 81"
+		];
+		for (bytes => expected in cases)
+		{
+			var text = [for (byte in bytes.split(" ")) String.fromCharCode(Std.parseInt("0x" + byte))].join("");
+			var points = [for (c in new openfl.utils._internal.RegExpSubject(text).chars) StringTools.hex(c).toLowerCase()];
+			Assert.equals(expected, points.join(" "), bytes);
+			// The parts are the bytes of the string
+			Assert.equals(text, new RegExp(".", "gs").match(text).groups.join(""), bytes);
+		}
+	}
+	#end
 
 	// Ruffle's string_split: Flash Player's output (the splits by a String are String's own)
 
@@ -279,6 +375,9 @@ class RegExpStringTest extends Test
 		Assert.equals("a,b,c", join(split("abc", new RegExp("", "g"))));
 		Assert.equals("a,b", join(split("abc", new RegExp(""), 2)));
 		Assert.equals("\u{1F600},é", join(split("\u{1F600}é", new RegExp(""))));
+		Assert.equals("é,b", join(split("éb", new RegExp(""))));
+		Assert.equals("a,,b,é,,b,", join(split("abéb", new RegExp("(x)?(b)"))));
+		Assert.equals("a,b,,é,b,,", join(split("abéb", new RegExp("(b)(x)?"))));
 		Assert.equals("a,1,b", join(split("a1b2c3", new RegExp("(\\d)"), 3)));
 		Assert.equals("a,1,b,2,c", join(split("a1b2c3", new RegExp("(\\d)"), 4)));
 		Assert.equals("a,", join(split("ab", new RegExp("b"))));

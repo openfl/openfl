@@ -152,7 +152,7 @@ class RegExp
 			var c = StringTools.fastCodeAt(__source, i);
 			// Flash Player's scan stops at a NUL
 			if (c == 0) break;
-			if (c == "(".code && i + 3 < length && __source.substr(i + 1, 3) == "?P<")
+			if (c == "(".code && __source.substr(i + 1, 3) == "?P<")
 			{
 				__namedGroups = true;
 			}
@@ -302,20 +302,14 @@ class RegExp
 			var start = captures[0];
 			var end = captures[1];
 			buffer.add(text.substring(last, start));
-			// The text between the $ patterns is copied in runs
-			var i = 0;
+			// The text between the $ patterns is copied in runs; a $ at the end stands for itself
+			var i = replacement.indexOf("$");
 			var run = 0;
-			var count = replacement.length;
-			while (i < count)
+			while (i >= 0 && i < replacement.length - 1)
 			{
-				if (StringTools.fastCodeAt(replacement, i) != "$".code || i + 1 >= count)
-				{
-					i++;
-					continue;
-				}
 				var next = StringTools.fastCodeAt(replacement, i + 1);
 				var insert:String = null;
-				var skip = 2;
+				var size = 2;
 				if (next == "$".code)
 				{
 					insert = "$";
@@ -331,14 +325,13 @@ class RegExp
 				else if (next == "'".code)
 				{
 					// avmplus copies what follows the match as a C string, which ends at a NUL
-					insert = text.substring(end, length);
-					var zero = insert.indexOf(String.fromCharCode(0));
-					if (zero >= 0) insert = insert.substr(0, zero);
+					insert = text.substring(end, length).split(String.fromCharCode(0))[0];
 				}
 				else if (next >= "0".code && next <= "9".code)
 				{
 					var group = next - "0".code;
-					var after = i + 2 < count ? StringTools.fastCodeAt(replacement, i + 2) : -1;
+					// Past the end this is no digit
+					var after = StringTools.fastCodeAt(replacement, i + 2);
 					if (after >= "0".code && after <= "9".code)
 					{
 						// Two digits name a group only when there are that many; Flash Player then moves on by two characters only from 10
@@ -347,25 +340,27 @@ class RegExp
 					}
 					if (group >= 1 && group <= groups)
 					{
-						insert = captures[2 * group] >= 0 ? text.substring(captures[2 * group], captures[2 * group + 1]) : "";
-						if (group >= 10) skip = 3;
+						insert = __groupText(text, captures, group, "");
+						if (group >= 10) size = 3;
 					}
 				}
 				if (insert == null)
 				{
-					i++;
-					continue;
+					size = 1;
 				}
-				buffer.addSub(replacement, run, i - run);
-				buffer.add(insert);
-				i += skip;
-				run = i;
+				else
+				{
+					buffer.addSub(replacement, run, i - run);
+					buffer.add(insert);
+					run = i + size;
+				}
+				i = replacement.indexOf("$", i + size);
 			}
-			buffer.addSub(replacement, run, count - run);
+			buffer.addSub(replacement, run);
 			last = __advance(text, buffer, start, end);
 			if (!__global) break;
 		}
-		if (last < length) buffer.add(text.substring(last, length));
+		buffer.add(text.substring(last, length));
 		return buffer.toString();
 	}
 
@@ -399,7 +394,7 @@ class RegExp
 			var arguments:Array<Dynamic> = [text.substring(start, end)];
 			for (group in 1...program.groupCount + 1)
 			{
-				arguments.push(captures[2 * group] >= 0 ? text.substring(captures[2 * group], captures[2 * group + 1]) : "");
+				arguments.push(__groupText(text, captures, group, ""));
 			}
 			arguments.push(text.utf8Offset(start));
 			arguments.push(subject);
@@ -408,7 +403,7 @@ class RegExp
 			last = __advance(text, buffer, start, end);
 			if (!__global) break;
 		}
-		if (last < length) buffer.add(text.substring(last, length));
+		buffer.add(text.substring(last, length));
 		return buffer.toString();
 	}
 
@@ -460,46 +455,39 @@ class RegExp
 			var size = captures[1] - at;
 			if (size == 0)
 			{
-				// An empty match takes one character, and ends the split unless the source is empty
-				at = start + 1;
+				// An empty match ends the split, unless the source is empty, which gives one character at a time
 				if (!empty) break;
-			}
-			if (at + size > length)
-			{
-				start = at + size;
-				break;
+				if (start == length) return out;
+				at = start + 1;
 			}
 			out.push(text.substring(start, at));
 			count++;
 			if (count >= limit) break;
 			for (group in 1...__program.groupCount + 1)
 			{
-				out.push(captures[2 * group] >= 0 ? text.substring(captures[2 * group], captures[2 * group + 1]) : null);
+				out.push(__groupText(text, captures, group, null));
 				count++;
 				// Flash Player leaves only this loop here, so the next match still adds a part
 				if (count >= limit) break;
 			}
 			start = at + size;
 		}
-		if (count < limit && start <= length) out.push(text.substring(start, length));
+		if (count < limit) out.push(text.substring(start, length));
 		return out;
 	}
 
 	@:noCompletion private static function __compile(source:String, options:Int):RegExpProgram
 	{
 		var key = options + "/" + source;
-		var program = __cache.get(key);
-		if (program == null && !__cache.exists(key))
+		if (__cache.exists(key)) return __cache.get(key);
+		if (__cacheSize == 64)
 		{
-			program = RegExpCompiler.compile(source, options);
-			if (__cacheSize >= 64)
-			{
-				__cache = new Map();
-				__cacheSize = 0;
-			}
-			__cache.set(key, program);
-			__cacheSize++;
+			__cache = new Map();
+			__cacheSize = 0;
 		}
+		var program = RegExpCompiler.compile(source, options);
+		__cache.set(key, program);
+		__cacheSize++;
 		return program;
 	}
 
@@ -512,10 +500,19 @@ class RegExp
 	{
 		if (end == start && __global)
 		{
-			if (end < text.length) buffer.add(text.substring(end, end + 1));
+			buffer.add(text.substring(end, end + 1));
 			return end + 1;
 		}
 		return end;
+	}
+
+	/**
+		The text a group matched, or `unset` for a group that took no part.
+	**/
+	@:noCompletion private static function __groupText(text:RegExpSubject, captures:Array<Int>, group:Int, unset:String):String
+	{
+		var start = captures[2 * group];
+		return start < 0 ? unset : text.substring(start, captures[2 * group + 1]);
 	}
 
 	@:noCompletion private function __result(subject:RegExpSubject):RegExpMatch
@@ -525,7 +522,7 @@ class RegExp
 		var groups = [];
 		for (group in 0...program.groupCount + 1)
 		{
-			groups.push(captures[2 * group] >= 0 ? subject.substring(captures[2 * group], captures[2 * group + 1]) : null);
+			groups.push(__groupText(subject, captures, group, null));
 		}
 		var names = [];
 		var values = [];
@@ -533,9 +530,8 @@ class RegExp
 		{
 			for (i in 0...program.names.length)
 			{
-				var group = program.nameGroups[i];
 				names.push(program.names[i]);
-				values.push(captures[2 * group] >= 0 ? subject.substring(captures[2 * group], captures[2 * group + 1]) : "");
+				values.push(__groupText(subject, captures, program.nameGroups[i], ""));
 			}
 		}
 		return new RegExpMatch(groups, captures[0], subject.text, names, values);

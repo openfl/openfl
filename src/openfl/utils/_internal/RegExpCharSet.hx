@@ -86,21 +86,6 @@ package openfl.utils._internal;
 	}
 
 	/**
-		Adds everything in another set, which must not be negated as a whole.
-	**/
-	public function addSet(other:RegExpCharSet):Void
-	{
-		for (value in other.__ranges)
-		{
-			__ranges.push(value);
-		}
-		for (value in other.__properties)
-		{
-			__properties.push(value);
-		}
-	}
-
-	/**
 		Sorts and merges the ranges and caches the answers for the first 256
 		code points. Call it once, after the last add.
 	**/
@@ -199,7 +184,7 @@ package openfl.utils._internal;
 				g == GENERAL_L || g == GENERAL_N;
 			case PROPERTY_SPACE: isSpace(c);
 			case PROPERTY_WORD: isWord(c);
-			case PROPERTY_UCN: c == "$".code || c == "@".code || c == "`".code || (c >= 0xA0 && (c < 0xD800 || c > 0xDFFF));
+			case PROPERTY_UCN: c == "$".code || c == "@".code || c == "`".code || c >= 0xA0;
 			case PROPERTY_GRAPH:
 				var category = RegExpUnicode.category(c);
 				var g = general(category);
@@ -211,10 +196,9 @@ package openfl.utils._internal;
 			case PROPERTY_PUNCT:
 				var g = general(RegExpUnicode.category(c));
 				g == GENERAL_P || (c < 128 && g == GENERAL_S);
-			case PROPERTY_DIGIT: isDigit(c);
+			case PROPERTY_DIGIT: RegExpUnicode.category(c) == RegExpUnicode.ND;
 			case PROPERTY_HSPACE: isHorizontalSpace(c);
-			case PROPERTY_VSPACE: isVerticalSpace(c);
-			default: false;
+			default: isVerticalSpace(c);
 		}
 	}
 
@@ -233,15 +217,6 @@ package openfl.utils._internal;
 	}
 
 	/**
-		`\d` with Unicode properties: a decimal digit of any script (Nd).
-	**/
-	public static function isDigit(c:Int):Bool
-	{
-		if (c < 128) return c >= "0".code && c <= "9".code;
-		return RegExpUnicode.category(c) == RegExpUnicode.ND;
-	}
-
-	/**
 		`\w` with Unicode properties: a letter or number of any script, or the
 		underscore.
 	**/
@@ -256,12 +231,12 @@ package openfl.utils._internal;
 	}
 
 	/**
-		`\s` with Unicode properties: `\h`, `\v` and the separators (Z).
+		`\s` with Unicode properties: `\h` and `\v`, which hold every
+		separator (Z).
 	**/
 	public static function isSpace(c:Int):Bool
 	{
-		if (isHorizontalSpace(c) || isVerticalSpace(c)) return true;
-		return c >= 128 && general(RegExpUnicode.category(c)) == GENERAL_Z;
+		return isHorizontalSpace(c) || isVerticalSpace(c);
 	}
 
 	public static function isHorizontalSpace(c:Int):Bool

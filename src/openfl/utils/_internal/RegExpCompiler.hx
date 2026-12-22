@@ -20,6 +20,7 @@ package openfl.utils._internal;
 
 	// The most a program may hold, as PCRE2 refuses a pattern that compiles too large
 	@:noCompletion private static inline var MAX_CODE:Int = 1048576;
+	@:noCompletion private static inline var MAX_CODE_POINT:Int = 0x10FFFF;
 	@:noCompletion private static inline var MAX_GROUPS:Int = 65535;
 	@:noCompletion private static inline var MAX_REPEAT:Int = 65535;
 	@:noCompletion private static inline var MAX_NAME:Int = 32;
@@ -587,7 +588,7 @@ package openfl.utils._internal;
 				while (__peek() >= "0".code && __peek() <= "7".code)
 				{
 					value = (value < 0 ? 0 : value) * 8 + __peek() - "0".code;
-					if (value > 0x10FFFF) __error();
+					if (value > MAX_CODE_POINT) __error();
 					__pos++;
 				}
 				if (value < 0 || __peek() != "}".code) __error();
@@ -631,7 +632,7 @@ package openfl.utils._internal;
 
 	@:noCompletion private static function __checkCodePoint(value:Int):Int
 	{
-		if (value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) __error();
+		if (value > MAX_CODE_POINT || (value >= 0xD800 && value <= 0xDFFF)) __error();
 		return value;
 	}
 
@@ -1584,37 +1585,28 @@ package openfl.utils._internal;
 				set.addProperty(RegExpCharSet.PROPERTY_SPACE, 0, negate);
 			case "word":
 				set.addProperty(RegExpCharSet.PROPERTY_WORD, 0, negate);
-			case "ascii", "xdigit":
-				var part = new RegExpCharSet();
-				if (name == "ascii")
-				{
-					part.addRange(0, 127);
-				}
-				else
-				{
-					part.addRange("0".code, "9".code);
-					part.addRange("A".code, "F".code);
-					part.addRange("a".code, "f".code);
-				}
+			case "ascii":
 				if (negate)
 				{
-					// Everything outside the part
-					var outside = new RegExpCharSet();
-					var low = 0;
-					var bounds = name == "ascii" ? [0, 127] : ["0".code, "9".code, "A".code, "F".code, "a".code, "f".code];
-					var i = 0;
-					while (i < bounds.length)
-					{
-						if (bounds[i] > low) outside.addRange(low, bounds[i] - 1);
-						low = bounds[i + 1] + 1;
-						i += 2;
-					}
-					outside.addRange(low, 0x10FFFF);
-					set.addSet(outside);
+					set.addRange(128, MAX_CODE_POINT);
 				}
 				else
 				{
-					set.addSet(part);
+					set.addRange(0, 127);
+				}
+			case "xdigit":
+				if (negate)
+				{
+					set.addRange(0, "0".code - 1);
+					set.addRange("9".code + 1, "A".code - 1);
+					set.addRange("F".code + 1, "a".code - 1);
+					set.addRange("f".code + 1, MAX_CODE_POINT);
+				}
+				else
+				{
+					set.addRange("0".code, "9".code);
+					set.addRange("A".code, "F".code);
+					set.addRange("a".code, "f".code);
 				}
 			default:
 				__error();

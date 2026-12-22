@@ -80,7 +80,7 @@ package openfl.utils._internal;
 	@:noCompletion private static var __scriptStarts:Array<Int>;
 	@:noCompletion private static var __scriptEnds:Array<Int>;
 	@:noCompletion private static var __scriptValues:Array<Int>;
-	@:noCompletion private static var __folds:Map<Int, Int>;
+	// The members of the case set of each code point that has another case, the lowest first
 	@:noCompletion private static var __caseSets:Map<Int, Array<Int>>;
 
 	/**
@@ -101,8 +101,8 @@ package openfl.utils._internal;
 	}
 
 	/**
-		The script of a code point, as an index into `scriptNames`, or -1 for
-		one in no script.
+		The script of a code point, as an index into `scriptNames`. All but
+		the surrogates have one: an unassigned code point is Common.
 	**/
 	public static function script(c:Int):Int
 	{
@@ -113,8 +113,7 @@ package openfl.utils._internal;
 			__scriptValues = [];
 			__decodeRanges(__scriptData(), __scriptStarts, __scriptEnds, __scriptValues);
 		}
-		var i = __find(__scriptStarts, __scriptEnds, c);
-		return i < 0 ? -1 : __scriptValues[i];
+		return __scriptValues[__find(__scriptStarts, __scriptEnds, c)];
 	}
 
 	/**
@@ -128,9 +127,8 @@ package openfl.utils._internal;
 			// ASCII letters fold to the upper case letter, the lowest of each set
 			return (c >= "a".code && c <= "z".code) ? c - 32 : c;
 		}
-		if (__folds == null) __decodeFolds();
-		var f = __folds.get(c);
-		return f == null ? c : f;
+		var set = caseSet(c);
+		return set == null ? c : set[0];
 	}
 
 	/**
@@ -139,9 +137,8 @@ package openfl.utils._internal;
 	**/
 	public static function caseSet(c:Int):Array<Int>
 	{
-		if (__folds == null) __decodeFolds();
-		var f = __folds.get(c);
-		return f == null ? null : __caseSets.get(f);
+		if (__caseSets == null) __decodeCaseSets();
+		return __caseSets.get(c);
 	}
 
 	/**
@@ -158,8 +155,8 @@ package openfl.utils._internal;
 	**/
 	public static function casedCodePoints():Iterator<Int>
 	{
-		if (__folds == null) __decodeFolds();
-		return __folds.keys();
+		if (__caseSets == null) __decodeCaseSets();
+		return __caseSets.keys();
 	}
 
 	@:noCompletion private static function __find(starts:Array<Int>, ends:Array<Int>, c:Int):Int
@@ -202,11 +199,10 @@ package openfl.utils._internal;
 		}
 	}
 
-	@:noCompletion private static function __decodeFolds():Void
+	@:noCompletion private static function __decodeCaseSets():Void
 	{
-		var folds = new Map<Int, Int>();
 		var sets = new Map<Int, Array<Int>>();
-		var numbers = __decode(__foldData());
+		var numbers = __decode(__caseData());
 		var first = 0;
 		var i = 0;
 		while (i < numbers.length)
@@ -220,13 +216,11 @@ package openfl.utils._internal;
 			}
 			for (member in members)
 			{
-				folds.set(member, first);
+				sets.set(member, members);
 			}
-			sets.set(first, members);
 			i += count + 1;
 		}
 		__caseSets = sets;
-		__folds = folds;
 	}
 
 	@:noCompletion private static function __decode(data:String):Array<Int>
@@ -400,7 +394,7 @@ package openfl.utils._internal;
 			+ "4200l0g20Bjl0120Ydl00Bc0DPul0BJWmB70B8l0EBkB70al0GtB701l0FU1B70KKtl0QtB70WBX1l0HfBe0F+Qfl";
 	}
 
-	@:noCompletion private static inline function __foldData():String
+	@:noCompletion private static inline function __caseData():String
 	{
 		return "0C1B001B001B001B001B001B001B001B001B001B011B0IGv01B001B001B001B001B001B001B011B0Jc01B001B001B001B001B001B001B0"
 			+ "1CrX7Y70bB001B001B001B001B011B0ID601B001B001B001B001B001B001B001B001B001B001B001B001B001B001B001B001B002B001B0"

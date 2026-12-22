@@ -132,9 +132,22 @@ class RegExpTest extends Test
 		Assert.isFalse(new RegExp("/a" + nul + "/g").global);
 		Assert.isTrue(new RegExp("/a" + nul + "/g").test("/a" + nul + "/g"));
 		Assert.isTrue(new RegExp("/a/g" + nul).global);
+		// AIR 32 (air-oracle): the source, and what follows its last slash as flags
+		for (source => flags in ["a//i" => "i", "\\//i/g" => "g", "///g" => "g", "/a/xgims" => "gimsx", "a(?P<" => "", "(?P<n" => "", "//" => "", "/" => ""])
+		{
+			Assert.equals("/" + source + "/" + flags, new RegExp(source).toString());
+		}
 		// flags given, even empty, turn the rule off
 		Assert.equals("//abc/g/", new RegExp("/abc/g", "").toString());
 		Assert.isFalse(new RegExp("/abc/g", "").global);
+	}
+
+	public function test_sourcesAndFlagsApart()
+	{
+		// AIR 32 (air-oracle): two patterns whose flags and source could be read as one another
+		Assert.isTrue(new RegExp("2a", "i").test("2A"));
+		Assert.isTrue(new RegExp("a", "sx").test("a"));
+		Assert.isFalse(new RegExp("a", "sx").test("2A"));
 	}
 
 	// Ruffle's regexp_multiargs: Flash Player's output; ActionScript 3.0 ignores the arguments after the flags
@@ -255,6 +268,13 @@ class RegExpTest extends Test
 		Assert.equals(2, plain.lastIndex);
 		Assert.isTrue(plain.test("aXa"));
 		Assert.equals(2, plain.lastIndex);
+		// AIR 32 (air-oracle): even where there is no match, or none after it
+		Assert.isNull(plain.exec("bbb"));
+		Assert.equals(2, plain.lastIndex);
+		Assert.isFalse(plain.test("bbb"));
+		Assert.equals(2, plain.lastIndex);
+		Assert.isTrue(plain.test("abb"));
+		Assert.equals(0, plain.exec("abb").index);
 
 		// test() moves lastIndex as exec() does
 		var re = new RegExp("a", "g");
@@ -502,7 +522,7 @@ class RegExpTest extends Test
 				var category = RegExpUnicode.category(c);
 				categories[category] = (categories[category] * 31 + c) % 1000003;
 				var script = RegExpUnicode.script(c);
-				if (script >= 0) scripts[script] = (scripts[script] * 31 + c) % 1000003;
+				scripts[script] = (scripts[script] * 31 + c) % 1000003;
 			}
 		}
 		var wrong:Array<String> = [];

@@ -10,10 +10,10 @@ package openfl.utils._internal;
 @:noCompletion class RegExpSubject
 {
 	/**
-		How many code units the target's strings use for U+1F600: 2 for
-		UTF-16, 4 for UTF-8 (Neko), 1 for code points.
+		Whether the target's strings are UTF-8 bytes, as Neko's are, and not
+		UTF-16.
 	**/
-	@:noCompletion private static var __unitsPerAstral:Int = "\u{1F600}".length;
+	@:noCompletion private static var __isUtf8:Bool = "\u{1F600}".length == 4;
 
 	public var chars(default, null):Array<Int>;
 	public var length(default, null):Int;
@@ -33,7 +33,7 @@ package openfl.utils._internal;
 		var clean:StringBuf = null;
 		var count = text.length;
 		var i = 0;
-		if (__unitsPerAstral == 4)
+		if (__isUtf8)
 		{
 			while (i < count)
 			{
@@ -56,8 +56,9 @@ package openfl.utils._internal;
 				var c = StringTools.fastCodeAt(text, i++);
 				if (c >= 0xD800 && c <= 0xDFFF)
 				{
-					var next = i < count ? StringTools.fastCodeAt(text, i) : 0;
-					if (c <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF && __unitsPerAstral == 2)
+					// Past the end this is no surrogate
+					var next = StringTools.fastCodeAt(text, i);
+					if (c <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF)
 					{
 						c = ((c - 0xD800) << 10) + (next - 0xDC00) + 0x10000;
 						i++;
@@ -92,10 +93,12 @@ package openfl.utils._internal;
 	}
 
 	/**
-		The text from code point `start` to code point `end`.
+		The text from code point `start` to code point `end`, or an empty
+		string when `start` is past the end of the text.
 	**/
 	public function substring(start:Int, end:Int):String
 	{
+		if (start >= length) return "";
 		if (__units == null) return __clean.substring(start, end);
 		return __clean.substring(__units[start], __units[end]);
 	}
@@ -112,7 +115,7 @@ package openfl.utils._internal;
 			var total = 0;
 			for (c in chars)
 			{
-				total += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+				total += RegExpProgram.unitCount(c);
 				offsets.push(total);
 			}
 			__utf8 = offsets;
@@ -122,18 +125,22 @@ package openfl.utils._internal;
 
 	@:noCompletion private static var __utf8Width:Int = 1;
 
+	/**
+		The code point at byte `i`, whose width goes to `__utf8Width`. A byte
+		that starts no character reads as itself, as in the strings that Flash
+		Player's `ByteArray.readUTFBytes()` makes of such bytes.
+	**/
 	@:noCompletion private static function __decodeUtf8(text:String, i:Int, count:Int):Int
 	{
 		var c = StringTools.fastCodeAt(text, i);
 		__utf8Width = 1;
-		if (c < 0x80) return c;
-		var extra = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
-		if (extra == 0 || i + extra >= count) return 0xFFFD;
+		var extra = c < 0xC2 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3;
+		if (extra == 0 || i + extra >= count) return c;
 		var value = c & (0x3F >> extra);
 		for (j in 1...extra + 1)
 		{
 			var next = StringTools.fastCodeAt(text, i + j);
-			if (next & 0xC0 != 0x80) return 0xFFFD;
+			if (next & 0xC0 != 0x80) return c;
 			value = (value << 6) | (next & 0x3F);
 		}
 		__utf8Width = extra + 1;
