@@ -331,7 +331,7 @@ class SoundMixerTest extends Test
 		A sound of a second that goes from silence to its loudest, played with
 		the sound off, or not at all where there is no audio device.
 	**/
-	@:timeout(4000)
+	@:timeout(15000)
 	public function test_computeSpectrumPlaying(async:Async)
 	{
 		var bytes = new ByteArray();
@@ -343,11 +343,24 @@ class SoundMixerTest extends Test
 		sound.loadPCMFromByteArray(bytes, 44100, "float", false);
 		Assert.equals(1000, sound.length);
 		#if js
-		// Howler makes its context with the first sound, and a sound played before that runs never starts
+		// Howler makes its context with the first sound, and a sound that is played before the context runs and the
+		// sound is decoded never starts
 		untyped Howler.ctx.resume();
+		waitFor(function() return untyped Howler.state == "running" && sound.__buffer.__srcHowl.state() == "loaded",
+			function() playingSound(sound, async));
+		#else
+		playingSound(sound, async);
 		#end
-		haxe.Timer.delay(function() playingSound(sound, async), #if js 500 #else 0 #end);
 	}
+
+	#if js
+	// Goes on once something is so, or after 5 seconds, for the test to say what is wrong
+	private function waitFor(isReady:Void->Bool, goOn:Void->Void, tries:Int = 100):Void
+	{
+		if (isReady() || tries == 0) goOn();
+		else haxe.Timer.delay(function() waitFor(isReady, goOn, tries - 1), 50);
+	}
+	#end
 
 	private function playingSound(sound:Sound, async:Async):Void
 	{
