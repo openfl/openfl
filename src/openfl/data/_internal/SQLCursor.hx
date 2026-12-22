@@ -69,7 +69,6 @@ package openfl.data._internal;
 		rows = [];
 		rowsAffected = 0;
 		unread = [];
-		usesTable = false;
 		__hasFailed = false;
 	}
 

@@ -90,8 +90,9 @@ package openfl.data._internal;
 	**/
 	public static function removeSuffix(type:String):String
 	{
-		var length = type.length - SUFFIX_LENGTH;
-		return length > 0 && getSuffix(type.substr(0, length)) == type.substr(length) ? type.substr(0, length) : type;
+		var end = type.length - SUFFIX_LENGTH;
+		var original = type.substring(0, end);
+		return getSuffix(original) == type.substring(end) ? original : type;
 	}
 }
 #end
