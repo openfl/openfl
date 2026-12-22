@@ -8,9 +8,12 @@ import openfl.display.NativeMenu;
 import openfl.display.NativeWindow;
 #if (lime >= "8.4.0")
 import lime.app.Application as LimeApplication;
+import lime.net.NetworkInterface;
 import openfl.display._internal.NativeMenuView;
 #end
+import openfl.events.Event;
 import openfl.events.EventDispatcher;
+import openfl.events.EventType;
 import openfl.system.Capabilities;
 import openfl.utils._internal.Lib;
 
@@ -23,10 +26,18 @@ import openfl.utils._internal.Lib;
 	The NativeApplication object is a singleton object, created automatically
 	at startup. Get the NativeApplication instance of an application with the
 	static property `NativeApplication.nativeApplication`.
+
+	@event networkChange Dispatched when a network interface of the device
+						 comes, goes, or gets other addresses. It needs Lime
+						 8.4.0 or later.
 **/
 class NativeApplication extends EventDispatcher
 {
 	@:noCompletion private static var __nativeApplication:NativeApplication;
+
+	#if (lime >= "8.4.0")
+	@:noCompletion private var __watchingNetwork:Bool = false;
+	#end
 
 	/**
 		The singleton instance of the `NativeApplication` object.
@@ -293,7 +304,8 @@ class NativeApplication extends EventDispatcher
 		__menu = value;
 
 		#if (lime >= "8.4.0")
-		if (supportsMenu && LimeApplication.current != null)
+		// Where supportsMenu is false, Lime keeps the menu and displays nothing
+		if (LimeApplication.current != null)
 		{
 			var previousView = __menuView;
 			__menuView = value != null ? new NativeMenuView(value, true) : null;
@@ -377,6 +389,29 @@ class NativeApplication extends EventDispatcher
 	{
 		super();
 	}
+
+	override public function addEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false, priority:Int = 0,
+			useWeakReference:Bool = false):Void
+	{
+		super.addEventListener(type, listener, useCapture, priority, useWeakReference);
+
+		#if (lime >= "8.4.0")
+		// Lime compares the network's interfaces once a second from here on
+		if (!__watchingNetwork && hasEventListener(Event.NETWORK_CHANGE))
+		{
+			__watchingNetwork = true;
+			NetworkInterface.onChange.add(network_onChange);
+		}
+		#end
+	}
+
+	#if (lime >= "8.4.0")
+	// Event Handlers
+	@:noCompletion private function network_onChange():Void
+	{
+		dispatchEvent(new Event(Event.NETWORK_CHANGE));
+	}
+	#end
 
 	/**
 		Terminates this application.

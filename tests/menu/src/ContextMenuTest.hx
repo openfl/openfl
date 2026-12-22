@@ -161,6 +161,18 @@ class ContextMenuTest extends MenuTest
 		Assert.equals("a,b", labels(menu));
 	}
 
+	public function test_submenuOfReplacedItem():Void
+	{
+		var menu = new ContextMenu();
+		var submenu = new NativeMenu();
+		var item = new ContextMenuItem("item");
+		item.submenu = submenu;
+		menu.customItems = [item];
+		Assert.equals(menu, submenu.parent);
+		menu.customItems = [];
+		Assert.isNull(submenu.parent);
+	}
+
 	public function test_customItemsSetToWrongItems():Void
 	{
 		var menu = new ContextMenu();

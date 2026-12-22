@@ -107,7 +107,22 @@ class Event
 	**/
 	public static inline var ADDED_TO_STAGE:EventType<Event> = "addedToStage";
 
-	// @:noCompletion @:dox(hide) @:require(flash15) public static var BROWSER_ZOOM_CHANGE:String;
+	/**
+		The `Event.BROWSER_ZOOM_CHANGE` constant defines the value of the
+		`type` property of a `browserZoomChange` event object, which says that
+		the zoom of the browser window has changed.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The Stage object. |
+
+		_OpenFL target support:_ OpenFL does not dispatch this event.
+	**/
+	public static inline var BROWSER_ZOOM_CHANGE:EventType<Event> = "browserZoomChange";
 
 	/**
 		The `Event.CANCEL` constant defines the value of the `type` property
@@ -137,8 +152,39 @@ class Event
 	**/
 	public static inline var CHANGE:EventType<Event> = "change";
 
-	// @:noCompletion @:dox(hide) public static var CHANNEL_MESSAGE:String;
-	// @:noCompletion @:dox(hide) public static var CHANNEL_STATE:String;
+	/**
+		The `Event.CHANNEL_MESSAGE` constant defines the value of the `type`
+		property of a `channelMessage` event object. It is dispatched each
+		time a message has been sent through a MessageChannel object.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The MessageChannel object the message was sent through. |
+
+		@see `openfl.system.MessageChannel`
+	**/
+	public static inline var CHANNEL_MESSAGE:EventType<Event> = "channelMessage";
+
+	/**
+		The `Event.CHANNEL_STATE` constant defines the value of the `type`
+		property of a `channelState` event object. It is dispatched when the
+		`state` property of a MessageChannel object has changed.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The MessageChannel object whose state has changed. |
+
+		@see `openfl.system.MessageChannel`
+	**/
+	public static inline var CHANNEL_STATE:EventType<Event> = "channelState";
 
 	/**
 		The `Event.CLEAR` constant defines the value of the `type` property of
@@ -458,6 +504,23 @@ class Event
 	public static inline var MOUSE_LEAVE:EventType<Event> = "mouseLeave";
 
 	/**
+		The `Event.NETWORK_CHANGE` constant defines the value of the `type`
+		property of a `networkChange` event object. It is dispatched when a
+		network interface of the device comes, goes, or gets other addresses.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The NetworkInfo object, or the NativeApplication object. |
+
+		@see `openfl.net.NetworkInfo`
+	**/
+	public static inline var NETWORK_CHANGE:EventType<Event> = "networkChange";
+
+	/**
 		The `Event.OPEN` constant defines the value of the `type` property of
 		an `open` event object.
 		This event has the following properties:
@@ -640,6 +703,26 @@ class Event
 	public static inline var SOUND_COMPLETE:EventType<Event> = "soundComplete";
 
 	/**
+		The `Event.SUSPEND` constant defines the value of the `type` property
+		of a `suspend` event object. It is dispatched by the main application's
+		NativeApplication object on mobile devices when the operating system is
+		about to suspend the application, which has a short time to save what it
+		needs.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The NativeApplication object. |
+
+		_OpenFL target support:_ OpenFL does not dispatch this event. Listen for
+		`Event.DEACTIVATE` instead, which comes first on every target.
+	**/
+	public static inline var SUSPEND:EventType<Event> = "suspend";
+
+	/**
 		The `Event.TAB_CHILDREN_CHANGE` constant defines the value of the
 		`type` property of a `tabChildrenChange` event object.
 		This event has the following properties:
@@ -720,8 +803,39 @@ class Event
 	**/
 	public static inline var UNLOAD:EventType<Event> = "unload";
 
-	// @:noCompletion @:dox(hide) public static var VIDEO_FRAME:String;
-	// @:noCompletion @:dox(hide) public static var WORKER_STATE:String;
+	/**
+		The `Event.VIDEO_FRAME` constant defines the value of the `type`
+		property of a `videoFrame` event object. It is dispatched by a Camera
+		object when a new frame of video is available.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The Camera object that has the frame. |
+
+		_OpenFL target support:_ OpenFL does not dispatch this event.
+	**/
+	public static inline var VIDEO_FRAME:EventType<Event> = "videoFrame";
+
+	/**
+		The `Event.WORKER_STATE` constant defines the value of the `type`
+		property of a `workerState` event object. It is dispatched when the
+		`state` property of a Worker object has changed.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The Worker object whose state has changed. |
+
+		@see `openfl.system.Worker`
+	**/
+	public static inline var WORKER_STATE:EventType<Event> = "workerState";
 
 	/**
 		Indicates whether an event is a bubbling event. If the event can bubble,
@@ -969,7 +1083,8 @@ class Event
 
 		for (param in parameters)
 		{
-			arg = Reflect.field(this, param);
+			// getProperty(), since some events work out a property when it is asked for
+			arg = Reflect.getProperty(this, param);
 
 			if ((arg is String))
 			{

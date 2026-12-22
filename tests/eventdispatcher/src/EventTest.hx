@@ -11,6 +11,14 @@ import utest.Test;
 @:access(openfl.events.Event)
 class EventTest extends Test
 {
+	public function test_constants()
+	{
+		// AIR 32's values
+		Assert.equals("browserZoomChange", (Event.BROWSER_ZOOM_CHANGE : String));
+		Assert.equals("suspend", (Event.SUSPEND : String));
+		Assert.equals("videoFrame", (Event.VIDEO_FRAME : String));
+	}
+
 	public function test_bubbles()
 	{
 		var event = new Event(Event.ACTIVATE);

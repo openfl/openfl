@@ -10,7 +10,9 @@ import openfl.display3D.Context3DClearMask;
 import openfl.display3D.Context3D;
 import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
+import openfl.errors.RangeError;
 import openfl.errors.TypeError;
 import openfl.filters.BitmapFilter;
 import openfl.geom.ColorTransform;
@@ -1271,50 +1273,62 @@ class BitmapData implements IBitmapDrawable
 		bitmapData.encode(new Rectangle(0,0,640,480), new openfl.display.JPEGEncoderOptions(), byteArray);
 		```
 
-		@param	rect	The area of the BitmapData object to compress.
+		_OpenFL target support:_ OpenFL has no JPEG XR encoder, so a
+		JPEGXREncoderOptions is refused like any other object that is no
+		compressor.
+
+		@param	rect	The area of the BitmapData object to compress. The part of it that
+		is outside of the BitmapData is left out.
 		@param	compressor	The compressor type to use. Valid values are:
 		flash.display.PNGEncoderOptions, flash.display.JPEGEncoderOptions, and
 		flash.display.JPEGXREncoderOptions.
-		@param	byteArray	The output ByteArray to hold the encoded image.
+		@param	byteArray	The output ByteArray to hold the encoded image, which is written
+		at its position.
 		@return	A ByteArray containing the encoded image.
+		@throws	ArgumentError	The BitmapData is disposed (#2015), no pixel of it is in the
+		area (#2006), or the compressor cannot be used (#2004).
+		@throws	RangeError	The quality of the JPEGEncoderOptions is above 100 (#2006).
+		@throws	TypeError	The rect or the compressor is `null` (#2007).
 
 		@see [Compressing bitmap data](https://books.openfl.org/openfl-developers-guide/working-with-bitmaps/compressing-bitmap-data.html)
 	**/
 	public function encode(rect:Rectangle, compressor:Object, byteArray:ByteArray = null):ByteArray
 	{
+		if (!__isValid) throw new ArgumentError("Error #2015: Invalid BitmapData.", 2015);
+		if (rect == null) throw new TypeError("Error #2007: Parameter rectangle must be non-null.", 2007);
+		if (compressor == null) throw new TypeError("Error #2007: Parameter compressor must be non-null.", 2007);
+
+		var left = Math.max(0, __roundToEven(rect.left));
+		var top = Math.max(0, __roundToEven(rect.top));
+		var area = new Rectangle(left, top, Math.min(width, __roundToEven(rect.right)) - left, Math.min(height, __roundToEven(rect.bottom)) - top);
+		// written so that NaN is refused too
+		if (!(area.width > 0 && area.height > 0)) throw new ArgumentError("Error #2006: The supplied index is out of bounds.", 2006);
+
 		#if lime
-		if (!readable || rect == null) return byteArray = null;
-		if (byteArray == null) byteArray = new ByteArray();
-
-		var image = this.image;
-
-		if (!rect.equals(this.rect))
+		var jpeg:JPEGEncoderOptions = (compressor is JPEGEncoderOptions) ? compressor : null;
+		if (jpeg != null || (compressor is PNGEncoderOptions))
 		{
-			var matrix = Matrix.__pool.get();
-			matrix.tx = Math.round(-rect.x);
-			matrix.ty = Math.round(-rect.y);
+			if (jpeg != null && (jpeg.quality < 0 || jpeg.quality > 100))
+			{
+				throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+			}
+			if (!readable) return null;
 
-			var bitmapData = new BitmapData(Math.ceil(rect.width), Math.ceil(rect.height), true, 0);
-			bitmapData.draw(this, matrix);
+			var image = this.image;
+			if (!area.equals(this.rect))
+			{
+				var part = new BitmapData(Std.int(area.width), Std.int(area.height), transparent, 0);
+				part.copyPixels(this, area, new Point());
+				image = part.image;
+			}
 
-			image = bitmapData.image;
-
-			Matrix.__pool.release(matrix);
-		}
-
-		if ((compressor is PNGEncoderOptions))
-		{
-			byteArray.writeBytes(ByteArray.fromBytes(image.encode(PNG)));
-			return byteArray;
-		}
-		else if ((compressor is JPEGEncoderOptions))
-		{
-			byteArray.writeBytes(ByteArray.fromBytes(image.encode(JPEG, cast(compressor, JPEGEncoderOptions).quality)));
+			if (byteArray == null) byteArray = new ByteArray();
+			byteArray.writeBytes(ByteArray.fromBytes(jpeg != null ? image.encode(JPEG, jpeg.quality) : image.encode(PNG)));
 			return byteArray;
 		}
 		#end
 
-		return byteArray = null;
+		throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 	}
 
 	/**
@@ -3672,6 +3686,16 @@ class BitmapData implements IBitmapDrawable
 
 		__textureWidth = width;
 		__textureHeight = height;
+	}
+
+	/**
+		Rounds a coordinate as AIR does for `encode()`: a half goes to the even
+		number beside it.
+	**/
+	@:noCompletion private static function __roundToEven(value:Float):Float
+	{
+		var rounded = Math.ffloor(value + 0.5);
+		return rounded - value == 0.5 && rounded % 2 != 0 ? rounded - 1 : rounded;
 	}
 
 	@:noCompletion private function __setUVRect(context:Context3D, x:Float, y:Float, width:Float, height:Float):Void

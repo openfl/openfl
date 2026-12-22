@@ -6,13 +6,17 @@ import haxe.io.Path;
 import haxe.Serializer;
 import haxe.Unserializer;
 import openfl.errors.Error;
+import openfl.errors.TypeError;
 import openfl.events.EventDispatcher;
+import openfl.utils._internal.AMFSharedObject;
+import openfl.utils.ByteArray;
 import openfl.utils.Object;
 #if lime
 import lime.app.Application;
 import lime.system.System;
 #end
 #if (js && html5)
+import haxe.crypto.Base64;
 import js.Browser;
 #end
 #if sys
@@ -188,10 +192,22 @@ class SharedObject extends EventDispatcher
 		To set the object encoding on a per-object basis, rather than for all shared
 		objects created by the SWF file, set the objectEncoding property of the local
 		shared object instead.
+
+		On targets other than Flash and AIR, the default is `ObjectEncoding.HXSF`, the
+		format of `haxe.Serializer`, as in earlier versions of OpenFL. With
+		`ObjectEncoding.AMF3` or `ObjectEncoding.AMF0`, the file is one of Flash Player's,
+		which it can read. A shared object is read whichever format it was written in.
 	**/
 	public static var defaultObjectEncoding:ObjectEncoding = ObjectEncoding.DEFAULT;
 
-	// @:noCompletion @:dox(hide) @:require(flash11_7) public static var preventBackup:Bool;
+	/**
+		Whether the shared objects of the program are kept out of the backups
+		that iOS makes.
+
+		OpenFL does not do that: this is `false`, and setting it does nothing,
+		as in AIR on the systems that have no such backups.
+	**/
+	public static var preventBackup(get, set):Bool;
 
 	/**
 		Indicates the object on which callback methods are invoked. The
@@ -277,7 +293,8 @@ class SharedObject extends EventDispatcher
 	public var objectEncoding:ObjectEncoding;
 
 	/**
-		The current size of the shared object, in bytes.
+		The current size of the shared object, in bytes. It is 0 when the object has
+		no data.
 
 		Flash calculates the size of a shared object by stepping through all of
 		its data properties; the more data properties the object has, the longer
@@ -286,6 +303,13 @@ class SharedObject extends EventDispatcher
 		have a specific need for it.
 	**/
 	public var size(get, never):Int;
+
+	/**
+		What a browser's storage has instead of a file is text, and AMF is bytes,
+		so it is stored as Base64. This is how a file of Flash Player's begins
+		then, and no text of Haxe's serializer does.
+	**/
+	@:noCompletion private static inline var BASE64_START:String = "AL8";
 
 	@:noCompletion private static var __sharedObjects:Map<String, SharedObject>;
 
@@ -297,6 +321,16 @@ class SharedObject extends EventDispatcher
 	{
 		untyped global.Object.defineProperty(SharedObject.prototype, "size", {
 			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_size (); }")
+		});
+		untyped global.Object.defineProperty(SharedObject, "preventBackup", {
+			get: function()
+			{
+				return SharedObject.get_preventBackup();
+			},
+			set: function(value)
+			{
+				return SharedObject.set_preventBackup(value);
+			}
 		});
 	}
 	#end
@@ -324,26 +358,7 @@ class SharedObject extends EventDispatcher
 	public function clear():Void
 	{
 		data = {};
-
-		try
-		{
-			#if (js && html5)
-			var storage = Browser.getLocalStorage();
-
-			if (storage != null)
-			{
-				storage.removeItem(__localPath + ":" + __name);
-			}
-			#else
-			var path = __getPath(__localPath, __name);
-
-			if (FileSystem.exists(path))
-			{
-				FileSystem.deleteFile(path);
-			}
-			#end
-		}
-		catch (e:Dynamic) {}
+		__delete();
 	}
 
 	/**
@@ -393,7 +408,18 @@ class SharedObject extends EventDispatcher
 	}
 	#end
 
-	// @:noCompletion @:dox(hide) public static function deleteAll (url:String):Int;
+	/**
+		Meant to delete all shared objects of a domain. AIR has no such thing,
+		and neither has OpenFL: it throws an error for any URL.
+
+		@param url The domain or path.
+		@throws TypeError The URL is `null`.
+		@throws Error     The feature is not available.
+	**/
+	public static function deleteAll(url:String):Int
+	{
+		return __refuseURL(url);
+	}
 
 	/**
 		Immediately writes a locally persistent shared object to a local file. If
@@ -453,12 +479,14 @@ class SharedObject extends EventDispatcher
 	**/
 	public function flush(minDiskSpace:Int = 0):SharedObjectFlushStatus
 	{
-		if (Reflect.fields(data).length == 0)
+		var encodedData = __encode();
+
+		if (encodedData == null)
 		{
+			// as in Flash Player, nothing is left of what was stored before
+			__delete();
 			return SharedObjectFlushStatus.FLUSHED;
 		}
-
-		var encodedData = Serializer.run(data);
 
 		try
 		{
@@ -468,7 +496,7 @@ class SharedObject extends EventDispatcher
 			if (storage != null)
 			{
 				storage.removeItem(__localPath + ":" + __name);
-				storage.setItem(__localPath + ":" + __name, encodedData);
+				storage.setItem(__localPath + ":" + __name, __isAMF() ? Base64.encode(encodedData) : encodedData.toString());
 			}
 			#else
 			var path = __getPath(__localPath, __name);
@@ -479,9 +507,7 @@ class SharedObject extends EventDispatcher
 				__mkdir(directory);
 			}
 
-			var output = File.write(path, false);
-			output.writeString(encodedData);
-			output.close();
+			File.saveBytes(path, encodedData);
 			#end
 		}
 		catch (e:Dynamic)
@@ -492,7 +518,19 @@ class SharedObject extends EventDispatcher
 		return SharedObjectFlushStatus.FLUSHED;
 	}
 
-	// @:noCompletion @:dox(hide) public static function getDiskUsage (url:String):Int;
+	/**
+		Meant to tell how much of the disk the shared objects of a domain take.
+		AIR has no such thing, and neither has OpenFL: it throws an error for
+		any URL. `size` tells it of one shared object.
+
+		@param url The domain or path.
+		@throws TypeError The URL is `null`.
+		@throws Error     The feature is not available.
+	**/
+	public static function getDiskUsage(url:String):Int
+	{
+		return __refuseURL(url);
+	}
 
 	/**
 		Returns a reference to a locally persistent shared object that is only
@@ -660,7 +698,7 @@ class SharedObject extends EventDispatcher
 
 		if (!allowed)
 		{
-			throw new Error("Error #2134: Cannot create SharedObject.");
+			throw new Error("Error #2134: Cannot create SharedObject.", 2134);
 			return null;
 		}
 
@@ -680,28 +718,34 @@ class SharedObject extends EventDispatcher
 
 		if (!__sharedObjects.exists(id))
 		{
-			var encodedData:String = null;
+			var encodedData:Bytes = null;
 
 			try
 			{
 				#if (js && html5)
 				var storage = Browser.getLocalStorage();
+				var storedData:String = null;
 
 				if (localPath == null)
 				{
 					// Check old default path, first
 					if (storage != null)
 					{
-						encodedData = storage.getItem(Browser.window.location.href + ":" + name);
+						storedData = storage.getItem(Browser.window.location.href + ":" + name);
 						storage.removeItem(Browser.window.location.href + ":" + name);
 					}
 
 					localPath = Browser.window.location.pathname;
 				}
 
-				if (storage != null && encodedData == null)
+				if (storage != null && storedData == null)
 				{
-					encodedData = storage.getItem(localPath + ":" + name);
+					storedData = storage.getItem(localPath + ":" + name);
+				}
+
+				if (storedData != null)
+				{
+					encodedData = StringTools.startsWith(storedData, BASE64_START) ? Base64.decode(storedData) : Bytes.ofString(storedData);
 				}
 				#else
 				if (localPath == null) localPath = "";
@@ -710,7 +754,7 @@ class SharedObject extends EventDispatcher
 
 				if (FileSystem.exists(path))
 				{
-					encodedData = File.getContent(path);
+					encodedData = File.getBytes(path);
 				}
 				#end
 			}
@@ -721,11 +765,17 @@ class SharedObject extends EventDispatcher
 			sharedObject.__localPath = localPath;
 			sharedObject.__name = name;
 
-			if (encodedData != null && encodedData != "")
+			if (encodedData != null && encodedData.length > 0 && encodedData.get(0) == 0)
+			{
+				// as in Flash Player, a damaged value throws here
+				var data = AMFSharedObject.decode(name, ByteArray.fromBytes(encodedData));
+				if (data != null) sharedObject.data = data;
+			}
+			else if (encodedData != null && encodedData.length > 0)
 			{
 				try
 				{
-					var unserializer = new Unserializer(encodedData);
+					var unserializer = new Unserializer(encodedData.toString());
 					unserializer.setResolver(cast {resolveEnum: Type.resolveEnum, resolveClass: __resolveClass});
 					sharedObject.data = unserializer.unserialize();
 				}
@@ -959,6 +1009,15 @@ class SharedObject extends EventDispatcher
 		#end
 	}
 
+	@:noCompletion private static function __refuseURL(url:String):Int
+	{
+		if (url == null)
+		{
+			throw new TypeError("Error #2007: Parameter url must be non-null.", 2007);
+		}
+		throw new Error("Error #2014: Feature is not available at this time.", 2014);
+	}
+
 	@:noCompletion private static function __resolveClass(name:String):Class<Dynamic>
 	{
 		if (name != null)
@@ -1003,18 +1062,72 @@ class SharedObject extends EventDispatcher
 		}
 	}
 
-	// Getters & Setters
-	@:noCompletion private function get_size():Int
+	/**
+		What is stored of the data, or null if there is none.
+	**/
+	@:noCompletion private function __encode():Bytes
+	{
+		if (__isAMF())
+		{
+			var bytes = AMFSharedObject.encode(__name, objectEncoding, data);
+			// a ByteArray can have room for more than it holds
+			return bytes != null ? (bytes : Bytes).sub(0, bytes.length) : null;
+		}
+		return Reflect.fields(data).length > 0 ? Bytes.ofString(Serializer.run(data)) : null;
+	}
+
+	@:noCompletion private function __delete():Void
 	{
 		try
 		{
-			var d = Serializer.run(data);
-			return Bytes.ofString(d).length;
+			#if (js && html5)
+			var storage = Browser.getLocalStorage();
+
+			if (storage != null)
+			{
+				storage.removeItem(__localPath + ":" + __name);
+			}
+			#else
+			var path = __getPath(__localPath, __name);
+
+			if (FileSystem.exists(path))
+			{
+				FileSystem.deleteFile(path);
+			}
+			#end
+		}
+		catch (e:Dynamic) {}
+	}
+
+	@:noCompletion private function __isAMF():Bool
+	{
+		return objectEncoding == AMF0 || objectEncoding == AMF3;
+	}
+
+	// Getters & Setters
+	@:noCompletion private static function get_preventBackup():Bool
+	{
+		return false;
+	}
+
+	@:noCompletion private static function set_preventBackup(value:Bool):Bool
+	{
+		return false;
+	}
+
+	@:noCompletion private function get_size():Int
+	{
+		var encodedData:Bytes = null;
+		try
+		{
+			encodedData = __encode();
 		}
 		catch (e:Dynamic)
 		{
-			return 0;
+			// an object that AMF cannot write is an error in Flash Player as well
+			if (__isAMF()) throw e;
 		}
+		return encodedData != null ? encodedData.length : 0;
 	}
 }
 #else

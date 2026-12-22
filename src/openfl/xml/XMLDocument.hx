@@ -87,6 +87,7 @@ class XMLDocument extends XMLNode
 		Note: Use the `createElement()` and `createTextNode()` methods to add
 		elements and text nodes to an XML document tree.
 	**/
+	@:keep // AMF finds the class by its name
 	public function new(source:String = null)
 	{
 		super(ELEMENT_NODE, null);

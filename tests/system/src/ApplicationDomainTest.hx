@@ -5,8 +5,10 @@ import openfl.errors.RangeError;
 import openfl.system.ApplicationDomain;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
+import openfl.Lib;
 import utest.Assert;
 import utest.Test;
+import Type.ValueType;
 
 // Every value here is what AIR 32 (air-oracle) gives for the same operation.
 class ApplicationDomainTest extends Test
@@ -115,6 +117,39 @@ class ApplicationDomainTest extends Test
 		Assert.isNull(child.domainMemory);
 		Assert.isNull(fresh.domainMemory);
 		Assert.equals(memory, ApplicationDomain.currentDomain.domainMemory);
+	}
+
+	public function test_getQualifiedDefinitionNames()
+	{
+		var domain = ApplicationDomain.currentDomain;
+		var names = domain.getQualifiedDefinitionNames();
+		Assert.isTrue(names.indexOf("ApplicationDomainTest") > -1);
+
+		var missing:Array<String> = [];
+		for (name in names)
+		{
+			if (!domain.hasDefinition(name)) missing.push(name);
+		}
+		Assert.same([], missing);
+
+		#if !flash
+		// AIR has "::" before the class, as in its getQualifiedClassName(), which OpenFL's has not
+		Assert.isTrue(names.indexOf("openfl.system.ApplicationDomain") > -1);
+		Assert.equals("openfl.system.ApplicationDomain", Lib.getQualifiedClassName(domain));
+
+		// a Haxe enum is no class
+		Assert.equals(-1, names.indexOf(Type.getEnumName(ValueType)));
+
+		var unsorted = 0;
+		for (i in 1...names.length)
+		{
+			if (names[i - 1] >= names[i]) unsorted++;
+		}
+		Assert.equals(0, unsorted);
+
+		// AIR throws a TypeError here, since it finds no SWF file in the domain
+		Assert.equals(0, new ApplicationDomain().getQualifiedDefinitionNames().length);
+		#end
 	}
 
 	private static function bytes(length:Int):ByteArray
