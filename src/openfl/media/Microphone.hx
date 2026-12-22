@@ -307,7 +307,7 @@ import lime.media.AudioInputDevice;
 			sound.addEventListener(SampleDataEvent.SAMPLE_DATA, loopBack_onSampleData);
 			__loopBackData = [];
 			__loopBackPosition = 0;
-			__loopBackChannel = sound.play();
+			__loopBackChannel = sound.play(0, 0, __soundTransform);
 		}
 		else if (__loopBackChannel != null)
 		{
@@ -415,12 +415,6 @@ import lime.media.AudioInputDevice;
 			case 44: 44100;
 			default: rate * 1000;
 		}
-	}
-
-	// SampleDataEvent turns 1 into the lowest sample there is
-	@:noCompletion private static function __limit(sample:Float):Float
-	{
-		return Math.max(-1, Math.min(0x7FFF / 0x8000, sample));
 	}
 
 	// Opens the microphone while something wants its samples, and closes it after
@@ -562,11 +556,6 @@ import lime.media.AudioInputDevice;
 		var step = rate / 44100;
 		var length = __loopBackData.length;
 
-		// OpenFL plays samples from listeners at full volume and in the middle, whatever the transform of their channel is
-		var pan = Math.max(-1, Math.min(1, __soundTransform.pan));
-		var leftVolume = __soundTransform.volume * Math.sqrt(1 - pan);
-		var rightVolume = __soundTransform.volume * Math.sqrt(1 + pan);
-
 		for (i in 0...BLOCK_SIZE)
 		{
 			var index = Std.int(__loopBackPosition);
@@ -576,8 +565,8 @@ import lime.media.AudioInputDevice;
 				sample = __loopBackData[index];
 				__loopBackPosition += step;
 			}
-			event.data.writeFloat(__limit(sample * leftVolume));
-			event.data.writeFloat(__limit(sample * rightVolume));
+			event.data.writeFloat(sample);
+			event.data.writeFloat(sample);
 		}
 
 		var used = Std.int(__loopBackPosition);
@@ -742,6 +731,7 @@ import lime.media.AudioInputDevice;
 		}
 
 		__soundTransform = value.clone();
+		if (__loopBackChannel != null) __loopBackChannel.soundTransform = value;
 		return value;
 	}
 }

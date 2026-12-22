@@ -7,6 +7,9 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new AudioDeviceManagerTest());
+		#if !flash
+		runner.addCase(new GeneratedSoundTest());
+		#end
 		runner.addCase(new ID3InfoTest());
 		runner.addCase(new MicrophoneTest());
 		runner.addCase(new SampleDataEventTest());
