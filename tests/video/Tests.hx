@@ -8,6 +8,9 @@ class Tests
 		var runner = new Runner();
 		runner.addCase(new CameraRollTest());
 		runner.addCase(new CameraTest());
+		runner.addCase(new NetStreamTest());
+		runner.addCase(new VideoEventsTest());
+		runner.addCase(new VideoStreamSettingsTest());
 		runner.addCase(new VideoTest());
 		Report.create(runner);
 		#if sys

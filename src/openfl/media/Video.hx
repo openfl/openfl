@@ -9,6 +9,7 @@ import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
 import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
+import openfl.errors.RangeError;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -220,12 +221,16 @@ class Video extends DisplayObject
 
 		@param width  The width of the video, in pixels.
 		@param height The height of the video, in pixels.
+
+		@throws RangeError `width` or `height` is negative.
 	**/
 	public function new(width:Int = 320, height:Int = 240):Void
 	{
 		super();
 
 		__drawableType = VIDEO;
+		if (width < 0 || height < 0) throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+
 		__width = width != 0 ? width : 320;
 		__height = height != 0 ? height : 240;
 
@@ -274,10 +279,10 @@ class Video extends DisplayObject
 	**/
 	public function attachNetStream(netStream:NetStream):Void
 	{
-		__attach(null, netStream, #if (js && html5) null #else netStream != null ? netStream.__picture : null #end);
+		__attach(null, netStream, netStream != null ? netStream.__picture : null);
 
 		#if (js && html5)
-		if (__stream != null && __stream.__video != null && !__stream.__closed)
+		if (__stream != null && __stream.__video != null && !__stream.__closed && !__stream.__isAppending)
 		{
 			__stream.__video.play();
 		}
@@ -356,7 +361,8 @@ class Video extends DisplayObject
 	// The element that shows the video, or `null` when there is none
 	@:noCompletion private function __getElement():Dynamic
 	{
-		return __camera != null ? __camera.__picture.element : __stream != null ? __stream.__video : null;
+		// The element of the stream itself plays files, and its picture has that of appended bytes
+		return __stream != null && !__stream.__isAppending ? __stream.__video : __picture != null ? __picture.element : null;
 	}
 	#end
 
@@ -538,21 +544,17 @@ class Video extends DisplayObject
 	@:noCompletion private function get_videoHeight():Int
 	{
 		#if (js && html5)
-		var element = __getElement();
-		return element != null ? element.videoHeight : 0;
-		#else
-		return __picture != null ? __picture.height : 0;
+		if (__stream != null && !__stream.__isAppending) return __stream.__video != null ? __stream.__video.videoHeight : 0;
 		#end
+		return __picture != null ? __picture.height : 0;
 	}
 
 	@:noCompletion private function get_videoWidth():Int
 	{
 		#if (js && html5)
-		var element = __getElement();
-		return element != null ? element.videoWidth : 0;
-		#else
-		return __picture != null ? __picture.width : 0;
+		if (__stream != null && !__stream.__isAppending) return __stream.__video != null ? __stream.__video.videoWidth : 0;
 		#end
+		return __picture != null ? __picture.width : 0;
 	}
 }
 #else

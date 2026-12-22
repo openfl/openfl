@@ -108,7 +108,11 @@ import openfl.net.NetStream;
 
 		if (__netStream != null)
 		{
+			__attachPicture(__netStream.__picture);
+
 			#if (js && html5)
+			if (__netStream.__video == null) return;
+
 			if (__netStream.__video.readyState >= 2)
 			{
 				Timer.delay(function()
@@ -120,8 +124,6 @@ import openfl.net.NetStream;
 			{
 				__netStream.__video.addEventListener("canplay", __onCanPlay, false);
 			}
-			#else
-			__attachPicture(__netStream.__picture);
 			#end
 		}
 	}
@@ -189,16 +191,23 @@ import openfl.net.NetStream;
 			__pictureVersion = __picture.version;
 
 			#if (js && html5)
-			var gl = __context.gl;
-			__context.__bindGLTexture2D(__textureID);
-			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, __picture.element);
+			if (__picture.element != null)
+			{
+				var gl = __context.gl;
+				__context.__bindGLTexture2D(__textureID);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, __picture.element);
+			}
 			#elseif lime
-			__uploadFromImage(__picture.getBitmapData().image);
+			var bitmapData = __picture.getBitmapData();
+			if (bitmapData != null) __uploadFromImage(bitmapData.image);
 			#end
 		}
 
 		#if (js && html5)
-		if (__netStream != null && __netStream.__video.currentTime != __cacheTime && __netStream.__video.readyState >= 2)
+		if (__netStream != null
+			&& __netStream.__video != null
+			&& __netStream.__video.currentTime != __cacheTime
+			&& __netStream.__video.readyState >= 2)
 		{
 			var gl = __context.gl;
 

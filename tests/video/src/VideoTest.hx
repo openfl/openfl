@@ -1,6 +1,8 @@
 package;
 
 import openfl.display.Sprite;
+import openfl.errors.Error;
+import openfl.errors.RangeError;
 import openfl.media.Video;
 import utest.Assert;
 import utest.Test;
@@ -32,6 +34,23 @@ class VideoTest extends Test
 		video.attachCamera(null);
 		video.attachNetStream(null);
 		video.clear();
+	}
+
+	public function test_negativeSize()
+	{
+		for (size in [[-1, 0], [0, -1]])
+		{
+			try
+			{
+				new Video(size[0], size[1]);
+				Assert.fail("no error");
+			}
+			catch (e:Dynamic)
+			{
+				Assert.isTrue(Std.isOfType(e, RangeError));
+				Assert.equals(2006, (e : Error).errorID);
+			}
+		}
 	}
 
 	public function test_deblocking()

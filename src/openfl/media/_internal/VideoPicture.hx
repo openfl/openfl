@@ -78,6 +78,17 @@ class VideoPicture
 	}
 	#end
 
+	// Forgets the picture, which frees the memory of it
+	public function clear():Void
+	{
+		element = null;
+		__bitmapData = null;
+		#if (!(js && html5) && lime >= "8.4.0")
+		__data = null;
+		#end
+		version++;
+	}
+
 	// A picture that stays as this one is now
 	public function clone():VideoPicture
 	{
@@ -94,7 +105,8 @@ class VideoPicture
 	public function getBitmapData():BitmapData
 	{
 		#if (js && html5)
-		if (version > __bitmapDataVersion)
+		// A stream that was closed has no size any more
+		if (version > __bitmapDataVersion && width > 0)
 		{
 			var canvas:CanvasElement = cast Browser.document.createElement("canvas");
 			canvas.width = width;
