@@ -283,6 +283,17 @@ class SoundTest extends Test
 		Assert.equals(0, target.length);
 	}
 
+	#if (!flash && lime >= "8.4.0")
+	public function test_extractEmptyBuffer()
+	{
+		var target = new ByteArray();
+		var sound = Sound.fromAudioBuffer(new AudioBuffer());
+		Assert.equals(0, @:privateAccess sound.__getFrameRate());
+		Assert.equals(0, sound.extract(target, 10));
+		Assert.equals(0, target.length);
+	}
+	#end
+
 	public function test_extractNullTarget()
 	{
 		Assert.equals(0, pcm(100, function(i) return 0.25).extract(null, 4));

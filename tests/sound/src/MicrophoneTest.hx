@@ -352,6 +352,15 @@ class MicrophoneTest extends Test
 		Assert.same([1512, 1512, 1512, 1512, 1513], played().slice(0, 5));
 	}
 
+	public function test_loopBackThatWasOff()
+	{
+		var microphone = new Microphone();
+		microphone.setLoopBack(false);
+		microphone.setLoopBack(false);
+		Assert.isNull(microphone.__loopBackChannel);
+		Assert.isFalse(microphone.__loopBack);
+	}
+
 	public function test_loopBackVolume()
 	{
 		var microphone = new Microphone();
