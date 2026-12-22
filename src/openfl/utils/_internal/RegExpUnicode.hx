@@ -137,8 +137,7 @@ package openfl.utils._internal;
 	**/
 	public static function caseSet(c:Int):Array<Int>
 	{
-		if (__caseSets == null) __decodeCaseSets();
-		return __caseSets.get(c);
+		return __caseMap().get(c);
 	}
 
 	/**
@@ -155,8 +154,13 @@ package openfl.utils._internal;
 	**/
 	public static function casedCodePoints():Iterator<Int>
 	{
+		return __caseMap().keys();
+	}
+
+	@:noCompletion private static function __caseMap():Map<Int, Array<Int>>
+	{
 		if (__caseSets == null) __decodeCaseSets();
-		return __caseSets.keys();
+		return __caseSets;
 	}
 
 	@:noCompletion private static function __find(starts:Array<Int>, ends:Array<Int>, c:Int):Int

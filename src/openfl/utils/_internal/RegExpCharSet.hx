@@ -79,40 +79,12 @@ package openfl.utils._internal;
 	}
 
 	/**
-		Sorts and merges the ranges and caches the answers for the first 256
-		code points. Call it once, after the last add.
+		Caches the answers for the first 256 code points. Call it once, after
+		the last add.
 	**/
 	public function finish():Void
 	{
-		var pairs = [];
-		var i = 0;
-		while (i < __ranges.length)
-		{
-			pairs.push({low: __ranges[i], high: __ranges[i + 1]});
-			i += 2;
-		}
-		pairs.sort(function(a, b) return a.low - b.low);
-		var merged = [];
-		for (pair in pairs)
-		{
-			var last = merged.length - 1;
-			if (merged.length > 0 && pair.low <= merged[last] + 1)
-			{
-				if (pair.high > merged[last]) merged[last] = pair.high;
-			}
-			else
-			{
-				merged.push(pair.low);
-				merged.push(pair.high);
-			}
-		}
-		__ranges = merged;
-		var low = [];
-		for (c in 0...256)
-		{
-			low.push(__matchesSlow(c));
-		}
-		__low = low;
+		__low = [for (c in 0...256) __matchesSlow(c)];
 	}
 
 	public inline function matches(c:Int):Bool
@@ -131,8 +103,7 @@ package openfl.utils._internal;
 		var i = 0;
 		while (i < ranges.length)
 		{
-			if (c < ranges[i]) break;
-			if (c <= ranges[i + 1]) return true;
+			if (c >= ranges[i] && c <= ranges[i + 1]) return true;
 			i += 2;
 		}
 		var properties = __properties;

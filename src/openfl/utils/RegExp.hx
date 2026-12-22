@@ -305,8 +305,9 @@ class RegExp
 			// The text between the $ patterns is copied in runs; a $ at the end stands for itself
 			var i = replacement.indexOf("$");
 			var run = 0;
-			while (i >= 0 && i < replacement.length - 1)
+			while (i >= 0)
 			{
+				// Past the end this is none of the characters looked for
 				var next = StringTools.fastCodeAt(replacement, i + 1);
 				var insert:String = null;
 				var size = 2;
@@ -330,7 +331,6 @@ class RegExp
 				else if (next >= "0".code && next <= "9".code)
 				{
 					var group = next - "0".code;
-					// Past the end this is no digit
 					var after = StringTools.fastCodeAt(replacement, i + 2);
 					if (after >= "0".code && after <= "9".code)
 					{
@@ -344,11 +344,7 @@ class RegExp
 						if (group >= 10) size = 3;
 					}
 				}
-				if (insert == null)
-				{
-					size = 1;
-				}
-				else
+				if (insert != null)
 				{
 					buffer.addSub(replacement, run, i - run);
 					buffer.add(insert);

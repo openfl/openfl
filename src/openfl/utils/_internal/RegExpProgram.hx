@@ -38,12 +38,15 @@ package openfl.utils._internal;
 	public static inline var OP_NEWLINE:Int = 22;
 	public static inline var OP_GRAPHEME:Int = 23;
 	public static inline var OP_VERB:Int = 24;
-	public static inline var OP_ALT_START:Int = 25;
+	public static inline var OP_ALT_LAST:Int = 25;
 	public static inline var OP_SPLIT_ALT:Int = 26;
 
 	public static inline var LOOK_POSITIVE:Int = 0;
 	public static inline var LOOK_NEGATIVE:Int = 1;
 	public static inline var LOOK_ATOMIC:Int = 2;
+
+	// An atomic group that is an unlimited possessive repeat: see __commit()
+	public static inline var LOOK_POSSESSIVE:Int = 3;
 
 	public static inline var ASSERT_SUBJECT_START:Int = 0;
 	public static inline var ASSERT_LINE_START:Int = 1;
@@ -103,7 +106,11 @@ package openfl.utils._internal;
 	@:noCompletion private static inline var FRAME_LAZY:Int = 3;
 	@:noCompletion private static inline var FRAME_VERB:Int = 4;
 	@:noCompletion private static inline var FRAME_ALT:Int = 5;
-	@:noCompletion private static inline var FRAME_ALT_START:Int = 6;
+	@:noCompletion private static inline var FRAME_ALT_LAST:Int = 6;
+
+	// This and higher ones, one for each group: what the group held before it was opened, and where it was open
+	// before. It gets that back when every way through the group has failed
+	@:noCompletion private static inline var FRAME_GROUP:Int = 7;
 
 	/**
 		PCRE2's default match limit: past this many steps back from one start,
@@ -118,8 +125,6 @@ package openfl.utils._internal;
 	public var registerCount:Int;
 	public var groupStarts:Array<Int>;
 
-	/** The id of the alternation that is the whole body of each group, or -1. **/
-	public var groupAlternations:Array<Int>;
 	public var names:Array<String>;
 	public var nameGroups:Array<Int>;
 	public var newline:Int;
@@ -150,13 +155,14 @@ package openfl.utils._internal;
 	@:noCompletion private var __openBase:Int;
 	@:noCompletion private var __markBase:Int;
 	@:noCompletion private var __keep:Int;
+	@:noCompletion private var __highest:Int;
 	@:noCompletion private var __startOffset:Int;
 	@:noCompletion private var __steps:Int;
 	@:noCompletion private var __skipTo:Int;
 	@:noCompletion private var __skipName:Int;
 	@:noCompletion private var __skipCount:Int;
 	@:noCompletion private var __skipIgnored:Int;
-	@:noCompletion private var __thenTarget:Int;
+	@:noCompletion private var __thenAt:Int;
 	@:noCompletion private var __acceptedAt:Int;
 	@:noCompletion private var __recursionGroups:Array<Int>;
 	@:noCompletion private var __recursionPositions:Array<Int>;
@@ -168,7 +174,6 @@ package openfl.utils._internal;
 		groupCount = 0;
 		registerCount = 0;
 		groupStarts = [];
-		groupAlternations = [];
 		names = [];
 		nameGroups = [];
 		newline = NEWLINE_ANY;
@@ -179,7 +184,6 @@ package openfl.utils._internal;
 		noStartOptimize = false;
 		matchLimit = MATCH_LIMIT;
 		markNames = [];
-		__regs = [];
 		__stack = [];
 	}
 
@@ -199,6 +203,9 @@ package openfl.utils._internal;
 		__openBase = 2 * (groupCount + 1);
 		__markBase = __openBase + groupCount + 1;
 		__keep = __markBase + registerCount;
+		// The highest group captured: what a group above it holds was left by a way that failed, and does not count
+		__highest = __keep + 1;
+		__regs = [for (i in 0...__highest + 1) -1];
 		// Group -1 stands for the pattern itself, outside every call
 		__recursionGroups = [-1];
 		__recursionPositions = [-1];
@@ -220,11 +227,8 @@ package openfl.utils._internal;
 					pos++;
 				}
 			}
-			for (i in 0...__keep)
-			{
-				__regs[i] = -1;
-			}
 			__regs[__keep] = pos;
+			__regs[__highest] = 0;
 			__top = 0;
 			// PCRE2 counts two for a match that never steps back
 			__steps = 2;
@@ -234,10 +238,16 @@ package openfl.utils._internal;
 			if (end >= 0)
 			{
 				var regs = __regs;
-				var out = [for (i in 0...__openBase) regs[i]];
-				out[0] = regs[__keep];
-				out[1] = end;
-				captures = out;
+				captures = [regs[__keep], end];
+				for (group in 1...groupCount + 1)
+				{
+					var captured = __isCaptured(group);
+					var from = captured ? regs[2 * group] : -1;
+					var to = captured ? regs[2 * group + 1] : -1;
+					captures.push(from);
+					// Flash Player gives a group that starts after its end, see __repeatedLength(), all the text from there
+					captures.push(to < from ? length : to);
+				}
 				found = true;
 				break;
 			}
@@ -284,6 +294,9 @@ package openfl.utils._internal;
 
 	/**
 		Undoes the register changes of the frames above `base` and drops them.
+		The groups keep what they hold: in PCRE2 10.22 only a group that has
+		failed in every way gets back what it held before, not one that a verb
+		or the end of an assertion leaves.
 	**/
 	@:noCompletion private function __unwind(base:Int):Void
 	{
@@ -300,9 +313,10 @@ package openfl.utils._internal;
 	/**
 		Drops the frames above `base` that are choices, keeping those that
 		restore registers, so that a later step back past this point still
-		restores them.
+		restores them. Those that restore groups stay only with `groups`: after
+		an assertion or a possessive repeat PCRE2 10.22 does not go back to them.
 	**/
-	@:noCompletion private function __commit(base:Int):Void
+	@:noCompletion private function __commit(base:Int, groups:Bool):Void
 	{
 		var stack = __stack;
 		var write = base;
@@ -310,16 +324,40 @@ package openfl.utils._internal;
 		var top = __top;
 		while (read < top)
 		{
-			if (stack[read] == FRAME_UNDO)
+			if (stack[read] == FRAME_UNDO || (groups && stack[read] >= FRAME_GROUP))
 			{
-				stack[write] = FRAME_UNDO;
-				stack[write + 1] = stack[read + 1];
-				stack[write + 2] = stack[read + 2];
+				for (i in 0...4)
+				{
+					stack[write + i] = stack[read + i];
+				}
 				write += 4;
 			}
 			read += 4;
 		}
 		__top = write;
+	}
+
+	/**
+		Ends group `group` at `pos`.
+	**/
+	@:noCompletion private function __capture(group:Int, pos:Int):Void
+	{
+		var highest = __regs[__highest];
+		if (group > highest)
+		{
+			for (i in 2 * highest + 2...2 * group)
+			{
+				__regs[i] = -1;
+			}
+			__set(__highest, group);
+		}
+		__regs[2 * group] = __regs[__openBase + group];
+		__regs[2 * group + 1] = pos;
+	}
+
+	@:noCompletion private function __isCaptured(group:Int):Bool
+	{
+		return group <= __regs[__highest] && __regs[2 * group] >= 0;
 	}
 
 	@:noCompletion private inline function __newlineLength(pos:Int):Int
@@ -429,14 +467,16 @@ package openfl.utils._internal;
 		for (i in 0...code[pc + 2])
 		{
 			var group = code[pc + 3 + i];
-			if (__regs[2 * group] >= 0) return __repeatedLength(__regs[2 * group], __regs[2 * group + 1], pos, code[pc + 1] == 1);
+			if (__isCaptured(group)) return __repeatedLength(__regs[2 * group], __regs[2 * group + 1], pos, code[pc + 1] == 1);
 		}
 		return 0;
 	}
 
 	/**
 		The length of the text from `start` to `end` when the same text is at
-		`pos`, or -1.
+		`pos`, or less than 0. After a (*THEN) in a loop a group can start
+		after its end, as in PCRE2 10.22: with the i flag that is an empty
+		text, and without it one that is nowhere.
 	**/
 	@:noCompletion private function __repeatedLength(start:Int, end:Int, pos:Int, caseless:Bool):Int
 	{
@@ -447,7 +487,7 @@ package openfl.utils._internal;
 			var b = chars[pos + i];
 			if (a != b && (!caseless || RegExpUnicode.fold(a) != RegExpUnicode.fold(b))) return -1;
 		}
-		return end - start;
+		return caseless && end < start ? 0 : end - start;
 	}
 
 	/**
@@ -632,22 +672,23 @@ package openfl.utils._internal;
 					__push(FRAME_ALT, code[pc + 2], pos, code[pc + 3]);
 					pc = code[pc + 1];
 
-				case OP_ALT_START:
-					__push(FRAME_ALT_START, 0, 0, code[pc + 1]);
-					pc += 2;
+				case OP_ALT_LAST:
+					__push(FRAME_ALT_LAST, code[pc + 1], 0, code[pc + 2]);
+					pc += 3;
 
 				case OP_JUMP:
 					pc = code[pc + 1];
 
 				case OP_OPEN:
-					__set(__openBase + code[pc + 1], pos);
+					var g = code[pc + 1];
+					__push(FRAME_GROUP + g, __regs[2 * g], __regs[2 * g + 1], __regs[__openBase + g]);
+					__regs[__openBase + g] = pos;
 					pc += 2;
 
 				case OP_CLOSE:
 					var g = code[pc + 1];
-					__set(2 * g, __regs[__openBase + g]);
-					__set(2 * g + 1, pos);
 					if (mode == MODE_CALL && g == group) return pos;
+					__capture(g, pos);
 					pc += 2;
 
 				case OP_MARK:
@@ -730,12 +771,12 @@ package openfl.utils._internal;
 					var result = code[pc] == OP_LOOK ? __run(pc + 4, pos, MODE_SUB, 0) : __runBehind(pc, pos);
 					if (result == RESULT_ERROR) return __pass(result, base);
 					// An (*ACCEPT) in an atomic group ends what is around the group as well
-					if (result == RESULT_ACCEPT && kind == LOOK_ATOMIC) return result;
+					if (result == RESULT_ACCEPT && kind >= LOOK_ATOMIC) return result;
 					// A verb that leaves a negative assertion makes it true
 					if ((result >= 0 || result == RESULT_ACCEPT) != (kind == LOOK_NEGATIVE))
 					{
-						__commit(lookBase);
-						if (kind == LOOK_ATOMIC) pos = result;
+						__commit(lookBase, kind == LOOK_ATOMIC);
+						if (kind >= LOOK_ATOMIC) pos = result;
 						// A \K in the condition of a conditional group does nothing
 						if (otherwise != -1) __set(__keep, keep);
 						pc = code[pc + 2];
@@ -764,12 +805,17 @@ package openfl.utils._internal;
 					__recursionGroups.push(g);
 					__recursionPositions.push(pos);
 					var callBase = __top;
+					var groups = __regs.slice(0, __markBase);
 					var result = __run(groupStarts[g], pos, MODE_CALL, g);
 					__recursionGroups.pop();
 					__recursionPositions.pop();
-					// The captures of the call go back to what they were before it, as in PCRE2 10.22, but not a \K
+					// The groups go back to what they held before the call, as in PCRE2 10.22, but not a \K
 					var keep = __regs[__keep];
 					__unwind(callBase);
+					for (i in 0...__markBase)
+					{
+						__regs[i] = groups[i];
+					}
 					if (result == RESULT_ERROR) return __pass(result, base);
 					if (result == RESULT_ACCEPT) result = __acceptedAt;
 					if (result >= 0)
@@ -793,9 +839,7 @@ package openfl.utils._internal;
 					var count = code[pc + 2];
 					for (i in 0...count)
 					{
-						var g = code[pc + 3 + i];
-						__set(2 * g, __regs[__openBase + g]);
-						__set(2 * g + 1, pos);
+						__capture(code[pc + 3 + i], pos);
 					}
 					if (code[pc + 1] == 0 && __recursionGroups.length == 1 && __refusesEmpty(pos))
 					{
@@ -864,7 +908,7 @@ package openfl.utils._internal;
 					{
 						// Only a (*THEN) in an alternation of this run goes no further than the run
 						if (verb == RESULT_SKIP_NAME && __findMark(base)) verb = RESULT_SKIP;
-						if (verb != RESULT_THEN || !__toAlternative(base, mode == MODE_CALL ? groupAlternations[group] : -1))
+						if (verb != RESULT_THEN || !__toAlternative(base, mode == MODE_CALL ? group : -2))
 						{
 							return __pass(verb, base);
 						}
@@ -884,7 +928,7 @@ package openfl.utils._internal;
 							__top = top;
 							resumed = true;
 
-						case FRAME_ALT_START:
+						case FRAME_ALT_LAST:
 							__top = top;
 
 						case FRAME_GREEDY:
@@ -928,6 +972,13 @@ package openfl.utils._internal;
 								__top = top;
 							}
 
+						case tag if (tag >= FRAME_GROUP):
+							var g = tag - FRAME_GROUP;
+							__regs[2 * g] = stack[top + 1];
+							__regs[2 * g + 1] = stack[top + 2];
+							__regs[__openBase + g] = stack[top + 3];
+							__top = top;
+
 						default:
 							// A verb: going back past it ends more than one choice
 							__top = top;
@@ -945,7 +996,7 @@ package openfl.utils._internal;
 									__skipName = stack[top + 2];
 								case VERB_THEN:
 									verb = RESULT_THEN;
-									__thenTarget = stack[top + 2];
+									__thenAt = stack[top + 2];
 								default:
 							}
 					}
@@ -965,11 +1016,11 @@ package openfl.utils._internal;
 		var result = RESULT_FAIL;
 		for (i in 0...code[pc + 4])
 		{
-			var from = pos - code[pc + 6 + 2 * i];
+			var from = pos - code[pc + 5 + 2 * i];
 			if (from < 0) continue;
-			result = __run(code[pc + 7 + 2 * i], from, MODE_SUB, 0);
+			result = __run(code[pc + 6 + 2 * i], from, MODE_SUB, 0);
 			// A (*THEN) goes on with the next alternative when the lookbehind has several
-			if (result == RESULT_THEN && __thenTarget == code[pc + 5]) result = RESULT_FAIL;
+			if (result == RESULT_THEN && code[pc + 4] > 1) result = RESULT_FAIL;
 			if (result != RESULT_FAIL) break;
 		}
 		return result;
@@ -1000,7 +1051,7 @@ package openfl.utils._internal;
 			case COND_GROUP:
 				for (i in 0...count)
 				{
-					if (__regs[2 * code[pc + 4 + i]] >= 0) return true;
+					if (__isCaptured(code[pc + 4 + i])) return true;
 				}
 			case COND_RECURSION_GROUP:
 				for (i in 0...count)
@@ -1033,21 +1084,21 @@ package openfl.utils._internal;
 	}
 
 	/**
-		Undoes the frames above `base` down to the alternation `__thenTarget`,
-		leaving on top the choice of its next alternative, or its start after
-		the last one. False when that alternation is not in this run, or is
-		`own`, the outermost one of a called group, whose call then fails.
+		Undoes the frames above `base` down to the alternative a (*THEN) ends,
+		leaving it on top, so that the next step back goes on with the next
+		one, if there is one. As in PCRE2 10.22 it is the innermost that ends
+		after the (*THEN), which in a loop may be one of an earlier turn. False
+		when this run has none, or it is one of `own`, the group this run calls,
+		whose call then fails.
 	**/
 	@:noCompletion private function __toAlternative(base:Int, own:Int):Bool
 	{
-		var target = __thenTarget;
-		if (target < 0 || target == own) return false;
 		var stack = __stack;
 		while (__top > base)
 		{
 			var top = __top - 4;
 			var tag = stack[top];
-			if ((tag == FRAME_ALT || tag == FRAME_ALT_START) && stack[top + 3] == target) return true;
+			if ((tag == FRAME_ALT || tag == FRAME_ALT_LAST) && stack[top + 1] > __thenAt) return stack[top + 3] != own;
 			if (tag == FRAME_UNDO) __regs[stack[top + 1]] = stack[top + 2];
 			__top = top;
 		}

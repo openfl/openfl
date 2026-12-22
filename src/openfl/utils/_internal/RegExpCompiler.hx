@@ -1,5 +1,6 @@
 package openfl.utils._internal;
 
+import haxe.Int32;
 import haxe.ds.ArraySort;
 
 /**
@@ -44,12 +45,8 @@ import haxe.ds.ArraySort;
 	@:noCompletion private var __groupNodes:Array<RegExpNode>;
 	@:noCompletion private var __emitting:Array<Int>;
 	@:noCompletion private var __program:RegExpProgram;
-	@:noCompletion private var __atomicGroups:Map<Int, Bool>;
-	@:noCompletion private var __alternationParents:Array<Int>;
-	@:noCompletion private var __alternationMulti:Array<Bool>;
-	@:noCompletion private var __alternationStack:Array<Int>;
-	@:noCompletion private var __thens:Array<Int>;
-	@:noCompletion private var __thenTargets:Array<Int>;
+	@:noCompletion private var __atomicGroups:Array<Int>;
+	@:noCompletion private var __hasThen:Bool;
 	@:noCompletion private var __assertDepth:Int;
 
 	@:noCompletion private function new(source:String, options:Int)
@@ -66,12 +63,8 @@ import haxe.ds.ArraySort;
 		__openGroups = [];
 		__groupNodes = [];
 		__emitting = [0];
-		__atomicGroups = new Map();
-		__alternationParents = [];
-		__alternationMulti = [];
-		__alternationStack = [-1];
-		__thens = [];
-		__thenTargets = [];
+		__atomicGroups = [];
+		__hasThen = false;
 		__assertDepth = 0;
 		__program = new RegExpProgram();
 	}
@@ -105,22 +98,15 @@ import haxe.ds.ArraySort;
 		var node = __parseAlternation(false);
 		if (__peek() != -1) __error();
 		__resolve();
-		for (then in __thens)
-		{
-			__thenTargets.push(__thenTarget(then));
-		}
 		program.anchored = __isAnchored(node);
 		// PCRE2 gives an anchored pattern no first code unit
 		var first = program.anchored ? FIRST_NONE : __firstUnit(node);
 		program.firstUnit = first < 0 ? -1 : first & 0xFF;
 		program.firstCaseless = first & 0x100 != 0;
 		program.groupCount = __groupCount;
-		for (i in 0...__groupCount + 1)
-		{
-			program.groupStarts.push(i == 0 ? 0 : -1);
-			program.groupAlternations.push(i == 0 ? __alternationOf(node) : -1);
-		}
-		__emit(node);
+		// Group 0 is the whole pattern; __emitGroup() fills in the others
+		program.groupStarts = [0].concat([for (i in 0...__groupCount) -1]);
+		__emitBody(node, 0);
 		program.code.push(RegExpProgram.OP_MATCH);
 		// The name table is in name order, and in group order for one name, as PCRE2's
 		var order = [for (i in 0...__names.length) i];
@@ -352,29 +338,21 @@ import haxe.ds.ArraySort;
 		}
 	}
 
-	@:noCompletion private function __parseAlternation(branchReset:Bool, conditional:Bool = false):RegExpNode
+	@:noCompletion private function __parseAlternation(branchReset:Bool):RegExpNode
 	{
-		// Each alternation has an id, for (*THEN), which goes to the next alternative of the innermost one
-		var id = __alternationParents.length;
-		var stack = __alternationStack;
-		__alternationParents.push(stack[stack.length - 1]);
-		stack.push(id);
 		var alternatives = [];
 		var groupBase = __groupCount;
 		var groupMax = __groupCount;
 		while (true)
 		{
 			alternatives.push(__parseSequence());
-			if (__groupCount > groupMax) groupMax = __groupCount;
+			groupMax = Std.int(Math.max(groupMax, __groupCount));
 			if (__peek() != "|".code) break;
 			__pos++;
 			if (branchReset) __groupCount = groupBase;
 		}
 		__groupCount = groupMax;
-		stack.pop();
-		// A conditional group's two branches are not alternatives to (*THEN)
-		__alternationMulti[id] = alternatives.length > 1 && !conditional;
-		return Alt(alternatives, id);
+		return Alt(alternatives);
 	}
 
 	@:noCompletion private function __parseSequence():RegExpNode
@@ -472,9 +450,9 @@ import haxe.ds.ArraySort;
 			case Assert(RegExpProgram.ASSERT_WORD_START), Assert(RegExpProgram.ASSERT_WORD_END):
 				// PCRE2 reads [[:<:]] as \b(?=\w) and [[:>:]] as \b(?<=\w), and the quantifier takes the lookaround
 				min == 0 ? Assert(RegExpProgram.ASSERT_WORD_BOUNDARY) : atom;
-			case Assert(_), Keep, Verb(_, _), Then(_), Accept(_, _), Fail:
+			case Assert(_), Keep, Verb(_, _), Then, Accept(_, _), Fail:
 				__error();
-			case Look(RegExpProgram.LOOK_POSITIVE, _), Look(RegExpProgram.LOOK_NEGATIVE, _), Behind(_, _, _):
+			case Look(RegExpProgram.LOOK_POSITIVE, _), Look(RegExpProgram.LOOK_NEGATIVE, _), Behind(_, _):
 				// PCRE2 repeats an assertion at most once
 				min > 0 ? atom : Repeat(atom, 0, max == 0 ? 0 : 1, kind);
 			case Never:
@@ -1087,7 +1065,7 @@ import haxe.ds.ArraySort;
 	{
 		return switch (__parseAssertion())
 		{
-			case Alt(items, id): Behind(negate, items, id);
+			case Alt(items): Behind(negate, items);
 			default: null;
 		}
 	}
@@ -1122,9 +1100,8 @@ import haxe.ds.ArraySort;
 			case "SKIP":
 				return name == null ? Verb(RegExpProgram.VERB_SKIP, 0) : Verb(RegExpProgram.VERB_SKIP_NAME, __markName(name));
 			case "THEN":
-				var inner = __alternationStack[__alternationStack.length - 1];
-				__thens.push(inner);
-				return Then(inner);
+				__hasThen = true;
+				return Then;
 			case "MARK", "" if (name != null):
 				return Verb(RegExpProgram.VERB_MARK, __markName(name));
 			default:
@@ -1206,12 +1183,12 @@ import haxe.ds.ArraySort;
 			reference.bare = true;
 		}
 		var saved = __options;
-		var body = __parseAlternation(false, true);
+		var body = __parseAlternation(false);
 		__close();
 		__options = saved;
 		var alternatives = switch (body)
 		{
-			case Alt(items, _): items;
+			case Alt(items): items;
 			default: null;
 		}
 		if (alternatives.length > 2) __error();
@@ -1232,20 +1209,34 @@ import haxe.ds.ArraySort;
 		if (atLeast) __pos++;
 		if (__peek() != "=".code) __error();
 		__pos++;
-		var major = __readNumber();
-		if (major < 0) __error();
-		var minor = 0;
+		if (!__isDigit(__peek())) __error();
+		var major = __readVersionNumber();
+		var minor:Int32 = 0;
 		if (__peek() == ".".code)
 		{
 			__pos++;
-			minor = __readNumber();
-			if (minor > 99) __error();
-			// 10.2 is 10.20, and so is 10.02; after a full stop with no number this is -10, which compares as 0 does
+			minor = __readVersionNumber();
+			// 10.2 is 10.20, and so is 10.02
 			if (minor < 10) minor *= 10;
+			if (minor > 99) __error();
 		}
 		__close();
-		var version = major * 100.0 + minor;
-		return atLeast ? version <= 1022 : version == 1022;
+		return atLeast ? major < 10 || (major == 10 && minor <= 22) : major == 10 && minor == 22;
+	}
+
+	/**
+		Reads the digits of a version number, which PCRE2 does not check for
+		32 bits: 4294967306 is 10. With no digit it is 0.
+	**/
+	@:noCompletion private function __readVersionNumber():Int32
+	{
+		var value:Int32 = 0;
+		while (__isDigit(__peek()))
+		{
+			value = value * 10 + (__peek() - "0".code);
+			__pos++;
+		}
+		return value;
 	}
 
 	/**
@@ -1550,7 +1541,7 @@ import haxe.ds.ArraySort;
 			{
 				for (group in reference.groups)
 				{
-					if (reference.openGroups.indexOf(group) >= 0) __atomicGroups[group] = true;
+					if (reference.openGroups.indexOf(group) >= 0) __atomicGroups.push(group);
 				}
 			}
 		}
@@ -1585,7 +1576,7 @@ import haxe.ds.ArraySort;
 					if (first == FIRST_OPEN) first = __firstUnit(item);
 				}
 				first;
-			case Alt(items, _):
+			case Alt(items):
 				var first = __firstUnit(items[0]);
 				for (item in items)
 				{
@@ -1603,7 +1594,7 @@ import haxe.ds.ArraySort;
 				__firstUnitOf(yes, no);
 			case Assert(kind):
 				kind == RegExpProgram.ASSERT_LINE_START ? FIRST_NONE : FIRST_OPEN;
-			case Empty, Look(_, _), Behind(_, _, _), Keep, Verb(_, _), Then(_), Fail:
+			case Empty, Look(_, _), Behind(_, _), Keep, Verb(_, _), Then, Fail:
 				FIRST_OPEN;
 			default:
 				FIRST_NONE;
@@ -1612,7 +1603,7 @@ import haxe.ds.ArraySort;
 
 	@:noCompletion private static function __firstUnitOf(yes:RegExpNode, no:RegExpNode):Int
 	{
-		return no.match(Empty) ? FIRST_NONE : __firstUnit(Alt([yes, no], -1));
+		return no.match(Empty) ? FIRST_NONE : __firstUnit(Alt([yes, no]));
 	}
 
 	/**
@@ -1629,7 +1620,7 @@ import haxe.ds.ArraySort;
 			case Seq(items):
 				var first = Lambda.find(items, function(item) return !item.match(Nothing));
 				first != null && __isAnchored(first);
-			case Alt(items, _): Lambda.foreach(items, __isAnchored);
+			case Alt(items): Lambda.foreach(items, __isAnchored);
 			case Group(_, body): __isAnchored(body);
 			case Look(kind, body): kind != RegExpProgram.LOOK_NEGATIVE && __isAnchored(body);
 			case Repeat(body, min, _, _): min > 0 && __isAnchored(body);
@@ -1658,7 +1649,7 @@ import haxe.ds.ArraySort;
 					total += length;
 				}
 				total;
-			case Alt(items, _):
+			case Alt(items):
 				var length = __fixedLength(items[0]);
 				for (item in items)
 				{
@@ -1668,11 +1659,11 @@ import haxe.ds.ArraySort;
 				}
 				length;
 			case Group(_, body), Look(RegExpProgram.LOOK_ATOMIC, body): __fixedLength(body);
-			case Empty, Nothing, Assert(_), Look(_, _), Behind(_, _, _), Keep, Verb(_, _), Then(_), Accept(_, _), Fail, Never: 0;
+			case Empty, Nothing, Assert(_), Look(_, _), Behind(_, _), Keep, Verb(_, _), Then, Accept(_, _), Fail, Never: 0;
 			case Repeat(body, min, max, _):
 				var length = __fixedLength(body);
 				(length < 0 || min != max) ? -1 : length * min;
-			case Cond(_, yes, no), CondLook(_, yes, no): __fixedLength(no.match(Empty) ? yes : Alt([yes, no], -1));
+			case Cond(_, yes, no), CondLook(_, yes, no): __fixedLength(no.match(Empty) ? yes : Alt([yes, no]));
 			case Recurse(reference):
 				// A call of a group from inside itself has no fixed length
 				var group = reference.groups[0];
@@ -1689,7 +1680,7 @@ import haxe.ds.ArraySort;
 	{
 		return switch (node)
 		{
-			case Seq(items): Lambda.exists(items, function(item) return item.match(Accept(_, _)));
+			case Seq(items) if (Lambda.exists(items, function(item) return item.match(Accept(_, _)))): true;
 			default: false;
 		}
 	}
@@ -1700,7 +1691,7 @@ import haxe.ds.ArraySort;
 		{
 			case Char(_, _), Set(_), Any(_), Unit, Newline, Grapheme, Fail, Never: false;
 			case Seq(items): Lambda.foreach(items, __canBeEmpty);
-			case Alt(items, _): Lambda.exists(items, __canBeEmpty);
+			case Alt(items): Lambda.exists(items, __canBeEmpty);
 			case Group(_, body): __canBeEmpty(body);
 			case Look(kind, body): kind != RegExpProgram.LOOK_ATOMIC || __canBeEmpty(body);
 			case Repeat(body, min, _, _): min == 0 || __canBeEmpty(body);
@@ -1742,36 +1733,11 @@ import haxe.ds.ArraySort;
 				{
 					__emit(item);
 				}
-			case Alt(items, id):
-				// An alternation that a (*THEN) goes to marks where it starts and tags its choices
-				var then = __thenTargets.indexOf(id) >= 0;
-				if (then)
-				{
-					code.push(RegExpProgram.OP_ALT_START);
-					code.push(id);
-				}
-				var jumps = [];
-				for (i in 0...items.length - 1)
-				{
-					var split = code.length;
-					code.push(then ? RegExpProgram.OP_SPLIT_ALT : RegExpProgram.OP_SPLIT);
-					code.push(split + (then ? 4 : 3));
-					code.push(0);
-					if (then) code.push(id);
-					__emit(items[i]);
-					jumps.push(code.length);
-					code.push(RegExpProgram.OP_JUMP);
-					code.push(0);
-					code[split + 2] = code.length;
-				}
-				__emit(items[items.length - 1]);
-				for (jump in jumps)
-				{
-					code[jump + 1] = code.length;
-				}
+			case Alt(_):
+				__emitBody(node, -1);
 			case Group(group, body):
 				// A group that holds a back-reference to itself is atomic, as in PCRE2
-				if (__atomicGroups.exists(group))
+				if (__atomicGroups.indexOf(group) >= 0)
 				{
 					__emitLook(RegExpProgram.LOOK_ATOMIC, function() __emitGroup(group, body));
 				}
@@ -1781,8 +1747,8 @@ import haxe.ds.ArraySort;
 				}
 			case Look(kind, body):
 				__emitLook(kind, function() __emit(body));
-			case Behind(negate, alternatives, id):
-				__emitBehind(negate, alternatives, id);
+			case Behind(negate, alternatives):
+				__emitBehind(negate, alternatives);
 			case Repeat(body, min, max, kind):
 				__emitRepeat(body, min, max, kind);
 			case BackRef(reference, caseless):
@@ -1831,10 +1797,11 @@ import haxe.ds.ArraySort;
 				code.push(RegExpProgram.OP_VERB);
 				code.push(kind);
 				code.push(value);
-			case Then(alternation):
+			case Then:
+				// It holds where it is, by which PCRE2 tells the alternation it goes to
 				code.push(RegExpProgram.OP_VERB);
 				code.push(RegExpProgram.VERB_THEN);
-				code.push(__thenTarget(alternation));
+				code.push(code.length);
 			case Accept(groups, inAssertion):
 				code.push(RegExpProgram.OP_ACCEPT);
 				code.push(inAssertion ? 1 : 0);
@@ -1857,18 +1824,57 @@ import haxe.ds.ArraySort;
 		}
 	}
 
+	/**
+		Emits the alternation `body`, which is the whole of `group`, or of no
+		group with -1. With a (*THEN) in the pattern each alternative says
+		where it ends, and whose it is.
+	**/
+	@:noCompletion private function __emitBody(body:RegExpNode, group:Int):Void
+	{
+		var code = __program.code;
+		var items = switch (body)
+		{
+			case Alt(items): items;
+			default: null;
+		}
+		var then = __hasThen && items.length > 1;
+		var jumps = [];
+		for (i in 0...items.length - 1)
+		{
+			var split = code.length;
+			code.push(then ? RegExpProgram.OP_SPLIT_ALT : RegExpProgram.OP_SPLIT);
+			code.push(split + (then ? 4 : 3));
+			code.push(0);
+			if (then) code.push(group);
+			__emit(items[i]);
+			jumps.push(code.length);
+			code.push(RegExpProgram.OP_JUMP);
+			code.push(0);
+			code[split + 2] = code.length;
+		}
+		var last = code.length;
+		if (then)
+		{
+			code.push(RegExpProgram.OP_ALT_LAST);
+			code.push(0);
+			code.push(group);
+		}
+		__emit(items[items.length - 1]);
+		if (then) code[last + 1] = code.length;
+		for (jump in jumps)
+		{
+			code[jump + 1] = code.length;
+		}
+	}
+
 	@:noCompletion private function __emitGroup(group:Int, body:RegExpNode):Void
 	{
 		var code = __program.code;
-		if (__program.groupStarts[group] < 0)
-		{
-			__program.groupStarts[group] = code.length;
-			__program.groupAlternations[group] = __alternationOf(body);
-		}
+		if (__program.groupStarts[group] == -1) __program.groupStarts[group] = code.length;
 		code.push(RegExpProgram.OP_OPEN);
 		code.push(group);
 		__emitting.push(group);
-		__emit(body);
+		__emitBody(body, group);
 		__emitting.pop();
 		code.push(RegExpProgram.OP_CLOSE);
 		code.push(group);
@@ -1887,29 +1893,7 @@ import haxe.ds.ArraySort;
 		code[at + 2] = code.length;
 	}
 
-	/**
-		The alternation a (*THEN) goes to: the innermost one around it with
-		more than one alternative, or -1 when there is none.
-	**/
-	@:noCompletion private function __thenTarget(id:Int):Int
-	{
-		while (id >= 0 && !__alternationMulti[id])
-		{
-			id = __alternationParents[id];
-		}
-		return id;
-	}
-
-	@:noCompletion private static function __alternationOf(body:RegExpNode):Int
-	{
-		return switch (body)
-		{
-			case Alt(_, id): id;
-			default: -1;
-		}
-	}
-
-	@:noCompletion private function __emitBehind(negate:Bool, alternatives:Array<RegExpNode>, id:Int):Void
+	@:noCompletion private function __emitBehind(negate:Bool, alternatives:Array<RegExpNode>):Void
 	{
 		var code = __program.code;
 		var at = code.length;
@@ -1918,7 +1902,6 @@ import haxe.ds.ArraySort;
 		code.push(0);
 		code.push(-1);
 		code.push(alternatives.length);
-		code.push(id);
 		for (alternative in alternatives)
 		{
 			var length = __fixedLength(alternative);
@@ -1928,7 +1911,7 @@ import haxe.ds.ArraySort;
 		}
 		for (i in 0...alternatives.length)
 		{
-			code[at + 7 + 2 * i] = code.length;
+			code[at + 6 + 2 * i] = code.length;
 			__emit(alternatives[i]);
 			code.push(RegExpProgram.OP_MATCH);
 		}
@@ -1947,17 +1930,38 @@ import haxe.ds.ArraySort;
 				code.push(max);
 				__emit(body);
 			// (?:a)+ is as fast as a+
-			case Seq([Alt([Seq([item = (Char(_, _) | Set(_) | Any(_) | Unit)])], _)]):
+			case Seq([Alt([Seq([item = (Char(_, _) | Set(_) | Any(_) | Unit)])])]):
 				__emitRepeat(item, min, max, kind);
 			default:
 				if (kind == RegExpProgram.REPEAT_POSSESSIVE)
 				{
-					__emitLook(RegExpProgram.LOOK_ATOMIC, function() __emitLoop(body, min, max, false));
+					__emitPossessive(body, min, max);
 				}
 				else
 				{
 					__emitLoop(body, min, max, kind == RegExpProgram.REPEAT_LAZY);
 				}
+		}
+	}
+
+	@:noCompletion private function __emitPossessive(body:RegExpNode, min:Int, max:Int):Void
+	{
+		if (max == RegExpProgram.UNLIMITED && min < 2)
+		{
+			__emitLook(RegExpProgram.LOOK_POSSESSIVE, function() __emitLoop(body, min, max, false));
+		}
+		else if (max == RegExpProgram.UNLIMITED)
+		{
+			// Only the last copy is PCRE2's possessive loop, and the copies before it make an atomic group with it
+			__emitLook(RegExpProgram.LOOK_ATOMIC, function()
+			{
+				__emitLoop(body, min - 1, min - 1, false);
+				__emitPossessive(body, 1, max);
+			});
+		}
+		else
+		{
+			__emitLook(RegExpProgram.LOOK_ATOMIC, function() __emitLoop(body, min, max, false));
 		}
 	}
 
@@ -2097,10 +2101,10 @@ import haxe.ds.ArraySort;
 	Any(dotall:Bool);
 	Unit;
 	Seq(items:Array<RegExpNode>);
-	Alt(items:Array<RegExpNode>, id:Int);
+	Alt(items:Array<RegExpNode>);
 	Group(group:Int, body:RegExpNode);
 	Look(kind:Int, body:RegExpNode);
-	Behind(negate:Bool, alternatives:Array<RegExpNode>, id:Int);
+	Behind(negate:Bool, alternatives:Array<RegExpNode>);
 	Repeat(body:RegExpNode, min:Int, max:Int, kind:Int);
 	BackRef(reference:RegExpReference, caseless:Bool);
 	Assert(kind:Int);
@@ -2108,7 +2112,7 @@ import haxe.ds.ArraySort;
 	Cond(reference:RegExpReference, yes:RegExpNode, no:RegExpNode);
 	CondLook(condition:RegExpNode, yes:RegExpNode, no:RegExpNode);
 	Verb(kind:Int, value:Int);
-	Then(alternation:Int);
+	Then;
 	Accept(groups:Array<Int>, inAssertion:Bool);
 	Fail;
 	Never;
