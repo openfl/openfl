@@ -377,6 +377,22 @@ class AppendedVideoTest extends Test
 		Assert.equals("0 1 0", table(result.bytes, "stsz"));
 	}
 
+	public function test_timeOfOtherTags():Void
+	{
+		// The last one counts, also when it cannot be played
+		for (last in [
+			tag(8, 35, bytesOf([0x2F, 1, 2, 3])),
+			tag(9, 35, bytesOf([0x14, 1, 0, 0, 0, 9])),
+			tag(8, 35, bytesOf([0xAF])),
+			tag(9, 35, bytesOf([0x17, 1, 0, 0]))
+		])
+		{
+			setup();
+			append([aacConfig(0, CONFIG), aac(0, "a"), last]);
+			Assert.equals(35, video.end);
+		}
+	}
+
 	public function test_configurationsAreNoTime():Void
 	{
 		append([
