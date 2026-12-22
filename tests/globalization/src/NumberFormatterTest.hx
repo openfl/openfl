@@ -292,7 +292,7 @@ class NumberFormatterTest extends Test
 	public function test_formatNumber_signOfZero()
 	{
 		var formatter = new NumberFormatter("en-US");
-		Assert.equals("0.00", formatter.formatNumber(-0.0));
+		Assert.equals("0.00", formatter.formatNumber(-1 / Math.POSITIVE_INFINITY));
 		Assert.equals("0.00", formatter.formatNumber(-0.004));
 		Assert.equals("-0.01", formatter.formatNumber(-0.005));
 		formatter.negativeNumberFormat = 0;
@@ -367,7 +367,7 @@ class NumberFormatterTest extends Test
 			formatter.negativeNumberFormat = 0;
 			Assert.equals("-1234.500000000", formatter.formatNumber(-1234.5));
 			Assert.equals("0.000000000", formatter.formatNumber(0));
-			Assert.equals("-0.000000000", formatter.formatNumber(-0.0));
+			Assert.equals("-0.000000000", formatter.formatNumber(-1 / Math.POSITIVE_INFINITY));
 			Assert.equals("-0.000000000", formatter.formatNumber(-1e-10));
 		}
 	}
