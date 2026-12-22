@@ -6,7 +6,10 @@ import haxe.io.Bytes;
 import lime.media.VideoFrame;
 import lime.media.VideoSource;
 import lime.utils.UInt8Array;
+import openfl.events.Event;
 import openfl.events.NetStatusEvent;
+import openfl.Lib;
+import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
 import openfl.net.NetConnection;
 import openfl.net.NetStream;
@@ -354,9 +357,88 @@ class StreamPlayerTest extends Test
 		player.__update();
 		Assert.equals(0.5, source.volume);
 		Assert.equals(0.25, source.side);
+		Assert.equals(1, source.speed);
 		stream.soundTransform = new SoundTransform(0.1, -0.75);
 		Assert.equals(0.1, source.volume);
 		Assert.equals(-0.75, source.side);
+		stream.speed = 2;
+		Assert.equals(2, stream.speed);
+		Assert.equals(2, source.speed);
+
+		// Each frame of the application takes over what all sounds have
+		SoundMixer.soundTransform = new SoundTransform(0.5, -0.5);
+		stream.soundTransform = new SoundTransform(0.5, 0.25);
+		Assert.equals(0.25, source.volume);
+		Assert.equals(-0.25, source.side);
+		SoundMixer.soundTransform = new SoundTransform(0.25, 1);
+		Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+		Assert.equals(0.125, source.volume);
+		Assert.equals(1, source.side);
+		SoundMixer.soundTransform = new SoundTransform(1, -1);
+		stream.soundTransform = new SoundTransform(1, -0.5);
+		Assert.equals(-1, source.side);
+		SoundMixer.soundTransform = new SoundTransform();
+	}
+
+	public function test_framesOfApplication():Void
+	{
+		createPlayer(source);
+		Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+		Assert.equals("Play.Start", news());
+		stream.close();
+		Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+		Assert.equals("play, dispose", source.takeLog());
+		Assert.isTrue(source.isDisposed);
+	}
+
+	public function test_currentFPS():Void
+	{
+		var player = createPlayer(source);
+		player.__update();
+		// Browsers have frames of a sound too, which have no size
+		source.hasFrame = true;
+		source.frameWidth = 0;
+		player.__update();
+		Assert.equals(0, stream.decodedFrames);
+		Assert.equals(0, stream.currentFPS);
+		source.frameWidth = 1;
+		for (i in 1...4)
+		{
+			source.hasFrame = true;
+			player.__update();
+			Assert.equals(i, stream.decodedFrames);
+			Assert.equals(i, stream.currentFPS);
+		}
+
+		// Those of the last second count
+		var now = Timer.stamp();
+		player.__frameTimes = [now - 1.5, now - 1, now - 0.5, now + 1];
+		player.__update();
+		Assert.equals(2, stream.currentFPS);
+		player.__frameTimes = [now - 2];
+		player.__update();
+		Assert.equals(0, stream.currentFPS);
+
+		// Closed by who shows the picture
+		stream.__picture.onChange.push(stream.close);
+		source.hasFrame = true;
+		news();
+		player.__update();
+		Assert.equals(0, stream.decodedFrames);
+		Assert.equals(0, stream.currentFPS);
+		Assert.equals("", news());
+		stream.__picture.onChange.remove(stream.close);
+	}
+
+	public function test_seekClosed():Void
+	{
+		var player = createPlayer(source);
+		player.__update();
+		closeAt("SeekStart.Notify");
+		source.takeLog();
+		player.seek(1);
+		Assert.equals("dispose", source.takeLog());
+		Assert.equals(0, player.getDroppedFrames());
 	}
 
 	// Videos made of bytes
@@ -687,6 +769,16 @@ class StreamPlayerTest extends Test
 		Assert.equals(0, stream.info.audioBufferLength);
 		Assert.equals(0.7, stream.info.videoBufferLength);
 		Assert.isFalse(stream.info.isLive);
+		stream.__isAppending = false;
+		Assert.isTrue(stream.info.isLive);
+
+		// A file has both, whatever they are
+		stream.videoCodec = 2048;
+		Assert.equals(0, stream.info.videoBufferLength);
+		stream.__resourceName = "video.mp4";
+		Assert.equals(0.7, stream.info.videoBufferLength);
+		Assert.isFalse(stream.info.isLive);
+		stream.__resourceName = null;
 
 		// Bytes for each second need both numbers
 		Assert.equals(0, stream.info.playbackBytesPerSecond);
@@ -805,6 +897,7 @@ private class FakeSource extends VideoSource
 
 	// How far a seek misses
 	public var error:Int = 0;
+	public var frameWidth:Int = 1;
 	public var hasFrame:Bool = false;
 	public var isDisposed:Bool = false;
 	public var isVideo:Bool = true;
@@ -812,6 +905,7 @@ private class FakeSource extends VideoSource
 	public var rateOfFrames:Float = 15;
 	public var side:Float = 0;
 	public var size:Float = 1000;
+	public var speed:Float = 0;
 	public var volume:Float = 1;
 
 	private var log:Array<String> = [];
@@ -851,7 +945,7 @@ private class FakeSource extends VideoSource
 		if (!hasFrame) return false;
 
 		hasFrame = false;
-		frame.width = 1;
+		frame.width = frameWidth;
 		frame.height = 1;
 		frame.data = pixels;
 		return true;
@@ -915,7 +1009,7 @@ private class FakeSource extends VideoSource
 
 	private override function set_rate(value:Float):Float
 	{
-		return value;
+		return speed = value;
 	}
 
 	private override function get_width():Int
