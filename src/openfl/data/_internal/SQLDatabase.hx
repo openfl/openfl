@@ -144,8 +144,7 @@ private typedef NativeResultSet = Dynamic;
 			{
 				throw SQLFailure.create("An encryption key cannot be specified when the database is not encrypted.", 1011, null, 3125);
 			}
-			__request("PRAGMA temp_store = MEMORY");
-			__request("PRAGMA cache_size = 2000");
+			__setUp();
 			if (isNew)
 			{
 				__request("PRAGMA page_size = " + pageSize);
@@ -163,8 +162,7 @@ private typedef NativeResultSet = Dynamic;
 				// SQLite reads the schema again
 				close();
 				__openFile(path);
-				__request("PRAGMA temp_store = MEMORY");
-				__request("PRAGMA cache_size = 2000");
+				__setUp();
 			}
 		}
 		catch (e:Dynamic)
@@ -446,7 +444,7 @@ private typedef NativeResultSet = Dynamic;
 					case "table":
 						types.table.push(new SQLTableSchema(database, objectName, sql, includeColumns ? __getColumnSchemas(database, objectName, sql) : []));
 					case "view":
-						types.view.push(new SQLViewSchema(database, objectName, sql, includeColumns ? __getColumnSchemas(database, objectName, null) : []));
+						types.view.push(new SQLViewSchema(database, objectName, sql, includeColumns ? __getViewColumns(database, objectName) : []));
 					case "index":
 						types.index.push(new SQLIndexSchema(database, objectName, sql, row[2]));
 					default:
@@ -537,7 +535,23 @@ private typedef NativeResultSet = Dynamic;
 				// SQLite takes no parameters there, and would take the values that stand for them
 				__explain(text);
 		}
+		var view = text.getView();
+		var isNew = view != null && __select("SELECT 1 FROM " + __getMaster(view.database) + " WHERE name = " + SQLValue.fromString(view.table)
+			+ " COLLATE NOCASE", 1).length == 0;
 		__runText(text, __getChangeText(text, values));
+		if (isNew)
+		{
+			try
+			{
+				__readTable(view.database, view.table);
+			}
+			catch (e:SQLFailure)
+			{
+				// SQLite takes any view that it can read, and AIR none that does not work
+				__request("DROP VIEW " + __quote(view.database) + "." + __quote(view.table));
+				throw e;
+			}
+		}
 
 		var counts = __select("SELECT changes(), total_changes(), last_insert_rowid()", 3)[0];
 		totalChanges = counts[1] - __ownChanges;
@@ -782,6 +796,22 @@ private typedef NativeResultSet = Dynamic;
 	private function __getConversions(names:Array<String>, conversions:Array<String>):String
 	{
 		return [for (i in 0...names.length) conversions[i] == null ? names[i] : conversions[i]].join(", ");
+	}
+
+	/**
+		The columns of a view, or none if it does not work any more: a table
+		can be dropped although a view reads it.
+	**/
+	private function __getViewColumns(database:String, view:String):Array<SQLColumnSchema>
+	{
+		try
+		{
+			return __getColumnSchemas(database, view, null);
+		}
+		catch (e:SQLFailure)
+		{
+			return [];
+		}
 	}
 
 	private function __getMaster(database:String):String
@@ -1187,6 +1217,7 @@ private typedef NativeResultSet = Dynamic;
 	private function __explain(text:SQLText):Void
 	{
 		var sql = "EXPLAIN " + text.getText();
+		__finishCursor();
 		try
 		{
 			__connection.request(sql);
@@ -1372,6 +1403,18 @@ private typedef NativeResultSet = Dynamic;
 		{
 			throw __getOpenFailure();
 		}
+	}
+
+	/**
+		Makes a new connection of SQLite's like AIR's.
+	**/
+	private function __setUp():Void
+	{
+		__request("PRAGMA temp_store = MEMORY");
+		__request("PRAGMA cache_size = 2000");
+		// Views and triggers keep the old name of a table that is renamed: AIR
+		// programs rename one to make it anew under the same name
+		__request("PRAGMA legacy_alter_table = 1");
 	}
 
 	private function __quote(name:String):String
