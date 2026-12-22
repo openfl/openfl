@@ -50,9 +50,18 @@ class ErrorTest extends Test
 			1129 => "Cyclic structure cannot be converted to JSON string.",
 			1131 => "Replacer argument to JSON stringifier must be an array or a two parameter function.",
 			1132 => "Invalid JSON parse input.",
+			1502 => "A script has executed for longer than the default timeout period of 15 seconds.",
 			1504 => "End of file.",
 			1506 => "The specified range is invalid.",
 			1508 => "The value specified for argument %1 is invalid.",
+			1511 => "Worker is already started.",
+			1514 => "unlock() with no preceding matching lock().",
+			1515 => "Invalid condition timeout value: %1.",
+			1516 => "Condition cannot notify if associated mutex is not owned.",
+			1517 => "Condition cannot notifyAll if associated mutex is not owned.",
+			1518 => "Condition cannot wait if associated mutex is not owned.",
+			1519 => "Condition cannot be initialized.",
+			1520 => "Mutex cannot be initialized.",
 			2004 => "One of the parameters is invalid.",
 			2005 => "Parameter %1 is of the incorrect type. Should be type %2.",
 			2006 => "The supplied index is out of bounds.",
@@ -93,6 +102,9 @@ class ErrorTest extends Test
 			3212 => "Cannot perform operation on a NativeProcess that is not running.",
 			3219 => "The NativeProcess could not be started. '%1'",
 			3316 => "The value of LocalConnection.isPerUser cannot be changed because it has already been locked by a call to LocalConnection.connect, .send, or .close.",
+			3732 => "Worker.terminate is only available for background workers.",
+			3735 => "This API cannot accept shared ByteArrays.",
+			3738 => "MessageChannel is closed.",
 			3783 => "A Stage object cannot be added as the child of another object."
 		];
 		for (id in texts.keys())

@@ -39,9 +39,18 @@ class ErrorMessages
 			case 1129: "Cyclic structure cannot be converted to JSON string.";
 			case 1131: "Replacer argument to JSON stringifier must be an array or a two parameter function.";
 			case 1132: "Invalid JSON parse input.";
+			case 1502: "A script has executed for longer than the default timeout period of 15 seconds.";
 			case 1504: "End of file.";
 			case 1506: "The specified range is invalid.";
 			case 1508: "The value specified for argument %1 is invalid.";
+			case 1511: "Worker is already started.";
+			case 1514: "unlock() with no preceding matching lock().";
+			case 1515: "Invalid condition timeout value: %1.";
+			case 1516: "Condition cannot notify if associated mutex is not owned.";
+			case 1517: "Condition cannot notifyAll if associated mutex is not owned.";
+			case 1518: "Condition cannot wait if associated mutex is not owned.";
+			case 1519: "Condition cannot be initialized.";
+			case 1520: "Mutex cannot be initialized.";
 			case 2004: "One of the parameters is invalid.";
 			case 2005: "Parameter %1 is of the incorrect type. Should be type %2.";
 			case 2006: "The supplied index is out of bounds.";
@@ -82,6 +91,9 @@ class ErrorMessages
 			case 3212: "Cannot perform operation on a NativeProcess that is not running.";
 			case 3219: "The NativeProcess could not be started. '%1'";
 			case 3316: "The value of LocalConnection.isPerUser cannot be changed because it has already been locked by a call to LocalConnection.connect, .send, or .close.";
+			case 3732: "Worker.terminate is only available for background workers.";
+			case 3735: "This API cannot accept shared ByteArrays.";
+			case 3738: "MessageChannel is closed.";
 			case 3783: "A Stage object cannot be added as the child of another object.";
 			default: null;
 		}
