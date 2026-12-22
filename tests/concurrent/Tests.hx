@@ -7,7 +7,9 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new ConditionTest());
+		runner.addCase(new MessageChannelTest());
 		runner.addCase(new MutexTest());
+		runner.addCase(new WorkerTest());
 		Report.create(runner);
 		#if sys
 		var done = false;
