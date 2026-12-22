@@ -1158,6 +1158,33 @@ class JSONTest extends Test
 		Assert.equals('[{},{"0":0,"1":7},{}]', JSON.stringify(([map, bytes, new js.lib.ArrayBuffer(4)] : Array<Dynamic>)));
 		Assert.equals('{"b":{"1":7}}', JSON.stringify({b: bytes}, ["b", "1", "none"]));
 	}
+
+	public function test_stringifyErrorStack()
+	{
+		// a browser without captureStackTrace(), as Firefox was before 138, has
+		// Haxe keep the stack in a property like any other
+		var native:Dynamic = js.lib.Error;
+		var capture = native.captureStackTrace;
+		native.captureStackTrace = null;
+		var error = new Error("text", 5);
+		native.captureStackTrace = capture;
+		// AIR 32 (air-oracle): these three
+		Assert.equals('{"errorID":5,"message":"text","name":"Error"}', sortedText(JSON.stringify(error)));
+	}
+
+	public function test_stringifyHolder()
+	{
+		// AIR 32 (air-oracle): the replacer's `this` is {"": value} for the value itself
+		var holders:Array<Dynamic> = [];
+		JSON.stringify(5, function(key:String, value:Dynamic):Dynamic
+		{
+			holders.push(js.Lib.nativeThis);
+			return value;
+		});
+		Assert.equals(1, holders.length);
+		Assert.same([""], Reflect.fields(holders[0]));
+		Assert.equals(5, Reflect.field(holders[0], ""));
+	}
 	#end
 
 	#if !flash
