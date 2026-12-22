@@ -390,9 +390,22 @@ class NetConnectionCallTest extends Test
 		var object = "110a0b010361040501";
 		for (version in ["0000", "0001", "0002", "0003"])
 		{
-			var results = packet([message("/1/onResult", object), message("/2/onResult", "003ff0000000000000")], "0000", version);
-			// each target has its own string for an object
-			Assert.equals("A result " + Std.string({a: 5}) + ",B result 1", answer(results, AMF3).split(", ").join(","), version);
+			log = [];
+			connect(AMF3);
+			var value:Dynamic = null;
+			connection.call("a", new Responder(function(result:Dynamic)
+			{
+				log.push("A");
+				value = result;
+			}));
+			connection.call("b", respond("B"));
+			var gateway = connection.__gateway;
+			var responders = gateway.__responders;
+			gateway.__takeCalls();
+			gateway.__receive(200, fromHex(packet([message("/1/onResult", object), message("/2/onResult", "003ff0000000000000")], "0000", version)), responders);
+			Assert.equals("A,B result 1", log.join(","), version);
+			Assert.equals("a", Reflect.fields(value).join(","), version);
+			Assert.equals(5, value.a, version);
 		}
 		Assert.equals("A result 5", answer(packet([message("/1/onResult", "110405")]), AMF3));
 

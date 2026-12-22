@@ -371,15 +371,19 @@ class AMFTest extends Test
 
 	public function test_write_members_of_every_kind()
 	{
-		// a variable that holds a function is undefined, and a method is no member
+		// a variable that holds a function is undefined, and a method is no member; hxcpp tells no difference
 		var hex = write(AMF3, new AMFMany());
-		for (member in ["0378", "0b6c6f6e6778", "0366", "0f6d657373616765"])
+		for (member in ["0378", "0b6c6f6e6778", #if !cpp "0366", #end "0f6d657373616765"])
 		{
 			Assert.isTrue(hex.indexOf(member) != -1, member + " in " + hex);
 		}
 		#if !flash
 		// Haxe makes what is private public in Flash Player
-		Assert.equals("0a430f616c2e4d616e79" + "0366" + "0b6c6f6e6778" + "0f6d657373616765" + "0378" + "00" + "0402" + "04" + "03" + "0401", hex);
+		#if cpp
+		Assert.equals("0a330f616c2e4d616e79" + "0b6c6f6e6778" + "0f6d657373616765" + "0378" + "0402" + "0403" + "0401", hex);
+		#else
+		Assert.equals("0a430f616c2e4d616e79" + "0366" + "0b6c6f6e6778" + "0f6d657373616765" + "0378" + "00" + "0402" + "0403" + "0401", hex);
+		#end
 		#end
 	}
 
@@ -393,12 +397,12 @@ class AMFTest extends Test
 		// what cannot be set is left alone
 		var two:AMFTwo = read(AMF3, "0a130d616c2e54776f" + "0372" + "0405");
 		Assert.equals(9, two.r);
-		#if !flash
+		#if (!flash && !cpp) // where the property is always listed
 		Assert.equals(-1, Reflect.fields(two).indexOf("r"));
 		#end
 	}
 
-	#if !flash
+	#if (!flash && !cpp) // where an object has no other fields than those of its class
 	public function test_dynamic_class()
 	{
 		// what a dynamic class of ActionScript gives, which Haxe cannot make in Flash Player
