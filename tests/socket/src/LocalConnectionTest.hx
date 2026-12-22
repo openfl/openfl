@@ -631,7 +631,7 @@ class LocalConnectionTest extends Test
 	}
 	#end
 
-	#if (integration && lime >= "8.4.0")
+	#if (integration && lime >= "8.4.0" && !flash)
 	/**
 		The tests below stand in for another application with Lime's sockets,
 		and run where an application dispatches the events of those. Two AIR
