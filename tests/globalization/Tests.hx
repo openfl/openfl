@@ -17,6 +17,7 @@ class Tests
 		runner.addCase(new NationalDigitsTypeTest());
 		runner.addCase(new NumberFormatterTest());
 		runner.addCase(new NumberParseResultTest());
+		runner.addCase(new StringToolsTest());
 		Report.create(runner);
 		runner.run();
 	}

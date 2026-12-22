@@ -2,6 +2,8 @@ package openfl.globalization;
 
 import haxe.EnumTools.EnumValueTools;
 import openfl.Vector;
+// openfl.globalization has a StringTools of its own
+import StringTools;
 #if (js && html5 && haxe4)
 import js.lib.intl.DateTimeFormat;
 #end
