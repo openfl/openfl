@@ -18,6 +18,33 @@ class ShaderInputTest extends Test
 		Assert.notNull(exists);
 	}
 
+	#if !flash
+	public function test_updateGL()
+	{
+		if (openfl.Lib.current.stage == null || openfl.Lib.current.stage.context3D == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		// An input without a bitmap leaves its texture empty
+		var context = openfl.Lib.current.stage.context3D;
+		var textures = @:privateAccess context.__state.textures;
+		var shaderInput = new ShaderInput<Dynamic>();
+		shaderInput.input = new BitmapData(1, 1);
+		@:privateAccess shaderInput.__updateGL(context, 3);
+		Assert.notNull(textures[3]);
+		shaderInput.input = null;
+		@:privateAccess shaderInput.__updateGL(context, 3);
+		Assert.isNull(textures[3]);
+		shaderInput.input = new BitmapData(1, 1);
+		@:privateAccess shaderInput.__updateGL(context, 3);
+		shaderInput.input = new ByteArray();
+		@:privateAccess shaderInput.__updateGL(context, 3);
+		Assert.isNull(textures[3]);
+	}
+	#end
+
 	public function test_height()
 	{
 		// TODO: Confirm functionality

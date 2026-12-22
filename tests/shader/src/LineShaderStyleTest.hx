@@ -6,6 +6,7 @@ import openfl.display.Graphics;
 import openfl.display.GraphicsPath;
 import openfl.display.GraphicsShaderFill;
 import openfl.display.GraphicsStroke;
+import openfl.display.IBitmapDrawable;
 import openfl.display.IGraphicsData;
 import openfl.display.LineScaleMode;
 import openfl.display.Shader;
@@ -270,6 +271,86 @@ class LineShaderStyleTest extends Test
 		TestDrawing.equalPixels("ffff00ff ff5e2a00 ff622a00 ff662a00 ff6a2a00 0", bitmapData, 22, 10);
 	}
 
+	public function test_within()
+	{
+		if (TestDrawing.isSupported()) within(function(source, width, height) return TestDrawing.draw(source, width, height));
+
+		#if ((js && html5) || lime_cairo)
+		if (canDrawSoftware()) within(drawSoftware);
+		#end
+
+		Assert.pass();
+	}
+
+	// Within a path, what was drawn before stays as it was, and the line goes on from there. AIR 32 does this for
+	// lineGradientStyle(), which it draws here, and puts lineShaderStyle() and lineBitmapStyle() off until the next
+	// moveTo(). OpenFL does it for all three.
+	private function within(draw:IBitmapDrawable->Int->Int->BitmapData):Void
+	{
+		var shape = new Shape();
+		drawWithin(shape.graphics);
+		var bitmapData = draw(shape, 60, 30);
+		TestDrawing.equalPixels("0 ff0000ff ff0000ff", bitmapData, 2, 12);
+		TestDrawing.equalPixels("ff0000ff ff0000ff ffff0000 ffff0000", bitmapData, 18, 10);
+		TestDrawing.equalPixels("ffff0000 ffff0000 0", bitmapData, 38, 10);
+		// what was drawn before is not closed
+		TestDrawing.equalPixels("0 0", bitmapData, 12, 14);
+
+		// and in the parts of a scale9Grid
+		shape.graphics.clear();
+		shape.graphics.beginFill(0xFFFF00);
+		shape.graphics.drawRect(-4, -2, 50, 20);
+		shape.graphics.endFill();
+		drawWithin(shape.graphics);
+		shape.scale9Grid = new Rectangle(10, 5, 20, 10);
+		shape.width = 100;
+		shape.height = 40;
+		shape.x = 10;
+		shape.y = 5;
+		var parent = new Sprite();
+		parent.addChild(shape);
+		bitmapData = draw(parent, 110, 50);
+		TestDrawing.equalPixels("ffffff00 ffffff00", bitmapData, 6, 22);
+		TestDrawing.equalPixels("ff0000ff ff0000ff ffff0000 ffff0000", bitmapData, 49, 22);
+		TestDrawing.equalPixels("ffff0000 ffff0000 ffffff00 ffffff00", bitmapData, 94, 22);
+		TestDrawing.equalPixels("ffffff00 ffffff00", bitmapData, 70, 18, true);
+		TestDrawing.equalPixels("ffffff00 ffffff00", bitmapData, 70, 25, true);
+	}
+
+	private static function drawWithin(graphics:Graphics):Void
+	{
+		graphics.lineStyle(4, 0x0000FF, 1, false, LineScaleMode.NORMAL, CapsStyle.NONE);
+		graphics.moveTo(5, 17);
+		graphics.lineTo(5, 10);
+		graphics.lineTo(20, 10);
+		#if flash
+		graphics.lineGradientStyle(LINEAR, [0xFF0000, 0xFF0000], [1, 1], [0, 0xFF]);
+		#else
+		var shader = TestShaders.make("src");
+		shader.data.src.input = new BitmapData(4, 4, true, 0xFFFF0000);
+		shader.data.src.wrap = openfl.display3D.Context3DWrapMode.REPEAT;
+		graphics.lineShaderStyle(shader);
+		#end
+		graphics.lineTo(40, 10);
+	}
+
+	private static function drawSoftware(source:IBitmapDrawable, width:Int, height:Int):BitmapData
+	{
+		var bitmapData = new BitmapData(width, height, true, 0);
+		bitmapData.draw(source, null, null, null, null, true);
+		return bitmapData;
+	}
+
+	// The browser tests that run without a page have no canvas
+	private static function canDrawSoftware():Bool
+	{
+		#if (js && html5)
+		return js.Browser.document != null;
+		#else
+		return true;
+		#end
+	}
+
 	public function test_bounds()
 	{
 		// The shader does not change how far the line goes, nor what it hits
@@ -367,48 +448,47 @@ class LineShaderStyleTest extends Test
 	// The software renderers run no shader: its first input is the line's bitmap, as it is for beginShaderFill()
 	public function test_software()
 	{
-		#if (js && html5)
-		if (js.Browser.document == null)
+		if (!canDrawSoftware())
 		{
 			Assert.pass();
 			return;
 		}
-		#end
 
-		var source = new BitmapData(4, 4, true, 0xFF0000FF);
+		var source = new BitmapData(5, 4, true, 0xFF0000FF);
 		source.setPixel32(1, 2, 0xFFFF0000);
 		var shader = TestShaders.make("src");
 		shader.data.src.input = source;
 		shader.data.src.wrap = openfl.display3D.Context3DWrapMode.REPEAT;
 
-		var shape = new Shape();
-		shape.graphics.lineStyle(6);
-		shape.graphics.lineShaderStyle(shader);
-		line(shape.graphics);
-
-		var bitmapData = new BitmapData(60, 30, true, 0);
-		bitmapData.draw(shape);
-		TestDrawing.equalPixels("ff0000ff ff0000ff ffff0000 ff0000ff ff0000ff ff0000ff ffff0000", bitmapData, 3, 10);
+		var bitmapData = drawLine(shader);
+		TestDrawing.equalPixels("ff0000ff ff0000ff ff0000ff ffff0000 ff0000ff ff0000ff ff0000ff ff0000ff ffff0000", bitmapData, 3, 10);
 		TestDrawing.equalPixels("ff0000ff ff0000ff", bitmapData, 5, 9);
 
-		shape.graphics.clear();
-		shape.graphics.lineStyle(6);
-		shape.graphics.lineShaderStyle(shader, new Matrix(1, 0, 0, 1, 1, 1));
-		line(shape.graphics);
+		bitmapData = drawLine(shader, new Matrix(1, 0, 0, 1, 1, 1));
+		TestDrawing.equalPixels("ff0000ff ff0000ff ff0000ff ffff0000 ff0000ff", bitmapData, 4, 11);
 
-		bitmapData = new BitmapData(60, 30, true, 0);
-		bitmapData.draw(shape);
-		TestDrawing.equalPixels("ff0000ff ff0000ff ffff0000 ff0000ff", bitmapData, 4, 11);
+		// with the filter of the input
+		shader.data.src.filter = openfl.display3D.Context3DTextureFilter.NEAREST;
+		bitmapData = drawLine(shader, new Matrix(4, 0, 0, 4));
+		TestDrawing.equalPixels("ff0000ff ffff0000 ffff0000 ffff0000 ffff0000 ff0000ff", bitmapData, 3, 10);
+		shader.data.src.filter = openfl.display3D.Context3DTextureFilter.LINEAR;
+		bitmapData = drawLine(shader, new Matrix(4, 0, 0, 4));
+		Assert.notEquals(0xFFFF0000, bitmapData.getPixel32(4, 10));
+		Assert.notEquals(0xFF0000FF, bitmapData.getPixel32(4, 10));
 
-		// and without an input, the color of lineStyle() stays
-		shape.graphics.clear();
+		// and without an input that has pixels, the color of lineStyle() stays
+		TestDrawing.equalPixels("ffff00ff ffff00ff", drawLine(TestShaders.make("coord")), 5, 10);
+		source.disposeImage();
+		TestDrawing.equalPixels("ffff00ff ffff00ff", drawLine(shader), 5, 10);
+	}
+
+	private static function drawLine(shader:Shader, ?matrix:Matrix):BitmapData
+	{
+		var shape = new Shape();
 		shape.graphics.lineStyle(6, 0xFF00FF);
-		shape.graphics.lineShaderStyle(TestShaders.make("coord"));
+		shape.graphics.lineShaderStyle(shader, matrix);
 		line(shape.graphics);
-
-		bitmapData = new BitmapData(60, 30, true, 0);
-		bitmapData.draw(shape);
-		TestDrawing.equalPixels("ffff00ff ffff00ff", bitmapData, 5, 10);
+		return drawSoftware(shape, 60, 30);
 	}
 	#end
 	#end

@@ -247,6 +247,10 @@ class ShaderJobTest extends Test
 		var vector = new Vector<Float>(4, true);
 		new ShaderJob(TestShaders.make("coord"), vector, 1, 1).start(true);
 		equalNumbers([0.5 / 64, 0.5 / 64, 0, 1], vector);
+
+		vector = new Vector<Float>(16, true);
+		new ShaderJob(TestShaders.make("coord"), vector, 2, 2).start(true);
+		equalNumbers([1.5 / 64, 1.5 / 64, 0, 1], vector.slice(12));
 	}
 	#end
 
@@ -462,6 +466,63 @@ class ShaderJobTest extends Test
 			Assert.equals("ff020200", row(bitmaps[3], 0));
 			async.done();
 		}, 500);
+	}
+	#end
+
+	#if !flash
+	public function test_unavailable()
+	{
+		var shader = TestShaders.make("coord");
+
+		if (!hasContext())
+		{
+			throws(2014, "IllegalOperationError", function() new ShaderJob(shader, new BitmapData(1, 1)).start(true));
+			throws(2014, "IllegalOperationError", function() new ShaderJob(shader, new Vector<Float>(), 1, 1).start(true));
+			return;
+		}
+
+		#if (js && html5)
+		// Where a texture can hold no numbers, bitmaps still work
+		var gl:Dynamic = @:privateAccess Lib.current.stage.context3D.gl;
+		gl.checkFramebufferStatus = function(_) return 0;
+		throws(2014, "IllegalOperationError", function() new ShaderJob(shader, new Vector<Float>(), 1, 1).start(true));
+		var bitmapData = new BitmapData(1, 1, true, 0);
+		new ShaderJob(shader, bitmapData).start(true);
+		js.Syntax.delete(gl, "checkFramebufferStatus");
+		Assert.equals("ff020200", row(bitmapData, 0));
+		#end
+
+		// A job whose context is lost before its turn does nothing
+		var job = new ShaderJob(shader, new BitmapData(1, 1, true, 0));
+		job.addEventListener(ShaderEvent.COMPLETE, function(_) Assert.fail());
+		job.start();
+		@:privateAccess job.__context = null;
+		@:privateAccess job.__complete();
+		job.cancel();
+		Assert.equals(0, job.progress);
+	}
+
+	public function test_disposed()
+	{
+		if (skip()) return;
+
+		// Nothing is drawn, which without a texture would be on the window
+		var context = Lib.current.stage.context3D;
+		var gl = @:privateAccess context.gl;
+		var target = new BitmapData(1, 1, true, 0);
+		var job = new ShaderJob(TestShaders.make("coord"), target);
+		job.start();
+		target.dispose();
+		context.setRenderToBackBuffer();
+		context.clear(0, 0, 1, 1);
+		@:privateAccess job.__complete();
+		job.cancel();
+		Assert.equals(1, job.progress);
+		context.setRenderToBackBuffer();
+		@:privateAccess context.__flushGLFramebuffer();
+		var data = new openfl.utils._internal.UInt8Array(4);
+		gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+		Assert.equals("0,0,255", [for (i in 0...3) data[i]].join(","));
 	}
 	#end
 

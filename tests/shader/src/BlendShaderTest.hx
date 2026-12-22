@@ -864,6 +864,36 @@ class BlendShaderTest extends Test
 		}
 	}
 
+	public function test_cachedParent()
+	{
+		if (TestDrawing.skip()) return;
+
+		// Only a child that is drawn with its shader takes the cache away
+		var parent = new Sprite();
+		parent.cacheAsBitmap = true;
+		var child = rectangle(0x0000FF, 10, 5, 20, 10);
+		var middle = new Sprite();
+		middle.addChild(child);
+		parent.addChild(middle);
+		Assert.isTrue(isCached(parent));
+
+		child.blendMode = SHADER;
+		Assert.isTrue(isCached(parent));
+		child.blendShader = constant(1, 0, 0, 1);
+		Assert.isFalse(isCached(parent));
+		child.blendMode = NORMAL;
+		Assert.isTrue(isCached(parent));
+	}
+
+	private static function isCached(object:DisplayObject):Bool
+	{
+		object.cacheAsBitmap = false;
+		drawFront(object);
+		object.cacheAsBitmap = true;
+		drawFront(object);
+		return @:privateAccess object.__cacheBitmap != null;
+	}
+
 	public function test_area()
 	{
 		if (TestDrawing.skip()) return;
@@ -886,6 +916,17 @@ class BlendShaderTest extends Test
 		parent.addChild(rectangle(0x0000FF, 20, 0, 10, 10));
 		Assert.isNull(area(parent.getChildAt(1)));
 		Assert.isNull(area(rectangle(0x0000FF, 300, 0, 10, 10)));
+		Assert.equals("168,0 32x32", area(rectangle(0x0000FF, 200, 0, 10, 10)));
+		Assert.isNull(area(rectangle(0x0000FF, 201, 0, 10, 10)));
+		Assert.isNull(area(rectangle(0x0000FF, 0, 101, 10, 10)));
+
+		// nor does an object that is not drawn take textures
+		var hidden = rectangle(0x0000FF, 10, 5, 20, 10);
+		hidden.alpha = 0;
+		Assert.isNull(area(hidden));
+		hidden.alpha = 1;
+		hidden.visible = false;
+		Assert.isNull(area(hidden));
 
 		var front = rectangle(0x0000FF, 10, 5, 20, 10);
 		front.z = 0;

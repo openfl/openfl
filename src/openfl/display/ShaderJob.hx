@@ -128,14 +128,14 @@ class ShaderJob extends EventDispatcher
 	**/
 	public var width:Int;
 
-	@:noCompletion private static var __queue:Array<ShaderJob> = [];
-
 	@:noCompletion private var __context:Context3D;
 	@:noCompletion private var __runningHeight:Int;
 	@:noCompletion private var __runningShader:Shader;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __runningTarget:Dynamic;
 	@:noCompletion private var __runningWidth:Int;
 	@:noCompletion private var __started:Bool;
+	// Set while the job waits for its turn
+	@:noCompletion private var __timer:Timer;
 
 	/**
 		@param shader The shader to use for the operation.
@@ -174,7 +174,11 @@ class ShaderJob extends EventDispatcher
 	**/
 	public function cancel():Void
 	{
-		__queue.remove(this);
+		if (__timer != null)
+		{
+			__timer.stop();
+			__timer = null;
+		}
 	}
 
 	/**
@@ -320,28 +324,25 @@ class ShaderJob extends EventDispatcher
 		}
 		else
 		{
-			__queue.push(this);
-			if (__queue.length == 1) Timer.delay(__runNext, 1);
+			// They come one after the other, in the order they were started
+			__timer = Timer.delay(__complete, 1);
 		}
 	}
 
-	@:noCompletion private static function __runNext():Void
+	@:noCompletion private function __complete():Void
 	{
-		var job = __queue.shift();
-		// The one that was waited for may have been canceled
-		if (job == null) return;
-		if (__queue.length > 0) Timer.delay(__runNext, 1);
+		__timer = null;
 		// A lost context took the shader's program and textures with it
-		if (Lib.current.stage.context3D != job.__context) return;
+		if (Lib.current.stage.context3D != __context) return;
 
-		var target:Dynamic = job.__runningTarget;
-		job.__execute();
+		var target:Dynamic = __runningTarget;
+		__execute();
 
 		var event = new ShaderEvent(ShaderEvent.COMPLETE);
 		if ((target is BitmapData)) event.bitmapData = target;
 		else if ((target is ByteArrayData)) event.byteArray = target;
 		else event.vector = target;
-		job.dispatchEvent(event);
+		dispatchEvent(event);
 	}
 
 	@:noCompletion private function __execute():Void

@@ -1573,10 +1573,8 @@ class CanvasGraphics
 
 				case LINE_SHADER_STYLE:
 					var c = data.readLineShaderStyle();
-					if (stroke && hasStroke)
-					{
-						closePath(true);
-					}
+					// only the commands of a stroke have this one
+					closePath(true);
 
 					if (hasScale9Grid)
 					{
@@ -2500,11 +2498,8 @@ class CanvasGraphics
 					case LINE_SHADER_STYLE:
 						var c = data.readLineShaderStyle();
 
-						// as in Flash, there is a line to draw only after lineStyle()
-						if (hasLineStyle)
-						{
-							strokeCommands.lineShaderStyle(c.shader, c.matrix);
-						}
+						// as in Flash, there is a line to draw only after lineStyle(), so that hasLineStyle stays as it is
+						strokeCommands.lineShaderStyle(c.shader, c.matrix);
 
 					case LINE_STYLE:
 						var c = data.readLineStyle();
