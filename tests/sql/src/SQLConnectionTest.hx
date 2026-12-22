@@ -1558,6 +1558,7 @@ class SQLConnectionTest extends SQLTest
 				"SQLError 3115 2019 1st ORDER BY term does not match any column in the result set [1st]"],
 			["CREATE VIEW main.v AS SELECT zz FROM main.t", "SQLError 3115 2036 no such column: 'zz' [zz]"],
 			["CREATE VIEW IF NOT EXISTS v AS SELECT zz", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE VIEW \"if\" AS SELECT zz", "SQLError 3115 2036 no such column: 'zz' [zz]"],
 			["CREATE VIEW IF NOT EXISTS main.v AS SELECT zz", "SQLError 3115 2036 no such column: 'zz' [zz]"],
 			["CREATE TEMP VIEW v AS SELECT zz FROM t", "SQLError 3115 2036 no such column: 'zz' [zz]"],
 			["CREATE TEMPORARY VIEW v AS SELECT a FROM nope", "SQLError 3115 2013 no such table: 'nope' [nope]"],
