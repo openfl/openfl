@@ -181,13 +181,15 @@ import openfl.globalization.LastOperationStatus;
 		var day = new DateCalendar(locale.calendar, fields.year, fields.month + 1, fields.day);
 		if (__hasDate && !(fields.valid && day.valid)) return null;
 		var result = "";
-		// where the last part of the time ended
-		var end = -1;
+		// where the last part of the time ended, or -1 after a part of the date
+		var end = 0;
 		for (i in 0...__parts.length)
 		{
 			if (__isText[i])
 			{
 				result += __parts[i];
+				// what a part of a date that is left out has here
+				if (__parts[i] == "") end = -1;
 				continue;
 			}
 			var written = __formatPart(i, fields, day, locale);
@@ -195,7 +197,8 @@ import openfl.globalization.LastOperationStatus;
 			// without a word for the time of the day, Windows leaves out the text before it too
 			if (__parts[i] == "a" && written == "" && end >= 0) result = result.substr(0, end);
 			result += written;
-			end = isTime ? result.length : -1;
+			if (!isTime) end = -1;
+			else if (end < 0 || written != "") end = result.length;
 		}
 		return result;
 	}
