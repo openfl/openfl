@@ -4,6 +4,7 @@ package openfl.desktop;
 #if lime
 import lime.system.System;
 #end
+import openfl.display.InteractiveObject;
 import openfl.display.NativeMenu;
 import openfl.display.NativeWindow;
 #if (lime >= "8.4.0")
@@ -13,11 +14,17 @@ import lime.ui.DockIcon as LimeDockIcon;
 import lime.ui.TrayIcon;
 import openfl.display._internal.NativeMenuView;
 #end
+import openfl.errors.ArgumentError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventType;
+import openfl.events.TextEvent;
 import openfl.system.Capabilities;
+import openfl.text.TextField;
 import openfl.utils._internal.Lib;
+import openfl.utils._internal.LoginItem;
+import openfl.xml.XML;
 
 /**
 	The NativeApplication class represents this OpenFL application.
@@ -32,15 +39,24 @@ import openfl.utils._internal.Lib;
 	@event networkChange Dispatched when a network interface of the device
 						 comes, goes, or gets other addresses. It needs Lime
 						 8.4.0 or later.
+	@event userIdle      Dispatched when the user has used neither the keyboard
+						 nor the mouse for `idleThreshold` seconds. It needs
+						 Lime 8.4.0 or later.
+	@event userPresent   Dispatched when the user is back after a `userIdle`
+						 event. It needs Lime 8.4.0 or later.
 **/
 @:access(openfl.desktop.DockIcon)
 @:access(openfl.desktop.SystemTrayIcon)
+@:access(openfl.text.TextField)
 class NativeApplication extends EventDispatcher
 {
 	@:noCompletion private static var __nativeApplication:NativeApplication;
 
 	#if (lime >= "8.4.0")
+	@:noCompletion private var __userIsIdle:Bool = false;
 	@:noCompletion private var __watchingNetwork:Bool = false;
+	// When the first listener for the events of an idle user was added, or -1
+	@:noCompletion private var __watchingUserSince:Int = -1;
 	#end
 
 	/**
@@ -136,7 +152,9 @@ class NativeApplication extends EventDispatcher
 	/**
 		Indicates whether `startAtLogin` is supported on the current platform.
 
-		_OpenFL target support:_ Not currently supported, except when targeting AIR.
+		_OpenFL target support:_ Except when targeting AIR, this is `true` for
+		programs on Windows, macOS and Linux, and `false` where another program runs
+		the application, as Neko and HashLink do with a script.
 
 		If `true`, then `startAtLogin` works as documented. If `false`, then
 		`startAtLogin` has no effect.
@@ -147,7 +165,7 @@ class NativeApplication extends EventDispatcher
 
 	@:noCompletion private static function get_supportsStartAtLogin():Bool
 	{
-		return false;
+		return LoginItem.isSupported();
 	}
 
 	/**
@@ -227,6 +245,36 @@ class NativeApplication extends EventDispatcher
 	}
 
 	/**
+		The application descriptor of this application, as XML.
+
+		_OpenFL target support:_ When not targeting AIR, an application has no
+		descriptor file. The XML then holds the elements that have a value in the
+		metadata of the application: `id`, `versionNumber`, `filename` and `name`,
+		in the namespace of the descriptors of AIR 32. Without an application, this
+		is `null`.
+	**/
+	public var applicationDescriptor(get, never):XML;
+
+	@:noCompletion private function get_applicationDescriptor():XML
+	{
+		#if lime
+		if (Lib.application == null || Lib.application.meta == null) return null;
+
+		var meta = Lib.application.meta;
+		var descriptor = '<application xmlns="http://ns.adobe.com/air/application/32.0">';
+		for (element in [["id", "packageName"], ["versionNumber", "version"], ["filename", "file"], ["name", "name"]])
+		{
+			var value = meta.get(element[1]);
+			if (value != null) descriptor += '<${element[0]}>${StringTools.htmlEscape(value)}</${element[0]}>';
+		}
+
+		return new XML(descriptor + "</application>");
+		#else
+		return null;
+		#end
+	}
+
+	/**
 		Specifies whether the application should automatically terminate when
 		all windows have been closed.
 
@@ -278,6 +326,32 @@ class NativeApplication extends EventDispatcher
 		}
 
 		return __icon;
+	}
+
+	/**
+		Specifies whether the application goes on running in the background, on a
+		mobile device.
+
+		_OpenFL target support:_ Except when targeting AIR on a mobile device, the
+		property only holds its value.
+
+		@default false
+	**/
+	public var executeInBackground:Bool = false;
+
+	/**
+		The time in seconds, from 5 to 86400 (a day), that the user must use neither
+		the keyboard nor the mouse before a `userIdle` event is dispatched.
+
+		@default 300
+		@throws ArgumentError It is set to another value (#2004).
+	**/
+	public var idleThreshold(default, set):Int = 300;
+
+	@:noCompletion private function set_idleThreshold(value:Int):Int
+	{
+		if (value < 5 || value > 86400) throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		return idleThreshold = value;
 	}
 
 	/**
@@ -364,6 +438,20 @@ class NativeApplication extends EventDispatcher
 	}
 
 	/**
+		The publisher ID of the application, which AIR applications had until AIR
+		1.5.3.
+
+		_OpenFL target support:_ When not targeting AIR, always returns an empty
+		string.
+	**/
+	public var publisherID(get, never):String;
+
+	@:noCompletion private function get_publisherID():String
+	{
+		return "";
+	}
+
+	/**
 		The patch level of the runtime hosting the application.
 
 		_OpenFL target support:_ When not targeting AIR, always returns 0.
@@ -396,7 +484,10 @@ class NativeApplication extends EventDispatcher
 		You can test for support at run time using the
 		`NativeApplication.supportsStartAtLogin` property.
 
-		_OpenFL target support:_ Not currently supported, except when targeting AIR.
+		_OpenFL target support:_ Except when targeting AIR, this is kept in the
+		registry on Windows, as a launch agent on macOS, and as an autostart entry
+		on Linux, under the package name of the application. The `invoke` event
+		does not say that the application was started this way.
 
 		_Adobe AIR profile support:_ This feature is supported on all desktop
 		operating systems, but is not supported on mobile devices or AIR for
@@ -413,7 +504,70 @@ class NativeApplication extends EventDispatcher
 
 		@see `NativeApplication.supportsStartAtLogin`
 	**/
-	public var startAtLogin(default, default):Bool;
+	public var startAtLogin(get, set):Bool;
+
+	@:noCompletion private function get_startAtLogin():Bool
+	{
+		return supportsStartAtLogin && LoginItem.exists();
+	}
+
+	@:noCompletion private function set_startAtLogin(value:Bool):Bool
+	{
+		if (supportsStartAtLogin)
+		{
+			if (value) LoginItem.add();
+			else LoginItem.remove();
+		}
+
+		return value;
+	}
+
+	/**
+		Specifies how the application affects the idle time of the system: with
+		`SystemIdleMode.KEEP_AWAKE` the screen does not go dark and no screen
+		saver starts while the application runs.
+
+		_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0
+		or later. With older versions the property only holds its value.
+
+		@default SystemIdleMode.NORMAL
+		@throws TypeError It is set to `null` (#2007).
+	**/
+	public var systemIdleMode(get, set):SystemIdleMode;
+
+	@:noCompletion private var __systemIdleMode:SystemIdleMode = NORMAL;
+
+	@:noCompletion private function get_systemIdleMode():SystemIdleMode
+	{
+		return __systemIdleMode;
+	}
+
+	@:noCompletion private function set_systemIdleMode(value:SystemIdleMode):SystemIdleMode
+	{
+		if (value == null) throw new TypeError("Error #2007: Parameter idleMode must be non-null.", 2007);
+		#if (lime >= "8.4.0")
+		System.allowScreenTimeout = (value == NORMAL);
+		#end
+		return __systemIdleMode = value;
+	}
+
+	/**
+		The time in seconds since the user last used the keyboard or the mouse, in
+		any application where the system tells.
+
+		_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0
+		or later, and is 0 with older versions.
+	**/
+	public var timeSinceLastUserInput(get, never):Int;
+
+	@:noCompletion private function get_timeSinceLastUserInput():Int
+	{
+		#if (lime >= "8.4.0")
+		return Std.int(System.userIdleTime / 1000);
+		#else
+		return 0;
+		#end
+	}
 
 	private function new()
 	{
@@ -432,16 +586,208 @@ class NativeApplication extends EventDispatcher
 			__watchingNetwork = true;
 			NetworkInterface.onChange.add(network_onChange);
 		}
+
+		if (__watchingUserSince == -1
+			&& LimeApplication.current != null
+			&& (hasEventListener(Event.USER_IDLE) || hasEventListener(Event.USER_PRESENT)))
+		{
+			__watchingUserSince = Lib.getTimer();
+			LimeApplication.current.onUpdate.add(application_onUpdate);
+		}
 		#end
 	}
 
 	#if (lime >= "8.4.0")
 	// Event Handlers
+	@:noCompletion private function application_onUpdate(deltaTime:Int):Void
+	{
+		__updateUser(System.userIdleTime, Lib.getTimer());
+	}
+
 	@:noCompletion private function network_onChange():Void
 	{
 		dispatchEvent(new Event(Event.NETWORK_CHANGE));
 	}
+
+	@:noCompletion private function __updateUser(idleTime:Float, time:Int):Void
+	{
+		var threshold = idleThreshold * 1000;
+
+		if (__userIsIdle)
+		{
+			if (idleTime < threshold)
+			{
+				__userIsIdle = false;
+				dispatchEvent(new Event(Event.USER_PRESENT));
+			}
+		}
+		// The time the user was away before there was a listener does not count
+		else if (idleTime >= threshold && time - __watchingUserSince >= threshold)
+		{
+			__userIsIdle = true;
+			dispatchEvent(new Event(Event.USER_IDLE));
+		}
+	}
 	#end
+
+	/**
+		Activates this application, by activating one of its windows. The system
+		may only point the application out to the user instead, while they work in
+		another application.
+
+		@param window The window to activate, or `null` for the active window or,
+					  without one, the first of the open windows.
+	**/
+	public function activate(window:NativeWindow = null):Void
+	{
+		if (window == null) window = __activeWindow != null ? __activeWindow : __openedWindows[0];
+		if (window != null && !window.closed) window.activate();
+	}
+
+	/**
+		Deletes what is selected in the text field that has the focus, or the
+		character after the caret, if the user may edit it.
+
+		@return `false` when nothing has the focus, or a text field that the user
+				may not edit. For any other object this is `true`, although
+				nothing is done.
+	**/
+	public function clear():Bool
+	{
+		var focus = __getFocus();
+		var textField = __getTextField(focus);
+		if (textField == null) return focus != null;
+		if (textField.type != INPUT) return false;
+
+		if (textField.selectionBeginIndex == textField.selectionEndIndex)
+		{
+			if (textField.caretIndex >= textField.length) return true;
+			var caretIndex = textField.caretIndex;
+			textField.replaceText(caretIndex, caretIndex + 1, "");
+			textField.setSelection(caretIndex, caretIndex);
+		}
+		else
+		{
+			textField.replaceSelectedText("");
+		}
+
+		textField.dispatchEvent(new Event(Event.CHANGE, true));
+		return true;
+	}
+
+	/**
+		Copies what is selected in the text field that has the focus. When another
+		object has the focus, it dispatches a `copy` event, whose listener can copy
+		what it has.
+
+		@return Whether a text field had something to copy or, for another object,
+				whether the event was canceled with `preventDefault()`.
+	**/
+	public function copy():Bool
+	{
+		var focus = __getFocus();
+		var textField = __getTextField(focus);
+		return textField != null ? __copyText(textField) : __dispatchCommand(focus, Event.COPY);
+	}
+
+	/**
+		Cuts what is selected in the text field that has the focus. When another
+		object has the focus, it dispatches a `cut` event, whose listener can cut
+		what it has.
+
+		@return Whether a text field had something to cut that the user may edit
+				or, for another object, whether the event was canceled with
+				`preventDefault()`.
+	**/
+	public function cut():Bool
+	{
+		var focus = __getFocus();
+		var textField = __getTextField(focus);
+		if (textField == null) return __dispatchCommand(focus, Event.CUT);
+		if (textField.type != INPUT || !__copyText(textField)) return false;
+
+		textField.replaceSelectedText("");
+		textField.dispatchEvent(new Event(Event.CHANGE, true));
+		return true;
+	}
+
+	/**
+		Pastes the text on the clipboard into the text field that has the focus,
+		which dispatches a `textInput` event first. When another object has the
+		focus, it dispatches a `paste` event, whose listener can paste what it can
+		use.
+
+		@return Whether there was text and a text field that the user may edit or,
+				for another object, whether the event was canceled with
+				`preventDefault()`.
+	**/
+	public function paste():Bool
+	{
+		var focus = __getFocus();
+		var textField = __getTextField(focus);
+		if (textField == null) return __dispatchCommand(focus, Event.PASTE);
+
+		var clipboard = Clipboard.generalClipboard;
+		if (textField.type != INPUT || !clipboard.hasFormat(TEXT_FORMAT)) return false;
+
+		var text:String = clipboard.getData(TEXT_FORMAT);
+		if (text == null) text = "";
+		if (!textField.multiline) text = ~/[\r\n]/g.replace(text, "");
+
+		if (textField.dispatchEvent(new TextEvent(TextEvent.TEXT_INPUT, true, true, text)))
+		{
+			var previousText = textField.text;
+			textField.__replaceSelectedText(text, true);
+			if (textField.text != previousText) textField.dispatchEvent(new Event(Event.CHANGE, true));
+		}
+
+		return true;
+	}
+
+	/**
+		Selects all the text of the text field that has the focus. When another
+		object has the focus, it dispatches a `selectAll` event, whose listener can
+		select all it has.
+
+		@return Whether there is a text field whose text can be selected or, for
+				another object, whether the event was canceled with
+				`preventDefault()`.
+	**/
+	public function selectAll():Bool
+	{
+		var focus = __getFocus();
+		var textField = __getTextField(focus);
+		if (textField == null) return __dispatchCommand(focus, Event.SELECT_ALL);
+		if (!textField.selectable) return false;
+
+		textField.setSelection(0, textField.length);
+		return true;
+	}
+
+	@:noCompletion private function __copyText(textField:TextField):Bool
+	{
+		if (textField.displayAsPassword || textField.selectionBeginIndex == textField.selectionEndIndex) return false;
+
+		var clipboard = Clipboard.generalClipboard;
+		clipboard.clear();
+		clipboard.setData(TEXT_FORMAT, textField.text.substring(textField.selectionBeginIndex, textField.selectionEndIndex));
+		return true;
+	}
+
+	@:noCompletion private function __dispatchCommand(focus:InteractiveObject, type:String):Bool
+	{
+		return focus != null && !focus.dispatchEvent(new Event(type, true, true));
+	}
+
+	@:noCompletion private function __getFocus():InteractiveObject
+	{
+		return __activeWindow != null ? __activeWindow.stage.focus : null;
+	}
+
+	@:noCompletion private function __getTextField(focus:InteractiveObject):TextField
+	{
+		return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (focus, TextField) ? cast focus : null;
+	}
 
 	/**
 		Terminates this application.
@@ -466,6 +812,24 @@ class NativeApplication extends EventDispatcher
 		#if lime
 		System.exit(code);
 		#end
+	}
+
+	/**
+		The path of the application that opens files with the specified extension
+		by default.
+
+		You can test for support at run time using the
+		`NativeApplication.supportsDefaultApplication` property.
+
+		_OpenFL target support:_ Not currently supported, except when targeting AIR.
+		Elsewhere this returns `null`.
+
+		**Note:** This method can only be used with file types listed in the
+		fileTypes statement in the application descriptor.
+	**/
+	public function getDefaultApplication(extension:String):String
+	{
+		return null;
 	}
 
 	/**

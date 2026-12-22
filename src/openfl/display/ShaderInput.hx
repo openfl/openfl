@@ -53,9 +53,6 @@ import openfl.display3D.Context3D;
 #if !openfl_debug
 @:fileXml('tags="haxe,release"') @:noDebug
 #end
-#if (!js && !display)
-@:generic
-#end
 @:final class ShaderInput<T> /*implements Dynamic*/
 {
 	/**
@@ -164,7 +161,7 @@ import openfl.display3D.Context3D;
 		var mipFilter = overrideMipFilter != null ? overrideMipFilter : this.mipFilter;
 		var wrap = overrideWrap != null ? overrideWrap : this.wrap;
 
-		if (input != null)
+		if ((input is BitmapData))
 		{
 			// TODO: Improve for other input types? Use an interface perhaps
 
