@@ -17,6 +17,7 @@ import utest.Test;
 class NetMonitorTest extends Test
 {
 	private var connection:NetConnection;
+	private var ends:Array<Void->Void>;
 	private var monitor:NetMonitor;
 	private var streams:Array<NetStream>;
 
@@ -24,12 +25,16 @@ class NetMonitorTest extends Test
 	{
 		connection = new NetConnection();
 		connection.connect(null);
+		ends = [];
 		monitor = new NetMonitor();
 		streams = [];
 	}
 
 	public function teardown():Void
 	{
+		for (end in ends)
+			end();
+		ends = null;
 		monitor = null;
 		streams = null;
 	}
@@ -39,6 +44,13 @@ class NetMonitorTest extends Test
 		var stream = new NetStream(connection);
 		streams.push(stream);
 		return stream;
+	}
+
+	// Until the test ends, as a monitor may stay after it and would hear of the streams of other tests
+	private function listen(monitor:NetMonitor, listener:NetMonitorEvent->Void):Void
+	{
+		monitor.addEventListener(NetMonitorEvent.NET_STREAM_CREATE, listener);
+		ends.push(function() monitor.removeEventListener(NetMonitorEvent.NET_STREAM_CREATE, listener));
 	}
 
 	private static function has(monitor:NetMonitor, stream:NetStream):Bool
@@ -94,7 +106,7 @@ class NetMonitorTest extends Test
 		var events:Array<NetMonitorEvent> = [];
 		var listed = false;
 		var target = null;
-		monitor.addEventListener(NetMonitorEvent.NET_STREAM_CREATE, function(event:NetMonitorEvent)
+		listen(monitor, function(event:NetMonitorEvent)
 		{
 			events.push(event);
 			target = event.target;
@@ -124,7 +136,7 @@ class NetMonitorTest extends Test
 		var monitors = [for (i in 0...5) new NetMonitor()];
 		for (i in 0...5)
 		{
-			monitors[i].addEventListener(NetMonitorEvent.NET_STREAM_CREATE, function(event:NetMonitorEvent)
+			listen(monitors[i], function(event:NetMonitorEvent)
 			{
 				order.push(i);
 				events.push(event);
@@ -144,12 +156,12 @@ class NetMonitorTest extends Test
 		// A monitor that is made while the event is dispatched lists the stream, but does not hear of it
 		var later:NetMonitor = null;
 		var listed = false;
-		monitor.addEventListener(NetMonitorEvent.NET_STREAM_CREATE, function(event:NetMonitorEvent)
+		listen(monitor, function(event:NetMonitorEvent)
 		{
 			if (later != null) return;
 
 			later = new NetMonitor();
-			later.addEventListener(NetMonitorEvent.NET_STREAM_CREATE, function(_) heard++);
+			listen(later, function(_) heard++);
 			listed = has(later, event.netStream);
 		});
 
@@ -164,12 +176,12 @@ class NetMonitorTest extends Test
 	{
 		var order = [];
 		var other = new NetMonitor();
-		monitor.addEventListener(NetMonitorEvent.NET_STREAM_CREATE, function(event:NetMonitorEvent)
+		listen(monitor, function(event:NetMonitorEvent)
 		{
 			order.push("first");
 			if (order.length == 1) create();
 		});
-		other.addEventListener(NetMonitorEvent.NET_STREAM_CREATE, function(event:NetMonitorEvent) order.push("second"));
+		listen(other, function(event:NetMonitorEvent) order.push("second"));
 
 		var count = monitor.listStreams().length;
 		create();
@@ -180,7 +192,7 @@ class NetMonitorTest extends Test
 	public function test_failed()
 	{
 		var heard = 0;
-		monitor.addEventListener(NetMonitorEvent.NET_STREAM_CREATE, function(_) heard++);
+		listen(monitor, function(_) heard++);
 		var count = monitor.listStreams().length;
 		Assert.raises(function() new NetStream(null), TypeError);
 		#if !flash
@@ -313,7 +325,7 @@ class NetMonitorTest extends Test
 				Assert.isTrue(has(monitor, held));
 
 				heard = 0;
-				monitor.addEventListener(NetMonitorEvent.NET_STREAM_CREATE, function(_) heard += 100);
+				listen(monitor, function(_) heard += 100);
 				create();
 				Assert.isTrue(heard >= 100 && heard < 105, heard + " monitors heard of it");
 				async.done();
