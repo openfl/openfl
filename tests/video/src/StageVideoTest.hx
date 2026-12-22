@@ -198,7 +198,15 @@ class StageVideoTest extends Test
 	private function waitFor(seconds:Float, goOn:Void->Void):Void
 	{
 		var time = Timer.stamp();
-		wait(function() return Timer.stamp() > time + seconds, goOn);
+		var frames = 0;
+		var onFrame = function(_) frames++;
+		stage.addEventListener(Event.ENTER_FRAME, onFrame);
+		// Also as many frames as put a change into both pictures of a window, which can take longer on a busy machine
+		wait(function() return Timer.stamp() > time + seconds && frames > 3, function()
+		{
+			stage.removeEventListener(Event.ENTER_FRAME, onFrame);
+			goOn();
+		});
 	}
 
 	private function play():Void
