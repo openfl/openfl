@@ -2,6 +2,9 @@ package openfl.display;
 
 import openfl.utils.AssetLibrary;
 #if !flash
+import openfl.errors.ArgumentError;
+import openfl.errors.Error;
+import openfl.errors.SecurityError;
 import openfl.events.EventDispatcher;
 import openfl.events.Event;
 import openfl.events.ProgressEvent;
@@ -113,11 +116,22 @@ import js.Browser;
 @:noDebug
 #end
 @:access(openfl.events.Event)
+@:access(openfl.display.DisplayObject)
 class LoaderInfo extends EventDispatcher
 {
 	@:noCompletion private static var __rootURL:String = #if (js && html5) (Browser.supported ? Browser.document.URL : "") #else "" #end;
 
-	// @:noCompletion @:dox(hide) public var actionScriptVersion (default, never):openfl.display.ActionScriptVersion;
+	/**
+		The ActionScript version of the loaded SWF file, as a constant of the
+		ActionScriptVersion class.
+
+		For the program itself, and for content that a Loader gets from an
+		asset library or a script, it is `ActionScriptVersion.ACTIONSCRIPT3`.
+
+		@throws Error The content is not loaded (#2099).
+		@throws Error The content is an image (#2098).
+	**/
+	public var actionScriptVersion(get, never):ActionScriptVersion;
 
 	/**
 		When an external SWF file is loaded, all ActionScript 3.0 definitions
@@ -196,7 +210,17 @@ class LoaderInfo extends EventDispatcher
 	**/
 	public var childAllowsParent(default, null):Bool;
 
-	// @:noCompletion @:dox(hide) @:require(flash11_4) public var childSandboxBridge:Dynamic;
+	/**
+		An object that content sets to expose properties and methods to the
+		code that loaded it, where both are in different security sandboxes.
+
+		OpenFL has one sandbox, so the property only holds the object.
+
+		@throws SecurityError It is set on the LoaderInfo object of the program
+							  itself, or before the content is loaded (#3206).
+	**/
+	@SuppressWarnings("checkstyle:Dynamic")
+	public var childSandboxBridge(get, set):Dynamic;
 
 	/**
 		The loaded object associated with this LoaderInfo object.
@@ -254,7 +278,13 @@ class LoaderInfo extends EventDispatcher
 	**/
 	public var height(default, null):Int = -1;
 
-	// @:noCompletion @:dox(hide) @:require(flash10_1) public var isURLInaccessible (default, null):Bool;
+	/**
+		Indicates whether the `url` property has been truncated, because the
+		content is in a security sandbox that this code has no access to.
+		OpenFL truncates no URL, so this is `true` only while a Loader object
+		has nothing to load, as in the Flash runtimes.
+	**/
+	public var isURLInaccessible(get, never):Bool;
 
 	/**
 		The Loader object associated with this LoaderInfo object. If this
@@ -322,7 +352,17 @@ class LoaderInfo extends EventDispatcher
 	**/
 	public var parentAllowsChild(default, null):Bool;
 
-	// @:noCompletion @:dox(hide) @:require(flash11_4) public var parentSandboxBridge:Dynamic;
+	/**
+		An object that code sets to expose properties and methods to the
+		content that it loads, where both are in different security sandboxes.
+
+		OpenFL has one sandbox, so the property only holds the object.
+
+		@throws SecurityError It is set on the LoaderInfo object of the program
+							  itself (#3206).
+	**/
+	@SuppressWarnings("checkstyle:Dynamic")
+	public var parentSandboxBridge(get, set):Dynamic;
 
 	/**
 		Expresses the domain relationship between the loader and the content:
@@ -343,7 +383,18 @@ class LoaderInfo extends EventDispatcher
 	**/
 	public var sharedEvents(default, null):EventDispatcher;
 
-	// @:noCompletion @:dox(hide) public var swfVersion (default, null):UInt;
+	/**
+		The file format version of the loaded SWF file. The constants of the
+		SWFVersion class name versions 1 to 12.
+
+		The program itself is no SWF file, nor is content that a Loader gets
+		from an asset library or a script. For these it is 43, the version of
+		Flash Player 32 and AIR 32, whose API is the one OpenFL has.
+
+		@throws Error The content is not loaded (#2099).
+		@throws Error The content is an image (#2098).
+	**/
+	public var swfVersion(get, never):UInt;
 
 	/**
 		An object that dispatches an `uncaughtError` event when an
@@ -388,7 +439,28 @@ class LoaderInfo extends EventDispatcher
 	**/
 	public var width(default, null):Int = -1;
 
+	@:noCompletion private var __childSandboxBridge:Dynamic;
 	@:noCompletion private var __completed:Bool;
+	@:noCompletion private var __parentSandboxBridge:Dynamic;
+
+	#if openfljs
+	@:noCompletion private static function __init__()
+	{
+		untyped Object.defineProperties(LoaderInfo.prototype, {
+			"actionScriptVersion": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_actionScriptVersion (); }")},
+			"childSandboxBridge": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_childSandboxBridge (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_childSandboxBridge (v); }")
+			},
+			"isURLInaccessible": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_isURLInaccessible (); }")},
+			"parentSandboxBridge": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_parentSandboxBridge (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_parentSandboxBridge (v); }")
+			},
+			"swfVersion": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_swfVersion (); }")}
+		});
+	}
+	#end
 
 	@:noCompletion private function new()
 	{
@@ -420,7 +492,29 @@ class LoaderInfo extends EventDispatcher
 		return loaderInfo;
 	}
 
-	// @:noCompletion @:dox(hide) public static function getLoaderInfoByDefinition (object:Dynamic):LoaderInfo;
+	/**
+		Returns the LoaderInfo object of the SWF file that defines an object:
+		its class, or the class or function that the object is.
+
+		All code of an OpenFL program is compiled together, so it is the
+		LoaderInfo object of the program itself for every object.
+
+		@param object The object, class or function.
+		@return The LoaderInfo object of the SWF file that defines it.
+		@throws ArgumentError The object is `null`, a Boolean value, a number or
+							  a String (#1508).
+	**/
+	@SuppressWarnings("checkstyle:Dynamic")
+	public static function getLoaderInfoByDefinition(object:Dynamic):LoaderInfo
+	{
+		if (object == null || (object is Bool) || (object is Float) || (object is String))
+		{
+			throw new ArgumentError("Error #1508: The value specified for argument object is invalid.", 1508);
+		}
+
+		return Lib.current.__loaderInfo;
+	}
+
 	@:noCompletion private function __complete():Void
 	{
 		if (!__completed)
@@ -467,6 +561,67 @@ class LoaderInfo extends EventDispatcher
 		#if openfl_pool_events
 		ProgressEvent.__pool.release(progressEvent);
 		#end
+	}
+
+	// Throws for what has no SWF properties
+	@:noCompletion private function __requireSWF():Void
+	{
+		if (loader == null) return;
+
+		if (content == null)
+		{
+			throw new Error("Error #2099: The loading object is not sufficiently loaded to provide this information.", 2099);
+		}
+
+		if ((content is Bitmap))
+		{
+			throw new Error("Error #2098: The loading object is not a .swf file, you cannot request SWF properties from it.", 2098);
+		}
+	}
+
+	@:noCompletion private function __throwBridgeError(property:String):Void
+	{
+		throw new SecurityError("Error #3206: Caller " + __rootURL + " cannot set LoaderInfo property " + property + ".", 3206);
+	}
+
+	// Getters & Setters
+	@:noCompletion private function get_actionScriptVersion():ActionScriptVersion
+	{
+		__requireSWF();
+		return ActionScriptVersion.ACTIONSCRIPT3;
+	}
+
+	@:noCompletion private function get_childSandboxBridge():Dynamic
+	{
+		return __childSandboxBridge;
+	}
+
+	@:noCompletion private function set_childSandboxBridge(value:Dynamic):Dynamic
+	{
+		if (loader == null || content == null) __throwBridgeError("childSandboxBridge");
+		return __childSandboxBridge = value;
+	}
+
+	@:noCompletion private function get_isURLInaccessible():Bool
+	{
+		return loader != null && content == null && url == null;
+	}
+
+	@:noCompletion private function get_parentSandboxBridge():Dynamic
+	{
+		return __parentSandboxBridge;
+	}
+
+	@:noCompletion private function set_parentSandboxBridge(value:Dynamic):Dynamic
+	{
+		if (loader == null) __throwBridgeError("parentSandboxBridge");
+		return __parentSandboxBridge = value;
+	}
+
+	@:noCompletion private function get_swfVersion():UInt
+	{
+		__requireSWF();
+		return 43;
 	}
 }
 #else

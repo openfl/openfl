@@ -19,6 +19,7 @@ class Tests
 		#end
 		runner.addCase(new FocusEventTest());
 		runner.addCase(new InteractiveObjectTest());
+		runner.addCase(new MorphShapeTest());
 		runner.addCase(new PixelSnappingTest());
 		runner.addCase(new Plane3DTest());
 		runner.addCase(new ShapeTest());

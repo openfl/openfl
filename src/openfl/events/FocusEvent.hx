@@ -97,19 +97,12 @@ class FocusEvent extends Event
 	**/
 	public static inline var MOUSE_FOCUS_CHANGE:EventType<FocusEvent> = "mouseFocusChange";
 
-	#if false
 	/**
-		If `true`, the `relatedObject` property is set to `null` for reasons
-		related to security sandboxes. If the nominal value of `relatedObject`
-		is a reference to a DisplayObject in another sandbox, `relatedObject`
-		is set to `null` unless there is permission in both directions across
-		this sandbox boundary. Permission is established by calling
-		`Security.allowDomain()` from a SWF file, or by providing a policy
-		file from the server of an image file, and setting the
-		`LoaderContext.checkPolicyFile` property when loading the image.
+		If `true`, the `relatedObject` property is `null` because the related
+		object is in a security sandbox that the listener has no access to.
+		OpenFL has no such sandboxes, and dispatches every event with `false`.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var isRelatedObjectInaccessible:Bool;
-	#end
+	public var isRelatedObjectInaccessible:Bool;
 
 	/**
 		The direction from which the focus was assigned: the `direction`
@@ -184,6 +177,8 @@ class FocusEvent extends Event
 		this.shiftKey = shiftKey;
 		this.relatedObject = relatedObject;
 		this.direction = direction;
+
+		isRelatedObjectInaccessible = false;
 	}
 
 	public override function clone():FocusEvent
