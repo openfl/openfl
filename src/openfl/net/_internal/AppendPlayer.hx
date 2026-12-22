@@ -134,8 +134,12 @@ class AppendPlayer extends StreamPlayer
 	// The next video takes over
 	private function __switch():Void
 	{
-		if (__previous != null) __previous.dispose();
-		__previous = __current;
+		// After a seek there is none that plays, and the picture is still that of the one before
+		if (__current != null)
+		{
+			if (__previous != null) __previous.dispose();
+			__previous = __current;
+		}
 		__current = __next;
 		__next = null;
 

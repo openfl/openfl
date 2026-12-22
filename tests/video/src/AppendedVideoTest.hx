@@ -1,0 +1,823 @@
+package;
+
+#if !flash
+import haxe.io.Bytes;
+import haxe.io.BytesBuffer;
+import openfl.net.NetStreamAppendBytesAction;
+import openfl.net.ObjectEncoding;
+import openfl.net._internal.AppendedVideo;
+import openfl.net._internal.FLVReader;
+import openfl.net._internal.MP4Writer;
+import openfl.utils.ByteArray;
+import openfl.utils.Endian;
+import utest.Assert;
+import utest.Test;
+
+/**
+	The parts of `NetStream.appendBytes()` that need no player. What an FLV
+	file holds is from Adobe's Video File Format Specification 10.1, what an
+	MP4 file holds from ISO/IEC 14496-12, and the size of a picture from the
+	sequence parameter set of ISO/IEC 14496-10.
+**/
+class AppendedVideoTest extends Test
+{
+	private var points:Array<String>;
+	private var video:AppendedVideo;
+
+	public function setup():Void
+	{
+		points = [];
+		video = new AppendedVideo(function(time, position) points.push(time + " " + position));
+	}
+
+	private function text(value:String):Bytes
+	{
+		return Bytes.ofString(value);
+	}
+
+	private function join(parts:Array<Bytes>):Bytes
+	{
+		var buffer = new BytesBuffer();
+		for (part in parts)
+			buffer.add(part);
+		return buffer.getBytes();
+	}
+
+	private function bytesOf(values:Array<Int>):Bytes
+	{
+		var result = Bytes.alloc(values.length);
+		for (i in 0...values.length)
+			result.set(i, values[i]);
+		return result;
+	}
+
+	// One tag with its header, without the size of the one before
+	private function tag(type:Int, time:Int, data:Bytes):Bytes
+	{
+		var size = data.length;
+		return join([
+			bytesOf([
+				type, size >> 16, (size >> 8) & 0xFF, size & 0xFF, (time >> 16) & 0xFF, (time >> 8) & 0xFF, time & 0xFF, time >>> 24, 0, 0, 0
+			]),
+			data
+		]);
+	}
+
+	private function file(tags:Array<Bytes>, headerSize:Int = 9):Bytes
+	{
+		var parts = [bytesOf([0x46, 0x4C, 0x56, 1, 5, 0, 0, 0, headerSize]), Bytes.alloc(headerSize > 9 ? headerSize - 9 : 0)];
+		for (item in tags)
+		{
+			// Readers do not look at the size of the tag before, so it can be anything
+			parts.push(bytesOf([0, 0, 0, 0]));
+			parts.push(item);
+		}
+		return join(parts);
+	}
+
+	private function avcConfig(time:Int, config:String):Bytes
+	{
+		return tag(9, time, join([bytesOf([0x17, 0, 0, 0, 0]), text(config)]));
+	}
+
+	private function avc(time:Int, isKey:Bool, content:String, offset:Int = 0):Bytes
+	{
+		return tag(9, time, join([
+			bytesOf([isKey ? 0x17 : 0x27, 1, (offset >> 16) & 0xFF, (offset >> 8) & 0xFF, offset & 0xFF]),
+			text(content)
+		]));
+	}
+
+	private function aacConfig(time:Int, config:Bytes):Bytes
+	{
+		return tag(8, time, join([bytesOf([0xAF, 0]), config]));
+	}
+
+	private function aac(time:Int, content:String):Bytes
+	{
+		return tag(8, time, join([bytesOf([0xAF, 1]), text(content)]));
+	}
+
+	private function script(time:Int, values:Array<Dynamic>):Bytes
+	{
+		var bytes = new ByteArray();
+		bytes.objectEncoding = ObjectEncoding.AMF0;
+		for (value in values)
+			bytes.writeObject(value);
+		return tag(18, time, (bytes : Bytes).sub(0, bytes.length));
+	}
+
+	private function append(tags:Array<Bytes>):Void
+	{
+		var bytes = file(tags);
+		video.append(bytes, bytes.length);
+	}
+
+	// Another file, whose tags go on where the last one ended
+	private function appendNext(tags:Array<Bytes>):Void
+	{
+		video.setAction(NetStreamAppendBytesAction.RESET_BEGIN);
+		append(tags);
+	}
+
+	// 44100 Hz and two channels
+	private static var CONFIG:Bytes = Bytes.ofHex("1210");
+	private static var OTHER_CONFIG:Bytes = Bytes.ofHex("1190");
+
+	// The start and end of the file for a time, and the samples in it
+	private function write(time:Int):String
+	{
+		var result = video.write(time);
+		return result == null ? "null" : result.start + "-" + result.end + " " + box(result.bytes, "mdat").toString();
+	}
+
+	private function int32(bytes:Bytes, position:Int):Int
+	{
+		return (bytes.get(position) << 24) | (bytes.get(position + 1) << 16) | (bytes.get(position + 2) << 8) | bytes.get(position + 3);
+	}
+
+	// The content of the first box at a path, or `null`
+	private function box(bytes:Bytes, path:String):Bytes
+	{
+		for (name in path.split("/"))
+		{
+			var position = 0;
+			var found:Bytes = null;
+			while (position < bytes.length && found == null)
+			{
+				var size = int32(bytes, position);
+				Assert.isTrue(size >= 8 && position + size <= bytes.length, "the size of a box in " + path);
+				if (size < 8) return null;
+				if (bytes.getString(position + 4, 4) == name) found = bytes.sub(position + 8, size - 8);
+				position += size;
+			}
+			if (found == null) return null;
+			bytes = found;
+		}
+		return bytes;
+	}
+
+	private function table(bytes:Bytes, name:String):String
+	{
+		var content = box(bytes, "moov/trak/mdia/minf/stbl/" + name);
+		return [for (i in 1...content.length >> 2) int32(content, i * 4)].join(" ");
+	}
+
+	private function readTags(pieces:Array<Bytes>, ?reader:FLVReader):String
+	{
+		var result = [];
+		function onTag(type:Int, time:Int, data:Bytes, position:Int):Void
+			result.push(type + "@" + time + " " + data.toString() + " " + position);
+		if (reader == null) reader = new FLVReader(onTag);
+		else
+			reader.onTag = onTag;
+		for (piece in pieces)
+			reader.add(piece, piece.length);
+		return result.join(", ");
+	}
+
+	public function test_reader():Void
+	{
+		var bytes = file([tag(18, 0, text("ab")), tag(8, 1000, text("cde")), tag(9, 0x12345678, text("f"))]);
+		var expected = "18@0 ab 13, 8@1000 cde 30, 9@305419896 f 48";
+		Assert.equals(expected, readTags([bytes]));
+		Assert.equals(expected, readTags([for (i in 0...bytes.length) bytes.sub(i, 1)]));
+		Assert.equals(expected, readTags([bytes.sub(0, 12), bytes.sub(12, 25), bytes.sub(37, bytes.length - 37)]));
+
+		// Only as many bytes as are said to count
+		var reader = new FLVReader(null);
+		var last = 0;
+		reader.onTag = function(type, _, _, _) last = type;
+		reader.add(bytes, bytes.length - 1);
+		Assert.equals(8, last);
+
+		// The header says where the tags begin
+		Assert.equals("8@0 x 17", readTags([file([tag(8, 0, text("x"))], 13)]));
+		Assert.equals("", readTags([file([tag(8, 0, text("x"))], 8)]));
+		// The upper bits of the type are flags, and a tag can be empty
+		Assert.equals("9@0 x 13, 8@5  29", readTags([file([tag(0x29, 0, text("x")), tag(8, 5, text(""))])]));
+	}
+
+	public function test_readerOfOtherFiles():Void
+	{
+		var bytes = file([tag(8, 0, text("x"))]);
+		var reader = new FLVReader(null);
+		// It stays broken until it is told of a new file
+		Assert.equals("", readTags([text("FLA"), bytes], reader));
+		reader.reset(true);
+		Assert.equals("8@0 x 13", readTags([text("FL"), bytes.sub(2, bytes.length - 2)], reader));
+
+		// From another place of the same file, where a tag comes without the size of the one before
+		reader.add(bytes, 10);
+		reader.reset(false);
+		Assert.equals("8@3 y 0, 9@4 z 16", readTags([join([tag(8, 3, text("y")), bytesOf([0, 0, 0, 0]), tag(9, 4, text("z"))])], reader));
+	}
+
+	public function test_new():Void
+	{
+		Assert.isFalse(video.isEnded);
+		Assert.equals(0, video.end);
+		Assert.equals(128, video.audioCodec);
+		Assert.equals(2048, video.videoCodec);
+		Assert.equals("null", write(0));
+		Assert.isNull(video.getScript(1000));
+	}
+
+	public function test_video():Void
+	{
+		append([
+			avcConfig(0, "config"),
+			avc(0, true, "[K"),
+			avc(40, false, "a"),
+			avc(80, false, "b"),
+			avc(120, true, "[L"),
+			avc(160, false, "c")
+		]);
+		Assert.equals(160, video.end);
+		Assert.equals(7, video.videoCodec);
+		Assert.equals(128, video.audioCodec);
+		Assert.equals("0 39, 0.12 103", points.join(", "));
+		Assert.equals("0-160 [Kab[Lc", write(0));
+		// From the key frame before, which is where a decoder can start
+		Assert.equals("0-160 [Kab[Lc", write(119));
+		Assert.equals("120-160 [Lc", write(120));
+		Assert.equals("120-160 [Lc", write(1000));
+	}
+
+	public function test_videoThatStartsAtNoKey():Void
+	{
+		append([
+			avc(0, true, "no configuration"),
+			avcConfig(20, "config"),
+			avc(40, false, "no key"),
+			avc(80, true, "[K"),
+			avc(120, false, "a"),
+			// The end of a sequence, and a tag that is too short, are nothing to play
+			tag(9, 500, bytesOf([0x17, 2, 0, 0, 0]))
+		]);
+		Assert.equals("80-120 [Ka", write(0));
+		append([]);
+		Assert.equals(120, video.end);
+
+		setup();
+		append([avcConfig(0, "config"), avc(40, false, "a")]);
+		Assert.equals(40, video.end);
+		Assert.equals("null", write(0));
+	}
+
+	public function test_videoWithTwoConfigurations():Void
+	{
+		append([
+			avcConfig(0, "one"),
+			avc(0, true, "[K"),
+			avcConfig(0, "one"),
+			avc(40, false, "a"),
+			aacConfig(0, CONFIG),
+			aac(0, "0"),
+			aac(79, "1"),
+			aac(80, "2"),
+			aac(100, "3"),
+			avcConfig(80, "two"),
+			avc(80, true, "[L"),
+			avc(120, false, "b")
+		]);
+		// One file up to where the other begins, with its sound
+		Assert.equals("0-79 [Ka01", write(0));
+		Assert.equals(80, video.getNextTime(79));
+		Assert.equals("80-120 [Lb23", write(80));
+	}
+
+	public function test_sound():Void
+	{
+		append([
+			aac(0, "no configuration"),
+			aacConfig(0, bytesOf([0x12])),
+			aac(0, "half a configuration"),
+			aacConfig(0, CONFIG),
+			aac(10, "a"),
+			aac(33, "b"),
+			aac(56, "c")
+		]);
+		Assert.equals(10, video.audioCodec);
+		Assert.equals(2048, video.videoCodec);
+		Assert.equals(0, points.length);
+		Assert.equals("10-56 abc", write(0));
+		Assert.equals("33-56 bc", write(33));
+		Assert.equals("56-56 c", write(34));
+		Assert.equals("null", write(57));
+
+		setup();
+		append([
+			aacConfig(0, CONFIG),
+			aac(0, "a"),
+			aacConfig(10, CONFIG),
+			aac(23, "b"),
+			aacConfig(40, OTHER_CONFIG),
+			aac(46, "c"),
+			aac(69, "d")
+		]);
+		Assert.equals("0-45 ab", write(0));
+		Assert.equals("46-69 cd", write(46));
+	}
+
+	public function test_soundWithVideo():Void
+	{
+		append([
+			aacConfig(0, CONFIG),
+			avcConfig(0, "config"),
+			aac(0, "0"),
+			avc(40, true, "[K"),
+			aac(40, "1"),
+			avc(80, false, "a"),
+			aac(90, "2")
+		]);
+		// Sound that comes before the video is kept when it is asked for
+		Assert.equals("40-90 [Ka012", write(0));
+		// The video begins at its key frame, and the sound with it
+		Assert.equals("40-90 [Ka12", write(70));
+	}
+
+	public function test_codecs():Void
+	{
+		append([
+			// MP3 and VP6, which are told of but not played
+			tag(8, 20, bytesOf([0x2F, 1, 2, 3])),
+			tag(9, 30, bytesOf([0x14, 1, 0, 0, 0, 9])),
+			// No sound and no picture
+			tag(15, 500, bytesOf([0x2F, 1, 2, 3])),
+			tag(9, 600, text(""))
+		]);
+		Assert.equals(2, video.audioCodec);
+		Assert.equals(4, video.videoCodec);
+		// It begins at the time of its first tag
+		Assert.equals(10, video.end);
+		Assert.equals("null", write(0));
+
+		append([]);
+		setup();
+		append([
+			aacConfig(0, CONFIG),
+			avcConfig(0, "config"),
+			// Tags without content, and those that are cut short
+			aac(20, ""),
+			tag(8, 30, bytesOf([0xAF])),
+			avc(40, true, ""),
+			tag(9, 50, bytesOf([0x17, 1, 0, 0]))
+		]);
+		Assert.equals(50, video.end);
+		var result = video.write(0);
+		Assert.equals("1 1", table(result.bytes, "stss"));
+		Assert.equals("0 1 0", table(result.bytes, "stsz"));
+	}
+
+	public function test_configurationsAreNoTime():Void
+	{
+		append([
+			avcConfig(0, "config"),
+			aacConfig(0, CONFIG),
+			avc(0, true, "[K"),
+			aac(40, "a"),
+			avcConfig(500, "config"),
+			aacConfig(500, CONFIG),
+			aacConfig(600, bytesOf([])),
+			// Back in time
+			aac(23, "b")
+		]);
+		Assert.equals(40, video.end);
+	}
+
+	public function test_nextFile():Void
+	{
+		append([
+			script(0, ["first", 1]),
+			avcConfig(700, "config"),
+			avc(700, true, "[K"),
+			avc(740, false, "a")
+		]);
+		Assert.equals(40, video.end);
+		Assert.equals("0.7 71", points.join(", "));
+		// Its times begin where the last file ended, and its data comes then too
+		appendNext([
+			script(0, ["second", 2]),
+			avcConfig(50, "config"),
+			avc(50, true, "[L"),
+			script(60, ["third", 3]),
+			avc(90, false, "b")
+		]);
+		Assert.equals(80, video.end);
+		Assert.equals("40-80 [Lb", write(40));
+
+		function next(time:Int):String
+		{
+			var item = video.getScript(time);
+			return item == null ? "null" : item.time + " " + item.name + " " + item.value;
+		}
+		Assert.equals("null", next(-1));
+		Assert.equals("0 first 1", next(0));
+		Assert.equals("null", next(39));
+		Assert.equals("40 second 2", next(40));
+		Assert.equals("null", next(49));
+		Assert.equals("50 third 3", next(1000));
+		Assert.equals("null", next(1000));
+	}
+
+	public function test_scripts():Void
+	{
+		append([
+			script(0, ["alone"]),
+			// No AMF at all
+			tag(18, 0, bytesOf([2, 0, 200, 65])),
+			script(0, ["both", "x"])
+		]);
+		var item = video.getScript(0);
+		Assert.equals("alone", item.name);
+		Assert.isNull(item.value);
+		item = video.getScript(0);
+		Assert.equals("both", item.name);
+		Assert.equals("x", item.value);
+		Assert.isNull(video.getScript(0));
+	}
+
+	public function test_actions():Void
+	{
+		var bytes = file([avcConfig(0, "config"), avc(0, true, "[K"), avc(40, false, "a")]);
+		var middle = bytes.length - 17;
+		video.append(bytes, middle);
+		video.setAction(NetStreamAppendBytesAction.END_SEQUENCE);
+		Assert.isTrue(video.isEnded);
+		Assert.equals(0, video.end);
+		// More bytes say that it did not end
+		video.append(bytes.sub(middle, 17), 17);
+		Assert.isFalse(video.isEnded);
+		Assert.equals(40, video.end);
+
+		// After a seek, bytes wait for an action
+		video.setAction(NetStreamAppendBytesAction.END_SEQUENCE);
+		video.clear();
+		Assert.isFalse(video.isEnded);
+		Assert.equals(0, video.end);
+		video.ignore();
+		video.append(bytes, bytes.length);
+		Assert.equals("null", write(0));
+		var tags = join([avc(400, true, "[L"), bytesOf([0, 0, 0, 0]), avc(440, false, "b")]);
+		video.setAction(NetStreamAppendBytesAction.RESET_SEEK);
+		video.append(tags, tags.length);
+		Assert.equals("0-40 [Lb", write(0));
+		Assert.equals("0 39, 0.4 0", points.join(", "));
+	}
+
+	public function test_clear():Void
+	{
+		append([
+			script(0, ["name", 1]),
+			avcConfig(0, "config"),
+			aacConfig(0, CONFIG),
+			avc(0, true, "[K"),
+			aac(5, "a")
+		]);
+		video.clear();
+		Assert.isNull(video.getScript(1000));
+		Assert.equals(0, video.getSize(true, -1));
+		Assert.equals(0, video.getSize(false, -1));
+		Assert.equals("null", write(0));
+	}
+
+	public function test_getNextTime():Void
+	{
+		Assert.equals(8, video.getNextTime(7));
+		append([
+			aacConfig(0, CONFIG),
+			avcConfig(0, "config"),
+			aac(0, "0"),
+			avc(10, true, "[K"),
+			aac(30, "1"),
+			avc(50, false, "a"),
+			avc(60, false, "b"),
+			aac(60, "2")
+		]);
+		for (item in [[-1, 0], [0, 10], [9, 10], [10, 30], [29, 30], [30, 50], [49, 50], [50, 60], [60, 61], [100, 101]])
+			Assert.equals(item[1], video.getNextTime(item[0]), "after " + item[0]);
+	}
+
+	public function test_getSize():Void
+	{
+		append([
+			aacConfig(0, CONFIG),
+			avcConfig(0, "config"),
+			avc(0, true, "123"),
+			aac(0, "1234567"),
+			avc(40, false, "1234"),
+			avc(80, false, "12345"),
+			aac(80, "1")
+		]);
+		for (item in [[-1, 12, 8], [0, 9, 1], [39, 9, 1], [40, 5, 1], [79, 5, 1], [80, 0, 0]])
+		{
+			Assert.equals(item[1], video.getSize(true, item[0]), "video after " + item[0]);
+			Assert.equals(item[2], video.getSize(false, item[0]), "sound after " + item[0]);
+		}
+	}
+
+	public function test_videoTables():Void
+	{
+		append([
+			avcConfig(0, "config"),
+			avc(0, true, "123", 80),
+			avc(40, false, "1", -40),
+			avc(80, false, "12", -40),
+			avc(120, true, "1234", 0x7FFFFF),
+			avc(200, false, "5", -0x800000)
+		]);
+		var bytes = video.write(0).bytes;
+		// Durations and offsets, each as how often and how much
+		Assert.equals("2 3 40 2 80", table(bytes, "stts"));
+		Assert.equals("4 1 80 2 -40 1 8388607 1 -8388608", table(bytes, "ctts"));
+		Assert.equals("2 1 4", table(bytes, "stss"));
+		Assert.equals("0 5 3 1 2 4 1", table(bytes, "stsz"));
+		Assert.equals("1 1 5 1", table(bytes, "stsc"));
+		Assert.equals("config", box(sampleEntry(bytes, 78), "avcC").toString());
+
+		// Where the samples are
+		var position = int32(box(bytes, "moov/trak/mdia/minf/stbl/stco"), 8);
+		Assert.equals("1231121234" + "5", bytes.getString(position, 11));
+		Assert.equals(bytes.length, position + 11);
+
+		// Nothing says how long a single one lasts
+		setup();
+		append([avcConfig(0, "config"), avc(0, true, "1")]);
+		Assert.equals("1 1 40", table(video.write(0).bytes, "stts"));
+	}
+
+	// The boxes in the entry that says how the samples are compressed, after fields of a known size
+	private function sampleEntry(bytes:Bytes, fields:Int):Bytes
+	{
+		var content = box(bytes, "moov/trak/mdia/minf/stbl/stsd");
+		return content.sub(8 + 8 + fields, content.length - 16 - fields);
+	}
+
+	public function test_soundTables():Void
+	{
+		function rateOf(config:Bytes):Int
+		{
+			setup();
+			append([aacConfig(0, config), aac(0, "123"), aac(23, "4567")]);
+			var bytes = video.write(0).bytes;
+			Assert.equals("1 2 1024", table(bytes, "stts"));
+			Assert.equals("0 2 3 4", table(bytes, "stsz"));
+			return int32(box(bytes, "moov/trak/mdia/mdhd"), 12);
+		}
+
+		// The rates of ISO/IEC 14496-3, by the number in the configuration
+		var rates = [
+			96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350
+		];
+		for (i in 0...rates.length)
+			Assert.equals(rates[i], rateOf(bytesOf([0x10 | (i >> 1), (i & 1) << 7 | 0x10])));
+		// Or written out, in 24 bits
+		Assert.equals(37800, rateOf(bytesOf([0x17, 0x80 | (37800 >> 17), (37800 >> 9) & 0xFF, (37800 >> 1) & 0xFF, 0x10])));
+	}
+
+	private function tracks(bytes:Bytes):Array<Bytes>
+	{
+		var movie = box(bytes, "moov");
+		var result = [];
+		var position = 0;
+		while (position < movie.length)
+		{
+			var size = int32(movie, position);
+			if (movie.getString(position + 4, 4) == "trak") result.push(movie.sub(position + 8, size - 8));
+			position += size;
+		}
+		return result;
+	}
+
+	public function test_tracks():Void
+	{
+		// 320 by 180 pixels, in blocks of 16
+		var config = configOf([
+			bitsOf(66, 8),
+			bitsOf(0, 8),
+			bitsOf(30, 8),
+			ue(0),
+			ue(0),
+			ue(0),
+			ue(2),
+			ue(1),
+			"0",
+			ue(19),
+			ue(11),
+			"11",
+			"1",
+			ue(0),
+			ue(0),
+			ue(0),
+			ue(6)
+		].join(""));
+
+		function make(sounds:Int):Bytes
+		{
+			setup();
+			var tags = [tag(9, 0, join([bytesOf([0x17, 0, 0, 0, 0]), config])), aacConfig(0, CONFIG)];
+			for (i in 0...3)
+				tags.push(avc(i * 40, i == 0, "vid".substr(i)));
+			for (i in 0...sounds)
+				tags.push(aac(i * 23, "sound"));
+			append(tags);
+			return video.write(0).bytes;
+		}
+
+		var bytes = make(2);
+		var parts = tracks(bytes);
+		Assert.equals(2, parts.length);
+		// 2 times 1024 samples are 46 milliseconds, and three pictures are 120
+		Assert.equals(1000, int32(box(bytes, "moov/mvhd"), 12));
+		Assert.equals(120, int32(box(bytes, "moov/mvhd"), 16));
+
+		var expected:Array<Dynamic> = [
+			{
+				id: 1,
+				time: 120,
+				volume: 0,
+				width: 320,
+				height: 180,
+				timescale: 1000,
+				duration: 120,
+				type: "vide",
+				header: "vmhd",
+				position: 0
+			},
+			{
+				id: 2,
+				time: 46,
+				volume: 0x100,
+				width: 0,
+				height: 0,
+				timescale: 44100,
+				duration: 2048,
+				type: "soun",
+				header: "smhd",
+				position: 6
+			}
+		];
+		var data = bytes.length - box(bytes, "mdat").length;
+		for (i in 0...2)
+		{
+			var track = box(parts[i], "tkhd");
+			var media = box(parts[i], "mdia/mdhd");
+			var actual:Dynamic = {
+				id: int32(track, 12),
+				time: int32(track, 20),
+				volume: int32(track, 36) >> 16,
+				width: int32(track, 76) >> 16,
+				height: int32(track, 80) >> 16,
+				timescale: int32(media, 12),
+				duration: int32(media, 16),
+				type: box(parts[i], "mdia/hdlr").getString(8, 4),
+				header: box(parts[i], "mdia/minf").getString(4, 4),
+				position: int32(box(parts[i], "mdia/minf/stbl/stco"), 8) - data
+			};
+			Assert.same(expected[i], actual);
+			Assert.equals(3, int32(track, 0));
+			Assert.equals(84, track.length);
+			Assert.equals(24, media.length);
+		}
+		// The flags of the header for video are 1, and it has four numbers more
+		Assert.equals("00000001" + "0000000000000000", box(parts[0], "mdia/minf/vmhd").toHex());
+		Assert.equals("0000000000000000", box(parts[1], "mdia/minf/smhd").toHex());
+		Assert.equals("vididdsoundsound", box(bytes, "mdat").toString());
+
+		// Whatever lasts longer
+		Assert.equals(232, int32(box(make(10), "moov/mvhd"), 16));
+
+		// The configuration of the sound, in its descriptors: ISO/IEC 14496-1
+		var entry = box(parts[1], "mdia/minf/stbl/stsd");
+		var descriptors = box(entry.sub(8 + 8 + 28, entry.length - 44), "esds");
+		Assert.equals("00000000" + "0319000000" + "041140150000000000000000000000" + "05021210" + "060102", descriptors.toHex());
+		Assert.equals(2, int32(entry, 32) >> 16);
+		Assert.equals(44100, (int32(entry, 40) >> 16) & 0xFFFF);
+	}
+
+	// The configuration of H.264 around a sequence parameter set given as bits, with the bytes that keep it apart from a start code
+	private function configOf(bits:String):Bytes
+	{
+		bits += "1";
+		while (bits.length % 8 != 0)
+			bits += "0";
+		var data = [0x67];
+		for (i in 0...bits.length >> 3)
+		{
+			var value = 0;
+			for (j in 0...8)
+				value = value * 2 + (bits.charAt(i * 8 + j) == "1" ? 1 : 0);
+			if (value <= 3 && data.length > 2 && data[data.length - 1] == 0 && data[data.length - 2] == 0) data.push(3);
+			data.push(value);
+		}
+		// Its profile and level are in front too, where OpenFL does not read them
+		return bytesOf([1, 0, 0, 0, 0xFF, 0xE1, data.length >> 8, data.length & 0xFF].concat(data));
+	}
+
+	private function bitsOf(value:Int, count:Int):String
+	{
+		return [for (i in 0...count) (value >> (count - 1 - i)) & 1].join("");
+	}
+
+	// Exp-Golomb codes
+	private function ue(value:Int):String
+	{
+		var count = 0;
+		while ((value + 1) >> (count + 1) > 0)
+			count++;
+		return bitsOf(0, count) + bitsOf(value + 1, count + 1);
+	}
+
+	private function se(value:Int):String
+	{
+		return ue(value > 0 ? value * 2 - 1 : -value * 2);
+	}
+
+	private function size(bits:Array<String>):String
+	{
+		var result = MP4Writer.getVideoSize(configOf(bits.join("")));
+		return result.width + "x" + result.height;
+	}
+
+	public function test_getVideoSize():Void
+	{
+		var baseline = bitsOf(66, 8) + bitsOf(0, 8) + bitsOf(30, 8) + ue(0) + ue(0);
+		// In blocks of 16 pixels; whether pictures are whole, and one flag more; no cropping
+		var order = ue(0) + ue(2);
+		var whole = "1" + "1";
+		Assert.equals("320x192", size([baseline, order, ue(1), "0", ue(19), ue(11), whole, "0"]));
+		Assert.equals("320x180", size([baseline, order, ue(1), "0", ue(19), ue(11), whole, "1", ue(0), ue(0), ue(0), ue(6)]));
+		Assert.equals("308x178", size([baseline, order, ue(1), "0", ue(19), ue(11), whole, "1", ue(2), ue(4), ue(3), ue(4)]));
+		Assert.equals("1920x1088", size([baseline, order, ue(4), "1", ue(119), ue(67), whole, "0"]));
+		// Pictures of two fields: the rows and the cropping count twice
+		var fields = "0" + "1" + "1";
+		Assert.equals("1920x1080", size([baseline, order, ue(4), "0", ue(119), ue(33), fields, "1", ue(0), ue(0), ue(0), ue(2)]));
+
+		// The other ways to say the order of pictures
+		Assert.equals("320x192", size([baseline, ue(2), ue(1), "0", ue(19), ue(11), whole, "0"]));
+		var cycle = ue(1) + "1" + se(-3) + se(200) + ue(3) + se(1) + se(-70000) + se(0);
+		Assert.equals("320x192", size([baseline, cycle, ue(1), "0", ue(19), ue(11), whole, "0"]));
+
+		Assert.equals("0x0", size([]));
+	}
+
+	public function test_getVideoSizeOfHighProfiles():Void
+	{
+		function high(profile:Int, chroma:Int, matrix:String):String
+			return bitsOf(profile, 8)
+				+ bitsOf(0, 8)
+				+ bitsOf(40, 8)
+				+ ue(0)
+				+ ue(chroma)
+				+ (chroma == 3 ? "0" : "")
+				+ ue(2)
+				+ ue(2)
+				+ "0"
+				+ matrix
+				+ ue(0);
+		var rest = [ue(2), ue(1), "0", ue(19), ue(11), "1", "1", "1", ue(1), ue(2), ue(3), ue(4)];
+
+		// What cropping counts in is one pixel or two, by how much colour there is
+		for (profile in [100, 110, 122, 244, 44, 83, 86, 118, 128])
+		{
+			Assert.equals("314x178", size([high(profile, 1, "0")].concat(rest)), "profile " + profile);
+			Assert.equals("314x185", size([high(profile, 2, "0")].concat(rest)), "profile " + profile);
+			Assert.equals("317x185", size([high(profile, 3, "0")].concat(rest)), "profile " + profile);
+			Assert.equals("317x185", size([high(profile, 0, "0")].concat(rest)), "profile " + profile);
+		}
+		var fields = [ue(2), ue(1), "0", ue(19), ue(5), "0", "0", "1", "1", ue(1), ue(2), ue(3), ue(4)];
+		Assert.equals("314x164", size([high(100, 1, "0")].concat(fields)));
+		Assert.equals("314x178", size([high(100, 2, "0")].concat(fields)));
+
+		// Lists of 16 and of 64 numbers, of which some are there and some end early
+		function numbers(count:Int):String
+			return "1" + [for (i in 0...count) se(i % 2 == 0 ? 3 : -2)].join("");
+		// 8 and -8 are 0, which ends a list
+		var short = "1" + se(-8);
+		var later = "1" + se(5) + se(-13);
+		Assert.equals("314x178", size([high(100, 1, "1" + numbers(16) + "0" + short + later + "0" + numbers(16) + numbers(64) + "0")].concat(rest)));
+		Assert.equals("317x185", size([
+			high(244, 3, "1" + "000000" + numbers(64) + short + "0" + later + "0" + numbers(64))].concat(rest)));
+		// Past 255 the numbers begin again
+		var turns = "1" + [for (i in 0...16) se(100)].join("");
+		Assert.equals("314x178", size([high(100, 1, "1" + turns + "0000000")].concat(rest)));
+	}
+
+	public function test_getVideoSizeWithZeros():Void
+	{
+		// Bytes of zero in the set are followed by a 3 that is none of its bits
+		var threes = 0;
+		for (number in [0, 1, 3, 7, 15])
+		{
+			var bits = bitsOf(66, 8) + bitsOf(0, 8) + bitsOf(0, 8) + ue(number) + ue(0) + ue(1) + "0" + se(1 << 26) + se(-(1 << 26)) + ue(0) + ue(1)
+				+ "0" + ue(19) + ue(11) + "11" + "0";
+			var config = configOf(bits);
+			for (i in 11...config.length - 1)
+				if (config.get(i) == 0 && config.get(i + 1) == 3) threes++;
+			Assert.equals("320x192", size([bits]));
+		}
+		Assert.isTrue(threes > 5, "only " + threes);
+	}
+}
+#end

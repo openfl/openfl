@@ -6,11 +6,17 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		#if !flash
+		runner.addCase(new AppendedVideoTest());
+		#end
 		runner.addCase(new CameraRollTest());
 		runner.addCase(new CameraTest());
 		runner.addCase(new NetMonitorTest());
 		runner.addCase(new NetStreamTest());
 		runner.addCase(new StageVideoTest());
+		#if (sys && lime >= "8.4.0")
+		runner.addCase(new StreamPlayerTest());
+		#end
 		runner.addCase(new VideoEventsTest());
 		runner.addCase(new VideoStreamSettingsTest());
 		runner.addCase(new VideoTest());
