@@ -25,6 +25,9 @@ class Tests
 		runner.addCase(new NativeDragManagerTest());
 		runner.addCase(new PrintJobTest());
 		#if (sys || air)
+		runner.addCase(new RemoteNotifierTest());
+		#end
+		#if (sys || air)
 		runner.addCase(new ScreenMouseEventTest());
 		#end
 		runner.addCase(new StageFocusTest());
