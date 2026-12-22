@@ -11,6 +11,7 @@ import openfl.events.NetStatusEvent;
 import openfl.Lib;
 import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
+import openfl.media.Video;
 import openfl.net.NetConnection;
 import openfl.net.NetStream;
 import openfl.net.NetStreamAppendBytesAction;
@@ -792,6 +793,10 @@ class StreamPlayerTest extends Test
 		stream.appendBytes(SampleVideo.video());
 		Assert.equals(2048, stream.videoCodec);
 		Assert.equals(0, stream.bufferLength);
+		// Nothing takes them any more, and it is no error
+		stream.appendBytesAction(NetStreamAppendBytesAction.RESET_BEGIN);
+		stream.appendBytes(SampleVideo.video());
+		Assert.equals(0, stream.bufferLength);
 	}
 
 	public function test_partStartsBefore():Void
@@ -891,6 +896,75 @@ class StreamPlayerTest extends Test
 		player.__update();
 		Assert.equals("", news());
 		Assert.equals(0, stream.time);
+	}
+
+	public function test_partsWaitAgain():Void
+	{
+		// What was played already does not count
+		var player = createAppendPlayer(1000);
+		player.parts = [createPart(source, 0, 1000), createPart(new FakeSource(), 1001, 1100)];
+		player.__update();
+		source.at = 1000;
+		source.hasFrame = true;
+		source.onComplete.dispatch();
+		player.__update();
+		Assert.equals("0", player.takeOpened());
+		Assert.equals("Buffer.Full Buffer.Empty", news());
+		player.__data.end = 1099;
+		player.__update();
+		Assert.equals("", player.takeOpened());
+		player.__data.end = 1100;
+		player.__update();
+		Assert.equals("1001", player.takeOpened());
+	}
+
+	public function test_partFailsAfterAnother():Void
+	{
+		// Nothing follows the failure
+		var player = createAppendPlayer(100);
+		player.parts = [createPart(source, 0, 100)];
+		player.__update();
+		player.isReal = true;
+		player.__data.end = 200;
+		source.at = 100;
+		source.onComplete.dispatch();
+		player.__update();
+		Assert.equals("Play.Failed Play.Stop", news());
+		player.__update();
+		Assert.equals("", news());
+	}
+
+	public function test_partScripts():Void
+	{
+		// All that is due comes in the same frame, and only onMetaData describes the video
+		var calls = [];
+		stream.client = {
+			onMetaData: function(value) calls.push("data " + value.duration),
+			onCuePoint: function(value) calls.push("cue " + value.duration)
+		};
+		var player = createAppendPlayer(50);
+		player.__data.__scripts = [
+			{time: 0, name: "onMetaData", value: {duration: 4}},
+			{time: 0, name: "onCuePoint", value: {duration: 1}},
+			{time: 1, name: "onCuePoint", value: {duration: 2}}
+		];
+		player.__update();
+		Assert.equals("data 4, cue 1", calls.join(", "));
+		Assert.equals(4, stream.__metaData.duration);
+	}
+
+	public function test_attachedTwice():Void
+	{
+		// A StageVideo object takes the stream from the Video object that got it last
+		var first = new Video();
+		var second = new Video();
+		first.attachNetStream(stream);
+		Assert.isTrue(stream.__videoObject == first);
+		second.attachNetStream(stream);
+		first.attachNetStream(null);
+		Assert.isTrue(stream.__videoObject == second);
+		second.attachNetStream(null);
+		Assert.isNull(stream.__videoObject);
 	}
 
 	public function test_soundWithoutPlayer():Void
