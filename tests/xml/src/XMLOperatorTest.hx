@@ -182,6 +182,11 @@ class XMLOperatorTest extends Test
 		Assert.isTrue(E4XNode.equals(new XML("<a/>").name(), "a"));
 		var y = new XML("<a xmlns=\"u\"><a/></a>");
 		Assert.isTrue(E4XNode.equals(y.name(), y.children()[0].name()));
+
+		// AIR 32: true == "true" is false both ways, as neither is a QName, which alone
+		// compares as its string
+		Assert.isFalse(E4XNode.equals(true, "true"));
+		Assert.isFalse(E4XNode.equals("true", true));
 	}
 
 	public function test_equals_ofXMLAndOtherValues():Void
