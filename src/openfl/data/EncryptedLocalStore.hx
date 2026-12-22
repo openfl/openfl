@@ -52,8 +52,7 @@ class EncryptedLocalStore
 		name = __checkName(name);
 
 		#if (lime >= "8.4.0")
-		var bytes = SecureStorage.get(name);
-		return bytes != null ? ByteArray.fromBytes(bytes) : null;
+		return ByteArray.fromBytes(SecureStorage.get(name));
 		#else
 		return null;
 		#end

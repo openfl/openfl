@@ -46,7 +46,23 @@ class FileInfoTest extends Test
 		Assert.isTrue(cache.exists);
 		Assert.isTrue(cache.isDirectory);
 		Assert.notEquals(cache, File.cacheDirectory);
+		#if (!flash && lime >= "8.4.0")
+		// The application's own, not the one all programs share
+		Assert.equals(new File(lime.system.System.cacheDirectory).nativePath, cache.nativePath);
+		#end
 	}
+
+	#if (!flash && sys)
+	public function test_runTool():Void
+	{
+		// What a program writes counts only when it could do what it was asked for. Both of these write something
+		var works = isWindows ? {command: "reg", arguments: ["query", "HKCU", "/f", "Software", "/k"]} : {command: "sh", arguments: ["-c", "echo one"]};
+		var fails = isWindows ? {command: "reg", arguments: ["query", "HKCU", "/f", "openfl-none", "/k"]} : {command: "sh", arguments: ["-c", "echo one; exit 1"]};
+		Assert.isTrue(@:privateAccess File.__runTool(works.command, works.arguments).length > 0);
+		Assert.isNull(@:privateAccess File.__runTool(fails.command, fails.arguments));
+		Assert.isNull(@:privateAccess File.__runTool("openfl-none", []));
+	}
+	#end
 
 	public function test_systemCharset():Void
 	{
@@ -63,6 +79,12 @@ class FileInfoTest extends Test
 			process.close();
 			Assert.equals(name.toLowerCase(), File.systemCharset);
 		}
+
+		// The system is asked once, as that takes a program of its own
+		var systemCharset = File.systemCharset;
+		@:privateAccess File.__systemCharset = "asked before";
+		Assert.equals("asked before", File.systemCharset);
+		@:privateAccess File.__systemCharset = systemCharset;
 		#end
 	}
 
@@ -228,6 +250,18 @@ class FileInfoTest extends Test
 		sys.io.File.saveContent(file.nativePath + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=1\r\n");
 		file.downloaded = false;
 		Assert.raises(function() sys.io.File.getContent(file.nativePath + ":Zone.Identifier"));
+
+		// A directory is never one that was downloaded, even with the mark
+		var mark = native(directory) + ":Zone.Identifier";
+		sys.io.File.saveContent(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
+		Assert.isFalse(directory.downloaded);
+		directory.downloaded = false;
+		Assert.equals("[ZoneTransfer]\r\nZoneId=3\r\n", sys.io.File.getContent(mark));
+	}
+
+	private function native(file:File):String
+	{
+		return StringTools.replace(file.nativePath, "/", "\\");
 	}
 
 	#if (lime >= "8.4.0")
@@ -260,11 +294,6 @@ class FileInfoTest extends Test
 		if (isWindows) sys.FileSystem.deleteDirectory(link.nativePath);
 		else sys.FileSystem.deleteFile(link.nativePath);
 		Assert.isTrue(target.exists);
-	}
-
-	private function native(file:File):String
-	{
-		return StringTools.replace(file.nativePath, "/", "\\");
 	}
 	#end
 	#end

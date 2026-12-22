@@ -62,6 +62,14 @@ class NativeDragManagerTest extends Test
 		Assert.equals(1, calls);
 	}
 
+	#if !flash
+	public function test_acceptDragDrop_withoutADragKeepsNothing()
+	{
+		NativeDragManager.acceptDragDrop(new Sprite());
+		Assert.isNull(@:privateAccess NativeDragManager.__acceptedBy);
+	}
+	#end
+
 	public function test_acceptDragDrop_ofNull()
 	{
 		raises(2007, "Error #2007: Parameter target must be non-null.", function() NativeDragManager.acceptDragDrop(null));

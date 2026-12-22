@@ -11,7 +11,11 @@ import openfl.errors.Error;
 import utest.Assert;
 import utest.Test;
 #if (!flash && lime >= "8.4.0")
+import lime.ui.DockIcon as LimeDockIcon;
 import lime.ui.MouseButton;
+import lime.ui.TrayIcon;
+import openfl.desktop.DockIcon;
+import openfl.desktop.NotificationType;
 import openfl.display.NativeMenuItem;
 import openfl.events.EventType;
 import openfl.events.MouseEvent;
@@ -22,6 +26,10 @@ import openfl.events.ScreenMouseEvent;
 	The expected values are those of AIR 32 on Windows.
 **/
 #if !flash
+#if (lime >= "8.4.0")
+@:access(lime.ui.TrayIcon)
+@:access(openfl.desktop.DockIcon)
+#end
 @:access(openfl.desktop.InteractiveIcon)
 @:access(openfl.desktop.SystemTrayIcon)
 @:access(openfl.events.MouseEvent)
@@ -232,6 +240,7 @@ class InteractiveIconTest extends Test
 
 		icon.bitmaps = [new BitmapData(16, 17, false, 0x112233)];
 		var trayIcon = icon.__trayIcon;
+		Assert.isTrue(TrayIcon.__trayIcons.indexOf(trayIcon) > -1);
 		Assert.equals(17, trayIcon.icon.height);
 		Assert.equals(0x112233, trayIcon.icon.getPixel(0, 0) >> 8);
 		Assert.equals(63, trayIcon.tooltip.length);
@@ -259,7 +268,38 @@ class InteractiveIconTest extends Test
 
 		icon.bitmaps = [];
 		Assert.isNull(icon.__trayIcon);
+		Assert.equals(-1, TrayIcon.__trayIcons.indexOf(trayIcon));
+		icon.bitmaps = [];
+		Assert.isNull(icon.__trayIcon);
 		icon.tooltip = null;
+	}
+
+	public function test_dockIcon()
+	{
+		// Only macOS shows it, but Lime keeps what it is given everywhere
+		var icon = new DockIcon();
+		var first = new NativeMenu();
+		first.addItem(new NativeMenuItem("One"));
+		icon.menu = first;
+		Assert.isTrue(icon.menu == first);
+		Assert.equals("One", LimeDockIcon.menu.items[0].label);
+		icon.menu = new NativeMenu();
+		Assert.equals(0, LimeDockIcon.menu.items.length);
+		Assert.equals(0, @:privateAccess first.__views.length);
+		Assert.equals(1, @:privateAccess icon.menu.__views.length);
+		icon.menu = null;
+		Assert.isNull(LimeDockIcon.menu);
+
+		icon.bitmaps = [new BitmapData(16, 17), new BitmapData(128, 130)];
+		Assert.equals(130, LimeDockIcon.icon.height);
+		icon.bitmaps = [];
+		Assert.isNull(LimeDockIcon.icon);
+
+		if (Sys.systemName() != "Mac")
+		{
+			icon.bounce();
+			icon.bounce(NotificationType.CRITICAL);
+		}
 	}
 
 	public function test_trayIcon_events()

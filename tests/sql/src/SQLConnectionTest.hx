@@ -341,6 +341,15 @@ class SQLConnectionTest extends SQLTest
 		Assert.equals(after, __read("a.db", "pragma schema_version", "schema_version"));
 	}
 
+	public function test_text_in_boolean_column():Void
+	{
+		__openFolder();
+		__write("a.db", ["create table a(b Boolean)", "insert into a values('abc')", "insert into a values('')", "insert into a values('false')",
+			"insert into a values('0')", "insert into a values(0.5)"]);
+		connection.open(folder.resolvePath("a.db"), SQLMode.READ);
+		__check(connection, "select b from a", null, "[{b: true}, {b: false}, {b: true}, {b: false}, {b: true}] 0 0");
+	}
+
 	public function test_attached_tables_of_AIR():Void
 	{
 		__openFolder();
@@ -1525,6 +1534,201 @@ class SQLConnectionTest extends SQLTest
 		var table = connection.getSchemaResult().tables[0];
 		Assert.equals("CREATE TABLE t(a string, z String, y object)", table.sql);
 		Assert.equals("string,String,object", [for (column in table.columns) column.dataType].join(","));
+	}
+
+	public function test_views_that_do_not_work():Void
+	{
+		connection.open();
+		__checkAll([
+			["create table t(a INTEGER, b String)", "null 0 0"],
+			["create temp table tt(c)", "null 0 0"],
+			["insert into t values(1, 'x')", "null 1 1"]
+		]);
+		connection.attach("x");
+		__checkAll([
+			["insert into main.v values(1)", "SQLError 3115 2013 no such table: 'main.v' [main, v]"],
+			["CREATE VIEW v AS SELECT a", "SQLError 3115 2036 no such column: 'a' [a]"],
+			["CREATE VIEW v AS SELECT zz FROM t", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE VIEW v AS SELECT a FROM t WHERE zz = 1", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE VIEW v AS SELECT a FROM nope", "SQLError 3115 2013 no such table: 'main.nope' [main, nope]"],
+			["CREATE VIEW v AS SELECT c FROM tt", "SQLError 3115 2013 no such table: 'main.tt' [main, tt]"],
+			["CREATE VIEW v AS SELECT c FROM temp.tt", "SQLError 3115 2054 view 'v' cannot reference objects in database 'temp' [view, v, temp]"],
+			["CREATE VIEW v AS SELECT nofun(a) FROM t", "SQLError 3115 2094 no such function: 'nofun' [nofun]"],
+			["CREATE VIEW v AS SELECT a FROM t UNION SELECT a FROM t ORDER BY zz",
+				"SQLError 3115 2019 1st ORDER BY term does not match any column in the result set [1st]"],
+			["CREATE VIEW main.v AS SELECT zz FROM main.t", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE VIEW IF NOT EXISTS v AS SELECT zz", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE VIEW IF NOT EXISTS main.v AS SELECT zz", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE TEMP VIEW v AS SELECT zz FROM t", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE TEMPORARY VIEW v AS SELECT a FROM nope", "SQLError 3115 2013 no such table: 'nope' [nope]"],
+			["CREATE TEMP VIEW IF NOT EXISTS v AS SELECT zz", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE TEMP VIEW self AS SELECT a FROM self", "SQLError 3115 2013 no such table: 'self' [self]"],
+			["CREATE VIEW x.v AS SELECT a FROM t", "SQLError 3115 2013 no such table: 'x.t' [x, t]"]
+		]);
+		Assert.equals("t:2 |  |  | ", __load(null, null, "main", true));
+		Assert.equals("tt:1 |  |  | ", __load(null, null, "temp", true));
+		Assert.equals("SQLError 3115 1010 No schema objects in database 'x' were found. [x]", __getError(function() connection.loadSchema(null, null, "x")));
+
+		__checkAll([
+			["CREATE VIEW v AS SELECT a FROM t", "null 0 0"],
+			// a name that is taken comes before what is wrong with the rest
+			["CREATE VIEW v AS SELECT zz FROM t", "SQLError 3115 2061 table 'v' already exists [v]"],
+			["CREATE VIEW V AS SELECT zz FROM t", "SQLError 3115 2061 table 'V' already exists [V]"],
+			["CREATE VIEW t AS SELECT zz FROM t", "SQLError 3115 2061 table 't' already exists [t]"],
+			["CREATE VIEW IF NOT EXISTS v AS SELECT zz FROM t", "null 0 0"],
+			["CREATE VIEW IF NOT EXISTS V AS SELECT zz FROM t", "null 0 0"],
+			["CREATE VIEW IF NOT EXISTS t AS SELECT zz FROM t", "null 0 0"],
+			["CREATE TEMP VIEW v AS SELECT zz FROM t", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["SELECT * FROM v", "[{a: 1}] 0 0"],
+			["CREATE TEMP VIEW v AS SELECT c FROM tt", "null 0 0"],
+			["CREATE TEMP VIEW IF NOT EXISTS v AS SELECT zz", "null 0 0"],
+			["SELECT * FROM v", "null 0 0"],
+			["SELECT * FROM main.v", "[{a: 1}] 0 0"],
+			["CREATE VIEW [odd \"one] AS SELECT zz", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE VIEW [odd \"one] AS SELECT 5 as f", "null 0 0"],
+			["CREATE VIEW IF NOT EXISTS [odd \"one] AS SELECT zz", "null 0 0"]
+		]);
+		Assert.equals("t:0 | v:0 odd \"one:0 |  | ", __load(null, null, "main", false));
+		Assert.equals("tt:1 | v:1 |  | ", __load(null, null, "temp", true));
+	}
+
+	public function test_view_that_does_not_work_in_transaction():Void
+	{
+		connection.open();
+		__checkAll([
+			["create table t(a INTEGER, b String)", "null 0 0"],
+			["insert into t values(1, 'x')", "null 1 1"]
+		]);
+		connection.begin();
+		__checkAll([
+			["insert into t values(5, 'z')", "null 1 2"],
+			["CREATE VIEW v AS SELECT zz FROM t", "SQLError 3115 2036 no such column: 'zz' [zz]"]
+		]);
+		Assert.isTrue(connection.inTransaction);
+		__checkAll([
+			["CREATE VIEW v AS SELECT a FROM t", "null 0 0"],
+			["insert into t values(6, 'z')", "null 1 3"],
+			["SELECT * FROM v", "[{a: 1}, {a: 5}, {a: 6}] 0 0"]
+		]);
+		connection.rollback();
+		__checkAll([
+			["SELECT * FROM v", "SQLError 3115 2013 no such table: 'v' [v]"],
+			["SELECT * FROM t", "[{a: 1, b: 'x'}] 0 0"],
+			["CREATE VIEW v AS SELECT zz FROM t", "SQLError 3115 2036 no such column: 'zz' [zz]"]
+		]);
+		Assert.isFalse(connection.inTransaction);
+		Assert.equals(3, connection.totalChanges);
+		Assert.equals(3, connection.lastInsertRowID);
+
+		// a statement with rows left goes on
+		var statement = new SQLStatement();
+		statement.sqlConnection = connection;
+		statement.text = "SELECT a FROM t UNION ALL SELECT 7 UNION ALL SELECT 8";
+		statement.execute(1);
+		Assert.equals("[{a: 1}]", SQLTest.describe(statement.getResult().data));
+		__checkAll([
+			["CREATE VIEW v AS SELECT zz FROM t", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["CREATE VIEW v AS SELECT a FROM t", "null 0 0"]
+		]);
+		statement.next();
+		Assert.equals("[{a: 7}, {a: 8}]", SQLTest.describe(statement.getResult().data));
+	}
+
+	public function test_loadSchema_of_broken_views():Void
+	{
+		connection.open();
+		__checkAll([
+			["create table t(a INTEGER, b String)", "null 0 0"],
+			["create table k(d)", "null 0 0"],
+			["CREATE VIEW v AS SELECT a, b FROM t", "null 0 0"],
+			["CREATE VIEW v2 AS SELECT d FROM k", "null 0 0"],
+			["CREATE VIEW v3 AS SELECT b FROM v", "null 0 0"],
+			["create index i on k(d)", null],
+			["create trigger g after insert on k begin select a from t; end", "null 0 0"],
+			["drop table t", null]
+		]);
+		Assert.equals("k:1 | v:0 v2:1 v3:0 | i | g", __load(null, null, "main", true));
+		Assert.equals(" | v:0 v2:1 v3:0 |  | ", __load(SQLViewSchema, null, "main", true));
+		Assert.equals(" | v:0 |  | ", __load(SQLViewSchema, "v", "main", true));
+		Assert.equals(" | v:0 v2:0 v3:0 |  | ", __load(SQLViewSchema, null, "main", false));
+		connection.loadSchema(SQLViewSchema, "v");
+		Assert.equals("CREATE VIEW v AS SELECT a, b FROM t", connection.getSchemaResult().views[0].sql);
+		__checkAll([
+			["SELECT * FROM v", "SQLError 3115 2013 no such table: 'main.t' [main, t]"],
+			["CREATE VIEW v4 AS SELECT * FROM v", "SQLError 3115 2013 no such table: 'main.t' [main, t]"],
+			["CREATE VIEW IF NOT EXISTS v AS SELECT 1 as a", "null 0 0"],
+			["CREATE VIEW v AS SELECT 1 as a", "SQLError 3115 2061 table 'v' already exists [v]"],
+			["create table t(a)", "null 0 0"]
+		]);
+		Assert.equals(" | v:0 v2:1 v3:0 |  | ", __load(SQLViewSchema, null, "main", true));
+		__checkAll([
+			["alter table t add column b", "null 0 0"],
+			["insert into t values(1, 2)", "null 1 1"],
+			["SELECT * FROM v3", "[{b: 2}] 0 0"]
+		]);
+		Assert.equals(" | v:2 v2:1 v3:1 |  | ", __load(SQLViewSchema, null, "main", true));
+	}
+
+	/**
+		Views, triggers and references keep the old name, so that a table can be
+		made anew under it.
+	**/
+	public function test_renamed_table():Void
+	{
+		connection.open();
+		__checkAll([
+			["create table t(a INTEGER, b String)", "null 0 0"],
+			["insert into t values(1, 'x')", "null 1 1"],
+			["CREATE VIEW v AS SELECT a, b FROM t", "null 0 0"],
+			["create trigger g after insert on t begin update t set b = 'new' where a = new.a; end", "null 0 0"],
+			["alter table t rename to old", "null 0 0"],
+			["SELECT * FROM v", "SQLError 3115 2013 no such table: 'main.t' [main, t]"],
+			["insert into old values(2, 'y')", "SQLError 3115 2013 no such table: 'main.t' [main, t]"]
+		]);
+		Assert.equals("old:2 | v:0 |  | g", __load(null, null, "main", true));
+		__checkAll([
+			["create table t(a INTEGER, b String, c)", "null 0 0"],
+			["insert into t(a, b) select a, b from old", "null 1 1"],
+			["drop table old", null],
+			["insert into t values(9, 'q', 3)", "null 1 2"],
+			["SELECT * FROM v", "[{a: 1, b: 'x'}, {a: 9, b: 'q'}] 0 0"]
+		]);
+		Assert.equals("t:3 | v:2 |  | ", __load(null, null, "main", true));
+	}
+
+	public function test_triggers_that_do_not_work():Void
+	{
+		connection.open();
+		__checkAll([
+			["create table t(a INTEGER, b String)", "null 0 0"],
+			["create trigger g after insert on t begin insert into nope values(1); end", "null 0 0"],
+			["insert into t values(1, 'x')", "SQLError 3115 2013 no such table: 'main.nope' [main, nope]"],
+			["drop trigger g", null],
+			["create trigger g after insert on t begin select zz from t; end", "null 0 0"],
+			["insert into t values(1, 'x')", "SQLError 3115 2036 no such column: 'zz' [zz]"],
+			["create trigger g2 after insert on t begin insert into nodb.t values(1); end",
+				"SQLError 3115 2512 qualified table names are not allowed on INSERT, UPDATE, and DELETE statements within triggers []"],
+			["create view v as select a from t", "null 0 0"]
+		]);
+		// AIR has the name with that of its database
+		var database = #if flash "main." #else "" #end;
+		__checkAll([
+			["create trigger g3 before insert on v begin select 1; end",
+				"SQLError 3115 2032 cannot create BEFORE trigger on view: '" + database + "v' [" + database + "v]"],
+			["create trigger g3 after insert on v begin select 1; end",
+				"SQLError 3115 2032 cannot create AFTER trigger on view: '" + database + "v' [" + database + "v]"],
+			["create trigger g3 instead of insert on t begin select 1; end",
+				"SQLError 3115 2033 cannot create INSTEAD OF trigger on table: '" + database + "t' [" + database + "t]"]
+		]);
+		Assert.equals("t:2 | v:1 |  | g", __load(null, null, "main", true));
+	}
+
+	private function __checkAll(cases:Array<Array<String>>, ?pos:haxe.PosInfos):Void
+	{
+		for (row in cases)
+		{
+			__check(connection, row[0], null, row[1], pos);
+		}
 	}
 
 	private function __load(type:Class<Dynamic>, name:String, database:String, includeColumns:Bool):String

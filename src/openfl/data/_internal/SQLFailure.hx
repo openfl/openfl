@@ -53,6 +53,11 @@ import openfl.errors.SQLError;
 			2021
 		],
 		[
+			~/^([0-9]+..) ORDER BY term does not match any column in the result set$/,
+			"$1 ORDER BY term does not match any column in the result set",
+			2019
+		],
+		[
 			~/^SELECTs to the left and right of (.*) do not have the same number of result columns$/,
 			"SELECTs to the left and right of '$1' do not have the same number of result columns",
 			2022
@@ -81,10 +86,16 @@ import openfl.errors.SQLError;
 			"no such column: '$1'",
 			2036
 		],
+		[~/^view (.*) is circularly defined$/, "no such table: '$1'", 2013],
 		[~/^Cannot add a PRIMARY KEY column$/, null, 2046],
 		[~/^Cannot add a UNIQUE column$/, null, 2047],
 		[~/^Cannot add a NOT NULL column with default value NULL$/, null, 2048],
 		[~/^Cannot add a column to a view$/, null, 2050],
+		[
+			~/^(view|trigger) (.*) cannot reference objects in database (.*)$/,
+			"$1 '$2' cannot reference objects in database '$3'",
+			2054
+		],
 		[~/^no such view: (.*)$/, "no such view: '$1'", 2058],
 		[~/^temporary table name must be unqualified$/, null, 2060],
 		[~/^(?:table|view) (.*) already exists$/, "table '$1' already exists", 2061],
@@ -136,6 +147,11 @@ import openfl.errors.SQLError;
 		],
 		[~/^misuse of aggregate function (.*)\(\)$/, "misuse of aggregate function '$1'", 2406],
 		[~/^misuse of aggregate: (.*)\(\)$/, "misuse of aggregate: '$1'", 2407],
+		[
+			~/^qualified table names are not allowed on INSERT, UPDATE, and DELETE statements within triggers$/,
+			null,
+			2512
+		],
 		[~/^(?:no such|unknown) database:? (.*)$/, "no such database: '$1'", 2408],
 		[~/^table (.*) has no column named (.*)$/, "table '$1' has no column named '$2'", 2409]
 	];

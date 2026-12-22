@@ -205,7 +205,6 @@ class NativeDragManager
 	@:noCompletion private static function __listen():Void
 	{
 		#if (lime >= "8.4.0")
-		if (__listening) return;
 		__listening = true;
 
 		if (Application.current == null) return;
@@ -231,7 +230,7 @@ class NativeDragManager
 		if (stage == null && application != null && application.window != null) stage = application.window.stage;
 		if (stage != null) __stagePoint.setTo(stage.__mouseX, stage.__mouseY);
 
-		var event = __dispatch(NativeDragEvent.NATIVE_DRAG_START, __dragInitiator, null, __dragInitiator, NONE);
+		var event = __dispatch(NativeDragEvent.NATIVE_DRAG_START, __dragInitiator, __dragInitiator, NONE);
 
 		if (stage == null || stage.window == null || (event != null && event.isDefaultPrevented()))
 		{
@@ -260,7 +259,7 @@ class NativeDragManager
 	{
 		// Without a drop here, another application took the data, or nothing did, at what the pointer was last over
 		var relatedObject = __droppedOn != null ? __droppedOn : action == DropAction.NONE ? __under : null;
-		__dispatch(NativeDragEvent.NATIVE_DRAG_COMPLETE, __dragInitiator, null, relatedObject, __toNativeDragActions(action));
+		__dispatch(NativeDragEvent.NATIVE_DRAG_COMPLETE, __dragInitiator, relatedObject, __toNativeDragActions(action));
 
 		__clipboard = null;
 		__dragImage = null;
@@ -313,7 +312,7 @@ class NativeDragManager
 		if (__clipboard != null)
 		{
 			__under = cast stack[stack.length - 1];
-			__dispatch(NativeDragEvent.NATIVE_DRAG_UPDATE, __dragInitiator, null, __under, NONE);
+			__dispatch(NativeDragEvent.NATIVE_DRAG_UPDATE, __dragInitiator, __under, NONE);
 		}
 
 		__exit(previous, stack);
@@ -350,8 +349,6 @@ class NativeDragManager
 
 	@:noCompletion private static function __onDrop(stage:Stage, data:DragData):Void
 	{
-		if (__overStage != stage) return;
-
 		if (__acceptedBy == null)
 		{
 			__onDragLeave(stage);
@@ -363,7 +360,7 @@ class NativeDragManager
 
 		var target = __acceptedBy;
 		__droppedOn = target;
-		__dispatch(NativeDragEvent.NATIVE_DRAG_DROP, target, null, __dragInitiator, __dropAction);
+		__dispatch(NativeDragEvent.NATIVE_DRAG_DROP, target, __dragInitiator, __dropAction);
 
 		// The source hears of the action once this returns
 		__updateWindow(stage);
@@ -434,25 +431,13 @@ class NativeDragManager
 
 	@:noCompletion private static function __dispatchOver(type:EventType<NativeDragEvent>, stack:Array<DisplayObject>, index:Int):Void
 	{
-		__dispatch(type, cast stack[index], stack.slice(0, index + 1), __dragInitiator, __dropAction);
+		__dispatch(type, cast stack[index], __dragInitiator, __dropAction);
 	}
 
-	@:noCompletion private static function __dispatch(type:EventType<NativeDragEvent>, target:InteractiveObject, stack:Array<DisplayObject>,
-			relatedObject:InteractiveObject, action:NativeDragActions):NativeDragEvent
+	@:noCompletion private static function __dispatch(type:EventType<NativeDragEvent>, target:InteractiveObject, relatedObject:InteractiveObject,
+			action:NativeDragActions):NativeDragEvent
 	{
 		if (target == null) return null;
-
-		if (stack == null)
-		{
-			stack = [];
-			var object:DisplayObject = target;
-
-			while (object != null)
-			{
-				stack.unshift(object);
-				object = object.parent;
-			}
-		}
 
 		var own = type == NativeDragEvent.NATIVE_DRAG_START || type == NativeDragEvent.NATIVE_DRAG_UPDATE || type == NativeDragEvent.NATIVE_DRAG_COMPLETE;
 		var local = target.globalToLocal(__stagePoint);
@@ -464,11 +449,12 @@ class NativeDragManager
 		event.stageY = __stagePoint.y;
 		event.target = target;
 
-		var stage = target.stage != null ? target.stage : __overStage;
-
-		if (stage != null)
+		if (target.stage != null)
 		{
-			stage.__dispatchStack(event, stack);
+			var stack:Array<DisplayObject> = [];
+			target.__getInteractive(stack);
+			stack.reverse();
+			target.stage.__dispatchStack(event, stack);
 		}
 		else
 		{

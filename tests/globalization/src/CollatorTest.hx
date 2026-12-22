@@ -627,7 +627,11 @@ class CollatorTest extends Test
 		"en-US|c|Ae-\u0302\u0303|Ae\u0302\u0303|<", "en-US||o\u0300|-\u0308\u030a\u00ad-o|<", "en-US||-\u030a\u00e9A|-\u0300\u00c9A|>",
 		"en-US||En|-\u0303e\u200dn|<", "en-US||\u00e1-\u0302e|\u00e1\u00ad-E|>",
 		"en-US|d|\u4e2d\u3042\uff9e\u30ab\u4e2d|\u4e2d\u3042-\uff9e\u30ab\u4e2d|<", "en-US||\u0301a|\u00e1|>",
-		"en-US||\u0304a|\u0301a|>", "en-US||\u0301ab|a\u0301b|>", "en-US||\u25a0|\u2600|<"
+		"en-US||\u0304a|\u0301a|>", "en-US||\u0301ab|a\u0301b|>", "en-US||\u25a0|\u2600|<",
+		"tr-TR|c|c\u00c7|cC\u0327|=", "quc||N\u00d1C|NN\u0303C|=", "br-FR|dks|CCHrl|Crcr'|<", "ro-MD|cd|qa\u00e2c|qaa\u0302c|=",
+		"en-US||-\u00e1|-a\u0301|=", "en-US||-e\u0301O|e\u0301O|>", "en-US||-\u0301\u030ae|-\u0301\u0302\u030ae|<",
+		"en-US||--\u0302\u0308E|--\u0302\u0301\u0308E|<", "en-US||\ua000|\u4e00|<", "en-US||\ud7a4|\uac00|<", "en-US||\uac00|\u9fa5|<",
+		"en-US||\u33ff|\u3400|<", "en-US||\u9fbb|\u4e00|>", "en-US||\u9fbb|\u3400|<"
 	];
 
 	public function test_compare_likeAir()

@@ -133,5 +133,22 @@ class FileTrashTest extends Test
 		file.moveToTrashAsync();
 		isReturned = true;
 	}
+
+	#if !flash
+	@:timeout(20000)
+	public function test_moveToTrashAsyncOfAMissingFile_withoutAListener(async:Async):Void
+	{
+		// It is thrown then, once the main loop hears of it, where only this test can catch it
+		var file = directory.resolvePath("missing");
+		file.moveToTrashAsync();
+		var worker = @:privateAccess file.__fileWorker;
+		worker.onError.add(function(error:Dynamic):Void
+		{
+			worker.onError.cancel();
+			Assert.equals(3003, (error : IOError).errorID);
+			async.done();
+		}, false, 1000);
+	}
+	#end
 }
 #end

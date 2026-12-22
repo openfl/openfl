@@ -2661,8 +2661,7 @@ class File extends FileReference
 	{
 		__checkPath();
 		#if (lime >= "8.4.0")
-		var space = exists ? System.getFreeSpace(__path) : 0;
-		return space > 0 ? space : 0;
+		return exists ? Math.max(0, System.getFreeSpace(__path)) : 0;
 		#else
 		return 0;
 		#end

@@ -11,6 +11,9 @@ class Tests
 		var runner = new Runner();
 		runner.addCase(new NativeApplicationMenuTest());
 		runner.addCase(new NativeApplicationTest());
+		#if (!flash && lime >= "8.4.0")
+		runner.addCase(new NativeDragWindowTest());
+		#end
 		runner.addCase(new NativeWindowTest());
 		Report.create(runner);
 		runner.run();

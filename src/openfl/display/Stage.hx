@@ -2300,28 +2300,28 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
 	@:noCompletion private function __onLimeDragEnter(window:Window, data:DragData, x:Float, y:Float):Void
 	{
-		if (this.window == null || this.window != window) return;
+		if (this.window != window) return;
 
 		NativeDragManager.__onDragEnter(this, data, Std.int(x * window.scale), Std.int(y * window.scale));
 	}
 
 	@:noCompletion private function __onLimeDragLeave(window:Window):Void
 	{
-		if (this.window == null || this.window != window) return;
+		if (this.window != window) return;
 
 		NativeDragManager.__onDragLeave(this);
 	}
 
 	@:noCompletion private function __onLimeDragOver(window:Window, x:Float, y:Float):Void
 	{
-		if (this.window == null || this.window != window) return;
+		if (this.window != window) return;
 
 		NativeDragManager.__onDragOver(this, Std.int(x * window.scale), Std.int(y * window.scale));
 	}
 
 	@:noCompletion private function __onLimeDrop(window:Window, data:DragData, x:Float, y:Float):Void
 	{
-		if (this.window == null || this.window != window) return;
+		if (this.window != window) return;
 
 		NativeDragManager.__onDrop(this, data);
 	}

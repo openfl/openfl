@@ -114,6 +114,20 @@ package openfl.data._internal;
 	}
 
 	/**
+		The view that a `CREATE VIEW` makes, or `null` for any other statement.
+	**/
+	public function getView():SQLAssignments
+	{
+		var i = __is(1, "VIEW") ? 2 : 3;
+		if (kind != "CREATE" || !__is(i - 1, "VIEW")) return null;
+		var database = i == 2 ? "main" : "temp";
+		if (__is(i, "IF") && __is(i + 1, "NOT")) i += 3;
+		var result = __readTarget(i);
+		if (result.database == null) result.database = database;
+		return result;
+	}
+
+	/**
 		The text of the statement, with some of its tokens replaced. `replace`
 		is called with the place of a token, and returns `null` to leave it.
 	**/
@@ -201,7 +215,7 @@ package openfl.data._internal;
 			if (i == -1) return columns;
 			i++;
 			if (__is(i, "COLUMN")) i++;
-			if (i < tokens.length) columns.push(__readColumn(i, tokens.length));
+			columns.push(__readColumn(i, tokens.length));
 			return columns;
 		}
 		// CREATE TABLE ... AS SELECT has no list of columns
