@@ -24,6 +24,32 @@ import lime.system.System;
 
 class ByteArrayTest extends Test
 {
+	#if (js || flash)
+	// what AIR 32 reads; the other targets have a U+FFFD, or keep the bytes
+	public function test_readUTFBytes_damaged():Void
+	{
+		var texts = [
+			"c3a9" => "e9", "e282ac" => "20ac", "f09f9880" => "d83d de00", "eda080" => "d800", "f48fbfbf" => "dbff dfff", "c280" => "80", "e0a080" => "800",
+			"f0908080" => "d800 dc00", "41c3a942" => "41 e9 42", "ff" => "ff", "80" => "80", "c3" => "c3", "c341" => "c3 41", "c080" => "c0 80",
+			"c1bf" => "c1 bf", "e282" => "e2 82", "e28241" => "e2 82 41", "e09fbf" => "e0 9f bf", "f09f98" => "f0 9f 98", "f09f9841" => "f0 9f 98 41",
+			"f08fbfbf" => "f0 8f bf bf", "f4908080" => "d800 dc00", "f5808080" => "d8c0 dc00", "3cff3e" => "3c ff 3e", "e282c3a9" => "e2 82 e9",
+			"f0c3a9" => "f0 e9"
+		];
+		for (hex in texts.keys())
+		{
+			var bytes = new ByteArray();
+			for (i in 0...Std.int(hex.length / 2))
+			{
+				bytes.writeByte(Std.parseInt("0x" + hex.substr(i * 2, 2)));
+			}
+			bytes.position = 0;
+			var text = bytes.readUTFBytes(bytes.length);
+			Assert.equals(texts[hex], [for (i in 0...text.length) StringTools.hex(text.charCodeAt(i)).toLowerCase()].join(" "), hex);
+			Assert.equals((bytes.length : Int), (bytes.position : Int));
+		}
+	}
+	#end
+
 	public function test_lengthGrowthFillsWithZeros():Void
 	{
 		var byteArray = new ByteArray();
