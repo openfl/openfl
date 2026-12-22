@@ -46,6 +46,8 @@ class StreamPlayerTest extends Test
 		infos = [];
 		stream.addEventListener(NetStatusEvent.NET_STATUS, function(event)
 		{
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
 			var code:String = event.info.code;
 			codes.push(code.substr("NetStream.".length));
 			infos.push(event.info);
@@ -761,6 +763,10 @@ class StreamPlayerTest extends Test
 		Assert.equals(0, stream.info.audioBufferLength);
 		Assert.equals(0, stream.info.videoBufferLength);
 		Assert.equals(4, stream.info.droppedFrames);
+		player.__data.__audio = [cast {time: 0, data: Bytes.alloc(3)}, cast {time: 5, data: Bytes.alloc(4)}];
+		player.__data.__video = [cast {time: 7, data: Bytes.alloc(100)}];
+		Assert.equals(4, stream.info.audioBufferByteLength);
+		Assert.equals(100, stream.info.videoBufferByteLength);
 		stream.audioCodec = 10;
 		Assert.equals(0.7, stream.info.audioBufferLength);
 		Assert.equals(0, stream.info.videoBufferLength);
