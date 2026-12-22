@@ -209,6 +209,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private static var updateQueue:Array<DisplayObject> = [];
 	#end
 
+	@:noCompletion private static var __boundsObject:DisplayObject;
 	@:noCompletion private static var __boundsTarget:DisplayObject;
 	@:noCompletion private static var __broadcastEvents:Map<String, Array<DisplayObject>> = new Map();
 	@:noCompletion private static var __hitPoint:Point = new Point();
@@ -1348,8 +1349,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		var bounds = new Rectangle();
 		// Objects drawn in 3D measure where they are drawn, in this space
+		__boundsObject = this;
 		__boundsTarget = targetCoordinateSpace != null ? targetCoordinateSpace : this;
 		__getBounds(bounds, matrix);
+		__boundsObject = null;
 		__boundsTarget = null;
 
 		Matrix.__pool.release(matrix);
@@ -1785,9 +1788,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	// During getBounds(), width and height, expands `rect` by where an object drawn in 3D draws `local`, its
 	// own bounds, in the space measured in: as AIR measures it, the box of the projected corners on the
-	// Stage, and the box of that box in that space (through its parent's space, when that is a 2D space
-	// below the one its projection works in). False for an object not drawn in 3D, or measured in its own
-	// space or in a space that is itself in 3D, which is measured flat.
+	// Stage, and the box of that box in that space (through its parent's space, when it is measured as a part
+	// of a 2D container). False for an object not drawn in 3D, or measured in its own space or in a space
+	// that is itself in 3D, which is measured flat.
 	@:noCompletion private function __getBounds3D(rect:Rectangle, local:Rectangle):Bool
 	{
 		var target = __boundsTarget;
@@ -1808,11 +1811,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		if (__getDrawnBounds3D(local, bounds))
 		{
-			if (parent != null && parent != target && parent != __renderProjectionBase && parent.__renderTransform3D == null)
+			if (this != __boundsObject && parent != null && parent != target && parent.__renderTransform3D == null)
 			{
-				// As AIR 32 (air-oracle) measures a 2D container with this inside, between it and the space
-				// its projection works in: the box in the parent's space first, then the box of that box in
-				// the target's
+				// As AIR 32 (air-oracle) measures a 2D container with this inside: the box in the parent's
+				// space first, then the box of that box in the target's
 				var toParent = Matrix.__pool.get();
 				toParent.copyFrom(parent.__renderTransform);
 				toParent.invert();
