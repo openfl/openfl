@@ -15,6 +15,9 @@ import openfl.geom.Rectangle;
 #if (lime >= "8.1.0")
 import openfl.geom.Point;
 #end
+#if (lime >= "8.4.0")
+import openfl.display._internal.NativeMenuView;
+#end
 
 /**
 	The NativeWindow class provides an interface for creating and controlling
@@ -113,7 +116,11 @@ class NativeWindow extends EventDispatcher
 
 	@:noCompletion private static function get_supportsMenu():Bool
 	{
+		#if (lime >= "8.4.0")
+		return lime.ui.Window.supportsMenu;
+		#else
 		return false;
+		#end
 	}
 
 	/**
@@ -593,17 +600,49 @@ class NativeWindow extends EventDispatcher
 		return __window.title = value;
 	}
 
-	#if draft
 	/**
-		The native menu for this window.
+		The native menu for this window, or `null` for none.
 
 		When `NativeWindow.supportsMenu` is `true`, assigning a `NativeMenu`
 		displays it as the window menu (unless `systemChrome` is `NONE`).
 		Assigning a menu when `supportsMenu` is `false` is allowed, but does
 		nothing.
+
+		The items of the menu should have submenus. A change of the menu is
+		displayed at once.
+
+		The menu bar is added to the window, whose stage keeps its size. In
+		Adobe AIR, the window keeps its size, and the stage becomes smaller.
 	**/
-	public var menu:NativeMenu;
+	public var menu(get, set):NativeMenu;
+
+	@:noCompletion private var __menu:NativeMenu;
+	#if (lime >= "8.4.0")
+	@:noCompletion private var __menuView:NativeMenuView;
 	#end
+
+	@:noCompletion private function get_menu():NativeMenu
+	{
+		return __menu;
+	}
+
+	@:noCompletion private function set_menu(value:NativeMenu):NativeMenu
+	{
+		__menu = value;
+
+		#if (lime >= "8.4.0")
+		if (!__closed)
+		{
+			var previousView = __menuView;
+			var isShown = value != null && supportsMenu && systemChrome != NONE;
+			__menuView = isShown ? new NativeMenuView(value, true) : null;
+			__window.menu = isShown ? __menuView.menu : null;
+			if (previousView != null) previousView.dispose();
+		}
+		#end
+
+		return value;
+	}
 
 	/**
 		Specifies whether this window is visible.
@@ -1384,6 +1423,13 @@ class NativeWindow extends EventDispatcher
 			childWindow.close();
 		}
 		__closed = true;
+		#if (lime >= "8.4.0")
+		if (__menuView != null)
+		{
+			__menuView.dispose();
+			__menuView = null;
+		}
+		#end
 		__window.onFocusIn.remove(window_onFocusIn);
 		__window.onFocusOut.remove(window_onFocusOut);
 		__window.onResize.remove(window_onResize);

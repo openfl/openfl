@@ -590,8 +590,7 @@ class XMLOperatorTest extends Test
 
 	public function test_numbers_areWrittenAsActionScriptWritesThem():Void
 	{
-		// AIR 32: for each value, String(v), x.b = v, x.@c = v and new XML(v) give the same text;
-		// Number.MAX_VALUE and 5e-324, which AIR 32 writes with 15 and 17 digits, are left out
+		// AIR 32: for each value, String(v), x.b = v, x.@c = v and new XML(v) give the same text
 		var values:Array<Float> = [0.1 + 0.2, 1e15, 1e21, 1e20, 123456789012345680000.0, 1.5, 1.0, -0.0, 0.000001, 0.0000001, 1 / 3, 100, 2147483648.0,
 			4294967296.5, 123e-20, 0.1, 1.2345678901234567];
 		var texts = ["0.30000000000000004", "1000000000000000", "1e+21", "100000000000000000000", "123456789012345680000", "1.5", "1", "0",
@@ -606,15 +605,16 @@ class XMLOperatorTest extends Test
 			Assert.equals(texts[i], new XML(values[i]).toString());
 		}
 
-		// AIR 32: String(v) for more values gives these; it gives 9.881312916824931e-324 for 1e-323
-		// and 1e+308 for 8.98846567431158e307, which do not read back, and those are left out
+		// AIR 32: String(v) for more values gives these; it gives 1e+308 for 8.98846567431158e307,
+		// which does not read back, and that is left out
 		var more:Array<Float> = [1e100, 1.5e300, 0.7, 2 / 3, 1e-300, 123.456, 5e-7, 1e-5, 1.25e-7, 4.35, 1e22, 1152921504606846976.0,
 			9.999999999999999e22, 0.9999999999999999, 99.99999999999999, 1e-6 * 9.99, 7e-10, 1234567890123.4567, 0.000999, 3e21, 1 / 7, 1e16,
-			12345678901234567.0, 0.30000000000000004, 2.2250738585072014e-308];
+			12345678901234567.0, 0.30000000000000004, 2.2250738585072014e-308, 1.7976931348623157e308, 5e-324, 1e-323];
 		var moreTexts = [
 			"1e+100", "1.5e+300", "0.7", "0.6666666666666666", "1e-300", "123.456", "5e-7", "0.00001", "1.25e-7", "4.35", "1e+22",
 			"1152921504606847000", "1e+23", "0.9999999999999999", "99.99999999999999", "0.00000999", "7e-10", "1234567890123.4568", "0.000999",
-			"3e+21", "0.14285714285714285", "10000000000000000", "12345678901234568", "0.30000000000000004", "2.2250738585072014e-308"
+			"3e+21", "0.14285714285714285", "10000000000000000", "12345678901234568", "0.30000000000000004", "2.2250738585072014e-308",
+			"1.79769313486231e+308", "4.9406564584124654e-324", "9.881312916824931e-324"
 		];
 		for (i in 0...more.length)
 		{
@@ -626,9 +626,9 @@ class XMLOperatorTest extends Test
 		// AIR 32: String(Math.pow(2, -44)), String(Math.pow(2, -77)) and String(Math.pow(2, -97)) are
 		// 5.684341886080802e-14, 6.617444900424222e-24 and 6.310887241768095e-30, which round to
 		// 16 digits away from the nearer candidate, since a power of 2 is closer to the number below
-		// it; and 9.876543210987654e200 and 3.141592653589793e160 are written as they are
+		// it; and from 1e21 on it writes at most 15 digits, cut and not rounded
 		var powers = [Math.pow(2, -44), Math.pow(2, -77), Math.pow(2, -97), 9.876543210987654e200, 3.141592653589793e160];
-		var powerTexts = ["5.684341886080802e-14", "6.617444900424222e-24", "6.310887241768095e-30", "9.876543210987654e+200", "3.141592653589793e+160"];
+		var powerTexts = ["5.684341886080802e-14", "6.617444900424222e-24", "6.310887241768095e-30", "9.87654321098765e+200", "3.14159265358979e+160"];
 		for (i in 0...powers.length)
 		{
 			Assert.equals(powerTexts[i], new XML(powers[i]).toString());
