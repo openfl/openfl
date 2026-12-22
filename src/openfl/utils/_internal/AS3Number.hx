@@ -146,7 +146,6 @@ package openfl.utils._internal;
 	{
 		if (Math.isNaN(value)) return "NaN";
 		if (value == Math.POSITIVE_INFINITY) return "Infinity";
-		if (value == Math.NEGATIVE_INFINITY) return "-Infinity";
 		// Neko keeps a whole number given as a Float an integer, whose arithmetic
 		// wraps at 32 bits; a product with a Float variable is a Float
 		value = value * __one;
