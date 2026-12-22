@@ -14,29 +14,37 @@ import utest.Test;
 **/
 class LoginItemTest extends Test
 {
+	private static inline var MARK:String = "OpenFLLoginItemTest";
+
 	private var isWindows:Bool = Sys.systemName() == "Windows";
 	private var location:String;
+	private var ownLocation:String;
 
 	public function setup():Void
 	{
 		location = LoginItem.location;
-		var name = "OpenFLLoginItemTest" + Std.random(0x3FFFFFFF);
-		LoginItem.location = (isWindows ? "HKCU\\Software\\" : "/tmp/") + name;
+		ownLocation = (isWindows ? "HKCU\\Software\\" : "/tmp/") + MARK + Std.random(0x3FFFFFFF);
+		LoginItem.location = ownLocation;
 	}
 
 	public function teardown():Void
 	{
+		LoginItem.location = location;
+
+		// Whatever LoginItem.location says, only what this test made is deleted, never the user's own login programs
+		if (ownLocation == null || ownLocation.indexOf(MARK) == -1) return;
+
 		if (isWindows)
 		{
-			runRegistryTool(["delete", LoginItem.location, "/f"]);
+			runRegistryTool(["delete", ownLocation, "/f"]);
 		}
-		else if (FileSystem.exists(LoginItem.location))
+		else if (FileSystem.exists(ownLocation))
 		{
-			for (file in FileSystem.readDirectory(LoginItem.location)) FileSystem.deleteFile(LoginItem.location + "/" + file);
-			FileSystem.deleteDirectory(LoginItem.location);
+			for (file in FileSystem.readDirectory(ownLocation)) FileSystem.deleteFile(ownLocation + "/" + file);
+			FileSystem.deleteDirectory(ownLocation);
 		}
 
-		LoginItem.location = location;
+		ownLocation = null;
 	}
 
 	private function runRegistryTool(arguments:Array<String>):String
