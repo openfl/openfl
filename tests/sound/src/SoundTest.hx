@@ -668,6 +668,27 @@ class SoundTest extends Test
 	}
 	#end
 
+	#if (lime >= "8.4.0" && lime_howlerjs)
+	// Browsers do not look at the size, but others that read the file do
+	public function test_toWave()
+	{
+		var buffer = new AudioBuffer();
+		buffer.bitsPerSample = 16;
+		buffer.channels = 2;
+		buffer.data = new UInt8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+		buffer.sampleRate = 22050;
+		var wave = @:privateAccess Sound.__toWave(buffer);
+		Assert.equals(52, wave.length);
+		wave.position = 4;
+		Assert.equals(44, wave.readInt());
+		wave.position = 24;
+		Assert.equals("22050 88200", wave.readInt() + " " + wave.readInt());
+		wave.position = 40;
+		Assert.equals(8, wave.readInt());
+		Assert.equals(0x04030201, wave.readInt());
+	}
+	#end
+
 	#if ((lime >= "8.4.0" && lime_howlerjs) || (lime >= "8.4.0" && lime_cffi && !flash))
 	/**
 		A sound the platform decodes, which the browser gives back at the rate
@@ -676,34 +697,46 @@ class SoundTest extends Test
 	@:timeout(4000)
 	public function test_extractDecoded(async:Async)
 	{
+		checkDecoded(decoded(2), 2, async);
+	}
+
+	@:timeout(4000)
+	public function test_extractDecodedMono(async:Async)
+	{
+		checkDecoded(decoded(1), 1, async);
+	}
+
+	// A second that rises on the left and falls half as fast on the right
+	private function decoded(channels:Int):Sound
+	{
 		var count = 44100;
 		var wave = new ByteArray();
 		wave.endian = Endian.LITTLE_ENDIAN;
 		wave.writeUTFBytes("RIFF");
-		wave.writeInt(36 + count * 4);
+		wave.writeInt(36 + count * 2 * channels);
 		wave.writeUTFBytes("WAVEfmt ");
 		wave.writeInt(16);
 		wave.writeShort(1);
-		wave.writeShort(2);
+		wave.writeShort(channels);
 		wave.writeInt(44100);
-		wave.writeInt(44100 * 4);
-		wave.writeShort(4);
+		wave.writeInt(44100 * 2 * channels);
+		wave.writeShort(2 * channels);
 		wave.writeShort(16);
 		wave.writeUTFBytes("data");
-		wave.writeInt(count * 4);
+		wave.writeInt(count * 2 * channels);
 		for (i in 0...count)
 		{
 			wave.writeShort(Std.int(i / 2));
-			wave.writeShort(-Std.int(i / 4));
+			if (channels == 2) wave.writeShort(-Std.int(i / 4));
 		}
 		wave.position = 0;
 
 		var sound = new Sound();
 		sound.loadCompressedDataFromByteArray(wave, wave.length);
-		checkDecoded(sound, count, async);
+		return sound;
 	}
 
-	private function checkDecoded(sound:Sound, count:Int, async:Async):Void
+	private function checkDecoded(sound:Sound, channels:Int, async:Async):Void
 	{
 		var target = new ByteArray();
 		var read = sound.extract(target, 100, 20000);
@@ -712,7 +745,7 @@ class SoundTest extends Test
 		if (read == 0)
 		{
 			// The browser is decoding it
-			haxe.Timer.delay(function() checkDecoded(sound, count, async), 50);
+			haxe.Timer.delay(function() checkDecoded(sound, channels, async), 50);
 			return;
 		}
 		#end
@@ -720,10 +753,12 @@ class SoundTest extends Test
 		Assert.equals(100, read);
 		target.position = 0;
 		Assert.floatEquals(10000 / 32768, target.readFloat(), 0.001);
-		Assert.floatEquals(-5000 / 32768, target.readFloat(), 0.001);
+		Assert.floatEquals((channels == 2 ? -5000 : 10000) / 32768, target.readFloat(), 0.001);
 		target.position = 99 * 8;
-		Assert.floatEquals(10050 / 32768, target.readFloat(), 0.001);
-		Assert.floatEquals(count, sound.extract(new ByteArray(), 1e9, 0), 1);
+		Assert.floatEquals(10049 / 32768, target.readFloat(), 0.0005);
+		Assert.floatEquals((channels == 2 ? -5024 : 10049) / 32768, target.readFloat(), 0.0005);
+		Assert.floatEquals(44100, sound.extract(new ByteArray(), 1e9, 0), 1);
+		Assert.equals(0, sound.extract(new ByteArray(), 10, 50000));
 		async.done();
 	}
 	#end

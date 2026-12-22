@@ -499,6 +499,20 @@ class MicrophoneTest extends Test
 		microphone.setLoopBack(false);
 	}
 
+	public function test_openingForLoopBackWithoutChannel()
+	{
+		// As many sounds as can play already do, so that there is nothing to stop
+		var channels = SoundMixer.__soundChannels;
+		SoundMixer.__soundChannels = [for (i in 0...32) null];
+		var microphone = absent();
+		microphone.setLoopBack(true);
+		SoundMixer.__soundChannels = channels;
+		Assert.isNull(microphone.__loopBackChannel);
+		Assert.notNull(microphone.__input);
+		microphone.setLoopBack(false);
+		Assert.isNull(microphone.__input);
+	}
+
 	public function test_reading()
 	{
 		var microphone = absent();

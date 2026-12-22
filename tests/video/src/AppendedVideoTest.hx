@@ -207,6 +207,11 @@ class AppendedVideoTest extends Test
 		reader.reset(true);
 		Assert.equals("8@0 x 13", readTags([text("FL"), bytes.sub(2, bytes.length - 2)], reader));
 
+		// Only its first letters are wrong
+		bytes = bytes.sub(0, bytes.length);
+		bytes.set(2, "A".code);
+		Assert.equals("", readTags([bytes]));
+
 		// From another place of the same file, where a tag comes without the size of the one before
 		reader.add(bytes, 10);
 		reader.reset(false);
@@ -343,6 +348,7 @@ class AppendedVideoTest extends Test
 			// MP3 and VP6, which are told of but not played
 			tag(8, 20, bytesOf([0x2F, 1, 2, 3])),
 			tag(9, 30, bytesOf([0x14, 1, 0, 0, 0, 9])),
+			tag(8, 35, bytesOf([0x2F, 1, 2, 3])),
 			// No sound and no picture
 			tag(15, 500, bytesOf([0x2F, 1, 2, 3])),
 			tag(9, 600, text(""))
@@ -350,7 +356,7 @@ class AppendedVideoTest extends Test
 		Assert.equals(2, video.audioCodec);
 		Assert.equals(4, video.videoCodec);
 		// It begins at the time of its first tag
-		Assert.equals(10, video.end);
+		Assert.equals(15, video.end);
 		Assert.equals("null", write(0));
 
 		append([]);
@@ -362,12 +368,29 @@ class AppendedVideoTest extends Test
 			aac(20, ""),
 			tag(8, 30, bytesOf([0xAF])),
 			avc(40, true, ""),
-			tag(9, 50, bytesOf([0x17, 1, 0, 0]))
+			tag(9, 50, bytesOf([0x17, 1, 0, 0])),
+			tag(8, 60, bytesOf([0xAF]))
 		]);
-		Assert.equals(50, video.end);
+		Assert.equals(60, video.end);
 		var result = video.write(0);
 		Assert.equals("1 1", table(result.bytes, "stss"));
 		Assert.equals("0 1 0", table(result.bytes, "stsz"));
+	}
+
+	public function test_timeOfOtherTags():Void
+	{
+		// The last one counts, also when it cannot be played
+		for (last in [
+			tag(8, 35, bytesOf([0x2F, 1, 2, 3])),
+			tag(9, 35, bytesOf([0x14, 1, 0, 0, 0, 9])),
+			tag(8, 35, bytesOf([0xAF])),
+			tag(9, 35, bytesOf([0x17, 1, 0, 0]))
+		])
+		{
+			setup();
+			append([aacConfig(0, CONFIG), aac(0, "a"), last]);
+			Assert.equals(35, video.end);
+		}
 	}
 
 	public function test_configurationsAreNoTime():Void
@@ -457,6 +480,10 @@ class AppendedVideoTest extends Test
 		Assert.isFalse(video.isEnded);
 		Assert.equals(0, video.end);
 		video.ignore();
+		// Also those that would go on where the last ones ended
+		var next = join([bytesOf([0, 0, 0, 0]), avc(80, true, "[X")]);
+		video.append(next, next.length);
+		Assert.equals(0, video.end);
 		video.append(bytes, bytes.length);
 		Assert.equals("null", write(0));
 		var tags = join([avc(400, true, "[L"), bytesOf([0, 0, 0, 0]), avc(440, false, "b")]);
@@ -545,6 +572,11 @@ class AppendedVideoTest extends Test
 		setup();
 		append([avcConfig(0, "config"), avc(0, true, "1")]);
 		Assert.equals("1 1 40", table(video.write(0).bytes, "stts"));
+
+		// A file cannot say that time goes back
+		setup();
+		append([avcConfig(0, "config"), avc(0, true, "1"), avc(40, false, "2"), avc(20, false, "3")]);
+		Assert.equals("2 1 40 2 0", table(video.write(0).bytes, "stts"));
 	}
 
 	// The boxes in the entry that says how the samples are compressed, after fields of a known size
@@ -574,6 +606,14 @@ class AppendedVideoTest extends Test
 			Assert.equals(rates[i], rateOf(bytesOf([0x10 | (i >> 1), (i & 1) << 7 | 0x10])));
 		// Or written out, in 24 bits
 		Assert.equals(37800, rateOf(bytesOf([0x17, 0x80 | (37800 >> 17), (37800 >> 9) & 0xFF, (37800 >> 1) & 0xFF, 0x10])));
+		// More can follow a rate that has a number, and two numbers have no rate
+		Assert.equals(44100, rateOf(bytesOf([0x12, 0x10, 0x56, 0xE5, 0])));
+		Assert.equals(44100, rateOf(bytesOf([0x16, 0x90])));
+
+		// A file without pictures lasts as long as its sound
+		setup();
+		append([aacConfig(0, CONFIG), aac(0, "1")]);
+		Assert.equals(23, int32(box(video.write(0).bytes, "moov/mvhd"), 16));
 	}
 
 	private function tracks(bytes:Bytes):Array<Bytes>
@@ -760,6 +800,9 @@ class AppendedVideoTest extends Test
 		Assert.equals("320x192", size([baseline, cycle, ue(1), "0", ue(19), ue(11), whole, "0"]));
 
 		Assert.equals("0x0", size([]));
+		// One that is cut short goes on with zeros: a block in each of two fields
+		var result = MP4Writer.getVideoSize(configOf(baseline).sub(0, 12));
+		Assert.equals("16x32", result.width + "x" + result.height);
 	}
 
 	public function test_getVideoSizeOfHighProfiles():Void

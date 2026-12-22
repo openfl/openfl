@@ -104,7 +104,7 @@ class AppendPart
 	{
 		hasFailed = true;
 		#if sys
-		if (source == null) __deleteFile();
+		__deleteFile();
 		#end
 	}
 }

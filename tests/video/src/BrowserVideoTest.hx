@@ -1,6 +1,7 @@
 package;
 
 #if (js && html5)
+import haxe.io.Bytes;
 import js.Browser;
 import js.html.CanvasElement;
 import openfl.display.CanvasRenderer;
@@ -14,8 +15,12 @@ import openfl.events.NetStatusEvent;
 import openfl.geom.Rectangle;
 import openfl.media.SoundTransform;
 import openfl.media.Video;
+import openfl.media._internal.VideoPicture;
 import openfl.net.NetConnection;
 import openfl.net.NetStream;
+#if (lime >= "8.4.0")
+import openfl.net._internal.AppendPart;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -75,7 +80,8 @@ class BrowserVideoTest extends Test
 			log.push("remove " + name);
 			Reflect.setField(element, name, null);
 		};
-		element.removeEventListener = function(type:String, _, _) log.push("forget " + type);
+		// One that is not named as it was added stays
+		element.removeEventListener = function(type:String, _, capture:Bool) log.push("forget " + type + (capture ? " of capture" : ""));
 		return element;
 	}
 
@@ -238,6 +244,15 @@ class BrowserVideoTest extends Test
 		stream.speed = 2;
 		element.playbackRate = 3;
 		Assert.equals(2, stream.speed);
+	}
+
+	public function test_sizeAfterDispose():Void
+	{
+		var video = new Video();
+		video.attachNetStream(stream);
+		Assert.equals("320 180", video.videoWidth + " " + video.videoHeight);
+		stream.dispose();
+		Assert.equals("0 0", video.videoWidth + " " + video.videoHeight);
 	}
 
 	public function test_dispose():Void
@@ -514,6 +529,66 @@ class BrowserVideoTest extends Test
 		stream.__picture.element = null;
 		Assert.equals("- - - - - -", draw());
 	}
+
+	public function test_canvasOfScrollRect():Void
+	{
+		var video = new Video(2, 1);
+		stream.play(null);
+		stream.__picture.element = cast createPicture();
+		video.attachNetStream(stream);
+		video.__renderable = true;
+		video.__worldAlpha = 1;
+		for (rect in [new Rectangle(0, 0, 1, 1), new Rectangle(1, 0, 1, 1), new Rectangle(0, 0, 2, 1)])
+		{
+			video.scrollRect = rect;
+			var canvas = Browser.document.createCanvasElement();
+			canvas.width = 3;
+			canvas.height = 1;
+			var context = canvas.getContext2d();
+			CanvasVideo.render(video, new CanvasRenderer(context));
+			var data = context.getImageData(0, 0, 3, 1).data;
+			for (x in 0...3)
+			{
+				var isShown = x >= rect.left && x < rect.right;
+				Assert.equals(isShown ? (x == 0 ? "255 0 0 255" : "0 0 255 255") : "0 0 0 0", [for (i in 0...4) data[x * 4 + i]].join(" "));
+			}
+		}
+	}
+
+	public function test_picture():Void
+	{
+		var picture = new VideoPicture();
+		picture.element = cast createPicture();
+		picture.width = 2;
+		picture.height = 1;
+		picture.version = 1;
+		var bitmapData = picture.getBitmapData();
+		Assert.isFalse(bitmapData.transparent);
+		Assert.equals("2 1 ff0000 ff", [bitmapData.width, bitmapData.height].join(" ") + " " + StringTools.hex(bitmapData.getPixel(0, 0)).toLowerCase()
+			+ " " + StringTools.hex(bitmapData.getPixel(1, 0)).toLowerCase());
+
+		// A stream that was closed has no size, and its last picture stays
+		picture.width = 0;
+		picture.height = 0;
+		picture.version = 2;
+		Assert.isTrue(bitmapData == picture.getBitmapData());
+	}
+
+	#if (lime >= "8.4.0")
+	public function test_part():Void
+	{
+		Assert.isTrue(new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(0)}, 0).hasFailed);
+
+		var part = new AppendPart({start: 0, end: 100, bytes: Bytes.ofString("no video at all")}, 0);
+		Assert.isFalse(part.hasFailed);
+		var video = @:privateAccess part.source.__backend.element;
+		Assert.notNull(video);
+		part.source.onError.dispatch("it broke");
+		Assert.isTrue(part.hasFailed);
+		part.dispose();
+		Assert.isNull(@:privateAccess part.source.__backend.element);
+	}
+	#end
 
 	public function test_dom():Void
 	{

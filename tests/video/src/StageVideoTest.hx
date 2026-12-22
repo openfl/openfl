@@ -198,7 +198,15 @@ class StageVideoTest extends Test
 	private function waitFor(seconds:Float, goOn:Void->Void):Void
 	{
 		var time = Timer.stamp();
-		wait(function() return Timer.stamp() > time + seconds, goOn);
+		var frames = 0;
+		var onFrame = function(_) frames++;
+		stage.addEventListener(Event.ENTER_FRAME, onFrame);
+		// Also as many frames as put a change into both pictures of a window, which can take longer on a busy machine
+		wait(function() return Timer.stamp() > time + seconds && frames > 3, function()
+		{
+			stage.removeEventListener(Event.ENTER_FRAME, onFrame);
+			goOn();
+		});
 	}
 
 	private function play():Void
@@ -402,12 +410,14 @@ class StageVideoTest extends Test
 		stage.__dispatchStageVideoAvailability();
 		Assert.equals(0, stage.stageVideos.length);
 		Reflect.setField(lime.media.VideoSource, "get_isSupported", getter);
+		// The driver depends on how the application draws
+		var context3D = stage.context3D;
+		Reflect.setField(stage, "context3D", null);
 		stage.__dispatchStageVideoAvailability();
 		var renderer = stage.__renderer;
 		stage.__renderer = null;
 		Assert.equals(0, stage.stageVideos.length);
 		stage.__renderer = renderer;
-		var context3D = stage.context3D;
 		Reflect.setField(stage, "context3D", {driverInfo: "OpenGL"});
 		stage.__dispatchStageVideoAvailability();
 		Reflect.setField(stage, "context3D", context3D);
@@ -763,7 +773,16 @@ class StageVideoTest extends Test
 					}
 					// Beside the Stage3D object
 					Assert.isTrue(isNear(color, getPixel(180, 100), 12));
-					stage.stage3Ds[0].context3D.dispose();
+
+					// A frame with nothing new but the Stage3D object keeps the videos
+					var context3D = stage.stage3Ds[0].context3D;
+					context3D.clear(0, 0, 1);
+					context3D.present();
+					stage.__renderDirty = false;
+					stage.__onLimeRender(stage.window.context);
+					Assert.equals(0x0000FF, getPixel(100, 60));
+					Assert.isTrue(isNear(color, getPixel(180, 100), 12));
+					context3D.dispose();
 					finish();
 				});
 			});
@@ -855,19 +874,26 @@ class StageVideoTest extends Test
 				var video = element.querySelector("video");
 				var bounds = video.getBoundingClientRect();
 				Assert.equals("20 30 160 90", [bounds.left, bounds.top, bounds.width, bounds.height].join(" "));
-				Assert.isTrue(Std.parseInt(video.style.zIndex) < Std.parseInt(element.querySelector("canvas").style.zIndex));
+				var depth = element.querySelector("canvas").style.zIndex;
+				Assert.isTrue(Std.parseInt(video.style.zIndex) < Std.parseInt(depth));
 
-				stageVideo.attachNetStream(null);
+				sprite.x++;
 				waitFor(0.1, function()
 				{
-					Assert.isNull(element.querySelector("video"));
-					Assert.notNull(element.querySelector("canvas"));
+					// Each frame counts from the beginning
+					Assert.equals(depth, element.querySelector("canvas").style.zIndex);
+					stageVideo.attachNetStream(null);
+					waitFor(0.1, function()
+					{
+						Assert.isNull(element.querySelector("video"));
+						Assert.notNull(element.querySelector("canvas"));
 
-					stage.removeChild(sprite);
-					stage.__renderer = before;
-					DisplayObject.__supportDOM = false;
-					element.remove();
-					async.done();
+						stage.removeChild(sprite);
+						stage.__renderer = before;
+						DisplayObject.__supportDOM = false;
+						element.remove();
+						async.done();
+					});
 				});
 			});
 		});
