@@ -3,6 +3,7 @@ package openfl.xml._internal;
 #if !flash
 import openfl.errors.TypeError;
 import openfl.utils.Namespace;
+import openfl.utils.QName;
 
 /**
 	Reads XML markup into E4X nodes. It keeps attributes and namespace
@@ -11,6 +12,7 @@ import openfl.utils.Namespace;
 	`XML.ignoreWhitespace`.
 **/
 @:access(openfl.utils.Namespace)
+@:access(openfl.utils.QName)
 @:access(openfl.xml._internal.E4XNode)
 @:noCompletion
 @SuppressWarnings("checkstyle:FieldDocComment")
@@ -374,7 +376,8 @@ class E4XParser
 				throw __error(1084, "Element or attribute (\"" + name + "\") does not match QName production: QName::=(NCName':')?NCName.");
 			}
 		}
-		node.__uri = node.__lookupPrefix(node.__prefix);
+		// a name without a prefix that no xmlns binds is in the default namespace
+		node.__uri = node.__lookupPrefix(node.__prefix, QName.__defaultNamespace);
 		if (node.__uri == null)
 		{
 			throw __error(1083, "The prefix \"" + node.__prefix + "\" for element \"" + node.__localName + "\" is not bound.");

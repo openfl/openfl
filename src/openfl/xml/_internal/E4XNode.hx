@@ -11,10 +11,17 @@ import openfl.utils.QName;
 	The public methods are the ones `XML` has in ActionScript 3.0, and they
 	follow ECMA-357 (ECMAScript for XML), second edition. Section numbers in
 	the comments below refer to it.
+
+	It is the class of XML values at run time, and is kept whole in every
+	build, so that code that handles values of unknown type, such as compiled
+	ActionScript 3.0, can find an XML value with `Std.isOfType(value, E4XNode)`
+	and reach its properties through `IE4XObject`.
 **/
 @:access(openfl.utils.Namespace)
+@:access(openfl.utils.QName)
 @:access(openfl.xml._internal.E4XList)
 @:access(openfl.xml._internal.E4XParser)
+@:keep
 @:noCompletion
 @SuppressWarnings(["checkstyle:FieldDocComment", "checkstyle:Dynamic"])
 class E4XNode implements IE4XObject
@@ -25,6 +32,30 @@ class E4XNode implements IE4XObject
 	public static inline var COMMENT:Int = 4;
 	public static inline var PROCESSING_INSTRUCTION:Int = 5;
 	public static inline var XML_NAMESPACE:String = "http://www.w3.org/XML/1998/namespace";
+
+	// the properties that XML.prototype and XMLList.prototype have in Flash
+	// Player, which the in operator finds
+	@:noCompletion private static var __prototypeNames:Array<String> = [
+		"addNamespace", "appendChild", "attribute", "attributes", "child", "childIndex", "children", "comments", "contains", "copy", "descendants",
+		"elements", "hasComplexContent", "hasOwnProperty", "hasSimpleContent", "inScopeNamespaces", "insertChildAfter", "insertChildBefore",
+		"length", "localName", "name", "namespace", "namespaceDeclarations", "nodeKind", "normalize", "parent", "processingInstructions",
+		"prependChild", "propertyIsEnumerable", "removeNamespace", "replace", "setChildren", "setLocalName", "setName", "setNamespace", "text",
+		"toJSON", "toString", "toXMLString", "valueOf", "constructor", "isPrototypeOf", "setPropertyIsEnumerable", "toLocaleString"
+	];
+
+	/**
+		The URI of the default XML namespace, `""` (no namespace) unless it is
+		set. While it is set, a name without a namespace matches an element or
+		an attribute in it as well as one in no namespace, an element created
+		under such a name, or parsed without a namespace, goes in it, and so
+		does `new QName(name)`, as `default xml namespace = ns` does in
+		ActionScript 3.0.
+
+		Serves compiled ActionScript 3.0 code. ActionScript's default
+		namespace belongs to the code that sets it, so that code puts back
+		the value it found when it returns, and around calls out of it.
+	**/
+	public static var defaultNamespace(get, set):String;
 
 	public static var ignoreComments:Bool = true;
 	public static var ignoreProcessingInstructions:Bool = true;
@@ -58,6 +89,26 @@ class E4XNode implements IE4XObject
 	}
 
 	/**
+		The `XML()` function: section 13.4.1. An XML value is returned as it
+		is, and the one item of an XMLList; anything else is converted as
+		`new XML(value)` converts it.
+	**/
+	public static function convert(value:Dynamic):E4XNode
+	{
+		if ((value is E4XNode))
+		{
+			return cast value;
+		}
+		if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			if (list.__nodes.length == 1) return list.__nodes[0];
+			throw __markupError();
+		}
+		return create(value);
+	}
+
+	/**
 		`new XML(value)`: section 13.4.2.
 	**/
 	public static function create(?value:Dynamic):E4XNode
@@ -81,7 +132,7 @@ class E4XNode implements IE4XObject
 			throw __markupError();
 		}
 
-		var nodes = E4XParser.parse(Std.string(value));
+		var nodes = E4XParser.parse(__toString(value));
 		if (nodes.length > 1)
 		{
 			// what stands beside the root element is not part of the XML object
@@ -127,14 +178,21 @@ class E4XNode implements IE4XObject
 	}
 
 	/**
-		The `==` operator of section 11.5.1, for any pair of values.
+		The `==` operator of section 11.5.1, for any pair of values, as
+		Flash Player applies it: an XML value with simple content is compared
+		as text with a primitive value, `null` included, and with a
+		Namespace; one with complex content is equal to its own markup; QNames
+		compare their URI and local name, Namespaces their URI; and an XML or
+		XMLList value is not equal to an object of another class.
+
+		Serves compiled ActionScript 3.0 code for `==` where either value is
+		an XML, XMLList, QName or Namespace value, as the `==` of the XML and
+		XMLList abstracts does; for two other values, it gives Haxe's `==`.
+		`null` stands for ActionScript's `null`: use `equalsUndefined()` for
+		`undefined`, which is not equal to it here.
 	**/
 	public static function equals(a:Dynamic, b:Dynamic):Bool
 	{
-		if (a == null || b == null)
-		{
-			return a == null && b == null;
-		}
 		if ((a is E4XList))
 		{
 			var list:E4XList = cast a;
@@ -145,33 +203,102 @@ class E4XNode implements IE4XObject
 			var list:E4XList = cast b;
 			return list.__equals(a);
 		}
-
-		var aIsNode = (a is E4XNode);
-		var bIsNode = (b is E4XNode);
-		if (aIsNode && bIsNode)
+		if ((a is E4XNode))
 		{
 			var x:E4XNode = cast a;
-			var y:E4XNode = cast b;
-			if (x == y) return true;
-			var xIsValue = x.__kind == TEXT || x.__kind == ATTRIBUTE;
-			var yIsValue = y.__kind == TEXT || y.__kind == ATTRIBUTE;
-			if ((xIsValue && y.hasSimpleContent()) || (yIsValue && x.hasSimpleContent()))
-			{
-				return x.toString() == y.toString();
-			}
-			return x.__deepEquals(y);
+			return x.__equalsValue(b);
 		}
-		if (aIsNode)
-		{
-			var x:E4XNode = cast a;
-			return x.hasSimpleContent() && x.toString() == Std.string(b);
-		}
-		if (bIsNode)
+		if ((b is E4XNode))
 		{
 			var y:E4XNode = cast b;
-			return y.hasSimpleContent() && y.toString() == Std.string(a);
+			return y.__equalsValue(a);
+		}
+		if ((a is QName) && (b is QName))
+		{
+			var x:QName = cast a;
+			var y:QName = cast b;
+			return x.uri == y.uri && x.localName == y.localName;
+		}
+		if ((a is Namespace) || (b is Namespace))
+		{
+			// a Namespace is not equal to its URI, unlike a QName to its string
+			return (a is Namespace) && (b is Namespace) && (a : Namespace).uri == (b : Namespace).uri;
+		}
+		if ((a is QName) && (b is String))
+		{
+			return Std.string(a) == b;
+		}
+		if ((b is QName) && (a is String))
+		{
+			return Std.string(b) == a;
 		}
 		return a == b;
+	}
+
+	/**
+		The text of a value written with `{}` into an attribute value of an
+		XML or XMLList literal, as Flash Player's `esc_xattr` writes it: the
+		value's string, with `&`, `<`, `"`, tab, carriage return and line feed
+		escaped, so that the attribute reads back as that string. A number is
+		written as ActionScript 3.0 writes it.
+
+		Serves compiled ActionScript 3.0 code, which builds a literal's markup
+		around this and parses it with `create()` or `E4XList.create()`.
+	**/
+	public static function escapeAttributeValue(value:Dynamic):String
+	{
+		return __escapeAttribute(__toString(value));
+	}
+
+	/**
+		The text of a value written with `{}` into the content of an XML or
+		XMLList literal, as Flash Player's `esc_xelem` writes it: an XML or
+		XMLList value as its markup, which is parsed back as a copy of its
+		nodes, and any other value as its string, with `&`, `<` and `>`
+		escaped, so that it is read as text and not as markup. A number is
+		written as ActionScript 3.0 writes it.
+
+		Serves compiled ActionScript 3.0 code, which builds a literal's markup
+		around this and parses it with `create()` or `E4XList.create()`.
+	**/
+	public static function escapeElementValue(value:Dynamic):String
+	{
+		if ((value is E4XNode))
+		{
+			var node:E4XNode = cast value;
+			return node.toXMLString();
+		}
+		if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			return list.toXMLString();
+		}
+		return __escapeText(__toString(value));
+	}
+
+	/**
+		ActionScript's `value == undefined`, for any value: true for `null`,
+		for an empty XMLList, and for an XML value, or an XMLList of one,
+		with the simple content `"undefined"`.
+
+		Serves compiled ActionScript 3.0 code, which gives `undefined` to
+		OpenFL as `null` and so cannot pass it to `equals()`.
+	**/
+	public static function equalsUndefined(value:Dynamic):Bool
+	{
+		if (value == null) return true;
+		if ((value is E4XList))
+		{
+			var list:E4XList = cast value;
+			if (list.__nodes.length != 1) return list.__nodes.length == 0;
+			value = list.__nodes[0];
+		}
+		if ((value is E4XNode))
+		{
+			var node:E4XNode = cast value;
+			return node.hasSimpleContent() && node.toString() == "undefined";
+		}
+		return false;
 	}
 
 	public static function setSettings(?settings:Dynamic):Void
@@ -247,7 +374,7 @@ class E4XNode implements IE4XObject
 			child = single.toString();
 		}
 
-		__appendPrimitive(Std.string(child));
+		__appendPrimitive(__toString(child));
 		return this;
 	}
 
@@ -327,9 +454,11 @@ class E4XNode implements IE4XObject
 		return node;
 	}
 
-	public function deleteProperty(name:Dynamic):Bool
+	public function deleteProperty(name:Dynamic, attribute:Bool = false):Bool
 	{
-		__deleteProperty(E4XName.from(name));
+		// an index deletes nothing, as in Flash Player, which does not throw
+		// the TypeError of section 9.1.1.3
+		__deleteProperty(E4XName.fromProperty(name, attribute));
 		return true;
 	}
 
@@ -357,6 +486,29 @@ class E4XNode implements IE4XObject
 		return list;
 	}
 
+	public function filter(predicate:Dynamic->Bool):E4XList
+	{
+		return E4XList.create(this).filter(predicate);
+	}
+
+	public function getDescendants(name:Dynamic, attribute:Bool = false):E4XList
+	{
+		var list = new E4XList();
+		__descendants(E4XName.fromProperty(name, attribute), list.__nodes);
+		return list;
+	}
+
+	public function getProperty(name:Dynamic, attribute:Bool = false):Dynamic
+	{
+		// section 9.1.1.1, step 1: an index is one of ToXMLList(x)
+		var index = attribute ? -1 : E4XName.toIndex(name);
+		if (index >= 0)
+		{
+			return index == 0 ? this : null;
+		}
+		return __getProperty(E4XName.fromProperty(name, attribute));
+	}
+
 	public function hasComplexContent():Bool
 	{
 		if (__kind != ELEMENT) return false;
@@ -371,22 +523,15 @@ class E4XNode implements IE4XObject
 	{
 		var index = E4XName.toIndex(name);
 		if (index >= 0) return index == 0;
-		if (__kind != ELEMENT) return false;
+		return __hasProperty(E4XName.from(name));
+	}
 
-		var propertyName = E4XName.from(name);
-		if (propertyName.attribute)
-		{
-			for (attribute in __attributes)
-			{
-				if (propertyName.matchesAttribute(attribute)) return true;
-			}
-			return false;
-		}
-		for (child in __children)
-		{
-			if (propertyName.matchesChild(child)) return true;
-		}
-		return false;
+	public function hasProperty(name:Dynamic):Bool
+	{
+		if ((name is QName)) name = Std.string(name);
+		var index = E4XName.toIndex(name);
+		if (index >= 0) return index == 0;
+		return __prototypeNames.indexOf(Std.string(name)) != -1 || __hasProperty(E4XName.from(name));
 	}
 
 	public function hasSimpleContent():Bool
@@ -584,7 +729,7 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
-			content = Std.string(value);
+			content = __toString(value);
 		}
 
 		var index = E4XName.toIndex(propertyName);
@@ -594,8 +739,11 @@ class E4XNode implements IE4XObject
 			return this;
 		}
 
+		// a name without a namespace is in the default namespace here, and
+		// only there, as in Flash Player
 		var name = E4XName.from(propertyName);
 		name.attribute = false;
+		name.alsoURI = null;
 		var found = -1;
 		var k = __children.length - 1;
 		while (k >= 0)
@@ -647,6 +795,8 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
+			// as new QName(name), in the default namespace
+			uri = QName.__defaultNamespace;
 			__localName = Std.string(name);
 		}
 		if (__kind == PROCESSING_INSTRUCTION) uri = "";
@@ -670,6 +820,15 @@ class E4XNode implements IE4XObject
 		{
 			__parent.__addInScopeNamespace(value);
 		}
+	}
+
+	public function setProperty(name:Dynamic, value:Dynamic, attribute:Bool = false):Void
+	{
+		if (!attribute && E4XName.toIndex(name) >= 0)
+		{
+			throw new TypeError("Error #1087: Assignment to indexed XML is not allowed.", 1087);
+		}
+		__setProperty(E4XName.fromProperty(name, attribute), value);
 	}
 
 	public function text():E4XList
@@ -734,6 +893,16 @@ class E4XNode implements IE4XObject
 		var node = new E4XNode(TEXT);
 		node.__value = value;
 		return node;
+	}
+
+	/**
+		The `==` of the XML and XMLList abstracts, which keeps Haxe's test for
+		`null`: only `null` is equal to `null` there.
+	**/
+	@:noCompletion private static function __operatorEquals(a:Dynamic, b:Dynamic):Bool
+	{
+		if (a == null || b == null) return a == b;
+		return equals(a, b);
 	}
 
 	@:noCompletion private static function __escapeAttribute(value:String):String
@@ -855,6 +1024,173 @@ class E4XNode implements IE4XObject
 			return cast value;
 		}
 		return new Namespace(value);
+	}
+
+	/**
+		ToString: section 10.1.1, which writes a number as ECMA-262 does
+		(section 9.8.1), with the fewest digits that read back as the same
+		number, as ActionScript 3.0 writes it: `0.1 + 0.2` is
+		`0.30000000000000004` and `1e20` is `100000000000000000000`, where
+		`Std.string()` gives 15 digits on some targets.
+	**/
+	@:noCompletion private static function __toString(value:Dynamic):String
+	{
+		if ((value is String))
+		{
+			return cast value;
+		}
+		if ((value is Float))
+		{
+			return __numberToString(cast value);
+		}
+		return Std.string(value);
+	}
+
+	@:noCompletion private static function __numberToString(value:Float):String
+	{
+		if (Math.isNaN(value)) return "NaN";
+		if (value == 0) return "0";
+		if (value < 0) return "-" + __numberToString(-value);
+		if (!Math.isFinite(value)) return "Infinity";
+		if (value < 1073741824 && Std.int(value) == value) return Std.string(Std.int(value));
+
+		// the value is mantissa * 2^exponent, with a whole mantissa below 2^53;
+		// halving a large value and doubling a small one are exact
+		var mantissa = value;
+		var exponent = 0;
+		while (mantissa >= 9007199254740992.0)
+		{
+			mantissa /= 2;
+			exponent++;
+		}
+		while (mantissa != Math.ffloor(mantissa))
+		{
+			mantissa *= 2;
+			exponent--;
+		}
+
+		// its exact decimal digits, in base 10000 from the least significant
+		var limbs:Array<Int> = [];
+		while (mantissa > 0)
+		{
+			var limb = mantissa % 10000;
+			limbs.push(Std.int(limb));
+			mantissa = (mantissa - limb) / 10000;
+		}
+		var scale = 0;
+		while (exponent > 0)
+		{
+			var step = exponent < 13 ? exponent : 13;
+			__multiplyLimbs(limbs, 1 << step);
+			exponent -= step;
+		}
+		while (exponent < 0)
+		{
+			// a power of 2 below 1 is a power of 5 over the same power of 10
+			var step = exponent > -5 ? -exponent : 5;
+			var factor = 1;
+			for (i in 0...step)
+			{
+				factor *= 5;
+			}
+			__multiplyLimbs(limbs, factor);
+			exponent += step;
+			scale += step;
+		}
+		var digits = Std.string(limbs[limbs.length - 1]);
+		var i = limbs.length - 2;
+		while (i >= 0)
+		{
+			digits += StringTools.lpad(Std.string(limbs[i]), "0", 4);
+			i--;
+		}
+
+		// the value is digits * 10^-scale: find the fewest leading digits
+		// that read back as it, rounded to the nearer of the two candidates
+		var point = digits.length - scale;
+		var count = 1;
+		var significand = digits;
+		var power = 0;
+		while (count < digits.length)
+		{
+			var down = digits.substr(0, count);
+			var up = __incrementDigits(down);
+			var roundUp = StringTools.fastCodeAt(digits, count) >= "5".code;
+			var nearer = roundUp ? up : down;
+			var farther = roundUp ? down : up;
+			power = point - count;
+			if (Std.parseFloat(nearer + "e" + power) == value)
+			{
+				significand = nearer;
+				break;
+			}
+			if (Std.parseFloat(farther + "e" + power) == value)
+			{
+				significand = farther;
+				break;
+			}
+			count++;
+		}
+		if (count == digits.length) power = point - digits.length;
+
+		var end = significand.length;
+		while (end > 1 && StringTools.fastCodeAt(significand, end - 1) == "0".code)
+		{
+			end--;
+		}
+		power += significand.length - end;
+		significand = significand.substr(0, end);
+
+		// laid out as ECMA-262 section 9.8.1 lays it out
+		var k = significand.length;
+		var n = power + k;
+		if (k <= n && n <= 21)
+		{
+			return significand + StringTools.lpad("", "0", n - k);
+		}
+		if (0 < n && n <= 21)
+		{
+			return significand.substr(0, n) + "." + significand.substr(n);
+		}
+		if (-6 < n && n <= 0)
+		{
+			return "0." + StringTools.lpad("", "0", -n) + significand;
+		}
+		var e = n - 1;
+		var mantissaText = k == 1 ? significand : significand.charAt(0) + "." + significand.substr(1);
+		return mantissaText + "e" + (e < 0 ? "-" : "+") + Std.string(e < 0 ? -e : e);
+	}
+
+	/**
+		A string of decimal digits plus one: `"129"` gives `"130"`, and
+		`"99"` gives `"100"`.
+	**/
+	@:noCompletion private static function __incrementDigits(digits:String):String
+	{
+		var i = digits.length - 1;
+		while (i >= 0 && StringTools.fastCodeAt(digits, i) == "9".code)
+		{
+			i--;
+		}
+		var zeros = StringTools.lpad("", "0", digits.length - 1 - i);
+		if (i < 0) return "1" + zeros;
+		return digits.substr(0, i) + String.fromCharCode(StringTools.fastCodeAt(digits, i) + 1) + zeros;
+	}
+
+	@:noCompletion private static function __multiplyLimbs(limbs:Array<Int>, factor:Int):Void
+	{
+		var carry = 0;
+		for (i in 0...limbs.length)
+		{
+			var product = limbs[i] * factor + carry;
+			limbs[i] = product % 10000;
+			carry = Std.int(product / 10000);
+		}
+		while (carry > 0)
+		{
+			limbs.push(carry % 10000);
+			carry = Std.int(carry / 10000);
+		}
 	}
 
 	/**
@@ -1011,6 +1347,34 @@ class E4XNode implements IE4XObject
 	}
 
 	/**
+		The `==` of this XML value and any other value.
+	**/
+	@:noCompletion private function __equalsValue(value:Dynamic):Bool
+	{
+		if ((value is E4XNode))
+		{
+			var other:E4XNode = cast value;
+			if (other == this) return true;
+			var isValue = __kind == TEXT || __kind == ATTRIBUTE;
+			var otherIsValue = other.__kind == TEXT || other.__kind == ATTRIBUTE;
+			if ((isValue && other.hasSimpleContent()) || (otherIsValue && hasSimpleContent()))
+			{
+				return toString() == other.toString();
+			}
+			return __deepEquals(other);
+		}
+		if (hasSimpleContent())
+		{
+			// section 11.5.1, step 4, with what Flash Player does not treat as
+			// an object: a primitive value, null, or a Namespace
+			var primitive = value == null || (value is String) || (value is Float) || (value is Bool) || (value is Namespace);
+			return primitive && toString() == __toString(value);
+		}
+		// complex content becomes its markup as a primitive value
+		return (value is String) && toString() == value;
+	}
+
+	/**
 		[[Delete]]: section 9.1.1.3. Stands in for the `delete` operator.
 	**/
 	@:noCompletion private function __deleteProperty(name:E4XName):Void
@@ -1100,6 +1464,27 @@ class E4XNode implements IE4XObject
 	}
 
 	/**
+		[[HasProperty]] for a name: section 9.1.1.5.
+	**/
+	@:noCompletion private function __hasProperty(name:E4XName):Bool
+	{
+		if (__kind != ELEMENT) return false;
+		if (name.attribute)
+		{
+			for (attribute in __attributes)
+			{
+				if (name.matchesAttribute(attribute)) return true;
+			}
+			return false;
+		}
+		for (child in __children)
+		{
+			if (name.matchesChild(child)) return true;
+		}
+		return false;
+	}
+
+	/**
 		The namespace of this node's name, with the prefix it has in scope.
 	**/
 	@:noCompletion private function __getNamespace():Namespace
@@ -1179,7 +1564,7 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
-			node = __createText(Std.string(value));
+			node = __createText(__toString(value));
 		}
 		node.__parent = this;
 		__children.insert(index, node);
@@ -1188,7 +1573,7 @@ class E4XNode implements IE4XObject
 	/**
 		The namespace a prefix stands for here, or null when it is not bound.
 	**/
-	@:noCompletion private function __lookupPrefix(prefix:String):String
+	@:noCompletion private function __lookupPrefix(prefix:String, defaultURI:String = ""):String
 	{
 		if (prefix == "xml") return XML_NAMESPACE;
 		var node = this;
@@ -1205,7 +1590,7 @@ class E4XNode implements IE4XObject
 			}
 			node = node.__parent;
 		}
-		return prefix == "" ? "" : null;
+		return prefix == "" ? defaultURI : null;
 	}
 
 	/**
@@ -1238,7 +1623,7 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
-			content = Std.string(value);
+			content = __toString(value);
 		}
 
 		if (name.attribute)
@@ -1315,6 +1700,11 @@ class E4XNode implements IE4XObject
 			{
 				var uri = name.uri == null ? "" : name.uri;
 				var element = __createElement(uri, name.localName, uri == "" ? "" : null);
+				if (uri != "" && name.prefix != null)
+				{
+					// section 9.1.1.2, step 12.e.iv: the name's namespace is declared
+					element.__addInScopeNamespace(__createNamespace(name.prefix, uri));
+				}
 				element.__parent = this;
 				__children.push(element);
 			}
@@ -1399,7 +1789,7 @@ class E4XNode implements IE4XObject
 		}
 		else
 		{
-			node = __createText(Std.string(value));
+			node = __createText(__toString(value));
 		}
 
 		node.__parent = this;
@@ -1589,6 +1979,18 @@ class E4XNode implements IE4XObject
 		}
 		visible.push(__createNamespace(prefix, uri));
 		return prefix;
+	}
+
+	// Get & Set Methods
+
+	@:noCompletion private static function get_defaultNamespace():String
+	{
+		return QName.__defaultNamespace;
+	}
+
+	@:noCompletion private static function set_defaultNamespace(value:String):String
+	{
+		return QName.__defaultNamespace = value == null ? "" : value;
 	}
 }
 #end
