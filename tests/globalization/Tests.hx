@@ -11,6 +11,9 @@ class Tests
 		runner.addCase(new DateTimeNameStyleTest());
 		runner.addCase(new DateTimeStyleTest());
 		runner.addCase(new LastOperationStatusTest());
+		runner.addCase(new NationalDigitsTypeTest());
+		runner.addCase(new NumberFormatterTest());
+		runner.addCase(new NumberParseResultTest());
 		Report.create(runner);
 		runner.run();
 	}
