@@ -18,6 +18,7 @@ import openfl.net.NetStreamAppendBytesAction;
 import openfl.net._internal.AppendPart;
 import openfl.net._internal.AppendPlayer;
 import openfl.net._internal.FilePlayer;
+import openfl.net._internal.MP4Writer.MediaSample;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -1002,8 +1003,11 @@ class StreamPlayerTest extends Test
 		Assert.equals(0, stream.info.audioBufferLength);
 		Assert.equals(0, stream.info.videoBufferLength);
 		Assert.equals(4, stream.info.droppedFrames);
-		player.__data.__audio = [cast {time: 0, data: Bytes.alloc(3)}, cast {time: 5, data: Bytes.alloc(4)}];
-		player.__data.__video = [cast {time: 7, data: Bytes.alloc(100)}];
+		player.__data.__audio = [
+			new MediaSample(0, 0, true, null, Bytes.alloc(3)),
+			new MediaSample(5, 0, true, null, Bytes.alloc(4))
+		];
+		player.__data.__video = [new MediaSample(7, 0, true, null, Bytes.alloc(100))];
 		Assert.equals(4, stream.info.audioBufferByteLength);
 		Assert.equals(100, stream.info.videoBufferByteLength);
 		stream.audioCodec = 10;
