@@ -433,6 +433,48 @@ class SQLConnectionAsyncTest extends SQLTest
 	}
 
 	@:timeout(10000)
+	public function test_execute_again(async:Async):Void
+	{
+		__openForSteps([
+			function() __add("create table t(a)").execute(),
+			function() __add("insert into t select 1 union select 2").execute(),
+			function() __add("select nosuch").execute(),
+			function()
+			{
+				Assert.isFalse(statements[2].executing);
+				statements[2].text = "select a from t";
+				statements[2].execute(1);
+				Assert.isTrue(statements[2].executing);
+				Assert.isFalse(connection.inTransaction);
+			},
+			function()
+			{
+				Assert.isTrue(connection.inTransaction);
+				statements[2].cancel();
+				Assert.isFalse(statements[2].executing);
+				Assert.isFalse(connection.inTransaction);
+				statements[2].execute(1);
+				Assert.isFalse(connection.inTransaction);
+			},
+			function()
+			{
+				Assert.isTrue(connection.inTransaction);
+				statements[2].next();
+				Assert.isTrue(connection.inTransaction);
+			},
+			function()
+			{
+				Assert.isFalse(connection.inTransaction);
+				statements[2].execute(1);
+				Assert.isFalse(connection.inTransaction);
+			}
+		], [
+			"0: null 0 0 true", "insert t 1", "insert t 2", "1: null 2 2 true", "2: SQLError 3115 2036 no such column: 'nosuch' [nosuch]",
+			"2: [{a: 1}] 0 0 false", "2: [{a: 1}] 0 0 false", "2: [{a: 2}] 0 0 true", "2: [{a: 1}] 0 0 false"
+		], async);
+	}
+
+	@:timeout(10000)
 	public function test_cancel_of_waiting_statement(async:Async):Void
 	{
 		__open(function()
@@ -655,6 +697,131 @@ class SQLConnectionAsyncTest extends SQLTest
 		if (steps != null) Lib.setTimeout(__goOn, 1);
 	}
 
+	#if !flash
+	/**
+		Calls that were made before it was known that no rows are left. AIR
+		runs the statement again for them, even one that writes.
+	**/
+	@:timeout(10000)
+	public function test_next_too_often(async:Async):Void
+	{
+		__open(function()
+		{
+			var select = __add("select 1 as a union select 2");
+			select.execute(1);
+			select.next();
+			select.next();
+			__onceOf(select, SQLErrorEvent.ERROR, function()
+			{
+				Assert.isFalse(select.executing);
+				__keepBusy();
+				select.execute(1);
+				select.next(1);
+				select.cancel();
+				var count = 0;
+				select.addEventListener(SQLErrorEvent.ERROR, function(_)
+				{
+					if (++count == 2) connection.close();
+				});
+			});
+		}, function()
+		{
+			Assert.equals([
+				"0: [{a: 1}] 0 0 false", "0: [{a: 2}] 0 0 true", "0: SQLError 3133 -1  []", "0: " + ABORTED, "0: SQLError 3133 -1  []", "close"
+			].join("\n"), log.join("\n"));
+		}, async);
+	}
+
+	/**
+		Without a window there is nobody to tell, and the connection goes on.
+	**/
+	@:timeout(10000)
+	public function test_error_without_loaderInfo(async:Async):Void
+	{
+		var bare = new SQLConnection();
+		var loaderInfo = @:privateAccess Lib.current.__loaderInfo;
+		@:privateAccess Lib.current.__loaderInfo = null;
+		bare.addEventListener(SQLEvent.OPEN, function(_)
+		{
+			bare.detach("nosuch");
+			bare.close();
+		});
+		bare.addEventListener(SQLEvent.CLOSE, function(_)
+		{
+			@:privateAccess Lib.current.__loaderInfo = loaderInfo;
+			Assert.isFalse(bare.connected);
+			async.done();
+		});
+		bare.openAsync();
+	}
+
+	/**
+		A fault that is no error of SQLite's is told as AIR's internal error,
+		and the connection goes on.
+	**/
+	@:timeout(10000)
+	public function test_exception_on_the_thread(async:Async):Void
+	{
+		steps = [
+			function() @:privateAccess connection.__perform("analyze", function() throw "broken", "analyze", null),
+			function() @:privateAccess connection.__perform("commit", function() throw new openfl.errors.RangeError("wrong", 7), "commit", __getResponder()),
+			function()
+			{
+				var statement = __add("select 1 as a");
+				@:privateAccess statement.__connection = connection;
+				@:privateAccess statement.executing = true;
+				@:privateAccess statement.__fetch(new openfl.data._internal.SQLCursor(), function() throw "odd", null);
+			},
+			function()
+			{
+				Assert.isFalse(statements[0].executing);
+				statements[0].execute();
+			},
+			function() connection.begin(),
+			function() connection.rollback(),
+			function() connection.close(),
+			function()
+			{
+				Assert.isFalse(connection.connected);
+				Assert.equals([
+					"open", "error analyze SQLError 3133 -1 broken []", "status SQLError 3133 -1 RangeError: wrong []", "0: SQLError 3133 -1 odd []",
+					"0: [{a: 1}] 0 0 true", "begin", "rollback", "close"
+				].join(", "), log.join(", "));
+				async.done();
+			}
+		];
+		connection.openAsync();
+	}
+
+	/**
+		A connection that fails to close is closed for the program.
+	**/
+	@:timeout(10000)
+	public function test_close_fails(async:Async):Void
+	{
+		steps = [
+			function()
+			{
+				@:privateAccess connection.__database.__connection = new BrokenConnection();
+				connection.close();
+			},
+			function()
+			{
+				Assert.isFalse(connection.connected);
+				connection.close();
+			},
+			function() connection.openAsync(),
+			function()
+			{
+				Assert.isTrue(connection.connected);
+				Assert.equals("open, error close SQLError 3115 -1 will not close [], close, open", log.join(", "));
+				async.done();
+			}
+		];
+		connection.openAsync();
+	}
+	#end
+
 	/**
 		Gives the other thread work for a while, so that what follows waits.
 	**/
@@ -716,4 +883,52 @@ class SQLConnectionAsyncTest extends SQLTest
 		}, function(error:Dynamic) __finish("status " + SQLTest.describeError(error)));
 	}
 }
+
+#if !flash
+/**
+	A connection of Haxe's that does not close.
+**/
+private class BrokenConnection implements sys.db.Connection
+{
+	public function new() {}
+
+	public function addValue(buffer:StringBuf, value:Dynamic):Void {}
+
+	public function close():Void
+	{
+		throw "will not close";
+	}
+
+	public function commit():Void {}
+
+	public function dbName():String
+	{
+		return "SQLite";
+	}
+
+	public function escape(text:String):String
+	{
+		return text;
+	}
+
+	public function lastInsertId():Int
+	{
+		return 0;
+	}
+
+	public function quote(text:String):String
+	{
+		return text;
+	}
+
+	public function request(text:String):sys.db.ResultSet
+	{
+		return null;
+	}
+
+	public function rollback():Void {}
+
+	public function startTransaction():Void {}
+}
+#end
 #end

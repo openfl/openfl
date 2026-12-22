@@ -63,9 +63,12 @@ package openfl.globalization._internal;
 		if (result != 0 || !(rules.ignoreCase || rules.ignoreDiacritics)) return result;
 
 		// a browser told to pass over case or diacritics passes over these too
-		if (rules.ignoreDiacritics) result = __compareText(__getKanaVoices(text1), __getKanaVoices(text2));
+		result = __compareText(__getKanaVoices(text1), __getKanaVoices(text2));
 		if (result == 0 && !rules.ignoreKanaType) result = __compareText(__getKanaTypes(text1), __getKanaTypes(text2));
-		if (result == 0 && !rules.ignoreCase && !rules.ignoreCharacterWidth) result = __compareText(__getWidths(text1), __getWidths(text2));
+		if (result == 0 && !rules.ignoreCharacterWidth)
+		{
+			result = __compareText(__getWidths(text1, rules.ignoreCase), __getWidths(text2, rules.ignoreCase));
+		}
 		return result;
 	}
 
@@ -113,12 +116,13 @@ package openfl.globalization._internal;
 
 	/**
 		Writes "n" for a character of the usual width and "w" for another, and
-		nothing for a combining mark.
+		nothing for a combining mark. For Flash the width of a kana letter has
+		nothing to do with its case, but that of another letter has.
 	**/
-	private static function __getWidths(text:String):String
+	private static function __getWidths(text:String, ofKanaOnly:Bool):String
 	{
 		text = MARKS.replace(untyped text.normalize("NFD"), "");
-		return ~/[^n]/g.replace(~/[^\uFF01-\uFFEE]/g.replace(text, "n"), "w");
+		return ~/[^n]/g.replace((ofKanaOnly ? ~/[^\uFF66-\uFF9D]/g : ~/[^\uFF01-\uFFEE]/g).replace(text, "n"), "w");
 	}
 
 	private static function __compareText(text1:String, text2:String):Int

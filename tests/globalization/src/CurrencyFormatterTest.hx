@@ -455,6 +455,46 @@ class CurrencyFormatterTest extends Test
 		Assert.equals(15, formatter.parse("\u06615").value);
 	}
 
+	public function test_parse_signsInCurrency()
+	{
+		// the text, the negative and the positive format, and what Flash reads
+		for (line in [
+			"($55|0|0|", "$55)|0|0|", "x$5|1|0|5 x$", "x$5|1|1|", "5$x|1|1|5 $x", "5x|5|1|5 x", "--$5|1|0|-5 -$", "-($5|1|0|-5 ($", "--5$|5|1|",
+			"-5$-|5|1|", "5$--|7|1|-5 $-", "$5--|3|0|", "\u202A|1|0|", "\u202A|0|0|", "$ - 5|2|0|5 $ -"
+		])
+		{
+			var parts = line.split("|");
+			var formatter = createFormatter();
+			formatter.negativeCurrencyFormat = Std.parseInt(parts[1]);
+			formatter.positiveCurrencyFormat = Std.parseInt(parts[2]);
+			var result = formatter.parse(parts[0]);
+			Assert.equals(parts[3], Math.isNaN(result.value) ? "" : result.value + " " + result.currencyString, line);
+		}
+	}
+
+	public function test_parse_spaces()
+	{
+		// the negative and the positive format, the text, and what Flash reads
+		for (line in [
+			"4|0|$5  )|", "4|0|(5  $|", "4|0|(5  x|", "4|0|(5  )|-5  ", "4|0|(5$ )|", "4|0|(5x )|", "4|0|(5$)|-5 $", "4|0|(5 $)|-5 $",
+			"1|0|-$  5|", "1|0|--  5|", "1|0|-x  5|", "1|0|-x 5|-5 x", "1|0|- $5|", "1|0|-  5|", "9|0|- $5|", "9|0|-$ 5|-5 $",
+			"9|0|-$  5|", "7|0|5  $|", "7|0|5  x|", "7|0|5  -|-5  ", "7|0|5   -|", "7|0|5$ -|", "7|0|5x -|", "7|0|5x-|-5 x",
+			"7|0| 5  -|-5  ", "10|0|5  -|-5  ", "10|0|5   -|", "3|0|$5$|", "3|0|$5(|", "3|0|$5-|-5 $", "3|0|$ 5-|-5 $", "2|0|$--5|-5 $-",
+			"2|0|$(-5|-5 $(", "2|0|x--5|-5 x-", "2|0|$-5|-5 $", "2|0|$- 5|5 $-", "0|0|(  5)|", "0|0|( $5)|", "0|0|($ 5)|-5 $", "0|0|(5$)|",
+			"14|0|(  5)|", "14|0|($ 5)|-5 $", "6|0|5-  $|-5  $", "6|0|5-  x|-5  x", "6|0|5- $|-5 $", "6|0|5-$|-5 $", "13|0|5-  x|-5  x",
+			"5|0|-5  $|-5  $", "5|0|-5 $|-5 $", "8|0|-5$|-5 $", "12|0|$ -5|-5 $", "12|0|$ --5|-5 $ -", "11|0|$5 -|", "15|0|(5$)|-5 $",
+			"1|1|5$|5 $", "1|1|5 $|5 $", "1|2|$ 5|5 $", "1|3|5  $|5  $", "1|3|5 x|5 x", "1|2|x  5|5 x "
+		])
+		{
+			var parts = line.split("|");
+			var formatter = createFormatter();
+			formatter.negativeCurrencyFormat = Std.parseInt(parts[0]);
+			formatter.positiveCurrencyFormat = Std.parseInt(parts[1]);
+			var result = formatter.parse(parts[2]);
+			Assert.equals(parts[3], Math.isNaN(result.value) ? "" : result.value + " " + result.currencyString, line);
+		}
+	}
+
 	public function test_parse_noAmount()
 	{
 		var formatter = createFormatter();

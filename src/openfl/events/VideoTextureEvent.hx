@@ -26,6 +26,11 @@ class VideoTextureEvent extends Event
 	public static inline var RENDER_STATE:EventType<VideoTextureEvent> = "renderState";
 
 	/**
+		The codec of the video, or `null` when it is not known.
+	**/
+	public var codecInfo(default, null):String;
+
+	/**
 		The color space used by the video being displayed in the VideoTexture object.
 	**/
 	@:isVar public var colorSpace(default, null):String;
@@ -47,7 +52,8 @@ class VideoTextureEvent extends Event
 
 	public override function clone():VideoTextureEvent
 	{
-		var event = new VideoTextureEvent(type, bubbles, status, colorSpace);
+		var event = new VideoTextureEvent(type, bubbles, cancelable, status, colorSpace);
+		event.codecInfo = codecInfo;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;
@@ -62,6 +68,7 @@ class VideoTextureEvent extends Event
 	@:noCompletion private override function __init():Void
 	{
 		super.__init();
+		codecInfo = null;
 		status = null;
 		colorSpace = null;
 	}

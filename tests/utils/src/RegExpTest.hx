@@ -14,8 +14,7 @@ import utest.Test;
 	The expected values are Flash Player's: the output Flash Player gave for
 	Ruffle's tests regexp_constr, regexp_exec, regexp_extended,
 	regexp_multiargs, regexp_test and regexp_toString (each test names its
-	source), and the answers AIR 32 (air-oracle) gave to the probes kept with
-	the notes of this work.
+	source), and AIR 32's answers.
 **/
 class RegExpTest extends Test
 {
@@ -82,7 +81,7 @@ class RegExpTest extends Test
 
 	public function test_constructorCopyKeepsNoLastIndex()
 	{
-		// AIR 32 (air-oracle) gives a copy of /ab/gi a lastIndex of 0, and a new object
+		// AIR 32 gives a copy of /ab/gi a lastIndex of 0, and a new object
 		var re = new RegExp("ab", "gi");
 		re.lastIndex = 2;
 		var copy = new RegExp(re);
@@ -94,7 +93,7 @@ class RegExpTest extends Test
 
 	public function test_constructorValues()
 	{
-		// AIR 32 (air-oracle): a value is taken as its string
+		// AIR 32: a value is taken as its string
 		Assert.equals("/1.5/", new RegExp(1.5).toString());
 		Assert.equals("/true/", new RegExp(true).toString());
 		Assert.equals("/a/", new RegExp("a", 5).toString());
@@ -106,8 +105,7 @@ class RegExpTest extends Test
 
 	public function test_constructorSlashFlags()
 	{
-		// AIR 32 (air-oracle): with no flags, letters after a second unescaped slash are flags, and the source keeps the
-		// whole text
+		// AIR 32: with no flags, letters after a second unescaped slash are flags, and the source keeps the whole text
 		var re = new RegExp("/abc/g");
 		Assert.equals("/abc/g", re.source);
 		Assert.equals("//abc/g/g", re.toString());
@@ -127,12 +125,12 @@ class RegExpTest extends Test
 		Assert.equals("/\\/a/x/i/i", new RegExp("\\/a/x/i").toString());
 		Assert.isTrue(new RegExp("\\/a/x/i").ignoreCase);
 		Assert.isFalse(new RegExp("\\/a/x/i").extended);
-		// AIR 32 (air-oracle): Flash Player's scan of the source stops at a NUL
+		// AIR 32: Flash Player's scan of the source stops at a NUL
 		var nul = String.fromCharCode(0);
 		Assert.isFalse(new RegExp("/a" + nul + "/g").global);
 		Assert.isTrue(new RegExp("/a" + nul + "/g").test("/a" + nul + "/g"));
 		Assert.isTrue(new RegExp("/a/g" + nul).global);
-		// AIR 32 (air-oracle): the source, and what follows its last slash as flags
+		// AIR 32: the source, and what follows its last slash as flags
 		for (source => flags in ["a//i" => "i", "\\//i/g" => "g", "///g" => "g", "/a/xgims" => "gimsx", "a(?P<" => "", "(?P<n" => "", "//" => "", "/" => ""])
 		{
 			Assert.equals("/" + source + "/" + flags, new RegExp(source).toString());
@@ -144,7 +142,7 @@ class RegExpTest extends Test
 
 	public function test_sourcesAndFlagsApart()
 	{
-		// AIR 32 (air-oracle): two patterns whose flags and source could be read as one another
+		// AIR 32: two patterns whose flags and source could be read as one another
 		Assert.isTrue(new RegExp("2a", "i").test("2A"));
 		Assert.isTrue(new RegExp("a", "sx").test("a"));
 		Assert.isFalse(new RegExp("a", "sx").test("2A"));
@@ -164,7 +162,7 @@ class RegExpTest extends Test
 		var re = new RegExp("abc", "xsmig");
 		Assert.equals("/abc/gimsx", re.toString());
 		Assert.equals("/abc/gimsx", Std.string(re));
-		// AIR 32 (air-oracle): the source is not escaped
+		// AIR 32: the source is not escaped
 		Assert.equals("/a/b/", new RegExp("a/b", "").toString());
 		Assert.equals("a/b", new RegExp("a/b", "").source);
 	}
@@ -233,11 +231,11 @@ class RegExpTest extends Test
 		Assert.equals(3, re.lastIndex);
 	}
 
-	// lastIndex, from AIR 32 (air-oracle)
+	// lastIndex, from AIR 32
 
 	public function test_lastIndexRules()
 	{
-		// AIR 32 (air-oracle) gives, for /a/g on "aXa" from each lastIndex: the match and the lastIndex after
+		// AIR 32 gives, for /a/g on "aXa" from each lastIndex: the match and the lastIndex after
 		var expected = [-1 => "null 0", 0 => "a@0 1", 1 => "a@2 3", 2 => "a@2 3", 3 => "null 0", 4 => "null 0", 100 => "null 0"];
 		for (start in [-1, 0, 1, 2, 3, 4, 100])
 		{
@@ -268,7 +266,7 @@ class RegExpTest extends Test
 		Assert.equals(2, plain.lastIndex);
 		Assert.isTrue(plain.test("aXa"));
 		Assert.equals(2, plain.lastIndex);
-		// AIR 32 (air-oracle): even where there is no match, or none after it
+		// AIR 32: even where there is no match, or none after it
 		Assert.isNull(plain.exec("bbb"));
 		Assert.equals(2, plain.lastIndex);
 		Assert.isFalse(plain.test("bbb"));
@@ -292,7 +290,7 @@ class RegExpTest extends Test
 
 	public function test_execArguments()
 	{
-		// AIR 32 (air-oracle): exec() with no argument searches an empty string
+		// AIR 32: exec() with no argument searches an empty string
 		Assert.equals("", show(new RegExp("^$").exec()));
 		Assert.isTrue(new RegExp("^$").test());
 	}
@@ -302,7 +300,7 @@ class RegExpTest extends Test
 	public function test_indexesCountCodePoints()
 	{
 		var emoji = "\u{1F600}";
-		// AIR 32 (air-oracle) gives index 1 and lastIndex 2 after the emoji
+		// AIR 32 gives index 1 and lastIndex 2 after the emoji
 		var result:Dynamic = new RegExp("a").exec(emoji + "a");
 		Assert.equals(1, result.index);
 		var re = new RegExp("a", "g");
@@ -332,7 +330,7 @@ class RegExpTest extends Test
 			return;
 		}
 		var lone = String.fromCharCode(0xD800);
-		// AIR 32 (air-oracle): a lone surrogate reads as U+FFFD, in the subject and in the pattern
+		// AIR 32: a lone surrogate reads as U+FFFD, in the subject and in the pattern
 		Assert.equals("\u{FFFD}", show(new RegExp(".").exec(lone)));
 		Assert.equals("\u{FFFD}", show(new RegExp(".").exec(String.fromCharCode(0xDC00) + "a")));
 		Assert.equals("\u{FFFD}", show(new RegExp("\\uFFFD").exec(lone)));
@@ -344,7 +342,7 @@ class RegExpTest extends Test
 		Assert.isNull(new RegExp("\\uD83D").exec(lone));
 	}
 
-	// Named groups, from AIR 32 (air-oracle)
+	// Named groups, from AIR 32
 
 	#if !flash
 	public function test_namedGroups()
@@ -380,7 +378,7 @@ class RegExpTest extends Test
 		Assert.equals("aa,zz", result.names.join(","));
 		Assert.equals("b,a", result.namedValues.join(","));
 
-		// AIR 32 (air-oracle): (?P< after a NUL is not seen
+		// AIR 32: (?P< after a NUL is not seen
 		var nul = String.fromCharCode(0);
 		Assert.equals(0, new RegExp(nul + "(?P<n>a)").exec(nul + "a").names.length);
 		Assert.equals("n", new RegExp("(?P<n>a)" + nul).exec("a" + nul).names.join(","));
@@ -389,7 +387,7 @@ class RegExpTest extends Test
 
 	public function test_namedGroupAbove48()
 	{
-		// AIR 32 (air-oracle): a named group numbered above 48 makes exec() find nothing; 48 and below are fine
+		// AIR 32: a named group numbered above 48 makes exec() find nothing; 48 and below are fine
 		var forty = "";
 		for (i in 0...40)
 		{
@@ -418,7 +416,7 @@ class RegExpTest extends Test
 
 	public function test_groupCount()
 	{
-		// AIR 32 (air-oracle): no limit of 32 groups
+		// AIR 32: no limit of 32 groups
 		var source = "";
 		var subject = "";
 		for (i in 0...60)
@@ -434,7 +432,7 @@ class RegExpTest extends Test
 		Assert.isNull(group(result, 60));
 	}
 
-	// Invalid patterns, from AIR 32 (air-oracle)
+	// Invalid patterns, from AIR 32
 
 	public function test_invalidPatterns()
 	{
@@ -457,7 +455,7 @@ class RegExpTest extends Test
 		}
 	}
 
-	// Flash Player's PCRE2 rules, from AIR 32 (air-oracle)
+	// Flash Player's PCRE2 rules, from AIR 32
 
 	public function test_unicodeClasses()
 	{
@@ -474,7 +472,7 @@ class RegExpTest extends Test
 
 	public function test_unicodeProperties()
 	{
-		// AIR 32 (air-oracle): the first and last code points of every category and script, and those next to them
+		// AIR 32: the first and last code points of every category and script, and those next to them
 		var wrong:Array<String> = [];
 		for (property in RegExpUnicodeCases.properties)
 		{
@@ -491,19 +489,19 @@ class RegExpTest extends Test
 			}
 			for (c in [first - 1, last + 1])
 			{
-				// The probe left out NUL and the surrogates
+				// NUL and the surrogates are not among the cases
 				if (c < 1 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) continue;
 				var text = RegExpCorpusTest.codePoint(c);
 				if (is.test(text) || !not.test(text)) wrong.push(name + " not " + StringTools.hex(c));
 			}
 		}
 		Assert.equals("", wrong.join(", "));
-		// AIR 32 (air-oracle): scripts of later Unicode versions make the pattern invalid
+		// AIR 32: scripts of later Unicode versions make the pattern invalid
 		for (name in RegExpUnicodeCases.refused)
 		{
 			Assert.isFalse(new RegExp("a|\\p{" + name + "}").test("a"), name);
 		}
-		// AIR 32 (air-oracle): \p{Cs} is valid, and nothing has it, since a lone surrogate reads as U+FFFD
+		// AIR 32: \p{Cs} is valid, and nothing has it, since a lone surrogate reads as U+FFFD
 		Assert.isTrue(new RegExp("a|\\p{Cs}").test("a"));
 		Assert.isTrue(new RegExp("^\\P{Cs}$").test("a"));
 		Assert.isFalse(new RegExp("\\p{Cs}").test("a\u{FFFD}\u{1F600}"));
@@ -512,7 +510,7 @@ class RegExpTest extends Test
 	#if !flash
 	public function test_unicodeTables()
 	{
-		// AIR 32 (air-oracle): every code point of every category and script, as a checksum each
+		// AIR 32: every code point of every category and script, as a checksum each
 		var categories = [for (name in RegExpUnicode.categoryNames) 0];
 		var scripts = [for (name in RegExpUnicode.scriptNames) 0];
 		for (span in [[1, 0xD7FF], [0xE000, 0x2FFFF], [0xE0000, 0xE0FFF]])
@@ -539,7 +537,7 @@ class RegExpTest extends Test
 
 	public function test_caseSets()
 	{
-		// AIR 32 (air-oracle): every character that matches another with the i flag
+		// AIR 32: every character that matches another with the i flag
 		var wrong:Array<String> = [];
 		for (row in RegExpUnicodeCases.caseSets)
 		{
@@ -604,7 +602,7 @@ class RegExpTest extends Test
 
 	public function test_selfReferenceIsAtomic()
 	{
-		// AIR 32 (air-oracle): a group that refers to itself does not give back what it matched
+		// AIR 32: a group that refers to itself does not give back what it matched
 		Assert.isNull(new RegExp("^(a\\1?){4}$").exec("aaaaaa"));
 		Assert.equals("aaaaaaaaaa,aaaa", show(new RegExp("^(a\\1?){4}$").exec("aaaaaaaaaa")));
 		Assert.equals("aaaaaa,a", show(new RegExp("^(?:(a)\\1?){4}$").exec("aaaaaa")));
@@ -613,7 +611,7 @@ class RegExpTest extends Test
 
 	public function test_verbs()
 	{
-		// AIR 32 (air-oracle): (*COMMIT) after PCRE2's start at the first character
+		// AIR 32: (*COMMIT) after PCRE2's start at the first character
 		Assert.equals(1, new RegExp("(*COMMIT)a").exec("ba").index);
 		Assert.isNull(new RegExp("(*NO_START_OPT)(*COMMIT)a").exec("ba"));
 		Assert.isNull(new RegExp("(*COMMIT)x?a").exec("ba"));

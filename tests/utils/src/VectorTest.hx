@@ -1,5 +1,6 @@
 package;
 
+import openfl.utils.Object;
 import openfl.Vector;
 import utest.Assert;
 import utest.Test;
@@ -44,6 +45,63 @@ class VectorTest extends Test
 		// 	Assert.fail("");
 		// }
 		// catch (e:Dynamic) {}
+	}
+
+	private function checkValues<T>(vector:Vector<T>, values:Array<Dynamic>):Void
+	{
+		Assert.equals(values.length, (vector.length : Int));
+		for (i in 0...values.length)
+		{
+			Assert.isTrue(vector[i] == values[i], Std.string(values[i]) + " is " + Std.string(vector[i]));
+		}
+	}
+
+	public function test_elements_of_any_type()
+	{
+		var object = {a: 1};
+		var values:Array<Dynamic> = ["a", 5, 1.5, true, false, null, object];
+
+		var objects = new Vector<Object>(7);
+		Assert.isNull(objects[0]);
+		for (i in 0...7)
+		{
+			objects[i] = values[i];
+		}
+		checkValues(objects, values);
+		var same:Dynamic = objects;
+		objects = same;
+		checkValues(objects, values);
+		objects.push("b");
+		Assert.isTrue(objects.pop() == "b");
+		Assert.equals(1, objects.indexOf(5));
+		objects.length = 8;
+		Assert.isNull(objects[7]);
+
+		var dynamics = new Vector<Dynamic>(7);
+		Assert.isTrue(dynamics[0] == null);
+		var anys = new Vector<Any>(7);
+		Assert.isTrue(anys[0] == null);
+		for (i in 0...7)
+		{
+			dynamics[i] = values[i];
+			anys[i] = values[i];
+		}
+		checkValues(dynamics, values);
+		checkValues(anys, values);
+
+		#if !flash // whose constructor takes no Array
+		// the Array stays the caller's own
+		var array:Array<Object> = ["a", 5];
+		objects = new Vector<Object>(0, false, array);
+		objects.push("b");
+		Assert.equals(3, (objects.length : Int));
+		Assert.equals(2, array.length);
+		var anyArray:Array<Any> = ["a", 5];
+		anys = new Vector<Any>(0, false, anyArray);
+		anys.push("b");
+		Assert.equals(3, (anys.length : Int));
+		Assert.equals(2, anyArray.length);
+		#end
 	}
 
 	public function test_fixed()

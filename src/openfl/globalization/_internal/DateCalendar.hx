@@ -83,7 +83,7 @@ package openfl.globalization._internal;
 		this.year = year;
 		this.month = month;
 		this.day = day;
-		valid = year >= FIRST_YEAR && year <= LAST_YEAR;
+		valid = year >= FIRST_YEAR && year <= (calendar == PERSIAN ? PERSIAN_LAST_YEAR : LAST_YEAR);
 		if (!valid) return;
 		switch (calendar)
 		{
@@ -92,8 +92,7 @@ package openfl.globalization._internal;
 			case HIJRI:
 				__findHijri(__countDays(year, month, day) - HIJRI_FIRST_DAY);
 			case PERSIAN:
-				valid = year <= PERSIAN_LAST_YEAR;
-				if (valid) __findPersian(__countDays(year, month, day) - PERSIAN_FIRST_DAY);
+				__findPersian(__countDays(year, month, day) - PERSIAN_FIRST_DAY);
 			default:
 		}
 	}

@@ -1,6 +1,14 @@
 package openfl.media;
 
 #if !flash
+import openfl.errors.ArgumentError;
+import openfl.errors.RangeError;
+import openfl.errors.TypeError;
+import openfl.utils.ByteArray;
+#if (lime >= "8.4.0")
+import lime.media.AudioManager;
+#end
+
 /**
 	The SoundMixer class contains static properties and methods for global
 	sound control in the application. The SoundMixer class controls embedded
@@ -16,6 +24,27 @@ package openfl.media;
 @:final class SoundMixer
 {
 	@:noCompletion private static inline var MAX_ACTIVE_CHANNELS:Int = 32;
+	// How much of the sound computeSpectrum() looks at, what it writes for each side, and the points of its transform,
+	// which takes what it looks at followed by silence
+	@:noCompletion private static inline var SPECTRUM_SAMPLES:Int = 512;
+	@:noCompletion private static inline var SPECTRUM_VALUES:Int = 256;
+	@:noCompletion private static inline var SPECTRUM_POINTS:Int = 2048;
+
+	/**
+		How the application's sound plays beside that of other applications,
+		and whether the silent switch of the device silences it. The values
+		are in the AudioPlaybackMode class, and `AudioPlaybackMode.MEDIA` is
+		the default.
+
+		Only iOS has these choices, and OpenFL needs Lime 8.4 or newer to make
+		them. Elsewhere the value is kept and changes nothing.
+		`AudioPlaybackMode.VOICE` plays as `AudioPlaybackMode.MEDIA` does.
+
+		@throws ArgumentError The value is not one of the AudioPlaybackMode
+							  class.
+		@throws TypeError     The value is `null`.
+	**/
+	public static var audioPlaybackMode(get, set):AudioPlaybackMode;
 
 	/**
 		The number of seconds to preload an embedded streaming sound into a
@@ -36,7 +65,7 @@ package openfl.media;
 		set the default of the buffer time specified in the SoundLoaderContext
 		object that is passed to the `Sound.load()` method.
 	**/
-	public static var bufferTime:Int;
+	public static var bufferTime:Int = 5;
 
 	/**
 		The SoundTransform object that controls global sound properties. A
@@ -48,20 +77,41 @@ package openfl.media;
 	**/
 	public static var soundTransform(get, set):SoundTransform;
 
+	/**
+		Whether sound in the `AudioPlaybackMode.VOICE` mode plays through the
+		speakerphone of a mobile device instead of its earpiece. OpenFL keeps
+		the value, but always leaves the choice to the device.
+	**/
+	public static var useSpeakerphoneForVoice:Bool = false;
+
+	@:noCompletion private static var __audioPlaybackMode:AudioPlaybackMode = AudioPlaybackMode.MEDIA;
+	@:noCompletion private static var __cosines:Array<Float>;
 	@:noCompletion private static var __soundChannels:Array<SoundChannel> = new Array();
 	@:noCompletion private static var __soundTransform:SoundTransform = #if (mute || mute_sound) new SoundTransform(0) #else new SoundTransform() #end;
 
 	#if openfljs
 	@:noCompletion private static function __init__()
 	{
-		untyped Object.defineProperty(SoundMixer, "soundTransform", {
-			get: function()
-			{
-				return SoundMixer.get_soundTransform();
+		untyped Object.defineProperties(SoundMixer, {
+			"audioPlaybackMode": {
+				get: function()
+				{
+					return SoundMixer.get_audioPlaybackMode();
+				},
+				set: function(value)
+				{
+					return SoundMixer.set_audioPlaybackMode(value);
+				}
 			},
-			set: function(value)
-			{
-				return SoundMixer.set_soundTransform(value);
+			"soundTransform": {
+				get: function()
+				{
+					return SoundMixer.get_soundTransform();
+				},
+				set: function(value)
+				{
+					return SoundMixer.set_soundTransform(value);
+				}
 			}
 		});
 	}
@@ -87,7 +137,6 @@ package openfl.media;
 		return false;
 	}
 
-	#if false
 	/**
 		Takes a snapshot of the current sound wave and places it into the
 		specified ByteArray object. The values are formatted as normalized
@@ -96,30 +145,16 @@ package openfl.media;
 		values. The size of the ByteArray object created is fixed to 512
 		floating-point values, where the first 256 values represent the left
 		channel, and the second 256 values represent the right channel.
-		**Note:** This method is subject to local file security restrictions
-		and restrictions on cross-domain loading. If you are working with
-		local files or sounds loaded from a server in a different domain than
-		the calling content, you might need to address sandbox restrictions
-		through a cross-domain policy file. For more information, see the
-		Sound class description. In addition, this method cannot be used to
-		extract data from RTMP streams, even when it is called by content that
-		reside in the same domain as the RTMP server.
 
-		This method is supported over RTMP in Flash Player 9.0.115.0 and later
-		and in Adobe AIR. You can control access to streams on Flash Media
-		Server in a server-side script. For more information, see the
-		`Client.audioSampleAccess` and `Client.videoSampleAccess` properties
-		in <a href="http://www.adobe.com/go/documentation" scope="external">_
-		Server-Side ActionScript Language Reference for Adobe Flash Media
-		Server_</a>.
+		The wave is that of the sounds playing at their positions now, at the
+		volume and balance they play with. On HTML5, sounds that play through
+		an audio element are left out, as their samples cannot be read. Sound
+		files need Lime 8.4 or newer.
 
 		@param outputArray   A ByteArray object that holds the values
-							 associated with the sound. If any sounds are not
-							 available due to security restrictions
-							 (`areSoundsInaccessible == true`), the
-							 `outputArray` object is left unchanged. If all
-							 sounds are stopped, the `outputArray` object is
-							 filled with zeros.
+							 associated with the sound. If all sounds are
+							 stopped, the `outputArray` object is filled with
+							 zeros.
 		@param FFTMode       A Boolean value indicating whether a Fourier
 							 transformation is performed on the sound data
 							 first. Setting this parameter to `true` causes
@@ -127,14 +162,35 @@ package openfl.media;
 							 of the raw sound wave. In the frequency spectrum,
 							 low frequencies are represented on the left and
 							 high frequencies are on the right.
-		@param stretchFactor The resolution of the sound samples. If you set
-							 the `stretchFactor` value to 0, data is sampled
-							 at 44.1 KHz; with a value of 1, data is sampled
-							 at 22.05 KHz; with a value of 2, data is sampled
-							 11.025 KHz; and so on.
+		@param stretchFactor The resolution of the sound samples. With 0, the
+							 values cover 512 samples at 44.1 KHz, of which
+							 every second one is given. With 1 or 2, they are
+							 the first 256 of them, and with 3 and more, each
+							 value is given 2 and more times.
+		@throws RangeError   `stretchFactor` is negative.
+		@throws TypeError    `outputArray` is `null`.
 	**/
-	// @:noCompletion @:dox(hide) public static function computeSpectrum (outputArray:ByteArray, FFTMode:Bool = false, stretchFactor:Int = 0):Void;
-	#end
+	public static function computeSpectrum(outputArray:ByteArray, FFTMode:Bool = false, stretchFactor:Int = 0):Void
+	{
+		if (outputArray == null)
+		{
+			throw new TypeError("Error #2007: Parameter sound must be non-null.", 2007);
+		}
+		if (stretchFactor < 0)
+		{
+			throw new RangeError("Error #2027: Parameter stretchFactor must be a non-negative number; got " + stretchFactor + ".", 2027);
+		}
+
+		var left = [for (i in 0...SPECTRUM_SAMPLES) 0.0];
+		var right = [for (i in 0...SPECTRUM_SAMPLES) 0.0];
+
+		for (channel in __soundChannels)
+		{
+			channel.__addSamples(left, right);
+		}
+
+		__writeSpectrum(outputArray, left, right, FFTMode, stretchFactor);
+	}
 
 	/**
 		Stops all sounds currently playing.
@@ -186,7 +242,82 @@ package openfl.media;
 		__soundChannels.remove(soundChannel);
 	}
 
+	@:noCompletion private static function __writeSpectrum(output:ByteArray, left:Array<Float>, right:Array<Float>, transformed:Bool, stretchFactor:Int):Void
+	{
+		// Flash Player's own numbers: 0 looks at every second value, 1 and 2 at the first ones, 3 gives each value twice
+		var step = stretchFactor == 0 ? 2 : 1;
+		var repeats = stretchFactor > 2 ? stretchFactor - 1 : 1;
+
+		output.length = 0;
+
+		for (side in [left, right])
+		{
+			for (i in 0...SPECTRUM_VALUES)
+			{
+				var index = Std.int(i / repeats) * step;
+
+				if (transformed)
+				{
+					output.writeFloat(__getFrequency(side, index));
+				}
+				else
+				{
+					output.writeFloat(__limit(side[index]));
+				}
+			}
+		}
+
+		output.position = 0;
+	}
+
+	// The strength of one frequency as Flash Player gives it: a quarter of the natural logarithm of the real part of the
+	// transform, and nothing below 1
+	@:noCompletion private static function __getFrequency(samples:Array<Float>, index:Int):Float
+	{
+		if (__cosines == null)
+		{
+			__cosines = [for (i in 0...SPECTRUM_POINTS) Math.cos(2 * Math.PI * i / SPECTRUM_POINTS)];
+		}
+
+		var sum = 0.0;
+
+		for (i in 0...SPECTRUM_SAMPLES)
+		{
+			sum += __limit(samples[i]) * __cosines[(i * index) % SPECTRUM_POINTS];
+		}
+
+		sum = Math.abs(sum);
+		return sum > 1 ? Math.log(sum) / 4 : 0;
+	}
+
+	@:noCompletion private static function __limit(sample:Float):Float
+	{
+		return sample > 1 ? 1 : sample < -1 ? -1 : sample;
+	}
+
 	// Get & Set Methods
+	@:noCompletion private static function get_audioPlaybackMode():AudioPlaybackMode
+	{
+		return __audioPlaybackMode;
+	}
+
+	@:noCompletion private static function set_audioPlaybackMode(value:AudioPlaybackMode):AudioPlaybackMode
+	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter audioPlaybackMode must be non-null.", 2007);
+		}
+		if (value != AudioPlaybackMode.AMBIENT && value != AudioPlaybackMode.MEDIA && value != AudioPlaybackMode.VOICE)
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
+		#if (lime >= "8.4.0")
+		AudioManager.playbackMode = value == AudioPlaybackMode.AMBIENT ? AMBIENT : MEDIA;
+		#end
+		return __audioPlaybackMode = value;
+	}
+
 	@:noCompletion private static function get_soundTransform():SoundTransform
 	{
 		return __soundTransform;

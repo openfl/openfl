@@ -1,11 +1,19 @@
 package openfl.net;
 
 #if !flash
+import haxe.Timer;
 import openfl.errors.ArgumentError;
+import openfl.errors.Error;
 import openfl.errors.ReferenceError;
 import openfl.errors.TypeError;
+import openfl.events.AsyncErrorEvent;
+import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.NetStatusEvent;
+import openfl.events.UncaughtErrorEvent;
+import openfl.net._internal.RemotingGateway;
+import openfl.utils._internal.Log;
+import openfl.utils.Object;
 
 /**
 	The NetConnection class creates a two-way connection between a client and
@@ -33,6 +41,12 @@ import openfl.events.NetStatusEvent;
 	callback methods in the subclass, or assign the `client` property to an
 	object and define the callback methods on that object.
 
+	OpenFL connects locally (`connect(null)`), for videos of a web server, and
+	to a Flash Remoting gateway over HTTP or HTTPS (`connect("http://...")`),
+	whose methods `call()` calls. It does not speak RTMP or RTMFP, the
+	protocols of Flash Media Server and of peers: connecting with them fails,
+	as it does in AIR when no server answers.
+
 	@event asyncError    Dispatched when an exception is thrown asynchronously
 						 — that is, from native asynchronous code.
 	@event ioError       Dispatched when an input or output error occurs that
@@ -51,6 +65,7 @@ import openfl.events.NetStatusEvent;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.display.DisplayObject)
 class NetConnection extends EventDispatcher
 {
 	@SuppressWarnings("checkstyle:FieldDocComment")
@@ -58,10 +73,20 @@ class NetConnection extends EventDispatcher
 	@SuppressWarnings("checkstyle:FieldDocComment")
 	@:noCompletion @:dox(hide) public static inline var CONNECT_SUCCESS:String = "NetConnection.Connect.Success";
 
+	@SuppressWarnings("checkstyle:FieldDocComment")
+	@:noCompletion @:dox(hide) public static inline var CONNECT_FAILED:String = "NetConnection.Connect.Failed";
+
+	// what Flash Media Server speaks, which OpenFL does not
+	@:noCompletion private static var __mediaProtocols:Array<String> = ["rtmp", "rtmpe", "rtmps", "rtmpt", "rtmpte"];
+
 	@:noCompletion private var __client:Dynamic;
 	@:noCompletion private var __connected:Bool = false;
+	@:noCompletion private var __connectTimer:Timer;
+	@:noCompletion private var __gateway:RemotingGateway;
 	@:noCompletion private var __objectEncoding:ObjectEncoding;
 	@:noCompletion private var __proxyType:String = "none";
+	@:noCompletion private var __statusEventCount:Int = 0;
+	@:noCompletion private var __uri:String;
 
 	#if openfljs
 	@:noCompletion private static function __init__()
@@ -115,8 +140,11 @@ class NetConnection extends EventDispatcher
 		property to another object, callback methods will be invoked on that
 		object.
 
-		OpenFL only connects locally (`connect(null)`), so nothing calls
-		these methods.
+		A Flash Remoting gateway may name a method in the headers of its answers,
+		such as `AppendToGatewayUrl`, and in its messages. The method is called
+		with what the header or message holds. As in AIR, a client that is an
+		instance of a class is only called for a header that must be understood,
+		and a client that is a plain object for all of them.
 
 		@throws TypeError The `client` property must be set to a non-null
 						  object.
@@ -125,13 +153,11 @@ class NetConnection extends EventDispatcher
 
 	/**
 		Indicates whether the application is connected to a server through a
-		persistent RTMP connection (`true`) or not (`false`). When connected
-		through HTTP, this property is `false`, except when connected to Flash
-		Remoting services on an application server, in which case it is
-		`true`.
+		persistent RTMP connection (`true`) or not (`false`).
 
-		OpenFL only connects locally (`connect(null)`), so this is `true` from a
-		call to `connect()` to a call to `close()`, as in AIR.
+		This is `true` from a call to `connect(null)` to a call to `close()`.
+		With a Flash Remoting gateway it is `false`, though calls are possible,
+		as in AIR.
 	**/
 	public var connected(get, never):Bool;
 
@@ -149,7 +175,7 @@ class NetConnection extends EventDispatcher
 		The value is `"CONNECT"` if the connection is tunneled using the
 		CONNECT method through a proxy server.
 
-		OpenFL only connects locally (`connect(null)`), so this is `"none"`.
+		OpenFL is only connected locally (`connect(null)`), so this is `"none"`.
 
 		@throws ArgumentError An attempt was made to access this property when
 							  the NetConnection instance was not connected.
@@ -352,64 +378,72 @@ class NetConnection extends EventDispatcher
 		__objectEncoding = defaultObjectEncoding;
 	}
 
-	#if false
 	/**
-		Adds a context header to the Action Message Format (AMF) packet
-		structure. This header is sent with every future AMF packet. If you
-		call `NetConnection.addHeader()` using the same name, the new header
-		replaces the existing header, and the new header persists for the
-		duration of the NetConnection object. You can remove a header by
-		calling `NetConnection.addHeader()` with the name of the header to
-		remove an undefined object.
+		Adds a context header to the Action Message Format (AMF) packets that
+		are sent to a Flash Remoting gateway. Every packet from this frame on has
+		it. A header of the same name, in upper or lower case, is replaced.
 
-		@param operation      Identifies the header and the ActionScript
-							  object data associated with it.
-		@param mustUnderstand A value of `true` indicates that the server must
-							  understand and process this header before it
-							  handles any of the following headers or
-							  messages.
-		@param param          Any ActionScript object.
+		The headers belong to the connection: `connect()` and `close()` remove
+		them, and before `connect()` this does nothing.
+
+		@param operation      The name of the header.
+		@param mustUnderstand Whether the server must understand and process
+							  this header before it handles any of the headers
+							  or messages after it.
+		@param param          Any object. Without one the header is still sent,
+							  and holds `null`.
+		@throws ArgumentError The object cannot be written as AMF.
 	**/
-	// @:noCompletion @:dox(hide) public function addHeader (operation:String, mustUnderstand:Bool = false, ?param:Object):Void;
-	#end
-	#if false
+	public function addHeader(operation:String, mustUnderstand:Bool = false, param:Object = null):Void
+	{
+		if (__gateway != null) __gateway.addHeader(operation, mustUnderstand, param);
+	}
+
 	/**
-		Calls a command or method on Flash Media Server or on an application
-		server running Flash Remoting. Before calling `NetConnection.call()`
-		you must call `NetConnection.connect()` to connect to the server. You
-		must create a server-side function to pass to this method.
-		You cannot connect to commonly reserved ports. For a complete list of
-		blocked ports, see "Restricting Networking APIs" in the _OpenFL
-		Developer's Guide_.
+		Calls a method on an application server that runs Flash Remoting. Before
+		this, call `connect()` with the address of its gateway: otherwise
+		nothing is called.
 
-		@param command   A method specified in the form `[objectPath/]method`.
-						 For example, the `someObject/doSomething` command
-						 tells the remote server to call the
-						 `clientObject.someObject.doSomething()` method, with
-						 all the optional `... arguments` parameters. If the
-						 object path is missing, `clientObject.doSomething()`
-						 is invoked on the remote server.
-						 With Flash Media Server, `command` is the name of a
-						 function defined in an application's server-side
-						 script. You do not need to use an object path before
-						 `command` if the server-side script is placed at the
-						 root level of the application directory.
-		@param responder An optional object that is used to handle return
-						 values from the server. The Responder object can have
-						 two defined methods to handle the returned result:
-						 `result` and `status`. If an error is returned as the
-						 result, `status` is invoked; otherwise, `result` is
-						 invoked. The Responder object can process errors
-						 related to specific operations, while the
-						 NetConnection object responds to errors related to
-						 the connection status.
-		@event securityError A call attempted to communicate with a server
-							 outside the caller's security sandbox. You can
-							 avoid this problem by using a policy file on the
-							 server.
+		All calls of one frame are sent in one request. The arguments are taken
+		as they are now, so what is changed in them later is not sent.
+
+		If the request fails, or its answer cannot be read, the connection
+		dispatches a `netStatus` event with the level `"error"`, and the code
+		`"NetConnection.Call.Failed"`, `"NetConnection.Call.BadVersion"` or
+		`"Client.Data.UnderFlow"`. The responder is not called then.
+
+		In a browser, a gateway on another server must permit the request (CORS)
+		with the content type `application/x-amf`.
+
+		@param command   The method, in the form that the server asks for, such
+						 as `service.method`.
+		@param responder An object with a function for the result and one for
+						 the error that the method gives, or `null`.
+		@param args      The arguments of the method.
+		@throws ArgumentError An argument cannot be written as AMF.
+
+		@see `objectEncoding`
 	**/
-	// @:noCompletion @:dox(hide) public function call (command:String, responder:openfl.net.Responder, ?p1:Dynamic, ?p2:Dynamic, ?p3:Dynamic, ?p4:Dynamic, ?p5:Dynamic):Void;
+	#if (haxe_ver >= 4.2)
+	public function call(command:String, responder:Responder, args:haxe.Rest<Dynamic>):Void
+	{
+		if (__gateway != null) __gateway.call(command, responder, args.toArray());
+	}
+	#else
+	public function call(command:String, responder:Responder, p1:Dynamic = null, p2:Dynamic = null, p3:Dynamic = null, p4:Dynamic = null,
+			p5:Dynamic = null):Void
+	{
+		var args:Array<Dynamic> = [p1, p2, p3, p4, p5];
+
+		while (args.length > 0 && args[args.length - 1] == null)
+		{
+			args.pop();
+		}
+
+		if (__gateway != null) __gateway.call(command, responder, args);
+	}
 	#end
+
 	/**
 		Closes the connection that was opened locally or to the server and
 		dispatches a `netStatus` event with a `code` property of
@@ -438,14 +472,23 @@ class NetConnection extends EventDispatcher
 		scope="external">Flash Media Server Configuration and Administration
 		Guide</a>_.
 
-		OpenFL only connects locally (`connect(null)`): closing dispatches the
-		event, without stopping the NetStream objects using the connection.
+		OpenFL does not stop the NetStream objects that use the connection.
+
+		Calls to a Flash Remoting gateway that were made before are still sent
+		and answered, as in AIR. Closing such a connection also dispatches
+		`netStatus` events with an empty `code`, as in AIR: one, and one for
+		each request that has no answer yet.
 	**/
 	public function close():Void
 	{
-		if (!__connected) return;
-		__connected = false;
-		this.dispatchEvent(new NetStatusEvent(NetStatusEvent.NET_STATUS, false, false, {code: NetConnection.CONNECT_CLOSED, level: "status"}));
+		var gateway = __gateway;
+		__disconnect();
+		if (gateway == null) return;
+
+		for (i in 0...gateway.requestCount + 1)
+		{
+			__dispatchCallStatus("", "status", "", "");
+		}
 	}
 
 	/**
@@ -502,49 +545,19 @@ class NetConnection extends EventDispatcher
 					   or from a web server, pass `null`.
 					   * To connect to an application server running Flash
 					   Remoting, pass a URL that uses the `http` protocol.
-					   * (Flash Player 10.1 or AIR 2 or later) To create a
-					   serverless network endpoint for RTMFP IP multicast
-					   communication, pass the string `"rtmfp:"`. Use this
-					   connection type to receive an IP multicast stream from
-					   a publisher without using a server. You can also use
-					   this connection type to use IP multicast to discover
-					   peers on the same local area network (LAN).
-					   This connection type has the following limitations:
-					   Only peers on the same LAN can discover each other.
-					   Using IP multicast, Flash Player can receive streams,
-					   it cannot send them.
-					   Flash Player and AIR can send and receive streams in a
-					   peer-to-peer group, but the peers must be discovered on
-					   the same LAN using IP multicast.
-					   This technique cannot be used for one-to-one
-					   communication.
-					   <p/>
-					   * To connect to Flash Media Server, pass the URI of the
-					   application on the server. Use the following syntax
-					   (items in brackets are optional):
-					   `protocol:[//host][:port]/appname[/instanceName]`
+					   This dispatches no event, as the first request goes out
+					   with the first `call()`.
 
-					   Use one of the following protocols: `rtmp`, `rtmpe`,
-					   `rtmps`, `rtmpt`, `rtmpte`, or `rtmfp`. If the
-					   connection is successful, a `netStatus` event with a
-					   `code` property of `NetConnection.Connect.Success` is
-					   returned. See the `NetStatusEvent.info` property for a
-					   list of all event codes returned in response to calling
-					   `connect()`.
-
-					   If the file is served from the same host where the
-					   server is installed, you can omit the `//host`
-					   parameter. If you omit the `/instanceName` parameter,
-					   Flash Player or AIR connects to the application's
-					   default instance.
-
-					   (Flash Player 10.1 or AIR 2 or later)To create
-					   peer-to-peer applications, use the `rtmfp` protocol.
+					   OpenFL does not support Flash Media Server (`rtmp`,
+					   `rtmpe`, `rtmps`, `rtmpt` and `rtmpte`) and peer-to-peer
+					   connections (`rtmfp`). For these a `netStatus` event with
+					   the code `"NetConnection.Connect.Failed"` follows.
+		@param p1      Up to five values for Flash Media Server, which other
+					   connections do not use.
 		@throws ArgumentError The URI passed to the `command` parameter is
 							  improperly formatted.
-		@throws IOError       The connection failed. This can happen if you
-							  call `connect()` from within a `netStatus` event
-							  handler, which is not allowed.
+		@throws Error         `connect()` was called from within a `netStatus`
+							  event handler, which is not allowed.
 		@throws SecurityError Local-with-filesystem SWF files cannot
 							  communicate with the Internet. You can avoid
 							  this problem by reclassifying the SWF file as
@@ -556,19 +569,81 @@ class NetConnection extends EventDispatcher
 	**/
 	public function connect(command:String, p1 = null, p2 = null, p3 = null, p4 = null, p5 = null):Void
 	{
-		if (command == "")
+		// as in Flash Player, spaces after the protocol count unless it is a media server's
+		var address = command != null ? StringTools.ltrim(command) : "null";
+		var protocol = address.substring(0, address.indexOf(":")).toLowerCase();
+		var isMedia = __mediaProtocols.indexOf(protocol) != -1;
+		if (command == ""
+			|| ((protocol == "http" || protocol == "https") && address.length == protocol.length + 1)
+			|| (isMedia && StringTools.rtrim(address).length == protocol.length + 1))
 		{
 			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
-		if (command != null)
+		if (__statusEventCount > 0)
 		{
-			throw "Error: Can only connect in \"HTTP streaming\" mode";
+			throw new Error("Error #2132: NetConnection.connect cannot be called from a netStatus event handler.", 2132);
 		}
 
 		// an open connection is closed first
-		close();
-		__connected = true;
-		this.dispatchEvent(new NetStatusEvent(NetStatusEvent.NET_STATUS, false, false, {code: NetConnection.CONNECT_SUCCESS, level: "status"}));
+		__disconnect();
+		__uri = command;
+
+		if (command == null)
+		{
+			__uri = "null";
+			__connected = true;
+			__dispatchStatus({code: NetConnection.CONNECT_SUCCESS, level: "status"});
+		}
+		else if (isMedia || protocol == "rtmfp")
+		{
+			__connectTimer = Timer.delay(function()
+			{
+				__connectTimer = null;
+				__dispatchStatus({code: NetConnection.CONNECT_FAILED, level: "error"});
+			}, 1);
+		}
+		else
+		{
+			__gateway = new RemotingGateway(this, command, __objectEncoding);
+		}
+	}
+
+	/**
+		Calls a method of the client that a server names.
+	**/
+	@:noCompletion private function __callClient(name:String, value:Dynamic, mustUnderstand:Bool):Void
+	{
+		var type = Type.getClass(__client);
+		if (type != null && !mustUnderstand) return;
+
+		try
+		{
+			var method:Dynamic = null;
+			if (type == null)
+			{
+				method = Reflect.field(__client, name);
+				if (method == null) return;
+			}
+			else
+			{
+				// what ActionScript has no names for is not for a server to call
+				if (!~/^(__|get_|set_)/.match(name)) method = Reflect.getProperty(__client, name);
+				if (method == null)
+				{
+					throw new ReferenceError("Error #1069: Property " + name + " not found on " + Type.getClassName(type)
+						+ " and there is no default value.", 1069);
+				}
+			}
+
+			if (!Reflect.isFunction(method)) throw new TypeError("Error #1006: value is not a function.", 1006);
+			Reflect.callMethod(__client, method, [value]);
+		}
+		catch (e:Dynamic)
+		{
+			__dispatchError(new AsyncErrorEvent(AsyncErrorEvent.ASYNC_ERROR, false, false,
+				"Error #2095: flash.net.NetConnection was unable to invoke callback "
+				+ name + ".", e));
+		}
 	}
 
 	@:noCompletion private function __checkConnected():Void
@@ -577,6 +652,69 @@ class NetConnection extends EventDispatcher
 		{
 			throw new ArgumentError("Error #2126: NetConnection object must be connected.", 2126);
 		}
+	}
+
+	@:noCompletion private function __disconnect():Void
+	{
+		if (__connectTimer == null && __gateway == null && !__connected) return;
+
+		if (__connectTimer != null)
+		{
+			__connectTimer.stop();
+			__connectTimer = null;
+		}
+		__connected = false;
+		__gateway = null;
+		__uri = null;
+		__dispatchStatus({code: NetConnection.CONNECT_CLOSED, level: "status"});
+	}
+
+	@:noCompletion private function __dispatchCallStatus(code:String, level:String, description:String, details:String):Void
+	{
+		__dispatchStatus({
+			code: code,
+			description: description,
+			details: details,
+			level: level
+		});
+	}
+
+	// An error with no listener is an uncaught one, as in AIR
+	@:noCompletion private function __dispatchError(event:Event):Void
+	{
+		if (hasEventListener(event.type))
+		{
+			dispatchEvent(event);
+			return;
+		}
+
+		var uncaught = new UncaughtErrorEvent(UncaughtErrorEvent.UNCAUGHT_ERROR, true, true, event);
+		var loaderInfo = Lib.current.__loaderInfo;
+		if (loaderInfo != null) loaderInfo.uncaughtErrorEvents.dispatchEvent(uncaught);
+		if (!uncaught.isDefaultPrevented()) Log.warn(event.toString());
+	}
+
+	@:noCompletion private function __dispatchStatus(info:Dynamic):Void
+	{
+		var event = new NetStatusEvent(NetStatusEvent.NET_STATUS, false, false, info);
+		__statusEventCount++;
+		try
+		{
+			if (info.level == "error")
+			{
+				__dispatchError(event);
+			}
+			else
+			{
+				dispatchEvent(event);
+			}
+		}
+		catch (e:Dynamic)
+		{
+			__statusEventCount--;
+			throw e;
+		}
+		__statusEventCount--;
 	}
 
 	// Get & Set Methods
@@ -646,7 +784,7 @@ class NetConnection extends EventDispatcher
 
 	@:noCompletion private function get_uri():String
 	{
-		return __connected ? "null" : null;
+		return __uri;
 	}
 
 	@:noCompletion private function get_usingTLS():Bool

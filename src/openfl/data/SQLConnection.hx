@@ -265,10 +265,10 @@ class SQLConnection extends EventDispatcher
 		__checkName(name);
 		__check();
 		var path = __getPath(reference);
-		__checkKey(path, encryptionKey);
+		__checkKey(path, encryptionKey, true);
 		__checkIdle();
 		var database = __database;
-		__perform(SQLErrorOperation.ATTACH, function() database.attach(name, path, encryptionKey != null), SQLEvent.ATTACH, responder);
+		__perform(SQLErrorOperation.ATTACH, function() database.attach(name, path), SQLEvent.ATTACH, responder);
 	}
 
 	/**
@@ -360,7 +360,11 @@ class SQLConnection extends EventDispatcher
 		{
 			__reset();
 			__succeed(SQLEvent.CLOSE, responder);
-		}, null);
+		}, function(error)
+		{
+			__reset();
+			__fail(error, responder, this);
+		});
 	}
 
 	/**
@@ -723,15 +727,15 @@ class SQLConnection extends EventDispatcher
 	}
 
 	/**
-		Refuses a key for a database that would have to be encrypted. One for a
-		file that exists is refused when the file has been looked at.
+		Refuses a key for a database that would have to be encrypted. An empty
+		file is one of those only if `isEmptyNew` is set.
 	**/
-	@:noCompletion private function __checkKey(path:String, key:ByteArray):Void
+	@:noCompletion private function __checkKey(path:String, key:ByteArray, isEmptyNew:Bool):Void
 	{
 		if (key == null) return;
 		__checkKeySize(key);
 		#if sys
-		if (path != null && FileSystem.exists(path) && FileSystem.stat(path).size > 0) return;
+		if (path != null && FileSystem.exists(path) && !(isEmptyNew && FileSystem.stat(path).size == 0)) return;
 		#end
 		throw new ArgumentError("Error #3141: The requested database configuration is not supported.", 3141);
 	}
@@ -851,7 +855,7 @@ class SQLConnection extends EventDispatcher
 		}
 		// SQLite passes over one that it cannot use, and AIR does not say so
 		if (pageSize & (pageSize - 1) != 0) pageSize = 1024;
-		__checkKey(path, encryptionKey);
+		__checkKey(path, encryptionKey, false);
 
 		var database = new SQLDatabase();
 		__database = database;
@@ -868,7 +872,7 @@ class SQLConnection extends EventDispatcher
 		}, function(_)
 		{
 			connected = true;
-			this.autoCompact = autoCompact;
+			this.autoCompact = database.isAutoCompact;
 			this.pageSize = database.pageSize;
 			__cacheSize = DEFAULT_CACHE_SIZE;
 			__succeed(SQLEvent.OPEN, responder);

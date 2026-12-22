@@ -5,6 +5,10 @@ import openfl.globalization.LastOperationStatus;
 import openfl.globalization.LocaleID;
 import openfl.globalization.NationalDigitsType;
 import openfl.globalization.NumberFormatter;
+import openfl.system.Capabilities;
+#if lime
+import lime.system.Locale;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -163,6 +167,28 @@ class NumberFormatterTest extends Test
 		}
 	}
 
+	#if (lime && !flash && !(js && html5))
+	public function test_new_defaultLocale_ofSystem()
+	{
+		var usual = Locale.currentLocale;
+		// one in the form that Linux has, one with a region there is no data for, and two of no language
+		for (line in ["de-DE|de-DE", "fr|fr-FR", "de_AT.UTF-8|de-AT", "sr-Latn-US|sr-Latn-RS", "xx-YY|en-US", "C|en-US"])
+		{
+			var parts = line.split("|");
+			Locale.currentLocale = parts[0];
+			for (name in [LocaleID.DEFAULT, ""])
+			{
+				var formatter = new NumberFormatter(name);
+				Assert.equals(parts[1], formatter.actualLocaleIDName);
+				Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
+			}
+		}
+		Locale.currentLocale = null;
+		Assert.equals(new NumberFormatter(Capabilities.language).actualLocaleIDName, new NumberFormatter(LocaleID.DEFAULT).actualLocaleIDName);
+		Locale.currentLocale = usual;
+	}
+	#end
+
 	public function test_new_unknownRegion()
 	{
 		var formatter = new NumberFormatter("de-YY");
@@ -172,6 +198,40 @@ class NumberFormatterTest extends Test
 		Assert.equals("1.234,50", formatter.formatNumber(1234.5));
 		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
 	}
+
+	#if !(js && html5)
+	public function test_new_likelyLocales()
+	{
+		assertActualNames([
+			"uz-AF|uz-Arab-AF", "pa-PK|pa-Arab-PK", "az|az-Latn-AZ", "az-Cyrl|az-Cyrl-AZ", "shi|shi", "en-us-!|en-US", "en-Latn-US|en-US",
+			"sd|sd", "EN-US@|en-US"
+		], LastOperationStatus.NO_ERROR);
+		// a region that Flash has no data for
+		assertActualNames([
+			"de-AA|de-DE", "sr-Latn-US|sr-Latn-RS", "sr-Cyrl-US|sr-Cyrl-RS", "sr-US|sr-Cyrl-RS", "az-Cyrl-US|az-Cyrl-AZ",
+			"az-US|az-Latn-AZ", "zh-US|zh-CN", "zh-Hant-US|zh-HK", "uz-US|uz-Cyrl-UZ", "pa-Arab-US|pa-Arab-PK", "pa-US|pa-IN",
+			"mn-Mong-US|mn-Mong-CN", "mn-US|mn-MN", "tzm-US|tzm-Latn-DZ", "tzm-Tfng-US|tzm-Tfng-MA", "sd-US|sd-Arab-PK", "agq-US|agq-CM",
+			"eo-US|eo-001", "pap-US|pap-029", "lrc-US|lrc-IQ", "ff-Latn-US|ff-Latn-BF", "chr-Cher-ZZ|chr-Cher-US", "lkt-ZZ|lkt-US",
+			"shi-US|shi", "vai-US|vai", "ff-US|ff", "en-Latn-ZZ|en-US"
+		], LastOperationStatus.USING_FALLBACK_WARNING);
+		// a script that is not the language's own
+		assertActualNames([
+			"az-IR|en-US", "ku-TR|en-US", "ha-SD|en-US", "de-Cyrl|en-US", "en-Cyrl-US|en-US", "zh-Latn-US|en-US", "ff-Adlm-US|en-US",
+			"en-US;a=b|en-US", "!x|en-US"
+		], LastOperationStatus.USING_DEFAULT_WARNING);
+	}
+
+	private function assertActualNames(names:Array<String>, status:LastOperationStatus):Void
+	{
+		for (line in names)
+		{
+			var parts = line.split("|");
+			var formatter = new NumberFormatter(parts[0]);
+			Assert.equals(parts[1], formatter.actualLocaleIDName, line);
+			Assert.isTrue(formatter.lastOperationStatus == status, line);
+		}
+	}
+	#end
 
 	public function test_new_unknownLocale()
 	{
@@ -394,6 +454,22 @@ class NumberFormatterTest extends Test
 		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
 	}
 
+	public function test_decimalSeparator_beyondBasicPlane()
+	{
+		// such a character counts as two
+		var separator = "\u{10000}";
+		var formatter = new NumberFormatter("en-US");
+		formatter.decimalSeparator = separator + separator;
+		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.ILLEGAL_ARGUMENT_ERROR);
+		Assert.equals(".", formatter.decimalSeparator);
+		for (text in [separator + ",", "\uFFFF\uFFFF\uFFFF"])
+		{
+			formatter.decimalSeparator = text;
+			Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
+			Assert.equals("1" + text + "50", formatter.formatNumber(1.5));
+		}
+	}
+
 	public function test_groupingSeparator()
 	{
 		var formatter = new NumberFormatter("en-US");
@@ -544,6 +620,9 @@ class NumberFormatterTest extends Test
 		formatter.digitsType = cast 0xFFFFFFFF;
 		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.ILLEGAL_ARGUMENT_ERROR);
 		Assert.equals(0x31, (cast formatter.digitsType : Int));
+		formatter.digitsType = cast 0;
+		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
+		Assert.equals(0, (cast formatter.digitsType : Int));
 	}
 
 	public function test_fractionalDigits()
@@ -811,6 +890,51 @@ class NumberFormatterTest extends Test
 
 		formatter.groupingSeparator = "-";
 		Assert.equals(-1234.5, formatter.parseNumber("-1-234.5"));
+	}
+
+	public function test_parse_likeFlash()
+	{
+		// a negative format, a type of digits, or the two separators; the text; and what Flash reads: the number, the
+		// part of the text that is the number, and what parseNumber() gives
+		for (line in [
+			"n0|1:|1|1|", "n0|1/|1|1|", "n0|00|0|00|0", "n0|1,0|10|1,0|10", "n0|1,05|105|1,05|105", "n0|1,005.0|1005|1,005.0|1005",
+			"n0|.05|0.05|.05|0.05", "n0|.0|0|.0|0", "n0|5.|5|5.|5", "n0|5,|5|5|", "n0|(5|5|5|", "n0|(5 |5|5|", "n0|5 (|5|5|",
+			"n0|5 -|5|5|", "n0|- 5|5|5|", "n0|( 5)|-5|( 5)|-5", "n0|(5 )|-5|(5 )|-5", "n0|( 5 )|-5|( 5 )|-5", "n0|-|||", "n0|- |||",
+			"n0|(|||", "n0|\u202d5|5|\u202d5|5", "n0|\u202e5|5|5|", "n0|\u202a5|5|\u202a5|5", "n0|\u20295|5|5|", "n0|5\u202d|5|5\u202d|5",
+			"n0|\u20005|5|5|5", "n0|5\u200a|5|5|5", "n0|\u200b5|5|5|", "n0|5\u200b|5|5|", "n0|\u1fff5|5|5|", "n0|-\u202d5|5|\u202d5|",
+			"n0|\u202d-5|5|5|", "n0|\uff08\uff15\uff09|-5|\uff08\uff15\uff09|-5", "n1|- 5|-5|- 5|-5", "n1|-\u202d5|5|\u202d5|",
+			"n1|\u202d-5|-5|\u202d-5|-5", "n1|\uff0d5|-5|\uff0d5|-5", "n1|5 -|5|5|", "n1|-|||", "n1|- |||", "n4|5 -|-5|5 -|-5",
+			"n4|5 |5|5|5", "n4|5 (|5|5|", "n4|- 5|5|5|", "d65|BC|12|BC|12", "d65|J|9|J|9", "d65|K|||", "d65|@|||", "d65|\uff21|0|\uff21|0",
+			"d65|1:|1|1|", "d9312|\u2460\u2461|1|\u2460\u2461|1", "d9312|\u2469|9|\u2469|9", "d9312|\u246a|||", "s! ,|1!5|1.5|1!5|1.5",
+			"s! ,|1\uff015|1.5|1\uff015|1.5", "s! ,|1.5|1|1|", "s! ,|1 |1|1|1", "s~ ,|1~5|1.5|1~5|1.5", "s~ ,|1\uff5e5|1.5|1\uff5e5|1.5",
+			"s. !|1!5|15|1!5|15", "s. !|1\uff015|15|1\uff015|15", "sab ,|1ab5|1.5|1ab5|1.5", "sab ,|1a5|1|1|", "sab ,|1a|1|1|",
+			"sab ,|1ab|1|1ab|1", "sab ,|ab5|0.5|ab5|0.5", "sab ,|a|||", "s. ab|1ab5|15|1ab5|15", "s. ab|1a5|1|1|", "s. ab|1a|1|1|",
+			"s. ab|1ab|1|1|", "s. ab|ab5|5|5|", "s  ,|1 5|1.5|1 5|1.5", "s  ,|1\u00a05|1.5|1\u00a05|1.5", "s  ,|1\u20095|1|1|",
+			"s  ,|1 |1|1 |1", "s.  |1 5|15|1 5|15", "s.  |1 |1|1|1", "s.  |1\u30005|15|1\u30005|15", "s\uff01 ,|1!5|1.5|1!5|1.5",
+			"s\uff01 ,|1\uff015|1.5|1\uff015|1.5"
+		])
+		{
+			var parts = line.split("|");
+			var setting = parts[0].substr(1);
+			var formatter = new NumberFormatter("en-US");
+			switch (parts[0].charAt(0))
+			{
+				case "n":
+					formatter.negativeNumberFormat = Std.parseInt(setting);
+				case "d":
+					var zero:Int = Std.parseInt(setting);
+					formatter.digitsType = cast zero;
+				default:
+					var space = setting.indexOf(" ", 1);
+					formatter.decimalSeparator = setting.substr(0, space);
+					formatter.groupingSeparator = setting.substr(space + 1);
+			}
+			var result = formatter.parse(parts[1]);
+			Assert.equals(parts[2], Math.isNaN(result.value) ? "" : "" + result.value, line);
+			if (parts[2] != "") Assert.equals(parts[3], parts[1].substring(result.startIndex, result.endIndex), line);
+			var number = formatter.parseNumber(parts[1]);
+			Assert.equals(parts[4], Math.isNaN(number) ? "" : "" + number, line);
+		}
 	}
 
 	public function test_parse_long()
