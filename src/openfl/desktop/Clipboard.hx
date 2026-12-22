@@ -6,7 +6,7 @@ import openfl.errors.TypeError;
 import openfl.geom.Point;
 import openfl.utils.ByteArray;
 import openfl.utils.Object;
-#if sys
+#if (lime && sys)
 import openfl.filesystem.File;
 #end
 #if lime
@@ -553,6 +553,45 @@ class Clipboard
 		}
 	}
 
+	#if (lime >= "8.4.0")
+	// The data of a drag over a window. Lime lends it for one event, so what is read later is read now, but for a
+	// picture, which can be large
+	@:noCompletion private static function __fromDragData(data:DragData):Clipboard
+	{
+		var clipboard = new Clipboard();
+		clipboard.__items = ClipboardItem.fromSource(data.hasFormat, data.getData);
+
+		for (item in clipboard.__items)
+		{
+			if (item.format != BITMAP_FORMAT) item.read();
+		}
+
+		return clipboard;
+	}
+
+	@:noCompletion private function __toDragData():DragData
+	{
+		var result = new DragData();
+
+		for (item in __items)
+		{
+			if (!ClipboardItem.isStandard(item.format)) continue;
+
+			var data:Dynamic = item.getSystemData();
+			if (data != null) result.setData(ClipboardItem.getSystemFormat(item.format), data);
+		}
+
+		return result;
+	}
+	#end
+
+	@:noCompletion private function __copy():Clipboard
+	{
+		var clipboard = new Clipboard();
+		clipboard.__items = __items.copy();
+		return clipboard;
+	}
+
 	@:noCompletion private function __getItem(format:ClipboardFormats):ClipboardItem
 	{
 		for (item in __items)
@@ -743,7 +782,7 @@ class Clipboard
 
 	public static function isSupported(format:ClipboardFormats):Bool
 	{
-		#if !sys
+		#if !(lime && sys)
 		if (format == FILE_LIST_FORMAT) return false;
 		#end
 
@@ -788,7 +827,7 @@ class Clipboard
 				if (!isOfType(value, BitmapData)) throwCoercion(value, "BitmapData");
 				data = copyBitmap(value);
 
-			#if sys
+			#if (lime && sys)
 			case FILE_LIST_FORMAT:
 				if (!isOfType(value, Array)) throwCoercion(value, "Array");
 
@@ -821,7 +860,7 @@ class Clipboard
 			case HTML_FORMAT, TEXT_FORMAT, URL_FORMAT: data;
 			case RICH_TEXT_FORMAT: copyBytes(data);
 			case BITMAP_FORMAT: copyBitmap(data);
-			#if sys
+			#if (lime && sys)
 			case FILE_LIST_FORMAT: copyFiles(data);
 			#end
 			default:
@@ -860,7 +899,7 @@ class Clipboard
 		return copy;
 	}
 
-	#if sys
+	#if (lime && sys)
 	private static function copyFiles(files:Array<File>):Array<File>
 	{
 		return [for (file in files) new File(file.nativePath)];
@@ -982,7 +1021,7 @@ class Clipboard
 			case BITMAP_FORMAT:
 				return BitmapData.fromImage((data : Image));
 
-			#if sys
+			#if (lime && sys)
 			case FILE_LIST_FORMAT:
 				var paths:Array<String> = data;
 				return [for (path in paths) new File(path)];
@@ -1017,7 +1056,7 @@ class Clipboard
 				var bytes = copyBytes(data);
 				bytes.readUTFBytes(bytes.length);
 			case BITMAP_FORMAT: (data : BitmapData).image;
-			#if sys
+			#if (lime && sys)
 			case FILE_LIST_FORMAT: [for (file in (data : Array<File>)) file.nativePath];
 			#end
 			default: data;

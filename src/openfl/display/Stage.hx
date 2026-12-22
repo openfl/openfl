@@ -7,6 +7,9 @@ import openfl.utils._internal.Log;
 import openfl.utils._internal.TouchData;
 import openfl.display3D.Context3D;
 import openfl.display.Application as OpenFLApplication;
+#if (!flash_doc_gen || air_doc_gen)
+import openfl.desktop.NativeDragManager;
+#end
 import openfl.errors.IllegalOperationError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
@@ -45,6 +48,9 @@ import lime.ui.MouseWheelMode;
 import lime.ui.Window;
 #if (lime >= "8.3.0")
 import lime.system.Orientation;
+#end
+#if (lime >= "8.4.0")
+import lime.ui.DragData;
 #end
 #end
 #if hxtelemetry
@@ -180,6 +186,7 @@ typedef Element = Dynamic;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.desktop.NativeDragManager)
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display.DisplayObjectRenderer)
 @:access(openfl.display.LoaderInfo)
@@ -2221,6 +2228,13 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		window.onActivate.add(__onLimeWindowActivate.bind(window));
 		window.onClose.add(__onLimeWindowClose.bind(window), false, -9000);
 		window.onDeactivate.add(__onLimeWindowDeactivate.bind(window));
+		#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
+		window.onDragEnter.add(__onLimeDragEnter.bind(window));
+		window.onDragLeave.add(__onLimeDragLeave.bind(window));
+		window.onDragOver.add(__onLimeDragOver.bind(window));
+		window.onDrop.add(__onLimeDrop.bind(window));
+		if (NativeDragManager.__listening) window.dropTarget = true;
+		#end
 		window.onDropFile.add(__onLimeWindowDropFile.bind(window));
 		window.onEnter.add(__onLimeWindowEnter.bind(window));
 		window.onExpose.add(__onLimeWindowExpose.bind(window));
@@ -2247,6 +2261,36 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		__onLimeWindowCreate(window);
 	}
+
+	#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
+	@:noCompletion private function __onLimeDragEnter(window:Window, data:DragData, x:Float, y:Float):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		NativeDragManager.__onDragEnter(this, data, Std.int(x * window.scale), Std.int(y * window.scale));
+	}
+
+	@:noCompletion private function __onLimeDragLeave(window:Window):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		NativeDragManager.__onDragLeave(this);
+	}
+
+	@:noCompletion private function __onLimeDragOver(window:Window, x:Float, y:Float):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		NativeDragManager.__onDragOver(this, Std.int(x * window.scale), Std.int(y * window.scale));
+	}
+
+	@:noCompletion private function __onLimeDrop(window:Window, data:DragData, x:Float, y:Float):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		NativeDragManager.__onDrop(this, data);
+	}
+	#end
 
 	@:noCompletion private function __onLimeGamepadAxisMove(gamepad:Gamepad, axis:GamepadAxis, value:Float):Void
 	{
@@ -3089,6 +3133,20 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __renderAfterEvent():Void {}
 	#end
 
+	// What a pointer at x and y is over, the stage first, as a mouse event would find it. point receives the position on
+	// the stage
+	@:noCompletion private function __getStackUnderPoint(x:Float, y:Float, point:Point):Array<DisplayObject>
+	{
+		point.setTo(x, y);
+		__displayMatrix.__transformInversePoint(point);
+
+		__mouseX = point.x;
+		__mouseY = point.y;
+
+		var stack:Array<DisplayObject> = [];
+		return __hitTest(point.x, point.y, true, stack, true, this) ? stack : [this];
+	}
+
 	@:noCompletion private function __onMouse(type:String, x:Float, y:Float, button:Int):Void
 	{
 		if (button > 2) return;
@@ -3579,6 +3637,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		Point.__pool.release(targetPoint);
 		Point.__pool.release(localPoint);
+
+		#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
+		// A drag that a listener of the event asked for lasts until the button is released, on Windows even within this call
+		NativeDragManager.__begin();
+		#end
 	}
 
 	#if lime
