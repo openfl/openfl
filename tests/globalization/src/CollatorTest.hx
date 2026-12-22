@@ -328,6 +328,50 @@ class CollatorTest extends Test
 		Assert.isFalse(collator.equals("", "\u00AD"));
 	}
 
+	#if (!flash && !(js && html5))
+	// AIR has the order of Han characters, and a browser too
+
+	public function test_new_withoutOrder()
+	{
+		var usual = new Collator(LocaleID.DEFAULT).actualLocaleIDName;
+		var names = Collator.getAvailableLocaleIDNames();
+		for (name in ["ja-JP", "ko-KR", "zh-CN", "zh-TW", "iu-Cans-CA"])
+		{
+			var collator = new Collator(name);
+			Assert.equals(name, collator.requestedLocaleIDName);
+			Assert.equals(usual, collator.actualLocaleIDName);
+			assertStatus(LastOperationStatus.USING_DEFAULT_WARNING, collator);
+			Assert.equals(-1, names.indexOf(name));
+			Assert.equals(-1, collator.compare("a", "b"));
+		}
+		Assert.equals("iu-Latn-CA", new Collator("iu-Latn-CA").actualLocaleIDName);
+		Assert.isTrue(names.indexOf("iu-Latn-CA") >= 0);
+	}
+
+	public function test_numericComparison_digits()
+	{
+		// the digits of 19 scripts, and the characters beside them
+		var collator = new Collator("en-US");
+		collator.numericComparison = true;
+		for (zero in [
+			0x660, 0x6F0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xE50, 0xED0, 0xF20, 0x1040, 0x17E0, 0x1810, 0xFF10
+		])
+		{
+			Assert.isTrue(collator.equals("20", character(zero + 2) + character(zero)), "digits from " + zero);
+			Assert.isTrue(collator.equals("9", character(zero) + character(zero + 9)), "digits from " + zero);
+			Assert.isFalse(collator.equals("10", character(zero + 10)));
+		}
+		Assert.equals(1, collator.compare("/", ""));
+		Assert.isFalse(collator.equals("10", ":"));
+		Assert.isFalse(collator.equals("0", "/"));
+	}
+
+	private function character(code:Int):String
+	{
+		return openfl.globalization._internal.CodePoints.toString(code);
+	}
+	#end
+
 	#if !(js && html5)
 	/**
 		Strings put together at random, which AIR compared: a locale, the first
