@@ -185,20 +185,12 @@ class AppendedVideo
 			__startsAnew = false;
 		}
 
-		var isConfig = false;
 		var at = time + __offset;
+		var isConfig = type == FLVReader.VIDEO ? __addVideo(at, data) : __addAudio(at, data);
+		if (isConfig) return;
 
-		if (type == FLVReader.VIDEO)
-		{
-			isConfig = __addVideo(at, data);
-			if (!isConfig && data.get(0) >> 4 == 1) __onSeekPoint(time / 1000, position);
-		}
-		else
-		{
-			isConfig = __addAudio(at, data);
-		}
-
-		if (!isConfig && at > end) end = at;
+		if (type == FLVReader.VIDEO && data.get(0) >> 4 == 1) __onSeekPoint(time / 1000, position);
+		if (at > end) end = at;
 	}
 
 	private function __addAudio(time:Int, data:Bytes):Bool
