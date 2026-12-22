@@ -337,7 +337,8 @@ class RegExpStringTest extends Test
 		for (bytes => expected in cases)
 		{
 			var text = [for (byte in bytes.split(" ")) String.fromCharCode(Std.parseInt("0x" + byte))].join("");
-			var points = [for (c in new openfl.utils._internal.RegExpSubject(text).chars) StringTools.hex(c).toLowerCase()];
+			var subject = new openfl.utils._internal.RegExpSubject(text);
+			var points = [for (i in 0...subject.length) StringTools.hex(subject.chars[i]).toLowerCase()];
 			Assert.equals(expected, points.join(" "), bytes);
 			// The parts are the bytes of the string
 			Assert.equals(text, new RegExp(".", "gs").match(text).groups.join(""), bytes);

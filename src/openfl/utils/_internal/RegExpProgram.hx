@@ -41,8 +41,8 @@ package openfl.utils._internal;
 	public static inline var OP_ALT_START:Int = 25;
 	public static inline var OP_SPLIT_ALT:Int = 26;
 
-	public static inline var LOOK_AHEAD:Int = 0;
-	public static inline var LOOK_NOT_AHEAD:Int = 1;
+	public static inline var LOOK_POSITIVE:Int = 0;
+	public static inline var LOOK_NEGATIVE:Int = 1;
 	public static inline var LOOK_ATOMIC:Int = 2;
 
 	public static inline var ASSERT_SUBJECT_START:Int = 0;
@@ -59,6 +59,9 @@ package openfl.utils._internal;
 	public static inline var REPEAT_GREEDY:Int = 0;
 	public static inline var REPEAT_LAZY:Int = 1;
 	public static inline var REPEAT_POSSESSIVE:Int = 2;
+
+	// The most repeats of `*`, `+` and `{n,}`: more than any subject holds
+	public static inline var UNLIMITED:Int = 0x3FFFFFFF;
 
 	public static inline var COND_GROUP:Int = 0;
 	public static inline var COND_RECURSION:Int = 1;
@@ -173,12 +176,11 @@ package openfl.utils._internal;
 		hasCROrLF = false;
 		notEmpty = false;
 		notEmptyAtStart = false;
-		anchored = false;
-		firstUnit = -1;
-		firstCaseless = false;
 		noStartOptimize = false;
 		matchLimit = MATCH_LIMIT;
 		markNames = [];
+		__regs = [];
+		__stack = [];
 	}
 
 	/**
@@ -197,12 +199,6 @@ package openfl.utils._internal;
 		__openBase = 2 * (groupCount + 1);
 		__markBase = __openBase + groupCount + 1;
 		__keep = __markBase + registerCount;
-		var count = __keep + 1;
-		if (__regs == null || __regs.length != count)
-		{
-			__regs = [for (i in 0...count) -1];
-		}
-		if (__stack == null) __stack = [];
 		__recursionGroups = [];
 		__recursionPositions = [];
 		__skipIgnored = 0;
@@ -222,9 +218,8 @@ package openfl.utils._internal;
 					if (unit == first || unit == other) break;
 					pos++;
 				}
-				if (pos >= length) break;
 			}
-			for (i in 0...count)
+			for (i in 0...__keep)
 			{
 				__regs[i] = -1;
 			}
@@ -258,7 +253,7 @@ package openfl.utils._internal;
 			}
 			if (anchored) break;
 			// A start between CR and LF moves past the LF when the pattern matches neither, as PCRE2 does
-			if (pos > start && pos < length && chars[pos - 1] == 0x0D && chars[pos] == 0x0A && !hasCROrLF
+			if (pos > start && chars[pos - 1] == 0x0D && chars[pos] == 0x0A && !hasCROrLF
 				&& (newline == NEWLINE_ANY || newline == NEWLINE_ANYCRLF || newline == NEWLINE_CRLF))
 			{
 				pos++;
@@ -282,12 +277,8 @@ package openfl.utils._internal;
 
 	@:noCompletion private inline function __set(register:Int, value:Int):Void
 	{
-		var old = __regs[register];
-		if (old != value)
-		{
-			__push(FRAME_UNDO, register, old, 0);
-			__regs[register] = value;
-		}
+		__push(FRAME_UNDO, register, __regs[register], 0);
+		__regs[register] = value;
 	}
 
 	/**
@@ -320,13 +311,9 @@ package openfl.utils._internal;
 		{
 			if (stack[read] == FRAME_UNDO)
 			{
-				if (write != read)
-				{
-					stack[write] = FRAME_UNDO;
-					stack[write + 1] = stack[read + 1];
-					stack[write + 2] = stack[read + 2];
-					stack[write + 3] = 0;
-				}
+				stack[write] = FRAME_UNDO;
+				stack[write + 1] = stack[read + 1];
+				stack[write + 2] = stack[read + 2];
 				write += 4;
 			}
 			read += 4;
@@ -336,19 +323,18 @@ package openfl.utils._internal;
 
 	@:noCompletion private inline function __newlineLength(pos:Int):Int
 	{
-		return newlineLength(newline, __chars, pos, __length);
+		return newlineLength(newline, __chars, pos);
 	}
 
 	/**
 		The length of the newline that starts at `pos` in `chars`, by a
-		NEWLINE_ convention, or 0. `chars` ends at `length`.
+		NEWLINE_ convention, or 0. `chars` is a RegExpSubject's.
 	**/
-	public static function newlineLength(newline:Int, chars:Array<Int>, pos:Int, length:Int):Int
+	public static function newlineLength(newline:Int, chars:Array<Int>, pos:Int):Int
 	{
-		if (pos >= length) return 0;
 		var c = chars[pos];
 		if (c > 0x0D && c != 0x85 && c != 0x2028 && c != 0x2029) return 0;
-		var crlf = c == 0x0D && pos + 1 < length && chars[pos + 1] == 0x0A;
+		var crlf = c == 0x0D && chars[pos + 1] == 0x0A;
 		return switch (newline)
 		{
 			case NEWLINE_CR: c == 0x0D ? 1 : 0;
@@ -377,11 +363,10 @@ package openfl.utils._internal;
 	}
 
 	/**
-		Whether a newline ends just before `pos`.
+		Whether a newline ends just before `pos`, which is not the start.
 	**/
 	@:noCompletion private function __wasNewline(pos:Int):Bool
 	{
-		if (pos <= 0) return false;
 		var c = __chars[pos - 1];
 		return switch (newline)
 		{
@@ -395,7 +380,7 @@ package openfl.utils._internal;
 
 	@:noCompletion private function __isWordAt(pos:Int):Bool
 	{
-		return pos >= 0 && pos < __length && RegExpCharSet.isWord(__chars[pos]);
+		return pos >= 0 && RegExpCharSet.isWord(__chars[pos]);
 	}
 
 	@:noCompletion private function __assert(kind:Int, pos:Int):Bool
@@ -411,23 +396,25 @@ package openfl.utils._internal;
 			case ASSERT_WORD_BOUNDARY: __isWordAt(pos - 1) != __isWordAt(pos);
 			case ASSERT_NOT_WORD_BOUNDARY: __isWordAt(pos - 1) == __isWordAt(pos);
 			case ASSERT_WORD_START: !__isWordAt(pos - 1) && __isWordAt(pos);
-			case ASSERT_WORD_END: __isWordAt(pos - 1) && !__isWordAt(pos);
-			default: false;
+			// ASSERT_WORD_END
+			default: __isWordAt(pos - 1) && !__isWordAt(pos);
 		}
 	}
 
 	/**
-		Whether the one-character instruction at `pc` matches code point `c`.
+		Whether the one-character instruction at `pc` matches what is at
+		`pos`, which may be the end.
 	**/
-	@:noCompletion private function __matchItem(pc:Int, c:Int, pos:Int):Bool
+	@:noCompletion private function __matchItem(pc:Int, pos:Int):Bool
 	{
+		var c = __chars[pos];
 		return switch (code[pc])
 		{
 			case OP_CHAR: c == code[pc + 1];
-			case OP_CHARI: c == code[pc + 1] || RegExpUnicode.fold(c) == code[pc + 1];
-			case OP_ANY: __newlineLength(pos) == 0;
-			case OP_ALL: true;
-			default: sets[code[pc + 1]].matches(c);
+			case OP_CHARI: RegExpUnicode.fold(c) == code[pc + 1];
+			case OP_ANY: c >= 0 && __newlineLength(pos) == 0;
+			case OP_ALL: c >= 0;
+			default: c >= 0 && sets[code[pc + 1]].matches(c);
 		}
 	}
 
@@ -438,38 +425,35 @@ package openfl.utils._internal;
 	**/
 	@:noCompletion private function __backref(pc:Int, pos:Int):Int
 	{
-		var caseless = code[pc + 1] == 1;
-		var count = code[pc + 2];
-		var group = -1;
-		for (i in 0...count)
+		for (i in 0...code[pc + 2])
 		{
-			var g = code[pc + 3 + i];
-			if (__regs[2 * g] >= 0)
-			{
-				group = g;
-				break;
-			}
+			var group = code[pc + 3 + i];
+			if (__regs[2 * group] >= 0) return __repeatedLength(__regs[2 * group], __regs[2 * group + 1], pos, code[pc + 1] == 1);
 		}
-		if (group < 0) return 0;
-		var start = __regs[2 * group];
-		var end = __regs[2 * group + 1];
-		var length = end - start;
-		if (pos + length > __length) return -1;
+		return 0;
+	}
+
+	/**
+		The length of the text from `start` to `end` when the same text is at
+		`pos`, or -1.
+	**/
+	@:noCompletion private function __repeatedLength(start:Int, end:Int, pos:Int, caseless:Bool):Int
+	{
 		var chars = __chars;
-		for (i in 0...length)
+		for (i in 0...end - start)
 		{
 			var a = chars[start + i];
 			var b = chars[pos + i];
 			if (a != b && (!caseless || RegExpUnicode.fold(a) != RegExpUnicode.fold(b))) return -1;
 		}
-		return length;
+		return end - start;
 	}
 
 	/**
 		The length of an extended grapheme cluster at `pos`, by the rules of
 		Unicode 8.0 (UAX #29) that PCRE2 10.22 follows: CR LF stay together,
 		a control stands alone, Hangul jamo join into syllables, regional
-		indicators join, and marks and joiners join what comes before them.
+		indicators join, and marks and joiners join anything else before them.
 	**/
 	@:noCompletion private function __graphemeLength(pos:Int):Int
 	{
@@ -477,7 +461,7 @@ package openfl.utils._internal;
 		var chars = __chars;
 		var previous = __graphemeBreak(chars[pos]);
 		var length = 1;
-		while (pos + length < __length)
+		while (true)
 		{
 			var next = __graphemeBreak(chars[pos + length]);
 			var join = switch (previous)
@@ -487,7 +471,8 @@ package openfl.utils._internal;
 				default:
 					switch (next)
 					{
-						case GRAPHEME_EXTEND: true;
+						// PCRE2 10.22's table has no mark join a regional indicator
+						case GRAPHEME_EXTEND: previous != GRAPHEME_REGIONAL;
 						case GRAPHEME_CR, GRAPHEME_LF, GRAPHEME_CONTROL: false;
 						case GRAPHEME_REGIONAL: previous == GRAPHEME_REGIONAL;
 						case GRAPHEME_L: previous == GRAPHEME_L;
@@ -535,10 +520,10 @@ package openfl.utils._internal;
 		{
 			case RegExpUnicode.CC, RegExpUnicode.CF, RegExpUnicode.ZL, RegExpUnicode.ZP: GRAPHEME_CONTROL;
 			case RegExpUnicode.MN, RegExpUnicode.ME: GRAPHEME_EXTEND;
-			// Unicode 8.0 leaves a few spacing marks of Myanmar, Tai Tham, Tai Viet and Ahom out of SpacingMark
+			// Unicode 8.0 leaves a few spacing marks of Myanmar, Tai Tham and Tai Viet out of SpacingMark
 			case RegExpUnicode.MC: switch (c)
 				{
-					case 0x102B, 0x102C, 0x1038, 0x1083, 0x108F, 0x1A61, 0x1A63, 0x1A64, 0xAA7B, 0xAA7D, 0x11720, 0x11721: GRAPHEME_OTHER;
+					case 0x102B, 0x102C, 0x1038, 0x1083, 0x108F, 0x1A61, 0x1A63, 0x1A64, 0xAA7B, 0xAA7D: GRAPHEME_OTHER;
 					default: (c >= 0x1062 && c <= 0x1064) || (c >= 0x1067 && c <= 0x106D) || (c >= 0x1087 && c <= 0x108C)
 						|| (c >= 0x109A && c <= 0x109C) ? GRAPHEME_OTHER : GRAPHEME_EXTEND;
 				}
@@ -583,7 +568,7 @@ package openfl.utils._internal;
 					}
 
 				case OP_CHAR:
-					if (pos < length && chars[pos] == code[pc + 1])
+					if (chars[pos] == code[pc + 1])
 					{
 						pos++;
 						pc += 2;
@@ -594,7 +579,7 @@ package openfl.utils._internal;
 					}
 
 				case OP_CHARI:
-					if (pos < length && (chars[pos] == code[pc + 1] || RegExpUnicode.fold(chars[pos]) == code[pc + 1]))
+					if (RegExpUnicode.fold(chars[pos]) == code[pc + 1])
 					{
 						pos++;
 						pc += 2;
@@ -701,7 +686,7 @@ package openfl.utils._internal;
 					if (kind == REPEAT_LAZY)
 					{
 						var k = 0;
-						while (k < min && pos + k < length && __matchItem(item, chars[pos + k], pos + k))
+						while (k < min && __matchItem(item, pos + k))
 						{
 							k++;
 						}
@@ -712,14 +697,14 @@ package openfl.utils._internal;
 						else
 						{
 							pos += k;
-							if (max < 0 || k < max) __push(FRAME_LAZY, pc, pos, k);
+							if (k < max) __push(FRAME_LAZY, pc, pos, k);
 							pc = next;
 						}
 					}
 					else
 					{
 						var k = 0;
-						while ((max < 0 || k < max) && pos + k < length && __matchItem(item, chars[pos + k], pos + k))
+						while (k < max && __matchItem(item, pos + k))
 						{
 							k++;
 						}
@@ -735,83 +720,36 @@ package openfl.utils._internal;
 						}
 					}
 
-				case OP_LOOK:
+				case OP_LOOK, OP_LOOKBEHIND:
 					var kind = code[pc + 1];
 					var otherwise = code[pc + 3];
 					var lookBase = __top;
 					var keep = __regs[__keep];
-					var result = __run(pc + 4, pos, MODE_SUB, 0);
+					var result = code[pc] == OP_LOOK ? __run(pc + 4, pos, MODE_SUB, 0) : __runBehind(pc, pos);
 					if (result == RESULT_ERROR) return __pass(result, base);
 					// An (*ACCEPT) in an atomic group ends what is around the group as well
 					if (result == RESULT_ACCEPT && kind == LOOK_ATOMIC) return result;
-					var matched = result >= 0 || result == RESULT_ACCEPT;
-					if (kind == LOOK_NOT_AHEAD)
-					{
-						// A verb that leaves a negative assertion makes it true
-						__unwind(lookBase);
-						matched = !matched;
-					}
-					else if (matched)
+					// A verb that leaves a negative assertion makes it true
+					if ((result >= 0 || result == RESULT_ACCEPT) != (kind == LOOK_NEGATIVE))
 					{
 						__commit(lookBase);
 						if (kind == LOOK_ATOMIC) pos = result;
 						// A \K in the condition of a conditional group does nothing
-						if (otherwise >= 0) __set(__keep, keep);
-					}
-					if (matched)
-					{
+						if (otherwise != -1) __set(__keep, keep);
 						pc = code[pc + 2];
 					}
-					else if (otherwise >= 0 && (kind == LOOK_NOT_AHEAD || result == RESULT_FAIL || result == RESULT_THEN))
-					{
-						pc = otherwise;
-					}
 					else
-					{
-						fail = true;
-						if (kind != LOOK_NOT_AHEAD) verb = result;
-					}
-
-				case OP_LOOKBEHIND:
-					var negate = code[pc + 1] == 1;
-					var count = code[pc + 2];
-					var otherwise = code[pc + 4];
-					var lookBase = __top;
-					var keep = __regs[__keep];
-					var result = RESULT_FAIL;
-					for (i in 0...count)
-					{
-						var back = code[pc + 6 + 2 * i];
-						if (pos - back < 0) continue;
-						result = __run(code[pc + 7 + 2 * i], pos - back, MODE_SUB, 0);
-						// A (*THEN) goes on with the next alternative when the lookbehind has several
-						if (result == RESULT_THEN && __thenTarget == code[pc + 5]) result = RESULT_FAIL;
-						if (result != RESULT_FAIL) break;
-					}
-					if (result == RESULT_ERROR) return __pass(result, base);
-					var matched = result >= 0 || result == RESULT_ACCEPT;
-					if (negate)
 					{
 						__unwind(lookBase);
-						matched = !matched;
-					}
-					else if (matched)
-					{
-						__commit(lookBase);
-						if (otherwise >= 0) __set(__keep, keep);
-					}
-					if (matched)
-					{
-						pc = code[pc + 3];
-					}
-					else if (otherwise >= 0 && (negate || result == RESULT_FAIL || result == RESULT_THEN))
-					{
-						pc = otherwise;
-					}
-					else
-					{
-						fail = true;
-						if (!negate) verb = result;
+						if (otherwise != -1 && (kind == LOOK_NEGATIVE || result == RESULT_FAIL || result == RESULT_THEN))
+						{
+							pc = otherwise;
+						}
+						else
+						{
+							fail = true;
+							if (kind != LOOK_NEGATIVE) verb = result;
+						}
 					}
 
 				case OP_RECURSE:
@@ -875,10 +813,10 @@ package openfl.utils._internal;
 					pc += 2;
 
 				case OP_NEWLINE:
-					var c = pos < length ? chars[pos] : -1;
+					var c = chars[pos];
 					if (c == 0x0D)
 					{
-						pos += (pos + 1 < length && chars[pos + 1] == 0x0A) ? 2 : 1;
+						pos += chars[pos + 1] == 0x0A ? 2 : 1;
 						pc += 2;
 					}
 					else if (c == 0x0A || (bsrUnicode && (c == 0x0B || c == 0x0C || c == 0x85 || c == 0x2028 || c == 0x2029)))
@@ -969,10 +907,10 @@ package openfl.utils._internal;
 							var from = stack[top + 2];
 							var k = stack[top + 3];
 							var max = code[at + 3];
-							if (from < length && __matchItem(at + 4, chars[from], from))
+							if (__matchItem(at + 4, from))
 							{
 								k++;
-								if (max < 0 || k < max)
+								if (k < max)
 								{
 									stack[top + 2] = from + 1;
 									stack[top + 3] = k;
@@ -1016,6 +954,25 @@ package openfl.utils._internal;
 			}
 		}
 		return RESULT_FAIL;
+	}
+
+	/**
+		Tries the alternatives of the lookbehind at `pc`, each from as far
+		before `pos` as it is long.
+	**/
+	@:noCompletion private function __runBehind(pc:Int, pos:Int):Int
+	{
+		var result = RESULT_FAIL;
+		for (i in 0...code[pc + 4])
+		{
+			var from = pos - code[pc + 6 + 2 * i];
+			if (from < 0) continue;
+			result = __run(code[pc + 7 + 2 * i], from, MODE_SUB, 0);
+			// A (*THEN) goes on with the next alternative when the lookbehind has several
+			if (result == RESULT_THEN && __thenTarget == code[pc + 5]) result = RESULT_FAIL;
+			if (result != RESULT_FAIL) break;
+		}
+		return result;
 	}
 
 	/**

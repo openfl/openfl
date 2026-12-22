@@ -117,8 +117,10 @@ class RegExpCorpusTest extends Test
 		if (text == null) return "undefined";
 		var out = new StringBuf();
 		out.add("\"");
-		for (c in new RegExpSubject(text).chars)
+		var subject = new RegExpSubject(text);
+		for (i in 0...subject.length)
 		{
+			var c = subject.chars[i];
 			if (c > 0xFFFF)
 			{
 				out.add(escape(0xD800 + ((c - 0x10000) >> 10)));

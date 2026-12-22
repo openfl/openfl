@@ -15,6 +15,10 @@ package openfl.utils._internal;
 	**/
 	@:noCompletion private static var __isUtf8:Bool = "\u{1F600}".length == 4;
 
+	/**
+		The code points, and -1 after the last, which is no character, so that
+		one past the end can be read as any other.
+	**/
 	public var chars(default, null):Array<Int>;
 	public var length(default, null):Int;
 	public var text(default, null):String;
@@ -86,8 +90,9 @@ package openfl.utils._internal;
 			}
 		}
 		if (units != null) units.push(count);
-		this.chars = chars;
 		length = chars.length;
+		chars.push(-1);
+		this.chars = chars;
 		__units = units;
 		__clean = clean == null ? text : clean.toString();
 	}
@@ -113,9 +118,9 @@ package openfl.utils._internal;
 		{
 			var offsets = [0];
 			var total = 0;
-			for (c in chars)
+			for (i in 0...length)
 			{
-				total += RegExpProgram.unitCount(c);
+				total += RegExpProgram.unitCount(chars[i]);
 				offsets.push(total);
 			}
 			__utf8 = offsets;
