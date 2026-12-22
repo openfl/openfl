@@ -17,6 +17,9 @@ import openfl.utils.Endian;
 import openfl.Vector;
 #end
 #if (!flash && lime >= "8.4.0")
+import openfl.events.StageVideoEvent;
+import openfl.Lib;
+import openfl.media._internal.VideoPicture;
 import lime.media.CameraInput;
 import lime.media.CameraInputDevice;
 import lime.media.VideoFrame;
@@ -25,8 +28,10 @@ import lime.media.VideoFrame;
 import lime._internal.backend.native.NativeCFFI;
 import lime.system.PermissionStatus as LimePermissionStatus;
 import openfl.events.PermissionEvent;
+import openfl.display3D.textures.VideoTexture;
 import openfl.events.StatusEvent;
-import openfl.Lib;
+import openfl.net.NetConnection;
+import openfl.net.NetStream;
 #end
 
 /**
@@ -647,6 +652,117 @@ class CameraTest extends Test
 		Assert.equals(0, @:privateAccess camera.__users);
 	}
 
+	#if neko
+	// What it does without a graphics card, whose part StageVideoTest has
+	@:access(openfl.display3D.textures.VideoTexture)
+	@:access(openfl.display3D.textures.TextureBase)
+	public function test_videoTexture()
+	{
+		var uploads:Array<Int> = [];
+		var texture:VideoTexture = Type.createEmptyInstance(VideoTexture);
+		texture.__pictureVersion = 0;
+		Reflect.setField(texture, "__uploadFromImage", function(image:lime.graphics.Image) uploads.push(image.getPixel(0, 0, ARGB32)));
+		var log = [];
+		texture.addEventListener(Event.TEXTURE_READY, function(event:Event)
+		{
+			Assert.equals("textureReady", event.type);
+			log.push(texture.videoWidth + "x" + texture.videoHeight);
+		});
+
+		var camera = open();
+		texture.attachCamera(camera);
+		Assert.equals(1, @:privateAccess camera.__users);
+		Assert.equals("", log.join(" "));
+		texture.__getTexture();
+		Assert.equals(0, uploads.length);
+		@:privateAccess camera.__addFrame(makeFrame(4, 3, 0, colors));
+		Assert.equals("4x3", log.join(" "));
+		// Once for each picture
+		texture.__getTexture();
+		texture.__getTexture();
+		Assert.equals("" + colors(0, 0), uploads.join(" "));
+
+		// The same one again, and what has a picture already says so at once
+		texture.attachCamera(camera);
+		Assert.equals(1, @:privateAccess camera.__users);
+		Assert.equals("4x3 4x3", log.join(" "));
+		texture.__getTexture();
+		Assert.equals(2, uploads.length);
+		var other = open();
+		@:privateAccess other.__addFrame(makeFrame(2, 1, 0, colors));
+		texture.attachCamera(other);
+		Assert.equals("4x3 4x3 2x1", log.join(" "));
+		Assert.equals(0, @:privateAccess camera.__users);
+		Assert.equals(1, @:privateAccess other.__users);
+		@:privateAccess camera.__addFrame(makeFrame(4, 3, 0.1, colors));
+		Assert.equals(3, log.length);
+
+		texture.attachCamera(null);
+		Assert.equals(0, @:privateAccess other.__users);
+		@:privateAccess other.__addFrame(makeFrame(2, 1, 0.1, colors));
+		Assert.equals(3, log.length);
+		texture.__getTexture();
+		Assert.equals(2, uploads.length);
+
+		// A stream takes the place of a camera
+		texture.attachCamera(camera);
+		var connection = new NetConnection();
+		connection.connect(null);
+		var stream = new NetStream(connection);
+		texture.attachNetStream(stream);
+		Assert.equals(0, @:privateAccess camera.__users);
+		Assert.equals(4, log.length);
+		@:privateAccess stream.__picture.setFrame(makeFrame(5, 6, 0, colors));
+		Assert.equals("5x6", log[4]);
+		texture.attachNetStream(null);
+		@:privateAccess stream.__picture.setFrame(makeFrame(5, 6, 0, colors));
+		Assert.equals(5, log.length);
+
+		texture.attachCamera(camera);
+		texture.__textureID = null;
+		texture.__memoryUsage = 0;
+		Reflect.setField(texture, "__context", {get_gl: function() return null});
+		texture.dispose();
+		Assert.equals(0, @:privateAccess camera.__users);
+	}
+	#end
+
+	public function test_stageVideo()
+	{
+		var stage = Lib.current.stage;
+		if (stage == null || @:privateAccess stage.__renderer == null)
+		{
+			// Only an application with a window has any
+			Assert.isTrue(stage == null || stage.stageVideos.length == 0);
+			return;
+		}
+
+		var stageVideo = stage.stageVideos[1];
+		var camera = open();
+		var log = [];
+		function listener(event:StageVideoEvent):Void
+			log.push(event.type + " " + stageVideo.videoWidth + "x" + stageVideo.videoHeight);
+		stageVideo.addEventListener(StageVideoEvent.RENDER_STATE, listener);
+		function update():Void
+			@:privateAccess stage.__getStageVideoLayer().__enterFrame(0);
+
+		stageVideo.attachCamera(camera);
+		Assert.equals(1, @:privateAccess camera.__users);
+		update();
+		Assert.equals("", log.join(", "));
+		@:privateAccess camera.__addFrame(makeFrame(4, 3, 0, colors));
+		update();
+		update();
+		Assert.equals("renderState 4x3", log.join(", "));
+		stageVideo.attachCamera(camera);
+		Assert.equals(1, @:privateAccess camera.__users);
+		Assert.equals(4, stageVideo.videoWidth);
+		stageVideo.attachCamera(null);
+		Assert.equals(0, @:privateAccess camera.__users);
+		Assert.equals("0x0", stageVideo.videoWidth + "x" + stageVideo.videoHeight);
+		stageVideo.removeEventListener(StageVideoEvent.RENDER_STATE, listener);
+	}
+
 	private function draw(video:Video, width:Int, height:Int):BitmapData
 	{
 		var bitmapData = new BitmapData(width, height, true, 0);
@@ -654,7 +770,61 @@ class CameraTest extends Test
 		return bitmapData;
 	}
 
+	public function test_picture()
+	{
+		var picture = new VideoPicture();
+		Assert.equals("0 0 0", picture.width + " " + picture.height + " " + picture.version);
+		Assert.isNull(picture.getBitmapData());
+		Assert.equals(0, picture.getBrightness(2, 2).length);
+		var copy = picture.clone();
+		Assert.equals("0 0 1", copy.width + " " + copy.height + " " + copy.version);
+		Assert.isNull(copy.getBitmapData());
+
+		// A listener may take itself away
+		var log = [];
+		function first():Void
+		{
+			log.push("first " + picture.version);
+			picture.onChange.remove(first);
+		}
+		picture.onChange.push(first);
+		picture.onChange.push(function() log.push("second " + picture.width));
+		picture.setFrame(makeFrame(2, 1, 0, colors));
+		picture.setFrame(makeFrame(3, 2, 0, colors));
+		Assert.equals("first 1, second 2, second 3", log.join(", "));
+
+		// A copy stays as it is
+		copy = picture.clone();
+		picture.setFrame(makeFrame(3, 2, 0, function(x, y) return 0));
+		Assert.equals("3 2 1", copy.width + " " + copy.height + " " + copy.version);
+		Assert.equals(colors(2, 1), copy.getBitmapData().getPixel(2, 1));
+		Assert.equals(0, picture.getBitmapData().getPixel(2, 1));
+
+		picture.clear();
+		Assert.equals(4, picture.version);
+		Assert.isNull(picture.getBitmapData());
+		Assert.equals(0, picture.getBrightness(2, 2).length);
+		// The same frame again
+		var frame = makeFrame(3, 2, 0, colors);
+		picture.setFrame(frame);
+		picture.clear();
+		picture.setFrame(frame);
+		Assert.equals(colors(2, 1), picture.getBitmapData().getPixel(2, 1));
+	}
+
 	#if !js
+	public function test_brightness()
+	{
+		// Green counts twice, and the points are in the middle of equal parts of the picture
+		var picture = new VideoPicture();
+		picture.setFrame(makeFrame(4, 3, 0, function(x, y) return ((x * 40) << 16) | ((y * 50) << 8) | 80));
+		Assert.equals("20 30 40 50, 45 55 65 75, 70 80 90 100", [
+			for (y in 0...3) picture.getBrightness(4, 3).slice(y * 4, y * 4 + 4).join(" ")
+		].join(", "));
+		Assert.equals("30 50 80 100", picture.getBrightness(2, 2).join(" "));
+		Assert.equals("65", picture.getBrightness(1, 1).join(" "));
+	}
+
 	public function test_video()
 	{
 		var camera = open();
