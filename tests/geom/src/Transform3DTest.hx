@@ -1,5 +1,6 @@
 package;
 
+import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.errors.Error;
 import openfl.errors.TypeError;
@@ -447,6 +448,67 @@ class Transform3DTest extends Test
 		root.removeChild(container);
 	}
 
+	public function test_concatenatedMatrix_buttonState()
+	{
+		// A state of a SimpleButton has no parent, but AIR 32 (air-oracle) counts the button's transform in
+		var state = new Sprite();
+		state.graphics.beginFill(0xFF0000);
+		state.graphics.drawRect(0, 0, 20, 20);
+		state.x = 3;
+		var button = new SimpleButton(state, state, state, state);
+		button.x = 10;
+		button.y = 20;
+		button.scaleX = 2;
+		Lib.current.addChild(button);
+		Assert.isNull(state.parent);
+		var expected = button.transform.concatenatedMatrix;
+		var matrix = state.transform.concatenatedMatrix;
+		Assert.floatEquals(expected.a, matrix.a, 1e-6);
+		Assert.floatEquals(expected.d, matrix.d, 1e-6);
+		// AIR rounds the place
+		Assert.floatEquals(expected.tx + 3 * expected.a, matrix.tx, 0.5);
+		Assert.floatEquals(expected.ty, matrix.ty, 0.5);
+		Lib.current.removeChild(button);
+	}
+
+	#if !flash
+	public function test_contentSize()
+	{
+		// The root's projection is measured against the size of the content, which AIR has from the SWF file:
+		// its center is the middle, as AIR 32 (air-oracle) gives for 800 x 600 and 550 x 400
+		var root = Lib.current;
+		var projection = root.transform.perspectiveProjection;
+		root.transform.perspectiveProjection = null;
+
+		@:privateAccess
+		{
+			var loaderInfo = root.__loaderInfo;
+
+			for (size in [[550, 400], [800, 600], [1, 1]])
+			{
+				root.__loaderInfo = openfl.display.LoaderInfo.create(null);
+				root.__loaderInfo.width = size[0];
+				root.__loaderInfo.height = size[1];
+				assertPoint(size[0] / 2, size[1] / 2, root.transform.perspectiveProjection.projectionCenter);
+				assertFloat32(focalLength(55, size[0]), root.transform.perspectiveProjection.focalLength);
+				root.transform.perspectiveProjection = null;
+			}
+
+			// With no window there is no size: 500 x 500, as for a projection of no object
+			for (size in [[-1, -1], [0, 400], [550, 0]])
+			{
+				root.__loaderInfo.width = size[0];
+				root.__loaderInfo.height = size[1];
+				assertPoint(250, 250, root.transform.perspectiveProjection.projectionCenter);
+				assertFloat32(focalLength(55, 500), root.transform.perspectiveProjection.focalLength);
+				root.transform.perspectiveProjection = null;
+			}
+
+			root.__loaderInfo = loaderInfo;
+		}
+	}
+	#end
+
 	public function test_withoutDisplayObject()
 	{
 		// AIR 32 (air-oracle) gives this
@@ -513,6 +575,10 @@ class Transform3DTest extends Test
 			assertDouble(100, projection.fieldOfView);
 			assertPoint(3, 4, projection.projectionCenter);
 			Assert.equals(55.0, root.transform.perspectiveProjection.fieldOfView);
+
+			// Asking for the root's gives it its default, which the view then reads too
+			assertDouble(55, projection.fieldOfView);
+			assertPoint(center.x, center.y, projection.projectionCenter);
 			projection.fieldOfView = 70;
 			assertDouble(70, root.transform.perspectiveProjection.fieldOfView);
 			assertPoint(center.x, center.y, projection.projectionCenter);

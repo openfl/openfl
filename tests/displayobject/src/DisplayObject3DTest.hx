@@ -263,6 +263,11 @@ class DisplayObject3DTest extends Test
 		Assert.floatEquals(-1, sprite.transform.matrix3D.rawData[2], 1e-7);
 		#end
 
+		// A change of the matrix does in AIR too
+		sprite.rotationY = Math.POSITIVE_INFINITY;
+		sprite.transform.matrix3D.identity();
+		Assert.equals(0.0, sprite.rotationY);
+
 		// A scale of 0 or NaN, or one nearer to 0 than this, becomes a tiny one, so that the matrix has an
 		// inverse
 		var tiny = 1.175494351e-36;
@@ -283,7 +288,7 @@ class DisplayObject3DTest extends Test
 			Assert.floatEquals(1, rawData[10] / tiny, 1e-6);
 		}
 
-		for (value in [1.2e-36, -1.2e-36, -2.0])
+		for (value in [1.2e-36, -1.2e-36, -tiny, -2.0])
 		{
 			sprite.scaleX = value;
 			sprite.scaleY = value;
@@ -954,6 +959,14 @@ class DisplayObject3DTest extends Test
 		Assert.floatEquals(0.5, sprite.scaleX, 1e-6);
 
 		// A Bitmap is no different
+		var leaning = new Bitmap(new BitmapData(100, 100, false, 0));
+		Lib.current.addChild(leaning);
+		leaning.rotationY = 30;
+		leaning.width = leaning.width / 2;
+		Assert.floatEquals(49.10660535, leaning.rotationY, 1e-4);
+		Assert.floatEquals(0.6614378, leaning.scaleX, 1e-6);
+		Lib.current.removeChild(leaning);
+
 		for (rotationX in [0.0, 30.0])
 		{
 			var bitmap = new Bitmap(new BitmapData(100, 100, false, 0));

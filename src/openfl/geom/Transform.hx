@@ -283,26 +283,16 @@ class Transform
 			return null;
 		}
 
-		// Inside a 3D object, Flash concatenates up to that object, whose own transform no Matrix can hold
-		var container = __displayObject.parent;
-
-		while (container != null && container.__transform3D == null)
-		{
-			container = container.parent;
-		}
-
-		if (container == null)
-		{
-			return __displayObject.__getWorldTransform().clone();
-		}
-
 		var matrix = __displayObject.__transform.clone();
-		var current = __displayObject.parent;
+		var container = __displayObject;
 
-		while (current != container)
+		while (true)
 		{
-			matrix.concat(current.__transform);
-			current = current.parent;
+			// A state of a SimpleButton has no parent; Flash counts the button's transform in
+			container = container.parent != null ? container.parent : container.__renderParent;
+			// Inside a 3D object, Flash goes up to that object, whose own transform no Matrix can hold
+			if (container == null || container == container.stage || container.__transform3D != null) break;
+			matrix.concat(container.__transform);
 		}
 
 		return matrix;
@@ -384,7 +374,7 @@ class Transform
 
 	@:noCompletion private function get_perspectiveProjection():PerspectiveProjection
 	{
-		var source = __displayObject.__getPerspectiveProjection(false);
+		var source = __displayObject.__getPerspectiveProjection();
 
 		if (source == null)
 		{

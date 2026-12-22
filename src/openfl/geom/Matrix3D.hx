@@ -1877,25 +1877,20 @@ class Matrix3D
 	@:noCompletion private function __setInterpolated(from:Vector3D, to:Vector3D, percent:Float, position:Vector3D):Void
 	{
 		var dot = from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w;
-		var sign = 1.0;
-
-		if (dot < 0)
-		{
-			sign = -1;
-			dot = -dot;
-		}
-
-		var angle = Math.acos(dot < 1 ? dot : 1);
+		// Between equal ones the angle is 0, or NaN where rounding takes the cosine past 1: `from` stays
+		var angle = Math.acos(Math.abs(dot));
 		var sin = Math.sin(angle);
-		var weightFrom = 1 - percent, weightTo = percent;
+		var weightFrom = 1.0, weightTo = 0.0;
 
-		if (sin > 1e-6)
+		if (sin > 0)
 		{
 			weightFrom = Math.sin((1 - percent) * angle) / sin;
 			weightTo = Math.sin(percent * angle) / sin;
 		}
 
-		weightTo *= sign;
+		// A quaternion and its negative are the same turn: the nearer one makes the way short
+		if (dot < 0) weightTo = -weightTo;
+
 		var rotation = new Vector3D(weightFrom * from.x + weightTo * to.x, weightFrom * from.y + weightTo * to.y, weightFrom * from.z + weightTo * to.z,
 			weightFrom * from.w + weightTo * to.w);
 		__normalizeQuaternion(rotation);

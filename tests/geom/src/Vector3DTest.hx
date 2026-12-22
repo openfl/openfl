@@ -344,6 +344,18 @@ class Vector3DTest extends Test
 		Assert.equals(0.0, Vector3D.angleBetween(new Vector3D(1, 2, 3), new Vector3D(2, 4, 6)));
 		Assert.floatEquals(Math.PI, Vector3D.angleBetween(new Vector3D(1, 2, 3), new Vector3D(-2, -4, -6)), 1e-12);
 
+		// Here the cosine would round to a little past 1, or past -1
+		for (vector in [new Vector3D(1, 1, 1), new Vector3D(1, 1, 2), new Vector3D(1, 1, 4)])
+		{
+			for (factor in [2, 3])
+			{
+				var longer = new Vector3D(vector.x * factor, vector.y * factor, vector.z * factor);
+				Assert.floatEquals(0, Vector3D.angleBetween(vector, longer), 1e-7);
+				longer.negate();
+				Assert.floatEquals(Math.PI, Vector3D.angleBetween(vector, longer), 1e-7);
+			}
+		}
+
 		// A vector of no length has no angle
 		Assert.isTrue(Math.isNaN(Vector3D.angleBetween(new Vector3D(), a)));
 		Assert.isTrue(Math.isNaN(Vector3D.angleBetween(a, new Vector3D())));

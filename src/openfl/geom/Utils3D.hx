@@ -235,7 +235,6 @@ class Utils3D
 		var n = m.rawData;
 		var count = Std.int(verts.length / 3);
 
-		if (projectedVerts.length < count * 2) projectedVerts.length = count * 2;
 		if (uvts.length < count * 3) uvts.length = count * 3;
 
 		for (i in 0...count)

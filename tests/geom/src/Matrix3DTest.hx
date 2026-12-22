@@ -1124,6 +1124,22 @@ class Matrix3DTest extends Test
 		assertRawData([3, 2, 7, 1, 5, 1, 1.1, 0, 0, 1, 1, 0, 0, 0, 3.2, 1], from);
 		assertRawData([1, 10, 2, 1, 2, 4, 2, 1, 3, 6, 1, 0, 0, 0, 3.5, 1], to);
 
+		// Half a turn has no shorter way: it goes the positive one, from either end
+		var half = 0.7071067690849304;
+		var turns = [
+			{raw: [1.0, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1], to: [1.0, 0, 0, 0, 0, half, half, 0, 0, -half, half, 0, 0, 0, 0, 1], from: [1.0, 0, 0, 0, 0, -half, half, 0, 0, -half, -half, 0, 0, 0, 0, 1]},
+			{raw: [-1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1], to: [half, 0, -half, 0, 0, 1, 0, 0, half, 0, half, 0, 0, 0, 0, 1], from: [-half, 0, -half, 0, 0, 1, 0, 0, half, 0, -half, 0, 0, 0, 0, 1]},
+			{raw: [-1.0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], to: [half, half, 0, 0, -half, half, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], from: [-half, half, 0, 0, -half, -half, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]}
+		];
+
+		for (turn in turns)
+		{
+			var turned = new Matrix3D(Vector.ofArray(turn.raw));
+			assertRawData(turn.to, Matrix3D.interpolate(new Matrix3D(), turned, 0.25));
+			assertRawData(turn.from, Matrix3D.interpolate(turned, new Matrix3D(), 0.25));
+			assertRawData(turn.raw, Matrix3D.interpolate(turned, turned, 0.25));
+		}
+
 		// Without a scale, the ends are the two matrices, and percent stays between them
 		from = euler(10, 20, 30, 1, 1, 1, 0, 0, 0);
 		to = euler(50, -40, 100, 1, 1, 1, 10, 20, 30);

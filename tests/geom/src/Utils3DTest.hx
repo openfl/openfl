@@ -25,6 +25,9 @@ class Utils3DTest extends Test
 		assertVector(133.6118282916923, 31.13924541713004, 1.1945483795375793, 35.98076248168945, Utils3D.projectVector(turnedProjection(), vector));
 		assertVector(10, 20, 30, 1, Utils3D.projectVector(new Matrix3D(), vector));
 
+		// Every value of the matrix takes part
+		assertVector(2.451612900942564, -3.0967741906642914, 7.3333333265036345, 5.8125, Utils3D.projectVector(fullMatrix(), new Vector3D(3, 5, 7, 9)));
+
 		// At the eye
 		result = Utils3D.projectVector(new PerspectiveProjection().toMatrix3D(), new Vector3D(10, 20, 0, 1));
 		Assert.equals(Math.POSITIVE_INFINITY, result.x);
@@ -46,6 +49,12 @@ class Utils3DTest extends Test
 		Utils3D.projectVectors(turnedProjection(), vertices, projected, uvts);
 		assertValues(expected, projected);
 		assertValues([0, 0, 0.0277926294782913, 1, 0, 0.011160398025132693, 0.5, 0.5, -0.002895108849307323], uvts);
+
+		projected = new Vector<Float>();
+		uvts = Vector.ofArray([0.0, 0, 0, 0, 0, 0]);
+		Utils3D.projectVectors(fullMatrix(), Vector.ofArray([3.0, 5, 7, -2, 4, 6]), projected, uvts);
+		assertValues([2.4516129032258065, -3.096774193548387, 1.4, -4], projected);
+		assertValues([0, 0, 0.17204301075268819, 0, 0, 0.2], uvts);
 
 		// What is past the end stays, and uvts grows
 		projected = Vector.ofArray([9.0, 9, 9, 9, 9, 9, 9, 9, 9]);
@@ -184,6 +193,11 @@ class Utils3DTest extends Test
 		m.appendRotation(25, Vector3D.Z_AXIS);
 		m.appendTranslation(4, 5, 6);
 		return m;
+	}
+
+	private static function fullMatrix():Matrix3D
+	{
+		return new Matrix3D(Vector.ofArray([1.5, 0.25, -0.5, 0.125, -0.75, 2, 0.375, -0.0625, 0.5, -1.25, 1.75, 0.25, 10, -20, 30, 4]));
 	}
 
 	private static function turned170():Matrix3D

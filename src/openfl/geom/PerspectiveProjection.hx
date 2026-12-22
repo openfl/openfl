@@ -197,7 +197,7 @@ class PerspectiveProjection
 	// it, or this one. __changed() follows.
 	@:noCompletion private function __getTarget():PerspectiveProjection
 	{
-		var target = __displayObject != null ? __displayObject.__getPerspectiveProjection(true) : null;
+		var target = __displayObject != null ? __displayObject.__getPerspectiveProjection() : null;
 		return target != null ? target : this;
 	}
 

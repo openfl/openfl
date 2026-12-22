@@ -2603,9 +2603,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return matrix;
 	}
 
-	// The projection this object sets, or the default that the stage and the root have; with `create`,
-	// that default is stored so that it can be changed
-	@:noCompletion private function __getPerspectiveProjection(create:Bool):PerspectiveProjection
+	// The projection this object sets, or the default that the stage and the root have, which is stored when
+	// it is asked for, as in Flash, so that it can be changed
+	@:noCompletion private function __getPerspectiveProjection():PerspectiveProjection
 	{
 		if (__perspectiveProjection != null || !__hasDefaultPerspectiveProjection())
 		{
@@ -2621,11 +2621,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			projection.__projectionCenter.setTo(projection.__projectionCenter.x / 2, projection.__projectionCenter.y / 2);
 		}
 
-		if (create)
-		{
-			__perspectiveProjection = projection;
-		}
-
+		__perspectiveProjection = projection;
 		return projection;
 	}
 
