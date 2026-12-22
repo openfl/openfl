@@ -811,6 +811,43 @@ class StageWebViewTest extends Test
 			}
 		]);
 	}
+
+	#if !flash
+	/**
+		The view has more pixels than the view port on a stage that is scaled up.
+	**/
+	@:timeout(20000)
+	public function test_drawViewPortToBitmapData_scaled(async:Async):Void
+	{
+		if (!StageWebView.isSupported) return skip(async);
+
+		var stage = Lib.current.stage;
+		if (stage == null) return skip(async);
+
+		var matrix = stage.__displayMatrix;
+		var scale = stage.window.scale;
+		stage.__displayMatrix = new openfl.geom.Matrix(2 * scale, 0, 0, 2 * scale);
+		view.stage = stage;
+		view.viewPort = new Rectangle(10, 10, 40, 30);
+
+		run(async, [
+			function() view.loadString("<style>html { background: repeating-linear-gradient(90deg, #000 0 1px, #fff 1px 2px); }</style>"),
+			function() Timer.delay(next, 500),
+			function()
+			{
+				stage.__displayMatrix = matrix;
+				Assert.equals(80, view.__webView.width);
+
+				var bitmap = new BitmapData(40, 30, true, 0);
+				view.drawViewPortToBitmapData(bitmap);
+
+				// a black column and a white one in each pixel
+				var red = (bitmap.getPixel32(20, 15) >> 16) & 0xFF;
+				Assert.isTrue(red > 0x60 && red < 0xA0, "" + red);
+			}
+		]);
+	}
+	#end
 	#end
 
 	@:timeout(20000)
