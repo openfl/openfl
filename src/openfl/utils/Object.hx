@@ -160,6 +160,8 @@ abstract Object(ObjectType) from ObjectType from Dynamic to Dynamic
 	@:arrayAccess @:noCompletion @:dox(hide) public function __getArray(index:Int):Object
 	{
 		if (this == null) return null;
+		// any other object has a property with the number as its name
+		if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (this, Array)) return __get(Std.string(index));
 		var arr = cast(this, Array<Dynamic>);
 		return arr[index];
 	}
@@ -168,6 +170,7 @@ abstract Object(ObjectType) from ObjectType from Dynamic to Dynamic
 	@:arrayAccess @:noCompletion @:dox(hide) public function __setArray(index:Int, value:Object):Object
 	{
 		if (this == null) return value;
+		if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (this, Array)) return __set(Std.string(index), value);
 		var arr = cast(this, Array<Dynamic>);
 		return arr[index] = value;
 	}

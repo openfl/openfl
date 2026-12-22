@@ -305,6 +305,44 @@ class CollatorTest extends Test
 		Assert.isTrue(collator.equals("\uFF76", "\u30AB"));
 	}
 
+	public function test_compare_kana()
+	{
+		// what is ignored (c the case, w the width, d diacritics, k the kana type) and the result, and whether
+		// a browser has it the other way round, with hiragana before katakana and the usual width first
+		for (row in [
+			["\u304B", "\u30AB", "c=1 d=1 cd=1 k=0 cw=1 dw=1 dk=0", "swapped"],
+			["\u304B", "\u304C", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\u304C", "\u304B", "c=1 d=1 cd=1 k=1 cw=1 dw=1 dk=1", ""],
+			["\u304F", "\u3050", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\u306F", "\u3070", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\u3070", "\u3071", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\u306F", "\u3071", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\uFF76", "\u30AB", "c=-1 d=-1 cd=-1 k=-1 cw=0 dw=0 dk=-1", "swapped"],
+			["a\uFF76", "a\u30AB", "c=-1 d=-1 cd=-1 k=-1 cw=0 dw=0 dk=-1", "swapped"],
+			["\u30AB", "\uFF76", "c=1 d=1 cd=1 k=1 cw=0 dw=0 dk=1", "swapped"],
+			["\u304Bb", "\u30ABb", "c=1 d=1 cd=1 k=0 cw=1 dw=1 dk=0", "swapped"],
+			["\u30AB\u304B", "\u304B\u30AB", "c=-1 d=-1 cd=-1 k=0 cw=-1 dw=-1 dk=0", "swapped"],
+			["\uFF21", "a", "c=0 d=1 cd=0 k=1 cw=0 dw=1 dk=1", ""],
+			["\uFF76\u30AB", "\u30AB\uFF76", "c=-1 d=-1 cd=-1 k=-1 cw=0 dw=0 dk=-1", "swapped"]
+		])
+		{
+			for (entry in row[2].split(" "))
+			{
+				var parts = entry.split("=");
+				var collator = new Collator("en-US");
+				collator.ignoreCase = parts[0].indexOf("c") >= 0;
+				collator.ignoreCharacterWidth = parts[0].indexOf("w") >= 0;
+				collator.ignoreDiacritics = parts[0].indexOf("d") >= 0;
+				collator.ignoreKanaType = parts[0].indexOf("k") >= 0;
+				var expected = Std.parseInt(parts[1]);
+				#if (js && html5)
+				if (row[3] == "swapped") expected = -expected;
+				#end
+				Assert.equals(expected, collator.compare(row[0], row[1]), row[0] + " " + row[1] + " " + entry);
+			}
+		}
+	}
+
 	public function test_ignoreSymbols()
 	{
 		var collator = new Collator("en-US");
@@ -347,6 +385,25 @@ class CollatorTest extends Test
 		Assert.equals("iu-Latn-CA", new Collator("iu-Latn-CA").actualLocaleIDName);
 		Assert.isTrue(names.indexOf("iu-Latn-CA") >= 0);
 	}
+
+	#if lime
+	public function test_new_defaultWithoutOrder()
+	{
+		var usual = lime.system.Locale.currentLocale;
+		for (name in ["ja-JP", "zh_TW"])
+		{
+			lime.system.Locale.currentLocale = name;
+			var collator = new Collator(LocaleID.DEFAULT);
+			Assert.equals("en-US", collator.actualLocaleIDName);
+			assertStatus(LastOperationStatus.USING_FALLBACK_WARNING, collator);
+		}
+		lime.system.Locale.currentLocale = "da-DK";
+		var collator = new Collator(LocaleID.DEFAULT);
+		Assert.equals("da-DK", collator.actualLocaleIDName);
+		assertStatus(LastOperationStatus.NO_ERROR, collator);
+		lime.system.Locale.currentLocale = usual;
+	}
+	#end
 
 	public function test_numericComparison_digits()
 	{
@@ -522,9 +579,50 @@ class CollatorTest extends Test
 		"zgh-Tfng|d|iCuzt|icuzt|>", "zu-ZA|wdk|wrCNGq|wrCNGQ|<", "zu-ZA|k|uD|UD|<"
 	];
 
+	// the same for what has a rule of its own: marks that repeat a character, hyphens, the letters of Hungarian that
+	// are doubled by their first character, combining marks and the scripts that sort by code
+	private static var RULES:Array<String> = [
+		"en-US||\u30fc|a|>", "en-US||\u30fc|\u3042|>", "en-US||\u30fc|\u3005|=", "en-US||\u3042\u30fc|\u3042\u3042|>",
+		"en-US||\u304b\u30fc|\u304b\u3042|>", "en-US||\u304b\u30fc|\u304b\u309d|<", "en-US||\u304b\u30fc|\u304b\u304b|<",
+		"en-US||\u30ab\u30fc|\u30ab\u30a1|>", "en-US||\u30ab\u30fc|\u30ab\u30fd|<", "en-US||\u304b\u309d|\u304b\u304b|>",
+		"en-US||\u304b\uff70|\u304b\u30fc|<", "en-US||\u30ab\uff70|\u30ab\u30fc|<", "en-US||\u30ab\uff70|\uff76\uff70|>",
+		"en-US||\u30ab\uff70|\u30ab\u30a2|>", "en-US|w|\u30ab\uff70|\u30ab\u30fc|=", "en-US||\u30f3\u30fc|\u30f3\u30fd|>",
+		"en-US||\u30f3\u30fc|\u30f3\u30f3|>", "en-US||\u30f3\u30fc|\u30f3\u30a2|>", "en-US||\u30f2\u30fc|\u30f2\u30aa|>",
+		"en-US||\u30a2\u30fc|\u30a2\u30fd|>", "en-US||\u30a2\u30fc|\u30a2\u30a2|>", "en-US||\u30a1\u30fc|\u30a1\u30a2|<",
+		"en-US||\u3042\u30fc\u30fc|\u3042\u3042\u3042|>", "en-US||\u3042\u309d\u309d|\u3042\u3042\u3042|>",
+		"en-US||\u304b\u30fc\u309d|\u304b\u3042\u3042|>", "en-US||\u3300\u30fc|\u3300\u30a2|>", "en-US||\u3300\u30fc|\u3300\u30c8|>",
+		"en-US||\u3300\u30fc|\u3300|>", "en-US||\u3300\u3005|\u3300|>", "en-US||\u01c6\u3005|d\u017e|>", "en-US||\ufb00\u3005|fff|>",
+		"en-US||\ufb00\u3005|ff\u3005|>", "en-US||a\u3005|aa|>", "en-US||a\u3005|a|>", "en-US||a\u30fc|aa|=", "en-US||a\u30fc|a|>",
+		"en-US||a\u3005|ab|<", "en-US||\u4e9c\u3005|\u4e9c\u4e9c|<", "en-US||\u4e9c\u3005|\u4e9c\u4e00|<", "en-US||\u3400\u3005|\u3400\u3400|<",
+		"en-US||\u3400\u3005|\u3400a|<", "en-US||\u3400\u3005|\u3400\u4e01|<", "en-US||\u3005\u3005|\u3005|>", "en-US||\u30fc\u30fc|\u30fc|>",
+		"en-US||\u30fc\u3005|\u30fc|>", "en-US||\u30fc\u3005|\u30fc\u30fc|=", "en-US||co-op|coop|>", "en-US||c-oop|co-op|>", "en-US||-a|a-|>",
+		"en-US||a-b|a'b|>", "en-US||a-b|ab|>", "en-US||a-b|ab-|>", "en-US||a-|a|>", "en-US|s|a-|a|=", "en-US|s|a-b|a'b|=", "en-US|s|a-b|ab|=",
+		"en-US||a--|a-|>", "en-US||a-'|a'-|>", "en-US|s|\u2190a|a|=", "en-US|s|\u2bffa|a|=", "en-US|s|\u2ba8a|a|=", "en-US||\u3400|\u33ff|>",
+		"en-US||\u3400|\u9fff|>", "en-US||\u3400|\u4e00|>", "en-US||\u{20000}|\u4e00|>", "en-US||\u{20000}|\u9fff|>", "en-US||\u{20000}|a|>",
+		"en-US||\u{20000}|\u{1ffff}|>", "en-US||\u{20000}|\u{20001}|<", "en-US||\u{40000}|\u4e00|<", "en-US||ccs|cscs|<", "en-US||ccs|cs|<",
+		"hu-HU||ccs|cscs|=", "hu-HU||ccs|cs|>", "hu-HU||ccsa|cscsa|=", "hu-HU||ccsa|ccz|>", "hu-HU||ccsa|csa|>", "hu-HU||Ccsa|cscsa|=",
+		"hu-HU||cCsa|cscsa|>", "hu-HU||cCSa|cscsa|>", "hu-HU||CCSa|cscsa|>", "hu-HU||ccsa|cccsa|>", "hu-HU||acc|accs|<", "hu-HU||acc|acs|<",
+		"hu-HU||acs|acz|>", "hu-HU||acd|acs|<", "hu-HU||bcsa|cscsa|<", "hu-HU||bcsa|bccsa|<", "hu-HU||bcsa|bcza|>", "hu-HU||ddzsa|dzsdzsa|=",
+		"hu-HU||ddzsa|dzdzsa|>", "hu-HU||ddza|dzdza|=", "hu-HU||zzsa|zszsa|=", "hu-HU||ssza|szsza|=", "hu-HU||oo\u0308|o\u0308o\u0308|=",
+		"hu-HU||oo\u0308|o\u00f6|>", "hu-HU||oo\u0308|\u00f6\u00f6|=", "hu-HU||oo\u0308|\u00f6o|>", "hu-HU||oo\u030b|\u0151\u0151|=",
+		"hu-HU||oo\u030b|o\u0151|>", "br-FR||cha|cz|>", "br-FR||cha|cza|>", "br-FR||c'ha|ch|>", "br-FR||c'ha|cza|>", "br-FR||ch|c'h|<",
+		"en-US||cha|cz|<", "fr-FR||cot\u00e9|c\u00f4te|>", "fr-FR||c\u00f4te|cot\u00e9|<", "fr-FR||cot\u00e9a|c\u00f4tea|>",
+		"fr-CA||cot\u00e9|c\u00f4te|>", "en-US||cot\u00e9|c\u00f4te|<", "en-US||cot\u00e9|cote|>", "fr-FR||a|\u00e1|<", "da-DK||aab|a\u00e5b|>",
+		"da-DK||aa|ab|>", "da-DK||Aa|ab|>", "da-DK||aA|ab|<", "da-DK||AA|az|>", "da-DK||aa|\u00e5|>", "en-US||a\u0301|\u00e1|=",
+		"en-US||a\u0301|a|>", "en-US||\u0301|a|<", "en-US||\u0301|\u0301\u0301|<", "en-US|d|\u0301|\u0300|=", "en-US||\u0301|\u0300|<",
+		"en-US||\u0301a|a|>", "en-US|d|\u0301a|a|=", "en-US|d|\u304c|\u304b|>", "en-US|d|a\u3099|a|=", "en-US|d|\u3099|\u309a|=",
+		"en-US||\u3099|\u309a|<", "en-US|d|\u0915\u093c|\u0915|=", "en-US|d|\u0f40|\u0f41|<", "en-US|d|\u0904|\u0905|>", "en-US|d|\u0900|\u0901|<",
+		"en-US|d|\u0903\u0900|\u0903|=", "en-US|d|\u30fa|\u30f2|>", "en-US|d|\u30f4|\u30a6|>", "en-US|s|\u0966|a|<", "en-US|s|0a|a|<",
+		"en-US|s|\u00bca|a|<", "en-US|s|\u00bd|\u00bc|>", "en-US|s|$a|a|=", "en-US||0|\u00bc|<", "en-US||A|a|>", "en-US||A|A\u200b|<",
+		"en-US||A\u0301|a\u0301|>", "en-US||ab|aB|<", "en-US||abc|ab|>", "en-US|c|abc|AB|>", "en-US||\ue000|\uac00|<", "en-US||\uac00|\ud7a3|<",
+		"en-US||\ud7a3|\u4e00|<", "en-US||\u4e00|\u4e01|<", "en-US||\u4e01|\u9fa5|<", "en-US||\u9fa5|\u3400|<", "en-US||\u3400|\u4db5|<",
+		"en-US||\u4db5|\u{20000}|<", "en-US||\u{20000}|\u{2a6d6}|<", "en-US||a|\ue000|<", "en-US||\u4dc0|\ue000|<", "en-US||\u4dc0|\u4e00|<",
+		"en-US||\uf900|\u4e00|>", "en-US||\uf900|\u3400|<", "en-US||\ufa2d|\u3400|<"
+	];
+
 	public function test_compare_likeAir()
 	{
-		for (row in COMPARISONS)
+		for (row in COMPARISONS.concat(RULES))
 		{
 			var fields = row.split("|");
 			var collator = new Collator(fields[0]);
@@ -553,6 +651,7 @@ class CollatorTest extends Test
 		assertOrder(collator, "0=00 1=01=001 2 9 10 11 19 20 99 100 1000 a");
 		assertOrder(collator, "file file0 file9=file09 file9a file10 file10a file99 file123 files");
 		assertOrder(collator, "1.2=01.02 1.2.3 1.10 2.1");
+		assertOrder(collator, "1: 2 3/ 10");
 		assertOrder(collator, "9 10=\u0661\u0660 11");
 		assertOrder(collator, "12345678901234567890 12345678901234567891 123456789012345678900");
 		collator.numericComparison = false;

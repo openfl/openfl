@@ -19,6 +19,7 @@ import utest.Test;
 import openfl.display.NativeWindow;
 import openfl.display.Window;
 import openfl.utils._internal.Lib as InternalLib;
+import openfl.xml.XML;
 #end
 
 /**
@@ -486,9 +487,9 @@ class NativeApplicationTest extends Test
 		var fake:openfl.display.Application = Type.createEmptyInstance(openfl.display.Application);
 		fake.meta = ["packageName" => "org.openfl.test", "version" => "1.2.3", "file" => "Test", "name" => "A & <B>", "build" => "7"];
 		InternalLib.application = fake;
-		var descriptor = application.applicationDescriptor;
+		var descriptor:XML = application.applicationDescriptor;
 		fake.meta = ["version" => "2"];
-		var short = application.applicationDescriptor;
+		var short:XML = application.applicationDescriptor;
 		InternalLib.application = previous;
 
 		Assert.equals("application", descriptor.localName());

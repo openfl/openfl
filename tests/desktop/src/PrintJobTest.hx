@@ -18,6 +18,8 @@ import openfl.errors.IllegalOperationError;
 #end
 #if (js && html5)
 import js.Browser;
+import js.html.IFrameElement;
+import utest.Async;
 #end
 
 /**
@@ -294,24 +296,39 @@ class PrintJobTest extends Test
 		var shape = new Shape();
 		shape.graphics.beginFill(color);
 		shape.graphics.drawRect(-10, -20, 30, 40);
+		// The first pixels of the page
+		shape.graphics.beginFill(0x0000FF);
+		shape.graphics.drawRect(-10, -20, 5, 5);
 		page.addChild(shape);
 		return page;
 	}
 
-	public function test_send():Void
+	// A frame of this page takes the place of the window that send() opens
+	private function sendInto(frame:IFrameElement, job:PrintJob):Int
 	{
-		// A frame of this page takes the place of the window that send() opens
-		var frame = Browser.document.createIFrameElement();
-		Browser.document.body.appendChild(frame);
 		var opened = 0;
 		var window:Dynamic = Browser.window;
 		var open = window.open;
 		window.open = function():Dynamic
 		{
 			opened++;
-			return frame.contentWindow;
+			return frame != null ? frame.contentWindow : null;
 		};
-		(frame.contentWindow : Dynamic).print = function() {};
+		job.send();
+		// The second time there is nothing to print
+		job.send();
+		window.open = open;
+		return opened;
+	}
+
+	@:timeout(5000)
+	public function test_send(async:Async):Void
+	{
+		var frame = Browser.document.createIFrameElement();
+		Browser.document.body.appendChild(frame);
+		var calls:Array<String> = [];
+		(frame.contentWindow : Dynamic).focus = function() calls.push("focus");
+		(frame.contentWindow : Dynamic).print = function() calls.push("print");
 
 		var job = new PrintJob();
 		job.jobName = "two pages";
@@ -326,32 +343,99 @@ class PrintJobTest extends Test
 		Assert.equals(30, red.width);
 		Assert.equals(40, red.height);
 		// The part of the page left of and above its origin is there too
-		Assert.equals(0xFFFF0000, red.getPixel32(0, 0));
+		Assert.equals(0xFF0000FF, red.getPixel32(0, 0));
+		Assert.equals(0xFF0000FF, red.getPixel32(4, 4));
+		Assert.equals(0xFFFF0000, red.getPixel32(5, 4));
+		Assert.equals(0xFFFF0000, red.getPixel32(4, 5));
 		Assert.equals(0xFFFF0000, red.getPixel32(29, 39));
 		var green = job.__bitmapData[1];
 		Assert.equals(30, green.width);
 		Assert.equals(20, green.height);
-		Assert.equals(0xFF00FF00, green.getPixel32(0, 0));
+		Assert.equals(0xFF0000FF, green.getPixel32(9, 9));
+		Assert.equals(0xFF00FF00, green.getPixel32(10, 9));
+		Assert.equals(0xFF00FF00, green.getPixel32(9, 10));
 		Assert.equals(0xFF00FF00, green.getPixel32(29, 19));
 
-		job.send();
-		job.send();
-		window.open = open;
-		Assert.equals(1, opened);
+		Assert.equals(1, sendInto(frame, job));
 		Assert.isFalse(PrintJob.active);
 
 		var document = frame.contentDocument;
 		Assert.equals("two pages", document.title);
 		Assert.isTrue(document.head.innerHTML.indexOf("size: 612pt 792pt") != -1);
+		Assert.isTrue(document.head.innerHTML.indexOf("page-break-before: always") != -1);
+		Assert.equals("IMG DIV IMG", [for (element in document.body.children) element.tagName].join(" "));
+		Assert.equals("page-break", document.body.children[1].className);
 		var images = document.body.getElementsByTagName("img");
-		Assert.equals(2, images.length);
+		for (image in images) Assert.isTrue(StringTools.startsWith(image.getAttribute("src"), "data:image/png"));
 		// Twice the pixels, on the same paper
 		Assert.equals("30px", (cast images[0] : js.html.Element).style.width);
 		Assert.equals("40px", (cast images[0] : js.html.Element).style.height);
 		Assert.equals("15px", (cast images[1] : js.html.Element).style.width);
 		Assert.equals("10px", (cast images[1] : js.html.Element).style.height);
-		Assert.equals(1, document.body.getElementsByClassName("page-break").length);
+
+		// The browser needs a moment to load the images
+		haxe.Timer.delay(function() Assert.equals(0, calls.length), 100);
+		haxe.Timer.delay(function()
+		{
+			Assert.equals("focus print", calls.join(" "));
+			Browser.document.body.removeChild(frame);
+			async.done();
+		}, 1000);
+	}
+
+	public function test_send_withoutPaper():Void
+	{
+		var frame = Browser.document.createIFrameElement();
+		Browser.document.body.appendChild(frame);
+		(frame.contentWindow : Dynamic).print = function() {};
+
+		var job = new PrintJob();
+		job.start();
+		Assert.equals(1, sendInto(frame, job));
+		// The browser's own paper holds
+		var style = frame.contentDocument.head.innerHTML;
+		Assert.isTrue(style.indexOf("page-break") != -1);
+		Assert.equals(-1, style.indexOf("@page"));
+		Assert.equals(-1, style.indexOf("null"));
 		haxe.Timer.delay(function() Browser.document.body.removeChild(frame), 1000);
+	}
+
+	public function test_send_whereTheBrowserOpensNoWindow():Void
+	{
+		var job = new PrintJob();
+		job.start();
+		job.addPage(createPage(0xFF0000));
+		Assert.equals(1, sendInto(null, job));
+		Assert.isFalse(PrintJob.active);
+	}
+
+	public function test_start_endsTheJobBefore():Void
+	{
+		var first = new PrintJob();
+		var second = new PrintJob();
+		first.start();
+		second.start();
+		checkError(function() first.addPage(createPage(0xFF0000)), 2057, "Error #2057: The page could not be added to the print job.");
+		Assert.equals(0, sendInto(null, first));
+		Assert.isTrue(PrintJob.active);
+		second.terminate();
+	}
+
+	public function test_addPage_withoutAResolution():Void
+	{
+		var job = new PrintJob();
+		job.start();
+		var options = new PrintJobOptions();
+		job.addPage(createPage(0xFF0000), null, options);
+		options.pixelsPerInch = 0;
+		job.addPage(createPage(0xFF0000), null, options);
+		for (bitmapData in job.__bitmapData)
+		{
+			Assert.equals(30, bitmapData.width);
+			Assert.equals(40, bitmapData.height);
+			Assert.equals(0xFFFF0000, bitmapData.getPixel32(29, 39));
+		}
+		job.terminate();
 	}
 	#end
 }

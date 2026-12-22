@@ -105,7 +105,9 @@ class StringToolsTest extends Test
 	public function test_case_ofNoLetters()
 	{
 		var tools = new LocaleStringTools("en-US");
-		for (text in ["", " 0123456789 .,;-_@[]{}`~\n", "\u3042\u4E2D\uAC00\u05D0\u0627", "\u00D7\u00F7\u00AA\u0138", "\u0301"])
+		for (text in ["", " 0123456789 .,;-_@[]{}`~\n", "\u3042\u4E2D\uAC00\u05D0\u0627", "\u00D7\u00F7\u00AA\u0138", "\u0301",
+			"\x7F\u0080\u07FF\u0800\uFFFF\u{10000}\u{10FFFF}"
+		])
 		{
 			Assert.equals(text, tools.toLowerCase(text));
 			Assert.equals(text, tools.toUpperCase(text));
@@ -124,6 +126,16 @@ class StringToolsTest extends Test
 		Assert.equals(upper, tools.toUpperCase(lower));
 		Assert.equals("A" + character(0x1F600), tools.toUpperCase("a" + character(0x1F600)));
 	}
+
+	#if neko
+	public function test_case_ofCutCharacter()
+	{
+		// a string of bytes can end inside a character
+		var tools = new LocaleStringTools("en-US");
+		Assert.equals("A", tools.toUpperCase("a" + "\u00E9".substr(0, 1)).substr(0, 1));
+		Assert.equals("A", tools.toUpperCase("a" + "\u4E2D".substr(0, 2)).substr(0, 1));
+	}
+	#end
 
 	private function character(code:Int):String
 	{

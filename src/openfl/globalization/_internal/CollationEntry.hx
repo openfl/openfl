@@ -46,11 +46,6 @@ package openfl.globalization._internal;
 	**/
 	public var repeat(default, null):Int = 0;
 
-	/**
-		Whether this is a group of letters without a combining mark.
-	**/
-	public var isLetters(default, null):Bool = false;
-
 	public function new() {}
 
 	public function addWeight(weight:Int):Void
@@ -104,8 +99,6 @@ package openfl.globalization._internal;
 		var fields = text.split(",");
 		var entry = __readEntry(fields);
 		entry.codes = __readList(fields[0]);
-		var last = entry.codes[entry.codes.length - 1];
-		entry.isLetters = last < 0x300 || last > 0x36F;
 		return entry;
 	}
 
@@ -144,8 +137,9 @@ package openfl.globalization._internal;
 		entry.cases = fields.length > 3 ? __readList(fields[3]) : [];
 		for (i in 0...entry.weights.length)
 		{
-			if (entry.diacritics.length <= i) entry.diacritics.push(USUAL);
-			if (entry.cases.length <= i) entry.cases.push(USUAL);
+			// one too many does no harm
+			entry.diacritics.push(USUAL);
+			entry.cases.push(USUAL);
 		}
 		var kana = fields.length > 4 ? fields[4] : "";
 		entry.isKana = kana != "";
@@ -185,7 +179,6 @@ package openfl.globalization._internal;
 		entry.weights = weights;
 		entry.diacritics = diacritics;
 		entry.cases = [for (weight in weights) letterCase];
-		entry.isLetters = isLetters;
 		return entry;
 	}
 }

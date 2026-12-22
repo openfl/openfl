@@ -16,6 +16,7 @@ class Tests
 		runner.addCase(new LibTest());
 		runner.addCase(new MemoryTest());
 		runner.addCase(new NamespaceTest());
+		runner.addCase(new ObjectTest());
 		runner.addCase(new ProxyTest());
 		runner.addCase(new QNameTest());
 		runner.addCase(new RegExpCorpusTest());

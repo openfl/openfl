@@ -2,10 +2,24 @@ package openfl.net;
 
 #if !flash
 import haxe.Timer;
+import openfl.errors.ArgumentError;
+import openfl.errors.ReferenceError;
+import openfl.errors.TypeError;
+import openfl.events.AsyncErrorEvent;
 import openfl.events.EventDispatcher;
 import openfl.events.NetStatusEvent;
+import openfl.media._internal.VideoPicture;
 import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
+import openfl.media.StageVideo;
+import openfl.media.Video;
+import openfl.net._internal.AppendedVideo;
+#if (lime >= "8.4.0")
+import openfl.net._internal.AppendPlayer;
+import openfl.net._internal.FilePlayer;
+import openfl.net._internal.StreamPlayer;
+#end
+import openfl.utils.ByteArray;
 #if (js && html5)
 import js.html.VideoElement;
 import js.Browser;
@@ -532,8 +546,13 @@ class NetStream extends EventDispatcher
 	**/
 	// @:noCompletion @:dox(hide) @:require(flash10) public static var DIRECT_CONNECTIONS:String;
 	#end
-	@:dox(hide) @:noCompletion @SuppressWarnings("checkstyle:FieldDocComment")
-	public var audioCodec(default, null):Int;
+
+	/**
+		A number for the format of the sound, from the FLV file format: 2 is
+		MP3 and 10 is AAC. OpenFL only knows it of the bytes from
+		`appendBytes()`. It is 128 while nothing is known.
+	**/
+	public var audioCodec(default, null):Int = AppendedVideo.NO_AUDIO_CODEC;
 
 	#if false
 	/**
@@ -606,7 +625,7 @@ class NetStream extends EventDispatcher
 		buffer is to being full — for example, to display feedback to a user
 		who is waiting for data to be loaded into the buffer.
 	**/
-	public var bufferLength(default, null):Float;
+	public var bufferLength(default, null):Float = 0;
 
 	/**
 		Specifies how long to buffer messages before starting to display the
@@ -677,7 +696,7 @@ class NetStream extends EventDispatcher
 		later played (for example, from a playlist), this buffer time
 		persists. That is, `bufferTime` remains nonzero for the stream.
 	**/
-	public var bufferTime:Float;
+	public var bufferTime(get, set):Float;
 
 	#if false
 	/**
@@ -714,12 +733,12 @@ class NetStream extends EventDispatcher
 		display feedback to a user who is waiting for data to be loaded into
 		the buffer.
 	**/
-	public var bytesLoaded(default, null):Int;
+	public var bytesLoaded(default, null):Int = 0;
 
 	/**
 		The total size in bytes of the file being loaded into the application.
 	**/
-	public var bytesTotal(default, null):Int;
+	public var bytesTotal(default, null):Int = 0;
 
 	/**
 		Specifies whether the application tries to download a cross-domain
@@ -782,7 +801,7 @@ class NetStream extends EventDispatcher
 		files)" in the _OpenFL Developer's Guide_ and the Flash
 		Player Developer Center Topic: [Security](http://www.adobe.com/go/devnet_security_en).
 	**/
-	public var checkPolicyFile:Bool;
+	public var checkPolicyFile:Bool = false;
 
 	/**
 		Specifies the object on which callback methods are invoked to handle
@@ -843,7 +862,7 @@ class NetStream extends EventDispatcher
 		@throws TypeError The `client` property must be set to a non-null
 						  object.
 	**/
-	public var client:Dynamic;
+	public var client(get, set):Dynamic;
 
 	/**
 		The number of frames per second being displayed. If you are exporting
@@ -851,7 +870,7 @@ class NetStream extends EventDispatcher
 		this value during testing to help you determine how much compression
 		to apply when exporting the file.
 	**/
-	public var currentFPS(default, null):Float;
+	public var currentFPS(default, null):Float = 0;
 
 	#if false
 	/**
@@ -869,7 +888,7 @@ class NetStream extends EventDispatcher
 	// @:noCompletion @:dox(hide) @:require(flash10_1) public var dataReliable:Bool;
 	#end
 	@:dox(hide) @:noCompletion @SuppressWarnings("checkstyle:FieldDocComment")
-	public var decodedFrames(default, null):Int;
+	public var decodedFrames(default, null):Int = 0;
 
 	#if false
 	/**
@@ -917,14 +936,13 @@ class NetStream extends EventDispatcher
 	**/
 	// @:noCompletion @:dox(hide) @:require(flash10_1) public var inBufferSeek:Bool;
 	#end
-	#if false
+
 	/**
-		Returns a NetStreamInfo object whose properties contain statistics
-		about the quality of service. The object is a snapshot of the current
-		state.
+		A NetStreamInfo object with what is known about the stream now: how much
+		is in its buffers, how many frames it dropped, its metadata and what it
+		plays. It is another object each time, whose values stay.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var info (default, null):openfl.net.NetStreamInfo;
-	#end
+	public var info(get, never):NetStreamInfo;
 
 	/**
 		The number of seconds of data in the subscribing stream's buffer in
@@ -936,7 +954,7 @@ class NetStream extends EventDispatcher
 		You can get the value of this property to roughly gauge the
 		transmission quality of the stream and communicate it to the user.
 	**/
-	public var liveDelay(default, null):Float;
+	public var liveDelay(default, null):Float = 0;
 
 	#if false
 	/**
@@ -1053,7 +1071,7 @@ class NetStream extends EventDispatcher
 		If you try to read this property when not connected, or if you try to
 		change this property, the application throws an exception.
 	**/
-	public var objectEncoding(default, null):ObjectEncoding;
+	public var objectEncoding(default, null):ObjectEncoding = ObjectEncoding.AMF3;
 
 	#if false
 	/**
@@ -1091,11 +1109,22 @@ class NetStream extends EventDispatcher
 		`NetStream.play()` is called with `reset` set to `1` or `true`, or
 		when `NetStream.close()` is called.
 	**/
-	public var time(default, null):Float;
+	public var time(default, null):Float = 0;
 
-	// @:noCompletion @:dox(hide) @:require(flash11) public var useHardwareDecoder:Bool;
+	/**
+		Whether the hardware may decode the video. The default value is `true`.
+		OpenFL keeps the value, and the platform decides.
+	**/
+	public var useHardwareDecoder:Bool = true;
+
 	// @:noCompletion @:dox(hide) @:require(flash11_3) public var useJitterBuffer:Bool;
-	public var videoCode(default, null):Int;
+
+	/**
+		A number for the format of the video, from the FLV file format: 2 is
+		Sorenson Spark, 4 is On2 VP6 and 7 is H.264. OpenFL only knows it of the
+		bytes from `appendBytes()`. It is 2048 while nothing is known.
+	**/
+	public var videoCodec(default, null):Int = AppendedVideo.NO_VIDEO_CODEC;
 
 	#if false
 	/**
@@ -1121,11 +1150,30 @@ class NetStream extends EventDispatcher
 	// @:noCompletion @:dox(hide) @:require(flash10_1) public var videoSampleAccess:Bool;
 	#end
 	// @:noCompletion @:dox(hide) @:require(flash11) public var videoStreamSettings:openfl.media.VideoStreamSettings;
-	@:noCompletion private var __closed:Bool;
+	@:noCompletion private var __bufferTime:Float = 0;
+	@:noCompletion private var __client:Dynamic;
+	@:noCompletion private var __closed:Bool = false;
 	@:noCompletion private var __connection:NetConnection;
+
+	// Whether play(null) told the stream to play bytes
+	@:noCompletion private var __isAppending:Bool = false;
+	@:noCompletion private var __metaData:Dynamic;
+
+	// The picture of what `__player` plays
+	@:noCompletion private var __picture:VideoPicture = new VideoPicture();
+	#if (lime >= "8.4.0")
+	@:noCompletion private var __player:StreamPlayer;
+	#end
+	@:noCompletion private var __resourceName:String;
 	@:noCompletion private var __soundTransform:SoundTransform;
+	@:noCompletion private var __speed:Float = 1;
+	@:noCompletion private var __stageVideo:StageVideo;
+
+	// The Video object that the stream was attached to last
+	@:noCompletion private var __videoObject:Video;
 	@:noCompletion private var __timer:Timer;
 	#if (js && html5)
+	// Plays files and URLs on HTML5
 	@:noCompletion private var __video(default, null):VideoElement;
 	#end
 
@@ -1133,6 +1181,15 @@ class NetStream extends EventDispatcher
 	@:noCompletion private static function __init__()
 	{
 		untyped Object.defineProperties(NetStream.prototype, {
+			"bufferTime": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_bufferTime (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_bufferTime (v); }")
+			},
+			"client": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_client (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_client (v); }")
+			},
+			"info": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_info (); }")},
 			"soundTransform": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_soundTransform (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_soundTransform (v); }")
@@ -1184,11 +1241,16 @@ class NetStream extends EventDispatcher
 						  statement but pass a value of `null`, the value is
 						  set to `"connectToFMS"`.
 		@throws ArgumentError The NetConnection instance is not connected.
+		@throws TypeError     `connection` is `null`.
 	**/
 	public function new(connection:NetConnection, peerID:String = null):Void
 	{
 		super();
 
+		if (connection == null) throw new TypeError("Error #2007: Parameter connection must be non-null.", 2007);
+		if (!connection.connected) throw new ArgumentError("Error #2126: NetConnection object must be connected.", 2126);
+
+		__client = this;
 		__connection = connection;
 		__soundTransform = new SoundTransform();
 
@@ -1215,60 +1277,73 @@ class NetStream extends EventDispatcher
 		#end
 	}
 
-	#if false
 	/**
-		Passes a ByteArray into a NetStream for playout. Call this method on a
-		NetStream in "Data Generation Mode". To put a NetStream into Data
-		Generation Mode, call `NetStream.play(null)` on a NetStream created on
-		a NetConnection connected to `null`. Calling `appendBytes()` on a
-		NetStream that isn't in Data Generation Mode is an error and raises an
-		exception.
-		The byte parser understands an FLV file with a header. After the
-		header is parsed, `appendBytes()` expects all future calls to be
-		continuations of the same real or virtual file. Another header is not
-		expected unless
-		`appendBytesAction(NetStreamAppendBytesAction.RESET_BEGIN)` is called.
+		Gives the stream bytes of an FLV file to play. Call `play(null)` first,
+		and then this method as often as there are bytes, in pieces of any size.
+		All of the ByteArray is taken, wherever its position is, and the position
+		stays.
 
-		A NetStream object has two buffers: the FIFO from `appendBytes()` to
-		the NetStream, and the playout buffer. The FIFO is the partial-FLV-tag
-		reassembly buffer and contains no more than one incomplete FLV tag.
-		Calls to `NetStream.seek()` flush both buffers. After a call to
-		`seek()`, call `appendBytesAction()` to reset the timescale to begin
-		at the timestamp of the next appended message.
+		The bytes are parsed for tags as they come. For each key frame of the
+		video the method `onSeekPoint` of the `client` is called, with the time of
+		the frame in seconds and the position of its tag, counted in bytes from
+		where the counting last began. The data of the file, such as `onMetaData`,
+		goes to the `client` when playback reaches it.
 
-		Each call to `appendBytes()` adds bytes into the FIFO until an FLV tag
-		is complete. When an FLV tag is complete, it moves to the playout
-		buffer. A call to `appendBytes()` can write multiple FLV tags. The
-		first bytes complete an existing FLV tag (which moves to the playout
-		buffer). Complete FLV tags move to the playout buffer. Remaining bytes
-		that donӴ form a complete FLV tag go into the FIFO. Bytes in the
-		FIFO are either completed by a call to `appendBytes()` or flushed by a
-		call to `appendBytesAction()` with the `RESET_SEEK` or `RESET_BEGIN`
-		argument.
+		The stream sends `NetStream.Buffer.Full` when it has `bufferTime` seconds
+		to play, and `NetStream.Buffer.Empty` when it runs out. It has no end of
+		its own: `appendBytesAction()` with `NetStreamAppendBytesAction.END_SEQUENCE`
+		says that nothing follows. After `seek()` all bytes are ignored until
+		`appendBytesAction()` says where the next ones are from.
 
-		**Note:** The byte parser may not be able to completely decode a call
-		to `appendBytes()` until a subsequent call to `appendBytes()` is made.
+		_OpenFL target support:_ This needs Lime 8.4 or later. OpenFL plays H.264
+		video and AAC sound this way. Other video in an FLV file, such as
+		Sorenson Spark or On2 VP6, and other sound, such as MP3, has no decoder:
+		a file without anything to play sends `NetStream.Play.Failed`.
 
+		@throws TypeError `bytes` is `null`, or the stream was not told to play
+						  bytes with `play(null)`.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10_1) public function appendBytes (bytes:ByteArray):Void;
-	#end
-	#if false
+	public function appendBytes(bytes:ByteArray):Void
+	{
+		if (!__isAppending || bytes == null) throw new TypeError("Error #2004: One of the parameters is invalid.", 2004);
+
+		#if (lime >= "8.4.0")
+		// Not after close()
+		if (__player != null) (cast __player : AppendPlayer).append(bytes);
+		#end
+	}
+
 	/**
-		Indicates a timescale discontinuity, flushes the FIFO, and tells the
-		byte parser to expect a file header or the beginning of an FLV tag.
-		Calls to `NetStream.seek()` flush the NetStream buffers. The byte
-		parser remains in flushing mode until you call `appendBytesAction()`
-		and pass the `RESET_BEGIN` or `RESET_SEEK` argument. Capture the
-		`"NetStream.Seek.Notify"` event to call `appendBytesAction()` after a
-		seek. A new file header can support playlists and seeking without
-		calling `NetStream.seek()`.
+		Tells the parser of `appendBytes()` where the next bytes are from: from
+		the beginning of a file, from the beginning of any of its tags, or that
+		there are none. A tag that is not whole yet is dropped by the first two,
+		and the count of bytes for `onSeekPoint` begins anew.
 
-		You can also call this method to reset the byte counter for the
-		`onSeekPoint()`) callback.
+		What is appended after `NetStreamAppendBytesAction.RESET_BEGIN` follows
+		what is in the buffer, without a gap, which makes a playlist. After
+		`seek()`, the time of the stream begins at 0 with the next bytes.
 
+		@param netStreamAppendBytesAction One of the constants of the
+										  NetStreamAppendBytesAction class.
+
+		@throws TypeError The action is none of the constants, or the stream was
+						  not told to play bytes with `play(null)`.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10_1) public function appendBytesAction (netStreamAppendBytesAction:String):Void;
-	#end
+	public function appendBytesAction(netStreamAppendBytesAction:NetStreamAppendBytesAction):Void
+	{
+		var isAction = switch (netStreamAppendBytesAction)
+		{
+			case END_SEQUENCE, RESET_BEGIN, RESET_SEEK: true;
+			default: false;
+		}
+
+		if (!__isAppending || !isAction) throw new TypeError("Error #2004: One of the parameters is invalid.", 2004);
+
+		#if (lime >= "8.4.0")
+		if (__player != null) (cast __player : AppendPlayer).setAction(netStreamAppendBytesAction);
+		#end
+	}
+
 	#if false
 	/**
 		Attaches a stream to a new NetConnection object. Call this method to
@@ -1393,7 +1468,6 @@ class NetStream extends EventDispatcher
 	**/
 	// @:noCompletion @:dox(hide) public function attachCamera (theCamera:openfl.media.Camera, snapshotMilliseconds:Int = -1):Void;
 	#end
-
 	/**
 		Stops playing all data on the stream, sets the `time` property to 0,
 		and makes the stream available for another use. This method also
@@ -1420,13 +1494,14 @@ class NetStream extends EventDispatcher
 	**/
 	public function close():Void
 	{
+		__stop();
+
 		#if (js && html5)
 		if (__video == null) return;
 
 		__closed = true;
 		__video.pause();
 		__video.src = "";
-		time = 0;
 		#end
 	}
 
@@ -1441,8 +1516,10 @@ class NetStream extends EventDispatcher
 	**/
 	public function dispose():Void
 	{
-		#if (js && html5)
 		close();
+		__picture.clear();
+
+		#if (js && html5)
 		__video = null;
 		#end
 	}
@@ -1510,8 +1587,12 @@ class NetStream extends EventDispatcher
 	**/
 	public function pause():Void
 	{
+		#if (lime >= "8.4.0")
+		if (__player != null) __player.pause();
+		#end
+
 		#if (js && html5)
-		if (__video != null) __video.pause();
+		if (__video != null && !__isAppending) __video.pause();
 		#end
 	}
 
@@ -1592,8 +1673,39 @@ class NetStream extends EventDispatcher
 	**/
 	public function play(url:#if (openfl_html5 && !openfl_doc_gen) Dynamic #else String #end, p1 = null, p2 = null, p3 = null, p4 = null, p5 = null):Void
 	{
-		#if (js && html5)
+		__stop();
+		__closed = false;
+		// Playing raises a smaller value to the least one
+		bufferTime = __bufferTime;
+
+		__isAppending = url == null;
+
+		if (__isAppending)
+		{
+			#if (js && html5)
+			if (__video != null)
+			{
+				__video.pause();
+				__video.removeAttribute("src");
+			}
+			#end
+
+			#if (lime >= "8.4.0")
+			__player = new AppendPlayer(this);
+			#end
+			return;
+		}
+
+		#if !(js && html5)
+		__resourceName = url;
+
+		#if (lime >= "8.4.0")
+		__player = new FilePlayer(this, url);
+		#end
+		#else
 		if (__video == null) return;
+
+		if ((url is String)) __resourceName = url;
 
 		__video.volume = SoundMixer.__soundTransform.volume * __soundTransform.volume;
 		if ((url is String))
@@ -1608,56 +1720,21 @@ class NetStream extends EventDispatcher
 		#end
 	}
 
-	#if false
 	/**
-		Switches seamlessly between files with multiple bit rates and allows a
-		NetStream to resume when a connection is dropped and reconnected.
-		This method is an enhanced version of `NetStream.play()`. Like the
-		`play()` method, the `play2()` method begins playback of a media file
-		or queues up media files to create a playlist. When used with Flash
-		Media Server, it can also request that the server switch to a
-		different media file. The transition occurs seamlessly in the client
-		application. The following features use `play2()` stream switching:
+		Plays a file as `play()` does, from a NetStreamPlayOptions object. With
+		Flash Media Server it can change from one stream to another without a gap.
+		OpenFL plays from no such server, so only `streamName` matters, as in AIR
+		without one: what plays now stops, and the file plays from its start.
 
-		**Dynamic streaming**
-
-		Dynamic streaming (supported in Flash Media Server 3.5 and later) lets
-		you serve a stream encoded at multiple bit rates. As a viewer's
-		network conditions change, they receive the bitrate that provides the
-		best viewing experience. Use the `NetStreamInfo` class to monitor
-		network conditions and switch streams based on the data. You can also
-		switch streams for clients with different capabilities. For more
-		information, see <a
-		href="http://www.adobe.com/go/learn_fms_dynstream_en"
-		scope="external">"Dynamic streaming"</a> in the "Adobe Flash Media
-		Server Developer Guide".
-
-		Adobe built a custom ActionScript class called DynamicStream that
-		extends the NetStream class. You can use the DynamicStream class to
-		implement dynamic streaming in an application instead of writing your
-		own code to detect network conditions. Even if you choose to write
-		your own dynamic streaming code, use the DynamicStream class as a
-		reference implementation. Download the class and the class
-		documentation at the <a href="http://www.adobe.com/go/fms_tools"
-		scope="external">Flash Media Server tools and downloads</a> page.
-
-		**Stream reconnecting**
-
-		Stream reconnecting (supported in Flash Media Server 3.5.3 and later)
-		lets users to experience media uninterrupted even when they lose their
-		connection. The media uses the buffer to play while your ActionScript
-		logic reconnects to Flash Media Server. After reconnection, call
-		`NetStream.attach()` to use the same NetStream object with the new
-		NetConnection. Use the `NetStream.attach()`,
-		`NetStreamPlayTransitions.RESUME`, and
-		`NetStreamPlayTrasitions.APPEND_AND_WAIT` APIs to reconnect a stream.
-		For more information, see the <a
-		href="http://www.adobe.com/go/learn_fms_docs_en"
-		scope="external">Flash Media Server 3.5.3 documentation</a>.
-
+		@throws ArgumentError `param` is `null`.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public function play2 (param:openfl.net.NetStreamPlayOptions):Void;
-	#end
+	public function play2(param:NetStreamPlayOptions):Void
+	{
+		if (param == null) throw new ArgumentError("Error #2001: Too few arguments were specified; got 0, 1 expected.", 2001);
+
+		play(param.streamName);
+	}
+
 	#if false
 	/**
 		Sends streaming audio, video, and data messages from a client to Flash
@@ -1878,8 +1955,12 @@ class NetStream extends EventDispatcher
 	**/
 	public function resume():Void
 	{
+		#if (lime >= "8.4.0")
+		if (__player != null) __player.resume();
+		#end
+
 		#if (js && html5)
-		if (__video != null) __video.play();
+		if (__video != null && !__isAppending) __video.play();
 		#end
 	}
 
@@ -1960,8 +2041,14 @@ class NetStream extends EventDispatcher
 	**/
 	public function seek(time:Float):Void
 	{
+		#if (lime >= "8.4.0")
+		if (__player != null) __player.seek(time);
+		#end
+
 		#if (js && html5)
-		if (__video == null) return;
+		if (__video == null || __isAppending) return;
+		// Nothing was played yet
+		if (!__video.hasAttribute("src") && __video.srcObject == null) return;
 
 		if (time < 0)
 		{
@@ -2039,31 +2126,13 @@ class NetStream extends EventDispatcher
 	**/
 	// @:noCompletion @:dox(hide) public function send (handlerName:String, ?p1:Dynamic, ?p2:Dynamic, ?p3:Dynamic, ?p4:Dynamic, ?p5:Dynamic):Void;
 	#end
-	#if false
 	/**
-		Steps forward or back the specified number of frames, relative to the
-		currently displayed frame. Specify a positive number to step forward
-		and a negative number to step in reverse. Call this method to create
-		accurate fast forward or rewind functionality.
-		This method is available only when data is streaming from Flash Media
-		Server 3.5.3 or higher and when `NetStream.inBufferSeek` is `true`.
-		Also, the target frame must be in the buffer. For example, if the
-		currently displayed frame is frame number 120 and you specify a value
-		of 1000, the method fails if frame number 1120 is not in the buffer.
-
-		This method is intended to be used with the `pause()` or
-		`togglePause()` methods. If you step 10 frames forward or backward
-		during playback without pausing, you may not notice the steps or
-		they'll look like a glitch. Also, when you call `pause()` or
-		`togglePause` the audio is suppressed.
-
-		If the call to `NetStream.step()` is successful, a NetStatusEvent is
-		sent with "NetStream.Step.Notify" as the value of the info object's
-		`code` property.
-
+		Shows the frame that is `frames` after the current one, or before it for a
+		negative number, in a paused stream from Flash Media Server that has both
+		in its buffer. It does nothing to a file or to appended bytes, as in AIR,
+		and OpenFL has no other streams. To show another frame, use `seek()`.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10_1) public function step (frames:Int):Void;
-	#end
+	public function step(frames:Int):Void {}
 
 	/**
 		Pauses or resumes playback of a stream. The first time you call this
@@ -2074,8 +2143,17 @@ class NetStream extends EventDispatcher
 	**/
 	public function togglePause():Void
 	{
+		#if (lime >= "8.4.0")
+		if (__player != null)
+		{
+			if (__player.isPaused) __player.resume();
+			else
+				__player.pause();
+		}
+		#end
+
 		#if (js && html5)
-		if (__video == null) return;
+		if (__video == null || __isAppending) return;
 
 		if (__video.paused)
 		{
@@ -2088,8 +2166,48 @@ class NetStream extends EventDispatcher
 		#end
 	}
 
+	// Calls a method of the client that stands for data of the video. Without one the stream says so.
+	@:noCompletion private function __callClient(name:String, p1:Dynamic, p2:Dynamic = null):Void
+	{
+		var error:Dynamic = null;
+		var handler:Dynamic = Reflect.field(__client, name);
+
+		if (handler == null)
+		{
+			var type = Type.getClass(__client);
+			// AIR lets an object without a class do without the method
+			if (type == null || name == "onSeekPoint") return;
+
+			error = new ReferenceError("Error #1069: Property "
+				+ name + " not found on " + Type.getClassName(type) + " and there is no default value.", 1069);
+		}
+		else if (!Reflect.isFunction(handler))
+		{
+			error = new TypeError("Error #1006: value is not a function.", 1006);
+		}
+		else
+		{
+			try
+			{
+				Reflect.callMethod(__client, handler, p2 != null ? [p1, p2] : [p1]);
+				return;
+			}
+			catch (e:Dynamic)
+			{
+				error = e;
+			}
+		}
+
+		dispatchEvent(new AsyncErrorEvent(AsyncErrorEvent.ASYNC_ERROR, false, false,
+			"Error #2095: flash.net.NetStream was unable to invoke callback " + name + ".", error));
+	}
+
+	// What the video element on HTML5 does, which its connection hears of too
 	@:noCompletion private function __dispatchStatus(code:String):Void
 	{
+		// The element that no longer plays may still have something to say
+		if (__isAppending) return;
+
 		var event = new NetStatusEvent(NetStatusEvent.NET_STATUS, false, false, {code: code});
 		__connection.dispatchEvent(event);
 		dispatchEvent(event);
@@ -2098,7 +2216,7 @@ class NetStream extends EventDispatcher
 	@:noCompletion private function __playStatus(code:String):Void
 	{
 		#if (js && html5)
-		if (__video == null) return;
+		if (__video == null || __isAppending) return;
 
 		if (client != null)
 		{
@@ -2116,6 +2234,33 @@ class NetStream extends EventDispatcher
 			catch (e:Dynamic) {}
 		}
 		#end
+	}
+
+	@:noCompletion private function __sendStatus(info:Dynamic):Void
+	{
+		dispatchEvent(new NetStatusEvent(NetStatusEvent.NET_STATUS, false, false, info));
+	}
+
+	// Ends what plays, whose last picture stays
+	@:noCompletion private function __stop():Void
+	{
+		#if (lime >= "8.4.0")
+		if (__player != null) __player.dispose();
+		__player = null;
+		#end
+
+		__metaData = null;
+		__picture.width = 0;
+		__picture.height = 0;
+		__resourceName = null;
+		audioCodec = AppendedVideo.NO_AUDIO_CODEC;
+		bufferLength = 0;
+		bytesLoaded = 0;
+		bytesTotal = 0;
+		currentFPS = 0;
+		decodedFrames = 0;
+		time = 0;
+		videoCodec = AppendedVideo.NO_VIDEO_CODEC;
 	}
 
 	// Event Handlers
@@ -2150,18 +2295,20 @@ class NetStream extends EventDispatcher
 	@:noCompletion private function video_onLoadMetaData(event:Dynamic):Void
 	{
 		#if (js && html5)
-		if (__video == null) return;
+		if (__video == null || __isAppending) return;
+
+		__metaData = {
+			width: __video.videoWidth,
+			height: __video.videoHeight,
+			duration: __video.duration
+		};
 
 		if (client != null)
 		{
 			try
 			{
 				var handler = client.onMetaData;
-				handler({
-					width: __video.videoWidth,
-					height: __video.videoHeight,
-					duration: __video.duration
-				});
+				handler(__metaData);
 			}
 			catch (e:Dynamic) {}
 		}
@@ -2199,7 +2346,7 @@ class NetStream extends EventDispatcher
 	@:noCompletion private function video_onTimeUpdate(event:Dynamic):Void
 	{
 		#if (js && html5)
-		if (__video == null) return;
+		if (__video == null || __isAppending) return;
 
 		time = __video.currentTime;
 		#end
@@ -2213,6 +2360,52 @@ class NetStream extends EventDispatcher
 	}
 
 	// Get & Set Methods
+	@:noCompletion private function get_bufferTime():Float
+	{
+		return __bufferTime;
+	}
+
+	@:noCompletion private function set_bufferTime(value:Float):Float
+	{
+		return __bufferTime = value > 0.1 ? value : 0.1;
+	}
+
+	@:noCompletion private function get_client():Dynamic
+	{
+		return __client;
+	}
+
+	@:noCompletion private function set_client(value:Dynamic):Dynamic
+	{
+		if (value == null) throw new TypeError("Error #2004: One of the parameters is invalid.", 2004);
+
+		return __client = value;
+	}
+
+	@:noCompletion private function get_info():NetStreamInfo
+	{
+		var droppedFrames = 0;
+		var audioSize = 0;
+		var videoSize = 0;
+
+		#if (lime >= "8.4.0")
+		if (__player != null) droppedFrames = __player.getDroppedFrames();
+		if (__player != null && __isAppending)
+		{
+			var player:AppendPlayer = cast __player;
+			audioSize = player.getSize(false);
+			videoSize = player.getSize(true);
+		}
+		#end
+
+		var bytesPerSecond:Float = 0;
+		if (__metaData != null && bytesTotal > 0 && __metaData.duration > 0) bytesPerSecond = bytesTotal / __metaData.duration;
+
+		return new NetStreamInfo(0, 0, 0, 0, 0, 0, 0, 0, 0, bytesPerSecond, droppedFrames, audioSize, videoSize,
+			0, audioCodec != AppendedVideo.NO_AUDIO_CODEC ? bufferLength : 0, videoCodec != AppendedVideo.NO_VIDEO_CODEC
+			|| __resourceName != null ? bufferLength : 0, 0, 0, 0, 0, __metaData, null, null, __resourceName, __resourceName == null && !__isAppending);
+	}
+
 	@:noCompletion private function get_soundTransform():SoundTransform
 	{
 		return __soundTransform.clone();
@@ -2225,7 +2418,11 @@ class NetStream extends EventDispatcher
 			__soundTransform.pan = value.pan;
 			__soundTransform.volume = value.volume;
 
-			#if html5
+			#if (lime >= "8.4.0")
+			if (__player != null) __player.updateSound();
+			#end
+
+			#if (js && html5)
 			if (__video != null)
 			{
 				__video.volume = SoundMixer.__soundTransform.volume * __soundTransform.volume;
@@ -2239,20 +2436,25 @@ class NetStream extends EventDispatcher
 	@:noCompletion private function get_speed():Float
 	{
 		#if (js && html5)
-		return __video != null ? __video.playbackRate : 1;
-		#else
-		return 1;
+		if (__video != null && !__isAppending) return __video.playbackRate;
 		#end
+		return __speed;
 	}
 
 	@:noCompletion private function set_speed(value:Float):Float
 	{
-		#if (js && html5)
-		return __video != null ? __video.playbackRate = value : value;
-		#else
-		return value;
+		__speed = value;
+
+		#if (lime >= "8.4.0")
+		if (__player != null) __player.updateSound();
 		#end
+
+		#if (js && html5)
+		if (__video != null) __video.playbackRate = value;
+		#end
+		return value;
 	}
+
 }
 #else
 typedef NetStream = flash.net.NetStream;

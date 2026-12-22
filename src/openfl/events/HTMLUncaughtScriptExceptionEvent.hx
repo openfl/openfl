@@ -69,9 +69,7 @@ class HTMLUncaughtScriptExceptionEvent extends Event
 
 		this.exceptionValue = exceptionValue;
 
-		// A script can throw a string or a number as well
-		if (!Reflect.isObject(exceptionValue) || (exceptionValue is String)) return;
-
+		// A script can throw a string or a number as well, which have none
 		var value:Dynamic = Reflect.getProperty(exceptionValue, "stackTrace");
 
 		if (value != null)

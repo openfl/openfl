@@ -10,9 +10,8 @@ import utest.Test;
 	`replace()`, `replaceFunction()`, `search()` and `split()` serve.
 
 	The expected values are Flash Player's: its output for Ruffle's tests
-	string_match, string_replace, string_search and string_split, and the
-	answers AIR 32 (air-oracle) gave to the probes kept with the notes of this
-	work. A String given where a RegExp is expected is ActionScript 3.0's
+	string_match, string_replace, string_search and string_split, and AIR 32's
+	answers. A String given where a RegExp is expected is ActionScript 3.0's
 	`new RegExp(String(p), "")`, as the tests write it. On Flash the tests call
 	Flash Player's own String methods.
 **/
@@ -57,7 +56,7 @@ class RegExpStringTest extends Test
 
 	public function test_matchLastIndex()
 	{
-		// AIR 32 (air-oracle): what a global match leaves in lastIndex
+		// AIR 32: what a global match leaves in lastIndex
 		var re = new RegExp("a", "g");
 		re.lastIndex = 5;
 		Assert.equals("a,a", show(match("aXa", re)));
@@ -124,7 +123,7 @@ class RegExpStringTest extends Test
 		Assert.equals(0, search(subject, new RegExp("A", "")));
 		Assert.equals(-1, search(str, new RegExp("Ruffle Test Object", "")));
 
-		// AIR 32 (air-oracle): search counts code points, and leaves lastIndex
+		// AIR 32: search counts code points, and leaves lastIndex
 		Assert.equals(1, search("\u{1F600}a", new RegExp("a")));
 		Assert.equals(1, search("éa", new RegExp("a")));
 		Assert.equals(2, search("\u{1F600}\u{1F600}a", new RegExp("a")));
@@ -170,7 +169,7 @@ class RegExpStringTest extends Test
 		var r = new RegExp("(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)");
 		Assert.equals("<b>#bbc", replace("abbbbbbbbb#bbc", r, "<$10>"));
 
-		// AIR 32 (air-oracle), with (a)(b)? on "xaby" and "xay", and eleven groups on "x1234567890ay"
+		// AIR 32, with (a)(b)? on "xaby" and "xay", and eleven groups on "x1234567890ay"
 		var cases = [
 			"$0" => ["x$0y", "x$0y", "x$0y"], "$00" => ["x$00y", "x$00y", "x$00y"], "$01" => ["xa1y", "xa1y", "x11y"], "$1" => ["xay", "xay", "x1y"],
 			"$10" => ["xa0y", "xa0y", "x0y"], "$11" => ["xa1y", "xa1y", "xay"], "$2" => ["xby", "xy", "x2y"], "$&" => ["xaby", "xay", "x1234567890ay"],
@@ -188,7 +187,7 @@ class RegExpStringTest extends Test
 		}
 		// a two-digit reference below 10 moves on by two characters only, as Flash Player does
 		Assert.equals("b2-a1", replace("ab", new RegExp("(a)(b)"), "$02-$01"));
-		// AIR 32 (air-oracle): $' stops at a NUL, $` does not
+		// AIR 32: $' stops at a NUL, $` does not
 		var nul = String.fromCharCode(0);
 		Assert.equals("[]" + nul + "b", replace("a" + nul + "b", new RegExp("a"), "[$']"));
 		Assert.equals("b[bc]c", replace("b" + nul + "ac", new RegExp(nul + "a"), "[$`c]"));
@@ -199,7 +198,7 @@ class RegExpStringTest extends Test
 
 	public function test_replaceDollarEdges()
 	{
-		// AIR 32 (air-oracle): a digit, or what stands next to the digits, after a $, with eleven groups
+		// AIR 32: a digit, or what stands next to the digits, after a $, with eleven groups
 		var eleven = new RegExp("(1)(2)(3)(4)(5)(6)(7)(8)(9)(0)(a)");
 		var cases = [
 			"$:" => "x$:y", "$/" => "x$/y", "$09" => "x99y", "$08" => "x88y", "$010" => "x110y", "$11" => "xay", "$12" => "x12y", "$1:" => "x1:y",
@@ -226,7 +225,7 @@ class RegExpStringTest extends Test
 		Assert.equals("undefinedbbbb", replaceFunction("abbbb", new RegExp("a"), function(arguments) return "undefined"));
 		// the arguments: the match, each group (an empty string when unset), the index and the subject
 		Assert.equals("<<a,a,,,2,<<a>>>>", replaceFunction("<<a>>", new RegExp("(a)(b)?|(c)"), join));
-		// AIR 32 (air-oracle)
+		// AIR 32
 		Assert.equals("ab\u00e9,a,,\u00e9,0,ab\u00e9", replaceFunction("ab\u00e9", new RegExp("(a)(x)?b(\u00e9)"), join));
 		Assert.equals("\u00e9a,,a,2,\u00e9abb", replaceFunction("\u00e9ab", new RegExp("(x)?(a)"), join));
 		Assert.equals("-aa", replaceFunction("aaa", new RegExp("a"), function(arguments) return "-"));
@@ -241,7 +240,7 @@ class RegExpStringTest extends Test
 
 	public function test_replaceLoops()
 	{
-		// AIR 32 (air-oracle): the string loop runs while lastIndex <= length, the function loop while lastIndex < length
+		// AIR 32: the string loop runs while lastIndex <= length, the function loop while lastIndex < length
 		var dash = function(arguments:Array<Dynamic>) return "-";
 		Assert.equals("-a-b-c-", replace("abc", new RegExp("x*", "g"), "-"));
 		Assert.equals("-a-b-c", replaceFunction("abc", new RegExp("x*", "g"), dash));
@@ -268,7 +267,7 @@ class RegExpStringTest extends Test
 
 	public function test_replaceFunctionIndex()
 	{
-		// AIR 32 (air-oracle): the function gets the index counted in UTF-8 bytes
+		// AIR 32: the function gets the index counted in UTF-8 bytes
 		var index = function(arguments:Array<Dynamic>) return "<" + arguments[arguments.length - 2] + ">";
 		Assert.equals("é<2>", replaceFunction("éa", new RegExp("a"), index));
 		Assert.equals("\u{1F600}<4>", replaceFunction("\u{1F600}a", new RegExp("a"), index));
@@ -281,8 +280,8 @@ class RegExpStringTest extends Test
 
 	public function test_codePoints()
 	{
-		// AIR 32 (air-oracle): UTF-16 code units, the characters a RegExp reads there, and the UTF-8 bytes they take. A lone
-		// surrogate reads as U+FFFD; Neko's strings hold none, and are given U+FFFD itself.
+		// AIR 32: UTF-16 code units, the characters a RegExp reads there, and the UTF-8 bytes they take. A lone surrogate
+		// reads as U+FFFD; Neko's strings hold none, and are given U+FFFD itself.
 		var cases = [
 			{units: [0x7F], points: [0x7F], bytes: 1},
 			{units: [0x80], points: [0x80], bytes: 2},
@@ -326,8 +325,8 @@ class RegExpStringTest extends Test
 	#if neko
 	public function test_malformedUtf8()
 	{
-		// AIR 32 (air-oracle): the characters in the string ByteArray.readUTFBytes() makes of these bytes. Neko's strings are
-		// the bytes themselves.
+		// AIR 32: the characters in the string ByteArray.readUTFBytes() makes of these bytes. Neko's strings are the bytes
+		// themselves.
 		var cases = [
 			"80" => "80", "bf" => "bf", "c0" => "c0", "c3" => "c3", "c3 28" => "c3 28", "c3 a9" => "e9", "c2 80" => "80", "df bf" => "7ff",
 			"e0 a0 80" => "800", "e4 b8" => "e4 b8", "e4 b8 41" => "e4 b8 41", "e4 41 b8" => "e4 41 b8", "e4 b8 80" => "4e00", "ef bf bf" => "ffff",
@@ -365,7 +364,7 @@ class RegExpStringTest extends Test
 
 	public function test_splitRules()
 	{
-		// AIR 32 (air-oracle)
+		// AIR 32
 		Assert.equals(1, split("", new RegExp("x")).length);
 		Assert.equals(1, split("", new RegExp("(?:)")).length);
 		Assert.equals(1, split("", new RegExp("")).length);
@@ -402,7 +401,7 @@ class RegExpStringTest extends Test
 
 	public function test_invalidPattern()
 	{
-		// AIR 32 (air-oracle): an invalid pattern finds nothing
+		// AIR 32: an invalid pattern finds nothing
 		var re = new RegExp("(", "g");
 		re.lastIndex = 2;
 		Assert.equals("", show(match("abc", re)));

@@ -252,6 +252,20 @@ class ClipboardDataTest extends Test
 	}
 	#end
 
+	#if (js && html5)
+	public function test_setData_fileListInABrowser()
+	{
+		// A page has no File objects
+		eachClipboard(function(clipboard)
+		{
+			var files:Array<Dynamic> = [];
+			Assert.isFalse(clipboard.setData(ClipboardFormats.FILE_LIST_FORMAT, files));
+			Assert.isFalse(clipboard.setDataHandler(ClipboardFormats.FILE_LIST_FORMAT, function():Dynamic return files));
+			Assert.isFalse(clipboard.hasFormat(ClipboardFormats.FILE_LIST_FORMAT));
+		});
+	}
+	#end
+
 	public function test_filePromises_areAnEmptyListWhereThereAreNone()
 	{
 		eachClipboard(function(clipboard)
@@ -504,6 +518,7 @@ class ClipboardDataTest extends Test
 	#if (js && html5 && lime >= "8.4.0")
 	@:access(lime._internal.backend.html5.HTML5Clipboard)
 	@:access(lime.app.Application)
+	@:access(lime.system.Clipboard)
 	public function test_generalClipboard_afterAPasteInABrowser()
 	{
 		// Without this class, Lime keeps to itself what it would give the browser: the user's clipboard is left alone
@@ -531,6 +546,8 @@ class ClipboardDataTest extends Test
 		clipboard.setData("own", 6);
 		clipboard.clear();
 		Assert.equals(0, clipboard.formats.length);
+		// Lime would write this again with the next item
+		Assert.equals(0, Lambda.count(LimeClipboard.__items));
 		clipboard.setData("own", 7);
 		Assert.same(["own"], clipboard.formats);
 		clipboard.clear();

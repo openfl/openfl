@@ -208,6 +208,78 @@ class LocaleIDTest extends Test
 		Assert.equals("fr-FR@ab=cd-ef;gh", new LocaleID("fr-FR@ab=cd_ef;gh").name);
 	}
 
+	public function test_getKeysAndValues_oddNames()
+	{
+		// a name, the same as Flash writes it, and its keywords
+		for (line in [
+			"EN-us;Collation=B|en-US;collation=B|collation=B",
+			"EN-us;A=B|en-us;a=b|",
+			"en;NU|en;nu|nu=",
+			"en;NU=1;CA=2;NU=5;CO=7|en;nu=1;CA=2;NU=5;CO=7|CA=2,CO=7,NU=5,nu=1",
+			"EN-us@A=B;!c=D;e=F|en-us@a=b;!c=d;e=f|",
+			"EN-us@!A=1|en-US@!A=1|",
+			"EN-us@Collation=B;!c=D;eg=F|en-US@collation=B;!c=D;eg=F|collation=B",
+			"EN-us@Collation=1;nu=2;NU=3;collation=4|en-US@collation=1;nu=2;NU=3;collation=4|NU=3,collation=1,nu=2",
+			"EN-us@Collation=B;;nu=1|en-US@collation=B;;nu=1|collation=B",
+			"EN-us@Collation=B;1=2;nu=1|en-US@collation=B;1=2;nu=1|1=2,collation=B,nu=1",
+			"EN-us@Collation=B; nu=1|en-US@collation=B; nu=1|collation=B",
+			"EN@Collation=B@nu=D|en@collation=B@nu=D|collation=B",
+			"EN;nu=1@collation=2|en;nu=1@collation=2|nu=1",
+			"en@NU=;CA=2;NU=3|en@nu=;CA=2;NU=3|nu=",
+			"en@NU=a-b;CA=a@b;CO=3|en@nu=a-b;CA=a@b;CO=3|CA=a,CO=3,nu=a-b",
+			"en@NU=1 ;CA=2|en@nu=1 ;CA=2|nu=1",
+			"en@NU=1;C=2;CO=3|en@nu=1;C=2;CO=3|C=2,CO=3,nu=1",
+			"en@nu=1;CA;CO=3;KN=4|en@nu=1;CA;CO=3;KN=4|CA=,CO=3,KN=4,nu=1",
+			"en@nu=a;CA=1|en@nu=a;CA=1|CA=1,nu=a",
+			"en@nu=ab;CA=1|en@nu=ab;ca=1|ca=1,nu=ab",
+			"en@nu=1;CA=1|en@nu=1;CA=1|CA=1,nu=1",
+			"en@nu=12;CA=1|en@nu=12;ca=1|ca=1,nu=12",
+			"en@nu=ABC;CA=1|en@nu=ABC;ca=1|ca=1,nu=ABC",
+			"en@nu=a-b;CA=1|en@nu=a-b;CA=1|CA=1,nu=a-b",
+			"en@nu=abcd1;CA=1|en@nu=abcd1;ca=1|ca=1,nu=abcd1",
+			"en@nu=1abcd;CA=1|en@nu=1abcd;CA=1|CA=1,nu=1abcd",
+			"en@nu=a1;CA=1|en@nu=a1;CA=1|CA=1,nu=a1",
+			"en@nu=ab1c;CA=1|en@nu=ab1c;ca=1|ca=1,nu=ab1c",
+			"en@NU=ab;C1=ab;CA=1|en@nu=ab;C1=ab;CA=1|C1=ab,CA=1,nu=ab",
+			";NU=1|;nu=1|nu=1",
+			"_US;NU=1|-US;nu=1|nu=1",
+			";|;|",
+			"_;NU=1|-;nu=1|",
+			"en@nu=abcdef;CA=1;CO=2|en@nu=abcdef;ca=1;CO=2|CO=2,ca=1,nu=abcdef",
+			"en@nu=abcdef;CA=abcdef;CO=abcdef;KN=3|en@nu=abcdef;ca=abcdef;co=abcdef;kn=3|ca=abcdef,co=abcdef,kn=3,nu=abcdef",
+			"en@nu=1;CA=abcdef;CO=2;KN=3|en@nu=1;CA=abcdef;CO=2;KN=3|CA=abcdef,CO=2,KN=3,nu=1",
+			"en@nu=abcdef@CA=abcdef;CO=2|en@nu=abcdef@CA=abcdef;CO=2",
+			"en@nu;CA=abcdef;CO=1|en@nu;CA=abcdef;CO=1"
+		])
+		{
+			var parts = line.split("|");
+			var locale = new LocaleID(parts[0]);
+			Assert.equals(parts[1], locale.name);
+			if (parts.length < 3) continue;
+			var object:Dynamic = locale.getKeysAndValues();
+			var pairs = [for (key in Reflect.fields(object)) key + "=" + Reflect.field(object, key)];
+			pairs.sort(Reflect.compare);
+			Assert.equals(parts[2], pairs.join(","), line);
+		}
+	}
+
+	public function test_getKeysAndValues_status()
+	{
+		// a repeated keyword has the value it had first
+		for (name in ["de@nu;ca=b;nu=a", "de@ca=a;nu;co=1;nu=2", "de@co;nu=1;co", "de@ca=b;nu"])
+		{
+			var locale = new LocaleID(name);
+			locale.getKeysAndValues();
+			Assert.isTrue(locale.lastOperationStatus == LastOperationStatus.UNEXPECTED_TOKEN, name);
+		}
+		for (name in ["de@nu;ca=b", "de@co=x;ca;co=1", "de@co=x;ca;co=1@nu", "de"])
+		{
+			var locale = new LocaleID(name);
+			locale.getKeysAndValues();
+			Assert.isTrue(locale.lastOperationStatus == LastOperationStatus.NO_ERROR, name);
+		}
+	}
+
 	public function test_getKeysAndValues_isNewEachTime()
 	{
 		var locale = new LocaleID("de@collation=phonebook");

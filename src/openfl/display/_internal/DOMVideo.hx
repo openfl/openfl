@@ -16,8 +16,9 @@ class DOMVideo
 
 		if (video.__active)
 		{
-			renderer.element.removeChild(video.__stream.__video);
+			renderer.element.removeChild(video.__activeElement);
 			video.__active = false;
+			video.__activeElement = null;
 		}
 		#end
 	}
@@ -25,19 +26,27 @@ class DOMVideo
 	public static function render(video:Video, renderer:DOMRenderer):Void
 	{
 		#if (js && html5)
-		if (video.stage != null && video.__stream != null && video.__worldVisible && video.__renderable)
+		var element:Dynamic = video.__getElement();
+
+		if (video.stage != null && element != null && !video.__isCleared() && video.__worldVisible && video.__renderable)
 		{
+			if (video.__active && video.__activeElement != element)
+			{
+				clear(video, renderer);
+			}
+
 			if (!video.__active)
 			{
-				renderer.__initializeElement(video, video.__stream.__video);
+				renderer.__initializeElement(video, element);
 				video.__active = true;
+				video.__activeElement = element;
 				video.__dirty = true;
 			}
 
 			if (video.__dirty)
 			{
-				video.__stream.__video.width = Std.int(video.__width);
-				video.__stream.__video.height = Std.int(video.__height);
+				element.width = Std.int(video.__width);
+				element.height = Std.int(video.__height);
 				video.__dirty = false;
 			}
 
