@@ -76,8 +76,8 @@ class NetConnection extends EventDispatcher
 	@SuppressWarnings("checkstyle:FieldDocComment")
 	@:noCompletion @:dox(hide) public static inline var CONNECT_FAILED:String = "NetConnection.Connect.Failed";
 
-	// addresses with nothing after one of these are refused
-	@:noCompletion private static var __protocols:Array<String> = ["http", "https", "rtmp", "rtmpe", "rtmps", "rtmpt", "rtmpte"];
+	// what Flash Media Server speaks, which OpenFL does not
+	@:noCompletion private static var __mediaProtocols:Array<String> = ["rtmp", "rtmpe", "rtmps", "rtmpt", "rtmpte"];
 
 	@:noCompletion private var __client:Dynamic;
 	@:noCompletion private var __connected:Bool = false;
@@ -569,15 +569,19 @@ class NetConnection extends EventDispatcher
 	**/
 	public function connect(command:String, p1 = null, p2 = null, p3 = null, p4 = null, p5 = null):Void
 	{
+		// as in Flash Player, spaces after the protocol count unless it is a media server's
+		var address = command != null ? StringTools.ltrim(command) : "null";
+		var protocol = address.substring(0, address.indexOf(":")).toLowerCase();
+		var isMedia = __mediaProtocols.indexOf(protocol) != -1;
+		if (command == ""
+			|| ((protocol == "http" || protocol == "https") && address.length == protocol.length + 1)
+			|| (isMedia && StringTools.rtrim(address).length == protocol.length + 1))
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
 		if (__statusEventCount > 0)
 		{
 			throw new Error("Error #2132: NetConnection.connect cannot be called from a netStatus event handler.", 2132);
-		}
-
-		var protocol = __getProtocol(command);
-		if (command == "" || (__protocols.indexOf(protocol) != -1 && StringTools.trim(command).length == protocol.length + 1))
-		{
-			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
 
 		// an open connection is closed first
@@ -590,7 +594,7 @@ class NetConnection extends EventDispatcher
 			__connected = true;
 			__dispatchStatus({code: NetConnection.CONNECT_SUCCESS, level: "status"});
 		}
-		else if (protocol != null && (protocol == "rtmfp" || StringTools.startsWith(protocol, "rtmp")))
+		else if (isMedia || protocol == "rtmfp")
 		{
 			__connectTimer = Timer.delay(function()
 			{
@@ -711,12 +715,6 @@ class NetConnection extends EventDispatcher
 			throw e;
 		}
 		__statusEventCount--;
-	}
-
-	@:noCompletion private static function __getProtocol(command:String):String
-	{
-		var index = command != null ? command.indexOf(":") : -1;
-		return index != -1 ? StringTools.trim(command.substring(0, index)).toLowerCase() : null;
 	}
 
 	// Get & Set Methods

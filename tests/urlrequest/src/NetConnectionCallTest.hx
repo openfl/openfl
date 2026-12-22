@@ -7,11 +7,13 @@ import openfl.errors.ReferenceError;
 import openfl.errors.TypeError;
 import openfl.events.AsyncErrorEvent;
 import openfl.events.NetStatusEvent;
+import openfl.events.UncaughtErrorEvent;
 import openfl.net.NetConnection;
 import openfl.net.ObjectEncoding;
 import openfl.net.Responder;
 import openfl.utils.ByteArray;
 import openfl.utils.Namespace;
+import openfl.Lib;
 import openfl.Vector;
 import utest.Assert;
 import utest.Test;
@@ -22,6 +24,9 @@ import utest.Test;
 	the same machine. No request is made here, so that this runs without an
 	application: `NetConnectionServerTest` makes them, in AIR as well.
 **/
+@:access(haxe.Timer)
+@:access(openfl.display.LoaderInfo)
+@:access(openfl.display.DisplayObject)
 @:access(openfl.net.NetConnection)
 @:access(openfl.net._internal.RemotingGateway)
 class NetConnectionCallTest extends Test
@@ -498,6 +503,8 @@ class NetConnectionCallTest extends Test
 			var errors = headers ? callClient(client, [header("a", true), header("b", false), header("c", true)], []) : callClient(client, [],
 				[message("a", "05"), message("b", "05"), message("c", "05")]);
 			Assert.equals(2, errors.length);
+			Assert.isFalse(errors[0].bubbles);
+			Assert.isFalse(errors[0].cancelable);
 			Assert.equals("Error #2095: flash.net.NetConnection was unable to invoke callback a.", errors[0].text);
 			Assert.equals(error, errors[0].error);
 			Assert.equals("Error #2095: flash.net.NetConnection was unable to invoke callback b.", errors[1].text);
@@ -556,6 +563,145 @@ class NetConnectionCallTest extends Test
 		connection.connect(URI);
 		Assert.equals("NetConnection.Connect.Closed status", log.join(","));
 		Assert.isFalse(connection.connected);
+	}
+
+	// Media servers are not supported, so what follows is what comes in AIR when there is none
+	public function test_connect_media_server()
+	{
+		connect();
+		for (uri in ["rtmp://127.0.0.1/a", "RTMPS://127.0.0.1/a", " rtmpte://127.0.0.1/a", "rtmfp://127.0.0.1/a"])
+		{
+			connection.close();
+			log = [];
+			connection.connect(uri);
+			Assert.isNull(connection.__gateway, uri);
+			Assert.equals(0, log.length);
+			Assert.equals(uri, connection.uri);
+			var timer = connection.__connectTimer;
+			Assert.notNull(timer);
+			if (timer == null) continue;
+			timer.run();
+			Assert.equals("NetConnection.Connect.Failed error", log.join(","));
+			Assert.isFalse(connection.connected);
+			connection.close();
+			Assert.equals(1, log.length);
+
+			// nor does it fail after it was closed
+			connection.connect(uri);
+			connection.close();
+			Assert.equals("NetConnection.Connect.Failed error,NetConnection.Connect.Closed status", log.join(","));
+			Assert.isNull(connection.__connectTimer);
+			connection.close();
+			Assert.equals(2, log.length);
+		}
+
+		for (uri in ["rtmpx://127.0.0.1/a", "rtmp ://127.0.0.1/a"])
+		{
+			connection.connect(uri);
+			Assert.notNull(connection.__gateway, uri);
+		}
+	}
+
+	#if !(js && html5) // where the browser says what it can take
+	public function test_send_to_other_protocols()
+	{
+		connect();
+		for (uri in ["ftp://127.0.0.1/a", "gateway", "httpx://127.0.0.1/a"])
+		{
+			connection.connect(uri);
+			connection.call("a", respond("A"));
+			log = [];
+			connection.__gateway.__send();
+			Assert.equals("NetConnection.Call.Failed error [HTTP: Failed] [" + uri + "]", log.join(","));
+			Assert.equals(0, connection.__gateway.requestCount);
+		}
+	}
+	#end
+
+	#if !js
+	public function test_calls_of_a_frame_are_sent_once()
+	{
+		connect();
+		var count = haxe.Timer.sRunningTimers.length;
+		connection.call("a", respond("A"));
+		Assert.equals(count + 1, haxe.Timer.sRunningTimers.length);
+		connection.call("b", respond("B"));
+		Assert.equals(count + 1, haxe.Timer.sRunningTimers.length);
+		connection.__gateway.__takeCalls();
+		connection.call("c", respond("C"));
+		Assert.equals(count + 2, haxe.Timer.sRunningTimers.length);
+		haxe.Timer.sRunningTimers.splice(count, 2);
+	}
+	#end
+
+	public function test_uncaught()
+	{
+		var loaderInfo = Lib.current.__loaderInfo;
+		if (loaderInfo == null) Lib.current.__loaderInfo = openfl.display.LoaderInfo.create(null);
+		var events:Array<UncaughtErrorEvent> = [];
+		var listener = function(event:UncaughtErrorEvent)
+		{
+			events.push(event);
+			event.preventDefault();
+		};
+		Lib.current.__loaderInfo.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, listener);
+
+		// what is no error is lost
+		connection = new NetConnection();
+		connection.connect(null);
+		connection.close();
+		Assert.equals(0, events.length);
+
+		connection.connect(URI);
+		connection.client = {b: 5};
+		connection.__gateway.__takeCalls();
+		connection.__gateway.__receive(200, fromHex(packet([message("b", "05")])), new Map());
+		Assert.equals(1, events.length);
+		Assert.isTrue((events[0].error is AsyncErrorEvent));
+		Assert.isTrue(events[0].bubbles);
+		Assert.isTrue(events[0].cancelable);
+
+		connection.__gateway.__takeCalls();
+		connection.__gateway.__receive(404, null, new Map());
+		Assert.equals(2, events.length);
+		var event:NetStatusEvent = events[1].error;
+		Assert.equals("NetConnection.Call.Failed", event.info.code);
+		Assert.isFalse(event.bubbles);
+		Assert.isFalse(event.cancelable);
+
+		listen();
+		connection.addEventListener(AsyncErrorEvent.ASYNC_ERROR, function(_) log.push("async"));
+		connection.__gateway.__takeCalls();
+		connection.__gateway.__receive(200, fromHex(packet([message("b", "05")])), new Map());
+		connection.__gateway.__takeCalls();
+		connection.__gateway.__receive(500, null, new Map());
+		Assert.equals("async,NetConnection.Call.Failed error [HTTP: Status 500] [" + URI + "]", log.join(","));
+		Assert.equals(2, events.length);
+
+		Lib.current.__loaderInfo.uncaughtErrorEvents.removeEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, listener);
+		Lib.current.__loaderInfo = loaderInfo;
+	}
+
+	// it can connect again after a listener that failed
+	public function test_connect_after_error_in_listener()
+	{
+		connection = new NetConnection();
+		var error = new Error("mine");
+		var listener = function(_) throw error;
+		connection.addEventListener(NetStatusEvent.NET_STATUS, listener);
+		var caught:Dynamic = null;
+		try
+		{
+			connection.connect(null);
+		}
+		catch (e:Dynamic)
+		{
+			caught = e;
+		}
+		Assert.equals(error, caught);
+		connection.removeEventListener(NetStatusEvent.NET_STATUS, listener);
+		connection.connect(null);
+		Assert.isTrue(connection.connected);
 	}
 
 	public function test_connect_again_under_way()

@@ -99,7 +99,7 @@ class RemotingPacket
 		try
 		{
 			var count = input.readUnsignedShort();
-			while (count-- > 0 && input.bytesAvailable > 0)
+			while (count-- > 0)
 			{
 				var name = input.readUTF();
 				var mustUnderstand = input.readBoolean();

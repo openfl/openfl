@@ -89,17 +89,21 @@ class RemotingGateway
 		var responders = __responders;
 		var data = __takeCalls();
 
+		var address = StringTools.ltrim(uri);
 		#if !(js && html5)
-		// nothing else can take a request, and Lime would read a file
-		var address = uri.toLowerCase();
-		if (!StringTools.startsWith(address, "http:") && !StringTools.startsWith(address, "https:"))
+		// nothing else can take a request, and Lime would read a file, also when
+		// the protocol is in capitals
+		var index = address.indexOf(":");
+		var protocol = address.substring(0, index).toLowerCase();
+		if (protocol != "http" && protocol != "https")
 		{
 			__receive(0, null, responders);
 			return;
 		}
+		address = protocol + address.substr(index);
 		#end
 
-		var request = new URLRequest(uri);
+		var request = new URLRequest(address);
 		request.method = URLRequestMethod.POST;
 		request.contentType = "application/x-amf";
 		request.data = data;

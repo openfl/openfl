@@ -7,6 +7,7 @@ import openfl.events.Event;
 import openfl.events.NetStatusEvent;
 import openfl.events.ProgressEvent;
 import openfl.events.ServerSocketConnectEvent;
+import openfl.events.UncaughtErrorEvent;
 import openfl.net.NetConnection;
 import openfl.net.ObjectEncoding;
 import openfl.net.Responder;
@@ -116,6 +117,44 @@ class NetConnectionServerTest extends Test
 				Assert.equals(2, gateway.requests.length);
 				Assert.equals("00030000000100016200022f32000000050a00000000", gateway.body);
 			}));
+		}));
+	}
+
+	@:timeout(10000)
+	public function test_address_in_capitals(async:Async)
+	{
+		if (!start(async)) return;
+		var uri = StringTools.replace(gateway.uri, "http:", " HTTP:");
+		connection.connect(uri);
+		Assert.equals(uri, connection.uri);
+		gateway.answer("200 OK", "0000" + "0000" + "0001" + "000b2f312f6f6e526573756c7400046e756c6c00000001" + "05");
+		connection.addEventListener(NetStatusEvent.NET_STATUS, function(_) finish(async, function() Assert.fail(log.join(","))));
+		connection.call("a", respond("A", async, function()
+		{
+			Assert.equals("A null", log.join(","));
+			Assert.equals("POST /gateway HTTP/1.1", gateway.requests[0]);
+		}));
+	}
+
+	@:timeout(10000)
+	public function test_result_error(async:Async)
+	{
+		if (!start(async)) return;
+		var error = new Error("mine");
+		var events = openfl.Lib.current.loaderInfo.uncaughtErrorEvents;
+		var listener = function(event:UncaughtErrorEvent)
+		{
+			log.push("uncaught " + (event.error == error));
+			event.preventDefault();
+		};
+		events.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, listener);
+		gateway.answer("200 OK", "0000" + "0000" + "0002" + "000b2f312f6f6e526573756c7400046e756c6c00000001" + "05" + "000b2f322f6f6e526573756c7400046e756c6c00000001" + "05");
+		connection.connect(gateway.uri);
+		connection.call("a", new Responder(function(value:Dynamic) throw error));
+		connection.call("b", respond("B", async, function()
+		{
+			Assert.equals("uncaught true,B null", log.join(","));
+			events.removeEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, listener);
 		}));
 	}
 
