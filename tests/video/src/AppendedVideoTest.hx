@@ -556,6 +556,11 @@ class AppendedVideoTest extends Test
 		setup();
 		append([avcConfig(0, "config"), avc(0, true, "1")]);
 		Assert.equals("1 1 40", table(video.write(0).bytes, "stts"));
+
+		// A file cannot say that time goes back
+		setup();
+		append([avcConfig(0, "config"), avc(0, true, "1"), avc(40, false, "2"), avc(20, false, "3")]);
+		Assert.equals("2 1 40 2 0", table(video.write(0).bytes, "stts"));
 	}
 
 	// The boxes in the entry that says how the samples are compressed, after fields of a known size
@@ -585,6 +590,14 @@ class AppendedVideoTest extends Test
 			Assert.equals(rates[i], rateOf(bytesOf([0x10 | (i >> 1), (i & 1) << 7 | 0x10])));
 		// Or written out, in 24 bits
 		Assert.equals(37800, rateOf(bytesOf([0x17, 0x80 | (37800 >> 17), (37800 >> 9) & 0xFF, (37800 >> 1) & 0xFF, 0x10])));
+		// More can follow a rate that has a number, and two numbers have no rate
+		Assert.equals(44100, rateOf(bytesOf([0x12, 0x10, 0x56, 0xE5, 0])));
+		Assert.equals(44100, rateOf(bytesOf([0x16, 0x90])));
+
+		// A file without pictures lasts as long as its sound
+		setup();
+		append([aacConfig(0, CONFIG), aac(0, "1")]);
+		Assert.equals(23, int32(box(video.write(0).bytes, "moov/mvhd"), 16));
 	}
 
 	private function tracks(bytes:Bytes):Array<Bytes>
@@ -771,6 +784,9 @@ class AppendedVideoTest extends Test
 		Assert.equals("320x192", size([baseline, cycle, ue(1), "0", ue(19), ue(11), whole, "0"]));
 
 		Assert.equals("0x0", size([]));
+		// One that is cut short goes on with zeros: a block in each of two fields
+		var result = MP4Writer.getVideoSize(configOf(baseline).sub(0, 12));
+		Assert.equals("16x32", result.width + "x" + result.height);
 	}
 
 	public function test_getVideoSizeOfHighProfiles():Void

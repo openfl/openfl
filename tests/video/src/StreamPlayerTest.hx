@@ -161,6 +161,17 @@ class StreamPlayerTest extends Test
 		Assert.equals(500000, source.at);
 	}
 
+	public function test_resumeWithoutSource():Void
+	{
+		// Before the file is there
+		var player = createPlayer(source);
+		player.pause();
+		player.resume();
+		Assert.equals("Pause.Notify Unpause.Notify", news());
+		Assert.isFalse(player.isPaused);
+		Assert.equals("", source.takeLog());
+	}
+
 	public function test_filePaused():Void
 	{
 		var player = createPlayer(source);
