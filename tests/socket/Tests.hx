@@ -10,6 +10,9 @@ class Tests
 		runner.addCase(new DatagramSocketTest());
 		runner.addCase(new LocalConnectionTest());
 		runner.addCase(new NetworkInfoTest());
+		#if !flash
+		runner.addCase(new WebSocketTest());
+		#end
 		Report.create(runner);
 		#if sys
 		var done = false;
@@ -39,6 +42,9 @@ class Tests
 	static function pump():Void
 	{
 		openfl.Lib.current.dispatchEvent(new openfl.events.Event(openfl.events.Event.ENTER_FRAME));
+		#if (lime_cffi && lime >= "8.4.0")
+		lime._internal.backend.native.NativeWebSocket.__update();
+		#end
 		#if lime_cffi
 		// Lime's haxe.Timer, which NativeApplication.updateTimer() advances in an app;
 		// before Lime 8.2, stop() leaves null in sRunningTimers

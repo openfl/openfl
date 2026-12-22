@@ -40,29 +40,7 @@ class Context3DDisplayObject
 		{
 			renderer.__setBlendMode(displayObject.__worldBlendMode);
 			renderer.__pushMaskObject(displayObject);
-
-			if (displayObject.__renderTransform3D != null)
-			{
-				renderBackground3D(displayObject, renderer);
-			}
-			else
-			{
-				var context = renderer.__context3D;
-
-				var rect = Rectangle.__pool.get();
-				rect.setTo(0, 0, displayObject.width, displayObject.height);
-				renderer.__pushMaskRect(rect, displayObject.__renderTransform);
-
-				#if lime
-				var color:ARGB = (displayObject.opaqueBackground : ARGB);
-				context.__clear(true, color.r / 0xFF, color.g / 0xFF, color.b / 0xFF, 1, 0, 0, Context3DClearMask.COLOR);
-				#end
-
-				renderer.__popMaskRect();
-
-				Rectangle.__pool.release(rect);
-			}
-
+			renderBackground(displayObject, renderer);
 			renderer.__popMaskObject(displayObject);
 		}
 
@@ -72,8 +50,33 @@ class Context3DDisplayObject
 		}
 	}
 
-	// The opaqueBackground of an object drawn in 3D, as AIR 32 (air-oracle) draws it: the box of its content,
-	// in its plane, drawn as a quad of an opaque pixel colored with the background color
+	public static function renderBackground(displayObject:DisplayObject, renderer:OpenGLRenderer):Void
+	{
+		if (displayObject.__renderTransform3D != null)
+		{
+			renderBackground3D(displayObject, renderer);
+		}
+		else
+		{
+			var context = renderer.__context3D;
+
+			var rect = Rectangle.__pool.get();
+			rect.setTo(0, 0, displayObject.width, displayObject.height);
+			renderer.__pushMaskRect(rect, displayObject.__renderTransform);
+
+			#if lime
+			var color:ARGB = (displayObject.opaqueBackground : ARGB);
+			context.__clear(true, color.r / 0xFF, color.g / 0xFF, color.b / 0xFF, 1, 0, 0, Context3DClearMask.COLOR);
+			#end
+
+			renderer.__popMaskRect();
+
+			Rectangle.__pool.release(rect);
+		}
+	}
+
+	// The opaqueBackground of an object drawn in 3D, as AIR 32 draws it: the box of its content, in its
+	// plane, drawn as a quad of an opaque pixel colored with the background color
 	private static function renderBackground3D(displayObject:DisplayObject, renderer:OpenGLRenderer):Void
 	{
 		var context = renderer.__context3D;

@@ -10,6 +10,7 @@ import openfl.display._internal.CairoShape;
 import openfl.display._internal.CairoSimpleButton;
 import openfl.display._internal.CairoTextField;
 import openfl.display._internal.CairoTilemap;
+import openfl.display._internal.CairoVideo;
 import openfl.display._internal.Plane3D;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
@@ -161,7 +162,7 @@ class CairoRenderer extends DisplayObjectRenderer
 		{
 			if (object.__renderTransform3D != null)
 			{
-				// A 2D object inside a 3D one clips in its plane, as AIR 32 (air-oracle) draws it
+				// A 2D object inside a 3D one clips in its plane, as AIR 32 draws it
 				cairo.save();
 				__rectPath3D(object, object.__scrollRect);
 				var fillRule = cairo.fillRule;
@@ -257,7 +258,7 @@ class CairoRenderer extends DisplayObjectRenderer
 			case TEXT_FIELD:
 				CairoTextField.renderDrawable(cast object, this);
 			case VIDEO:
-				// TODO
+				CairoVideo.renderDrawable(cast object, this);
 			case TILEMAP:
 				CairoTilemap.renderDrawable(cast object, this);
 			default:
@@ -366,7 +367,7 @@ class CairoRenderer extends DisplayObjectRenderer
 			case TEXT_FIELD:
 				CairoTextField.renderDrawableMask(cast object, this);
 			case VIDEO:
-				// TODO
+				CairoVideo.renderDrawableMask(cast object, this);
 			case TILEMAP:
 				CairoTilemap.renderDrawableMask(cast object, this);
 			default:

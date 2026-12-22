@@ -9,6 +9,7 @@ import openfl.display3D.textures.TextureBase;
 import openfl.display._internal.SamplerState;
 import openfl.utils._internal.Float32Array;
 import openfl.utils._internal.Log;
+import openfl.display.Shader;
 import openfl.display.ShaderParameterType;
 import openfl.errors.IllegalOperationError;
 import openfl.utils.ByteArray;
@@ -43,6 +44,21 @@ import lime.utils.BytePointer;
 
 	You cannot create a Program3D object directly; use the Context3D `createProgram()`
 	method instead.
+
+	A sampler of an AGAL program reads the texture that `Context3D.setTextureAt()` sets
+	for the number of its register. A program in GLSL, uploaded with `uploadSources()`,
+	has names instead, and each of its samplers gets a number from its name when the
+	sources are uploaded:
+
+	1. A name that ends in a number from 0 to 15, such as `u_tex1`, gives the sampler that
+	number, whatever else the name is and wherever it is declared. Of samplers with the
+	same number, the first one declared gets it.
+	2. The other samplers get the lowest numbers that are left, in the order in which they
+	are declared, those of the vertex program first.
+
+	A sampler that the program declares but does not use keeps its number, so that the
+	others do not depend on what the driver's compiler leaves out. Of an array of samplers
+	only the first element gets a number.
 **/
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')
@@ -50,6 +66,7 @@ import lime.utils.BytePointer;
 #end
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display3D.textures.TextureBase)
+@:access(openfl.display.Shader)
 @:access(openfl.display.ShaderInput)
 @:access(openfl.display.ShaderParameter)
 @:access(openfl.display.Stage)
@@ -71,7 +88,6 @@ import lime.utils.BytePointer;
 	@:noCompletion private var __glProgram:GLProgram;
 	@:noCompletion private var __glslAttribNames:Array<String>;
 	@:noCompletion private var __glslAttribTypes:Array<ShaderParameterType>;
-	@:noCompletion private var __glslSamplerNames:Array<String>;
 	@:noCompletion private var __glslUniformLocations:Array<GLUniformLocation>;
 	@:noCompletion private var __glslUniformNames:Array<String>;
 	@:noCompletion private var __glslUniformTypes:Array<ShaderParameterType>;
@@ -99,7 +115,6 @@ import lime.utils.BytePointer;
 		{
 			__glslAttribNames = new Array();
 			__glslAttribTypes = new Array();
-			__glslSamplerNames = new Array();
 			__glslUniformLocations = new Array();
 			__glslUniformNames = new Array();
 			__glslUniformTypes = new Array();
@@ -418,6 +433,8 @@ import lime.utils.BytePointer;
 		**BETA**
 
 		Uploads a pair of rendering programs expressed in GLSL (GL Shader Language).
+
+		The description of this class says which texture each of their samplers reads.
 	**/
 	public function uploadSources(vertexSource:String, fragmentSource:String):Void
 	{
@@ -448,12 +465,10 @@ import lime.utils.BytePointer;
 
 		// Sort by index
 
-		var samplerNames = __glslSamplerNames;
 		var attribNames = __glslAttribNames;
 		var attribTypes = __glslAttribTypes;
 		var uniformNames = __glslUniformNames;
 
-		__glslSamplerNames = new Array();
 		__glslAttribNames = new Array();
 		__glslAttribTypes = new Array();
 		__glslUniformLocations = new Array();
@@ -461,11 +476,21 @@ import lime.utils.BytePointer;
 		var gl = __context.gl;
 		var index:Int, location;
 
-		for (name in samplerNames)
+		// The texture units of the samplers belong to the program, so they are set once. OpenGL sets them in
+		// the program that is in use, and the context has to find its own in use again.
+		var samplerNames = __getSamplerNames(vertexSource, fragmentSource);
+		var current = __context.__contextState.program;
+		gl.useProgram(__glProgram);
+
+		for (sampler in 0...samplerNames.length)
 		{
-			index = cast gl.getUniformLocation(__glProgram, name);
-			__glslSamplerNames[index] = name;
+			if (samplerNames[sampler] != null)
+			{
+				gl.uniform1i(gl.getUniformLocation(__glProgram, samplerNames[sampler]), sampler);
+			}
 		}
+
+		gl.useProgram(current != null ? current.__glProgram : null);
 
 		for (i in 0...attribNames.length)
 		{
@@ -784,6 +809,53 @@ import lime.utils.BytePointer;
 		return __samplerStates[sampler];
 	}
 
+	// The names of the samplers that the sources declare, by the number of the texture that each one reads
+	@:noCompletion private static function __getSamplerNames(vertexSource:String, fragmentSource:String):Array<String>
+	{
+		var source = Shader.__stripGLComments(vertexSource + "\n" + fragmentSource);
+		var declaration = ~/\buniform\s+((lowp|mediump|highp)\s+)?sampler\w+\s+([^;]+);/;
+		var declared = new Array<String>();
+
+		while (declaration.match(source))
+		{
+			for (name in declaration.matched(3).split(","))
+			{
+				name = StringTools.trim(name.split("[")[0]);
+				if (declared.indexOf(name) == -1) declared.push(name);
+			}
+
+			source = declaration.matchedRight();
+		}
+
+		var names = new Array<String>();
+		var others = new Array<String>();
+		var number = ~/[^0-9]([0-9]{1,2})$/;
+
+		for (name in declared)
+		{
+			var sampler = number.match(name) ? Std.parseInt(number.matched(1)) : 16;
+
+			if (sampler < 16 && names[sampler] == null)
+			{
+				names[sampler] = name;
+			}
+			else
+			{
+				others.push(name);
+			}
+		}
+
+		var sampler = 0;
+
+		for (name in others)
+		{
+			while (names[sampler] != null) sampler++;
+			names[sampler] = name;
+		}
+
+		return names;
+	}
+
 	@:noCompletion private function __markDirty(isVertex:Bool, index:Int, count:Int):Void
 	{
 		if (__format == GLSL) return;
@@ -821,11 +893,8 @@ import lime.utils.BytePointer;
 				continue;
 			}
 
-			if (StringTools.startsWith(type, "sampler"))
-			{
-				__glslSamplerNames.push(name);
-			}
-			else
+			// __getSamplerNames() finds the samplers
+			if (!StringTools.startsWith(type, "sampler"))
 			{
 				var parameterType:ShaderParameterType = switch (type)
 				{

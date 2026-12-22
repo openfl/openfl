@@ -20,13 +20,13 @@ import utest.Assert;
 import utest.Test;
 
 // Draws 3D display objects with BitmapData.draw(), which draws with the software renderer (Cairo on native
-// targets), and compares where each object is drawn with where AIR 32 (air-oracle) draws the same scene,
-// as DisplayObject3DRenderTest does for the stage: the box of each color within 2 pixels, its extreme points
+// targets), and compares where each object is drawn with where AIR 32 draws the same scene, as
+// DisplayObject3DRenderTest does for the stage: the box of each color within 2 pixels, its extreme points
 // along the diagonals within 3, and some pixels' colors. Each scene is in a container with its own
 // projection (focal length 500, center (250, 250)), which draws the same on a stage of any size, or with no
-// stage; AIR's pictures are of a 500 x 500 stage. On an 800 x 600 stage drawn with OpenGL, the scene is
-// also drawn on the stage by the renderer and compared the same way. With OPENFL_TEST_PICTURES set to a
-// folder, the pictures are saved there.
+// stage; AIR's pictures are of a 500 x 500 stage. On an 800 x 600 stage drawn with OpenGL, the scene is also
+// drawn on the stage by the renderer and compared the same way. With OPENFL_TEST_PICTURES set to a folder,
+// the pictures are saved there.
 class DisplayObject3DDrawTest extends Test
 {
 	#if (!flash && lime)

@@ -1,5 +1,7 @@
 package;
 
+import openfl.errors.Error;
+import openfl.errors.TypeError;
 import openfl.geom.Matrix3D;
 import openfl.geom.Orientation3D;
 import openfl.geom.Vector3D;
@@ -404,7 +406,7 @@ class Matrix3DTest extends Test
 		assertVector3DnearEquals(v1[1], v2[1], 0.1);
 		assertVector3DnearEquals(v1[2], v2[2], 0.25);
 
-		// AIR 32 (air-oracle) gives these
+		// AIR 32 gives these
 		assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0), translation, 1e-4);
 		assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458806991577148, 0), scale, 1e-5);
 		assertVector3DnearEquals(new Vector3D(0.7657665610313416, 0.041654616594314575, 0.6408208608627319, 0.034858036786317825), rotation, 1e-5);
@@ -422,7 +424,7 @@ class Matrix3DTest extends Test
 		assertVector3DnearEquals(v1[1], v2[1]);
 		assertVector3DnearEquals(v1[2], v2[2]);
 
-		// AIR 32 (air-oracle) gives these
+		// AIR 32 gives these
 		assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0), translation, 1e-4);
 		assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458806991577148, 0), scale, 1e-5);
 		assertVector3DnearEquals(new Vector3D(0.7662321925163269, 0.04167994484305382, 0.6412105560302734, 3.0718624591827393), rotation, 1e-5);
@@ -440,7 +442,7 @@ class Matrix3DTest extends Test
 		assertVector3DnearEquals(v1[1], v2[1]);
 		assertVector3DnearEquals(v1[2], v2[2]);
 
-		// AIR 32 (air-oracle) gives these
+		// AIR 32 gives these
 		assertVector3DnearEquals(new Vector3D(-7.586604595184326, 67.77572631835938, 971.8057250976563, 0), translation, 1e-4);
 		assertVector3DnearEquals(new Vector3D(6.749508857727051, 0.2938079237937927, 1.6458806991577148, 0), scale, 1e-5);
 		assertVector3DnearEquals(new Vector3D(2.59696102142334, -1.3632254600524902, 0.5542957782745361, 0), rotation, 1e-5);
@@ -448,10 +450,9 @@ class Matrix3DTest extends Test
 
 	public function test_decomposeAsFlash()
 	{
-		// AIR 32 (air-oracle) gives these: the axes are made perpendicular first, so a skew is dropped, a
-		// mirrored matrix gets a negative z scale, Euler angles have no special case at 90 degrees, and the
-		// axis and angle are those of the quaternion; recompose() then gives the matrix without the skew
-		#if !flash
+		// AIR 32 gives these: the axes are made perpendicular first, so a skew is dropped, a mirrored
+		// matrix gets a negative z scale, Euler angles have no special case at 90 degrees, and the axis and
+		// angle are those of the quaternion; recompose() then gives the matrix without the skew
 		checkDecompose(new Matrix3D(Vector.ofArray([2.0, 3, 0, 0, 4, 5, 0, 0, 0, 0, 1, 0, 6, 7, 8, 1])), [
 			[[6, 7, 8, 0], [3.1415927410125732, 0, 0.9827937483787537, 1.3151302903214383e-30], [3.605551242828369, 0.5547003746032715, -1, 0], [2, 3, 0, 0,
 				0.4615386128425598, -0.30769240856170654, -4.849344747981377e-8, 0, 7.274014990343858e-8, -4.849342971624537e-8, 1, 0, 6, 7, 8, 1]],
@@ -524,15 +525,13 @@ class Matrix3DTest extends Test
 			[[0, 0, 0, 0], [0, 0, 0, 0], [0.5, 0.5, 0.5, 0], [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1]],
 			[[0, 0, 0, 0], [0, 0, 0, 1], [0.5, 0.5, 0.5, 0], [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1]]
 		]);
-		#end
 	}
 
 	public function test_decomposeEdgesAsFlash()
 	{
-		// AIR 32 (air-oracle) gives these: a mirrored matrix whose sign only the whole determinant shows; half
-		// turns and more about axes leaning every way, each quaternion from its largest component; ties
-		// between the largest go to the first (x, then y), and a trace of exactly 0 is not counted as above 0
-		#if !flash
+		// AIR 32 gives these: a mirrored matrix whose sign only the whole determinant shows; half turns and
+		// more about axes leaning every way, each quaternion from its largest component; ties between the
+		// largest go to the first (x, then y), and a trace of exactly 0 is not counted as above 0
 		checkComponents(m3([-1.0, 2.0, -2.0, 0.0, -2.0, -2.0, -1.0, 0.0, 1.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0]), Orientation3D.EULER_ANGLES, [0, 0, 0, 0],
 			[-0.4636474549770355, 0.7297276854515076, 2.0344438552856445, 2.0653636634095437e-35], [3, 3, -0.1666666865348816, 0]);
 		checkComponents(m3([-1.0, 2.0, -2.0, 0.0, -2.0, -2.0, -1.0, 0.0, 1.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0]), Orientation3D.AXIS_ANGLE, [0, 0, 0, 0],
@@ -624,6 +623,7 @@ class Matrix3DTest extends Test
 		checkComponents(m3([0.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]), Orientation3D.QUATERNION, [0, 0, 0, 0], [0.5,
 			-0.5, 0.5, 0.5], [1, 1, 1, 0]);
 
+		#if !flash
 		// With an axis of no length, AIR gives values of no meaning (uninitialized ones); OpenFL keeps
 		// them finite, the other axes as they are
 		for (raw in [[0.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1], [1.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1],
@@ -645,7 +645,7 @@ class Matrix3DTest extends Test
 		Assert.equals(0.0, m3([1.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1]).decompose()[2].y);
 		Assert.equals(0.0, m3([1.0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 1, 2, 3, 1]).decompose()[2].z);
 
-		// decomposeToOutput() fills the vectors it is given, all of them
+		// decomposeToOutput(), OpenFL's own, fills the vectors it is given, all of them
 		var output = new Vector<Vector3D>();
 		var position = new Vector3D(9, 9, 9, 9), rotation = new Vector3D(1, 2, 3, 4), scale = new Vector3D(5, 6, 7, 8);
 		output.push(position);
@@ -708,24 +708,26 @@ class Matrix3DTest extends Test
 		assertMatrix3DnearEquals(new Matrix3D(), matrix3D);
 	}
 
-	#if flash
-	@Ignored
-	#end
 	public function test_interpolateTo()
 	{
-		var m1 = Vector.ofArray([3.0, 2.0, 7.0, 1.0, 5.0, 1.0, 1.1, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 3.2, 1.0]);
+		// AIR 32 gives these: as interpolate(), into the matrix itself, from it to toMat
+		var from = new Matrix3D(Vector.ofArray([3.0, 2.0, 7.0, 1.0, 5.0, 1.0, 1.1, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 3.2, 1.0]));
+		var to = new Matrix3D(Vector.ofArray([1.0, 10.0, 2.0, 1.0, 2.0, 4.0, 2.0, 1.0, 3.0, 6.0, 1.0, 0.0, 0.0, 0.0, 3.5, 1.0]));
 
-		var m2 = Vector.ofArray([1.0, 10.0, 2.0, 1.0, 2.0, 4.0, 2.0, 1.0, 3.0, 6.0, 1.0, 0.0, 0.0, 0.0, 3.5, 1.0]);
+		for (percent in [-0.5, 0, 0.3, 0.5, 1, 1.5])
+		{
+			var matrix3D = from.clone();
+			matrix3D.interpolateTo(to, percent);
+			assertRawData([for (value in Matrix3D.interpolate(from, to, percent).rawData) value], matrix3D);
+		}
 
-		#if !flash // TODO: For non-flash it behaves weirdly
-		var result = Vector.ofArray([2.0, 6.0, 4.5, 1.0, 3.5, 2.5, 1.55, 0.5, 1.5, 3.5, 1.0, 0.0, 0.0, 0.0, 3.35, 1.0]);
+		from.interpolateTo(to, 0.5);
+		assertRawData(BETWEEN, from);
 
-		var matrix3D = new Matrix3D(m1);
-		matrix3D.interpolateTo(new Matrix3D(m2), 0.5);
-
-		assertMatrix3DnearEquals(new Matrix3D(result), matrix3D);
-		#end
+		assertTypeError("Error #2007: Parameter toMat must be non-null.", function() from.interpolateTo(null, 0));
+		assertRawData(BETWEEN, from);
 	}
+
 
 	public function test_invert()
 	{
@@ -737,17 +739,28 @@ class Matrix3DTest extends Test
 
 		assertMatrix3DnearEquals(expected, matrix3D);
 	}
+	public function test_invert_determinant()
+	{
+		// AIR 32 gives these: any matrix whose determinant is not 0 has an inverse, however small it is, and
+		// one whose determinant is 0 stays as it is
+		var matrix3D = m3([1e-3, 0, 0, 0, 0, 1e-3, 0, 0, 0, 0, 1e-6, 0, 1, 2, 3, 1]);
+		Assert.isTrue(matrix3D.invert());
+		Assert.floatEquals(1e3, matrix3D.rawData[0], 1e-3);
+		Assert.floatEquals(1e3, matrix3D.rawData[5], 1e-3);
+		Assert.floatEquals(1e6, matrix3D.rawData[10], 1);
+		Assert.floatEquals(-1e3, matrix3D.rawData[12], 1e-3);
 
-	@Ignored
+		matrix3D = m3([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1]);
+		Assert.isFalse(matrix3D.invert());
+		assertRawData([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1], matrix3D);
+	}
+
+
 	public function test_pointAt()
 	{
-		#if flash
 		var matrix3D = new Matrix3D();
-		matrix3D.pointAt(new Vector3D(1, 1, 1, 1), new Vector3D(2, 2, 2, 2), new Vector3D(3, 3, 3, 3));
 
-		// var expected = new Matrix3D (Vector.ofArray ([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
-		// assertMatrix3DnearEquals (expected, matrix3D);
-
+		// AIR 32 gives these; test_pointAtAsFlash has the rest
 		matrix3D.pointAt(new Vector3D(1, 1, 1, 1));
 
 		var expected = new Matrix3D(Vector.ofArray([
@@ -770,23 +783,16 @@ class Matrix3DTest extends Test
 		]));
 		assertMatrix3DnearEquals(expected, matrix3D);
 
-		matrix3D.pointAt(new Vector3D(2, 2, 2, 2), new Vector3D(1, 1, 1, 1));
-
-		var expected = new Matrix3D(Vector.ofArray([
-			0.6666666269302368,  0.6666666269302368, -0.3333333134651184, 0, -0.3333333134651184, 0.6666666269302368, 0.6666666269302368, 0,
-			0.6666666269302368, -0.3333333134651184,  0.6666666269302368, 0,                   0,                  0,                  0, 1
-		]));
+		assertTypeError("Error #2007: Parameter position must be non-null.", function() matrix3D.pointAt(null));
 		assertMatrix3DnearEquals(expected, matrix3D);
-		#end
 	}
 
 	public function test_pointAtAsFlash()
 	{
-		// AIR 32 (air-oracle) gives these: the at axis (by default +y) turns toward the position, the up
-		// axis (+z) toward the screen's up (0, -1, 0) made perpendicular to it; the scales go along the
-		// turned frame as forward z, up y and the third x; nothing changes where the position is the
-		// matrix's own, straight up or down from it, or at and up are parallel
-		#if !flash
+		// AIR 32 gives these: the at axis (by default +y) turns toward the position, the up axis (+z)
+		// toward the screen's up (0, -1, 0) made perpendicular to it; the scales go along the turned
+		// frame as forward z, up y and the third x; nothing changes where the position is the matrix's
+		// own, straight up or down from it, or at and up are parallel
 		checkPointAt(new Matrix3D(), [new Vector3D(2, 2, 2, 2), new Vector3D(0, 1, 0, 0), new Vector3D(0, 0, 1, 0)], [0.7071067690849304, 0,
 			-0.7071067690849304, 0, 0.5773502588272095, 0.5773502588272095, 0.5773502588272095, 0, 0.40824827551841736, -0.8164965510368347,
 			0.40824827551841736, 0, 0, 0, 0, 1]);
@@ -826,7 +832,6 @@ class Matrix3DTest extends Test
 		checkPointAt(translated(1, 1, 1), [new Vector3D(-2, 5, 4), new Vector3D(1, 2, 2), new Vector3D(-1, 1, 3)], [0.5943650603294373, 0.7774603366851807,
 			0.20563490688800812, 0, -0.728664755821228, 0.6288281679153442, -0.2713352143764496, 0, -0.34026139974594116, 0.011433243751525879,
 			0.9402614831924438, 0, 1, 1, 1, 1]);
-		#end
 	}
 
 	public function test_prepend()
@@ -1102,28 +1107,115 @@ class Matrix3DTest extends Test
 		Assert.equals(expected[14], actual[11]);
 	}
 
-	#if flash
-	@Ignored
-	#end
 	public function test_interpolate()
 	{
-		var m1 = Vector.ofArray([3.0, 2.0, 7.0, 1.0, 5.0, 1.0, 1.1, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 3.2, 1.0]);
+		// AIR 32 gives these: the position goes in a straight line, the rotation by the shortest turn between
+		// the two, and the scales, the skews and the w row are dropped, at both ends too
+		var from = new Matrix3D(Vector.ofArray([3.0, 2.0, 7.0, 1.0, 5.0, 1.0, 1.1, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 3.2, 1.0]));
+		var to = new Matrix3D(Vector.ofArray([1.0, 10.0, 2.0, 1.0, 2.0, 4.0, 2.0, 1.0, 3.0, 6.0, 1.0, 0.0, 0.0, 0.0, 3.5, 1.0]));
 
-		var m2 = Vector.ofArray([1.0, 10.0, 2.0, 1.0, 2.0, 4.0, 2.0, 1.0, 3.0, 6.0, 1.0, 0.0, 0.0, 0.0, 3.5, 1.0]);
+		assertRawData([-0.23391127586364746, -0.39782997965812683, 0.8871396780014038, 0, 0.3680458962917328, 0.8083183169364929, 0.45952555537223816, 0,
+			-0.8999042510986328, 0.4339963495731354, -0.04265506565570831, 0, 0, 0, 3.200000047683716, 1], Matrix3D.interpolate(from, to, 0));
+		assertRawData(BETWEEN, Matrix3D.interpolate(from, to, 0.5));
+		assertRawData([0, 0.7999998331069946, -0.5999999642372131, 0, -0.9230767488479614, -0.23076915740966797, -0.3076922297477722, 0, -0.38461536169052124,
+			0.5538460612297058, 0.7384615540504456, 0, 0, 0, 3.5, 1], Matrix3D.interpolate(from, to, 1));
 
-		#if !flash // TODO: For non-flash it behaves weirdly
-		var result = Vector.ofArray([2.0, 6.0, 4.5, 1.0, 3.5, 2.5, 1.55, 0.5, 1.5, 3.5, 1.0, 0.0, 0.0, 0.0, 3.35, 1.0]);
+		// The two are as they were
+		assertRawData([3, 2, 7, 1, 5, 1, 1.1, 0, 0, 1, 1, 0, 0, 0, 3.2, 1], from);
+		assertRawData([1, 10, 2, 1, 2, 4, 2, 1, 3, 6, 1, 0, 0, 0, 3.5, 1], to);
 
-		var m1_matrix3D = new Matrix3D(m1);
-		var m2_matrix3D = new Matrix3D(m2);
+		// Half a turn has no shorter way: it goes the positive one, from either end
+		var half = 0.7071067690849304;
+		var turns = [
+			{raw: [1.0, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1], to: [1.0, 0, 0, 0, 0, half, half, 0, 0, -half, half, 0, 0, 0, 0, 1], from: [1.0, 0, 0, 0, 0, -half, half, 0, 0, -half, -half, 0, 0, 0, 0, 1]},
+			{raw: [-1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1], to: [half, 0, -half, 0, 0, 1, 0, 0, half, 0, half, 0, 0, 0, 0, 1], from: [-half, 0, -half, 0, 0, 1, 0, 0, half, 0, -half, 0, 0, 0, 0, 1]},
+			{raw: [-1.0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], to: [half, half, 0, 0, -half, half, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], from: [-half, half, 0, 0, -half, -half, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]}
+		];
 
-		var result_matrix3D = Matrix3D.interpolate(m1_matrix3D, m2_matrix3D, 0.5);
+		for (turn in turns)
+		{
+			var turned = new Matrix3D(Vector.ofArray(turn.raw));
+			assertRawData(turn.to, Matrix3D.interpolate(new Matrix3D(), turned, 0.25));
+			assertRawData(turn.from, Matrix3D.interpolate(turned, new Matrix3D(), 0.25));
+			assertRawData(turn.raw, Matrix3D.interpolate(turned, turned, 0.25));
+		}
 
-		assertMatrix3DnearEquals(new Matrix3D(result), result_matrix3D);
-		#end
+		// Without a scale, the ends are the two matrices, and percent stays between them
+		from = euler(10, 20, 30, 1, 1, 1, 0, 0, 0);
+		to = euler(50, -40, 100, 1, 1, 1, 10, 20, 30);
+		var first:Array<Float> = [0.813797652721405, 0.46984633803367615, -0.3420201241970062, 0, -0.4409696161746979, 0.882564127445221, 0.16317591071128845,
+			0, 0.3785223066806793, 0.01802831143140793, 0.9254165887832642, 0, 0, 0, 0, 1];
+		var last:Array<Float> = [-0.1330222338438034, 0.7544065117835999, 0.6427875757217407, 0, -0.5475172400474548, -0.5965420007705688, 0.5868240594863892,
+			0, 0.8261537551879883, -0.2738766074180603, 0.49240392446517944, 0, 10, 20, 30, 1];
+		assertRawData(first, Matrix3D.interpolate(from, to, 0));
+		assertRawData(first, Matrix3D.interpolate(from, to, -0.5));
+		assertRawData(last, Matrix3D.interpolate(from, to, 1));
+		assertRawData(last, Matrix3D.interpolate(from, to, 1.5));
+		assertRawData([0.6117714643478394, 0.7699440717697144, -0.18144352734088898, 0, -0.6471256017684937, 0.6190475821495056, 0.4449813961982727, 0,
+			0.4549329876899719, -0.1548101305961609, 0.8769662380218506, 0, 2.5, 5, 7.5, 1], Matrix3D.interpolate(from, to, 0.25));
+
+		// With scales, one of them negative, each end is a turn without them. At the first end it is not the
+		// matrix's own: AIR leaves the quaternions as they come from its floats.
+		from = euler(10, 20, 30, 2, 3, 4, 1, 2, 3);
+		to = euler(-150, 60, 170, 0.5, 6, -1, 10, 20, 30);
+		assertRawData([0.7805970311164856, 0.4680531322956085, -0.41423967480659485, 0, -0.4275936186313629, 0.8832865357398987, 0.19227203726768494, 0,
+			0.4558858573436737, 0.027039267122745514, 0.8896273970603943, 0, 1, 2, 3, 1], Matrix3D.interpolate(from, to, 0));
+		assertRawData([0.9395553469657898, -0.2928796112537384, -0.1773621290922165, 0, 0.23077909648418427, 0.9243451952934265, -0.3038536012172699, 0,
+			0.25293633341789246, 0.24455580115318298, 0.9360639452934265, 0, 5.5, 11, 16.5, 1], Matrix3D.interpolate(from, to, 0.5));
+		assertRawData([0.5354560017585754, -0.7739452719688416, 0.3380763828754425, 0, 0.8107350468635559, 0.35887274146080017, -0.4625139832496643, 0,
+			0.23663409054279327, 0.5217462182044983, 0.8196250200271606, 0, 10, 20, 30, 1], Matrix3D.interpolate(from, to, 1));
+
+		assertTypeError("Error #2007: Parameter fromMat must be non-null.", function() Matrix3D.interpolate(null, to, 0));
+		assertTypeError("Error #2007: Parameter toMat must be non-null.", function() Matrix3D.interpolate(from, null, 0));
 	}
 
-	#if !flash
+	public function test_decomposeWithWRow()
+	{
+		// AIR 32 gives these: the w row is a part of the axes it measures
+		var components = m3([2, 0, 0, 0.5, 0, 3, 0, 0.25, 0, 0, 4, 0.125, 6, 7, 8, 1]).decompose();
+		assertVector3DnearEquals(new Vector3D(2, 3.0006508827209473, 4.000132083892822), components[2], 1e-5);
+
+		var matrix3D = new Matrix3D();
+		matrix3D.appendRotation(30, new Vector3D(1, 2, 3));
+		matrix3D.appendScale(2, 3, 4);
+		var rawData = matrix3D.rawData;
+		rawData[3] = 0.5;
+		rawData[7] = -0.75;
+		rawData[11] = 0.3;
+		matrix3D.rawData = rawData;
+		components = matrix3D.decompose(Orientation3D.QUATERNION);
+		assertVector3DnearEquals(new Vector3D(0.10538765788078308, 0.2382858395576477, 0.24316680431365967), components[1], 1e-5);
+		Assert.floatEquals(0.9331496953964233, components[1].w, 1e-5);
+		assertVector3DnearEquals(new Vector3D(2.3590288162231445, 2.8676631450653076, 3.558217763900757), components[2], 1e-5);
+		components = matrix3D.decompose(Orientation3D.EULER_ANGLES);
+		assertVector3DnearEquals(new Vector3D(0.3567277491092682, 0.41642388701438904, 0.623735785484314), components[1], 1e-5);
+	}
+
+	public function test_decomposeNearOne()
+	{
+		// AIR 32 gives 1 for a scale less than 0.001 away from it
+		for (value in [0.9992, 0.9995, 1.0001, 1.0009])
+		{
+			var scale = m3([value, 0, 0, 0, 0, value, 0, 0, 0, 0, -value, 0, 0, 0, 0, 1]).decompose()[2];
+			Assert.equals(1.0, scale.x);
+			Assert.equals(1.0, scale.y);
+			Assert.equals(-1.0, scale.z);
+		}
+
+		for (value in [0.9988, 1.0012])
+		{
+			var scale = m3([value, 0, 0, 0, 0, value, 0, 0, 0, 0, value, 0, 0, 0, 0, 1]).decompose()[2];
+			Assert.floatEquals(value, scale.x, 1e-6);
+			Assert.floatEquals(value, scale.y, 1e-6);
+			Assert.floatEquals(value, scale.z, 1e-6);
+		}
+	}
+
+
+	// interpolate() of the two matrices of its test, halfway
+	private static var BETWEEN:Array<Float> = [0.49253448843955994, 0.6382991671562195, 0.5915942192077637, 0, -0.24415461719036102, 0.7538095712661743,
+		-0.6100488305091858, 0, -0.8353431224822998, 0.1560295671224594, 0.5271209478378296, 0, 0, 0, 3.3499999046325684, 1];
+
 	private static function translated(x:Float, y:Float, z:Float):Matrix3D
 	{
 		var m = new Matrix3D();
@@ -1162,10 +1254,15 @@ class Matrix3DTest extends Test
 		for (i in 0...3)
 		{
 			var components = matrix.decompose(styles[i]);
+			#if flash
+			// Flash has no decomposeToOutput()
+			var toOutput = components;
+			#else
 			var output = new Vector<Vector3D>();
 			if (i == 1) output.push(new Vector3D(9, 9, 9, 9));
 			var toOutput = matrix.decomposeToOutput(styles[i], output);
 			Assert.equals(output, toOutput, pos);
+			#end
 
 			for (j in 0...3)
 			{
@@ -1202,9 +1299,7 @@ class Matrix3DTest extends Test
 			Assert.floatEquals(expected[k], matrix.rawData[k], 2e-6 * Math.max(1, Math.abs(expected[k])), "rawData " + k, pos);
 		}
 	}
-	#end
 
-	#if !flash
 	private static function m3(raw:Array<Float>):Matrix3D
 	{
 		return new Matrix3D(Vector.ofArray(raw));
@@ -1229,7 +1324,42 @@ class Matrix3DTest extends Test
 			}
 		}
 	}
-	#end
+
+	// Turned about x, y, then z, in degrees, with a scale and a position
+	private static function euler(x:Float, y:Float, z:Float, scaleX:Float, scaleY:Float, scaleZ:Float, moveX:Float, moveY:Float, moveZ:Float):Matrix3D
+	{
+		var m = new Matrix3D();
+		var radians = Math.PI / 180;
+		m.recompose(Vector.ofArray([new Vector3D(moveX, moveY, moveZ), new Vector3D(x * radians, y * radians, z * radians), new Vector3D(scaleX, scaleY, scaleZ)]));
+		return m;
+	}
+
+	private static function assertRawData(expected:Array<Float>, actual:Matrix3D, ?pos:haxe.PosInfos):Void
+	{
+		for (k in 0...16)
+		{
+			Assert.floatEquals(expected[k], actual.rawData[k], 2e-6 * Math.max(1, Math.abs(expected[k])), "rawData " + k, pos);
+		}
+	}
+
+	private static function assertTypeError(message:String, f:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		var error:Error = null;
+
+		try
+		{
+			f();
+		}
+		catch (e:TypeError)
+		{
+			error = e;
+		}
+
+		Assert.notNull(error, message, pos);
+		if (error == null) return;
+		Assert.equals(2007, error.errorID, null, pos);
+		Assert.equals(message, error.message, null, pos);
+	}
 
 	private inline function setupTestMatrix3D():Matrix3D
 	{

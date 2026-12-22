@@ -11,6 +11,7 @@ class Tests
 		runner.addCase(new Context3DBufferUsageTest());
 		runner.addCase(new Context3DClearMaskTest());
 		runner.addCase(new Context3DCompareModeTest());
+		runner.addCase(new Context3DFillModeTest());
 		runner.addCase(new Context3DMipFilterTest());
 		runner.addCase(new Context3DProfileTest());
 		runner.addCase(new Context3DProgramTypeTest());
@@ -24,6 +25,7 @@ class Tests
 		runner.addCase(new Context3DWrapModeTest());
 		runner.addCase(new CubeTextureTest());
 		runner.addCase(new IndexBuffer3DTest());
+		runner.addCase(new Program3DSourcesTest());
 		runner.addCase(new Program3DTest());
 		runner.addCase(new RectangleTextureTest());
 		runner.addCase(new Stage3DTest());

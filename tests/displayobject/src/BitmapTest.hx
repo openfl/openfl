@@ -81,4 +81,17 @@ class BitmapTest extends Test
 
 		Assert.isFalse(bitmap.smoothing);
 	}
+
+	public function test_sizeWithoutBitmapData()
+	{
+		// AIR 32 gives a scale of 0: there is no size to scale
+		var bitmap = new Bitmap();
+		bitmap.height = 50;
+		Assert.equals(0.0, bitmap.scaleY);
+		Assert.equals(0.0, bitmap.height);
+		bitmap = new Bitmap();
+		bitmap.width = 50;
+		Assert.equals(0.0, bitmap.scaleX);
+		Assert.equals(0.0, bitmap.width);
+	}
 }

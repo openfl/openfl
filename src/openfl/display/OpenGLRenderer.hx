@@ -3,6 +3,7 @@ package openfl.display;
 #if !flash
 import openfl.display._internal.Context3DBitmap;
 import openfl.display._internal.Context3DBitmapData;
+import openfl.display._internal.Context3DBlendShader;
 import openfl.display._internal.Context3DDisplayObject;
 import openfl.display._internal.Context3DDisplayObjectContainer;
 import openfl.display._internal.Context3DGraphics;
@@ -93,6 +94,8 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	@:noCompletion private var __flipped:Bool;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __gl:#if lime WebGLRenderContext #else Dynamic #end;
 	@:noCompletion private var __height:Int;
+	// Whether this draws the front of a blendShader, where nothing is behind an object at first
+	@:noCompletion private var __isGroup:Bool;
 	@:noCompletion private var __maskShader:Context3DMaskShader;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __matrix:#if lime Matrix4 #else Dynamic #end;
 	@:noCompletion private var __maskObjects:Array<DisplayObject>;
@@ -101,6 +104,8 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	@:noCompletion private var __offsetY:Int;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __projection:#if lime Matrix4 #else Dynamic #end;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __projectionFlipped:#if lime Matrix4 #else Dynamic #end;
+	// The object that __render() draws, whose own blendShader is not for this renderer to run
+	@:noCompletion private var __rootObject:IBitmapDrawable;
 	@:noCompletion private var __scrollRectMasks:ObjectPool<Shape>;
 	@:noCompletion private var __softwareRenderer:DisplayObjectRenderer;
 	@:noCompletion private var __stencilReference:Int;
@@ -120,6 +125,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		gl = context.__context.webgl;
 		__gl = gl;
 
+		__isGroup = false;
 		this.__defaultRenderTarget = defaultRenderTarget;
 		this.__flipped = (__defaultRenderTarget == null);
 
@@ -774,7 +780,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	{
 		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
-			// A 2D object inside a 3D one clips in its plane, as AIR 32 (air-oracle) draws it
+			// A 2D object inside a 3D one clips in its plane, as AIR 32 draws it
 			if (object.__renderTransform3D != null || object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
 			{
 				__pushMaskShape(object.__scrollRect, object);
@@ -861,6 +867,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 		__blendMode = null;
 		__setBlendMode(NORMAL);
+		__rootObject = object;
 
 		if (__defaultRenderTarget == null)
 		{
@@ -971,6 +978,14 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	@:noCompletion private function __renderDrawable(object:IBitmapDrawable):Void
 	{
 		if (object == null) return;
+
+		if (DisplayObject.__hasBlendShaders
+			&& object != __rootObject
+			&& object.__drawableType != BITMAP_DATA
+			&& Context3DBlendShader.render(cast object, this))
+		{
+			return;
+		}
 
 		switch (object.__drawableType)
 		{

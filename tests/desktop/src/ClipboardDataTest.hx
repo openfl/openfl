@@ -11,6 +11,13 @@ import openfl.utils.ByteArray;
 import openfl.utils.IDataInput;
 import utest.Assert;
 import utest.Test;
+#if (js && html5 && lime >= "8.4.0")
+import js.Browser;
+import lime._internal.backend.html5.HTML5Clipboard;
+import lime.app.Application as LimeApplication;
+import lime.system.Clipboard as LimeClipboard;
+import lime.system.ClipboardFormat as LimeClipboardFormat;
+#end
 #if air
 import flash.filesystem.File;
 #elseif sys
@@ -241,6 +248,20 @@ class ClipboardDataTest extends Test
 			Assert.isTrue(clipboard.setData(ClipboardFormats.FILE_LIST_FORMAT, none));
 			Assert.isFalse(clipboard.hasFormat(ClipboardFormats.FILE_LIST_FORMAT));
 			Assert.isNull(clipboard.getData(ClipboardFormats.FILE_LIST_FORMAT));
+		});
+	}
+	#end
+
+	#if (js && html5)
+	public function test_setData_fileListInABrowser()
+	{
+		// A page has no File objects
+		eachClipboard(function(clipboard)
+		{
+			var files:Array<Dynamic> = [];
+			Assert.isFalse(clipboard.setData(ClipboardFormats.FILE_LIST_FORMAT, files));
+			Assert.isFalse(clipboard.setDataHandler(ClipboardFormats.FILE_LIST_FORMAT, function():Dynamic return files));
+			Assert.isFalse(clipboard.hasFormat(ClipboardFormats.FILE_LIST_FORMAT));
 		});
 	}
 	#end
@@ -493,6 +514,49 @@ class ClipboardDataTest extends Test
 			Assert.isTrue(clipboard.getData(ClipboardFormats.TEXT_FORMAT) == "5");
 		});
 	}
+
+	#if (js && html5 && lime >= "8.4.0")
+	@:access(lime._internal.backend.html5.HTML5Clipboard)
+	@:access(lime.app.Application)
+	@:access(lime.system.Clipboard)
+	public function test_generalClipboard_afterAPasteInABrowser()
+	{
+		// Without this class, Lime keeps to itself what it would give the browser: the user's clipboard is left alone
+		var window:Dynamic = Browser.window;
+		var itemClass = window.ClipboardItem;
+		window.ClipboardItem = null;
+		var application = LimeApplication.current;
+		LimeApplication.current = new LimeApplication();
+
+		var clipboard = Clipboard.generalClipboard;
+		clipboard.clear();
+		clipboard.setData("own", 5);
+		clipboard.setData(TEXT_FORMAT, "mine");
+		// Lime dispatched its event as the text was set, but nobody else changed the clipboard
+		Assert.same(["own", TEXT_FORMAT], clipboard.formats);
+		Assert.equals("mine", LimeClipboard.text);
+
+		// This is what Lime does once the user pastes something in the page
+		HTML5Clipboard.data = [LimeClipboardFormat.HTML => "<b>theirs</b>"];
+		LimeClipboard.onUpdate.dispatch();
+		Assert.same([HTML_FORMAT], clipboard.formats);
+		Assert.equals("<b>theirs</b>", clipboard.getData(HTML_FORMAT));
+		Assert.isNull(clipboard.getData("own"));
+
+		clipboard.setData("own", 6);
+		clipboard.clear();
+		Assert.equals(0, clipboard.formats.length);
+		// Lime would write this again with the next item
+		Assert.equals(0, Lambda.count(LimeClipboard.__items));
+		clipboard.setData("own", 7);
+		Assert.same(["own"], clipboard.formats);
+		clipboard.clear();
+
+		HTML5Clipboard.data = new Map();
+		LimeApplication.current = application;
+		window.ClipboardItem = itemClass;
+	}
+	#end
 
 	public function test_nullParameters()
 	{
