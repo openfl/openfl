@@ -421,6 +421,37 @@ class DictionaryTest extends Test
 	}
 	#end
 
+	#if (haxe_ver >= 4.0 && !flash && !openfljs)
+	public function test_anyKey_copy_and_clear()
+	{
+		var object = new DictionaryTestText();
+		var dictionary = new Dictionary<Dynamic, Int>();
+		dictionary[object] = 1;
+		dictionary["a"] = 2;
+		dictionary[3] = 3;
+		dictionary[DictionaryTestEnum.Plain] = 4;
+		var map:haxe.Constraints.IMap<Dynamic, Int> = cast dictionary;
+
+		var copied = map.copy();
+		Assert.equals(1, copied.get(object));
+		Assert.equals(2, copied.get("a"));
+		Assert.equals(3, copied.get(3));
+		Assert.equals(4, copied.get(DictionaryTestEnum.Plain));
+		copied.set("b", 5);
+		Assert.isFalse(map.exists("b"));
+
+		copied.clear();
+		Assert.isFalse(copied.keys().hasNext());
+		Assert.isFalse(copied.exists(object));
+		Assert.isFalse(copied.exists(DictionaryTestEnum.Plain));
+		// a key that was an Int before is what it is set as now
+		copied.set("3", 6);
+		var key:Dynamic = copied.keys().next();
+		Assert.isTrue((key is String));
+		Assert.equals(4, count(dictionary.iterator()));
+	}
+	#end
+
 	#if (cpp && haxe_ver >= 4.0)
 	public function test_anyKey_weakKeys()
 	{
