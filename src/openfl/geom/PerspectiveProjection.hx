@@ -74,9 +74,9 @@ class PerspectiveProjection
 	/**
 		The distance between the eye or the viewpoint's origin (0,0,0) and the display object located
 		in the z axis. During the perspective transformation, the `focalLength` is calculated dynamically
-		using the angle of the field of view and a width: the stage width for the projection of a
-		display object other than the stage, 500 otherwise. Setting `focalLength` changes
-		`fieldOfView` to match.
+		using the angle of the field of view and a width: the width of the content (`loaderInfo.width`),
+		which does not change with the window, for the projection of a display object other than the
+		stage, 500 otherwise. Setting `focalLength` changes `fieldOfView` to match.
 
 		@throws ArgumentError The value is not greater than 0.
 	**/
@@ -88,7 +88,8 @@ class PerspectiveProjection
 		The projectionCenter property is an offset to the default registration point that is the upper left of the stage,
 		point (0,0). The default projection transformation center is in the middle of the stage, which means the
 		three-dimensional display objects disappear toward the center of the stage as they move backwards in the z axis.
-		A new `PerspectiveProjection` has its center at (250, 250); the root's default is the center of the stage.
+		A new `PerspectiveProjection` has its center at (250, 250); the root's default is the center of the
+		content (`loaderInfo.width` and `loaderInfo.height`), which stays when the window is resized.
 
 		Reading the property returns a copy, and setting it copies the given point.
 
@@ -97,7 +98,7 @@ class PerspectiveProjection
 	public var projectionCenter(get, set):Point;
 
 	// Set on the objects that Transform.perspectiveProjection returns: they read and write the
-	// display object's projection, as in Flash, instead of their own values
+	// display object's projection, as in Flash, while it has one, and their own values once it is removed
 	@:noCompletion private var __displayObject:DisplayObject;
 	@:noCompletion private var __fieldOfView:Float;
 	@:noCompletion private var __projectionCenter:Point;
@@ -185,48 +186,66 @@ class PerspectiveProjection
 		return output;
 	}
 
-	// The projection holding the values: this one, or the display object's. A display object that has
-	// none reads as the default and ignores changes, unless it is the stage or the root, whose default
-	// is stored when `create` is set so that it can be changed.
-	@:noCompletion private function __getSource(create:Bool):PerspectiveProjection
+	// The projection to read: the display object's while it has one, or this one
+	@:noCompletion private function __getSource():PerspectiveProjection
 	{
-		if (__displayObject == null)
-		{
-			return this;
-		}
-
-		return __displayObject.__getPerspectiveProjection(create);
+		var source = __displayObject != null ? __displayObject.__perspectiveProjection : null;
+		return source != null ? source : this;
 	}
 
-	// The display object draws again with the changed projection
-	@:noCompletion private function __setRenderDirty():Void
+	// The projection to change: the display object's, where the stage and the root store their default for
+	// it, or this one. __changed() follows.
+	@:noCompletion private function __getTarget():PerspectiveProjection
 	{
-		if (__displayObject != null)
+		var target = __displayObject != null ? __displayObject.__getPerspectiveProjection(true) : null;
+		return target != null ? target : this;
+	}
+
+	@:noCompletion private function __changed(target:PerspectiveProjection):Void
+	{
+		if (target != this)
 		{
+			// AIR 32 (air-oracle): once the display object's is removed, this one has the values it wrote last
+			__copyFrom(target);
+			// The display object draws again with the changed projection
 			__displayObject.__setRenderDirty();
 		}
 	}
 
-	// Flash measures the focal length against the stage width for a display object's projection, but
+	@:noCompletion private function __copyFrom(projection:PerspectiveProjection):Void
+	{
+		__fieldOfView = projection.__fieldOfView;
+		__projectionCenter.copyFrom(projection.__projectionCenter);
+	}
+
+	// Flash measures the focal length against the width of the content for a display object's projection, but
 	// against 500 for the stage's own and for one that belongs to no display object
 	@:noCompletion private function __getWidth():Float
 	{
 		if (__displayObject != null && __displayObject.stage != __displayObject)
 		{
-			var stage = __displayObject.stage;
-
-			if (stage == null && Lib.current != null)
-			{
-				stage = Lib.current.stage;
-			}
-
-			if (stage != null)
-			{
-				return stage.stageWidth;
-			}
+			var size = new Point();
+			__getContentSize(size);
+			return size.x;
 		}
 
 		return 500;
+	}
+
+	// The size that projections are measured against, into `size`: the content's own, in Flash the one written
+	// in the SWF file, so it stays when the window is resized. With no window, 500 by 500.
+	@:noCompletion private static function __getContentSize(size:Point):Void
+	{
+		var loaderInfo = Lib.current.__loaderInfo;
+
+		if (loaderInfo != null && loaderInfo.width > 0 && loaderInfo.height > 0)
+		{
+			size.setTo(loaderInfo.width, loaderInfo.height);
+		}
+		else
+		{
+			size.setTo(500, 500);
+		}
 	}
 
 	// Flash stores the focal length as a 32-bit float
@@ -238,25 +257,19 @@ class PerspectiveProjection
 	// Getters & Setters
 	@:noCompletion private function get_fieldOfView():Float
 	{
-		var source = __getSource(false);
-		return source != null ? source.__fieldOfView : 55;
+		return __getSource().__fieldOfView;
 	}
 
 	@:noCompletion private function set_fieldOfView(value:Float):Float
 	{
-		if (value <= 0 || value >= 180)
+		if (!(value > 0 && value < 180))
 		{
 			throw new ArgumentError("Error #2182: Invalid fieldOfView value.  The value must be greater than 0 and less than 180.", 2182);
 		}
 
-		var source = __getSource(true);
-
-		if (source != null)
-		{
-			source.__fieldOfView = value;
-			__setRenderDirty();
-		}
-
+		var target = __getTarget();
+		target.__fieldOfView = value;
+		__changed(target);
 		return value;
 	}
 
@@ -267,26 +280,20 @@ class PerspectiveProjection
 
 	@:noCompletion private function set_focalLength(value:Float):Float
 	{
-		if (value <= 0)
+		if (!(value > 0 && value < Math.POSITIVE_INFINITY))
 		{
 			throw new ArgumentError("Error #2186: Invalid focalLength " + value + ".", 2186);
 		}
 
-		var source = __getSource(true);
-
-		if (source != null)
-		{
-			source.__fieldOfView = 2 * Math.atan((__getWidth() / 2) / value) * 180 / Math.PI;
-			__setRenderDirty();
-		}
-
+		var target = __getTarget();
+		target.__fieldOfView = 2 * Math.atan((__getWidth() / 2) / value) * 180 / Math.PI;
+		__changed(target);
 		return value;
 	}
 
 	@:noCompletion private function get_projectionCenter():Point
 	{
-		var source = __getSource(false);
-		return source != null ? source.__projectionCenter.clone() : new Point(250, 250);
+		return __getSource().__projectionCenter.clone();
 	}
 
 	@:noCompletion private function set_projectionCenter(value:Point):Point
@@ -296,14 +303,9 @@ class PerspectiveProjection
 			throw new TypeError("Error #2007: Parameter point must be non-null.", 2007);
 		}
 
-		var source = __getSource(true);
-
-		if (source != null)
-		{
-			source.__projectionCenter.setTo(value.x, value.y);
-			__setRenderDirty();
-		}
-
+		var target = __getTarget();
+		target.__projectionCenter.setTo(value.x, value.y);
+		__changed(target);
 		return value;
 	}
 }

@@ -336,12 +336,15 @@ class Transform
 
 	@:noCompletion private function get_perspectiveProjection():PerspectiveProjection
 	{
-		if (__displayObject.__getPerspectiveProjection(false) == null)
+		var source = __displayObject.__getPerspectiveProjection(false);
+
+		if (source == null)
 		{
 			return null;
 		}
 
 		var projection = new PerspectiveProjection();
+		projection.__copyFrom(source);
 		projection.__displayObject = __displayObject;
 		return projection;
 	}

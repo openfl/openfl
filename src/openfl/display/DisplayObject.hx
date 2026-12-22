@@ -2626,13 +2626,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		if (stage != this)
 		{
-			// The root's projection is centered on the stage
-			var stage = this.stage != null ? this.stage : (Lib.current != null ? Lib.current.stage : null);
-
-			if (stage != null)
-			{
-				projection.__projectionCenter.setTo(stage.stageWidth / 2, stage.stageHeight / 2);
-			}
+			// The root's projection is centered in the content
+			PerspectiveProjection.__getContentSize(projection.__projectionCenter);
+			projection.__projectionCenter.setTo(projection.__projectionCenter.x / 2, projection.__projectionCenter.y / 2);
 		}
 
 		if (create)
@@ -2690,12 +2686,13 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	}
 
 	// The center of the projection that `container` has, in its space, into `center`, and the focal length
-	// it draws with: measured against the stage width for every projection, the stage's own included,
+	// it draws with: measured against the content's width for every projection, the stage's own included,
 	// though the stage's focalLength property measures against 500. A null container gives the default
 	// projection of an object that has no stage.
 	@:noCompletion private static function __getProjectionValues(container:DisplayObject, center:Point):Float
 	{
-		var stage = (container != null && container.stage != null) ? container.stage : (Lib.current != null ? Lib.current.stage : null);
+		PerspectiveProjection.__getContentSize(center);
+		var width = center.x;
 		var fieldOfView = 55.0;
 
 		if (container != null && container.__perspectiveProjection != null)
@@ -2703,17 +2700,17 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			center.copyFrom(container.__perspectiveProjection.__projectionCenter);
 			fieldOfView = container.__perspectiveProjection.__fieldOfView;
 		}
-		else if (container != null && container != container.stage && stage != null)
+		else if (container != null && container != container.stage)
 		{
-			// The root's default is centered on the stage
-			center.setTo(stage.stageWidth / 2, stage.stageHeight / 2);
+			// The root's default is centered in the content
+			center.setTo(center.x / 2, center.y / 2);
 		}
 		else
 		{
 			center.setTo(250, 250);
 		}
 
-		return PerspectiveProjection.__getFocalLength(fieldOfView, stage != null ? stage.stageWidth : 500);
+		return PerspectiveProjection.__getFocalLength(fieldOfView, width);
 	}
 
 	// The scale at which content drawn in 3D is rasterized, as a matrix: the most pixels a unit of `bounds`
