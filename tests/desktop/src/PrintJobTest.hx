@@ -437,5 +437,15 @@ class PrintJobTest extends Test
 		}
 		job.terminate();
 	}
+
+	public function test_addPage_leavesThePaperWhereNothingIsDrawn():Void
+	{
+		var job = new PrintJob();
+		job.start();
+		job.addPage(createPage(0xFF0000), new Rectangle(0, 0, 100, 100));
+		// A picture without transparency would print black there
+		Assert.equals(0, job.__bitmapData[0].getPixel32(99, 99));
+		job.terminate();
+	}
 	#end
 }
