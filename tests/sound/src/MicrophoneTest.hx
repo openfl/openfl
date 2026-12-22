@@ -8,20 +8,31 @@ import openfl.media.Microphone;
 import openfl.media.MicrophoneEnhancedMode;
 import openfl.media.MicrophoneEnhancedOptions;
 import openfl.media.SoundCodec;
+import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
 import utest.Assert;
 import utest.Test;
 #if (lime >= "8.4.0" && !flash)
 import haxe.io.Bytes;
 import lime.media.AudioInput;
+import lime.media.AudioInputDevice;
+import lime.system.PermissionStatus as LimePermissionStatus;
+import openfl.events.Event;
+import openfl.events.PermissionEvent;
+import openfl.events.StatusEvent;
+import openfl.permissions.PermissionStatus;
+import openfl.Lib;
 #end
 
 /**
 	What Adobe AIR 32 gives without a microphone, and what the ActionScript
 	3.0 reference says of one that is connected. No test opens a microphone:
-	those that hear something put the samples into the object.
+	those that hear something put the samples into the object, and those that
+	begin to listen do so to a device that does not exist.
 **/
+@:access(lime.media.AudioInput)
 @:access(openfl.media.Microphone)
+@:access(openfl.media.SoundMixer)
 class MicrophoneTest extends Test
 {
 	public function test_isSupported()
@@ -318,6 +329,13 @@ class MicrophoneTest extends Test
 			];
 		}
 
+		// Kept only for the speakers
+		Assert.equals(100, microphone.__loopBackData.length);
+		microphone.__loopBack = false;
+		hear(microphone, [1, 2, 3]);
+		Assert.equals(100, microphone.__loopBackData.length);
+		microphone.__loopBack = true;
+
 		// 22050 samples a second as 44100 on both sides, then silence
 		var samples = played();
 		Assert.same([0, 0, 0, 0, 100, 100, 100, 100, 200, 200], samples.slice(0, 10));
@@ -333,6 +351,349 @@ class MicrophoneTest extends Test
 		Assert.same([488, 488, 488, 488, 489, 489], played().slice(0, 6));
 		Assert.same([1512, 1512, 1512, 1512, 1513], played().slice(0, 5));
 	}
+
+	public function test_loopBackVolume()
+	{
+		var microphone = new Microphone();
+		microphone.rate = 44;
+		microphone.setSilenceLevel(0);
+		microphone.__loopBack = true;
+
+		function played(volume:Float, pan:Float, sample:Int):String
+		{
+			microphone.soundTransform = new SoundTransform(volume, pan);
+			hear(microphone, [sample]);
+			var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+			microphone.loopBack_onSampleData(event);
+			event.data.position = 0;
+			return Math.round(event.data.readFloat() * 32768) + " " + Math.round(event.data.readFloat() * 32768);
+		}
+
+		Assert.equals("10000 10000", played(1, 0, 10000));
+		Assert.equals("5000 5000", played(0.5, 0, 10000));
+		Assert.equals("0 0", played(0, 0, 10000));
+		// AIR's leftToLeft and rightToRight for a pan of 0.25
+		Assert.equals("8660 11180", played(1, 0.25, 10000));
+		Assert.equals("0 14142", played(1, 1, 10000));
+		Assert.equals("0 14142", played(1, 2, 10000));
+		Assert.equals("14142 0", played(1, -1, 10000));
+		Assert.equals("7071 0", played(0.5, -2, 10000));
+		// Never past the loudest, which would come out as its opposite
+		Assert.equals("32767 32767", played(1, 0, 32767));
+		Assert.equals("32767 32767", played(4, 0, 10000));
+		Assert.equals("-32768 -32768", played(4, 0, -10000));
+	}
+
+	public function test_eventsOfActivity()
+	{
+		var microphone = new Microphone();
+		var count = 0;
+		microphone.addEventListener(ActivityEvent.ACTIVITY, function(event:ActivityEvent)
+		{
+			count++;
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+		});
+		hear(microphone, [32767]);
+		Assert.equals(1, count);
+	}
+
+	#if sys
+	// A microphone that Lime cannot open
+	private function absent(name:String = "a microphone for tests"):Microphone
+	{
+		var microphone = new Microphone();
+		microphone.__device = new AudioInputDevice(name, name);
+		return microphone;
+	}
+
+	public function test_opening()
+	{
+		var microphone = absent();
+		function other(_) {}
+		function listener(_) {}
+		function second(_) {}
+		microphone.addEventListener(ActivityEvent.ACTIVITY, other);
+		Assert.isNull(microphone.__input);
+		Assert.equals(-1, microphone.activityLevel);
+
+		microphone.addEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+		var input = microphone.__input;
+		Assert.notNull(input);
+		Assert.equals(8000, input.sampleRate);
+		Assert.equals(1, input.channels);
+		Assert.equals(16, input.bitsPerSample);
+		Assert.equals(microphone.__device, input.device);
+		Assert.equals(0, microphone.activityLevel);
+		microphone.addEventListener(SampleDataEvent.SAMPLE_DATA, second);
+		microphone.removeEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+		Assert.isTrue(input == microphone.__input);
+
+		// Another rate opens it again
+		microphone.rate = 8;
+		Assert.isTrue(input == microphone.__input);
+		microphone.rate = 44;
+		Assert.isFalse(input == microphone.__input);
+		Assert.isTrue(input.__disposed);
+		input = microphone.__input;
+		Assert.equals(44100, input.sampleRate);
+
+		microphone.removeEventListener(SampleDataEvent.SAMPLE_DATA, second);
+		Assert.isNull(microphone.__input);
+		Assert.isTrue(input.__disposed);
+		Assert.equals(-1, microphone.activityLevel);
+		microphone.rate = 8;
+		Assert.isNull(microphone.__input);
+	}
+
+	public function test_openingAgain()
+	{
+		// It begins as a new one: silent, and at the first sample
+		var microphone = absent();
+		function listener(event:SampleDataEvent)
+			events.push("samples " + event.position);
+		microphone.addEventListener(ActivityEvent.ACTIVITY, function(event:ActivityEvent) events.push("activating " + event.activating));
+		for (i in 0...2)
+		{
+			microphone.addEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+			Assert.equals("activating true, samples 0", hear(microphone, [32767, 0]));
+			Assert.equals("samples 2", hear(microphone, level(0, 9000)));
+			microphone.removeEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+		}
+	}
+
+	public function test_openingForLoopBack()
+	{
+		var microphone = absent();
+		microphone.setLoopBack(false);
+		Assert.isNull(microphone.__input);
+		microphone.setLoopBack();
+		var input = microphone.__input;
+		var channel = microphone.__loopBackChannel;
+		Assert.notNull(input);
+		Assert.notNull(channel);
+		microphone.setLoopBack(true);
+		Assert.isTrue(input == microphone.__input);
+		Assert.isTrue(channel == microphone.__loopBackChannel);
+
+		// What was not played is not kept for the next time
+		microphone.setSilenceLevel(0);
+		hear(microphone, [1, 2, 3]);
+		microphone.__loopBackPosition = 0.5;
+		microphone.setLoopBack(false);
+		Assert.isNull(microphone.__input);
+		Assert.isNull(microphone.__loopBackChannel);
+		Assert.isTrue(SoundMixer.__soundChannels.indexOf(channel) == -1);
+		microphone.setLoopBack(true);
+		Assert.equals(0, microphone.__loopBackData.length);
+		Assert.equals(0, microphone.__loopBackPosition);
+		microphone.setLoopBack(false);
+	}
+
+	public function test_reading()
+	{
+		var microphone = absent();
+		var counts = [];
+		var listener = function(event:SampleDataEvent) counts.push(event.data.length >> 2);
+		microphone.setSilenceLevel(0);
+		microphone.addEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+		var input = Type.createEmptyInstance(FakeInput);
+		microphone.__input.dispose();
+		microphone.__input = input;
+
+		function frame(available:Int):String
+		{
+			input.available = available;
+			input.reads = [];
+			counts = [];
+			Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+			return input.reads.join(" ") + ", " + counts.join(" ");
+		}
+
+		Assert.equals(", ", frame(0));
+		Assert.equals("1, 1", frame(1));
+		Assert.equals("2048, 2048", frame(2048));
+		Assert.equals("2048 2048 904, 2048 2048 904", frame(5000));
+		// A device that says it has some and gives none
+		input.isStuck = true;
+		Assert.equals("5, ", frame(5));
+		input.isStuck = false;
+
+		// A listener that closes it
+		function closing(_)
+		{
+			microphone.removeEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+			microphone.removeEventListener(SampleDataEvent.SAMPLE_DATA, closing);
+		}
+		microphone.addEventListener(SampleDataEvent.SAMPLE_DATA, closing);
+		Assert.equals("2048, 2048", frame(5000));
+		Assert.isNull(microphone.__input);
+		Assert.equals(", ", frame(5000));
+	}
+
+	public function test_processing()
+	{
+		function processing(microphone:Microphone):String
+		{
+			// Never started, so this is what is asked for
+			var input = Type.createEmptyInstance(FakeInput);
+			@:privateAccess input.__processing = 0;
+			microphone.__setProcessing(input);
+			return [
+				input.echoCancellation ? "echo" : "",
+				input.noiseSuppression ? "noise" : "",
+				input.autoGain ? "gain" : ""
+			].join(" ");
+		}
+
+		var microphone = new Microphone();
+		Assert.equals("  ", processing(microphone));
+		microphone.setUseEchoSuppression(true);
+		Assert.equals("echo  ", processing(microphone));
+		microphone.setUseEchoSuppression(false);
+		// Only Speex has it
+		microphone.codec = SoundCodec.SPEEX;
+		Assert.equals(" noise ", processing(microphone));
+		microphone.noiseSuppressionLevel = 0;
+		Assert.equals("  ", processing(microphone));
+		microphone.codec = SoundCodec.NELLYMOSER;
+		microphone.noiseSuppressionLevel = -1;
+		Assert.equals("  ", processing(microphone));
+
+		microphone.__enhanced = true;
+		var options = new MicrophoneEnhancedOptions();
+		microphone.enhancedOptions = options;
+		for (mode in [
+			MicrophoneEnhancedMode.FULL_DUPLEX,
+			MicrophoneEnhancedMode.HALF_DUPLEX,
+			MicrophoneEnhancedMode.HEADSET
+		])
+		{
+			options.mode = mode;
+			Assert.equals("echo noise ", processing(microphone), mode);
+		}
+		for (mode in [MicrophoneEnhancedMode.OFF, MicrophoneEnhancedMode.SPEAKER_MUTE])
+		{
+			options.mode = mode;
+			Assert.equals(" noise ", processing(microphone), mode);
+		}
+		options.autoGain = true;
+		Assert.equals(" noise gain", processing(microphone));
+		microphone.setUseEchoSuppression(true);
+		microphone.noiseSuppressionLevel = 0;
+		Assert.equals("echo  gain", processing(microphone));
+		microphone.__enhanced = false;
+		Assert.equals("echo  ", processing(microphone));
+	}
+	#end
+
+	#if neko
+	/**
+		With devices that are not there, put in place of Lime's, which only
+		Neko allows.
+	**/
+	public function test_devices()
+	{
+		function device(name:String):AudioInputDevice
+			return new AudioInputDevice(name, "id " + name);
+
+		var devices = [device("A"), device("B"), device("C")];
+		var standard = devices[1];
+		var status = LimePermissionStatus.UNDETERMINED;
+		var requests = 0;
+		var saved = [
+			for (name in ["get_devices", "get_defaultDevice", "get_permissionStatus", "requestPermission"])
+				name => Reflect.field(AudioInput, name)
+		];
+		Reflect.setField(AudioInput, "get_devices", function() return devices);
+		Reflect.setField(AudioInput, "get_defaultDevice", function() return standard);
+		Reflect.setField(AudioInput, "get_permissionStatus", function() return status);
+		Reflect.setField(AudioInput, "requestPermission", function() requests++);
+		var microphones = Microphone.__microphones;
+		Microphone.__microphones = [];
+
+		function describe(microphone:Microphone):String
+			return microphone == null ? "null" : microphone.name + " " + microphone.index;
+
+		Assert.equals("A B C", Microphone.names.join(" "));
+		Assert.equals("B 1", describe(Microphone.getMicrophone()));
+		var first = Microphone.getMicrophone(0);
+		Assert.equals("A 0", describe(first));
+		Assert.equals("C 2", describe(Microphone.getMicrophone(2)));
+		Assert.equals("null", describe(Microphone.getMicrophone(3)));
+		Assert.isTrue(Microphone.getMicrophone() == Microphone.getMicrophone(1));
+		Assert.isTrue(Microphone.getMicrophone(-5) == Microphone.getMicrophone(1));
+		Assert.isTrue(first == Microphone.getMicrophone(0));
+		Assert.equals(3, Microphone.__microphones.length);
+		Assert.isNull(first.enhancedOptions);
+
+		// It stays the same one when the list changes
+		devices = [device("C"), device("A")];
+		Assert.isTrue(first == Microphone.getMicrophone(1));
+		Assert.equals("A 1", describe(first));
+		Assert.equals("B 0", describe(Microphone.getMicrophone()));
+		standard = devices[1];
+		Assert.isTrue(first == Microphone.getMicrophone());
+		standard = null;
+		Assert.equals("null", describe(Microphone.getMicrophone()));
+
+		var enhanced = Microphone.getEnhancedMicrophone(1);
+		Assert.isTrue(first == enhanced);
+		var options = enhanced.enhancedOptions;
+		Assert.notNull(options);
+		Assert.isTrue(options == Microphone.getEnhancedMicrophone(1).enhancedOptions);
+		enhanced.enhancedOptions = null;
+		Assert.isTrue(options == enhanced.enhancedOptions);
+		Assert.isTrue(options == Microphone.getMicrophone(1).enhancedOptions);
+		options = new MicrophoneEnhancedOptions();
+		enhanced.enhancedOptions = options;
+		Assert.isTrue(options == enhanced.enhancedOptions);
+
+		// What the user allowed
+		var told = [];
+		first.addEventListener(PermissionEvent.PERMISSION_STATUS, function(event:PermissionEvent)
+		{
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+			told.push((event.status : String));
+		});
+		first.addEventListener(StatusEvent.STATUS, function(event:StatusEvent)
+		{
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+			Assert.equals("status", event.level);
+			told.push(event.code);
+		});
+		Assert.equals("unknown", (Microphone.permissionStatus : String));
+		Assert.isTrue(first.muted);
+		first.requestPermission();
+		Assert.equals(1, requests);
+		Assert.same([], told);
+		status = LimePermissionStatus.GRANTED;
+		AudioInput.onPermission.dispatch(status);
+		Assert.same(["granted"], told);
+		Assert.equals("granted", (Microphone.permissionStatus : String));
+		Assert.isFalse(first.muted);
+		AudioInput.onPermission.dispatch(status);
+		Assert.same(["granted"], told);
+
+		// While it is open, a status event tells of every change
+		function listener(_) {}
+		first.addEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+		AudioInput.onPermission.dispatch(status);
+		status = LimePermissionStatus.DENIED;
+		AudioInput.onPermission.dispatch(status);
+		Assert.same(["granted", "Microphone.Unmuted", "Microphone.Muted"], told);
+		Assert.equals("denied", (Microphone.permissionStatus : String));
+		first.removeEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+		AudioInput.onPermission.dispatch(status);
+		Assert.equals(3, told.length);
+
+		Microphone.__microphones = microphones;
+		for (name in saved.keys())
+			Reflect.setField(AudioInput, name, saved[name]);
+	}
+	#end
 
 	public function test_getMicrophoneOfDevices()
 	{
@@ -398,3 +759,30 @@ class MicrophoneTest extends Test
 		Assert.equals("speakerMute", (MicrophoneEnhancedMode.SPEAKER_MUTE : String));
 	}
 }
+
+#if (lime >= "8.4.0" && sys && !flash)
+// Has as many samples as a test says, all of them silent
+private class FakeInput extends AudioInput
+{
+	public var available:Int;
+	public var isStuck:Bool;
+	public var reads:Array<Int>;
+
+	public override function dispose():Void {}
+
+	public override function read(buffer:Bytes, samples:Int):Int
+	{
+		reads.push(samples);
+		if (isStuck) return 0;
+
+		buffer.fill(0, samples * 2, 0);
+		available -= samples;
+		return samples;
+	}
+
+	private override function get_samplesAvailable():Int
+	{
+		return available;
+	}
+}
+#end

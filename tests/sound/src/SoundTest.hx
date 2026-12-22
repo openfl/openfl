@@ -18,6 +18,7 @@ import lime.utils.UInt8Array;
 	sound files of 5.5, 11, 22 and 44 kHz with the samples these tests use out
 	of a SWF; no build for AIR can make them, so those tests are not run there.
 **/
+@:access(lime.media.AudioBuffer)
 class SoundTest extends Test
 {
 	public function test_bytesLoaded()
@@ -215,6 +216,8 @@ class SoundTest extends Test
 		Assert.equals(3767, errorOfPCM(800, 0, -1));
 		Assert.equals(2084, errorOfPCM(800, 0, 100, "float", true, 0));
 		Assert.equals(2084, errorOfPCM(800, 0, -1, "float", true, 0));
+		Assert.equals(2084, errorOfPCM(800, 0, 100, "float", true, 1));
+		Assert.equals(0, errorOfPCM(800, 0, 100, "float", true, 2));
 
 		// The format comes before the length and the rate
 		Assert.equals(2005, errorOfPCM(800, 0, 100, "x"));
@@ -570,7 +573,26 @@ class SoundTest extends Test
 		var sound = file(22050, 1, 16, 10000, function(i, channel) return i + 1);
 		Assert.equals("20000/20000: 1 1 2 2 3 9998 9999 9999 10000 10000", extract(sound, 20000));
 		Assert.equals("4096/8192: 5905 5905 5906 5906 5907 9998 9999 9999 10000 10000", extract(sound, 8194, 5904));
+		Assert.equals("8194/8194: 1001 1001 1002 1002 1003 5095 5096 5096 5097 5097", extract(sound, 8194, 1000));
 	}
+
+	#if !js
+	public function test_lengthOfFileInParts()
+	{
+		// Lime reads some files bit by bit and keeps no samples of them
+		var buffer = new AudioBuffer();
+		buffer.sampleRate = 44100;
+		var sound = Sound.fromAudioBuffer(buffer);
+		Assert.equals(0, sound.length);
+		buffer.__srcSDLSoundDuration = 1234;
+		Assert.equals(1234, sound.length);
+		buffer.__srcSDLSoundDuration = 0;
+		#if lime_vorbis
+		buffer.__srcVorbisFile = Type.createEmptyInstance(FakeVorbisFile);
+		Assert.equals(500, sound.length);
+		#end
+	}
+	#end
 
 	private function rated(rate:Float, count:Int):Sound
 	{
@@ -607,6 +629,7 @@ class SoundTest extends Test
 		Assert.equals("3/3: 20 22 24", extract(sound, 3));
 		Assert.equals("2/2: 396 396", extract(sound, 9, 198));
 		Assert.equals("0/0: ", extract(sound, 9));
+		Assert.equals(5000, Std.int(rated(24000, 10000).extract(new ByteArray(), 5000, 100)));
 
 		// Longer than one block
 		var target = new ByteArray();
@@ -628,6 +651,9 @@ class SoundTest extends Test
 		// A file at a rate Flash cannot play is converted too
 		Assert.equals("4/4: 0 49 98 147", extract(file(21609, 1, 16, 100, function(i, channel) return i * 100), 4, 0));
 		Assert.equals("4/4: 0 0 100 100", extract(file(22051, 1, 16, 100, function(i, channel) return i * 100), 4, 0));
+		var sides = file(21609, 2, 16, 100, function(i, channel) return channel == 0 ? i * 100 : 5000 - i * 200);
+		Assert.equals("4/4: 0 49 98 147", extract(sides, 4, 0));
+		Assert.equals("4/4: 5000 4902 4804 4706", extract(sides, 4, 0, true));
 	}
 	#end
 
@@ -691,3 +717,13 @@ class SoundTest extends Test
 	}
 	#end
 }
+
+#if (lime >= "8.4.0" && lime_vorbis && !js && !flash)
+private class FakeVorbisFile extends lime.media.vorbis.VorbisFile
+{
+	public override function pcmTotal(bitstream:Int = -1):haxe.Int64
+	{
+		return 22050;
+	}
+}
+#end

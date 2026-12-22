@@ -13,6 +13,11 @@ import utest.Test;
 #if !flash
 import openfl.media.AudioPlaybackMode;
 import openfl.media.Sound;
+#if (lime >= "8.4.0" && !js)
+import lime.media.OpenALAudioContext;
+import openfl.events.SampleDataEvent;
+import openfl.media.SoundChannel;
+#end
 #if (lime >= "8.4.0")
 import haxe.io.Bytes;
 import lime.media.AudioBuffer;
@@ -25,6 +30,8 @@ import lime.utils.UInt8Array;
 	Expected values are what Adobe AIR 32 gives, except where a test says
 	otherwise.
 **/
+@:access(openfl.media.Sound)
+@:access(openfl.media.SoundChannel)
 @:access(openfl.media.SoundMixer)
 class SoundMixerTest extends Test
 {
@@ -34,6 +41,8 @@ class SoundMixerTest extends Test
 		SoundMixer.stopAll();
 		SoundMixer.soundTransform = new SoundTransform();
 		SoundMixer.audioPlaybackMode = AudioPlaybackMode.MEDIA;
+		// For each test to make its own
+		SoundMixer.__cosines = null;
 	}
 	#end
 
@@ -323,6 +332,76 @@ class SoundMixerTest extends Test
 
 		sound(22050, 22050, function(i) return i & 0x3FFF, function(i) return 0).play(100);
 		Assert.same([for (i in 0...256) 2205 + (i >> 1)], wave().left);
+		SoundMixer.stopAll();
+		sound(88200, 88200, function(i) return i & 0x3FFF, function(i) return 0).play(100);
+		Assert.same([for (i in 0...256) 8820 + i * 2], wave().left);
+	}
+
+	/**
+		The samples that sampleData listeners gave, of which a channel keeps
+		those that play. The numbers are the samples themselves.
+	**/
+	public function test_samplesOfListeners()
+	{
+		var channel = new SoundChannel(new Sound());
+		for (first in [1, 11])
+		{
+			var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+			for (i in 0...4)
+			{
+				event.data.writeFloat(first + i);
+				event.data.writeFloat(-first - i);
+			}
+			channel.__sampleDataEvent = event;
+			channel.__keepSampleData();
+		}
+
+		function read(offset:Int, count:Int):String
+		{
+			var output:Array<Float> = [];
+			var number = channel.__readPlayingData(offset, count, output);
+			Assert.equals(number * 2, output.length);
+			for (i in 0...number)
+				Assert.equals(-output[i * 2], output[i * 2 + 1]);
+			return [for (i in 0...number) output[i * 2]].join(" ");
+		}
+
+		Assert.equals("1 2 3", read(0, 3));
+		Assert.equals("1 2 3 4", read(0, 4));
+		Assert.equals("3 4 11 12", read(2, 4));
+		Assert.equals("11 12", read(4, 2));
+		Assert.equals("13 14", read(6, 5));
+		Assert.equals("", read(8, 5));
+		Assert.equals("", read(100, 5));
+		Assert.equals("1 2 3 4 11 12 13 14", read(0, 100));
+	}
+
+	/**
+		What `computeSpectrum()` takes from them, with a stand-in for the
+		audio device.
+	**/
+	public function test_computeSpectrumOfListeners()
+	{
+		var sound = new Sound();
+		var context = Type.createEmptyInstance(FakeAudioContext);
+		context.offset = 3;
+		sound.__alAudioContext = context;
+		var channel = new SoundChannel(sound, null, new SoundTransform(0.5));
+		channel.__alSource = cast 1;
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+		for (i in 0...2048)
+		{
+			event.data.writeFloat(i * 2 / 32768);
+			event.data.writeFloat(-i / 32768);
+		}
+		channel.__sampleDataEvent = event;
+		channel.__keepSampleData();
+
+		Assert.same([for (i in 0...256) i + 3], wave().left);
+		SoundMixer.soundTransform = new SoundTransform(2);
+		Assert.same([for (i in 0...256) -i - 3], wave().right);
+		channel.__alSource = null;
+		SoundMixer.stopAll();
 	}
 	#end
 
@@ -385,3 +464,15 @@ class SoundMixerTest extends Test
 	#end
 	#end
 }
+
+#if (lime >= "8.4.0" && !js && !flash)
+private class FakeAudioContext extends OpenALAudioContext
+{
+	public var offset:Int;
+
+	public override function getSourcei(source:lime.media.openal.ALSource, param:Int):Dynamic
+	{
+		return param == lime.media.openal.AL.SAMPLE_OFFSET ? offset : 0;
+	}
+}
+#end

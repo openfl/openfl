@@ -307,7 +307,7 @@ import lime.media.AudioInputDevice;
 			sound.addEventListener(SampleDataEvent.SAMPLE_DATA, loopBack_onSampleData);
 			__loopBackData = [];
 			__loopBackPosition = 0;
-			__loopBackChannel = sound.play(0, 0, __soundTransform);
+			__loopBackChannel = sound.play();
 		}
 		else if (__loopBackChannel != null)
 		{
@@ -417,6 +417,12 @@ import lime.media.AudioInputDevice;
 		}
 	}
 
+	// SampleDataEvent turns 1 into the lowest sample there is
+	@:noCompletion private static function __limit(sample:Float):Float
+	{
+		return Math.max(-1, Math.min(0x7FFF / 0x8000, sample));
+	}
+
 	// Opens the microphone while something wants its samples, and closes it after
 	@:noCompletion private function __updateInput():Void
 	{
@@ -449,13 +455,18 @@ import lime.media.AudioInputDevice;
 	@:noCompletion private function __openInput():Void
 	{
 		__input = new AudioInput(__device, __getSampleRate(__rate), 1, 16, BLOCK_SIZE * 4);
-
-		var mode = __enhanced ? __enhancedOptions.mode : MicrophoneEnhancedMode.OFF;
-		__input.echoCancellation = useEchoSuppression
-			|| (mode != MicrophoneEnhancedMode.OFF && mode != MicrophoneEnhancedMode.SPEAKER_MUTE);
-		__input.autoGain = __enhanced && __enhancedOptions.autoGain;
-		__input.noiseSuppression = __noiseSuppressionLevel < 0 && (__enhanced || __codec == SoundCodec.SPEEX);
+		__setProcessing(__input);
 		__input.start();
+	}
+
+	// What the system or the browser does to the sound before it comes here, which Lime sets when the input starts
+	@:noCompletion private function __setProcessing(input:AudioInput):Void
+	{
+		var mode = __enhanced ? __enhancedOptions.mode : MicrophoneEnhancedMode.OFF;
+		input.echoCancellation = useEchoSuppression
+			|| (mode != MicrophoneEnhancedMode.OFF && mode != MicrophoneEnhancedMode.SPEAKER_MUTE);
+		input.autoGain = __enhanced && __enhancedOptions.autoGain;
+		input.noiseSuppression = __noiseSuppressionLevel < 0 && (__enhanced || __codec == SoundCodec.SPEEX);
 	}
 
 	// Takes 16-bit samples of one channel as the microphone gives them
@@ -485,7 +496,7 @@ import lime.media.AudioInputDevice;
 			__silentSamples = 0;
 			__setActive(true);
 		}
-		else if (__isActive)
+		else
 		{
 			__silentSamples += count;
 			if (__silentSamples * 1000 >= silenceTimeout * __getSampleRate(__rate)) __setActive(false);
@@ -545,11 +556,16 @@ import lime.media.AudioInputDevice;
 	{
 		// Sound that came while the speakers were busy would be heard later and later
 		var rate = __getSampleRate(__rate);
-		var late = __loopBackData.length - Std.int(rate / 4);
-		if (late > 0) __loopBackData.splice(0, late);
+		// splice() takes nothing out for a number below 0
+		__loopBackData.splice(0, __loopBackData.length - Std.int(rate / 4));
 
 		var step = rate / 44100;
 		var length = __loopBackData.length;
+
+		// OpenFL plays samples from listeners at full volume and in the middle, whatever the transform of their channel is
+		var pan = Math.max(-1, Math.min(1, __soundTransform.pan));
+		var leftVolume = __soundTransform.volume * Math.sqrt(1 - pan);
+		var rightVolume = __soundTransform.volume * Math.sqrt(1 + pan);
 
 		for (i in 0...BLOCK_SIZE)
 		{
@@ -560,8 +576,8 @@ import lime.media.AudioInputDevice;
 				sample = __loopBackData[index];
 				__loopBackPosition += step;
 			}
-			event.data.writeFloat(sample);
-			event.data.writeFloat(sample);
+			event.data.writeFloat(__limit(sample * leftVolume));
+			event.data.writeFloat(__limit(sample * rightVolume));
 		}
 
 		var used = Std.int(__loopBackPosition);
@@ -726,7 +742,6 @@ import lime.media.AudioInputDevice;
 		}
 
 		__soundTransform = value.clone();
-		if (__loopBackChannel != null) __loopBackChannel.soundTransform = __soundTransform;
 		return value;
 	}
 }

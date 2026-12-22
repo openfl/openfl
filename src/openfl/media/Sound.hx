@@ -433,12 +433,8 @@ class Sound extends EventDispatcher
 		var count = __toFrameCount(length);
 		var repeats = Math.round(EXTRACT_RATE / rate);
 
-		if (rate == EXTRACT_RATE)
-		{
-			return __extractRepeated(target, count, 1);
-		}
 		// 5512 Hz stands for the 5512.5 Hz that a SWF and an MP3 have
-		else if (!__isPCM && Math.abs(rate * repeats - EXTRACT_RATE) <= 4)
+		if (rate == EXTRACT_RATE || (!__isPCM && Math.abs(rate * repeats - EXTRACT_RATE) <= 4))
 		{
 			return __extractRepeated(target, count, repeats);
 		}
@@ -650,15 +646,13 @@ class Sound extends EventDispatcher
 		}
 
 		#if lime
+		__buffer = null;
 		try
 		{
 			__buffer = AudioBuffer.fromBytes(bytes);
 		}
-		catch (e:Dynamic)
-		{
-			// Lime throws on HTML5 when it does not know the format, and gives `null` elsewhere
-			__buffer = null;
-		}
+		// Lime throws on HTML5 when it does not know the format, and gives `null` elsewhere
+		catch (e:Dynamic) {}
 
 		if (__buffer == null)
 		{
@@ -794,8 +788,9 @@ class Sound extends EventDispatcher
 
 		var available = (bytes.length : Int) - (bytes.position : Int);
 
-		// Flash first asks for the bytes that 16-bit samples would take, whatever the format is
-		if (samples == 0 || sampleRate < 1 || samples * (stereo ? 2 : 1) * 2 > available)
+		// Flash first asks for the bytes that 16-bit samples would take, whatever the format is, and gives this for a rate
+		// of 1 Hz too
+		if (samples == 0 || sampleRate <= 1 || samples * (stereo ? 2 : 1) * 2 > available)
 		{
 			throw new ArgumentError("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", 2084);
 		}
