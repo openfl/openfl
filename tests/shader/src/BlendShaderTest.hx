@@ -894,6 +894,31 @@ class BlendShaderTest extends Test
 	}
 
 	#if !flash
+	public function test_transparentStage()
+	{
+		var gl = TestDrawing.isSupported() ? @:privateAccess Lib.current.stage.context3D.gl : null;
+
+		if (gl == null || gl.getParameter(gl.ALPHA_BITS) == 0)
+		{
+			Assert.pass();
+			return;
+		}
+
+		// Where the window lets what is below it through, the shader gets that nothing is there, and may leave it so
+		var stage = Lib.current.stage;
+		var transparent = @:privateAccess stage.__transparent;
+		@:privateAccess stage.__transparent = true;
+		var front = rectangle(0x0000FF, 10, 5, 20, 10);
+		front.blendShader = TestShaders.make("back");
+		var back = TestDrawing.drawOnStage(front, 40, 20);
+		front.blendShader = constant(0.25, 0, 0, 0.25);
+		var quarter = TestDrawing.drawOnStage(front, 40, 20);
+		@:privateAccess stage.__transparent = transparent;
+		TestDrawing.equalPixels("0 0 0", back, 9, 7);
+		// as the window has it, multiplied by its alpha
+		TestDrawing.equalPixels("0 40400000 40400000", quarter, 9, 7);
+	}
+
 	public function test_stageAlpha()
 	{
 		if (TestDrawing.skip()) return;
