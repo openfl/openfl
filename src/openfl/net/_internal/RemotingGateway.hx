@@ -85,8 +85,9 @@ class RemotingGateway
 	}
 
 	/**
-		The address to send requests to, or null for one that takes none. Lime
-		would read a file there, also when the protocol is in capitals.
+		The address to send requests to, or null for one that takes none, which
+		is an error in Lime. Lime would read a file there, also when the protocol
+		is in capitals.
 	**/
 	@:noCompletion private static function __getAddress(uri:String):String
 	{
@@ -105,14 +106,7 @@ class RemotingGateway
 		var responders = __responders;
 		var data = __takeCalls();
 
-		var address = __getAddress(uri);
-		if (address == null)
-		{
-			__receive(0, null, responders);
-			return;
-		}
-
-		var request = new URLRequest(address);
+		var request = new URLRequest(__getAddress(uri));
 		request.method = URLRequestMethod.POST;
 		request.contentType = "application/x-amf";
 		request.data = data;
