@@ -8,6 +8,7 @@ import openfl.utils.Endian;
 import openfl.utils.IDataInput;
 import openfl.utils.IDataOutput;
 import openfl.utils.IExternalizable;
+import openfl.utils.Object;
 import openfl.Lib;
 import openfl.Vector;
 import utest.Assert;
@@ -25,6 +26,9 @@ class AMFTest extends Test
 		Lib.registerClassAlias("al.One", AMFOne);
 		Lib.registerClassAlias("al.Two", AMFTwo);
 		Lib.registerClassAlias("al.Ext", AMFExternal);
+		Lib.registerClassAlias("al.Err", AMFError);
+		Lib.registerClassAlias("al.Many", AMFMany);
+		Lib.registerClassAlias("al.Dyn", AMFDynamic);
 		AMFExternal.reads = null;
 		AMFExternal.writes = null;
 	}
@@ -288,12 +292,179 @@ class AMFTest extends Test
 		floats[1.5] = "x";
 		checkWrites("030003312e3502000178000009", "1103000607312e35060378", floats);
 
+		// ActionScript has more digits of it than most targets of Haxe
+		floats = new Dictionary<Float, String>();
+		floats[0.1 + 0.2] = "x";
+		checkWrites("0300" + "13302e3330303030303030303030303030303034" + "02000178000009", "11030006" + "27302e3330303030303030303030303030303034" + "060378", floats);
+		var bools = new Dictionary<Object, Int>();
+		bools[true] = 1;
+		checkWrites("03000474727565003ff0000000000000000009", "11030006097472756504" + "01", bools);
+
 		var key = {a: 1};
 		var objects = new Dictionary<{}, Dynamic>();
 		objects[key] = key;
 		checkWrites("03000f5b6f626a656374204f626a6563745d03000161003ff0000000000000000009000009", "1103000a0b0103610401010a02", objects);
 
 		Assert.equals("090501110100" + "1102", write(AMF3, ([strings = new Dictionary<String, Int>(), strings] : Array<Dynamic>)));
+	}
+
+	public function test_write_dictionary_names()
+	{
+		// what String() gives for the key
+		checkName("1,2", [1, 2]);
+		checkName("[class AMFOne]", AMFOne);
+		checkName("[object AMFOne]", new AMFOne());
+		checkName("named", new AMFNamed());
+	}
+
+	#if !flash
+	public function test_write_what_flash_does_not_have()
+	{
+		Assert.equals("0c0361", write(AMF3, haxe.io.Bytes.ofString("a")));
+		Assert.equals("0c01", write(AMF3, haxe.io.Bytes.ofString("")));
+		var type:Dynamic = haxe.ds.Option;
+		Assert.equals(2004, errorID(function() write(AMF3, type)));
+		Assert.equals(2004, errorID(function() write(AMF3, haxe.ds.Option.None)));
+		// the bits that AIR writes for its own NaN
+		checkWrites("007fffffffe0000000", "057fffffffe0000000", Math.NaN);
+	}
+
+	public function test_write_rtti()
+	{
+		// `@:rtti` tells what is public, where a name with _ is private otherwise
+		Assert.equals("0a1301" + "0f5f7075626c6963" + "0401", write(AMF3, new AMFRtti()));
+	}
+
+	public function test_read_numbers_kinds()
+	{
+		// a whole number is an int in ActionScript
+		var ints = [0, 5, -5, 268435456, 2147483647];
+		#if !js // where Haxe's typeof() takes the lowest Int for a Float
+		ints.push(-2147483647 - 1);
+		#end
+		for (value in ints)
+		{
+			Assert.equals("TInt", Std.string(Type.typeof(read(AMF0, write(AMF0, value)))), Std.string(value));
+		}
+		for (value in [1.5, 2147483648.0, -2147483649.0, 1e21])
+		{
+			Assert.equals("TFloat", Std.string(Type.typeof(read(AMF0, write(AMF0, value)))), Std.string(value));
+		}
+	}
+	#end
+
+	public function test_read_negative_zero()
+	{
+		var zero:Float = read(AMF0, "008000000000000000");
+		Assert.isTrue(1 / zero < 0);
+		zero = read(AMF0, "000000000000000000");
+		Assert.isTrue(1 / zero > 0);
+	}
+
+	public function test_read_error()
+	{
+		var error:AMFError = read(AMF3, "0a230d616c2e457272" + "09636f6465" + "0f6d657373616765" + "0405" + "0603" + "61");
+		Assert.isTrue((error is AMFError));
+		Assert.equals(5, error.code);
+		Assert.equals("a", error.message);
+	}
+
+	public function test_write_members_of_every_kind()
+	{
+		// a variable that holds a function is undefined, and a method is no member; hxcpp tells no difference
+		var hex = write(AMF3, new AMFMany());
+		for (member in ["0378", "0b6c6f6e6778", #if !cpp "0366", #end "0f6d657373616765"])
+		{
+			Assert.isTrue(hex.indexOf(member) != -1, member + " in " + hex);
+		}
+		#if !flash
+		// Haxe makes what is private public in Flash Player
+		#if cpp
+		Assert.equals("0a330f616c2e4d616e79" + "0b6c6f6e6778" + "0f6d657373616765" + "0378" + "0402" + "0403" + "0401", hex);
+		#else
+		Assert.equals("0a430f616c2e4d616e79" + "0366" + "0b6c6f6e6778" + "0f6d657373616765" + "0378" + "00" + "0402" + "0403" + "0401", hex);
+		#end
+		#end
+	}
+
+	public function test_read_members_of_every_kind()
+	{
+		var many:AMFMany = read(AMF3, "0a330f616c2e4d616e79" + "0b6c6f6e6778" + "0f6d657373616765" + "0378" + "0405" + "0406" + "0407");
+		Assert.equals(5, many.longx);
+		Assert.equals(6, many.message);
+		Assert.equals(7, many.x);
+
+		// what cannot be set is left alone
+		var two:AMFTwo = read(AMF3, "0a130d616c2e54776f" + "0372" + "0405");
+		Assert.equals(9, two.r);
+		#if (!flash && !cpp) // where the property is always listed
+		Assert.equals(-1, Reflect.fields(two).indexOf("r"));
+		#end
+	}
+
+	#if (!flash && !cpp) // where an object has no other fields than those of its class
+	public function test_dynamic_class()
+	{
+		// what a dynamic class of ActionScript gives, which Haxe cannot make in Flash Player
+		var object:AMFDynamic = new AMFDynamic();
+		Reflect.setField(object, "extra", 5);
+		checkWrites("100006616c2e44796e000161003ff000000000000000056578747261004014000000000000000009",
+			"0a1b0d616c2e44796e" + "0361" + "0401" + "0b6578747261" + "0405" + "01", object);
+		object = read(AMF3, "0a1b0d616c2e44796e" + "0361" + "0402" + "0b6578747261" + "0406" + "01");
+		Assert.isTrue((object is AMFDynamic));
+		Assert.equals(2, object.a);
+		Assert.equals(6, Reflect.field(object, "extra"));
+	}
+	#end
+
+	private static function checkName(name:String, key:Dynamic, ?pos:haxe.PosInfos):Void
+	{
+		var dictionary = new Dictionary<Object, Int>();
+		dictionary[key] = 1;
+		var bytes = new ByteArray();
+		bytes.endian = BIG_ENDIAN;
+		bytes.writeUTF(name);
+		Assert.equals("03" + toHex(bytes) + "003ff0000000000000" + "000009", write(AMF0, dictionary), null, pos);
+	}
+
+	public function test_write_references()
+	{
+		var bytes = new ByteArray();
+		var values:Array<Dynamic> = [bytes, Date.fromTime(0), new Dictionary<String, Int>(), Vector.ofArray([1]), {}, [], new AMFOne()];
+		for (value in values)
+		{
+			// the array is the first object, and this the second
+			var twice = write(AMF0, ([value, value] : Array<Dynamic>));
+			Assert.isTrue(StringTools.endsWith(twice, "000131070001000009"), twice);
+			twice = write(AMF3, ([value, value] : Array<Dynamic>));
+			Assert.isTrue(StringTools.endsWith(twice, "02"), twice);
+		}
+	}
+
+	public function test_write_references_amf0_last()
+	{
+		// a reference has 16 bits, and the array is the first object
+		var array:Array<Dynamic> = [for (i in 0...0xFFFF) {}];
+		var last = array[0xFFFE];
+		array.push(last);
+		Assert.equals("07ffff000009", writeEnd(array, 6));
+		#if !flash
+		// Flash Player goes on at 0, so that it refers to another object
+		array.pop();
+		array.push(last = {});
+		array.push(last);
+		Assert.equals("03000009000009", writeEnd(array, 7));
+		#end
+	}
+
+	private static function writeEnd(value:Dynamic, length:Int):String
+	{
+		var bytes = new ByteArray();
+		bytes.objectEncoding = AMF0;
+		bytes.writeObject(value);
+		var end = new ByteArray();
+		end.writeBytes(bytes, (bytes.length : Int) - length);
+		return toHex(end);
 	}
 
 	public function test_write_typed()
@@ -423,10 +594,12 @@ class AMFTest extends Test
 			ids.push(errorID(function() output.writeBytes(bytes, 4)));
 			ids.push(errorID(function() output.writeBytes(bytes, 3, 1)));
 			ids.push(errorID(function() output.writeBytes(bytes, 0, 4)));
+			ids.push(errorID(function() output.writeBytes(bytes, -1)));
+			ids.push(errorID(function() output.writeBytes(bytes, 0, -1)));
 			ids.push(errorID(function() output.writeBytes(null)));
 		};
 		Assert.equals("0a070d616c2e457874", write(AMF3, new AMFExternal()));
-		Assert.equals("2006,2006,2006,2007", ids.join(","));
+		Assert.equals("2006,2006,2006,2006,2006,2007", ids.join(","));
 	}
 
 	public function test_output_errors()
@@ -587,6 +760,11 @@ class AMFTest extends Test
 		var dictionary = new Dictionary<String, Int>();
 		dictionary["z"] = 1;
 		Assert.equals("11030006037a0401", write(AMF3, dictionary));
+		Assert.equals(2, calls);
+
+		// nor has one that writes itself
+		AMFExternal.writes = null;
+		checkWrites("100006616c2e457874000009", "0a070d616c2e457874", new AMFExternal());
 		Assert.equals(2, calls);
 
 		// but they have in AMF0
@@ -814,6 +992,101 @@ class AMFTest extends Test
 		Assert.isTrue(names.fixed);
 	}
 
+	public function test_read_vector_of_bools()
+	{
+		var value:Dynamic = read(AMF3, "100500010302");
+		#if flash
+		var bools:Vector<Object> = value;
+		#else
+		// it has a class of its own
+		var bools:Vector<Bool> = value;
+		#end
+		Assert.equals(2, (bools.length : Int));
+		Assert.equals(true, bools[0]);
+		Assert.equals(false, bools[1]);
+
+		var mixed:Vector<Object> = read(AMF3, "1005000103060361");
+		Assert.equals(true, mixed[0]);
+		Assert.equals("a", mixed[1]);
+	}
+
+	public function test_read_array_length_amf0()
+	{
+		var array:Array<Dynamic> = read(AMF0, "08000fffff000009");
+		Assert.equals(0xFFFFF, array.length);
+		array = read(AMF0, "0800000000" + "000731303438353735" + "0101" + "000009");
+		Assert.equals(0x100000, array.length);
+		Assert.equals(true, array[0xFFFFF]);
+	}
+
+	public function test_read_dictionary_in_itself()
+	{
+		var dictionary:Dictionary<String, Dynamic> = read(AMF3, "11030006036b1100");
+		Assert.isTrue(dictionary["k"] == dictionary);
+
+		var ints:Dictionary<Int, Dynamic> = read(AMF3, "1105000603351100" + "0603360401");
+		Assert.isTrue(ints[5] == ints);
+		Assert.equals(1, ints[6]);
+
+		var objects:Dictionary<{}, Dynamic> = read(AMF3, "1103000a0b01011100");
+		for (key in objects)
+		{
+			Assert.isTrue(objects[key] == objects);
+		}
+
+		// it is known as one of Strings only after the value
+		dictionary = read(AMF3, "1107000603350401" + "06036b1100" + "0603360402");
+		Assert.isTrue(dictionary["k"] == dictionary);
+		#if (!flash && !openfljs) // a whole number is an int there, also as a key
+		Assert.equals(1, dictionary["5"]);
+		Assert.equals(2, dictionary["6"]);
+		#end
+	}
+
+	public function test_read_dictionary_of_any_keys()
+	{
+		var strings:Dictionary<Object, Int> = read(AMF3, "11030006036b0401");
+		Assert.equals(1, strings["k"]);
+		var names:Dictionary<Dynamic, Int> = read(AMF3, "11030006036b0401");
+		Assert.equals(1, names["k"]);
+		var ints:Dictionary<Object, String> = read(AMF3, "110300060335060378");
+		Assert.equals("x", ints[5]);
+
+		// what only starts with a number is none
+		names = read(AMF3, "1103000605" + "3561" + "0401");
+		Assert.equals(1, names["5a"]);
+		Assert.isFalse(names.exists("5"));
+
+		var mixed:Dictionary<Object, Int> = read(AMF3, "11050006036b0401" + "0a0b01010402");
+		var count = 0;
+		for (key in mixed)
+		{
+			count += mixed[key];
+		}
+		Assert.equals(3, count);
+		Assert.equals(1, mixed["k"]);
+		mixed["m"] = 5;
+		Assert.isTrue(mixed.exists("m"));
+		Assert.isTrue(mixed.remove("k"));
+		Assert.isFalse(mixed.exists("k"));
+		Assert.equals(5, mixed["m"]);
+
+		mixed = read(AMF3, "11050006" + "03350401" + "0a0b01010402");
+		count = 0;
+		for (key in mixed)
+		{
+			count += mixed[key];
+		}
+		Assert.equals(3, count);
+		Assert.equals(1, mixed[5]);
+
+		// and those that were not read
+		var other = new Dictionary<Object, Int>();
+		other["k"] = 2;
+		strings = other;
+		Assert.equals(2, strings["k"]);
+	}
+
 	public function test_read_dictionaries()
 	{
 		var strings:Dictionary<String, Int> = read(AMF3, "11030006036b0401");
@@ -908,6 +1181,18 @@ class AMFTest extends Test
 	{
 		var external:AMFExternal = read(AMF3, "0a130d616c2e4578740b76616c75650405");
 		Assert.equals(5, external.value);
+	}
+
+	public function test_read_external_with_member_count()
+	{
+		// nothing writes such traits with names, but Flash Player reads them
+		var next = -1;
+		AMFExternal.reads = function(external, input) next = input.readByte();
+		var external:AMFExternal = read(AMF3, "0a170d616c2e457874036103");
+		Assert.isTrue((external is AMFExternal));
+		Assert.equals(3, next);
+		read(AMF3, "0a0f0d616c2e45787405");
+		Assert.equals(5, next);
 	}
 
 	public function test_read_external_not_known()
@@ -1154,6 +1439,16 @@ class AMFOne
 	public function new() {}
 }
 
+class AMFNamed
+{
+	public function new() {}
+
+	@:keep public function toString():String
+	{
+		return "named";
+	}
+}
+
 class AMFPlain
 {
 	public var n:Int = 1;
@@ -1169,7 +1464,77 @@ class AMFOther
 class AMFStatic
 {
 	public static var stat:Int = 12;
+	#if !flash // where Haxe makes it public
+	private static var _hidden:Int = 13;
+	#end
+
+	public static function method():Int
+	{
+		return stat;
+	}
 }
+
+class AMFError extends Error
+{
+	public var code:Int = 0;
+}
+
+class AMFMany
+{
+	public var f:Void->Void;
+	public var longx:Int = 2;
+	public var message:Int = 3;
+	public var x:Int = 1;
+
+	#if !flash
+	private var _hidden(get, set):Int;
+
+	@:isVar public var once(get, null):Int = 4;
+	#end
+
+	public function new()
+	{
+		f = method;
+	}
+
+	public function method():Void {}
+
+	#if !flash
+	private function get__hidden():Int
+	{
+		return 1;
+	}
+
+	private function set__hidden(value:Int):Int
+	{
+		return value;
+	}
+
+	private function get_once():Int
+	{
+		return once;
+	}
+	#end
+}
+
+class AMFDynamic
+{
+	public var a:Int = 1;
+
+	public function new() {}
+}
+
+#if !flash
+@:rtti
+class AMFRtti
+{
+	public var _public:Int = 1;
+
+	private var hidden:Int = 2;
+
+	public function new() {}
+}
+#end
 
 class AMFThrows
 {

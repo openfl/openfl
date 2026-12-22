@@ -184,12 +184,9 @@ class AMFWriter
 		{
 			__writeDate(value);
 		}
-		else if ((value is ByteArrayData))
-		{
-			__writeByteArray(value);
-		}
 		else if ((value is Bytes))
 		{
+			// a ByteArray stays the object that it is
 			__writeByteArray(ByteArray.fromBytes(value));
 		}
 		else if ((value is IExternalizable))

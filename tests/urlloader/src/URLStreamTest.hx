@@ -8,6 +8,7 @@ import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.events.ProgressEvent;
 import openfl.events.SecurityErrorEvent;
+import openfl.events.TimerEvent;
 import openfl.net.ObjectEncoding;
 import openfl.net.URLLoader;
 import openfl.net.URLLoaderDataFormat;
@@ -15,6 +16,7 @@ import openfl.net.URLRequest;
 import openfl.net.URLStream;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
+import openfl.utils.Timer;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -32,6 +34,7 @@ class URLStreamTest extends Test
 	// AIR collects what nothing refers to while it loads
 	private var stream:URLStream;
 	private var loader:URLLoader;
+	private var timer:Timer;
 
 	public function setup()
 	{
@@ -41,6 +44,14 @@ class URLStreamTest extends Test
 	public function teardown()
 	{
 		if (stream.connected) stream.close();
+	}
+
+	// time enough for an event that must not come
+	private function later(call:Void->Void):Void
+	{
+		timer = new Timer(200, 1);
+		timer.addEventListener(TimerEvent.TIMER, function(_) call());
+		timer.start();
 	}
 
 	private function errorID(call:Void->Void):Int
@@ -167,6 +178,8 @@ class URLStreamTest extends Test
 		{
 			if (events[events.length - 1] != event.type) events.push(event.type);
 			Assert.isTrue(stream.connected);
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
 			received = Std.int(event.bytesLoaded);
 		});
 		stream.addEventListener(IOErrorEvent.IO_ERROR, function(event)
@@ -263,9 +276,13 @@ class URLStreamTest extends Test
 				Assert.isTrue(stream.connected);
 				Assert.equals(0, (stream.bytesAvailable : Int));
 			}
-			else
+			else if (count == 2)
 			{
-				async.done();
+				later(function()
+				{
+					Assert.equals(2, count);
+					async.done();
+				});
 			}
 		});
 		// only the second of these two is heard of
@@ -320,7 +337,7 @@ class URLStreamTest extends Test
 			Assert.equals(0, (stream.bytesAvailable : Int));
 			// it was loaded all the same
 			Assert.equals(0, errorID(function() new URLRequest("a").useRedirectedURL(request)));
-			async.done();
+			later(function() async.done());
 		});
 		stream.load(request);
 	}
@@ -344,8 +361,10 @@ class URLStreamTest extends Test
 		loader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, function(event:SecurityErrorEvent)
 		{
 			Assert.equals(2046, event.errorID);
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
 			Assert.isNull(loader.data);
-			async.done();
+			later(function() async.done());
 		});
 		loader.load(request);
 	}

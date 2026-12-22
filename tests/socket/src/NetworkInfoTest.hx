@@ -145,6 +145,35 @@ class NetworkInfoTest extends Test
 		NetworkInfo.networkInfo.removeEventListener(Event.NETWORK_CHANGE, listener);
 	}
 
+	#if (!flash && (lime >= "8.4.0"))
+	@:access(lime.app)
+	public function test_networkChange_is_watched_once()
+	{
+		// Lime compares the interfaces once a second as soon as anything listens
+		var listeners = lime.net.NetworkInterface.onChange.__listeners;
+		var count = listeners.length;
+		var networkInfo = new NetworkInfo();
+		var events = 0;
+		networkInfo.addEventListener("other", function(_) {});
+		Assert.equals(count, listeners.length);
+		networkInfo.addEventListener(Event.NETWORK_CHANGE, function(_) events++);
+		Assert.equals(count + 1, listeners.length);
+		networkInfo.addEventListener(Event.NETWORK_CHANGE, function(_) events++);
+		networkInfo.addEventListener("other", function(_) {});
+		Assert.equals(count + 1, listeners.length);
+		lime.net.NetworkInterface.onChange.dispatch();
+		Assert.equals(2, events);
+		lime.net.NetworkInterface.onChange.remove(networkInfo.network_onChange);
+	}
+
+	public function test_hardwareAddress()
+	{
+		var hardwareAddresses = [for (source in lime.net.NetworkInterface.getInterfaces()) source.hardwareAddress == null ? "" : source.hardwareAddress];
+		var found = [for (networkInterface in NetworkInfo.networkInfo.findInterfaces()) networkInterface.hardwareAddress];
+		Assert.equals(hardwareAddresses.join(","), found.join(","));
+	}
+	#end
+
 	#if (!flash && sys && (lime >= "8.4.0"))
 	public function test_networkChange_of_NativeApplication()
 	{
