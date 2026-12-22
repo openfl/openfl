@@ -157,10 +157,11 @@ class Context3DFillModeTest extends Test
 		stage3D.requestContext3D();
 	}
 
-	private static function hasWireframe():Bool
+	private function hasWireframe():Bool
 	{
 		#if flash
-		return true;
+		// AIR fills without a GPU
+		return context.driverInfo.indexOf("Software") == -1;
 		#elseif (lime >= "8.4.0")
 		return lime.graphics.opengl.GL.supportsPolygonMode;
 		#else
