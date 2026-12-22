@@ -10,7 +10,9 @@ import openfl.accessibility.AccessibilityImplementation;
 import openfl.accessibility.AccessibilityProperties;
 import openfl.display3D.Context3D;
 import openfl.display.Application as OpenFLApplication;
+import openfl.errors.ArgumentError;
 import openfl.errors.IllegalOperationError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
@@ -284,65 +286,30 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	**/
 	public var color(get, set):Null<Int>;
 
-	#if false
 	/**
-		Controls Flash runtime color correction for displays. Color correction
-		works only if the main monitor is assigned a valid ICC color profile,
-		which specifies the device's particular color attributes. By default,
-		the Flash runtime tries to match the color correction of its host
-		(usually a browser).
-		Use the `Stage.colorCorrectionSupport` property to determine if color
-		correction is available on the current system and the default state. .
-		If color correction is available, all colors on the stage are assumed
-		to be in the sRGB color space, which is the most standard color space.
-		Source profiles of input devices are not considered during color
-		correction. No input color correction is applied; only the stage
-		output is mapped to the main monitor's ICC color profile.
+		Says whether the colors of the stage are corrected for the main
+		monitor's ICC color profile: the values of the ColorCorrection class
+		are `"default"`, to do as the host does, `"on"` and `"off"`.
 
-		In general, the benefits of activating color management include
-		predictable and consistent color, better conversion, accurate proofing
-		and more efficient cross-media output. Be aware, though, that color
-		management does not provide perfect conversions due to devices having
-		a different gamut from each other or original images. Nor does color
-		management eliminate the need for custom or edited profiles. Color
-		profiles are dependent on browsers, operating systems (OS), OS
-		extensions, output devices, and application support.
+		_OpenFL target support:_ OpenFL does not correct colors, as
+		`Stage.colorCorrectionSupport` says, so the property only holds its
+		value.
 
-		Applying color correction degrades the Flash runtime performance. A
-		Flash runtime's color correction is document style color correction
-		because all SWF movies are considered documents with implicit sRGB
-		profiles. Use the `Stage.colorCorrectionSupport` property to tell the
-		Flash runtime to correct colors when displaying the SWF file
-		(document) to the display color space. Flash runtimes only compensates
-		for differences between monitors, not for differences between input
-		devices (camera/scanner/etc.).
-
-		The three possible values are strings with corresponding constants in
-		the openfl.display.ColorCorrection class:
-
-		* `"default"`: Use the same color correction as the host system.
-		* `"on"`: Always perform color correction.
-		* `"off"`: Never perform color correction.
+		@default "default"
+		@throws ArgumentError It is set to another value (#2008).
+		@throws TypeError It is set to `null` (#2007).
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var colorCorrection:openfl.display.ColorCorrection;
-	#end
-	#if false
+	public var colorCorrection(get, set):ColorCorrection;
+
 	/**
-		Specifies whether the Flash runtime is running on an operating system
-		that supports color correction and whether the color profile of the
-		main (primary) monitor can be read and understood by the Flash
-		runtime. This property also returns the default state of color
-		correction on the host system (usually the browser). Currently the
-		return values can be:
-		The three possible values are strings with corresponding constants in
-		the openfl.display.ColorCorrectionSupport class:
+		Says whether the host can correct the colors of the stage, and whether
+		it does so by default, as one of the values of the
+		ColorCorrectionSupport class.
 
-		* `"unsupported"`: Color correction is not available.
-		* `"defaultOn"`: Always performs color correction.
-		* `"defaultOff"`: Never performs color correction.
+		_OpenFL target support:_ OpenFL does not correct colors, so this is
+		always `"unsupported"`.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var colorCorrectionSupport (default, null):openfl.display.ColorCorrectionSupport;
-	#end
+	public var colorCorrectionSupport(get, never):ColorCorrectionSupport;
 
 	/**
 		The browser zoom factor, which Starling multiplies into its content
@@ -397,7 +364,13 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	**/
 	public var deviceOrientation(get, never):StageOrientation;
 
-	// @:noCompletion @:dox(hide) @:require(flash11) public var displayContextInfo (default, null):String;
+	/**
+		The name of what the stage is drawn with, where the runtime tells it.
+
+		_OpenFL target support:_ This is always `null`, as in AIR on Windows.
+		`Context3D.driverInfo` has the name of the graphics driver.
+	**/
+	public var displayContextInfo(get, never):String;
 
 	/**
 		A value from the StageDisplayState class that specifies which display
@@ -969,65 +942,19 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	#end
 
 	/**
-		Indicates whether GPU compositing is available and in use. The
-		`wmodeGPU` value is `true` _only_ when all three of the following
-		conditions exist:
-		* GPU compositing has been requested.
-		* GPU compositing is available.
-		* GPU compositing is in use.
+		Indicates whether the content is in a web page whose `wmode` parameter
+		asked Flash Player for GPU compositing, and got it.
 
-		Specifically, the `wmodeGPU` property indicates one of the following:
-
-		1. GPU compositing has not been requested or is unavailable. In this
-		case, the `wmodeGPU` property value is `false`.
-		2. GPU compositing has been requested (if applicable and available),
-		but the environment is operating in "fallback mode" (not optimal
-		rendering) due to limitations of the content. In this case, the
-		`wmodeGPU` property value is `true`.
-		3. GPU compositing has been requested (if applicable and available),
-		and the environment is operating in the best mode. In this case, the
-		`wmodeGPU` property value is also `true`.
-
-		In other words, the `wmodeGPU` property identifies the capability and
-		state of the rendering environment. For runtimes that do not support
-		GPU compositing, such as AIR 1.5.2, the value is always `false`,
-		because (as stated above) the value is `true` only when GPU
-		compositing has been requested, is available, and is in use.
-
-		The `wmodeGPU` property is useful to determine, at runtime, whether or
-		not GPU compositing is in use. The value of `wmodeGPU` indicates if
-		your content is going to be scaled by hardware, or not, so you can
-		present graphics at the correct size. You can also determine if you're
-		rendering in a fast path or not, so that you can adjust your content
-		complexity accordingly.
-
-		For Flash Player in a browser, GPU compositing can be requested by the
-		value of `gpu` for the `wmode` HTML parameter in the page hosting the
-		SWF file. For other configurations, GPU compositing can be requested
-		in the header of a SWF file (set using SWF authoring tools).
-
-		However, the `wmodeGPU` property does not identify the current
-		rendering performance. Even if GPU compositing is "in use" the
-		rendering process might not be operating in the best mode. To adjust
-		your content for optimal rendering, use a Flash runtime debugger
-		version, and set the `DisplayGPUBlendsetting` in your mm.cfg file.
-
-		**Note:** This property is always `false` when referenced from
-		Haxe code that runs before the runtime performs its first rendering
-		pass. For example, if you examine `wmodeGPU` from a script in Frame 1
-		of Adobe Flash Professional, and your SWF file is the first SWF file
-		loaded in a new instance of the runtime, then the `wmodeGPU` value is
-		`false`. To get an accurate value, wait until at least one rendering
-		pass has occurred. If you write an event listener for the `exitFrame`
-		event of any `DisplayObject`, the `wmodeGPU` value at is the correct
-		value.
+		_OpenFL target support:_ OpenFL has no `wmode`, so this is always
+		`false`, as in AIR. It says nothing about how OpenFL renders: see
+		`context3D` for that.
 	**/
-	#if false
-	// @:noCompletion @:dox(hide) @:require(flash10_1) public var wmodeGPU (default, null):Bool;
-	#end
+	public var wmodeGPU(get, never):Bool;
+
 	@:noCompletion private var __cacheFocus:InteractiveObject;
 	@:noCompletion private var __clearBeforeRender:Bool;
 	@:noCompletion private var __color:Int;
+	@:noCompletion private var __colorCorrection:ColorCorrection;
 	@:noCompletion private var __colorSplit:Array<Float>;
 	@:noCompletion private var __colorString:String;
 	@:noCompletion private var __contentsScaleFactor:Float;
@@ -1110,6 +1037,19 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_color (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_color (v); }")
 			},
+			"colorCorrection": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_colorCorrection (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_colorCorrection (v); }")
+			},
+			"colorCorrectionSupport": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_colorCorrectionSupport (); }")
+			},
+			"displayContextInfo": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_displayContextInfo (); }")
+			},
+			"wmodeGPU": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_wmodeGPU (); }")
+			},
 			"browserZoomFactor": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_browserZoomFactor (); }")
 			},
@@ -1163,6 +1103,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		this.name = null;
 
 		__color = 0xFFFFFFFF;
+		__colorCorrection = DEFAULT;
 		__colorSplit = [0xFF, 0xFF, 0xFF];
 		__colorString = "#FFFFFF";
 		__contentsScaleFactor = 1;
@@ -1364,7 +1305,17 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__renderDirty = true;
 	}
 
-	// @:noCompletion @:dox(hide) public function isFocusInaccessible ():Bool;
+	/**
+		Determines whether the `focus` property would return `null` because the
+		object with the focus is in another security sandbox.
+
+		@return `false`: OpenFL has one security sandbox.
+	**/
+	public function isFocusInaccessible():Bool
+	{
+		return false;
+	}
+
 	public override function localToGlobal(pos:Point):Point
 	{
 		return pos.clone();
@@ -4477,6 +4428,36 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 
 		return value;
+	}
+
+	@:noCompletion private function get_colorCorrection():ColorCorrection
+	{
+		return __colorCorrection;
+	}
+
+	@:noCompletion private function set_colorCorrection(value:ColorCorrection):ColorCorrection
+	{
+		if (value == null) throw new TypeError("Error #2007: Parameter colorCorrection must be non-null.", 2007);
+		if (value != DEFAULT && value != ON && value != OFF)
+		{
+			throw new ArgumentError("Error #2008: Parameter colorCorrection must be one of the accepted values.", 2008);
+		}
+		return __colorCorrection = value;
+	}
+
+	@:noCompletion private function get_colorCorrectionSupport():ColorCorrectionSupport
+	{
+		return UNSUPPORTED;
+	}
+
+	@:noCompletion private function get_displayContextInfo():String
+	{
+		return null;
+	}
+
+	@:noCompletion private function get_wmodeGPU():Bool
+	{
+		return false;
 	}
 
 	@:noCompletion private function get_browserZoomFactor():Float
