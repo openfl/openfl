@@ -226,6 +226,7 @@ class SharedObjectTest extends Test
 
 		// what is no shared object of this name counts as none
 		File.saveBytes(pathOf("so3"), Bytes.ofHex(hex + "00"));
+		Assert.notNull(reopen("so3").data);
 		Assert.equals(0, Reflect.fields(reopen("so3").data).length);
 		File.saveBytes(pathOf("so3"), Bytes.ofHex("00"));
 		Assert.equals(0, Reflect.fields(reopen("so3").data).length);
