@@ -327,6 +327,75 @@ class StageVideoTest extends Test
 		}
 	}
 
+	#if !flash
+	@:access(openfl.media.StageVideo)
+	public function test_order():Void
+	{
+		var layer = stage.__getStageVideoLayer();
+		Assert.isTrue(layer.isEmpty);
+		var streams = [];
+		for (i in 0...4)
+		{
+			var connection = new NetConnection();
+			connection.connect(null);
+			var stream = new NetStream(connection);
+			streams.push(stream);
+			// The later ones are attached first
+			stage.stageVideos[3 - i].attachNetStream(stream);
+		}
+		Assert.isFalse(layer.isEmpty);
+
+		function order():String
+		{
+			return [
+				for (i in 0...layer.numChildren)
+					[for (j in 0...8) if (stage.stageVideos[j].__frame == layer.getChildAt(i)) j].join("")
+			].join(" ");
+		}
+
+		Assert.equals("0 1 2 3", order());
+		stage.stageVideos[0].depth = 5;
+		Assert.equals("1 2 3 0", order());
+		stage.stageVideos[2].depth = -1;
+		Assert.equals("2 1 3 0", order());
+		stage.stageVideos[3].depth = 5;
+		Assert.equals("2 1 0 3", order());
+		stage.stageVideos[1].attachNetStream(null);
+		Assert.equals("2 0 3", order());
+		// What is not shown keeps its depth for later
+		stage.stageVideos[1].depth = 9;
+		Assert.equals("2 0 3", order());
+		stage.stageVideos[1].attachNetStream(streams[2]);
+		Assert.equals("2 0 3 1", order());
+		for (i in 0...4)
+			stage.stageVideos[i].attachNetStream(null);
+		Assert.isTrue(layer.isEmpty);
+		Assert.equals(0, layer.numChildren);
+	}
+	#end
+
+	#if (neko && lime >= "8.4.0")
+	public function test_unavailable():Void
+	{
+		// Only Neko lets a test take the place of a static method
+		var getter = Reflect.field(lime.media.VideoSource, "get_isSupported");
+		Reflect.setField(lime.media.VideoSource, "get_isSupported", function() return false);
+		var events:Array<StageVideoAvailabilityEvent> = [];
+		var listener = function(event) events.push(event);
+		stage.addEventListener(StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY, listener);
+		stage.__dispatchStageVideoAvailability();
+		Assert.equals(0, stage.stageVideos.length);
+		Reflect.setField(lime.media.VideoSource, "get_isSupported", getter);
+		stage.__dispatchStageVideoAvailability();
+		stage.removeEventListener(StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY, listener);
+		stage.__stageVideoListenerAdded = false;
+
+		Assert.equals("unavailable unavailable", events[0].availability + " " + events[0].reason);
+		Assert.equals("available noError", events[1].availability + " " + events[1].reason);
+		Assert.equals("software", events[1].driver);
+	}
+	#end
+
 	@:timeout(60000)
 	public function test_availability(async:Async):Void
 	{
