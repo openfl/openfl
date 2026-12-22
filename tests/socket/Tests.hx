@@ -9,6 +9,7 @@ class Tests
 		runner.addCase(new ServerSocketTest());
 		runner.addCase(new DatagramSocketTest());
 		runner.addCase(new LocalConnectionTest());
+		runner.addCase(new NetworkInfoTest());
 		Report.create(runner);
 		#if sys
 		var done = false;

@@ -56,6 +56,12 @@ class SoundTest extends Test
 		Assert.notNull(exists);
 	}
 
+	public function test_isURLInaccessible()
+	{
+		// as in AIR 32
+		Assert.isFalse(new Sound().isURLInaccessible);
+	}
+
 	public function test_url()
 	{
 		// TODO: Confirm functionality

@@ -4,8 +4,6 @@ package openfl.desktop;
 import haxe.Json;
 import haxe.Serializer;
 import haxe.io.Bytes;
-import haxe.io.BytesInput;
-import haxe.io.BytesOutput;
 import haxe.io.Eof;
 import haxe.io.Output;
 import openfl.errors.Error;
@@ -17,12 +15,7 @@ import openfl.events.IOErrorEvent;
 import openfl.events.NativeProcessExitEvent;
 import openfl.events.ProgressEvent;
 import openfl.net.ObjectEncoding;
-import openfl.utils._internal.format.amf.AMFReader;
-import openfl.utils._internal.format.amf.AMFTools;
-import openfl.utils._internal.format.amf.AMFWriter;
-import openfl.utils._internal.format.amf3.AMF3Reader;
-import openfl.utils._internal.format.amf3.AMF3Tools;
-import openfl.utils._internal.format.amf3.AMF3Writer;
+import openfl.utils._internal.AMFWriter;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils.IDataInput;
@@ -556,7 +549,7 @@ private class InboundPipe implements IDataInput
 		return value;
 	}
 
-	public var objectEncoding:ObjectEncoding;
+	public var objectEncoding:ObjectEncoding = ObjectEncoding.DEFAULT;
 
 	public function readBoolean():Bool
 	{
@@ -720,6 +713,7 @@ private class InboundPipe implements IDataInput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		mutex.acquire();
+		input.objectEncoding = objectEncoding;
 		var result = input.readObject();
 		mutex.release();
 		return result;
@@ -753,7 +747,7 @@ private class OutboundPipe implements IDataOutput
 		return value;
 	}
 
-	public var objectEncoding:ObjectEncoding;
+	public var objectEncoding:ObjectEncoding = ObjectEncoding.DEFAULT;
 
 	public function writeBoolean(value:Bool):Void
 	{
@@ -859,20 +853,8 @@ private class OutboundPipe implements IDataOutput
 		}
 		switch (objectEncoding)
 		{
-			case AMF0:
-				var value = AMFTools.encode(object);
-				var output:BytesOutput = new BytesOutput();
-				var writer = new AMFWriter(output);
-				writer.write(value);
-				var bytes:Bytes = output.getBytes();
-				output.writeBytes(bytes, 0, bytes.length);
-
-			case AMF3:
-				var value = AMF3Tools.encode(object);
-				var output = new BytesOutput();
-				var writer = new AMF3Writer(output);
-				writer.write(value);
-				var bytes:Bytes = output.getBytes();
+			case AMF0, AMF3:
+				var bytes = AMFWriter.encode(objectEncoding, object);
 				output.writeBytes(bytes, 0, bytes.length);
 
 			case HXSF:

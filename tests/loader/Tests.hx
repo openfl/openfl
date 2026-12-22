@@ -6,6 +6,7 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		runner.addCase(new JPEGLoaderContextTest());
 		runner.addCase(new LoaderContextTest());
 		runner.addCase(new LoaderInfoTest());
 		runner.addCase(new LoaderTest());

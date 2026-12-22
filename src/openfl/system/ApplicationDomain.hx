@@ -4,6 +4,7 @@ package openfl.system;
 import openfl.errors.Error;
 import openfl.utils.ByteArray;
 import openfl.Lib;
+import openfl.Vector;
 
 /**
 	The ApplicationDomain class is a container for discrete groups of class
@@ -118,7 +119,48 @@ import openfl.Lib;
 		return Lib.getDefinitionByName(name);
 	}
 
-	// @:noCompletion @:dox(hide) @:require(flash11_3) function getQualifiedDefinitionNames() : openfl.Vector<String>;
+	/**
+		Gets the names of the public definitions of the specified application
+		domain, as `getDefinition()` takes them.
+
+		The names are those of the classes the program holds when it runs. The
+		classes of OpenFL and of Haxe are compiled into the program, so theirs
+		are among them, and a class that dead code elimination removed is not.
+		They are sorted, and have a dot between the package and the class, as
+		those that `Lib.getQualifiedClassName()` gives.
+
+		Only the current domain holds definitions. Another one gives an empty
+		list.
+
+		@return A Vector of the names.
+	**/
+	public function getQualifiedDefinitionNames():Vector<String>
+	{
+		var names:Array<String> = [];
+
+		if (parentDomain == null)
+		{
+			#if cpp
+			names = untyped __global__.__hxcpp_get_class_list();
+			#elseif neko
+			__addNames(untyped neko.Boot.__classes, "", names);
+			#elseif hl
+			var keys = @:privateAccess Type.allTypes.keysArray();
+			for (i in 0...keys.length)
+			{
+				names.push(@:privateAccess String.fromUCS2(keys[i]));
+			}
+			#elseif js
+			names = Reflect.fields(untyped #if haxe4 js.Syntax.code #else __js__ #end ("$hxClasses"));
+			#end
+
+			// These tables have the enums as well
+			names = names.filter(hasDefinition);
+			names.sort(Reflect.compare);
+		}
+
+		return Vector.ofArray(names);
+	}
 
 	/**
 		Checks to see if a public definition exists within the specified
@@ -137,6 +179,26 @@ import openfl.Lib;
 		}
 		return Lib.getDefinitionByName(name) != null;
 	}
+
+	#if neko
+	// Neko keeps the classes in an object for each package, one in another
+	@:noCompletion private function __addNames(container:Dynamic, prefix:String, names:Array<String>):Void
+	{
+		for (field in Reflect.fields(container))
+		{
+			var value:Dynamic = Reflect.field(container, field);
+
+			if (Reflect.hasField(value, "__name__"))
+			{
+				names.push(prefix + field);
+			}
+			else if (!Reflect.hasField(value, "__ename__"))
+			{
+				__addNames(value, prefix + field + ".", names);
+			}
+		}
+	}
+	#end
 
 	// Get & Set Methods
 	@:noCompletion private function get_domainMemory():ByteArray
