@@ -137,8 +137,39 @@ class Event
 	**/
 	public static inline var CHANGE:EventType<Event> = "change";
 
-	// @:noCompletion @:dox(hide) public static var CHANNEL_MESSAGE:String;
-	// @:noCompletion @:dox(hide) public static var CHANNEL_STATE:String;
+	/**
+		The `Event.CHANNEL_MESSAGE` constant defines the value of the `type`
+		property of a `channelMessage` event object. It is dispatched each
+		time a message has been sent through a MessageChannel object.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The MessageChannel object the message was sent through. |
+
+		@see `openfl.system.MessageChannel`
+	**/
+	public static inline var CHANNEL_MESSAGE:EventType<Event> = "channelMessage";
+
+	/**
+		The `Event.CHANNEL_STATE` constant defines the value of the `type`
+		property of a `channelState` event object. It is dispatched when the
+		`state` property of a MessageChannel object has changed.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The MessageChannel object whose state has changed. |
+
+		@see `openfl.system.MessageChannel`
+	**/
+	public static inline var CHANNEL_STATE:EventType<Event> = "channelState";
 
 	/**
 		The `Event.CLEAR` constant defines the value of the `type` property of
@@ -721,7 +752,23 @@ class Event
 	public static inline var UNLOAD:EventType<Event> = "unload";
 
 	// @:noCompletion @:dox(hide) public static var VIDEO_FRAME:String;
-	// @:noCompletion @:dox(hide) public static var WORKER_STATE:String;
+
+	/**
+		The `Event.WORKER_STATE` constant defines the value of the `type`
+		property of a `workerState` event object. It is dispatched when the
+		`state` property of a Worker object has changed.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The Worker object whose state has changed. |
+
+		@see `openfl.system.Worker`
+	**/
+	public static inline var WORKER_STATE:EventType<Event> = "workerState";
 
 	/**
 		Indicates whether an event is a bubbling event. If the event can bubble,
