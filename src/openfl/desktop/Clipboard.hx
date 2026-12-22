@@ -1,9 +1,22 @@
 package openfl.desktop;
 
 #if !flash
+import openfl.display.BitmapData;
+import openfl.errors.TypeError;
+import openfl.geom.Point;
+import openfl.utils.ByteArray;
 import openfl.utils.Object;
+#if (lime && sys)
+import openfl.filesystem.File;
+#end
 #if lime
+import lime.app.Application;
 import lime.system.Clipboard as LimeClipboard;
+#end
+#if (lime >= "8.4.0")
+import lime.graphics.Image;
+import lime.system.ClipboardFormat as LimeClipboardFormat;
+import lime.ui.DragData;
 #end
 
 /**
@@ -50,8 +63,13 @@ import lime.system.Clipboard as LimeClipboard;
 	application - typically resulting in an undesireable pause as the file
 	data is downloaded or created.
 
-	_OpenFL target support:_ Only `ClipboardFormats.TEXT_FORMAT` is currently
-	supported, except when targeting AIR.
+	_OpenFL target support:_ Within the application, a Clipboard object holds
+	every format but `ClipboardFormats.FILE_PROMISE_LIST_FORMAT`, which only AIR
+	supports, and `ClipboardFormats.FILE_LIST_FORMAT` where there is no File
+	class. ClipboardFormats tells which formats the general clipboard and a drag
+	share with other applications. Formats of an application's own are not
+	shared with others. Only text, numbers, arrays, anonymous objects, dates and
+	ByteArrays have a clone; of any other object the original is available.
 
 	**Note for AIR applications:** The clipboard object referenced by the
 	event objects dispatched for HTML drag-and-drop and copy-and-paste events
@@ -117,10 +135,26 @@ class Clipboard
 	**/
 	public var formats(get, never):Array<ClipboardFormats>;
 
-	@:noCompletion private var __htmlText:String;
-	@:noCompletion private var __richText:String;
+	/**
+		Whether this Clipboard object takes data in the
+		`ClipboardFormats.FILE_PROMISE_LIST_FORMAT` format (AIR only).
+
+		_OpenFL target support:_ Always `false`, except when targeting AIR.
+	**/
+	public var supportsFilePromise(get, never):Bool;
+
+	// In the order their formats were first set, which is the order of the formats property
+	@:noCompletion private var __items:Array<ClipboardItem>;
 	@:noCompletion private var __systemClipboard:Bool;
-	@:noCompletion private var __text:String;
+
+	// Whether the general clipboard's items are what this application put there, and what identified them on the
+	// system's clipboard, which tells when another application has replaced them
+	@:noCompletion private var __owned:Bool;
+	#if (js && html5)
+	@:noCompletion private var __writing:Bool;
+	#else
+	@:noCompletion private var __written:String;
+	#end
 
 	#if openfljs
 	@:noCompletion private static function __init__()
@@ -134,10 +168,25 @@ class Clipboard
 		untyped global.Object.defineProperty(Clipboard.prototype, "formats", {
 			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_formats (); }")
 		});
+		untyped global.Object.defineProperty(Clipboard.prototype, "supportsFilePromise", {
+			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_supportsFilePromise (); }")
+		});
 	}
 	#end
 
-	@:noCompletion private function new() {}
+	/**
+		Creates an empty Clipboard object, for the data of a drag and drop
+		operation (AIR only).
+
+		Use the `generalClipboard` property for the operating system's
+		clipboard.
+	**/
+	public function new()
+	{
+		__items = [];
+		__systemClipboard = false;
+		__owned = false;
+	}
 
 	/**
 		Deletes all data representations from this Clipboard object.
@@ -152,17 +201,25 @@ class Clipboard
 	**/
 	public function clear():Void
 	{
+		__items = [];
+
 		#if lime
 		if (__systemClipboard)
 		{
+			#if (js && html5)
+			if (Application.current == null) return __own();
+			__writing = true;
+			#end
+
+			#if (lime >= "8.4.0")
+			LimeClipboard.clear();
+			#else
 			LimeClipboard.text = null;
-			return;
+			#end
+
+			__own();
 		}
 		#end
-
-		__htmlText = null;
-		__richText = null;
-		__text = null;
 	}
 
 	/**
@@ -179,34 +236,34 @@ class Clipboard
 	**/
 	public function clearData(format:ClipboardFormats):Void
 	{
-		#if lime
-		if (__systemClipboard)
-		{
-			switch (format)
-			{
-				case HTML_FORMAT, RICH_TEXT_FORMAT, TEXT_FORMAT:
-					LimeClipboard.text = null;
+		__checkParameter(format, "format");
+		__update();
 
-				default:
+		var item = __getItem(format);
+		if (item == null) return;
+
+		__items.remove(item);
+
+		#if lime
+		if (__systemClipboard && ClipboardItem.isStandard(format))
+		{
+			// The system's clipboard is only ever replaced as a whole, so what else it holds is put there again. It is
+			// read first, as clearing it would lose what other applications put there
+			for (item in __items)
+			{
+				item.read();
 			}
 
-			return;
+			var items = __items;
+			clear();
+			__items = items;
+
+			for (item in items)
+			{
+				__write(item);
+			}
 		}
 		#end
-
-		switch (format)
-		{
-			case HTML_FORMAT:
-				__htmlText = null;
-
-			case RICH_TEXT_FORMAT:
-				__richText = null;
-
-			case TEXT_FORMAT:
-				__text = null;
-
-			default:
-		}
 	}
 
 	/**
@@ -254,29 +311,31 @@ class Clipboard
 	**/
 	public function getData(format:ClipboardFormats, transferMode:ClipboardTransferMode = null):Object
 	{
-		if (transferMode == null)
+		if (format == null)
 		{
-			transferMode = ORIGINAL_PREFERRED;
+			throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
 		}
 
-		#if lime
-		if (__systemClipboard)
+		__update();
+
+		var item = __getItem(format);
+
+		if (item == null)
 		{
-			return switch (format)
-			{
-				case HTML_FORMAT, RICH_TEXT_FORMAT, TEXT_FORMAT: LimeClipboard.text;
-				default: null;
-			}
+			// AIR has no null for this format, but a list without promises
+			var promises:Array<Dynamic> = [];
+			return format == FILE_PROMISE_LIST_FORMAT ? promises : null;
+		}
+
+		#if (lime >= "8.4.0" && !(js && html5))
+		if (__systemClipboard && format == BITMAP_FORMAT && LimeClipboard.hasFormat(LimeClipboardFormat.IMAGE))
+		{
+			// Another application's picture looks like this one's from outside, so it is always read again
+			item = ClipboardItem.fromSystemFormat(format);
 		}
 		#end
 
-		return switch (format)
-		{
-			case HTML_FORMAT: __htmlText;
-			case RICH_TEXT_FORMAT: __richText;
-			case TEXT_FORMAT: __text;
-			default: null;
-		}
+		return item.getData(transferMode);
 	}
 
 	/**
@@ -294,24 +353,8 @@ class Clipboard
 	**/
 	public function hasFormat(format:ClipboardFormats):Bool
 	{
-		#if lime
-		if (__systemClipboard)
-		{
-			return switch (format)
-			{
-				case HTML_FORMAT, RICH_TEXT_FORMAT, TEXT_FORMAT: LimeClipboard.text != null;
-				default: false;
-			}
-		}
-		#end
-
-		return switch (format)
-		{
-			case HTML_FORMAT: __htmlText != null;
-			case RICH_TEXT_FORMAT: __richText != null;
-			case TEXT_FORMAT: __text != null;
-			default: false;
-		}
+		__update();
+		return __getItem(format) != null;
 	}
 
 	/**
@@ -401,41 +444,18 @@ class Clipboard
 	**/
 	public function setData(format:ClipboardFormats, data:Object, serializable:Bool = true):Bool
 	{
-		#if lime
-		if (__systemClipboard)
-		{
-			switch (format)
-			{
-				case HTML_FORMAT, RICH_TEXT_FORMAT, TEXT_FORMAT:
-					LimeClipboard.text = data;
-					return true;
+		__checkParameter(format, "format");
+		__checkParameter(data, "data");
 
-				default:
-					return false;
-			}
-		}
-		#end
+		if (!ClipboardItem.isSupported(format)) return false;
 
-		switch (format)
-		{
-			case HTML_FORMAT:
-				__htmlText = data;
-				return true;
+		var item = new ClipboardItem(format, serializable);
+		if (!item.setData(data)) return true;
 
-			case RICH_TEXT_FORMAT:
-				__richText = data;
-				return true;
-
-			case TEXT_FORMAT:
-				__text = data;
-				return true;
-
-			default:
-				return false;
-		}
+		__setItem(item);
+		return true;
 	}
 
-	#if !openfl_strict
 	/**
 		Adds a reference to a handler function that produces the data to be
 		transfered.
@@ -484,6 +504,11 @@ class Clipboard
 		methods are called with the same format name, then the handler
 		function is never called.
 
+		_OpenFL target support:_ On the general clipboard, a handler for one of
+		the standard formats is called at once, as other applications could not
+		ask for its data later. As a drag begins, so are the handlers of the
+		dragged Clipboard object.
+
 		**Note:** On Mac OS, when you set the `format` parameter to
 		`ClipboardFormats.URL_FORMAT`, the URL is transferred only if the
 		handler function returns a valid URL. Otherwise, the Clipboard object
@@ -511,19 +536,199 @@ class Clipboard
 	@SuppressWarnings("checkstyle:Dynamic")
 	public function setDataHandler(format:ClipboardFormats, handler:Void->Dynamic, serializable:Bool = true):Bool
 	{
-		openfl.utils._internal.Lib.notImplemented();
+		__checkParameter(format, "format");
+		__checkParameter(handler, "handler");
+
+		if (!ClipboardItem.isSupported(format)) return false;
+
+		__setItem(new ClipboardItem(format, serializable, handler));
+		return true;
+	}
+
+	@:noCompletion private static function __checkParameter(value:Dynamic, name:String):Void
+	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter " + name + " must be non-null.", 2007);
+		}
+	}
+
+	#if (lime >= "8.4.0")
+	// The data of a drag over a window. Lime lends it for one event, so what is read later is read now, but for a
+	// picture, which can be large
+	@:noCompletion private static function __fromDragData(data:DragData):Clipboard
+	{
+		var clipboard = new Clipboard();
+		clipboard.__items = ClipboardItem.fromSource(data.hasFormat, data.getData);
+
+		for (item in clipboard.__items)
+		{
+			if (item.format != BITMAP_FORMAT) item.read();
+		}
+
+		return clipboard;
+	}
+
+	@:noCompletion private function __toDragData():DragData
+	{
+		var result = new DragData();
+
+		for (item in __items)
+		{
+			if (!ClipboardItem.isStandard(item.format)) continue;
+
+			var data:Dynamic = item.getSystemData();
+			if (data != null) result.setData(ClipboardItem.getSystemFormat(item.format), data);
+		}
+
+		return result;
+	}
+	#end
+
+	@:noCompletion private function __copy():Clipboard
+	{
+		var clipboard = new Clipboard();
+		clipboard.__items = __items.copy();
+		return clipboard;
+	}
+
+	@:noCompletion private function __getItem(format:ClipboardFormats):ClipboardItem
+	{
+		for (item in __items)
+		{
+			if (item.format == format) return item;
+		}
+
+		return null;
+	}
+
+	@:noCompletion private function __setItem(item:ClipboardItem):Void
+	{
+		__update();
+
+		var replaced = __getItem(item.format);
+
+		#if lime
+		if (__systemClipboard && !__owned)
+		{
+			// Data of this application replaces another's, rather than joining it
+			__items = [];
+			replaced = null;
+
+			#if (lime >= "8.4.0")
+			@:privateAccess LimeClipboard.__items = new Map();
+			#end
+		}
+		#end
+
+		if (replaced != null)
+		{
+			__items[__items.indexOf(replaced)] = item;
+		}
+		else
+		{
+			__items.push(item);
+		}
+
+		#if lime
+		if (__systemClipboard) __write(item);
+		#end
+	}
+
+	// Reads what the general clipboard holds, unless it is still what this application put there
+	@:noCompletion private function __update():Void
+	{
+		#if lime
+		if (!__systemClipboard) return;
+
+		#if !(js && html5)
+		if (__owned && __written != __identify()) __owned = false;
+		#end
+
+		if (!__owned) __items = ClipboardItem.fromSystem();
+		#end
+	}
+
+	#if lime
+	@:noCompletion private function __write(item:ClipboardItem):Void
+	{
+		#if (js && html5)
+		// Lime writes text through the application's window
+		if (Application.current == null) return __own();
+		__writing = true;
+		#end
+
+		if (item.format == TEXT_FORMAT && !__sharesFormat(item))
+		{
+			// The browser takes text alone where it takes nothing else, as on a page without HTTPS
+			LimeClipboard.text = item.getText();
+		}
+		#if (lime >= "8.4.0")
+		else if (ClipboardItem.isStandard(item.format))
+		{
+			var data:Dynamic = item.getSystemData();
+			if (data != null) LimeClipboard.setData(ClipboardItem.getSystemFormat(item.format), data);
+		}
+		#end
+
+		__own();
+	}
+
+	@:noCompletion private function __sharesFormat(item:ClipboardItem):Bool
+	{
+		#if (lime >= "8.4.0")
+		for (other in __items)
+		{
+			if (other != item && ClipboardItem.isStandard(other.format)) return true;
+		}
+		#end
+
 		return false;
 	}
+
+	@:noCompletion private function __own():Void
+	{
+		__owned = true;
+		#if (js && html5)
+		__writing = false;
+		#else
+		__written = __identify();
+		#end
+	}
+
+	#if (js && html5)
+	// A browser tells what the clipboard holds as something is pasted, and Lime dispatches its update event then
+	@:noCompletion private function __onUpdate():Void
+	{
+		if (!__writing) __owned = false;
+	}
+	#else
+	@:noCompletion private static function __identify():String
+	{
+		// Windows ends lines its own way once it has the text
+		var text = LimeClipboard.text;
+		var result = text == null ? "" : text.split("\r").join("");
+
+		#if (lime >= "8.4.0")
+		for (format in [LimeClipboardFormat.HTML, LimeClipboardFormat.RICH_TEXT, LimeClipboardFormat.URL, LimeClipboardFormat.IMAGE])
+		{
+			result = (LimeClipboard.hasFormat(format) ? "1" : "0") + result;
+		}
+
+		var files:Array<String> = LimeClipboard.getData(LimeClipboardFormat.FILE_LIST);
+		if (files != null) result = files.join("\n") + result;
+		#end
+
+		return result;
+	}
+	#end
 	#end
 
 	// Get & Set Methods
 	@:noCompletion private function get_formats():Array<ClipboardFormats>
 	{
-		var formats:Array<ClipboardFormats> = [];
-		if (hasFormat(HTML_FORMAT)) formats.push(HTML_FORMAT);
-		if (hasFormat(RICH_TEXT_FORMAT)) formats.push(RICH_TEXT_FORMAT);
-		if (hasFormat(TEXT_FORMAT)) formats.push(TEXT_FORMAT);
-		return formats;
+		__update();
+		return [for (item in __items) item.format];
 	}
 
 	@:noCompletion private static function get_generalClipboard():Clipboard
@@ -532,10 +737,332 @@ class Clipboard
 		{
 			__generalClipboard = new Clipboard();
 			__generalClipboard.__systemClipboard = true;
+
+			#if (lime && js && html5)
+			LimeClipboard.onUpdate.add(__generalClipboard.__onUpdate);
+			#end
 		}
 
 		return __generalClipboard;
 	}
+
+	@:noCompletion private function get_supportsFilePromise():Bool
+	{
+		return false;
+	}
+}
+
+/**
+	The data a Clipboard object holds in one format.
+**/
+@:noCompletion private class ClipboardItem
+{
+	public var format(default, null):ClipboardFormats;
+
+	private var clone:Dynamic;
+	private var data:Dynamic;
+	private var handler:Void->Dynamic;
+	private var serializable:Bool;
+
+	public function new(format:ClipboardFormats, serializable:Bool, handler:Void->Dynamic = null)
+	{
+		this.format = format;
+		this.serializable = serializable;
+		this.handler = handler;
+	}
+
+	public static function isStandard(format:ClipboardFormats):Bool
+	{
+		return switch (format)
+		{
+			case BITMAP_FORMAT, FILE_LIST_FORMAT, HTML_FORMAT, RICH_TEXT_FORMAT, TEXT_FORMAT, URL_FORMAT: true;
+			default: false;
+		}
+	}
+
+	public static function isSupported(format:ClipboardFormats):Bool
+	{
+		#if !(lime && sys)
+		if (format == FILE_LIST_FORMAT) return false;
+		#end
+
+		return isStandard(format) || !(StringTools.startsWith(format, "air:") || StringTools.startsWith(format, "flash:"));
+	}
+
+	// Calls the handler as the data is first read, and only then
+	public function read():Void
+	{
+		if (handler == null) return;
+
+		var handler = this.handler;
+		this.handler = null;
+
+		try
+		{
+			setData(handler());
+		}
+		catch (error:Dynamic)
+		{
+			// As in AIR, a handler that fails gives no data
+			data = null;
+		}
+	}
+
+	// Returns false for data that leaves the clipboard as it was
+	public function setData(value:Dynamic):Bool
+	{
+		if (value == null) return false;
+
+		switch (format)
+		{
+			case HTML_FORMAT, TEXT_FORMAT, URL_FORMAT:
+				var text = Std.string(value);
+				data = text == "" ? null : text;
+
+			case RICH_TEXT_FORMAT:
+				if (!isOfType(value, ByteArrayData)) throwCoercion(value, "ByteArray");
+				data = copyBytes(value);
+
+			case BITMAP_FORMAT:
+				if (!isOfType(value, BitmapData)) throwCoercion(value, "BitmapData");
+				data = copyBitmap(value);
+
+			#if (lime && sys)
+			case FILE_LIST_FORMAT:
+				if (!isOfType(value, Array)) throwCoercion(value, "Array");
+
+				var files:Array<Dynamic> = value;
+
+				for (file in files)
+				{
+					if (!isOfType(file, File)) throw new TypeError("Data for file list format must be an array of Files");
+				}
+
+				if (files.length == 0) return false;
+				data = copyFiles(cast files);
+			#end
+
+			default:
+				data = value;
+				clone = serializable ? cloneObject(value, [], []) : null;
+		}
+
+		return true;
+	}
+
+	public function getData(transferMode:ClipboardTransferMode):Dynamic
+	{
+		read();
+		if (data == null) return null;
+
+		return switch (format)
+		{
+			case HTML_FORMAT, TEXT_FORMAT, URL_FORMAT: data;
+			case RICH_TEXT_FORMAT: copyBytes(data);
+			case BITMAP_FORMAT: copyBitmap(data);
+			#if (lime && sys)
+			case FILE_LIST_FORMAT: copyFiles(data);
+			#end
+			default:
+				switch (transferMode)
+				{
+					case CLONE_ONLY: cloneObject(clone, [], []);
+					case CLONE_PREFERRED: clone != null ? cloneObject(clone, [], []) : data;
+					default: data;
+				}
+		}
+	}
+
+	private static inline function isOfType(value:Dynamic, type:Dynamic):Bool
+	{
+		return #if (haxe_ver >= 4.2) Std.isOfType(value, type) #else Std.is(value, type) #end;
+	}
+
+	private static function throwCoercion(value:Dynamic, type:String):Void
+	{
+		throw new TypeError("Error #1034: Type Coercion failed: cannot convert " + Std.string(value) + " to " + type + ".", 1034);
+	}
+
+	private static function copyBytes(bytes:ByteArray):ByteArray
+	{
+		var copy = new ByteArray();
+		copy.writeBytes(bytes);
+		copy.position = 0;
+		return copy;
+	}
+
+	// As AIR's, a picture has no transparency once it has been on a clipboard
+	private static function copyBitmap(bitmapData:BitmapData):BitmapData
+	{
+		var copy = new BitmapData(bitmapData.width, bitmapData.height, false, 0);
+		copy.copyPixels(bitmapData, bitmapData.rect, new Point(), null, null, true);
+		return copy;
+	}
+
+	#if (lime && sys)
+	private static function copyFiles(files:Array<File>):Array<File>
+	{
+		return [for (file in files) new File(file.nativePath)];
+	}
+	#end
+
+	// The copy AIR makes by writing the object as AMF and reading it again: functions are lost, and an object that
+	// refers to itself does so in the copy too. Null for what holds an object of a class, as that would lose its class
+	private static function cloneObject(value:Dynamic, originals:Array<Dynamic>, copies:Array<Dynamic>):Dynamic
+	{
+		switch (Type.typeof(value))
+		{
+			case TNull, TBool, TInt, TFloat:
+				return value;
+
+			case TObject:
+				var index = originals.indexOf(value);
+				if (index > -1) return copies[index];
+
+				var copy:Dynamic = {};
+				originals.push(value);
+				copies.push(copy);
+
+				for (field in Reflect.fields(value))
+				{
+					var member:Dynamic = Reflect.field(value, field);
+					if (Reflect.isFunction(member)) continue;
+
+					var memberCopy:Dynamic = cloneObject(member, originals, copies);
+					if (memberCopy == null && member != null) return null;
+					Reflect.setField(copy, field, memberCopy);
+				}
+
+				return copy;
+
+			case TClass(type):
+				if (type == cast String) return value;
+				if (type == cast Date) return Date.fromTime((value : Date).getTime());
+				if (isOfType(value, ByteArrayData)) return copyBytes(value);
+				if (type != cast Array) return null;
+
+				var index = originals.indexOf(value);
+				if (index > -1) return copies[index];
+
+				var array:Array<Dynamic> = value;
+				var copy:Array<Dynamic> = [];
+				originals.push(value);
+				copies.push(copy);
+
+				for (member in array)
+				{
+					var memberCopy:Dynamic = cloneObject(member, originals, copies);
+					if (memberCopy == null && member != null && !Reflect.isFunction(member)) return null;
+					copy.push(memberCopy);
+				}
+
+				return copy;
+
+			default:
+				return null;
+		}
+	}
+
+	#if lime
+	public function getText():String
+	{
+		read();
+		return data == null ? "" : data;
+	}
+
+	public static function fromSystem():Array<ClipboardItem>
+	{
+		#if (lime >= "8.4.0")
+		return fromSource(LimeClipboard.hasFormat, LimeClipboard.getData);
+		#else
+		var items = [];
+
+		if (LimeClipboard.text != null)
+		{
+			items.push(new ClipboardItem(TEXT_FORMAT, true, function() return LimeClipboard.text));
+		}
+
+		return items;
+		#end
+	}
+	#end
+
+	#if (lime >= "8.4.0")
+	public static function fromSource(hasFormat:LimeClipboardFormat->Bool, getData:LimeClipboardFormat->Dynamic):Array<ClipboardItem>
+	{
+		var items = [];
+		var formats:Array<ClipboardFormats> = [HTML_FORMAT, RICH_TEXT_FORMAT, TEXT_FORMAT, URL_FORMAT, FILE_LIST_FORMAT, BITMAP_FORMAT];
+
+		for (format in formats)
+		{
+			if (!isSupported(format) || !hasFormat(getSystemFormat(format))) continue;
+			items.push(new ClipboardItem(format, true, function() return fromSystemData(format, getData(getSystemFormat(format)))));
+		}
+
+		return items;
+	}
+
+	public static function fromSystemFormat(format:ClipboardFormats):ClipboardItem
+	{
+		return new ClipboardItem(format, true, function() return fromSystemData(format, LimeClipboard.getData(getSystemFormat(format))));
+	}
+
+	private static function fromSystemData(format:ClipboardFormats, data:Dynamic):Dynamic
+	{
+		if (data == null) return null;
+
+		switch (format)
+		{
+			case RICH_TEXT_FORMAT:
+				var bytes = new ByteArray();
+				bytes.writeUTFBytes(data);
+				return bytes;
+
+			case BITMAP_FORMAT:
+				return BitmapData.fromImage((data : Image));
+
+			#if (lime && sys)
+			case FILE_LIST_FORMAT:
+				var paths:Array<String> = data;
+				return [for (path in paths) new File(path)];
+			#end
+
+			default:
+				return data;
+		}
+	}
+
+	public static function getSystemFormat(format:ClipboardFormats):LimeClipboardFormat
+	{
+		return switch (format)
+		{
+			case HTML_FORMAT: LimeClipboardFormat.HTML;
+			case RICH_TEXT_FORMAT: LimeClipboardFormat.RICH_TEXT;
+			case URL_FORMAT: LimeClipboardFormat.URL;
+			case FILE_LIST_FORMAT: LimeClipboardFormat.FILE_LIST;
+			case BITMAP_FORMAT: LimeClipboardFormat.IMAGE;
+			default: LimeClipboardFormat.TEXT;
+		}
+	}
+
+	public function getSystemData():Dynamic
+	{
+		read();
+		if (data == null) return null;
+
+		return switch (format)
+		{
+			case RICH_TEXT_FORMAT:
+				var bytes = copyBytes(data);
+				bytes.readUTFBytes(bytes.length);
+			case BITMAP_FORMAT: (data : BitmapData).image;
+			#if (lime && sys)
+			case FILE_LIST_FORMAT: [for (file in (data : Array<File>)) file.nativePath];
+			#end
+			default: data;
+		}
+	}
+	#end
 }
 #else
 typedef Clipboard = flash.desktop.Clipboard;
