@@ -1571,6 +1571,43 @@ class CanvasGraphics
 
 					hasStroke = true;
 
+				case LINE_SHADER_STYLE:
+					var c = data.readLineShaderStyle();
+					if (stroke && hasStroke)
+					{
+						closePath(true);
+					}
+
+					if (hasScale9Grid)
+					{
+						var scaledX = toScale9Position(positionX - offsetX, scale9Grid.x - offsetX, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
+						var scaledY = toScale9Position(positionY - offsetY, scale9Grid.y - offsetY, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
+						context.moveTo(scaledX, scaledY);
+					}
+					else
+					{
+						context.moveTo(positionX - offsetX, positionY - offsetY);
+					}
+
+					var shaderStroke = new ShaderStroke(graphics, c.shader, c.matrix);
+
+					if (shaderStroke.bitmapData != null)
+					{
+						strokePattern = createBitmapFill(shaderStroke.bitmapData, shaderStroke.repeat, shaderStroke.smooth);
+						var strokeMatrix = shaderStroke.matrix;
+						strokePattern.setTransform(cast new DOMMatrix([
+							strokeMatrix.a,
+							strokeMatrix.b,
+							strokeMatrix.c,
+							strokeMatrix.d,
+							strokeMatrix.tx,
+							strokeMatrix.ty
+						]));
+						context.strokeStyle = strokePattern;
+						bitmapStroke = null;
+						bitmapStrokeMatrix = null;
+					}
+
 				case BEGIN_BITMAP_FILL:
 					var c = data.readBeginBitmapFill();
 					if (c.bitmap.readable)
@@ -2459,6 +2496,15 @@ class CanvasGraphics
 
 						hasLineStyle = true;
 						strokeCommands.lineBitmapStyle(c.bitmap, c.matrix, c.repeat, c.smooth);
+
+					case LINE_SHADER_STYLE:
+						var c = data.readLineShaderStyle();
+
+						// as in Flash, there is a line to draw only after lineStyle()
+						if (hasLineStyle)
+						{
+							strokeCommands.lineShaderStyle(c.shader, c.matrix);
+						}
 
 					case LINE_STYLE:
 						var c = data.readLineStyle();

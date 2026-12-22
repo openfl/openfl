@@ -18,6 +18,7 @@ import openfl.Vector;
 #if lime
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
+import lime.math.Vector2;
 #end
 
 /**
@@ -272,6 +273,10 @@ class Context3DShaderRunner
 		#end
 
 		context.__bindGLTexture2D(texture.__textureID);
+		#if (js && html5)
+		// The upload of a bitmap may have left this on
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+		#end
 		gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, gl.RGBA, gl.FLOAT, data);
 		context.__bindGLTexture2D(null);
 		texture.__setLevelMemory(0, width * height * 16);
@@ -378,6 +383,24 @@ class Context3DShaderRunner
 		context.__setGLBlendEquation(blendEquation);
 		context.__state = state;
 		#end
+	}
+
+	/**
+		The shader's result as a new, transparent bitmap.
+	**/
+	public static function runToBitmapData(context:Context3D, shader:Shader, width:Int, height:Int, matrix:Matrix = null):BitmapData
+	{
+		var bitmapData = new BitmapData(width, height, true, 0);
+
+		#if lime
+		var texture = context.createRectangleTexture(width, height, BGRA, true);
+		run(context, shader, texture, width, height, matrix);
+		var image = readImage(context, texture, width, height, true);
+		bitmapData.image.copyPixels(image, image.rect, new Vector2());
+		texture.dispose();
+		#end
+
+		return bitmapData;
 	}
 
 	/**

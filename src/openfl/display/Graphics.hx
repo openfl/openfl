@@ -4,12 +4,14 @@ package openfl.display;
 import openfl.display._internal.CairoGraphics;
 import openfl.display._internal.CanvasGraphics;
 import openfl.display._internal.Context3DBuffer;
+import openfl.display._internal.Context3DShaderRunner;
 import openfl.display._internal.DrawCommandBuffer;
 import openfl.display._internal.DrawCommandReader;
 import openfl.display._internal.ShaderBuffer;
 import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
 import openfl.errors.ArgumentError;
+import openfl.errors.TypeError;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 import openfl.utils._internal.Float32Array;
@@ -728,6 +730,11 @@ import js.html.CanvasRenderingContext2D;
 								lineGradientStyle(gradientFill.type, gradientFill.colors, gradientFill.alphas, gradientFill.ratios, gradientFill.matrix,
 									gradientFill.spreadMethod, gradientFill.interpolationMethod, gradientFill.focalPointRatio);
 
+							case SHADER_FILL:
+								shaderFill = cast stroke.fill;
+								lineStyle(thickness, 0, 1, stroke.pixelHinting, stroke.scaleMode, stroke.caps, stroke.joints, stroke.miterLimit);
+								lineShaderStyle(shaderFill.shader, shaderFill.matrix);
+
 							default:
 						}
 					}
@@ -1322,24 +1329,59 @@ import js.html.CanvasRenderingContext2D;
 		__commands.lineGradientStyle(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio);
 	}
 
-	#if false
 	/**
-		Specifies a shader to use for the line stroke when drawing lines.
+		Specifies a shader to draw lines with.
 
-		The shader line style is used for subsequent calls to Graphics methods such as the `lineTo()` method or the
-		`drawCircle()` method. The line style remains in effect until you call the `lineStyle()` or
-		`lineGradientStyle()` methods, or the `lineBitmapStyle()` method again with different parameters.
+		The shader is used for the lines of the calls that follow, such as
+		`lineTo()` or `drawCircle()`, until you call `lineStyle()`,
+		`lineGradientStyle()` or `lineBitmapStyle()`, or
+		`lineShaderStyle()` again with other parameters. You can call it in the
+		middle of a path, to draw some of its segments in another style.
 
-		You can call the `lineShaderStyle()` method in the middle of drawing a path to specify different styles for
-		different line segments within a path.
+		Call `lineStyle()` before `lineShaderStyle()`, as the thickness, caps
+		and joints of the line are the ones it set. Without it there is no line.
+		A call to `clear()` takes the line style away.
 
-		Call the `lineStyle()` method before you call the `lineShaderStyle()` method to enable a stroke, or else the
-		value of the line style is undefined.
+		The shader is copied when you call this method. Changes you make to it
+		afterward, to a parameter or an input for example, do not change the
+		lines. Call this method again to draw with the changed shader.
 
-		Calls to the `clear()` method set the line style back to undefined.
+		**OpenFL target support:** The shader runs where OpenGL or WebGL draws
+		the display list. It runs again when the shape has to be drawn anew, so
+		a shape that changes its size in every frame costs more with it. The
+		software renderers do not run shaders: they draw the line with the
+		shader's first input as its bitmap, or in the color of `lineStyle()` if
+		it has none.
+
+		@param shader The shader to draw the line with. It needs no input, but
+					  each input it does have must be given with the `input`
+					  property of the ShaderInput in its `data`.
+		@param matrix A matrix that changes where the shader is drawn. The
+					  coordinates the shader gets are the inverse of this matrix
+					  times the shape's own coordinates. By default (`null`),
+					  they are the shape's coordinates.
+		@throws ArgumentError When an input of the shader is not given, or the
+							  shader has no program.
+		@throws ArgumentError When an input is a ByteArray or a Vector and the
+							  `width` and `height` of its ShaderInput are not
+							  set, or do not match its amount of data.
 	**/
-	// @:require(flash10) public function lineShaderStyle (shader:Shader, ?matrix:Matrix):Void;
-	#end
+	public function lineShaderStyle(shader:Shader, matrix:Matrix = null):Void
+	{
+		if (shader == null)
+		{
+			throw new TypeError("Error #2007: Parameter shader must be non-null.", 2007);
+		}
+
+		if (!Context3DShaderRunner.hasProgram(shader))
+		{
+			throw new ArgumentError("Error #2171: The Shader object contains no byte code to execute.", 2171);
+		}
+
+		var copy = Context3DShaderRunner.copy(shader);
+		Context3DShaderRunner.checkInputs(copy);
+		__commands.lineShaderStyle(copy, matrix);
+	}
 
 	/**
 		Specifies a line style used for subsequent calls to Graphics methods such
@@ -2026,7 +2068,7 @@ import js.html.CanvasRenderingContext2D;
 	{
 		var data = new DrawCommandReader(__commands);
 		var path:GraphicsPath = null;
-		var stroke:GraphicsStroke;
+		var stroke:GraphicsStroke = null;
 
 		for (type in __commands.types)
 		{
@@ -2097,6 +2139,17 @@ import js.html.CanvasRenderingContext2D;
 				// stroke.fill = new GraphicsBitmapFill (c.bitmap, c.matrix.clone(), c.repeat, c.smooth);
 				// graphicsData.push (stroke);
 
+				case LINE_SHADER_STYLE:
+					var c = data.readLineShaderStyle();
+
+					// it changes the line of the last lineStyle(), and is nothing without one
+					if (stroke != null)
+					{
+						stroke = new GraphicsStroke(stroke.thickness, stroke.pixelHinting, stroke.scaleMode, stroke.caps, stroke.joints, stroke.miterLimit);
+						stroke.fill = new GraphicsShaderFill(c.shader, c.matrix != null ? c.matrix.clone() : null);
+						graphicsData.push(stroke);
+					}
+
 				case LINE_STYLE:
 					var c = data.readLineStyle();
 					stroke = new GraphicsStroke(c.thickness, c.pixelHinting, c.scaleMode, c.caps, c.joints, c.miterLimit);
@@ -2119,8 +2172,6 @@ import js.html.CanvasRenderingContext2D;
 					var c = data.readBeginGradientFill();
 					graphicsData.push(new GraphicsGradientFill(c.type, c.colors, c.alphas, c.ratios, c.matrix.clone(), c.spreadMethod, c.interpolationMethod,
 						c.focalPointRatio));
-
-				case BEGIN_SHADER_FILL:
 
 				default:
 					data.skip(type);

@@ -8,6 +8,7 @@ import openfl.display.GradientType;
 import openfl.display.InterpolationMethod;
 import openfl.display.JointStyle;
 import openfl.display.LineScaleMode;
+import openfl.display.Shader;
 import openfl.display.SpreadMethod;
 import openfl.display.TriangleCulling;
 import openfl.geom.Matrix;
@@ -122,6 +123,9 @@ class DrawCommandBuffer
 				case LINE_GRADIENT_STYLE:
 					var c = data.readLineGradientStyle();
 					lineGradientStyle(c.type, c.colors, c.alphas, c.ratios, c.matrix, c.spreadMethod, c.interpolationMethod, c.focalPointRatio);
+				case LINE_SHADER_STYLE:
+					var c = data.readLineShaderStyle();
+					lineShaderStyle(c.shader, c.matrix);
 				case LINE_STYLE:
 					var c = data.readLineStyle();
 					lineStyle(c.thickness, c.color, c.alpha, c.pixelHinting, c.scaleMode, c.caps, c.joints, c.miterLimit);
@@ -440,6 +444,15 @@ class DrawCommandBuffer
 		o.push(spreadMethod);
 		o.push(interpolationMethod);
 		f.push(focalPointRatio);
+	}
+
+	public function lineShaderStyle(shader:Shader, matrix:Matrix):Void
+	{
+		prepareWrite();
+
+		types.push(LINE_SHADER_STYLE);
+		o.push(shader);
+		o.push(matrix != null ? matrix.clone() : null);
 	}
 
 	public function lineStyle(thickness:Null<Float>, color:Int, alpha:Float, pixelHinting:Bool, scaleMode:LineScaleMode, caps:CapsStyle, joints:JointStyle,

@@ -6,6 +6,7 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		runner.addCase(new LineShaderStyleTest());
 		runner.addCase(new ShaderDataTest());
 		runner.addCase(new ShaderInputTest());
 		runner.addCase(new ShaderJobTest());
