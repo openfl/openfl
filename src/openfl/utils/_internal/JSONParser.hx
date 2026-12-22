@@ -93,14 +93,7 @@ import openfl.utils.JSON;
 			{
 				var revived = __walk(value, Std.string(i), reviver, depth + 1);
 				elements = __elements(value);
-				if (undefined != null && revived == undefined)
-				{
-					elements[i] = undefined;
-				}
-				else
-				{
-					elements[i] = revived;
-				}
+				elements[i] = revived;
 			}
 		}
 		else if (value != null
@@ -131,7 +124,6 @@ import openfl.utils.JSON;
 
 	@:noCompletion private static function __elements(value:Dynamic):Array<Dynamic>
 	{
-		if (value == null) return null;
 		var arrayElements = JSON.__arrayElements;
 		if (arrayElements != null)
 		{
@@ -147,7 +139,8 @@ import openfl.utils.JSON;
 		if (elements != null)
 		{
 			var index = Std.parseInt(key);
-			return index < elements.length ? elements[index] : JSON.__undefined;
+			// as in Flash, an element the reviver took away reads as null
+			return index < elements.length ? elements[index] : null;
 		}
 		return Reflect.field(holder, key);
 	}

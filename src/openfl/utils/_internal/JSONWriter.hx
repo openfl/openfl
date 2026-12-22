@@ -7,8 +7,6 @@ import openfl.errors.TypeError;
 import openfl.utils.ByteArray.ByteArrayData;
 import openfl.utils.JSON;
 import openfl.utils.Namespace;
-import openfl.xml._internal.E4XList;
-import openfl.xml._internal.E4XNode;
 
 /**
 	JSON.stringify() as Flash Player and AIR have it (ECMA-262 section
@@ -50,13 +48,12 @@ import openfl.xml._internal.E4XNode;
 
 	public static function stringify(value:Dynamic, replacer:Dynamic, space:Dynamic):String
 	{
-		var undefined = JSON.__undefined;
 		var names:Array<String> = null;
 		var replacerFunction:Dynamic = null;
 		if (replacer != null)
 		{
 			// as in Flash, a Vector is not a replacer array
-			var list = (undefined != null && replacer == undefined) || __isVector(replacer) ? null : __elements(replacer);
+			var list = __isVector(replacer) ? null : __elements(replacer);
 			if (list != null)
 			{
 				names = __propertyList(list);
@@ -75,7 +72,7 @@ import openfl.xml._internal.E4XNode;
 		if ((space is String))
 		{
 			var text:String = space;
-			gap = text.length > 10 ? text.substr(0, 10) : text;
+			gap = text.substr(0, 10);
 		}
 		else if ((space is Float))
 		{
@@ -177,7 +174,6 @@ import openfl.xml._internal.E4XNode;
 	**/
 	@:noCompletion private function __isNothing(value:Dynamic):Bool
 	{
-		if (value == null) return false;
 		return value == __missing || (__undefined != null && value == __undefined) || Reflect.isFunction(value) || (value is Namespace);
 	}
 
@@ -205,8 +201,6 @@ import openfl.xml._internal.E4XNode;
 				if ((value is Date)) return __dateString(value);
 				if ((value is ByteArrayData)) return "ByteArray";
 				if ((value is IMap)) return "Dictionary";
-				if ((value is E4XNode)) return "XML";
-				if ((value is E4XList)) return "XMLList";
 
 			default:
 		}
@@ -215,7 +209,7 @@ import openfl.xml._internal.E4XNode;
 
 	@:noCompletion private function __writeProperty(holder:Dynamic, key:String, value:Dynamic, prefix:String, withKey:Bool):Bool
 	{
-		if (value != null && (__undefined == null || value != __undefined)) value = __toJSON(key, value);
+		value = __toJSON(key, value);
 		if (__replacer != null) value = Reflect.callMethod(holder, __replacer, [key, value]);
 		if (__isNothing(value)) return false;
 
@@ -467,11 +461,10 @@ import openfl.xml._internal.E4XNode;
 			{
 				for (field in Type.getInstanceFields(haxe.Exception))
 				{
-					if (field != "message" && field != "get_message")
-					{
-						fields.remove(field);
-						hidden.push(StringTools.startsWith(field, "get_") ? field.substr(4) : field);
-					}
+					if (field == "get_message") continue;
+					fields.remove(field);
+					// JavaScript keeps some of them on the object itself, as `stack`
+					if (StringTools.startsWith(field, "get_")) hidden.push(field.substr(4));
 				}
 			}
 			properties = new ClassProperties(fields, hidden);

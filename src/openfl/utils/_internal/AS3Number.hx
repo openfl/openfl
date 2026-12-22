@@ -23,9 +23,6 @@ package openfl.utils._internal;
 	@:noCompletion private static inline var MAX_WORDS:Int = 130;
 
 	@:noCompletion private static var __one:Float = 1.0;
-	@:noCompletion private static var __powersOfTen:Array<Float> = [
-		1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
-	];
 
 	/**
 		Reads a number written as JSON writes one: an optional `-`, digits, an
@@ -85,7 +82,7 @@ package openfl.utils._internal;
 			}
 			if (negativeExponent) exponent = __wrap(-exponent);
 		}
-		if (fractionDigits > 0) exponent = __wrap(exponent - fractionDigits);
+		exponent = __wrap(exponent - fractionDigits);
 
 		var result:Float;
 		if (digitCount > 15)
@@ -150,7 +147,6 @@ package openfl.utils._internal;
 		if (Math.isNaN(value)) return "NaN";
 		if (value == Math.POSITIVE_INFINITY) return "Infinity";
 		if (value == Math.NEGATIVE_INFINITY) return "-Infinity";
-		if (value == 0) return "0";
 		// Neko keeps a whole number given as a Float an integer, whose arithmetic
 		// wraps at 32 bits; a product with a Float variable is a Float
 		value = value * __one;
@@ -286,9 +282,6 @@ package openfl.utils._internal;
 
 	@:noCompletion private static function __powerOfTen(exponent:Float):Float
 	{
-		if (exponent > 0 && exponent < 23) return __powersOfTen[Std.int(exponent)];
-		if (exponent == 0) return 1.0;
-
 		// Flash's powInt(): square and multiply, rounding at each step
 		var base = 10.0;
 		var value = 1.0;
@@ -428,7 +421,6 @@ package openfl.utils._internal;
 	public function multiply(other:BigNatural):BigNatural
 	{
 		var result = new BigNatural();
-		if (limbs.length == 0 || other.limbs.length == 0) return result;
 		for (i in 0...limbs.length + other.limbs.length)
 		{
 			result.limbs.push(0);
@@ -443,14 +435,8 @@ package openfl.utils._internal;
 				result.limbs[i + j] = product & MASK;
 				carry = product >> BITS;
 			}
-			var k = i + other.limbs.length;
-			while (carry > 0)
-			{
-				var sum = result.limbs[k] + carry;
-				result.limbs[k] = sum & MASK;
-				carry = sum >> BITS;
-				k++;
-			}
+			// the row's last limb, which no earlier row reached
+			result.limbs[i + other.limbs.length] = carry;
 		}
 		result.__trim();
 		return result;
@@ -488,7 +474,7 @@ package openfl.utils._internal;
 			result.limbs.push(shifted & MASK);
 			carry = shifted >> BITS;
 		}
-		if (carry > 0) result.limbs.push(carry);
+		result.limbs.push(carry);
 		result.__trim();
 		return result;
 	}
@@ -570,8 +556,7 @@ package openfl.utils._internal;
 
 	public function words():Int
 	{
-		var length = bitLength();
-		return length == 0 ? 1 : Std.int((length + 31) / 32);
+		return Std.int((bitLength() + 31) / 32);
 	}
 
 	private function __bit(index:Int):Bool

@@ -117,6 +117,11 @@ class JSONTest extends Test
 		Assert.equals(1e21, JSON.parse(large));
 		var boolean:Dynamic = true;
 		Assert.isTrue(JSON.parse(boolean));
+		// probe open_misc: the text has every digit of the number
+		var third:Dynamic = 1 / 3;
+		Assert.equals(1 / 3, JSON.parse(third));
+		var sum:Dynamic = 0.1 + 0.2;
+		Assert.equals("0.30000000000000004", numberText(JSON.parse(sum)));
 	}
 	#end
 
@@ -193,6 +198,22 @@ class JSONTest extends Test
 		{
 			Assert.equals(item[1], numberText(JSON.parse(item[0])), item[0]);
 		}
+	}
+
+	public function test_parseNumberLimits()
+	{
+		// AIR 32 (air-oracle), probe open_parse: the exponent wraps at 32 bits,
+		// and only a number of more than 15 digits is read as a big integer
+		var cases = [
+			["1.5e-2147483648", "Infinity"], ["1e-2147483648", "0"], ["1e-2147483649", "Infinity"], ["123456789012345e400", "Infinity"],
+			["12345678901234e400", "Infinity"]
+		];
+		for (item in cases)
+		{
+			Assert.equals(item[1], numberText(JSON.parse(item[0])), item[0]);
+		}
+		// not as AIR, which overruns its buffer here: as many digits as there are
+		Assert.equals("Infinity", numberText(JSON.parse(ones(1300))));
 	}
 
 	public function test_parseBigIntegerRounding()
@@ -294,6 +315,20 @@ class JSONTest extends Test
 		Assert.equals("x" + JSON.parse('"\\ud83d\\ude00"'), JSON.parse('"x\\ud83d\\ude00"'));
 	}
 
+	public function test_parseEscapeLimits()
+	{
+		// AIR 32 (air-oracle), probe open_parse: the first and last characters
+		// of each length in UTF-8 and UTF-16, and the first and last hex digits
+		Assert.equals("\u007F\u0080\u07FF\u0800\uFFFF", JSON.parse('"\\u007f\\u0080\\u07ff\\u0800\\uffff"'));
+		Assert.equals("\u{10000}\u{10FFFF}", JSON.parse('"\\ud800\\udc00\\udbff\\udfff"'));
+		Assert.equals("\uD7FF\uE000", JSON.parse('"\\ud7ff\\ue000"'));
+		Assert.equals("\uAAFF\uAF90", JSON.parse('"\\uaafF\\uAF90"'));
+		// only a high surrogate makes a pair with a low one
+		var low:String = JSON.parse('"\\udc00"');
+		Assert.equals("A" + low, JSON.parse('"\\u0041\\udc00"'));
+		Assert.equals("\uE000" + low, JSON.parse('"\\ue000\\udc00"'));
+	}
+
 	public function test_parseStringErrors()
 	{
 		for (text in [
@@ -324,6 +359,13 @@ class JSONTest extends Test
 		Assert.isTrue((JSON.parse("-2147483648") is Int));
 		Assert.isTrue((JSON.parse("1.5e3") is Int));
 		Assert.isTrue((JSON.parse("1.5") is Float));
+		#if !js
+		// `is` takes a whole Float for an Int, its type does not
+		for (text in ["2147483647", "-2147483648", "1.5e3", "0", "5", "-5"])
+		{
+			Assert.same(Type.ValueType.TInt, Type.typeof(JSON.parse(text)), text);
+		}
+		#end
 		Assert.equals(2147483648.0, JSON.parse("2147483648"));
 		Assert.equals(-2147483649.0, JSON.parse("-2147483649"));
 		// AIR 32 (air-oracle): -0 keeps its sign
@@ -349,7 +391,7 @@ class JSONTest extends Test
 		for (text in [
 			"[1,]", "[,1]", "[1,,2]", "[,]", '{"a":1,}', "{,}", '{"a" 1}', '{"a":}', "{a:1}", "{1:1}", '{"a":1 "b":2}', "[1 2]", "1 2",
 			"[] []", "{}x", "1,", "[1]]", '{"a":1}}', '{"a"', '{"a":', '{"a":1', "[1", "[1,", ":", ",", "[:]", '{"a"::1}', '{"a":1:2}', "[1:2]",
-			"{true:1}", "{1.5:1}", "{[]:1}", '{{}:1}'
+			"{true:1}", "{1.5:1}", "{[]:1}", '{{}:1}', '{"a",1}', '{"a","b":1}', '{"a"{"b":1}'
 		])
 		{
 			assertSyntaxError(text);
@@ -451,6 +493,60 @@ class JSONTest extends Test
 		Assert.equals("a", visits[3]);
 	}
 
+	#if !flash
+	public function test_reviverChangesHolder()
+	{
+		// AIR 32 (air-oracle), probe open_misc: an element the reviver took
+		// away is revived as null, and a property it deleted is not revived
+		JSON.__undefined = new Undefined();
+		var made:Array<RuntimeArray> = [];
+		JSON.__makeArray = function(elements:Array<Dynamic>):Dynamic
+		{
+			made.push(new RuntimeArray(elements));
+			return made[made.length - 1];
+		};
+		JSON.__arrayElements = function(value:Dynamic):Array<Dynamic> return (value is RuntimeArray) ? (value : RuntimeArray).elements : null;
+		var visits:Array<String> = [];
+		JSON.parse("[1,2,3]", function(key:String, value:Dynamic):Dynamic
+		{
+			visits.push(key + "=" + ((value is RuntimeArray) ? "array" : Std.string(value)));
+			if (key == "0") made[0].elements.pop();
+			return value;
+		});
+		Assert.same(["0=1", "1=2", "2=null", "=array"], visits);
+
+		made = [];
+		visits = [];
+		JSON.parse('[{"a":1,"b":2}]', function(key:String, value:Dynamic):Dynamic
+		{
+			visits.push(key);
+			if (key == "a") Reflect.deleteField(made[0].elements[0], "b");
+			if (key == "b") Reflect.deleteField(made[0].elements[0], "a");
+			return value;
+		});
+		Assert.equals(3, visits.length);
+		Assert.same(["0", ""], visits.slice(1));
+	}
+
+	public function test_reviverUndefined()
+	{
+		// AIR 32 (air-oracle), probe open_misc: undefined for the reviver is as none
+		JSON.__undefined = new Undefined();
+		Assert.same([1], JSON.parse("[1]", JSON.__undefined));
+
+		// the walk does not look inside the runtime's undefined
+		var visits:Array<String> = [];
+		JSON.__makeArray = function(elements:Array<Dynamic>):Dynamic return new RuntimeArray([JSON.__undefined]);
+		JSON.__arrayElements = function(value:Dynamic):Array<Dynamic> return (value is RuntimeArray) ? (value : RuntimeArray).elements : null;
+		JSON.parse("[1]", function(key:String, value:Dynamic):Dynamic
+		{
+			visits.push(key);
+			return value;
+		});
+		Assert.same(["0", ""], visits);
+	}
+	#end
+
 	public function test_reviverErrors()
 	{
 		// AIR 32 (air-oracle): the reviver's error comes through, and a reviver
@@ -486,6 +582,8 @@ class JSONTest extends Test
 			Assert.equals(1023, error.errorID);
 			Assert.equals("Error #1023: Stack overflow occurred.", error.message);
 		}
+		var objects = StringTools.rpad("", '{"a":', 5 * 1001) + "1" + StringTools.rpad("", "}", 1001);
+		Assert.equals(1023, catchError(function() JSON.parse(objects, revive)).errorID);
 		// without a reviver there is no limit
 		Assert.notNull(JSON.parse(nested(5000)));
 	}
@@ -863,6 +961,15 @@ class JSONTest extends Test
 			JSON.stringify(numbers, ([1e21, 0.1, 100, -0.0, 0, Math.NaN, 1e-7] : Array<Dynamic>)));
 	}
 
+	public function test_stringifyInfiniteNames()
+	{
+		// AIR 32 (air-oracle), probe open_misc
+		var value:Dynamic = {a: 3};
+		Reflect.setField(value, "Infinity", 1);
+		Reflect.setField(value, "-Infinity", 2);
+		Assert.equals('{"Infinity":1,"-Infinity":2}', JSON.stringify(value, [Math.POSITIVE_INFINITY, Math.NEGATIVE_INFINITY]));
+	}
+
 	public function test_stringifyInvalidReplacers()
 	{
 		for (replacer in ([1, "x", {}, true, Date.fromTime(0), 0, "", new Vector<String>()] : Array<Dynamic>))
@@ -935,6 +1042,22 @@ class JSONTest extends Test
 		Assert.isTrue(StringTools.startsWith(late, "Fri Dec 31 23:59:59 GMT"), late);
 	}
 
+	public function test_stringifyDateNames()
+	{
+		// AIR 32 (air-oracle), probe open_misc: each month, every day of the
+		// week, and hours, minutes and seconds of two digits
+		var expected = [
+			"Wed Jan 10", "Sun Feb 11", "Mon Mar 12", "Fri Apr 13", "Mon May 14", "Fri Jun 15", "Mon Jul 16", "Fri Aug 17", "Tue Sep 18", "Fri Oct 19",
+			"Tue Nov 20", "Fri Dec 21", "Thu Jan 10", "Sat Feb 9"
+		];
+		for (i in 0...expected.length)
+		{
+			var date = i < 12 ? new Date(2001, i, 10 + i, 10, 10, 10) : new Date(2002, i - 12, 22 - i, 10, 10, 10);
+			var text:String = JSON.parse(JSON.stringify(date));
+			Assert.isTrue(StringTools.startsWith(text, expected[i] + " 10:10:10 GMT"), text);
+		}
+	}
+
 	public function test_stringifyInvalidDate()
 	{
 		// AIR 32 (air-oracle), probe misc2: {"d":"Invalid Date"}
@@ -983,6 +1106,20 @@ class JSONTest extends Test
 		var point:Dynamic = JSON.parse(JSON.stringify(new Point(1, 2)));
 		Assert.same(["length", "x", "y"], sortedFields(point));
 		Assert.equals(2.23606797749979, point.length);
+	}
+
+	public function test_stringifyClassNames()
+	{
+		// AIR 32 (air-oracle), probe open_misc: a class's own members are
+		// written whatever they are called, and a toJSON that is no method is one
+		Assert.equals('{"details":"d","getter":6,"native_":2,"stack":1,"toJSON":5}', sortedText(JSON.stringify(new Fields())));
+		Assert.equals('{"details":"d","stack":1,"toJSON":5}', JSON.stringify(new Fields(), ["details", "stack", "toJSON"]));
+		Assert.equals('{"getter":6}', JSON.stringify(new Fields(), ["getter"]));
+		Assert.equals('{"length":3,"size":4}', sortedText(JSON.stringify(new ListVector())));
+		#if !flash
+		// only a set_ method makes a write-only property
+		Assert.equals(1069, catchError(function() JSON.stringify(new Fields(), ["od"])).errorID);
+		#end
 	}
 
 	#if !flash
@@ -1041,6 +1178,40 @@ class JSONTest extends Test
 		}
 	}
 
+	// AIR 32 (air-oracle), probe open_powers: powers of two, whose lower
+	// neighbour is nearer, and numbers halfway between two texts
+
+	public function test_stringifyPowersOfTwo()
+	{
+		var cases:Array<Array<Dynamic>> = [
+			[-1074, "4.9406564584124654e-324"], [-1022, "2.2250738585072014e-308"], [-1016, "1.424047269444609e-306"], [-500, "3.054936363499605e-151"], [-100, "7.888609052210118e-31"], [-60, "8.673617379884035e-19"], [-20, "9.5367431640625e-7"], [-1, "0.5"], [0, "1"], [29, "536870912"], [30, "1073741824"], [31, "2147483648"], [52, "4503599627370496"], [53, "9007199254740992"], [54, "18014398509481984"], [69, "590295810358705700000"], [70, "1.18059162071741e+21"], [99, "6.33825300114114e+29"], [500, "3.27339060789614e+150"], [1000, "1.07150860718626e+301"]
+		];
+		for (item in cases)
+		{
+			var exponent:Int = item[0];
+			var value = 1.0;
+			for (i in 0...(exponent < 0 ? -exponent : exponent))
+			{
+				value = exponent < 0 ? value / 2 : value * 2;
+			}
+			Assert.equals(item[1], numberText(value), "2^" + exponent);
+		}
+	}
+
+	public function test_stringifyTies()
+	{
+		var cases:Array<Array<Dynamic>> = [
+			[18014398509481984.0, "18014398509481984"], [18014398509481988.0, "18014398509481988"], [18014398509481992.0, "18014398509481990"],
+			[18014398509482008.0, "18014398509482010"], [18014398509482012.0, "18014398509482012"], [1125899906842624.25, "1125899906842624.3"],
+			[1125899906842624.75, "1125899906842624.8"], [562949953421312.125, "562949953421312.1"], [562949953421312.625, "562949953421312.6"],
+			[36028797018963976.0, "36028797018963976"], [36028797018963992.0, "36028797018963990"]
+		];
+		for (item in cases)
+		{
+			Assert.equals(item[1], numberText(item[0]), item[1]);
+		}
+	}
+
 	// the hooks a runtime with an array class of its own sets
 
 	#if !flash
@@ -1060,13 +1231,16 @@ class JSONTest extends Test
 		Assert.equals('{"a":[1,[2],[]]}', JSON.stringify(parsed));
 
 		var seen:Array<Bool> = [];
+		var keys:Array<String> = [];
 		var revived:Dynamic = JSON.parse("[1,2,3]", function(key:String, value:Dynamic):Dynamic
 		{
+			keys.push(key);
 			if (key == "") seen.push((value is RuntimeArray));
 			if (key == "1") return JSON.__undefined;
 			return value;
 		});
 		Assert.same([true], seen);
+		Assert.same(["0", "1", "2", ""], keys);
 		var revivedArray:RuntimeArray = revived;
 		Assert.equals(JSON.__undefined, revivedArray.elements[1]);
 		Assert.equals("[1,null,3]", JSON.stringify(revived));
@@ -1075,6 +1249,33 @@ class JSONTest extends Test
 		var cyclic = new RuntimeArray([]);
 		cyclic.elements.push(cyclic);
 		Assert.equals(1129, catchError(function() JSON.stringify(cyclic)).errorID);
+
+		// AIR 32 (air-oracle), probe open_misc: an element the replacer took
+		// away is undefined for it, and null in the text
+		var shrinking = new RuntimeArray([1, 2, 3]);
+		var gone:Dynamic = null;
+		Assert.equals("[1,2,null]", JSON.stringify(shrinking, function(key:String, value:Dynamic):Dynamic
+		{
+			if (key == "0") shrinking.elements.pop();
+			if (key == "2") gone = value;
+			return value;
+		}));
+		Assert.equals(JSON.__undefined, gone);
+	}
+
+	public function test_haxeArraysBesideRuntimeArrays()
+	{
+		// a value the hook does not know is taken as it is without one
+		JSON.__arrayElements = function(value:Dynamic):Array<Dynamic> return null;
+		var keys:Array<String> = [];
+		Assert.same([1, 2], JSON.parse("[1,2]", function(key:String, value:Dynamic):Dynamic
+		{
+			keys.push(key);
+			return value;
+		}));
+		Assert.same(["0", "1", ""], keys);
+		Assert.equals("[1,2]", JSON.stringify([1, 2]));
+		Assert.equals('{"b":2}', JSON.stringify({a: 1, b: 2}, ["b"]));
 	}
 	#end
 
@@ -1198,6 +1399,8 @@ class JSONTest extends Test
 
 private class Undefined
 {
+	public var inside:Int = 1;
+
 	public function new() {}
 }
 
@@ -1367,6 +1570,32 @@ private class WithToJSON
 	{
 		return "custom " + key;
 	}
+}
+
+private class Fields
+{
+	public var details:String = "d";
+	public var stack:Int = 1;
+	public var native_:Int = 2;
+	public var toJSON:Int = 5;
+	public var getter(get, never):Int;
+
+	public function new() {}
+
+	public function method():Void {}
+
+	private function get_getter():Int
+	{
+		return 6;
+	}
+}
+
+private class ListVector
+{
+	public var length:Int = 3;
+	public var size:Int = 4;
+
+	public function new() {}
 }
 
 private class Nested
