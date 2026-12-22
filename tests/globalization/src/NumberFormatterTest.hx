@@ -620,6 +620,9 @@ class NumberFormatterTest extends Test
 		formatter.digitsType = cast 0xFFFFFFFF;
 		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.ILLEGAL_ARGUMENT_ERROR);
 		Assert.equals(0x31, (cast formatter.digitsType : Int));
+		formatter.digitsType = cast 0;
+		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
+		Assert.equals(0, (cast formatter.digitsType : Int));
 	}
 
 	public function test_fractionalDigits()
