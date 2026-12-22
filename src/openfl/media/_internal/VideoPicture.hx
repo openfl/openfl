@@ -149,7 +149,11 @@ class VideoPicture
 			for (column in 0...columns)
 			{
 				var j = (line + Std.int((column + 0.5) * width / columns)) * 4;
-				result.push((__data[j] + 2 * __data[j + 1] + __data[j + 2]) >> 2);
+				// hxcpp does not see that they are integers in a debug build
+				var blue:Int = __data[j];
+				var green:Int = __data[j + 1];
+				var red:Int = __data[j + 2];
+				result.push((blue + 2 * green + red) >> 2);
 			}
 		}
 		#end

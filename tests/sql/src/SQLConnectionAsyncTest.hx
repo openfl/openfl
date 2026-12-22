@@ -433,6 +433,48 @@ class SQLConnectionAsyncTest extends SQLTest
 	}
 
 	@:timeout(10000)
+	public function test_execute_again(async:Async):Void
+	{
+		__openForSteps([
+			function() __add("create table t(a)").execute(),
+			function() __add("insert into t select 1 union select 2").execute(),
+			function() __add("select nosuch").execute(),
+			function()
+			{
+				Assert.isFalse(statements[2].executing);
+				statements[2].text = "select a from t";
+				statements[2].execute(1);
+				Assert.isTrue(statements[2].executing);
+				Assert.isFalse(connection.inTransaction);
+			},
+			function()
+			{
+				Assert.isTrue(connection.inTransaction);
+				statements[2].cancel();
+				Assert.isFalse(statements[2].executing);
+				Assert.isFalse(connection.inTransaction);
+				statements[2].execute(1);
+				Assert.isFalse(connection.inTransaction);
+			},
+			function()
+			{
+				Assert.isTrue(connection.inTransaction);
+				statements[2].next();
+				Assert.isTrue(connection.inTransaction);
+			},
+			function()
+			{
+				Assert.isFalse(connection.inTransaction);
+				statements[2].execute(1);
+				Assert.isFalse(connection.inTransaction);
+			}
+		], [
+			"0: null 0 0 true", "insert t 1", "insert t 2", "1: null 2 2 true", "2: SQLError 3115 2036 no such column: 'nosuch' [nosuch]",
+			"2: [{a: 1}] 0 0 false", "2: [{a: 1}] 0 0 false", "2: [{a: 2}] 0 0 true", "2: [{a: 1}] 0 0 false"
+		], async);
+	}
+
+	@:timeout(10000)
 	public function test_cancel_of_waiting_statement(async:Async):Void
 	{
 		__open(function()
@@ -656,6 +698,63 @@ class SQLConnectionAsyncTest extends SQLTest
 	}
 
 	#if !flash
+	/**
+		Calls that were made before it was known that no rows are left. AIR
+		runs the statement again for them, even one that writes.
+	**/
+	@:timeout(10000)
+	public function test_next_too_often(async:Async):Void
+	{
+		__open(function()
+		{
+			var select = __add("select 1 as a union select 2");
+			select.execute(1);
+			select.next();
+			select.next();
+			__onceOf(select, SQLErrorEvent.ERROR, function()
+			{
+				Assert.isFalse(select.executing);
+				__keepBusy();
+				select.execute(1);
+				select.next(1);
+				select.cancel();
+				var count = 0;
+				select.addEventListener(SQLErrorEvent.ERROR, function(_)
+				{
+					if (++count == 2) connection.close();
+				});
+			});
+		}, function()
+		{
+			Assert.equals([
+				"0: [{a: 1}] 0 0 false", "0: [{a: 2}] 0 0 true", "0: SQLError 3133 -1  []", "0: " + ABORTED, "0: SQLError 3133 -1  []", "close"
+			].join("\n"), log.join("\n"));
+		}, async);
+	}
+
+	/**
+		Without a window there is nobody to tell, and the connection goes on.
+	**/
+	@:timeout(10000)
+	public function test_error_without_loaderInfo(async:Async):Void
+	{
+		var bare = new SQLConnection();
+		var loaderInfo = @:privateAccess Lib.current.__loaderInfo;
+		@:privateAccess Lib.current.__loaderInfo = null;
+		bare.addEventListener(SQLEvent.OPEN, function(_)
+		{
+			bare.detach("nosuch");
+			bare.close();
+		});
+		bare.addEventListener(SQLEvent.CLOSE, function(_)
+		{
+			@:privateAccess Lib.current.__loaderInfo = loaderInfo;
+			Assert.isFalse(bare.connected);
+			async.done();
+		});
+		bare.openAsync();
+	}
+
 	/**
 		A fault that is no error of SQLite's is told as AIR's internal error,
 		and the connection goes on.

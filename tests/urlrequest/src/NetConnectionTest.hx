@@ -88,7 +88,36 @@ class NetConnectionTest extends Test
 		var connection = new NetConnection();
 		Assert.equals(2004, errorID(function() connection.connect("")));
 		Assert.raises(function() connection.connect(""), ArgumentError);
+		for (uri in ["http:", "https:", "rtmp:", "rtmpt:", " HTTP:", " RTMP: "])
+		{
+			Assert.equals(2004, errorID(function() connection.connect(uri)), uri);
+		}
 		Assert.isFalse(connection.connected);
+		Assert.isNull(connection.uri);
+
+		// these are addresses, though of nothing
+		for (uri in ["http: ", "https: ", "http :", "rtmp :", "rtmpx:", " ", ":", "a", "https:/"])
+		{
+			Assert.equals(0, errorID(function() connection.connect(uri)), uri);
+			Assert.equals(uri, connection.uri);
+			Assert.isFalse(connection.connected);
+		}
+	}
+
+	public function test_connect_in_handler()
+	{
+		var connection = new NetConnection();
+		var ids:Array<Int> = [];
+		connection.addEventListener(NetStatusEvent.NET_STATUS, function(event:NetStatusEvent)
+		{
+			ids.push(errorID(function() connection.connect(null)));
+			ids.push(errorID(function() connection.connect("")));
+		});
+		connection.connect(null);
+		Assert.equals("2132,2004", ids.join(","));
+		Assert.isTrue(connection.connected);
+		connection.connect(null);
+		Assert.equals("2132,2004,2132,2004,2132,2004", ids.join(","));
 	}
 
 	public function test_client()

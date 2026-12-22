@@ -107,6 +107,25 @@ class SQLConnectionTest extends SQLTest
 		}
 	}
 
+	private function __openFolder():Void
+	{
+		folder = File.createTempDirectory();
+		folder.createDirectory();
+	}
+
+	/**
+		The size that a file has now.
+	**/
+	private function __getSize(name:String):Float
+	{
+		return folder.resolvePath(name).size;
+	}
+
+	private function __getLog():String
+	{
+		return log.splice(0, log.length).join(", ");
+	}
+
 	public function test_open_in_memory():Void
 	{
 		__log(connection);
@@ -159,8 +178,7 @@ class SQLConnectionTest extends SQLTest
 
 	public function test_open_modes():Void
 	{
-		folder = File.createTempDirectory();
-		folder.createDirectory();
+		__openFolder();
 		var file = folder.resolvePath("a.db");
 		var failure = "SQLError 3125 1001 Connection closed. []";
 		Assert.equals(failure, __getError(function() connection.open(file, SQLMode.READ)));
@@ -173,6 +191,7 @@ class SQLConnectionTest extends SQLTest
 		connection.open(file, SQLMode.CREATE, false, 2048);
 		// the file is there at once
 		Assert.isTrue(file.exists);
+		Assert.isTrue(__getSize("a.db") > 0);
 		Assert.equals(2048, connection.pageSize);
 		__run(connection, "create table t(a string)");
 		__run(connection, "insert into t values('007')");
@@ -181,6 +200,7 @@ class SQLConnectionTest extends SQLTest
 		connection.open(file, SQLMode.UPDATE, true, 4096);
 		// what a file has stays, whatever is asked for
 		Assert.equals(2048, connection.pageSize);
+		Assert.isFalse(connection.autoCompact);
 		__check(connection, "insert into t values(8)", null, "null 1 2");
 		connection.close();
 
@@ -196,7 +216,223 @@ class SQLConnectionTest extends SQLTest
 		connection.begin();
 		__check(connection, "select count(*) as n from t", null, "[{n: 2}] 0 0");
 		connection.rollback();
+		Assert.equals(readOnly, __getError(function() connection.begin("exclusive")));
+		Assert.equals(readOnly, __getError(function() connection.analyze("t")));
+		// it stays so with another database
+		connection.attach("x");
+		__check(connection, "create table x.u(a)", null, readOnly);
+		#if !flash
+		// AIR's error has the detailID of the one before
+		__check(connection, "select nosuch", null, "SQLError 3115 2036 no such column: 'nosuch' [nosuch]");
+		__check(connection, "insert into t values(8)", null, readOnly);
+		#end
 	}
+
+	/**
+		An attached file is made only if the connection may make its own.
+	**/
+	public function test_attach_in_modes():Void
+	{
+		__openFolder();
+		connection.open(folder.resolvePath("a.db"));
+		connection.close();
+		var path = folder.resolvePath("b.db").nativePath;
+		for (main in ["a.db", null])
+		{
+			for (openMode in [SQLMode.READ, SQLMode.UPDATE])
+			{
+				connection.open(main == null ? null : folder.resolvePath(main), openMode);
+				Assert.equals("SQLError 3125 2201 unable to open database: '" + path + "' [" + path + "]",
+					__getError(function() connection.attach("x", folder.resolvePath("b.db"))));
+				Assert.isFalse(folder.resolvePath("b.db").exists);
+				connection.attach("x");
+				connection.attach("y", folder.resolvePath("a.db"));
+				connection.close();
+			}
+		}
+		connection.open(folder.resolvePath("a.db"), SQLMode.CREATE);
+		connection.attach("x", folder.resolvePath("b.db"));
+		Assert.isTrue(folder.resolvePath("b.db").exists);
+	}
+
+	public function test_autoCompact():Void
+	{
+		__openFolder();
+		for (autoCompact in [true, false])
+		{
+			var name = autoCompact + ".db";
+			connection.open(folder.resolvePath(name), SQLMode.CREATE, autoCompact);
+			Assert.equals(autoCompact, connection.autoCompact);
+			__run(connection, "create table t(a)");
+			connection.begin();
+			for (i in 0...50)
+			{
+				__run(connection, "insert into t values(?)", [StringTools.lpad("", "x", 1000)]);
+			}
+			connection.commit();
+			var size = __getSize(name);
+			__run(connection, "delete from t");
+			Assert.equals(autoCompact, __getSize(name) < size / 2);
+			connection.compact();
+			Assert.isTrue(__getSize(name) < size / 2);
+			connection.close();
+			connection.open(folder.resolvePath(name), SQLMode.UPDATE, !autoCompact);
+			Assert.equals(autoCompact, connection.autoCompact);
+			connection.close();
+		}
+	}
+
+	#if !flash
+	/**
+		In tables that AIR has made, SQLite would take the types that only AIR
+		knows for others: "007" would be 7 in a column declared `String`.
+	**/
+	public function test_tables_of_AIR():Void
+	{
+		__openFolder();
+		var types = "s String, v \"String\" not null, o object, n number, x xml";
+		__write("a.db", ["create table a(" + types.split("String").join("text") + ")", "insert into a values('007', '01', null, 1, '<a/>')", "pragma writable_schema = 1",
+			"update sqlite_master set sql = 'create table a(" + types + ")'", "pragma user_version = 5"]);
+		__write("a.db", ["create table b(o object, n number)", "create table c(s string, d date)", "insert into c values('1.5', 'x')", "create table d(s string)",
+			"insert into d values('abc')", "create table e(a varchar(9), b text, c blob, d integer)", "create index i on a(s)", "create view f as select s from a"]);
+		var versions = __read("a.db", "pragma schema_version", "schema_version");
+		var before = __read("a.db", "select sql from sqlite_master where type = 'table' order by rowid", "sql");
+		var original = before.split("; ");
+
+		// a connection that only reads leaves them as they are
+		connection.open(folder.resolvePath("a.db"), SQLMode.READ);
+		__check(connection, "select s, v from a", null, "[{s: '007', v: '01'}] 0 0");
+		connection.close();
+		connection.open(null, SQLMode.READ);
+		connection.attach("x", folder.resolvePath("a.db"));
+		__check(connection, "select s, v from x.a", null, "[{s: '007', v: '01'}] 0 0");
+		connection.close();
+		Assert.equals(before, __read("a.db", "select sql from sqlite_master where type = 'table' order by rowid", "sql"));
+
+		connection.open(folder.resolvePath("a.db"), SQLMode.UPDATE);
+		__check(connection, "insert into a values('008', '02', ?, '5', '<b/>')", [{x: 1}], "null 1 2");
+		__check(connection, "select s, v, o, n, typeof(o) as t from a", null,
+			"[{n: 1, o: null, s: '007', t: 'null', v: '01'}, {n: 5, o: {x: 1}, s: '008', t: 'blob', v: '02'}] 0 0");
+		__check(connection, "select s, v from a where s = '007' and v = '01'", null, "[{s: '007', v: '01'}] 0 0");
+		__check(connection, "insert into d values('009')", null, "null 1 2");
+		__check(connection, "select s from d", null, "[{s: 'abc'}, {s: '009'}] 0 0");
+		// this one has a number, and stays as it is
+		__check(connection, "select s, d from c", null, "[{d: 'x', s: '1.5'}] 0 0");
+		connection.loadSchema(SQLTableSchema);
+		var tables = connection.getSchemaResult().tables;
+		Assert.equals(before, [for (table in tables) table.sql].join("; "));
+		Assert.equals("String String object number xml", [for (column in (tables[0].columns : Array<Dynamic>)) column.dataType].join(" "));
+		connection.close();
+		var sql = __read("a.db", "select sql from sqlite_master where type = 'table' order by rowid", "sql").split("; ");
+		Assert.equals("create table a(s String  TEXT, v \"String  TEXT\" not null, o object  BLOB, n number, x xml  BLOB)", sql[0]);
+		Assert.equals("CREATE TABLE b(o object  BLOB, n number)", sql[1]);
+		for (i in [2, 4])
+		{
+			Assert.equals(original[i], sql[i]);
+		}
+		Assert.equals("CREATE TABLE d(s string  TEXT)", sql[3]);
+		Assert.equals("5", __read("a.db", "pragma user_version", "user_version"));
+
+		// once is enough
+		var after = __read("a.db", "pragma schema_version", "schema_version");
+		Assert.notEquals(versions, after);
+		connection.open(folder.resolvePath("a.db"));
+		connection.close();
+		Assert.equals(after, __read("a.db", "pragma schema_version", "schema_version"));
+	}
+
+	public function test_attached_tables_of_AIR():Void
+	{
+		__openFolder();
+		__write("a.db", ["create table a(s string)", "insert into a values('abc')", "create table b(o object)"]);
+		connection.open();
+		connection.attach("odd name", folder.resolvePath("a.db"));
+		__check(connection, "insert into \"odd name\".a values('007')", null, "null 1 2");
+		__check(connection, "select s from a", null, "[{s: 'abc'}, {s: '007'}] 0 0");
+		connection.loadSchema(SQLTableSchema, "a", "odd name");
+		Assert.equals("CREATE TABLE a(s string)", connection.getSchemaResult().tables[0].sql);
+		connection.detach("odd name");
+		Assert.equals("CREATE TABLE a(s string  TEXT); CREATE TABLE b(o object  BLOB)", __read("a.db", "select sql from sqlite_master order by rowid", "sql"));
+	}
+
+	/**
+		Without the right to change the file the types stay, and the rest works.
+	**/
+	public function test_tables_of_AIR_that_cannot_change():Void
+	{
+		__openFolder();
+		__write("a.db", ["create table a(s string)", "insert into a values('abc')"]);
+		var other = sys.db.Sqlite.open(folder.resolvePath("a.db").nativePath);
+		other.request("begin immediate");
+		connection.open(folder.resolvePath("a.db"), SQLMode.UPDATE);
+		__check(connection, "select s from a", null, "[{s: 'abc'}] 0 0");
+		connection.attach("x", folder.resolvePath("a.db"));
+		__check(connection, "select s from x.a", null, "[{s: 'abc'}] 0 0");
+		connection.begin();
+		connection.rollback();
+		connection.close();
+		other.request("rollback");
+		other.close();
+		Assert.equals("CREATE TABLE a(s string)", __read("a.db", "select sql from sqlite_master", "sql"));
+
+		__setWritable("a.db", false);
+		connection.open(folder.resolvePath("a.db"), SQLMode.UPDATE);
+		__check(connection, "select s from a", null, "[{s: 'abc'}] 0 0");
+		__check(connection, "insert into a values('x')", null, "SQLError 3122 -1  []");
+		connection.close();
+		connection.open();
+		connection.attach("x", folder.resolvePath("a.db"));
+		__check(connection, "select s from x.a", null, "[{s: 'abc'}] 0 0");
+		connection.begin();
+		connection.rollback();
+		connection.close();
+		__setWritable("a.db", true);
+	}
+
+	/**
+		A type that SQLite takes for the right one is written as it was given.
+	**/
+	public function test_types_in_the_file():Void
+	{
+		__openFolder();
+		connection.open(folder.resolvePath("a.db"));
+		var plain = "CREATE TABLE a(a blob, b text, c integer, d varchar(9), e clob, f date, g boolean, h)";
+		__check(connection, plain, null, "null 0 0");
+		__check(connection, "create table b(a string blob, b none)", null, "null 0 0");
+		connection.close();
+		Assert.equals(plain + "; CREATE TABLE b(a string blob  TEXT, b none  BLOB)", __read("a.db", "select sql from sqlite_master order by rowid", "sql"));
+	}
+
+	/**
+		Writes a file as another program does.
+	**/
+	private function __write(name:String, statements:Array<String>):Void
+	{
+		var other = sys.db.Sqlite.open(folder.resolvePath(name).nativePath);
+		// AIR's files have it, and SQLite attaches no file that has another
+		other.request("pragma encoding = 'UTF-16le'");
+		for (sql in statements)
+		{
+			other.request(sql);
+		}
+		other.close();
+	}
+
+	private function __read(name:String, sql:String, field:String):String
+	{
+		var other = sys.db.Sqlite.open(folder.resolvePath(name).nativePath);
+		var text = [for (row in other.request(sql)) Std.string(Reflect.field(row, field))].join("; ");
+		other.close();
+		return text;
+	}
+
+	private function __setWritable(name:String, isWritable:Bool):Void
+	{
+		var path = folder.resolvePath(name).nativePath;
+		if (Sys.systemName() == "Windows") Sys.command("attrib", [isWritable ? "-R" : "+R", path.split("/").join("\\")]);
+		else Sys.command("chmod", [isWritable ? "644" : "444", path]);
+	}
+	#end
 
 	public function test_open_in_memory_for_reading():Void
 	{
@@ -207,8 +443,7 @@ class SQLConnectionTest extends SQLTest
 
 	public function test_open_file_that_is_no_database():Void
 	{
-		folder = File.createTempDirectory();
-		folder.createDirectory();
+		__openFolder();
 		var file = folder.resolvePath("junk.db");
 		var stream = new FileStream();
 		stream.open(file, FileMode.WRITE);
@@ -225,14 +460,14 @@ class SQLConnectionTest extends SQLTest
 		file = folder.resolvePath("empty.db");
 		stream.open(file, FileMode.WRITE);
 		stream.close();
-		connection.open(file, SQLMode.UPDATE);
+		connection.open(file, SQLMode.UPDATE, false, 4096);
+		Assert.equals(4096, connection.pageSize);
 		__check(connection, "create table t(a)", null, "null 0 0");
 	}
 
 	public function test_encryption_key():Void
 	{
-		folder = File.createTempDirectory();
-		folder.createDirectory();
+		__openFolder();
 		var file = folder.resolvePath("a.db");
 		var key = new ByteArray();
 		var badSize = "ArgumentError Error #3140: The encryption key size specified was not valid for this operation. Keys must be exactly 16 bytes in length";
@@ -259,9 +494,33 @@ class SQLConnectionTest extends SQLTest
 		Assert.equals(badSize, __getError(function() connection.reencrypt(key)));
 		key.length = 16;
 		connection.close();
-		Assert.equals("SQLError 3125 1011 An encryption key cannot be specified when the database is not encrypted. []",
-			__getError(function() connection.open(file, SQLMode.CREATE, false, 1024, key)));
-		Assert.isFalse(connection.connected);
+		var empty = folder.resolvePath("empty.db");
+		var stream = new FileStream();
+		stream.open(empty, FileMode.WRITE);
+		stream.close();
+		for (existing in [file, empty])
+		{
+			Assert.equals("SQLError 3125 1011 An encryption key cannot be specified when the database is not encrypted. []",
+				__getError(function() connection.open(existing, SQLMode.CREATE, false, 1024, key)));
+			Assert.isFalse(connection.connected);
+		}
+
+		connection.open();
+		// a key for a database that is not encrypted does not matter here
+		connection.attach("x", file, null, key);
+		__check(connection, "select * from x.t", null, "null 0 0");
+		Assert.equals("ArgumentError Error #3141: The requested database configuration is not supported.",
+			__getError(function() connection.attach("y", null, null, key)));
+		#if !flash
+		// new ones, which AIR encrypts
+		for (path in [empty, folder.resolvePath("new.db")])
+		{
+			Assert.equals("ArgumentError Error #3141: The requested database configuration is not supported.",
+				__getError(function() connection.attach("y", path, null, key)));
+		}
+		#end
+		key.length = 15;
+		Assert.equals(badSize, __getError(function() connection.attach("y", file, null, key)));
 	}
 
 	public function test_cacheSize():Void
@@ -491,6 +750,8 @@ class SQLConnectionTest extends SQLTest
 		Assert.equals("ArgumentError Error #3141: The requested database configuration is not supported.",
 			__getError(function() connection.rollbackToSavepoint("")));
 		Assert.equals("SQLError 3115 2508 no such savepoint: 'nosuch' [nosuch]", __getError(function() connection.rollbackToSavepoint("nosuch")));
+		Assert.equals("SQLError 3115 2508 no such savepoint: '' []", __getError(function() connection.releaseSavepoint()));
+		Assert.equals("SQLError 3115 2508 no such savepoint: '' []", __getError(function() connection.rollbackToSavepoint()));
 	}
 
 	public function test_savepoint_events():Void
@@ -510,8 +771,7 @@ class SQLConnectionTest extends SQLTest
 
 	public function test_attach():Void
 	{
-		folder = File.createTempDirectory();
-		folder.createDirectory();
+		__openFolder();
 		var file = folder.resolvePath("other.db");
 		connection.open();
 		__run(connection, "create table t(a string)");
@@ -542,6 +802,35 @@ class SQLConnectionTest extends SQLTest
 		Assert.equals("SQLError 3115 2408 no such database: 'temp' [temp]", __getError(function() connection.detach("temp")));
 		__check(connection, "select * from x.t", null, "SQLError 3115 2013 no such table: 'x.t' [x, t]");
 		Assert.equals("attach, attach, insert t 1, insert u 1, delete t 1, detach, detach", log.join(", "));
+	}
+
+	/**
+		Tables of one name in two databases, which have other types.
+	**/
+	public function test_attach_same_table():Void
+	{
+		__openFolder();
+		connection.open();
+		connection.attach("x", folder.resolvePath("a.db"));
+		__run(connection, "create table t(d date)");
+		__run(connection, "create table x.t(d text)");
+		for (table in ["main.t", "x.t"])
+		{
+			__check(connection, "insert into " + table + " values('2020-01-02')", null, "null 1 1");
+			__check(connection, "update " + table + " set d = '2020-01-03'", null, "null 1 0");
+		}
+		__check(connection, "select d, typeof(d) as t from main.t", null, "[{d: Date(2020-01-03 00:00:00), t: 'real'}] 0 0");
+		__check(connection, "select d, typeof(d) as t from x.t", null, "[{d: '2020-01-03', t: 'text'}] 0 0");
+
+		// what another connection does to an attached database is seen
+		var other = new SQLConnection();
+		other.open(folder.resolvePath("a.db"));
+		__run(other, "alter table t add column e date");
+		__run(other, "update t set e = '2020-01-04'");
+		__check(connection, "select * from x.t", null, "[{d: '2020-01-03', e: Date(2020-01-04 00:00:00)}] 0 0");
+		__check(connection, "insert into x.t(e) values('2020-01-05')", null, "null 1 2");
+		__check(other, "select typeof(e) as t from t where rowid = 2", null, "[{t: 'real'}] 0 0");
+		other.close();
 	}
 
 	public function test_attach_limit():Void
@@ -651,8 +940,7 @@ class SQLConnectionTest extends SQLTest
 
 	public function test_compact():Void
 	{
-		folder = File.createTempDirectory();
-		folder.createDirectory();
+		__openFolder();
 		var file = folder.resolvePath("a.db");
 		connection.open(file);
 		__run(connection, "create table t(a)");
@@ -690,7 +978,56 @@ class SQLConnectionTest extends SQLTest
 		connection.deanalyze();
 		connection.deanalyze();
 		Assert.equals("analyze, analyze, analyze, analyze, analyze, deanalyze, deanalyze", log.join(", "));
+		// a statement with rows left is no reason to refuse it
+		var statement = new SQLStatement();
+		statement.sqlConnection = connection;
+		statement.text = "select 1 as a union select 2";
+		statement.execute(1);
+		connection.analyze();
+		statement.next(1);
+		Assert.equals("[{a: 2}]", SQLTest.describe(statement.getResult().data));
 	}
+
+	/**
+		The statistics are in a table that `loadSchema()` finds by its name.
+	**/
+	public function test_analyze_statistics():Void
+	{
+		var hasStatistics = function() return __getError(function() connection.loadSchema(SQLTableSchema, "sqlite_stat1")) == "no error";
+		for (name in [null, "", "t", "main.t"])
+		{
+			connection.open();
+			__run(connection, "create table t(a)");
+			__run(connection, "create index i on t(a)");
+			__run(connection, "insert into t values(1)");
+			Assert.isFalse(hasStatistics());
+			connection.analyze(name);
+			Assert.isTrue(hasStatistics());
+			#if !flash
+			Assert.equals(1, __countStatistics());
+			#end
+			connection.deanalyze();
+			Assert.isTrue(hasStatistics());
+			#if !flash
+			Assert.equals(0, __countStatistics());
+			#end
+			connection.close();
+		}
+		connection.open();
+		connection.attach("x");
+		__run(connection, "create table t(a)");
+		__run(connection, "create index i on t(a)");
+		__run(connection, "insert into t values(1)");
+		connection.analyze("x");
+		Assert.isFalse(hasStatistics());
+	}
+
+	#if !flash
+	private function __countStatistics():Int
+	{
+		return @:privateAccess connection.__database.__select("select count(*) from sqlite_stat1", 1)[0][0];
+	}
+	#end
 
 	public function test_update_events():Void
 	{
@@ -770,6 +1107,100 @@ class SQLConnectionTest extends SQLTest
 		Assert.equals(0, result.triggers.length);
 	}
 
+	/**
+		What the notes of changes need leaves nothing behind, and does not
+		touch what the program has.
+	**/
+	public function test_update_events_with_own_trigger():Void
+	{
+		connection.open();
+		__log(connection);
+		__run(connection, "create table t(a)");
+		__run(connection, "create temp table note(a)");
+		__run(connection, "create temp trigger mine after insert on t begin insert into note values(new.a); end");
+		__run(connection, "insert into t values(1)");
+		log.sort(Reflect.compare);
+		Assert.equals("insert note 1, insert t 1", __getLog());
+		Assert.equals(2.0, connection.totalChanges);
+		connection.loadSchema(null, null, "temp");
+		var schema = connection.getSchemaResult();
+		Assert.equals("note mine", schema.tables[0].name + " " + schema.triggers[0].name);
+		Assert.equals(2, schema.tables.length + schema.triggers.length + schema.indices.length + schema.views.length);
+		log = [];
+
+		// no rows, and then all of a table, with its names in all their forms
+		__run(connection, "insert into t select a from t where a > 100");
+		__run(connection, "delete from main.t");
+		__run(connection, "insert into t values(2)");
+		__run(connection, "delete from \"T\"");
+		log.remove("insert note 2");
+		Assert.equals("insert t 1", __getLog());
+		__run(connection, "insert into t values(2)");
+		__run(connection, "delete from [t] where 1");
+		log.remove("insert note 3");
+		Assert.equals("insert t 1, delete t 1", __getLog());
+		Assert.equals(9.0, connection.totalChanges);
+	}
+
+	public function test_update_events_listener_removed_after_schema_change():Void
+	{
+		connection.open();
+		__run(connection, "create table t(a)");
+		var listener = function(event:SQLUpdateEvent) log.push(event.type + " " + event.bubbles + " " + event.cancelable);
+		connection.addEventListener(SQLUpdateEvent.INSERT, listener);
+		__run(connection, "create temp table note(a)");
+		__run(connection, "create temp trigger mine after insert on t begin insert into note values(new.a); end");
+		__run(connection, "insert into t values(1)");
+		Assert.equals("insert false false, insert false false", __getLog());
+		__run(connection, "create table u(a)");
+		connection.removeEventListener(SQLUpdateEvent.INSERT, listener);
+		__run(connection, "insert into t values(2)");
+		Assert.equals("", __getLog());
+		Assert.equals(4.0, connection.totalChanges);
+		__check(connection, "select count(*) as n from note", null, "[{n: 2}] 0 0");
+	}
+
+	/**
+		A statement with rows left locks its database, until it is cancelled.
+	**/
+	public function test_lock_of_rows_left():Void
+	{
+		__openFolder();
+		connection.open(folder.resolvePath("a.db"));
+		__run(connection, "create table t(a)");
+		for (i in 0...5)
+		{
+			__run(connection, "insert into t values(?)", [i]);
+		}
+		var other = new SQLConnection();
+		other.open(folder.resolvePath("a.db"));
+		var statement = new SQLStatement();
+		statement.sqlConnection = connection;
+		statement.text = "select a from t";
+		statement.execute(1);
+		__check(other, "insert into t values(5)", null, "SQLError 3119 -1  []");
+		statement.cancel();
+		__check(other, "insert into t values(5)", null, "null 1 6");
+		// all of the rows, though the last call asked for as many as there are
+		statement.execute(6);
+		statement.next();
+		__check(other, "insert into t values(6)", null, "null 1 7");
+		other.close();
+
+		// one that is cancelled leaves the rows of the other alone
+		var second = new SQLStatement();
+		second.sqlConnection = connection;
+		second.text = "select a + 100 as b from t";
+		statement.execute(1);
+		second.execute(1);
+		second.getResult();
+		statement.cancel();
+		__check(connection, "select 1 as x", null, "[{x: 1}] 0 0");
+		second.next(2);
+		Assert.equals("[{b: 101}, {b: 102}]", SQLTest.describe(second.getResult().data));
+		second.cancel();
+	}
+
 	public function test_responder():Void
 	{
 		__log(connection);
@@ -819,8 +1250,7 @@ class SQLConnectionTest extends SQLTest
 
 	public function test_close_rolls_back():Void
 	{
-		folder = File.createTempDirectory();
-		folder.createDirectory();
+		__openFolder();
 		var file = folder.resolvePath("a.db");
 		connection.open(file);
 		__run(connection, "create table t(a)");
@@ -836,8 +1266,7 @@ class SQLConnectionTest extends SQLTest
 
 	public function test_two_connections():Void
 	{
-		folder = File.createTempDirectory();
-		folder.createDirectory();
+		__openFolder();
 		var file = folder.resolvePath("a.db");
 		var other = new SQLConnection();
 		connection.open(file);
@@ -975,6 +1404,42 @@ class SQLConnectionTest extends SQLTest
 		{
 			Assert.equals(expected[i], found[i]);
 		}
+	}
+
+	public function test_loadSchema_of_columns():Void
+	{
+		connection.open();
+		for (sql in [
+			"create table t(a string collate NOCASE not null, b string not null collate NOCASE unique, c string collate binary, d collate NOCASE, e text collate nocase, k integer)",
+			"create table k(k integer primary key autoincrement, a)", "create view v as select k, a from k", "create table s(d date)",
+			"create trigger tr after insert on t begin update s set d='2020-01-02' ; end"
+		])
+		{
+			__check(connection, sql, null, "null 0 0");
+		}
+		var getColumns = function(table:SQLTableSchema) return [for (column in (table.columns : Array<Dynamic>)) column.name + " " + column.dataType + " "
+			+ column.defaultCollationType + " " + column.autoIncrement + " " + column.primaryKey + " " + column.allowNull].join(", ");
+		connection.loadSchema();
+		var schema = connection.getSchemaResult();
+		Assert.equals("a string noCase false false false, b string noCase false false false, c string binary false false true, d null noCase false false true, "
+			+ "e text binary false false true, k integer binary false false true", getColumns(schema.tables[0]));
+		Assert.equals("k integer binary true true false, a null binary false false true", getColumns(schema.tables[1]));
+		Assert.equals("k null binary false false true, a null binary false false true", getColumns(schema.views[0]));
+		Assert.equals("CREATE TRIGGER tr after insert on t begin update s set d='2020-01-02' ; end", schema.triggers[0].sql);
+	}
+
+	public function test_loadSchema_in_transaction():Void
+	{
+		connection.open();
+		__run(connection, "create table t(a)");
+		connection.loadSchema();
+		Assert.isFalse(connection.inTransaction);
+		connection.begin();
+		Assert.isFalse(connection.inTransaction);
+		// it reads a table too
+		connection.loadSchema();
+		Assert.isTrue(connection.inTransaction);
+		connection.rollback();
 	}
 
 	public function test_loadSchema_of_quoted_types():Void

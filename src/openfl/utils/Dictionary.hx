@@ -143,12 +143,12 @@ abstract Dictionary<K, V>(IMap<K, V>)
 
 	// These come first, and name their types instead of asking for one that fits: a key of
 	// one of them fits String too, and objects would all be the same text
-	@:to private static function toDynamicMap<V>(t:IMap<Any, V>, weakKeys:Bool):AnyKeyMap<Any, V>
+	@:to private static function toDynamicMap<V>(t:IMap<Any, V>, weakKeys:Bool):IMap<Any, V>
 	{
 		return new AnyKeyMap<Any, V>(weakKeys);
 	}
 
-	@:to private static function toUtilsObjectKeyMap<V>(t:IMap<Object, V>, weakKeys:Bool):AnyKeyMap<Object, V>
+	@:to private static function toUtilsObjectKeyMap<V>(t:IMap<Object, V>, weakKeys:Bool):IMap<Object, V>
 	{
 		return new AnyKeyMap<Object, V>(weakKeys);
 	}

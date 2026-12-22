@@ -94,8 +94,7 @@ class ObjectOutput implements IDataOutput
 		{
 			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
-		if (length == 0) length = available;
-		if (length > 0) output.writeBytes(bytes, offset, length);
+		output.writeBytes(bytes, offset, length);
 	}
 
 	/**

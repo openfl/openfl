@@ -724,6 +724,13 @@ abstract Vector<T>(IVector<T>)
 	}
 
 	#if !flash
+	// This comes first, and names its type instead of asking for one that fits: Any, Dynamic and
+	// Object fit Bool too, and hxcpp would keep nothing else of their values
+	@:to #if (!js && !flash) inline #end private static function toAnyVector(t:IVector<Any>, length:Int, fixed:Bool, array:Array<Any>):ObjectVector<Any>
+	{
+		return new ObjectVector<Any>(length, fixed, cast array, true);
+	}
+
 	@:to #if (!js && !flash) inline #end private static function toBoolVector<T:Bool>(t:IVector<T>, length:Int, fixed:Bool, array:Array<T>):BoolVector
 	{
 		return new BoolVector(length, fixed, cast array);

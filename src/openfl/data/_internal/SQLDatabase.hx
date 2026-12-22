@@ -47,7 +47,7 @@ private typedef NativeResultSet = Dynamic;
 	private static inline var FAIL_FRACTION:String = "abs(-9223372036854775808)";
 
 	private static inline var FAIL_TEXT:String = "like('a', 'b', 'xx')";
-	private static inline var FAIL_DATE:String = "zeroblob(3000000000)";
+	private static inline var FAIL_DATE:String = "zeroblob(2999999999)";
 
 	public static var isSupported(get, never):Bool;
 
@@ -61,11 +61,18 @@ private typedef NativeResultSet = Dynamic;
 	**/
 	public var isLocked(default, null):Bool;
 
+	/**
+		Whether SQLite keeps the database file as small as it can be, which is
+		fixed when the file is made.
+	**/
+	public var isAutoCompact(default, null):Bool;
+
 	public var lastInsertRowID(default, null):Float;
 	public var pageSize(default, null):Int;
 	public var totalChanges(default, null):Float;
 
 	private var __attached:Array<String>;
+	private var __canCreate:Bool;
 	private var __columnNameStyle:SQLColumnNameStyle;
 	private var __connection:NativeConnection;
 	private var __cursor:SQLCursor;
@@ -82,7 +89,10 @@ private typedef NativeResultSet = Dynamic;
 	**/
 	private var __readers:Array<SQLCursor>;
 
-	private var __savepointCount:Int;
+	/**
+		The savepoints, the oldest first. In SQLite each has the name of its
+		place here.
+	**/
 	private var __savepoints:Array<SQLSavepoint>;
 	private var __tables:Map<String, Array<SQLTableColumn>>;
 
@@ -100,13 +110,11 @@ private typedef NativeResultSet = Dynamic;
 		pageSize = 0;
 		totalChanges = 0;
 		__attached = ["main", "temp"];
+		__canCreate = false;
 		__hasBegun = false;
 		__hasLog = false;
-		__isReadOnly = false;
-		__logsChanges = false;
 		__ownChanges = 0;
 		__readers = [];
-		__savepointCount = 0;
 		__savepoints = [];
 		__versions = new Map();
 		__clearCache();
@@ -144,14 +152,16 @@ private typedef NativeResultSet = Dynamic;
 				__request("PRAGMA encoding = 'UTF-16le'");
 				if (autoCompact) __request("PRAGMA auto_vacuum = 1");
 				// AIR makes the file at once
-				if (path != null) __request("PRAGMA user_version = 0");
+				__request("PRAGMA user_version = 0");
 			}
 			var row:Dynamic = __request("PRAGMA page_size").next();
 			this.pageSize = row.page_size;
+			row = __request("PRAGMA auto_vacuum").next();
+			isAutoCompact = row.auto_vacuum == 1;
 			if (openMode != SQLMode.READ && __addSuffixes("main"))
 			{
 				// SQLite reads the schema again
-				__connection.close();
+				close();
 				__openFile(path);
 				__request("PRAGMA temp_store = MEMORY");
 				__request("PRAGMA cache_size = 2000");
@@ -163,6 +173,7 @@ private typedef NativeResultSet = Dynamic;
 			throw e;
 		}
 		if (path != null) __versions["main"] = -1;
+		__canCreate = openMode == SQLMode.CREATE;
 		__isReadOnly = openMode == SQLMode.READ;
 		if (__isReadOnly) __request("PRAGMA query_only = 1");
 	}
@@ -172,8 +183,6 @@ private typedef NativeResultSet = Dynamic;
 		__cursor = null;
 		if (__connection != null)
 		{
-			// A statement that is not done, or that failed, keeps it from closing
-			__clearError();
 			var connection = __connection;
 			__connection = null;
 			try
@@ -187,16 +196,18 @@ private typedef NativeResultSet = Dynamic;
 		}
 	}
 
-	public function attach(name:String, path:String, hasKey:Bool):Void
+	public function attach(name:String, path:String):Void
 	{
 		if (__attached.indexOf(name.toLowerCase()) != -1)
 		{
 			throw SQLFailure.create("database '" + name + "' is already in use", 2106, [name], 3125);
 		}
-		if (hasKey)
+		#if sys
+		if (path != null && !__canCreate && !FileSystem.exists(path))
 		{
-			throw SQLFailure.create("An encryption key cannot be specified when the database is not encrypted.", 1011, null, 3125);
+			throw SQLFailure.create("unable to open database: '" + path + "'", 2201, [path], 3125);
 		}
+		#end
 		var attach = "ATTACH " + SQLValue.fromString(path == null ? ":memory:" : path) + " AS " + __quote(name);
 		__request(attach, 3125);
 		if (!__isReadOnly && __addSuffixes(name))
@@ -224,7 +235,6 @@ private typedef NativeResultSet = Dynamic;
 	{
 		if (isInTransaction) throw SQLFailure.create("cannot start a transaction within a transaction", 2509);
 		var locks = option == SQLTransactionLockType.IMMEDIATE || option == SQLTransactionLockType.EXCLUSIVE;
-		if (locks) __checkWrite();
 		__request(locks ? "BEGIN " + (option : String).toUpperCase() : "BEGIN");
 		isInTransaction = true;
 		isLocked = locks;
@@ -256,16 +266,15 @@ private typedef NativeResultSet = Dynamic;
 	**/
 	public function setSavepoint(name:String):Void
 	{
-		var savepoint:SQLSavepoint = {name: name, id: name != null ? name : PREFIX + (__savepointCount++), isUsed: true};
-		__request("SAVEPOINT " + __quote(savepoint.id));
-		__savepoints.push(savepoint);
+		__request("SAVEPOINT " + PREFIX + __savepoints.length);
+		__savepoints.push({name: name, isUsed: true});
 		isInTransaction = true;
 	}
 
 	public function releaseSavepoint(name:String):Void
 	{
 		var index = __findSavepoint(name);
-		__request("RELEASE " + __quote(__savepoints[index].id));
+		__request("RELEASE " + PREFIX + index);
 		__savepoints.splice(index, __savepoints.length - index);
 		// The first savepoint outside of a transaction began one, which it ends
 		if (index == 0 && !__hasBegun) __endTransaction();
@@ -274,15 +283,14 @@ private typedef NativeResultSet = Dynamic;
 	public function rollbackToSavepoint(name:String):Void
 	{
 		var index = __findSavepoint(name);
-		__request("ROLLBACK TO " + __quote(__savepoints[index].id));
+		__request("ROLLBACK TO " + PREFIX + index);
 		__savepoints.splice(index + 1, __savepoints.length - index - 1);
-		if (name == null) __savepoints[index].isUsed = false;
+		__savepoints[index].isUsed = false;
 		__clearCache();
 	}
 
 	public function analyze(name:String):Void
 	{
-		__checkWrite();
 		if (name == null || name == "")
 		{
 			__request("ANALYZE");
@@ -293,22 +301,18 @@ private typedef NativeResultSet = Dynamic;
 
 	public function deanalyze():Void
 	{
-		__checkWrite();
 		for (database in __attached)
 		{
-			var statistics = __select("SELECT name FROM " + __getMaster(database) + " WHERE name LIKE 'sqlite_stat%'", 1);
-			for (row in statistics)
+			// like AIR, it leaves the tables
+			for (row in __select("SELECT name FROM " + __getMaster(database) + " WHERE name LIKE 'sqlite_stat%'", 1))
 			{
-				__request("DROP TABLE " + __quote(database) + "." + __quote(row[0]));
+				__request("DELETE FROM " + __quote(database) + "." + __quote(row[0]));
 			}
-			// SQLite reads the statistics into its schema, and forgets them here
-			if (statistics.length > 0) __request("ANALYZE " + __getMaster(database));
 		}
 	}
 
 	public function compact():Void
 	{
-		__checkWrite();
 		if (isInTransaction || __readers.length > 0) throw SQLFailure.createPlain(3115);
 		__request("VACUUM");
 	}
@@ -405,14 +409,10 @@ private typedef NativeResultSet = Dynamic;
 		cursor.isComplete = true;
 		cursor.unread = [];
 		__readers.remove(cursor);
-		if (__cursor != cursor) return;
-		__cursor = null;
-		if (cursor.results != null)
-		{
-			// SQLite holds its lock until the next request closes the statement
-			cursor.results = null;
-			__request("SELECT 1 AS n");
-		}
+		if (cursor.results == null) return;
+		// SQLite holds its lock until the next request closes the statement
+		cursor.results = null;
+		__request("SELECT 1 AS n");
 	}
 
 	/**
@@ -426,8 +426,7 @@ private typedef NativeResultSet = Dynamic;
 			index: [],
 			trigger: []
 		};
-		if (database == null) database = "";
-		var count = 0;
+		var isEmpty = true;
 		if (__attached.indexOf(database.toLowerCase()) != -1)
 		{
 			for (row in __select("SELECT type, name, tbl_name, sql FROM " + __getMaster(database), 4))
@@ -435,11 +434,12 @@ private typedef NativeResultSet = Dynamic;
 				var objectType:String = row[0];
 				var objectName:String = row[1];
 				if (type != null && type != objectType) continue;
-				if (name != null && name != objectName && (objectType == "table" || objectType == "view" || name != row[2])) continue;
+				// the name of a table is that of its indices and triggers too
+				if (name != null && name != objectName && name != row[2]) continue;
 				if (StringTools.startsWith(objectName, PREFIX)) continue;
 				// AIR shows SQLite's own tables and indices only to one who asks for them
 				if (StringTools.startsWith(objectName, "sqlite_") && (type == null || name == null)) continue;
-				count++;
+				isEmpty = false;
 				var sql:String = row[3] == null ? null : __restoreTypes(row[3]);
 				switch (objectType)
 				{
@@ -454,7 +454,7 @@ private typedef NativeResultSet = Dynamic;
 				}
 			}
 		}
-		if (count == 0)
+		if (isEmpty)
 		{
 			if (type == null && name == null) throw SQLFailure.create("No schema objects in database '" + database + "' were found.", 1010, [database]);
 			if (name == null)
@@ -486,23 +486,20 @@ private typedef NativeResultSet = Dynamic;
 			var text = new SQLText(row[1]);
 			var sql:String = __getChangeText(text, []);
 			if (sql == row[1]) continue;
-			// Another program's table can have numbers in such a column, which
+			// Another program's table can have numbers in a column for text, which
 			// SQLite would then report as damage
-			var conditions = [
-				for (column in text.getColumns())
-					if (SQLAffinity.fromType(column.type) == SQLAffinity.TEXT) "typeof(" + __quote(column.name) + ") IN ('integer', 'real')"
-			];
-			if (conditions.length > 0)
+			var condition = "0";
+			for (column in text.getColumns())
 			{
-				var table = __quote(database) + "." + __quote(row[2]);
-				if (__select("SELECT 1 FROM " + table + " WHERE " + conditions.join(" OR ") + " LIMIT 1", 1).length > 0) continue;
+				if (SQLAffinity.fromType(column.type) == SQLAffinity.TEXT) condition += " OR typeof(" + __quote(column.name) + ") IN ('integer', 'real')";
 			}
+			if (__select("SELECT 1 FROM " + __quote(database) + "." + __quote(row[2]) + " WHERE " + condition + " LIMIT 1", 1).length > 0) continue;
 			changes.push("UPDATE " + __getMaster(database) + " SET sql = " + SQLValue.fromString(sql) + " WHERE rowid = " + row[0]);
 		}
 		if (changes.length == 0) return false;
+		__request("PRAGMA writable_schema = 1");
 		try
 		{
-			__request("PRAGMA writable_schema = 1");
 			__request("BEGIN IMMEDIATE");
 			var version:Dynamic = __request("PRAGMA " + __quote(database) + ".schema_version").next();
 			for (change in changes)
@@ -511,20 +508,18 @@ private typedef NativeResultSet = Dynamic;
 			}
 			__request("PRAGMA " + __quote(database) + ".schema_version = " + (version.schema_version + 1));
 			__request("COMMIT");
-			return true;
 		}
 		catch (e:SQLFailure)
 		{
 			// Another connection has locked the file, or it is read only
-			__clearError();
 			try
 			{
 				__request("ROLLBACK");
 			}
 			catch (e:SQLFailure) {}
-			__request("PRAGMA writable_schema = 0");
-			return false;
 		}
+		__request("PRAGMA writable_schema = 0");
+		return true;
 	}
 
 	/**
@@ -539,8 +534,8 @@ private typedef NativeResultSet = Dynamic;
 				__setLogging(logsChanges);
 			default:
 				isSchemaChange = true;
-				// SQLite takes none there, and would take the value that stands for it
-				if (text.parameters.length > 0) __explain(text);
+				// SQLite takes no parameters there, and would take the values that stand for them
+				__explain(text);
 		}
 		__runText(text, __getChangeText(text, values));
 
@@ -581,7 +576,6 @@ private typedef NativeResultSet = Dynamic;
 			if (version == __versions[database]) continue;
 			__versions[database] = version;
 			__clearCache();
-			if (version == -1) continue;
 			try
 			{
 				// SQLite sees it only as a statement runs, which fails for it
@@ -597,7 +591,6 @@ private typedef NativeResultSet = Dynamic;
 	**/
 	private function __checkTransaction():Void
 	{
-		if (!isInTransaction) return;
 		try
 		{
 			__request("BEGIN");
@@ -611,34 +604,12 @@ private typedef NativeResultSet = Dynamic;
 		__clearCache();
 	}
 
-	private function __checkWrite():Void
-	{
-		if (__isReadOnly) throw SQLFailure.createPlain(3122);
-	}
-
 	private function __clearCache():Void
 	{
 		__queries = new Map();
 		__queryCount = 0;
 		__tables = new Map();
 		__logsChanges = false;
-	}
-
-	/**
-		Lets the library forget a statement that failed. Some versions throw its
-		error a second time from the request after it.
-	**/
-	private function __clearError():Void
-	{
-		for (i in 0...3)
-		{
-			try
-			{
-				__connection.request("SELECT 1 AS n");
-				return;
-			}
-			catch (e:Dynamic) {}
-		}
 	}
 
 	/**
@@ -757,7 +728,6 @@ private typedef NativeResultSet = Dynamic;
 	private function __getConverted(text:SQLText, assignments:SQLAssignments, values:Array<SQLValue>, replace:Int->String):String
 	{
 		var columns = __getTargetColumns(assignments);
-		if (columns == null) return null;
 		var isUpdate = text.kind == "UPDATE";
 		var names = [for (i in 0...columns.length) "c" + i];
 		var conversions = [for (i in 0...columns.length) columns[i] == null ? null : __convert(isUpdate ? "v" : names[i], columns[i].affinity)];
@@ -772,7 +742,7 @@ private typedef NativeResultSet = Dynamic;
 			if (!hasConversion) return null;
 			for (token in text.tokens)
 			{
-				if (token.word == "CONFLICT") return null;
+				if (token.word == "CONFLICT" || token.word == "RETURNING") return null;
 			}
 			// The second part of the union keeps SQLite from putting the
 			// SELECT's expressions into those of the conversions, where one such as
@@ -799,8 +769,6 @@ private typedef NativeResultSet = Dynamic;
 		var rows = [];
 		for (row in assignments.rows)
 		{
-			// SQLite has the error for a wrong number of values
-			if (row.length != columns.length) return null;
 			rows.push("(" + [for (i in 0...row.length) __getValueText(text, row[i], columns[i], values, replace)].join(", ") + "\n)");
 		}
 		var head = text.render(replace, 0, assignments.next);
@@ -833,8 +801,11 @@ private typedef NativeResultSet = Dynamic;
 	private function __getReplacer(text:SQLText, values:Array<SQLValue>):Int->String
 	{
 		var replaced:Map<Int, String> = new Map();
+		var blobEnd = 0;
 		for (cast_ in text.getCasts())
 		{
+			// one inside of a blob that is put in its place
+			if (cast_.start < blobEnd) continue;
 			var type:String = null;
 			switch (SQLAffinity.fromType(cast_.type))
 			{
@@ -863,7 +834,13 @@ private typedef NativeResultSet = Dynamic;
 			// A cast that is a column gives the bytes to the application, one
 			// elsewhere stores them as AMF 3 writes a ByteArray object
 			var blob = cast_.isColumn ? null : __getBlob(text, {start: cast_.value, end: cast_.valueEnd}, values);
-			if (blob != null) replaced[cast_.value] = SQLValue.fromBlob(SQLValue.wrap(blob)).literal;
+			if (blob == null) continue;
+			for (i in cast_.value...cast_.valueEnd)
+			{
+				replaced[i] = "";
+			}
+			replaced[cast_.value] = SQLValue.fromBlob(SQLValue.wrap(blob)).literal;
+			blobEnd = cast_.end;
 		}
 		return function(i)
 		{
@@ -916,7 +893,7 @@ private typedef NativeResultSet = Dynamic;
 		{
 			return SQLFailure.create("could not convert string value to date", 2301, null, 3132);
 		}
-		return SQLFailure.fromMessage(message, true);
+		return SQLFailure.fromMessage(message, 3115, true);
 	}
 
 	/**
@@ -1030,13 +1007,13 @@ private typedef NativeResultSet = Dynamic;
 			}
 			// A star is any number of columns: those after the last are counted
 			// from the end
-			var last = texts.length - 1;
-			var index = columns.length - 1;
-			while (last > first && !texts[last].isAll)
+			if (first == texts.length) return;
+			var last = 1;
+			while (!texts[texts.length - last].isAll)
 			{
-				if (!texts[last].hasAlias) columns[index].name = texts[last].text;
-				last--;
-				index--;
+				var written = texts[texts.length - last];
+				if (!written.hasAlias) columns[columns.length - last].name = written.text;
+				last++;
 			}
 		}
 		else if (__columnNameStyle == SQLColumnNameStyle.LONG && !text.isCompound())
@@ -1044,12 +1021,17 @@ private typedef NativeResultSet = Dynamic;
 			// SQLite names a union after its first SELECT, and only the second has
 			// a row: the places of the columns
 			var places = [for (i in 0...columns.length) Std.string(i)].join(", ");
-			var row:Dynamic = null;
 			__request("PRAGMA full_column_names = 1");
 			__request("PRAGMA short_column_names = 0");
 			try
 			{
-				row = __request(text.render(replace, 0, text.getOrderStart()) + "\nINTERSECT SELECT " + places + " UNION ALL SELECT " + places).next();
+				var row:Dynamic = __request(text.render(replace, 0, text.getOrderStart()) + "\nINTERSECT SELECT " + places + " UNION ALL SELECT "
+					+ places).next();
+				for (name in Reflect.fields(row))
+				{
+					var place:Int = Reflect.field(row, name);
+					columns[place].name = name;
+				}
 			}
 			catch (e:SQLFailure)
 			{
@@ -1057,12 +1039,6 @@ private typedef NativeResultSet = Dynamic;
 			}
 			__request("PRAGMA full_column_names = 0");
 			__request("PRAGMA short_column_names = 1");
-			if (row == null) return;
-			for (name in Reflect.fields(row))
-			{
-				var place:Int = Reflect.field(row, name);
-				columns[place].name = name;
-			}
 		}
 	}
 
@@ -1077,22 +1053,20 @@ private typedef NativeResultSet = Dynamic;
 			if (token.type == SQLToken.BLOB) return token.text.substr(2, token.text.length - 3);
 			return token.parameter == -1 ? null : values[token.parameter].blob;
 		}
-		// CAST(x AS BLOB) and CAST(x AS ByteArray)
-		if (span.end - span.start != 6 || token.word != "CAST") return null;
-		var blob = __getBlob(text, {start: span.start + 2, end: span.start + 3}, values);
-		if (blob == null) return null;
-		return switch (text.tokens[span.start + 4].word)
+		for (cast_ in text.getCasts())
 		{
-			case "BLOB": blob;
-			case "BYTEARRAY": SQLValue.wrap(blob);
-			default: null;
+			if (cast_.start != span.start || cast_.end != span.end - 1) continue;
+			var blob = __getBlob(text, {start: cast_.value, end: cast_.valueEnd}, values);
+			if (blob == null) return null;
+			var affinity = SQLAffinity.fromType(cast_.type);
+			return affinity == SQLAffinity.BYTE_ARRAY ? SQLValue.wrap(blob) : affinity == SQLAffinity.NONE ? blob : null;
 		}
+		return null;
 	}
 
 	private function __getTargetColumns(assignments:SQLAssignments):Array<SQLTableColumn>
 	{
 		var table = __readTable(assignments.database, assignments.table);
-		if (table.length == 0) return null;
 		if (assignments.columns == null) return table;
 		return [
 			for (name in assignments.columns)
@@ -1156,10 +1130,10 @@ private typedef NativeResultSet = Dynamic;
 
 		var rows:Array<SQLTableColumn> = null;
 		var view = PREFIX + "view";
-		if (__isReadOnly) __request("PRAGMA query_only = 0");
+		__request("PRAGMA query_only = 0");
 		try
 		{
-			if (casts.length > 0) __request("CREATE TEMP TABLE IF NOT EXISTS " + PREFIX + "raw(v RAWBYTES)");
+			__request("CREATE TEMP TABLE IF NOT EXISTS " + PREFIX + "raw(v RAWBYTES)");
 			__request("CREATE TEMP VIEW " + view + " AS " + text.render(function(i) return replaced[i]));
 			rows = __readTable("temp", view, false);
 			__request("DROP VIEW temp." + view);
@@ -1180,8 +1154,8 @@ private typedef NativeResultSet = Dynamic;
 		{
 			var name = row.name;
 			// SQLite numbers the names that a view has twice
-			var colon = name.lastIndexOf(":");
-			if (colon > 0 && names.indexOf(name.substr(0, colon)) != -1 && ~/^[0-9]+$/.match(name.substr(colon + 1))) name = name.substr(0, colon);
+			var numbered = ~/^(.*):[0-9]+$/;
+			if (numbered.match(name) && names.indexOf(numbered.matched(1)) != -1 && text.getText().indexOf(name) == -1) name = numbered.matched(1);
 			names.push(name);
 			var isRaw = row.type == "RAWBYTES";
 			columns.push({name: name, affinity: isRaw || isCompound ? SQLAffinity.NONE : row.affinity, isRaw: isRaw});
@@ -1219,19 +1193,18 @@ private typedef NativeResultSet = Dynamic;
 		}
 		catch (e:Dynamic)
 		{
-			var message = __getMessage(e, sql);
-			if (message.isRunning) return;
-			if (message.text == "incomplete input")
+			var message = __getMessage(e, sql).text;
+			if (message == "incomplete input")
 			{
 				throw SQLFailure.create("near '" + text.getLastText() + "': syntax error", 2003, [text.getLastText()]);
 			}
-			var table = text.getIndexedTable();
 			var column = ~/^no such column: (.*)$/;
-			if (table != null && column.match(message.text))
+			var table = column.match(message) ? text.getIndexedTable() : null;
+			if (table != null)
 			{
 				throw SQLFailure.create("table '" + table + "' has no column named '" + column.matched(1) + "'", 2409, [table, column.matched(1)]);
 			}
-			throw SQLFailure.fromMessage(message.text);
+			throw SQLFailure.fromMessage(message);
 		}
 	}
 
@@ -1248,30 +1221,31 @@ private typedef NativeResultSet = Dynamic;
 		prefix = "Sqlite error : ";
 		if (StringTools.startsWith(text, prefix)) text = text.substr(prefix.length);
 
-		// For a statement that fails as it runs, most versions have SQLite's message
-		// only after the statement is closed, which the next request does; it then
+		#if neko
+		// For a statement that fails as it runs, Neko has SQLite's message only
+		// after the statement is closed, which the next request does; it then
 		// comes with the next failure
-		var next = "";
-		for (i in 0...2)
+		try
 		{
-			try
-			{
-				__connection.request("SELECT " + FAIL_FRACTION + " AS n");
-			}
-			catch (e:Dynamic)
-			{
-				next = Std.string(e);
-			}
-			if (next.indexOf("Could not finalize") == -1) break;
+			__connection.request("SELECT " + FAIL_FRACTION + " AS n");
 		}
-		__clearError();
-		prefix = "Sqlite error : ";
-		var start = next.indexOf(prefix);
-		if (start != -1)
+		catch (e:Dynamic)
 		{
-			next = next.substring(start + prefix.length, StringTools.endsWith(next, ")") ? next.length - 1 : next.length);
-			if (next != "SQL logic error" && (next != "integer overflow" || text == "SQL logic error")) text = next;
+			var next = Std.string(e);
+			next = next.substring(next.indexOf(prefix) + prefix.length, next.length - 1);
+			// it says nothing more of a database that is busy
+			if (next != "SQL logic error") text = next;
 		}
+		#elseif cpp
+		// The released hxcpp closes a failed statement with the next request,
+		// which it refuses for it, and would never close that one: it has to
+		// be an empty one. SQLite's message is lost there
+		try
+		{
+			__connection.request("");
+		}
+		catch (e:Dynamic) {}
+		#end
 		return {text: text, isRunning: true};
 	}
 
@@ -1281,22 +1255,15 @@ private typedef NativeResultSet = Dynamic;
 	private function __readLog(cursor:SQLCursor, text:SQLText):Void
 	{
 		var rows = __select("SELECT kind, name, id FROM " + PREFIX + "log ORDER BY rowid", 3);
-		if (rows.length > 0) __request("DELETE FROM " + PREFIX + "log");
+		__request("DELETE FROM " + PREFIX + "log");
 		totalChanges -= rows.length;
 		__ownChanges += rows.length * 2;
-		var emptied:String = null;
-		if (text.deletesAll())
-		{
-			// DELETE FROM a table, or a database, a dot and a table
-			var place = text.getStart() + 2;
-			if (place + 2 < text.tokens.length && text.tokens[place + 1].text == ".") place += 2;
-			emptied = text.tokens[place].getName().toLowerCase();
-		}
+		var emptied = text.getEmptiedTable();
 		for (row in rows)
 		{
 			// SQLite empties a table without a look at its rows
 			var name:String = row[1];
-			if (row[0] == "delete" && name.toLowerCase() == emptied) continue;
+			if (row[0] == "delete" && emptied != null && name.toLowerCase() == emptied.toLowerCase()) continue;
 			cursor.changes.push({kind: row[0], table: name, rowID: row[2]});
 		}
 	}
@@ -1328,33 +1295,29 @@ private typedef NativeResultSet = Dynamic;
 	**/
 	private function __readTable(database:String, table:String, isCached:Bool = true):Array<SQLTableColumn>
 	{
+		if (database != null && __attached.indexOf(database.toLowerCase()) == -1) return [];
 		var key = (database == null ? "" : database + ".") + table;
 		if (isCached && __tables.exists(key)) return __tables[key];
-		var rows:NativeResultSet = __request("PRAGMA " + (database == null ? "" : __quote(database) + ".") + "table_info(" + __quote(table) + ")");
+		var results = __request("PRAGMA " + (database == null ? "" : __quote(database) + ".") + "table_info(" + __quote(table) + ")");
+		var rows:Array<Dynamic> = [while (results.hasNext()) results.next()];
+		// the place of a column in the key, or 0
+		var keys = [for (row in rows) if (row.pk != 0) row];
 		var columns:Array<SQLTableColumn> = [];
-		var keys = 0;
-		while (rows.hasNext())
+		for (row in rows)
 		{
-			var row:Dynamic = rows.next();
 			var type:String = SQLAffinity.removeSuffix(row.type);
-			var isKey = row.pk != 0;
-			if (isKey) keys++;
+			var isRowID = keys.length == 1 && keys[0] == row && type.toLowerCase() == "integer";
 			columns.push({
 				name: row.name,
 				type: type,
-				affinity: SQLAffinity.fromType(type),
-				isKey: isKey,
+				// SQLite itself takes nothing but an integer for a row id
+				affinity: isRowID ? SQLAffinity.NONE : SQLAffinity.fromType(type),
+				isKey: row.pk != 0,
 				isNotNull: row.notnull != 0,
-				isRowID: false
+				isRowID: isRowID
 			});
 		}
-		for (column in columns)
-		{
-			column.isRowID = keys == 1 && column.isKey && column.type.toLowerCase() == "integer";
-			// SQLite itself takes nothing but an integer for a row id
-			if (column.isRowID) column.affinity = SQLAffinity.NONE;
-		}
-		if (isCached) __tables[key] = columns;
+		__tables[key] = columns;
 		return columns;
 	}
 
@@ -1370,7 +1333,7 @@ private typedef NativeResultSet = Dynamic;
 		}
 		catch (e:Dynamic)
 		{
-			throw SQLFailure.fromMessage(__getMessage(e, sql).text, false, errorID);
+			throw SQLFailure.fromMessage(__getMessage(e, sql).text, errorID);
 		}
 	}
 
@@ -1386,8 +1349,8 @@ private typedef NativeResultSet = Dynamic;
 		{
 			try
 			{
-				var row = __readRow(cursor);
-				if (row != null) cursor.unread.push(row);
+				// null after the last one, which ends the reading of the others
+				cursor.unread.push(__readRow(cursor));
 			}
 			catch (e:SQLFailure)
 			{
@@ -1521,10 +1484,8 @@ private typedef SQLSavepoint =
 	var name:String;
 
 	/**
-		The name in SQLite.
+		Whether `rollbackToSavepoint()` can still find it without a name.
 	**/
-	var id:String;
-
 	var isUsed:Bool;
 }
 

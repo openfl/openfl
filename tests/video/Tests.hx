@@ -8,6 +8,7 @@ class Tests
 		var runner = new Runner();
 		runner.addCase(new CameraRollTest());
 		runner.addCase(new CameraTest());
+		runner.addCase(new NetMonitorTest());
 		runner.addCase(new NetStreamTest());
 		runner.addCase(new StageVideoTest());
 		runner.addCase(new VideoEventsTest());
