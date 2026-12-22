@@ -19,8 +19,11 @@ class ErrorMessages
 		return switch (id)
 		{
 			case 1000: "The system is out of memory.";
+			case 1002: "Number.toPrecision has a range of 1 to 21. Number.toFixed and Number.toExponential have a range of 0 to 20. Specified value is not within expected range.";
+			case 1006: "%1 is not a function.";
 			case 1007: "Instantiation attempted on a non-constructor.";
 			case 1009: "Cannot access a property or method of a null object reference.";
+			case 1015: "Method %1 cannot set default xml namespace";
 			case 1023: "Stack overflow occurred.";
 			case 1024: "Stack underflow occurred.";
 			case 1034: "Type Coercion failed: cannot convert %1 to %2.";
@@ -40,6 +43,7 @@ class ErrorMessages
 			case 1506: "The specified range is invalid.";
 			case 1508: "The value specified for argument %1 is invalid.";
 			case 2004: "One of the parameters is invalid.";
+			case 2005: "Parameter %1 is of the incorrect type. Should be type %2.";
 			case 2006: "The supplied index is out of bounds.";
 			case 2007: "Parameter %1 must be non-null.";
 			case 2008: "Parameter %1 must be one of the accepted values.";
@@ -47,6 +51,7 @@ class ErrorMessages
 			case 2015: "Invalid BitmapData.";
 			case 2024: "An object cannot be added as a child of itself.";
 			case 2030: "End of file was encountered.";
+			case 2037: "Functions called in incorrect sequence, or earlier call was unsuccessful.";
 			case 2047: "Security sandbox violation: %1: %2 cannot access %3.";
 			case 2052: "Only String arguments are permitted for allowDomain and allowInsecureDomain.";
 			case 2058: "There was an error decompressing the data.";

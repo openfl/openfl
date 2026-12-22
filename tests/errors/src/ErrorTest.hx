@@ -30,8 +30,11 @@ class ErrorTest extends Test
 	{
 		var texts = [
 			1000 => "The system is out of memory.",
+			1002 => "Number.toPrecision has a range of 1 to 21. Number.toFixed and Number.toExponential have a range of 0 to 20. Specified value is not within expected range.",
+			1006 => "%1 is not a function.",
 			1007 => "Instantiation attempted on a non-constructor.",
 			1009 => "Cannot access a property or method of a null object reference.",
+			1015 => "Method %1 cannot set default xml namespace",
 			1023 => "Stack overflow occurred.",
 			1024 => "Stack underflow occurred.",
 			1034 => "Type Coercion failed: cannot convert %1 to %2.",
@@ -51,6 +54,7 @@ class ErrorTest extends Test
 			1506 => "The specified range is invalid.",
 			1508 => "The value specified for argument %1 is invalid.",
 			2004 => "One of the parameters is invalid.",
+			2005 => "Parameter %1 is of the incorrect type. Should be type %2.",
 			2006 => "The supplied index is out of bounds.",
 			2007 => "Parameter %1 must be non-null.",
 			2008 => "Parameter %1 must be one of the accepted values.",
@@ -58,6 +62,7 @@ class ErrorTest extends Test
 			2015 => "Invalid BitmapData.",
 			2024 => "An object cannot be added as a child of itself.",
 			2030 => "End of file was encountered.",
+			2037 => "Functions called in incorrect sequence, or earlier call was unsuccessful.",
 			2047 => "Security sandbox violation: %1: %2 cannot access %3.",
 			2052 => "Only String arguments are permitted for allowDomain and allowInsecureDomain.",
 			2058 => "There was an error decompressing the data.",
