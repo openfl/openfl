@@ -231,6 +231,13 @@ class JSONTest extends Test
 		Assert.equals(low, JSON.parse("5708990770823840158058443991912681293882589184"));
 		// 2^152 + 2^100 + 2^99, a tie, to even
 		Assert.equals(Math.pow(2, 152) + Math.pow(2, 101), JSON.parse("5708990770823841425709044220142082790585794560"));
+		// probe open_lowest: 2^84 + 2^31, the same and 1, and one less than it
+		Assert.equals(Math.pow(2, 84), JSON.parse("19342813113834068942782464"));
+		Assert.equals(Math.pow(2, 84) + Math.pow(2, 32), JSON.parse("19342813113834068942782465"));
+		Assert.equals(Math.pow(2, 84), JSON.parse("19342813113834068942782463"));
+		// 2^116 + 2^63 and 2^31, below that word, or 2^32, its last bit
+		Assert.equals(Math.pow(2, 116), JSON.parse("83076749736557251279859980269780992"));
+		Assert.equals(Math.pow(2, 116) + Math.pow(2, 64), JSON.parse("83076749736557251279859982417264640"));
 	}
 
 	public function test_parseBigIntegerLimit()
@@ -972,7 +979,12 @@ class JSONTest extends Test
 
 	public function test_stringifyInvalidReplacers()
 	{
-		for (replacer in ([1, "x", {}, true, Date.fromTime(0), 0, "", new Vector<String>()] : Array<Dynamic>))
+		var replacers:Array<Dynamic> = [1, "x", {}, true, Date.fromTime(0), 0, ""];
+		#if !openfljs
+		// there a Vector is a JavaScript Array, and cannot be told from one
+		replacers.push(new Vector<String>());
+		#end
+		for (replacer in replacers)
 		{
 			var error = catchError(function() JSON.stringify({a: 1}, replacer));
 			Assert.equals(1131, error.errorID);
@@ -1079,7 +1091,10 @@ class JSONTest extends Test
 		Assert.equals('["a",null]', JSON.stringify(new Vector<String>(["a", null])));
 		Assert.equals("[true,false]", JSON.stringify(new Vector<Bool>([true, false])));
 		Assert.equals('[{"x":1,"y":2}]', JSON.stringify(new Vector<Point>([new Point(1, 2)]), ["x", "y"]));
+		#if !openfljs
+		// there a Vector made with a length has no numbers in it yet
 		Assert.equals("[0,0]", JSON.stringify(new Vector<Int>(2, true)));
+		#end
 		Assert.equals("[]", JSON.stringify(new Vector<Int>(), null, 2));
 		Assert.equals("[\n  1,\n  2\n]", JSON.stringify(new Vector<Int>([1, 2]), null, 2));
 		Assert.equals("[10,20]", JSON.stringify(new Vector<Int>([1, 2]), function(key:String, item:Dynamic):Dynamic
@@ -1112,15 +1127,38 @@ class JSONTest extends Test
 	{
 		// AIR 32 (air-oracle), probe open_misc: a class's own members are
 		// written whatever they are called, and a toJSON that is no method is one
-		Assert.equals('{"details":"d","getter":6,"native_":2,"stack":1,"toJSON":5}', sortedText(JSON.stringify(new Fields())));
+		Assert.equals('{"details":"d","getter":6,"native_":2,"previous":7,"stack":1,"toJSON":5}', sortedText(JSON.stringify(new Fields())));
 		Assert.equals('{"details":"d","stack":1,"toJSON":5}', JSON.stringify(new Fields(), ["details", "stack", "toJSON"]));
 		Assert.equals('{"getter":6}', JSON.stringify(new Fields(), ["getter"]));
 		Assert.equals('{"length":3,"size":4}', sortedText(JSON.stringify(new ListVector())));
+		// a getter that has a variable behind it is one property, not two
+		var stored = JSON.stringify(new Stored());
+		Assert.equals('{"first":7,"second":8}', sortedText(stored));
+		// parsing took a second one away, the length does not
+		Assert.equals('{"first":7,"second":8}'.length, stored.length);
 		#if !flash
 		// only a set_ method makes a write-only property
 		Assert.equals(1069, catchError(function() JSON.stringify(new Fields(), ["od"])).errorID);
 		#end
 	}
+
+	#if js
+	public function test_stringifyNativeObjects()
+	{
+		// not Flash API: JavaScript's own objects, as the browser's JSON writes them
+		var map = new js.lib.Map<String, Int>();
+		map.set("a", 1);
+		var bytes = new js.lib.Uint8Array(2);
+		bytes[1] = 7;
+		var url = new js.html.URL("http://localhost/a");
+		Assert.equals("{}", JSON.stringify(map));
+		Assert.equals('{"0":0,"1":7}', JSON.stringify(bytes));
+		Assert.equals('["http://localhost/a"]', JSON.stringify(([url] : Array<Dynamic>)));
+		// one class does not take the fields of another
+		Assert.equals('[{},{"0":0,"1":7},{}]', JSON.stringify(([map, bytes, new js.lib.ArrayBuffer(4)] : Array<Dynamic>)));
+		Assert.equals('{"b":{"1":7}}', JSON.stringify({b: bytes}, ["b", "1", "none"]));
+	}
+	#end
 
 	#if !flash
 	public function test_stringifyClassFilters()
@@ -1579,6 +1617,7 @@ private class Fields
 	public var native_:Int = 2;
 	public var toJSON:Int = 5;
 	public var getter(get, never):Int;
+	public var previous(get, never):Int;
 
 	public function new() {}
 
@@ -1587,6 +1626,29 @@ private class Fields
 	private function get_getter():Int
 	{
 		return 6;
+	}
+
+	private function get_previous():Int
+	{
+		return 7;
+	}
+}
+
+private class Stored
+{
+	public var first(get, null):Int = 1;
+	public var second(get, null):Int = 2;
+
+	public function new() {}
+
+	private function get_first():Int
+	{
+		return 7;
+	}
+
+	private function get_second():Int
+	{
+		return 8;
 	}
 }
 

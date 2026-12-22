@@ -122,11 +122,10 @@ import openfl.utils.Namespace;
 		var type = Type.getClass(value);
 		if (type == null) return false;
 		var name = Type.getClassName(type);
-		#if (openfljs && js)
-		return name == "openfl._Vector.VectorData";
-		#else
-		return StringTools.startsWith(name, "openfl._Vector.") && StringTools.endsWith(name, "Vector");
+		#if js
+		if (name == null) return false;
 		#end
+		return StringTools.startsWith(name, "openfl._Vector.") && StringTools.endsWith(name, "Vector");
 	}
 
 	/**
@@ -193,12 +192,10 @@ import openfl.utils.Namespace;
 			case TClass(type):
 				// OpenFL's Vectors have a toJSON() of their own, for JavaScript
 				if (type == String || type == Array || __isVector(value)) return value;
-				if (__properties(type).variables.indexOf("toJSON") >= 0)
-				{
-					var method = Reflect.field(value, "toJSON");
-					if (Reflect.isFunction(method)) return Reflect.callMethod(value, method, [key]);
-				}
+				// first, as JavaScript's Date has a toJSON() that gives another text
 				if ((value is Date)) return __dateString(value);
+				var method = Reflect.field(value, "toJSON");
+				if (Reflect.isFunction(method)) return Reflect.callMethod(value, method, [key]);
 				if ((value is ByteArrayData)) return "ByteArray";
 				if ((value is IMap)) return "Dictionary";
 
@@ -445,6 +442,10 @@ import openfl.utils.Namespace;
 	@:noCompletion private static function __properties(type:Class<Dynamic>):ClassProperties
 	{
 		var name = Type.getClassName(type);
+		#if js
+		// a class of JavaScript's own, whose objects are written as plain ones
+		if (name == null) return null;
+		#end
 		var properties = __classes.get(name);
 		if (properties == null)
 		{
@@ -517,7 +518,6 @@ import openfl.utils.Namespace;
 		return StringTools.startsWith(field, "_")
 			|| variables.indexOf(field) >= 0
 			|| getters.indexOf(field) >= 0
-			|| setters.indexOf(field) >= 0
 			|| hidden.indexOf(field) >= 0;
 	}
 
