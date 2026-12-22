@@ -11,12 +11,12 @@ import utest.Assert;
 import utest.Async;
 import utest.Test;
 #if !flash
+import openfl.events.SampleDataEvent;
 import openfl.media.AudioPlaybackMode;
 import openfl.media.Sound;
+import openfl.media.SoundChannel;
 #if (lime >= "8.4.0" && !js)
 import lime.media.OpenALAudioContext;
-import openfl.events.SampleDataEvent;
-import openfl.media.SoundChannel;
 #end
 #if (lime >= "8.4.0")
 import haxe.io.Bytes;
@@ -30,6 +30,7 @@ import lime.utils.UInt8Array;
 	Expected values are what Adobe AIR 32 gives, except where a test says
 	otherwise.
 **/
+@:access(lime.media.AudioBuffer)
 @:access(openfl.media.Sound)
 @:access(openfl.media.SoundChannel)
 @:access(openfl.media.SoundMixer)
@@ -438,6 +439,68 @@ class SoundMixerTest extends Test
 	{
 		if (isReady() || tries == 0) goOn();
 		else haxe.Timer.delay(function() waitFor(isReady, goOn, tries - 1), 50);
+	}
+	#end
+
+	#if js
+	/**
+		What `computeSpectrum()` takes from the samples of sampleData listeners
+		in a browser, by the clock of its audio context.
+	**/
+	public function test_computeSpectrumOfListenersByClock()
+	{
+		var sound = new Sound();
+		sound.__webAudioContext = cast {currentTime: 10 + 3.5 / 48000, sampleRate: 48000};
+		var channel = new SoundChannel(sound);
+		channel.__playingSince = 10;
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+		for (i in 0...2048)
+		{
+			event.data.writeFloat(i / 32768);
+			event.data.writeFloat(0);
+		}
+		channel.__sampleDataEvent = event;
+
+		function first():Array<Int>
+		{
+			var output = new ByteArray();
+			SoundMixer.computeSpectrum(output, false, 1);
+			return [for (i in 0...4) Math.round(output.readFloat() * 32768)];
+		}
+
+		channel.__processor = cast {disconnect: function() {}};
+		Assert.same([0, 0, 0, 0], first());
+		channel.__keepSampleData();
+		Assert.same([3, 4, 5, 6], first());
+		channel.__processor = null;
+		Assert.same([0, 0, 0, 0], first());
+		channel.stop();
+	}
+
+	/**
+		The browser makes a copy at the rate of its audio device, while the
+		sound keeps the samples and the rate it was given.
+	**/
+	@:timeout(15000)
+	public function test_rateOfSamples(async:Async)
+	{
+		var bytes = new ByteArray();
+		bytes.endian = Endian.LITTLE_ENDIAN;
+		for (i in 0...1000)
+			bytes.writeFloat(i / 1000);
+		bytes.position = 0;
+		var sound = new Sound();
+		sound.loadPCMFromByteArray(bytes, 1000, "float", false, 22050);
+		sound.play(0, 0, new SoundTransform(0)).stop();
+		waitFor(function() return sound.__buffer.__srcHowl.state() == "loaded", function()
+		{
+			Assert.equals("loaded", sound.__buffer.__srcHowl.state());
+			Assert.equals(22050, sound.__getFrameRate());
+			var output:Array<Float> = [];
+			Assert.equals(2, sound.__readFrames(998, 5, output));
+			Assert.floatEquals(0.999, output[2], 0.0001);
+			async.done();
+		});
 	}
 	#end
 
