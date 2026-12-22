@@ -239,9 +239,9 @@ class FileInfoTest extends Test
 
 		if (isWindows)
 		{
-			Sys.command("attrib", ["+h", file.nativePath]);
+			Sys.command("attrib", ["+h", native(file)]);
 			Assert.isTrue(file.isHidden);
-			Sys.command("attrib", ["-h", file.nativePath]);
+			Sys.command("attrib", ["-h", native(file)]);
 			Assert.isFalse(file.isHidden);
 		}
 	}
