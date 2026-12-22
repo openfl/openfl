@@ -1,6 +1,8 @@
 package openfl.system;
 
 #if !flash
+import openfl.display.DisplayObjectContainer;
+
 /**
 	The LoaderContext class provides options for loading SWF files and other
 	media by using the Loader class. The LoaderContext class is used as the
@@ -275,14 +277,11 @@ class LoaderContext
 	public var imageDecodingPolicy:ImageDecodingPolicy;
 	#end
 
-	#if false
 	/**
 		An Object containing the parameters to pass to the LoaderInfo object
 		of the content.
-		Normally, the value of the `contentLoaderInfo.parameters` property is
-		obtained by parsing the requesting URL. If the `parameters` var is
-		set, the `contentLoaderInfo.parameters` gets its value from the
-		LoaderContext object, instead of from the requesting URL. The
+		If the `parameters` var is set, the `contentLoaderInfo.parameters` gets its value from the
+		LoaderContext object. The
 		`parameters` var accepts only objects containing name-value string
 		pairs, similar to URL parameters. If the object does not contain
 		name-value string pairs, an `IllegalOperationError` is thrown.
@@ -308,7 +307,7 @@ class LoaderContext
 		import openfl.display.Loader;
 
 		var l = new Loader();
-		var lc = new LoaderContext;
+		var lc = new LoaderContext();
 		lc.parameters = { "foo": "bar" };
 		l.load(new URLRequest("child.swf"), lc);
 		```
@@ -321,9 +320,9 @@ class LoaderContext
 
 		If the content loaded successfully, this trace prints "bar".
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash11) public var parameters:Dynamic;
-	#end
-	#if false
+	@SuppressWarnings("checkstyle:Dynamic")
+	public var parameters:Dynamic;
+
 	/**
 		The parent to which the Loader will attempt to add the loaded content.
 
@@ -372,8 +371,7 @@ class LoaderContext
 		confirms that the Sprite object you added to the stage is the parent
 		of the loaded child.swf file.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash11) public var requestedContentParent:DisplayObjectContainer;
-	#end
+	public var requestedContentParent:DisplayObjectContainer;
 
 	/**
 		Specifies the security domain to use for a `Loader.load()` operation.

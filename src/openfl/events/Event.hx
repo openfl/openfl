@@ -107,7 +107,22 @@ class Event
 	**/
 	public static inline var ADDED_TO_STAGE:EventType<Event> = "addedToStage";
 
-	// @:noCompletion @:dox(hide) @:require(flash15) public static var BROWSER_ZOOM_CHANGE:String;
+	/**
+		The `Event.BROWSER_ZOOM_CHANGE` constant defines the value of the
+		`type` property of a `browserZoomChange` event object, which says that
+		the zoom of the browser window has changed.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The Stage object. |
+
+		_OpenFL target support:_ OpenFL does not dispatch this event.
+	**/
+	public static inline var BROWSER_ZOOM_CHANGE:EventType<Event> = "browserZoomChange";
 
 	/**
 		The `Event.CANCEL` constant defines the value of the `type` property
@@ -688,6 +703,26 @@ class Event
 	public static inline var SOUND_COMPLETE:EventType<Event> = "soundComplete";
 
 	/**
+		The `Event.SUSPEND` constant defines the value of the `type` property
+		of a `suspend` event object. It is dispatched by the main application's
+		NativeApplication object on mobile devices when the operating system is
+		about to suspend the application, which has a short time to save what it
+		needs.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The NativeApplication object. |
+
+		_OpenFL target support:_ OpenFL does not dispatch this event. Listen for
+		`Event.DEACTIVATE` instead, which comes first on every target.
+	**/
+	public static inline var SUSPEND:EventType<Event> = "suspend";
+
+	/**
 		The `Event.TAB_CHILDREN_CHANGE` constant defines the value of the
 		`type` property of a `tabChildrenChange` event object.
 		This event has the following properties:
@@ -768,7 +803,22 @@ class Event
 	**/
 	public static inline var UNLOAD:EventType<Event> = "unload";
 
-	// @:noCompletion @:dox(hide) public static var VIDEO_FRAME:String;
+	/**
+		The `Event.VIDEO_FRAME` constant defines the value of the `type`
+		property of a `videoFrame` event object. It is dispatched by a Camera
+		object when a new frame of video is available.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The Camera object that has the frame. |
+
+		_OpenFL target support:_ OpenFL does not dispatch this event.
+	**/
+	public static inline var VIDEO_FRAME:EventType<Event> = "videoFrame";
 
 	/**
 		The `Event.WORKER_STATE` constant defines the value of the `type`
@@ -1033,7 +1083,8 @@ class Event
 
 		for (param in parameters)
 		{
-			arg = Reflect.field(this, param);
+			// getProperty(), since some events work out a property when it is asked for
+			arg = Reflect.getProperty(this, param);
 
 			if ((arg is String))
 			{
