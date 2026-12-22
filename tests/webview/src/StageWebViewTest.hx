@@ -36,8 +36,21 @@ class StageWebViewTest extends Test
 	private var directory:File;
 	#end
 	private var events:Array<String>;
+	private var keeper:StageWebView;
 	private var pages:Array<String>;
 	private var view:StageWebView;
+
+	public function setupClass():Void
+	{
+		// WebView2 ends with its last view, and takes seconds to start again
+		keeper = new StageWebView();
+		keeper.loadString("");
+	}
+
+	public function teardownClass():Void
+	{
+		keeper.dispose();
+	}
 
 	public function setup():Void
 	{

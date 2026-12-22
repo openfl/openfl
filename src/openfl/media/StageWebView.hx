@@ -832,10 +832,14 @@ class StageWebView extends EventDispatcher
 		}
 
 		#if (lime >= "8.4.0")
+		var previous:WebView = null;
+
 		if (value != null && __webView != null && __webView.window != value.window)
 		{
 			// A view stays in the window it was made in
-			__webView.close();
+			previous = __webView;
+			previous.onClose.remove(__webView_onClose);
+			__webView = null;
 		}
 
 		if (value != null && __webView == null && (__html != null || __location != BLANK))
@@ -844,6 +848,9 @@ class StageWebView extends EventDispatcher
 			__load(__location);
 			__isRestoring = !wasLoading;
 		}
+
+		// Not before there is another one: WebView2 ends with its last view, and takes seconds to start again
+		if (previous != null) previous.close();
 
 		__updateWebView();
 		#end
