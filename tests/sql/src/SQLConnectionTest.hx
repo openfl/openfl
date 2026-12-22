@@ -429,7 +429,7 @@ class SQLConnectionTest extends SQLTest
 	private function __setWritable(name:String, isWritable:Bool):Void
 	{
 		var path = folder.resolvePath(name).nativePath;
-		if (Sys.systemName() == "Windows") Sys.command("attrib", [isWritable ? "-R" : "+R", path]);
+		if (Sys.systemName() == "Windows") Sys.command("attrib", [isWritable ? "-R" : "+R", path.split("/").join("\\")]);
 		else Sys.command("chmod", [isWritable ? "644" : "444", path]);
 	}
 	#end
