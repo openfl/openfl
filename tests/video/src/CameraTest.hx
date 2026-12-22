@@ -21,6 +21,13 @@ import lime.media.CameraInput;
 import lime.media.CameraInputDevice;
 import lime.media.VideoFrame;
 #end
+#if (neko && lime >= "8.4.0")
+import lime._internal.backend.native.NativeCFFI;
+import lime.system.PermissionStatus as LimePermissionStatus;
+import openfl.events.PermissionEvent;
+import openfl.events.StatusEvent;
+import openfl.Lib;
+#end
 
 /**
 	What the static members and the errors expect was read from Adobe AIR 32 on
@@ -382,6 +389,244 @@ class CameraTest extends Test
 		add(22, 64, 255);
 		Assert.equals("on 22", log.join(","));
 	}
+
+	#if neko
+	// Only Neko lets a test take the place of static methods
+	private function replace(type:Class<Dynamic>, methods:Dynamic):Void->Void
+	{
+		var saved = [for (name in Reflect.fields(methods)) name => Reflect.field(type, name)];
+		for (name in saved.keys())
+			Reflect.setField(type, name, Reflect.field(methods, name));
+
+		return function()
+		{
+			for (name in saved.keys())
+				Reflect.setField(type, name, saved[name]);
+		}
+	}
+
+	public function test_devices()
+	{
+		function device(name:String, position:lime.media.CameraPosition):CameraInputDevice
+			return new CameraInputDevice(name, "id " + name, position);
+
+		var devices = [device("A", FRONT), device("B", BACK), device("C", UNKNOWN)];
+		var status = LimePermissionStatus.UNDETERMINED;
+		var requests = 0;
+		var isSupported = true;
+		var restore = replace(CameraInput, {
+			get_devices: function() return devices,
+			get_isSupported: function() return isSupported,
+			get_permissionStatus: function() return status,
+			requestPermission: function() requests++
+		});
+		var cameras = @:privateAccess Camera.__cameras;
+		@:privateAccess Camera.__cameras = [];
+
+		function describe(camera:Camera):String
+			return camera == null ? "null" : camera.name + " " + camera.index + " " + (camera.position : String);
+
+		Assert.isTrue(Camera.isSupported);
+		isSupported = false;
+		Assert.isFalse(Camera.isSupported);
+		Assert.equals("A B C", Camera.names.join(" "));
+		var first = Camera.getCamera();
+		Assert.equals("A 0 front", describe(first));
+		Assert.isTrue(first == Camera.getCamera("0"));
+		Assert.equals("B 1 back", describe(Camera.getCamera("1")));
+		Assert.equals("C 2 unknown", describe(Camera.getCamera("2")));
+		Assert.equals("null", describe(Camera.getCamera("3")));
+		Assert.equals("null", describe(Camera.getCamera("-1")));
+		Assert.equals("null", describe(Camera.getCamera("A")));
+		Assert.isTrue(Camera.getCamera("1") == Camera.getCamera("1"));
+		Assert.equals(3, @:privateAccess Camera.__cameras.length);
+
+		// It stays the same one when the list changes
+		devices = [device("C", UNKNOWN), device("A", BACK)];
+		Assert.isTrue(first == Camera.getCamera("1"));
+		Assert.equals("A 1 back", describe(first));
+		devices = [];
+		Assert.equals("null", describe(Camera.getCamera()));
+
+		// What the user allowed
+		var told = [];
+		first.addEventListener(PermissionEvent.PERMISSION_STATUS, function(event:PermissionEvent)
+		{
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+			told.push((event.status : String));
+		});
+		Assert.equals("unknown", (Camera.permissionStatus : String));
+		Assert.isTrue(first.muted);
+		first.requestPermission();
+		Assert.equals(1, requests);
+		Assert.same([], told);
+		status = LimePermissionStatus.GRANTED;
+		CameraInput.onPermission.dispatch(status);
+		Assert.same(["granted"], told);
+		Assert.equals("granted", (Camera.permissionStatus : String));
+		Assert.isFalse(first.muted);
+		CameraInput.onPermission.dispatch(status);
+		Assert.same(["granted"], told);
+		status = LimePermissionStatus.DENIED;
+		Assert.equals("denied", (Camera.permissionStatus : String));
+		Assert.isTrue(first.muted);
+
+		@:privateAccess Camera.__cameras = cameras;
+		restore();
+	}
+
+	public function test_capture()
+	{
+		// What Lime's native part would do with a camera of 64 by 48 pixels
+		var log = [];
+		var values:Array<Float> = [64, 48, 25, 64, 48, 64 * 48 * 4, 0, 0, 0];
+		var brightness = 0;
+		var isWaiting = false;
+		function takeLog():String
+		{
+			var result = log.join(", ");
+			log = [];
+			return result;
+		}
+		var restore = replace(NativeCFFI, {
+			lime_camera_capture_open: function(id, width, height, rate)
+			{
+				log.push("open " + neko.NativeString.toString(id) + " " + width + " " + height + " " + rate);
+				return {};
+			},
+			lime_camera_capture_close: function(_) log.push("close"),
+			lime_camera_capture_start: function(_) return true,
+			lime_camera_capture_stop: function(_) {},
+			lime_camera_capture_is_connected: function(_) return true,
+			lime_camera_capture_get_property: function(_, property:Int) return values[property],
+			lime_camera_capture_read_frame: function(_, format:Int, data:Dynamic, position:Int, length:Int)
+			{
+				if (!isWaiting) return 0;
+				if (data == null) return -3;
+
+				isWaiting = false;
+				var bytes:haxe.io.Bytes = data;
+				for (i in 0...length)
+					bytes.set(i, i & 3 == 3 ? 0xFF : brightness);
+				return length;
+			}
+		});
+		var status = LimePermissionStatus.GRANTED;
+		var restoreInput = replace(CameraInput, {get_permissionStatus: function() return status});
+
+		var camera = @:privateAccess new Camera();
+		@:privateAccess camera.__device = new CameraInputDevice("Test", "test");
+		camera.setMode(60, 40, 20);
+		Assert.equals("", takeLog());
+		Assert.equals(-1, camera.activityLevel);
+
+		var codes = [];
+		var frames = 0;
+		function onFrame(_) frames++;
+		camera.addEventListener(StatusEvent.STATUS, function(event:StatusEvent)
+		{
+			Assert.equals("status", event.level);
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+			codes.push(event.code);
+		});
+		var activity = [];
+		camera.addEventListener(ActivityEvent.ACTIVITY, function(event:ActivityEvent)
+		{
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+			activity.push(event.activating);
+		});
+		function add(value:Int, time:Float):Void
+		{
+			brightness = value;
+			values[8] = time;
+			isWaiting = true;
+			Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+		}
+		CameraInput.onPermission.dispatch(status);
+		add(0, 0);
+		Assert.equals(0, frames);
+		Assert.equals(0, codes.length);
+
+		// It opens for who wants its frames, once
+		camera.addEventListener(Event.VIDEO_FRAME, onFrame);
+		Assert.equals("open test 60 40 20", takeLog());
+		Assert.equals(64, camera.width);
+		Assert.equals(48, camera.height);
+		Assert.equals(25, camera.fps);
+		Assert.equals(0, camera.activityLevel);
+		var video = new Video();
+		video.attachCamera(camera);
+		Assert.equals("", takeLog());
+		CameraInput.onPermission.dispatch(status);
+		status = LimePermissionStatus.DENIED;
+		CameraInput.onPermission.dispatch(status);
+		Assert.same(["Camera.Unmuted", "Camera.Muted"], codes);
+
+		isWaiting = false;
+		Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+		Assert.equals(0, frames);
+		Assert.equals(0, camera.currentFPS);
+		add(0, 1);
+		add(200, 1.5);
+		Assert.equals(2, frames);
+		Assert.equals(2, camera.currentFPS);
+		Assert.equals(100, camera.activityLevel);
+		Assert.same([true], activity);
+		Assert.equals(64, video.videoWidth);
+		var bitmapData = new BitmapData(64, 48, false);
+		camera.drawToBitmapData(bitmapData);
+		Assert.equals(0xC8C8C8, bitmapData.getPixel(63, 47));
+
+		// Another mode opens it again, and what is counted starts anew
+		camera.setMode(320, 240, 10);
+		Assert.equals("close, open test 320 240 10", takeLog());
+		Assert.equals(64, camera.width);
+		Assert.equals(25, camera.fps);
+		Assert.equals(0, camera.currentFPS);
+		Assert.equals(0, camera.activityLevel);
+		add(0, 0.1);
+		Assert.equals(1, camera.currentFPS);
+		Assert.equals(0, camera.activityLevel);
+
+		// The camera gives another size once the user allowed it
+		values[0] = 32;
+		values[1] = 24;
+		values[2] = 30;
+		@:privateAccess camera.__input.width = 32;
+		@:privateAccess camera.__input.height = 24;
+		@:privateAccess camera.__input.frameRate = 30;
+		Assert.equals(64, camera.width);
+		add(0, 0.2);
+		Assert.equals("32 24 30", camera.width + " " + camera.height + " " + camera.fps);
+
+		// It closes when nobody wants them any more
+		camera.removeEventListener(Event.VIDEO_FRAME, onFrame);
+		Assert.equals("", takeLog());
+		video.attachCamera(null);
+		Assert.equals("close", takeLog());
+		Assert.equals(0, camera.currentFPS);
+		Assert.equals(-1, camera.activityLevel);
+		var count = frames;
+		add(200, 0.3);
+		CameraInput.onPermission.dispatch(status);
+		Assert.equals(count, frames);
+		Assert.equals(2, codes.length);
+		// The motion begins again when it opens again
+		Assert.same([true], activity);
+		video.attachCamera(camera);
+		Assert.equals("open test 32 24 30", takeLog());
+		add(0, 0);
+		add(200, 0.1);
+		Assert.same([true, true], activity);
+		video.attachCamera(null);
+
+		restoreInput();
+		restore();
+	}
+	#end
 
 	public function test_users()
 	{
