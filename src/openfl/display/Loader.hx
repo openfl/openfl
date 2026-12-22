@@ -83,6 +83,7 @@ import openfl.utils.Future;
 #end
 @:access(openfl.display.LoaderInfo)
 @:access(openfl.events.Event)
+@:access(openfl.net.URLRequest)
 class Loader extends DisplayObjectContainer
 {
 	@:noCompletion private static var __registeredLoaders:Array<IDisplayObjectLoader>;
@@ -403,6 +404,7 @@ class Loader extends DisplayObjectContainer
 	**/
 	public function load(request:URLRequest, context:LoaderContext = null):Void
 	{
+		request.__checkDigest();
 		unload();
 
 		var openEvent:Event = new Event(Event.OPEN);
