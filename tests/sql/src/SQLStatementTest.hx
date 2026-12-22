@@ -174,6 +174,30 @@ class SQLStatementTest extends SQLTest
 		Assert.equals("[{a: 1}, {a: 2}]", SQLTest.describe(statement.getResult().data));
 	}
 
+	/**
+		An error in a later row ends the statement, and nothing of it stays open.
+	**/
+	public function test_next_error():Void
+	{
+		__run(connection, "create table e(a, b)");
+		__run(connection, "insert into e values('x', '!')");
+		__run(connection, "insert into e values('y', '!!')");
+		connection.begin();
+		var statement = new SQLStatement();
+		statement.sqlConnection = connection;
+		statement.text = "select a like 'x' escape b as c from e";
+		statement.execute(1);
+		Assert.equals("[{c: 1}]", SQLTest.describe(statement.getResult().data));
+		Assert.isTrue(statement.executing);
+		Assert.equals("SQLError 3115 -1  []", __getError(function() statement.next(1)));
+		Assert.isFalse(statement.executing);
+		Assert.isNull(statement.getResult());
+		connection.rollback();
+		Assert.isFalse(connection.inTransaction);
+		connection.compact();
+		Assert.equals("[{n: 2}]", SQLTest.describe(__query(connection, "select count(*) as n from e").data));
+	}
+
 	public function test_next_between_other_statements():Void
 	{
 		__run(connection, "create table t(a integer)");

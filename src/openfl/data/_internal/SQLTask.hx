@@ -49,6 +49,13 @@ import openfl.errors.SQLError;
 		{
 			error = e.toError(operation);
 		}
+		catch (e:Dynamic)
+		{
+			// No error of SQLite's, but a fault in these classes, or no memory left.
+			// It would end the thread of an asynchronous connection, and no event
+			// would tell of this operation, nor of a later one
+			error = SQLFailure.create(Std.string(e), -1, null, 3133).toError(operation);
+		}
 		isInTransaction = database.isInTransaction;
 		isLocked = database.isLocked;
 		lastInsertRowID = database.lastInsertRowID;

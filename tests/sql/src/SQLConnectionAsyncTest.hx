@@ -655,6 +655,74 @@ class SQLConnectionAsyncTest extends SQLTest
 		if (steps != null) Lib.setTimeout(__goOn, 1);
 	}
 
+	#if !flash
+	/**
+		A fault that is no error of SQLite's is told as AIR's internal error,
+		and the connection goes on.
+	**/
+	@:timeout(10000)
+	public function test_exception_on_the_thread(async:Async):Void
+	{
+		steps = [
+			function() @:privateAccess connection.__perform("analyze", function() throw "broken", "analyze", null),
+			function() @:privateAccess connection.__perform("commit", function() throw new openfl.errors.RangeError("wrong", 7), "commit", __getResponder()),
+			function()
+			{
+				var statement = __add("select 1 as a");
+				@:privateAccess statement.__connection = connection;
+				@:privateAccess statement.executing = true;
+				@:privateAccess statement.__fetch(new openfl.data._internal.SQLCursor(), function() throw "odd", null);
+			},
+			function()
+			{
+				Assert.isFalse(statements[0].executing);
+				statements[0].execute();
+			},
+			function() connection.begin(),
+			function() connection.rollback(),
+			function() connection.close(),
+			function()
+			{
+				Assert.isFalse(connection.connected);
+				Assert.equals([
+					"open", "error analyze SQLError 3133 -1 broken []", "status SQLError 3133 -1 RangeError: wrong []", "0: SQLError 3133 -1 odd []",
+					"0: [{a: 1}] 0 0 true", "begin", "rollback", "close"
+				].join(", "), log.join(", "));
+				async.done();
+			}
+		];
+		connection.openAsync();
+	}
+
+	/**
+		A connection that fails to close is closed for the program.
+	**/
+	@:timeout(10000)
+	public function test_close_fails(async:Async):Void
+	{
+		steps = [
+			function()
+			{
+				@:privateAccess connection.__database.__connection = new BrokenConnection();
+				connection.close();
+			},
+			function()
+			{
+				Assert.isFalse(connection.connected);
+				connection.close();
+			},
+			function() connection.openAsync(),
+			function()
+			{
+				Assert.isTrue(connection.connected);
+				Assert.equals("open, error close SQLError 3115 -1 will not close [], close, open", log.join(", "));
+				async.done();
+			}
+		];
+		connection.openAsync();
+	}
+	#end
+
 	/**
 		Gives the other thread work for a while, so that what follows waits.
 	**/
@@ -716,4 +784,52 @@ class SQLConnectionAsyncTest extends SQLTest
 		}, function(error:Dynamic) __finish("status " + SQLTest.describeError(error)));
 	}
 }
+
+#if !flash
+/**
+	A connection of Haxe's that does not close.
+**/
+private class BrokenConnection implements sys.db.Connection
+{
+	public function new() {}
+
+	public function addValue(buffer:StringBuf, value:Dynamic):Void {}
+
+	public function close():Void
+	{
+		throw "will not close";
+	}
+
+	public function commit():Void {}
+
+	public function dbName():String
+	{
+		return "SQLite";
+	}
+
+	public function escape(text:String):String
+	{
+		return text;
+	}
+
+	public function lastInsertId():Int
+	{
+		return 0;
+	}
+
+	public function quote(text:String):String
+	{
+		return text;
+	}
+
+	public function request(text:String):sys.db.ResultSet
+	{
+		return null;
+	}
+
+	public function rollback():Void {}
+
+	public function startTransaction():Void {}
+}
+#end
 #end

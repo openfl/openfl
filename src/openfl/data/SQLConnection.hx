@@ -360,7 +360,11 @@ class SQLConnection extends EventDispatcher
 		{
 			__reset();
 			__succeed(SQLEvent.CLOSE, responder);
-		}, null);
+		}, function(error)
+		{
+			__reset();
+			__fail(error, responder, this);
+		});
 	}
 
 	/**
