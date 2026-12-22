@@ -1,6 +1,5 @@
 package;
 
-import openfl.errors.Error;
 import openfl.Vector;
 import utest.Assert;
 import utest.Test;
@@ -508,9 +507,10 @@ class VectorTest extends Test
 		// Testing if we have the same stringify behavior in JS and flash
 		var expected:String = null;
 		var stringyfied:String = null;
-		var obj:Error = new Error("Message", 1);
+		// no Error: Haxe's refers to itself on JavaScript, where that is no JSON
+		var obj:VectorItem = new VectorItem();
 		var strObj:String = haxe.Json.stringify(obj);
-		var vector:Vector<Error> = new Vector<Error>();
+		var vector:Vector<VectorItem> = new Vector<VectorItem>();
 
 		vector.push(obj);
 		stringyfied = haxe.Json.stringify(vector);
@@ -525,4 +525,11 @@ class VectorTest extends Test
 		Assert.equals(stringyfied.indexOf("length"), -1);
 		Assert.equals(stringyfied.indexOf("__array"), -1);
 	}
+}
+
+class VectorItem
+{
+	public var name:String = "item";
+
+	public function new() {}
 }

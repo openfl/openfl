@@ -804,7 +804,7 @@ class AMFTest extends Test
 
 	public function test_read_vector_elements()
 	{
-		var names:Vector<Dynamic> = read(AMF3, "10070001060361010600");
+		var names:Vector<{}> = read(AMF3, "10070001060361010600");
 		Assert.equals(3, (names.length : Int));
 		Assert.equals("a", names[0]);
 		Assert.isNull(names[1]);
@@ -1091,8 +1091,9 @@ class AMFTest extends Test
 
 	public function test_deep()
 	{
+		// AIR takes 10000, and the stack of a Windows program built with hxcpp 2000
 		var value:Array<Dynamic> = [];
-		for (i in 0...3000)
+		for (i in 0...1500)
 		{
 			value = [value];
 		}
@@ -1103,7 +1104,7 @@ class AMFTest extends Test
 			read = read[0];
 			depth++;
 		}
-		Assert.equals(3000, depth);
+		Assert.equals(1500, depth);
 	}
 
 	public function test_alias()

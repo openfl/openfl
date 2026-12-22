@@ -118,29 +118,30 @@ class AMF3Writer extends AMFWriter
 		}
 	}
 
-	@:noCompletion override private function __writeArray(value:Array<Dynamic>):Void
+	@:noCompletion override private function __writeArray(value:Dynamic):Void
 	{
 		if (__startObject(0x09, value)) return;
 
 		// Flash Player leaves a function out, which ends the elements that go
 		// without an index
+		var elements:Array<Dynamic> = value;
 		var length = 0;
-		while (length < value.length && !Reflect.isFunction(value[length]))
+		while (length < elements.length && !Reflect.isFunction(elements[length]))
 		{
 			length++;
 		}
 
 		__writeUInt29(length << 1 | 1);
-		for (i in length...value.length)
+		for (i in length...elements.length)
 		{
-			if (Reflect.isFunction(value[i])) continue;
+			if (Reflect.isFunction(elements[i])) continue;
 			__writeText(Std.string(i));
-			write(value[i]);
+			write(elements[i]);
 		}
 		output.writeByte(0x01);
 		for (i in 0...length)
 		{
-			write(value[i]);
+			write(elements[i]);
 		}
 	}
 

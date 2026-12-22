@@ -65,11 +65,12 @@ class AMF0Writer extends AMFWriter
 		if (!Reflect.isFunction(value)) writeDynamicProperty(name, value);
 	}
 
-	@:noCompletion override private function __writeArray(value:Array<Dynamic>):Void
+	@:noCompletion override private function __writeArray(value:Dynamic):Void
 	{
 		if (__writeReference(value)) return;
+		var elements:Array<Dynamic> = value;
 		output.writeByte(0x08);
-		output.writeInt(value.length);
+		output.writeInt(elements.length);
 		if (openfl.net.ObjectEncoding.dynamicPropertyWriter != null)
 		{
 			// an array is an object with dynamic properties here
@@ -77,9 +78,9 @@ class AMF0Writer extends AMFWriter
 		}
 		else
 		{
-			for (i in 0...value.length)
+			for (i in 0...elements.length)
 			{
-				__writeProperty(Std.string(i), value[i]);
+				__writeProperty(Std.string(i), elements[i]);
 			}
 		}
 		__writeEnd();

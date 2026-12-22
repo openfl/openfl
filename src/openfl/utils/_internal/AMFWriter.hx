@@ -5,10 +5,12 @@ import haxe.ds.ObjectMap;
 import haxe.io.Bytes;
 import haxe.Constraints.IMap;
 import openfl.errors.ArgumentError;
+import openfl.errors.IllegalOperationError;
 import openfl.net.DynamicPropertyOutput;
 import openfl.net.ObjectEncoding;
 import openfl.utils.ByteArray;
 import openfl.utils.Namespace;
+import openfl.utils.Proxy;
 import openfl.xml._internal.IE4XObject;
 
 /**
@@ -136,12 +138,28 @@ class AMFWriter
 			return;
 		}
 
+		if ((object is Proxy))
+		{
+			var proxy:Proxy = object;
+			var index = proxy.nextNameIndex(0);
+			while (index != 0)
+			{
+				__writeOwnProperty(proxy.nextName(index), proxy.nextValue(index));
+				index = proxy.nextNameIndex(index);
+			}
+			return;
+		}
+
 		for (name in names)
 		{
-			var value:Dynamic = Reflect.field(object, name);
-			// a method is no data, so Flash Player leaves the property out
-			if (!Reflect.isFunction(value) && __takesName(name)) writeDynamicProperty(name, value);
+			__writeOwnProperty(name, Reflect.field(object, name));
 		}
+	}
+
+	@:noCompletion private function __writeOwnProperty(name:String, value:Dynamic):Void
+	{
+		// a method is no data, so Flash Player leaves the property out
+		if (!Reflect.isFunction(value) && __takesName(name)) writeDynamicProperty(name, value);
 	}
 
 	/**
@@ -216,8 +234,27 @@ class AMFWriter
 				return;
 			}
 			var dynamicNames = description.getDynamicNames(value);
-			__writeObject(value, __getAlias(type), description.name, description.getSealedNames(value), dynamicNames, dynamicNames.length > 0);
+			var isDynamic = dynamicNames.length > 0 || ((value is Proxy) && __listsProperties(value));
+			__writeObject(value, __getAlias(type), description.name, description.getSealedNames(value), dynamicNames, isDynamic);
 		}
+	}
+
+	/**
+		If a Proxy lists its properties. One that does not has none to write, as
+		one whose class is not dynamic in ActionScript 3.0.
+	**/
+	@:noCompletion private static function __listsProperties(proxy:Proxy):Bool
+	{
+		try
+		{
+			proxy.nextNameIndex(0);
+		}
+		catch (e:IllegalOperationError)
+		{
+			if (e.errorID == 2105) return false;
+			throw e;
+		}
+		return true;
 	}
 
 	/**
@@ -300,7 +337,11 @@ class AMFWriter
 		}
 	}
 
-	@:noCompletion private function __writeArray(value:Array<Dynamic>):Void {}
+	/**
+		`value` is an Array, but not typed as one: hxcpp makes a new object of an
+		array of another type, which no reference would know.
+	**/
+	@:noCompletion private function __writeArray(value:Dynamic):Void {}
 
 	@:noCompletion private function __writeBoolean(value:Bool):Void {}
 
