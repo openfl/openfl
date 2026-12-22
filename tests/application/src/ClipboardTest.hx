@@ -24,7 +24,7 @@ class ClipboardTest extends Test
 		Assert.isNull(clipboard.getData(ClipboardFormats.TEXT_FORMAT));
 	}
 
-	#if flash
+	#if (flash && !air)
 	@Ignored
 	#end
 	public function test_clearData()
@@ -34,19 +34,14 @@ class ClipboardTest extends Test
 
 		Assert.equals('Test Data', clipboard.getData(ClipboardFormats.TEXT_FORMAT));
 
-		// clearing data for any format clears the only one set in Lime Clipboard
 		clipboard.clearData(ClipboardFormats.HTML_FORMAT);
 
-		#if (flash || !integration)
 		Assert.isNull(clipboard.getData(ClipboardFormats.HTML_FORMAT));
 		Assert.equals('Test Data', clipboard.getData(ClipboardFormats.TEXT_FORMAT));
-		// for some reason, calling clearData crashes on AIR
+
 		clipboard.clearData(ClipboardFormats.TEXT_FORMAT);
+
 		Assert.isNull(clipboard.getData(ClipboardFormats.TEXT_FORMAT));
-		#else
-		// TODO
-		Assert.isNull(clipboard.getData(ClipboardFormats.TEXT_FORMAT));
-		#end
 	}
 
 	#if (flash && !air)
@@ -79,12 +74,8 @@ class ClipboardTest extends Test
 		clipboard.setData(ClipboardFormats.TEXT_FORMAT, 'Sample Text');
 
 		Assert.isTrue(clipboard.hasFormat(ClipboardFormats.TEXT_FORMAT));
-
-		#if (!flash && integration)
-		// TODO
-		Assert.isTrue(clipboard.hasFormat(ClipboardFormats.RICH_TEXT_FORMAT));
-		Assert.isTrue(clipboard.hasFormat(ClipboardFormats.HTML_FORMAT));
-		#end
+		Assert.isFalse(clipboard.hasFormat(ClipboardFormats.RICH_TEXT_FORMAT));
+		Assert.isFalse(clipboard.hasFormat(ClipboardFormats.HTML_FORMAT));
 	}
 
 	#if (flash && !air)
@@ -110,14 +101,12 @@ class ClipboardTest extends Test
 	#end
 	public function test_setDataHandler()
 	{
-		// TODO: Confirm functionality
-
-		#if !openfl_strict
 		var clipboard = Clipboard.generalClipboard;
-		var exists = clipboard.setDataHandler;
+		clipboard.clear();
 
-		Assert.notNull(exists);
-		#end
+		Assert.isTrue(clipboard.setDataHandler(ClipboardFormats.TEXT_FORMAT, function():Dynamic return 'Sample Text'));
+		Assert.isTrue(clipboard.hasFormat(ClipboardFormats.TEXT_FORMAT));
+		Assert.equals('Sample Text', clipboard.getData(ClipboardFormats.TEXT_FORMAT));
 	}
 
 	// Properties
@@ -133,28 +122,8 @@ class ClipboardTest extends Test
 
 		clipboard.setData(ClipboardFormats.HTML_FORMAT, 'Test Clipboard Data');
 
-		#if (flash || !integration)
 		Assert.equals(1, clipboard.formats.length);
-		Assert.equals(1, clipboard.formats.filter(function(format:ClipboardFormats):Bool
-		{
-			return ClipboardFormats.HTML_FORMAT == format;
-		}).length);
-		#else
-		// TODO
-		Assert.equals(3, clipboard.formats.length);
-		Assert.equals(1, clipboard.formats.filter(function(format:ClipboardFormats):Bool
-		{
-			return ClipboardFormats.TEXT_FORMAT == format;
-		}).length);
-		Assert.equals(1, clipboard.formats.filter(function(format:ClipboardFormats):Bool
-		{
-			return ClipboardFormats.HTML_FORMAT == format;
-		}).length);
-		Assert.equals(1, clipboard.formats.filter(function(format:ClipboardFormats):Bool
-		{
-			return ClipboardFormats.RICH_TEXT_FORMAT == format;
-		}).length);
-		#end
+		Assert.equals(ClipboardFormats.HTML_FORMAT, clipboard.formats[0]);
 	}
 
 	#if (flash && !air)
