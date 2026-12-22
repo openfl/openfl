@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.accessibility.AccessibilityImplementation;
 import openfl.errors.RangeError;
 import openfl.events.ContextMenuEvent;
 import openfl.events.Event;
@@ -1057,7 +1058,17 @@ import openfl.geom.Rectangle;
 @:access(openfl.events.Event)
 class InteractiveObject extends DisplayObject
 {
-	// @:noCompletion @:dox(hide) public var accessibilityImplementation:openfl.accessibility.AccessibilityImplementation;
+	/**
+		The current accessibility implementation of this InteractiveObject,
+		which a component sets to an object of its own subclass of
+		AccessibilityImplementation.
+
+		_OpenFL target support:_ OpenFL has no connection to screen readers, so
+		the property only holds the object.
+
+		@throws IllegalOperationError It is set on the Stage (#2071).
+	**/
+	public var accessibilityImplementation(get, set):AccessibilityImplementation;
 
 	/**
 		The context menu of this object, or `null` for none, which is the
@@ -1223,6 +1234,7 @@ class InteractiveObject extends DisplayObject
 	**/
 	public var tabIndex(get, set):Int;
 
+	@:noCompletion private var __accessibilityImplementation:AccessibilityImplementation;
 	@:noCompletion private var __contextMenu:NativeMenu;
 	@:noCompletion private var __tabEnabled:Null<Bool>;
 	@:noCompletion private var __tabIndex:Int;
@@ -1231,6 +1243,10 @@ class InteractiveObject extends DisplayObject
 	@:noCompletion private static function __init__()
 	{
 		untyped Object.defineProperties(InteractiveObject.prototype, {
+			"accessibilityImplementation": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_accessibilityImplementation (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_accessibilityImplementation (v); }")
+			},
 			"contextMenu": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_contextMenu (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_contextMenu (v); }")
@@ -1312,6 +1328,9 @@ class InteractiveObject extends DisplayObject
 
 	@:noCompletion private override function __displayContextMenu(event:Event):Void
 	{
+		// An item may remove this object, so that it has no stage any more
+		var stage = this.stage;
+
 		if (__contextMenu == null || stage == null || event.eventPhase == CAPTURING_PHASE || event.__preventDefault || event.__isCanceledNow) return;
 
 		var mouseEvent:MouseEvent = cast event;
@@ -1361,6 +1380,16 @@ class InteractiveObject extends DisplayObject
 	}
 
 	// Get & Set Methods
+	@:noCompletion private function get_accessibilityImplementation():AccessibilityImplementation
+	{
+		return __accessibilityImplementation;
+	}
+
+	@:noCompletion private function set_accessibilityImplementation(value:AccessibilityImplementation):AccessibilityImplementation
+	{
+		return __accessibilityImplementation = value;
+	}
+
 	@:noCompletion private function get_contextMenu():NativeMenu
 	{
 		return __contextMenu;

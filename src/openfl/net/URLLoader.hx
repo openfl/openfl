@@ -95,6 +95,7 @@ import lime.net.HTTPRequestHeader;
 @:noDebug
 #end
 @:access(openfl.events.Event)
+@:access(openfl.net.URLRequest)
 class URLLoader extends EventDispatcher
 {
 	/**
@@ -317,6 +318,8 @@ class URLLoader extends EventDispatcher
 				{
 					__dispatchResponseStatus();
 					__dispatchStatus();
+					if (!__acceptData(request)) return;
+
 					this.data = data;
 
 					#if openfl_pool_events
@@ -345,6 +348,7 @@ class URLLoader extends EventDispatcher
 				{
 					__dispatchResponseStatus();
 					__dispatchStatus();
+					if (!__acceptData(request)) return;
 
 					if (dataFormat == VARIABLES)
 					{
@@ -370,6 +374,19 @@ class URLLoader extends EventDispatcher
 				});
 		}
 		#end
+	}
+
+	@:noCompletion private function __acceptData(request:URLRequest):Bool
+	{
+		request.__loaded = true;
+		if (request.digest != null)
+		{
+			// signatures cannot be checked, so nothing passes for signed
+			dispatchEvent(new SecurityErrorEvent(SecurityErrorEvent.SECURITY_ERROR, false, false,
+				"Error #2046: The loaded file did not have a valid signature.", 2046));
+			return false;
+		}
+		return true;
 	}
 
 	@:noCompletion private function __dispatchResponseStatus():Void

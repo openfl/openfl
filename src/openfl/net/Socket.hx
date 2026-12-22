@@ -5,9 +5,7 @@ import haxe.io.Bytes;
 import haxe.io.BytesBuffer;
 import haxe.io.Eof;
 import haxe.io.Error;
-import haxe.Serializer;
 import haxe.Timer;
-import haxe.Unserializer;
 import openfl.utils._internal.Lib;
 import openfl.errors.IOError;
 import openfl.errors.SecurityError;
@@ -294,6 +292,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		super();
 
 		endian = Endian.BIG_ENDIAN;
+		objectEncoding = ObjectEncoding.DEFAULT;
 		timeout = 20000;
 
 		__buffer = Bytes.alloc(4096);
@@ -663,15 +662,13 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	**/
 	public function readObject():Dynamic
 	{
-		if (objectEncoding == HXSF)
+		if (__socket == null)
 		{
-			return Unserializer.run(readUTF());
+			throw new IOError("Operation attempted on invalid socket.");
 		}
-		else
-		{
-			// TODO: Add support for AMF if haxelib "format" is included
-			return null;
-		}
+
+		__input.objectEncoding = objectEncoding;
+		return __input.readObject();
 	}
 
 	/**
@@ -937,14 +934,13 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	**/
 	public function writeObject(object:Dynamic):Void
 	{
-		if (objectEncoding == HXSF)
+		if (__socket == null)
 		{
-			__output.writeUTF(Serializer.run(object));
+			throw new IOError("Operation attempted on invalid socket.");
 		}
-		else
-		{
-			// TODO: Add support for AMF if haxelib "format" is included
-		}
+
+		__output.objectEncoding = objectEncoding;
+		__output.writeObject(object);
 	}
 
 	/**

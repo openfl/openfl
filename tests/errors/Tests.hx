@@ -25,6 +25,7 @@ class Tests
 		runner.addCase(new StackOverflowErrorTest());
 		runner.addCase(new SyntaxErrorTest());
 		runner.addCase(new TypeErrorTest());
+		runner.addCase(new UninitializedErrorTest());
 		runner.addCase(new URIErrorTest());
 		runner.addCase(new VerifyErrorTest());
 		Report.create(runner);

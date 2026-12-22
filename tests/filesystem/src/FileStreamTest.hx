@@ -4,6 +4,7 @@ import openfl.events.Event;
 #if (haxe4 && (sys || air))
 import openfl.filesystem.File;
 import openfl.filesystem.FileStream;
+import openfl.net.ObjectEncoding;
 #end
 import utest.Assert;
 import utest.Async;
@@ -114,6 +115,37 @@ class FileStreamTest extends Test
 		readStream.close();
 
 		Assert.equals(contentsToWrite, contentsRead);
+	}
+
+	public function test_objects()
+	{
+		var file = writableDirectory.resolvePath("objects.bin");
+		for (encoding in [ObjectEncoding.AMF3, ObjectEncoding.AMF0])
+		{
+			var writeStream = new FileStream();
+			writeStream.objectEncoding = encoding;
+			writeStream.open(file, WRITE);
+			writeStream.endian = LITTLE_ENDIAN;
+			writeStream.writeInt(1);
+			writeStream.writeObject({a: 1.5});
+			writeStream.writeObject("abc");
+			writeStream.writeInt(2);
+			writeStream.close();
+			// the bytes that AIR 32 writes for these
+			Assert.equals(encoding == AMF3 ? 4 + 15 + 5 + 4 : 4 + 16 + 6 + 4, Std.int(file.size));
+
+			// an object ends where the next one starts
+			var readStream = new FileStream();
+			readStream.objectEncoding = encoding;
+			readStream.open(file, READ);
+			readStream.endian = LITTLE_ENDIAN;
+			Assert.equals(1, readStream.readInt());
+			Assert.equals(1.5, readStream.readObject().a);
+			Assert.equals("abc", readStream.readObject());
+			Assert.equals(4, (readStream.bytesAvailable : Int));
+			Assert.equals(2, readStream.readInt());
+			readStream.close();
+		}
 	}
 	#else
 	public function test_test()

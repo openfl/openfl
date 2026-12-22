@@ -88,12 +88,16 @@ class NativeMenuTest extends MenuTest
 		Assert.isNull(item.submenu);
 		Assert.equals(submenu, second.submenu);
 		Assert.equals(menu, submenu.parent);
+		var untouched = new NativeMenu();
+		var fourth = menu.addSubmenu(untouched, "fourth");
 		var other = new NativeMenu();
 		var third = other.addSubmenu(submenu, "third");
 		Assert.isNull(second.submenu);
+		Assert.equals(untouched, fourth.submenu);
+		Assert.equals(menu, untouched.parent);
 		Assert.equals(submenu, third.submenu);
 		Assert.equals(other, submenu.parent);
-		Assert.equals("a,sub,second", labels(menu));
+		Assert.equals("a,sub,second,fourth", labels(menu));
 
 		Assert.isNull(menu.addSubmenu(null, "none").submenu);
 		Assert.equals("", menu.addSubmenu(submenu, null).label);
