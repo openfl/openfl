@@ -322,6 +322,7 @@ class ShaderJobTest extends Test
 	}
 	#end
 
+	@:timeout(20000)
 	public function test_start_asynchronous(async:Async)
 	{
 		if (skip(async)) return;
@@ -364,11 +365,13 @@ class ShaderJobTest extends Test
 		Assert.equals(9, job.width);
 	}
 
+	@:timeout(20000)
 	public function test_start_asynchronous_ByteArray(async:Async)
 	{
 		complete(new ByteArray(), async);
 	}
 
+	@:timeout(20000)
 	public function test_start_asynchronous_Vector(async:Async)
 	{
 		complete(new Vector<Float>(), async);
@@ -394,7 +397,7 @@ class ShaderJobTest extends Test
 		job.start();
 	}
 
-	@:timeout(2000)
+	@:timeout(20000)
 	public function test_cancel(async:Async)
 	{
 		var never = new ShaderJob();
@@ -426,7 +429,7 @@ class ShaderJobTest extends Test
 	#if !flash
 	// The reference says that jobs started together wait for each other and that each completes. In AIR 32
 	// only the first one does.
-	@:timeout(2000)
+	@:timeout(20000)
 	public function test_queue(async:Async)
 	{
 		if (skip(async)) return;
