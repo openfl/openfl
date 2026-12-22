@@ -6,6 +6,7 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		runner.addCase(new AudioDeviceManagerTest());
 		runner.addCase(new ID3InfoTest());
 		runner.addCase(new SampleDataEventTest());
 		runner.addCase(new SoundChannelTest());
