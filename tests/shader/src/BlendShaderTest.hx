@@ -864,6 +864,57 @@ class BlendShaderTest extends Test
 		}
 	}
 
+	public function test_area()
+	{
+		if (TestDrawing.skip()) return;
+
+		// Only what the object may change is copied and drawn, a pixel around it included, in steps of 32
+		Assert.equals("9,4 32x32", area(rectangle(0x0000FF, 10, 5, 20, 10)));
+		Assert.equals("9,4 32x32", area(rectangle(0x0000FF, 10, 5, 30, 30)));
+		Assert.equals("9,4 64x64", area(rectangle(0x0000FF, 10, 5, 30.5, 30.5)));
+		Assert.equals("0,0 32x32", area(rectangle(0x0000FF, -10, -5, 40, 35)));
+		Assert.equals("168,68 32x32", area(rectangle(0x0000FF, 190, 90, 5, 5)));
+		Assert.equals("0,0 200x100", area(rectangle(0x0000FF, -10, -5, 500, 500)));
+
+		var parent = new Sprite();
+		parent.addChild(rectangle(0x0000FF, 0, 0, 200, 100));
+		parent.scrollRect = new Rectangle(0, 0, 10, 40);
+		parent.x = 50.5;
+		parent.y = 20;
+		Assert.equals("50,20 32x64", area(parent.getChildAt(0)));
+		// which leaves nothing of what is outside
+		parent.addChild(rectangle(0x0000FF, 20, 0, 10, 10));
+		Assert.isNull(area(parent.getChildAt(1)));
+		Assert.isNull(area(rectangle(0x0000FF, 300, 0, 10, 10)));
+
+		var front = rectangle(0x0000FF, 10, 5, 20, 10);
+		front.z = 0;
+		Assert.equals("0,0 200x100", area(front));
+		parent = new Sprite();
+		parent.addChild(front);
+		front.blendMode = NORMAL;
+		Assert.equals("0,0 200x100", area(parent));
+	}
+
+	private static function area(object:DisplayObject):String
+	{
+		object.blendShader = constant(1, 0, 0, 1);
+		var root = object;
+		while (root.parent != null) root = root.parent;
+		drawIn(root, 200, 100);
+		var renderer = @:privateAccess object.__blendRenderer;
+		return renderer == null ? null : @:privateAccess '${renderer.x},${renderer.y} ${renderer.width}x${renderer.height}';
+	}
+
+	private static function drawIn(object:DisplayObject, width:Int, height:Int):BitmapData
+	{
+		var parent = new Sprite();
+		parent.addChild(object);
+		var bitmapData = TestDrawing.draw(parent, width, height);
+		parent.removeChild(object);
+		return bitmapData;
+	}
+
 	public function test_textures()
 	{
 		if (TestDrawing.skip()) return;
@@ -873,6 +924,7 @@ class BlendShaderTest extends Test
 		front.blendShader = constant(1, 0, 0, 1);
 		drawFront(front);
 		var renderer = @:privateAccess front.__blendRenderer;
+		var textures = @:privateAccess [for (bitmapData in [renderer.back, renderer.coverage, renderer.front, renderer.result]) bitmapData.__texture];
 		Assert.notNull(renderer);
 		front.x = 7.5;
 		drawFront(front);
@@ -880,13 +932,23 @@ class BlendShaderTest extends Test
 		front.width = 35;
 		TestDrawing.equalPixels("ffff0000 ffff0000", drawFront(front), 38, 7);
 		Assert.notEquals(renderer, @:privateAccess front.__blendRenderer);
+		for (texture in textures) Assert.isNull(@:privateAccess texture.__textureID);
+
+		// also when it is higher
+		renderer = @:privateAccess front.__blendRenderer;
+		front.height = 40;
+		drawIn(front, 100, 100);
+		Assert.notEquals(renderer, @:privateAccess front.__blendRenderer);
 
 		// and freed once the object has left the stage
 		var parent = new Sprite();
 		parent.addChild(front);
 		TestDrawing.drawOnStage(parent, 40, 20);
-		Assert.notNull(@:privateAccess front.__blendRenderer);
+		renderer = @:privateAccess front.__blendRenderer;
+		Assert.notNull(renderer);
+		var window = @:privateAccess renderer.window;
 		TestDrawing.drawOnStage(new Sprite(), 40, 20);
+		Assert.isNull(@:privateAccess window.__textureID);
 		Assert.isNull(@:privateAccess front.__blendRenderer);
 		TestDrawing.equalPixels("ffff0000 ffff0000", drawFront(parent), 38, 7);
 	}
