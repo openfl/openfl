@@ -402,12 +402,14 @@ class StageVideoTest extends Test
 		stage.__dispatchStageVideoAvailability();
 		Assert.equals(0, stage.stageVideos.length);
 		Reflect.setField(lime.media.VideoSource, "get_isSupported", getter);
+		// The driver depends on how the application draws
+		var context3D = stage.context3D;
+		Reflect.setField(stage, "context3D", null);
 		stage.__dispatchStageVideoAvailability();
 		var renderer = stage.__renderer;
 		stage.__renderer = null;
 		Assert.equals(0, stage.stageVideos.length);
 		stage.__renderer = renderer;
-		var context3D = stage.context3D;
 		Reflect.setField(stage, "context3D", {driverInfo: "OpenGL"});
 		stage.__dispatchStageVideoAvailability();
 		Reflect.setField(stage, "context3D", context3D);
@@ -763,7 +765,16 @@ class StageVideoTest extends Test
 					}
 					// Beside the Stage3D object
 					Assert.isTrue(isNear(color, getPixel(180, 100), 12));
-					stage.stage3Ds[0].context3D.dispose();
+
+					// A frame with nothing new but the Stage3D object keeps the videos
+					var context3D = stage.stage3Ds[0].context3D;
+					context3D.clear(0, 0, 1);
+					context3D.present();
+					stage.__renderDirty = false;
+					stage.__onLimeRender(stage.window.context);
+					Assert.equals(0x0000FF, getPixel(100, 60));
+					Assert.isTrue(isNear(color, getPixel(180, 100), 12));
+					context3D.dispose();
 					finish();
 				});
 			});
