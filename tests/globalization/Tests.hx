@@ -6,6 +6,8 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		runner.addCase(new CurrencyFormatterTest());
+		runner.addCase(new CurrencyParseResultTest());
 		runner.addCase(new DateTimeFormatterTest());
 		runner.addCase(new DateTimeNameContextTest());
 		runner.addCase(new DateTimeNameStyleTest());
