@@ -29,7 +29,7 @@ class ShaderInputTest extends Test
 
 	private static function getFillInput(input:Dynamic):BitmapData
 	{
-		var shader = TestShaders.make("bitmap");
+		var shader = new openfl.display.GraphicsShader();
 		shader.data.bitmap.input = input;
 		var graphics = new openfl.display.Shape().graphics;
 		graphics.beginShaderFill(shader);
