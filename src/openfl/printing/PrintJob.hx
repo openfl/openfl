@@ -4,7 +4,13 @@ package openfl.printing;
 import haxe.Timer;
 import openfl.display.BitmapData;
 import openfl.display.Sprite;
+import openfl.errors.ArgumentError;
+import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
+import openfl.events.EventDispatcher;
+import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
+import openfl.Vector;
 #if lime
 import lime._internal.graphics.ImageCanvasUtil; // TODO
 #end
@@ -65,13 +71,84 @@ import js.Browser;
 @:noDebug
 #end
 @:access(lime.graphics.ImageBuffer)
-class PrintJob
+class PrintJob extends EventDispatcher
 {
+	/**
+		Whether a print job is in progress: after `start()` or `start2()` returned
+		`true`, and until `send()` or `terminate()` is called.
+	**/
+	public static var active(default, null):Bool = false;
+
 	/**
 		Indicates whether the PrintJob class is supported on the current
 		platform (`true`) or not (`false`).
 	**/
 	public static var isSupported(default, null) = #if (js && html5) true #else false #end;
+
+	/**
+		The names of the printers.
+
+		_OpenFL target support:_ When not targeting AIR, this is always an empty
+		Vector. The browser asks the user for the printer.
+	**/
+	public static var printers(get, never):Vector<String>;
+
+	/**
+		Whether the `showPageSetupDialog()` method is supported.
+
+		_OpenFL target support:_ When not targeting AIR, this is always `false`.
+	**/
+	public static var supportsPageSetupDialog(default, null):Bool = false;
+
+	/**
+		The number of copies that the user asked for in the Print dialog box, which
+		an application can set before.
+
+		_OpenFL target support:_ When not targeting AIR, the property only holds its
+		value. The browser asks the user for the number.
+
+		@default 1
+	**/
+	public var copies:Int = 1;
+
+	/**
+		The first page of the range that the user entered in the Print dialog box, or
+		0 when they entered none.
+
+		_OpenFL target support:_ When not targeting AIR, this is always 0. The browser
+		prints the range itself.
+	**/
+	public var firstPage(default, null):Int = 0;
+
+	/**
+		Whether the printer prints in color. This is `true` where that is not known,
+		as in a browser.
+	**/
+	public var isColor(default, null):Bool = true;
+
+	/**
+		The name of the print job, which printers and lists of print jobs show. In a
+		browser it is the title of the page that is printed. Setting it to `null`
+		does nothing.
+
+		@default "Flash"
+	**/
+	public var jobName(get, set):String;
+
+	/**
+		The last page of the range that the user entered in the Print dialog box, or
+		0 when they entered none.
+
+		_OpenFL target support:_ When not targeting AIR, this is always 0. The browser
+		prints the range itself.
+	**/
+	public var lastPage(default, null):Int = 0;
+
+	/**
+		The resolution of the printer, in pixels per inch. This is 600 where that is
+		not known, as in a browser.
+	**/
+	public var maxPixelsPerInch(default, null):Float = 600;
 
 	/**
 		The image orientation for printing. The acceptable values are defined
@@ -82,7 +159,7 @@ class PrintJob
 		calling `start()` or `start2()` to set the orientation for a range of
 		pages within the job.
 	**/
-	public var orientation:PrintJobOrientation;
+	public var orientation(get, set):PrintJobOrientation;
 
 	/**
 		The height of the largest area which can be centered in the actual
@@ -93,7 +170,7 @@ class PrintJob
 		`printableArea` instead, which measures the printable area in
 		fractional points and describes off-center printable areas accurately.
 	**/
-	public var pageHeight(default, null):Int;
+	public var pageHeight(default, null):Int = 0;
 
 	/**
 		The width of the largest area which can be centered in the actual
@@ -104,7 +181,16 @@ class PrintJob
 		`printableArea` instead, which measures the printable area in
 		fractional points and describes off-center printable areas accurately.
 	**/
-	public var pageWidth(default, null):Int;
+	public var pageWidth(default, null):Int = 0;
+
+	/**
+		The bounds of the paper, in points, as a new Rectangle object.
+
+		_OpenFL target support:_ When not targeting AIR, it is empty until
+		`selectPaperSize()` is called, as a browser does not tell what paper the user
+		has. Until then the other properties for the size of the paper are 0.
+	**/
+	public var paperArea(get, never):Rectangle;
 
 	/**
 		The overall paper height, in points. This property is available only
@@ -113,7 +199,7 @@ class PrintJob
 		`paperArea` instead, which measures the paper dimensions in fractional
 		points.
 	**/
-	public var paperHeight(default, null):Int;
+	public var paperHeight(default, null):Int = 0;
 
 	/**
 		The overall paper width, in points. This property is available only
@@ -122,10 +208,67 @@ class PrintJob
 		`paperArea` instead, which measures the paper dimensions in fractional
 		points.
 	**/
-	public var paperWidth(default, null):Int;
+	public var paperWidth(default, null):Int = 0;
+
+	/**
+		The bounds of the part of the paper that the printer can print on, in points,
+		as a new Rectangle object.
+
+		_OpenFL target support:_ When not targeting AIR, this is the same as
+		`paperArea`.
+	**/
+	public var printableArea(get, never):Rectangle;
+
+	/**
+		The name of the printer, one of `PrintJob.printers`. Setting it to any other
+		value does nothing.
+
+		_OpenFL target support:_ When not targeting AIR, no printer is known, and this
+		is always `null`.
+	**/
+	public var printer(get, set):String;
+
+	@:noCompletion private static var __activeJob:PrintJob;
 
 	@:noCompletion private var __bitmapData:Array<BitmapData>;
-	@:noCompletion private var __started:Bool;
+	@:noCompletion private var __jobName:String = "Flash";
+	@:noCompletion private var __orientation:PrintJobOrientation = PORTRAIT;
+	// Whether the application chose the orientation. Otherwise the user's choice in the browser holds
+	@:noCompletion private var __orientationSet:Bool = false;
+	@:noCompletion private var __pageSizes:Array<Rectangle>;
+	@:noCompletion private var __paperArea:Rectangle = new Rectangle();
+	@:noCompletion private var __started:Bool = false;
+
+	#if openfljs
+	@:noCompletion private static function __init__()
+	{
+		untyped Object.defineProperties(PrintJob, {
+			"printers": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return PrintJob.get_printers (); }")
+			}
+		});
+		untyped Object.defineProperties(PrintJob.prototype, {
+			"jobName": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_jobName (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_jobName (v); }")
+			},
+			"orientation": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_orientation (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_orientation (v); }")
+			},
+			"paperArea": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_paperArea (); }")
+			},
+			"printableArea": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_printableArea (); }")
+			},
+			"printer": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_printer (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_printer (v); }")
+			}
+		});
+	}
+	#end
 
 	/**
 		Creates a PrintJob object that you can use to print one or more pages.
@@ -177,7 +320,10 @@ class PrintJob
 									  throws an exception if another PrintJob
 									  object is still active.
 	**/
-	public function new() {}
+	public function new()
+	{
+		super();
+	}
 
 	/**
 		Sends the specified Sprite object as a single page to the print
@@ -283,17 +429,58 @@ class PrintJob
 	**/
 	public function addPage(sprite:Sprite, printArea:Rectangle = null, options:PrintJobOptions = null, frameNum:Int = 0):Void
 	{
-		if (!__started) return;
+		if (!__started) throw new Error("Error #2057: The page could not be added to the print job.", 2057);
 
 		if (printArea == null)
 		{
 			printArea = sprite.getBounds(sprite);
 		}
 
-		var bitmapData = new BitmapData(Math.ceil(printArea.width), Math.ceil(printArea.height), true, 0);
-		bitmapData.draw(sprite);
+		var scale = options != null && options.pixelsPerInch > 0 ? options.pixelsPerInch / 72 : 1;
+		var bitmapData = new BitmapData(Math.ceil(printArea.width * scale), Math.ceil(printArea.height * scale), true, 0);
+		bitmapData.draw(sprite, new Matrix(scale, 0, 0, scale, -printArea.x * scale, -printArea.y * scale));
 
 		__bitmapData.push(bitmapData);
+		__pageSizes.push(new Rectangle(0, 0, Math.ceil(printArea.width), Math.ceil(printArea.height)));
+	}
+
+	/**
+		Chooses the paper, and sets the properties for its size.
+
+		In a browser, the paper and the `orientation` that an application chooses are
+		what the Print dialog box starts with, where the browser supports it.
+
+		@param paperSize One of the constants of the PaperSize class.
+		@throws ArgumentError `paperSize` is not one of them (#2008).
+	**/
+	public function selectPaperSize(paperSize:PaperSize):Void
+	{
+		var millimeter = 72 / 25.4;
+
+		__paperArea = switch (paperSize)
+		{
+			case A4: new Rectangle(0, 0, 210 * millimeter, 297 * millimeter);
+			case A5: new Rectangle(0, 0, 148 * millimeter, 210 * millimeter);
+			case A6: new Rectangle(0, 0, 105 * millimeter, 148 * millimeter);
+			case CHOUKEI3GOU: new Rectangle(0, 0, 120 * millimeter, 235 * millimeter);
+			case CHOUKEI4GOU: new Rectangle(0, 0, 90 * millimeter, 205 * millimeter);
+			case ENV_10: new Rectangle(0, 0, 4.125 * 72, 9.5 * 72);
+			case ENV_B5: new Rectangle(0, 0, 176 * millimeter, 250 * millimeter);
+			case ENV_C5: new Rectangle(0, 0, 162 * millimeter, 229 * millimeter);
+			case ENV_DL: new Rectangle(0, 0, 110 * millimeter, 220 * millimeter);
+			case ENV_MONARCH: new Rectangle(0, 0, 3.875 * 72, 7.5 * 72);
+			case ENV_PERSONAL: new Rectangle(0, 0, 3.625 * 72, 6.5 * 72);
+			case EXECUTIVE: new Rectangle(0, 0, 7.25 * 72, 10.5 * 72);
+			case FOLIO: new Rectangle(0, 0, 8.5 * 72, 13 * 72);
+			case JIS_B5: new Rectangle(0, 0, 182 * millimeter, 257 * millimeter);
+			case LEGAL: new Rectangle(0, 0, 8.5 * 72, 14 * 72);
+			case LETTER: new Rectangle(0, 0, 8.5 * 72, 11 * 72);
+			case STATEMENT: new Rectangle(0, 0, 5.5 * 72, 8.5 * 72);
+			default: throw new ArgumentError("Error #2008: Parameter PaperSize must be one of the accepted values.", 2008);
+		}
+
+		pageWidth = paperWidth = Math.round(__paperArea.width);
+		pageHeight = paperHeight = Math.round(__paperArea.height);
 	}
 
 	/**
@@ -321,6 +508,7 @@ class PrintJob
 	public function send():Void
 	{
 		if (!__started) return;
+		__end();
 
 		#if (js && html5)
 		var window = Browser.window.open("", "", "width=500,height=500");
@@ -336,7 +524,11 @@ class PrintJob
 					.page-break	{ display: block; page-break-before: always; }
 				}";
 
+			var pageRule = __getPageRule();
+			if (pageRule != null) style.innerText += pageRule;
+
 			window.document.head.appendChild(style);
+			window.document.title = __jobName;
 
 			var div:DivElement;
 			var image:Image;
@@ -360,6 +552,8 @@ class PrintJob
 
 					image = new Image();
 					image.src = bitmapData.image.buffer.__srcCanvas.toDataURL("image/png");
+					image.style.width = __pageSizes[i].width + "px";
+					image.style.height = __pageSizes[i].height + "px";
 					window.document.body.appendChild(image);
 				}
 			}
@@ -371,6 +565,20 @@ class PrintJob
 			}, 500);
 		}
 		#end
+	}
+
+	/**
+		Shows the Page Setup dialog box of the operating system, where the user
+		chooses the paper and its orientation.
+
+		_OpenFL target support:_ Not supported, except when targeting AIR.
+
+		@return Whether the user clicked OK.
+		@throws IllegalOperationError `supportsPageSetupDialog` is `false` (#2014).
+	**/
+	public function showPageSetupDialog():Bool
+	{
+		throw new IllegalOperationError("Error #2014: Feature is not available at this time.", 2014);
 	}
 
 	/**
@@ -428,13 +636,123 @@ class PrintJob
 	{
 		if (isSupported)
 		{
+			// AIR refuses a second job. Here a job that was never sent does not stand in the way of the next
+			if (__activeJob != null) __activeJob.__end();
+
+			active = true;
+			__activeJob = this;
 			__started = true;
 			__bitmapData = new Array();
+			__pageSizes = new Array();
 
 			return true;
 		}
 
 		return false;
+	}
+
+	/**
+		Starts a print job, as `start()` does, and can leave out the Print dialog box.
+
+		_OpenFL target support:_ When not targeting AIR, this is the same as
+		`start()`. A browser always shows its dialog box, once the job is sent.
+
+		@param uiOptions       What the dialog box should offer, or `null`.
+		@param showPrintDialog Whether the dialog box is shown.
+		@return Whether the job was started.
+	**/
+	public function start2(uiOptions:PrintUIOptions = null, showPrintDialog:Bool = true):Bool
+	{
+		return start();
+	}
+
+	/**
+		Ends the print job without printing its pages. Without a job in progress, this
+		does nothing.
+	**/
+	public function terminate():Void
+	{
+		if (__started) __end();
+		__bitmapData = null;
+		__pageSizes = null;
+	}
+
+	@:noCompletion private function __end():Void
+	{
+		__started = false;
+
+		if (__activeJob == this)
+		{
+			__activeJob = null;
+			active = false;
+		}
+	}
+
+	@:noCompletion private function __getPageRule():String
+	{
+		var isLandscape = __orientation == LANDSCAPE;
+
+		if (__paperArea.width > 0)
+		{
+			var width = isLandscape ? __paperArea.height : __paperArea.width;
+			var height = isLandscape ? __paperArea.width : __paperArea.height;
+			return "@page { size: " + width + "pt " + height + "pt; }";
+		}
+
+		return __orientationSet ? "@page { size: " + (isLandscape ? "landscape" : "portrait") + "; }" : null;
+	}
+
+	// Get & Set Methods
+	@:noCompletion private function get_jobName():String
+	{
+		return __jobName;
+	}
+
+	@:noCompletion private function set_jobName(value:String):String
+	{
+		if (value != null) __jobName = value;
+		return value;
+	}
+
+	@:noCompletion private function get_orientation():PrintJobOrientation
+	{
+		return __orientation;
+	}
+
+	@:noCompletion private function set_orientation(value:PrintJobOrientation):PrintJobOrientation
+	{
+		if (value != LANDSCAPE && value != PORTRAIT)
+		{
+			throw new ArgumentError("Error #2008: Parameter PrintJobOrientation must be one of the accepted values.", 2008);
+		}
+
+		__orientationSet = true;
+		return __orientation = value;
+	}
+
+	@:noCompletion private function get_paperArea():Rectangle
+	{
+		return __paperArea.clone();
+	}
+
+	@:noCompletion private function get_printableArea():Rectangle
+	{
+		return __paperArea.clone();
+	}
+
+	@:noCompletion private function get_printer():String
+	{
+		return null;
+	}
+
+	@:noCompletion private function set_printer(value:String):String
+	{
+		return value;
+	}
+
+	@:noCompletion private static function get_printers():Vector<String>
+	{
+		return new Vector<String>();
 	}
 }
 #else

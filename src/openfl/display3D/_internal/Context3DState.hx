@@ -9,6 +9,7 @@ import openfl.display._internal.SamplerState;
 import openfl.display3D.textures.TextureBase;
 import openfl.display3D.Context3DBlendFactor;
 import openfl.display3D.Context3DCompareMode;
+import openfl.display3D.Context3DFillMode;
 import openfl.display3D.Context3DStencilAction;
 import openfl.display3D.Context3DTriangleFace;
 import openfl.display3D.Program3D;
@@ -33,7 +34,7 @@ class Context3DState
 	public var culling:Context3DTriangleFace;
 	public var depthCompareMode:Context3DCompareMode;
 	public var depthMask:Bool;
-	// public var fillMode:Context3DFillMode;
+	public var fillMode:Context3DFillMode;
 	public var program:Program3D;
 	// program constants?
 	public var renderToTexture:TextureBase;
@@ -87,6 +88,7 @@ class Context3DState
 		culling = NONE;
 		depthCompareMode = LESS;
 		depthMask = true;
+		fillMode = SOLID;
 		samplerStates = new Array();
 		scissorRectangle = new Rectangle();
 		stencilCompareMode = ALWAYS;

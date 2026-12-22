@@ -141,6 +141,110 @@ class GraphicsTest extends Test
 		Assert.isTrue((bitmapData.getPixel(100, 25) >> 16) > 0xF0, "the centre is red: " + StringTools.hex(bitmapData.getPixel(100, 25), 6));
 	}
 
+	public function test_beginGradientFillRadialMatrix()
+	{
+		// away from the origin, with a focal point, a turned and a skewed matrix, and one without a size, as AIR 32 draws them
+		var turned = new Matrix();
+		turned.createGradientBox(160, 60, Math.PI / 4, 60, 80);
+		assertRadial("turned", turned, 0, [
+			[140, 110, 0xFF0000],
+			[160, 130, 0x4900B6],
+			[120, 90, 0x4900B6],
+			[160, 90, 0x4900B6],
+			[120, 130, 0x4900B6],
+			[180, 150, 0x0000FF],
+			[190, 160, 0x0000FF],
+			[100, 70, 0x0000FF],
+			[90, 60, 0x0000FF],
+			[230, 40, 0x0000FF],
+			[50, 180, 0x0000FF],
+			[175, 120, 0x73008C],
+			[140, 150, 0x0000FF]
+		]);
+		assertRadial("turned, with a focal point", turned, 0.6, [
+			[140, 110, 0xA0005F],
+			[160, 130, 0x93006C],
+			[120, 90, 0x2F00D0],
+			[160, 90, 0x3900C6],
+			[120, 130, 0x5800A7],
+			[180, 150, 0x0000FF],
+			[190, 160, 0x0000FF],
+			[100, 70, 0x0000FF],
+			[90, 60, 0x0000FF],
+			[230, 40, 0x0000FF],
+			[50, 180, 0x0000FF],
+			[175, 120, 0xED0012],
+			[140, 150, 0x0000FF]
+		]);
+		var skewed = new Matrix(0.1, 0.02, 0.05, 0.06, 140, 110);
+		assertRadial("skewed", skewed, 0, [
+			[140, 110, 0xFF0000],
+			[160, 130, 0x9B0064],
+			[120, 90, 0x9B0064],
+			[160, 90, 0x3400CB],
+			[120, 130, 0x3400CB],
+			[180, 150, 0x3600C9],
+			[190, 160, 0x0400FB],
+			[100, 70, 0x3600C9],
+			[90, 60, 0x0400FB],
+			[230, 40, 0x0000FF],
+			[50, 180, 0x0000FF],
+			[175, 120, 0x9A0065],
+			[140, 150, 0x0000FF]
+		]);
+		assertRadial("skewed, with a focal point", skewed, -0.5, [
+			[140, 110, 0xAA0055],
+			[160, 130, 0x81007E],
+			[120, 90, 0x8C0073],
+			[160, 90, 0x2600D9],
+			[120, 130, 0x4B00B4],
+			[180, 150, 0x3100CE],
+			[190, 160, 0x0300FC],
+			[100, 70, 0x3700C8],
+			[90, 60, 0x0400FB],
+			[230, 40, 0x0000FF],
+			[50, 180, 0x0000FF],
+			[175, 120, 0x670098],
+			[140, 150, 0x0000FF]
+		]);
+		assertRadial("without a size", new Matrix(0, 0, 0, 0, 140, 110), 0, [
+			[140, 110, 0x0000FF],
+			[160, 130, 0x0000FF],
+			[120, 90, 0x0000FF],
+			[160, 90, 0x0000FF],
+			[120, 130, 0x0000FF],
+			[180, 150, 0x0000FF],
+			[190, 160, 0x0000FF],
+			[100, 70, 0x0000FF],
+			[90, 60, 0x0000FF],
+			[230, 40, 0x0000FF],
+			[50, 180, 0x0000FF],
+			[175, 120, 0x0000FF],
+			[140, 150, 0x0000FF]
+		]);
+	}
+
+	private function assertRadial(name:String, matrix:Matrix, focalPointRatio:Float, points:Array<Array<Int>>):Void
+	{
+		var shape = new Shape();
+		shape.graphics.beginGradientFill(GradientType.RADIAL, [0xFF0000, 0x0000FF], [1, 1], [0, 255], matrix, PAD, RGB, focalPointRatio);
+		shape.graphics.drawRect(40, 30, 200, 160);
+		shape.graphics.endFill();
+
+		var bitmapData = new BitmapData(260, 200, false, 0xFFFFFF);
+		bitmapData.draw(shape);
+
+		for (point in points)
+		{
+			var expected = point[2];
+			var actual = bitmapData.getPixel(point[0], point[1]);
+			var message = name + " at " + point[0] + ", " + point[1] + ": " + StringTools.hex(actual, 6) + " for " + StringTools.hex(expected, 6);
+			// the renderers sample a gradient a little differently
+			Assert.isTrue(Math.abs((actual >> 16) - (expected >> 16)) <= 8, message);
+			Assert.isTrue(Math.abs((actual & 0xFF) - (expected & 0xFF)) <= 8, message);
+		}
+	}
+
 	public function test_beginGradientFillDuplicateEndRatios()
 	{
 		// as in Flash, a gradient ends with the first of its records at ratio 255: the ones after it
