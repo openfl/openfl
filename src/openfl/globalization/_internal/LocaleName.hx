@@ -50,7 +50,7 @@ import StringTools;
 	public function new(text:String)
 	{
 		__rest = text;
-		valid = __read();
+		valid = __read() && (text == "" || language + script + region + variant != "" || keys.length > 0);
 		name = __head + __rest;
 		if (!valid)
 		{
