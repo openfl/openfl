@@ -10,7 +10,7 @@ import utest.Assert;
 import utest.Test;
 import Type.ValueType;
 
-// Every value here is what AIR 32 (air-oracle) gives for the same operation.
+// Every value here is what AIR 32 gives for the same operation.
 class ApplicationDomainTest extends Test
 {
 	public function teardown():Void

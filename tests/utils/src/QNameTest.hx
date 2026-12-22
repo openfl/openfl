@@ -52,8 +52,8 @@ class QNameTest extends Test
 
 	public function test_constructorAnyName()
 	{
-		// AIR 32 (air-oracle): new QName("*") and new QName(null, "*") have a null URI and are
-		// written *::*, new QName("", "*") has the URI ""
+		// AIR 32: new QName("*") and new QName(null, "*") have a null URI and are written
+		// *::*, new QName("", "*") has the URI ""
 		var any = new QName("*");
 		Assert.isNull(any.uri);
 		Assert.equals("*", any.localName);

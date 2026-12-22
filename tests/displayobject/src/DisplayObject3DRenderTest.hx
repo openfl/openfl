@@ -18,14 +18,13 @@ import utest.Assert;
 import utest.Test;
 
 // Draws 3D display objects on the stage with the renderer, reads the window's pixels back, and compares
-// where each object is drawn with where AIR 32 (air-oracle) draws the same scene on a stage of the same
-// size: the box of each color within 2 pixels and its extreme points along the diagonals within 3, as the
-// edges of the two renderers differ in their anti-aliasing and the extreme points move along slanted
-// edges. Then draws the stage with BitmapData.draw() (the software renderer, Cairo on native targets), as
-// AIR's pictures are taken, and compares that the same way. AIR's pictures are 800 x 600, the size of the
-// test window; on a stage of another size the tests pass without checking, and without a window that can
-// be read only the drawn pictures are compared. With OPENFL_TEST_PICTURES set to a folder, the pictures
-// are saved there.
+// where each object is drawn with where AIR 32 draws the same scene on a stage of the same size: the box
+// of each color within 2 pixels and its extreme points along the diagonals within 3, as the edges of the
+// two renderers differ in their anti-aliasing and the extreme points move along slanted edges. Then draws
+// the stage with BitmapData.draw() (the software renderer, Cairo on native targets), as AIR's pictures are
+// taken, and compares that the same way. AIR's pictures are 800 x 600, the size of the test window; on a
+// stage of another size the tests pass without checking, and without a window that can be read only the
+// drawn pictures are compared. With OPENFL_TEST_PICTURES set to a folder, the pictures are saved there.
 class DisplayObject3DRenderTest extends Test
 {
 	#if (!flash && lime)
@@ -78,7 +77,7 @@ class DisplayObject3DRenderTest extends Test
 	public function test_clippedBy2DContainer()
 	{
 		// A 2D container's scrollRect clips a 3D object inside it: the plane, 300 pixels wide, ends where
-		// the container's 150 x 150 scrollRect does, at 250, as AIR 32 (air-oracle) draws it
+		// the container's 150 x 150 scrollRect does, at 250, as AIR 32 draws it
 		check("clipped", buildClipped, [[0xFF0000, 137, 121, 250, 250, 137, 131, 249, 121, 249, 249, 137, 249]]);
 	}
 

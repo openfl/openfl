@@ -1,7 +1,8 @@
 package openfl.xml;
 
 #if !flash
-import openfl.errors.ArgumentError;
+import openfl.errors.TypeError;
+import openfl.xml._internal.XMLDocumentParser;
 
 /**
 	The XMLDocument class represents the legacy XML object that was present in
@@ -130,14 +131,9 @@ class XMLDocument extends XMLNode
 	**/
 	public function parseXML(source:String):Void
 	{
-		var xml = Xml.parse(source);
-
-		idMap = {};
+		// `idMap` keeps the nodes of what was parsed before, as in AIR
 		firstChild = null;
 		lastChild = null;
-		previousSibling = null;
-		nextSibling = null;
-		parentNode = null;
 		xmlDecl = null;
 		docTypeDecl = null;
 		#if haxe4
@@ -146,44 +142,14 @@ class XMLDocument extends XMLNode
 		__childNodes = [];
 		#end
 
-		for (xml in xml.iterator())
+		if (source == null)
 		{
-			switch (xml.nodeType)
-			{
-				case Element:
-					var elementNode = parseElement(xml);
-					appendChild(elementNode);
-				case PCData:
-					var textNode = new XMLNode(TEXT_NODE, xml.nodeValue);
-					appendChild(textNode);
-				case CData:
-					var textNode = new XMLNode(TEXT_NODE, xml.nodeValue);
-					appendChild(textNode);
-				case DocType:
-					// replace any previous values
-					docTypeDecl = "<!DOCTYPE " + xml.nodeValue + ">";
-				case ProcessingInstruction:
-					var instrValue = xml.nodeValue;
-					// ignore all other processing instructions
-					// they don't even appear in the result of toString()
-					if (StringTools.startsWith(instrValue, "xml "))
-					{
-						if (xmlDecl == null)
-						{
-							xmlDecl = "<?" + instrValue + "?>";
-						}
-						else
-						{
-							// append to any previous values
-							xmlDecl += "<?" + instrValue + "?>";
-						}
-					}
-				case Comment:
-					// ignore all comments
-					// they don't even appear in the result of toString()
-				default:
-					throw new ArgumentError();
-			}
+			throw new TypeError("Error #2007: Parameter source must be non-null.", 2007);
+		}
+
+		for (node in XMLDocumentParser.parse(this, source))
+		{
+			appendChild(node);
 		}
 	}
 
@@ -214,43 +180,6 @@ class XMLDocument extends XMLNode
 			return result + "<>";
 		}
 		return result;
-	}
-
-	@:noCompletion private function parseElement(element:Xml):XMLNode
-	{
-		var elementNode = createElement(element.nodeName);
-		for (attribute in element.attributes())
-		{
-			var value = element.get(attribute);
-			if (attribute == "id")
-			{
-				Reflect.setField(idMap, value, elementNode);
-			}
-			Reflect.setField(elementNode.attributes, attribute, value);
-		}
-		var prevSibling:XMLNode = null;
-		for (child in element.iterator())
-		{
-			var childNode:XMLNode = null;
-			switch (child.nodeType)
-			{
-				case Element:
-					childNode = parseElement(child);
-				case PCData:
-					var text = child.nodeValue;
-					if (!ignoreWhite || !~/^\s+$/.match(text))
-					{
-						childNode = createTextNode(text);
-					}
-				default:
-					// ignore all other children
-			}
-			if (childNode != null)
-			{
-				elementNode.appendChild(childNode);
-			}
-		}
-		return elementNode;
 	}
 }
 #else

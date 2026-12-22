@@ -576,8 +576,7 @@ class XMLNode
 				var attributes:String = "";
 				for (key in Reflect.fields(__attributes))
 				{
-					var value:String = Reflect.field(__attributes, key);
-					attributes += " " + key + "=\"" + value + "\"";
+					attributes += " " + key + "=\"" + __escape(Std.string(Reflect.field(__attributes, key))) + "\"";
 				}
 				var elementString:String = "<" + nodeName + attributes;
 				if (firstChild != null)
@@ -601,9 +600,18 @@ class XMLNode
 				{
 					return "";
 				}
-				return nodeValue;
+				return __escape(nodeValue);
 		}
 		return "";
+	}
+
+	@:noCompletion private static function __escape(value:String):String
+	{
+		value = StringTools.replace(value, "&", "&amp;");
+		value = StringTools.replace(value, "<", "&lt;");
+		value = StringTools.replace(value, ">", "&gt;");
+		value = StringTools.replace(value, "\"", "&quot;");
+		return StringTools.replace(value, "'", "&apos;");
 	}
 }
 #else
