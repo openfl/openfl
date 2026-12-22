@@ -4,8 +4,10 @@ package openfl.display;
 import openfl.display._internal.AssetManifestLoader;
 import openfl.display._internal.BitmapDataLoader;
 import openfl.display._internal.ScriptLoader;
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
+import openfl.errors.TypeError;
 import openfl.events.AsyncErrorEvent;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
@@ -85,6 +87,7 @@ import openfl.utils.Future;
 #end
 @:access(openfl.display.LoaderInfo)
 @:access(openfl.events.Event)
+@:access(openfl.net.URLRequest)
 class Loader extends DisplayObjectContainer
 {
 	@:noCompletion private static var __registeredLoaders:Array<IDisplayObjectLoader>;
@@ -405,7 +408,21 @@ class Loader extends DisplayObjectContainer
 	**/
 	public function load(request:URLRequest, context:LoaderContext = null):Void
 	{
-		var parent = __useContext(context);
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
+		request.__checkDigest();
+		var parent = __getRequestedParent(context);
+		var parameters = __copyParameters(context);
+
+		if (request.url == null)
+		{
+			throw new TypeError("Error #2007: Parameter url must be non-null.", 2007);
+		}
+
+		__makeWay(parameters);
 
 		var openEvent:Event = new Event(Event.OPEN);
 		contentLoaderInfo.dispatchEvent(openEvent);
@@ -521,6 +538,8 @@ class Loader extends DisplayObjectContainer
 
 					   For more information related to security, see the Flash
 					   Player Developer Center Topic: [Security](http://www.adobe.com/go/devnet_security_en).
+		@throws TypeError             The ByteArray is `null` (#2007).
+		@throws ArgumentError         The ByteArray is `shareable` (#3735).
 		@throws ArgumentError         If the `length` property of the
 									  ByteArray object is not greater than 0.
 		@throws IllegalOperationError If the `checkPolicyFile` or
@@ -577,7 +596,24 @@ class Loader extends DisplayObjectContainer
 	**/
 	public function loadBytes(buffer:ByteArray, context:LoaderContext = null):Void
 	{
-		var parent = __useContext(context);
+		var parameters = __copyParameters(context);
+
+		if (buffer == null)
+		{
+			throw new TypeError("Error #2007: Parameter bytes must be non-null.", 2007);
+		}
+		if (buffer.shareable)
+		{
+			throw new ArgumentError("Error #3735: This API cannot accept shared ByteArrays.", 3735);
+		}
+		if (buffer.length == 0)
+		{
+			throw new ArgumentError("Error #2100: The ByteArray parameter in Loader.loadBytes() must have length greater than 0.", 2100);
+		}
+
+		var parent = __getRequestedParent(context);
+
+		__makeWay(parameters);
 		__unloaded = false;
 
 		var future:Future<DisplayObject> = null;
@@ -787,9 +823,7 @@ class Loader extends DisplayObjectContainer
 		}
 	}
 
-	// Takes what a load needs from its context, since later changes to it do not count, and makes way for the new
-	// content. Returns the parent that the content is to have, or null.
-	@:noCompletion private function __useContext(context:LoaderContext):DisplayObjectContainer
+	@:noCompletion private function __getRequestedParent(context:LoaderContext):DisplayObjectContainer
 	{
 		var parent = context != null ? context.requestedContentParent : null;
 
@@ -798,24 +832,20 @@ class Loader extends DisplayObjectContainer
 			throw new IllegalOperationError("Error #2194: Parameter LoaderContext.requestedContentParent cannot be a Loader.", 2194);
 		}
 
-		var parameters = __copyParameters(context != null ? context.parameters : null);
-
-		for (name in Reflect.fields(parameters))
-		{
-			if (!(Reflect.field(parameters, name) is String))
-			{
-				throw new IllegalOperationError("Error #2196: Parameter LoaderContext.parameters must be an Object with only String values.", 2196);
-			}
-		}
-
-		unload();
-		contentLoaderInfo.parameters = parameters;
-
 		return parent;
 	}
 
-	@:noCompletion private function __copyParameters(source:Dynamic):Dynamic<String>
+	// Makes way for new content, once nothing can be wrong with the call any more
+	@:noCompletion private function __makeWay(parameters:Dynamic<String>):Void
 	{
+		unload();
+		contentLoaderInfo.parameters = parameters;
+	}
+
+	// A copy, since later changes to the context do not count
+	@:noCompletion private function __copyParameters(context:LoaderContext):Dynamic<String>
+	{
+		var source:Dynamic = context != null ? context.parameters : null;
 		var result:Dynamic<String> = {};
 
 		if ((source is Array))
@@ -833,6 +863,14 @@ class Loader extends DisplayObjectContainer
 			for (name in Reflect.fields(source))
 			{
 				Reflect.setField(result, name, Reflect.field(source, name));
+			}
+		}
+
+		for (name in Reflect.fields(result))
+		{
+			if (!(Reflect.field(result, name) is String))
+			{
+				throw new IllegalOperationError("Error #2196: Parameter LoaderContext.parameters must be an Object with only String values.", 2196);
 			}
 		}
 

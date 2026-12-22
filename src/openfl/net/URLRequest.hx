@@ -2,6 +2,9 @@ package openfl.net;
 
 #if !flash
 import haxe.macro.Compiler;
+import openfl.errors.ArgumentError;
+import openfl.errors.Error;
+import openfl.errors.TypeError;
 
 /**
 	The URLRequest class captures all of the information in a single HTTP
@@ -155,7 +158,6 @@ import haxe.macro.Compiler;
 	**/
 	public var data:Dynamic;
 
-	#if false
 	/**
 		A string that uniquely identifies the signed Adobe platform component
 		to be stored to (or retrieved from) the Flash Player cache. An Adobe
@@ -185,6 +187,11 @@ import haxe.macro.Compiler;
 		property of a a URLRequest object is set when it is used in other
 		methods, the application throws an IOError exception.
 
+		The digest is kept in upper case. On targets other than Flash and AIR,
+		no signature can be checked: a `load()` with a digest ends with a
+		`securityError` event, as it does in AIR for a file that is not signed,
+		and gives no data.
+
 		@throws ArgumentError The digest provided does not match the digest of
 							  the file that is extracted from the downloaded
 							  signed file or the signed file loaded out of the
@@ -192,8 +199,7 @@ import haxe.macro.Compiler;
 							  the provided digest is the wrong length or
 							  contains invalid (nonhexadecimal) characters.
 	**/
-	// @:noCompletion @:dox(hide) public var digest:String;
-	#end
+	public var digest(get, set):String;
 
 	/**
 		Specifies whether redirects are to be followed (`true`) or not (`false`).
@@ -380,6 +386,21 @@ import haxe.macro.Compiler;
 	**/
 	public var userAgent:String;
 
+	@:noCompletion private var __digest:String;
+
+	// set by the URLLoader that finished loading this request
+	@:noCompletion private var __loaded:Bool = false;
+
+	#if openfljs
+	@:noCompletion private static function __init__()
+	{
+		untyped global.Object.defineProperty(URLRequest.prototype, "digest", {
+			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_digest (); }"),
+			set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_digest (v); }")
+		});
+	}
+	#end
+
 	/**
 		Creates a URLRequest object. If `System.useCodePage` is
 		`true`, the request is encoded using the system code page,
@@ -421,7 +442,58 @@ import haxe.macro.Compiler;
 		userAgent = URLRequestDefaults.userAgent;
 	}
 
-	// @:noCompletion @:dox(hide) public function useRedirectedURL (sourceRequest:URLRequest, wholeURL:Bool = false, pattern:Dynamic = null, replace:String = null):Void;
+	/**
+		Meant to put the address that another request was redirected to into
+		the URL of this one, so that it goes to that server directly.
+
+		AIR 32 checks what it is called with and leaves the URL as it is, also
+		when `sourceRequest` was redirected, and so does OpenFL.
+
+		@param sourceRequest A request that a URLLoader or a URLStream has
+							 finished loading. With `null`, nothing is done.
+		@param wholeURL      Whether to take the whole final URL, rather than
+							 its domain only.
+		@param pattern       What to look for in the URL: a String or a
+							 regular expression.
+		@param replace       What to put in the place of `pattern`.
+		@throws TypeError The `url` of this request is `null`.
+		@throws Error     `sourceRequest` was not loaded, or not successfully.
+	**/
+	public function useRedirectedURL(sourceRequest:URLRequest, wholeURL:Bool = false, pattern:Dynamic = null, replace:String = null):Void
+	{
+		if (url == null)
+		{
+			throw new TypeError("Error #2007: Parameter url must be non-null.", 2007);
+		}
+		if (sourceRequest != null && !sourceRequest.__loaded)
+		{
+			throw new Error("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+		}
+	}
+
+	// for the ways to load that do not take a digest
+	@:noCompletion private function __checkDigest():Void
+	{
+		if (digest != null)
+		{
+			throw new Error("Error #2042: The digest property is not supported by this load operation.", 2042);
+		}
+	}
+
+	// Get & Set Methods
+	@:noCompletion private function get_digest():String
+	{
+		return __digest;
+	}
+
+	@:noCompletion private function set_digest(value:String):String
+	{
+		if (value != null && (value.length != 64 || ~/[^0-9A-Fa-f]/.match(value)))
+		{
+			throw new ArgumentError("Error #2034: An invalid digest was supplied.", 2034);
+		}
+		return __digest = value == null ? null : value.toUpperCase();
+	}
 }
 #else
 typedef URLRequest = flash.net.URLRequest;

@@ -3,8 +3,6 @@ package openfl.utils;
 import haxe.Int64;
 import haxe.io.Bytes;
 import haxe.io.BytesData;
-import haxe.io.BytesInput;
-import haxe.io.BytesOutput;
 import haxe.io.FPHelper;
 import haxe.Json;
 import haxe.Serializer;
@@ -17,14 +15,8 @@ import openfl.errors.RangeError;
 import openfl.net.ObjectEncoding;
 #if !flash
 import openfl.system.ApplicationDomain;
-import openfl.utils._internal.format.amf.AMFReader;
-import openfl.utils._internal.format.amf.AMFTools;
-import openfl.utils._internal.format.amf.AMFWriter;
-import openfl.utils._internal.format.amf.AMFValue;
-import openfl.utils._internal.format.amf3.AMF3Reader;
-import openfl.utils._internal.format.amf3.AMF3Tools;
-import openfl.utils._internal.format.amf3.AMF3Value;
-import openfl.utils._internal.format.amf3.AMF3Writer;
+import openfl.utils._internal.AMFReader;
+import openfl.utils._internal.AMFWriter;
 #end
 #if lime
 import lime.system.System;
@@ -1255,8 +1247,6 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	**/
 	@:noCompletion private var __allocated:Int;
 
-	@:noCompletion private var __amf3Reader:AMF3Reader;
-
 	/**
 		An alias for `length`, except guaranteed not to have side effects. This
 		matters in openfljs mode, where setting `length` calls`__resize()`, but
@@ -1532,6 +1522,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		}
 		else
 		{
+			__checkAvailable(8);
 			var ch1:Int = readInt();
 			var ch2:Int = readInt();
 
@@ -1560,6 +1551,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readInt():Int
 	{
+		__checkAvailable(4);
 		var ch1:Int = readUnsignedByte();
 		var ch2:Int = readUnsignedByte();
 		var ch3:Int = readUnsignedByte();
@@ -1602,40 +1594,14 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	public function readMultiByte(length:Int, charSet:String):String
 	{
 		#if (js && lime)
-		if (position + length > __length)
-		{
-			throw new EOFError();
-		}
+		__checkAvailable(length);
 		try
 		{
 			var decoder = new js.html.TextDecoder(charSet, {fatal: true});
-
-			// decode reads the full ArrayBuffer, so if we're starting from a
-			// greater than 0, or we need to read fewer characters than the
-			// total length of the existig buffer, we need to make a copy to
-			// pass to the TextDecoder
-			var arrayBuffer:ArrayBuffer = null;
-			if (position == 0)
-			{
-				arrayBuffer = (this : Bytes).getData();
-				// the ArrayBuffer may actually be longer than the length of the
-				// ByteArray, so we may still need to make a copy
-				if (arrayBuffer.byteLength > length)
-				{
-					arrayBuffer = arrayBuffer.slice(0, length);
-				}
-			}
-			else
-			{
-				arrayBuffer = new ArrayBuffer(length);
-				var int8Array = new Int8Array(arrayBuffer);
-				for (i in 0...length)
-				{
-					var byte = this.readByte();
-					int8Array[i] = byte;
-				}
-			}
-			return decoder.decode(arrayBuffer);
+			var start = position;
+			var text = decoder.decode((this : Bytes).getData().slice(start, start + length));
+			position = start + length;
+			return text;
 		}
 		catch (e:Dynamic)
 		{
@@ -1651,19 +1617,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		switch (objectEncoding)
 		{
-			case AMF0:
-				var input:BytesInput = new BytesInput(this, position);
-				var reader:AMFReader = new AMFReader(input);
-				var data = AMFTools.unwrapValue(reader.read());
-				position = input.position;
-				return data;
-
-			case AMF3:
-				var input = new BytesInput(this, position);
-				var reader = new AMF3Reader(input, __amf3Reader);
-				var data = AMF3Tools.decode(reader.read());
-				position = input.position;
-				return data;
+			case AMF0, AMF3:
+				return AMFReader.readFrom(this, objectEncoding);
 
 			case HXSF:
 				var data:String = readUTF();
@@ -1688,6 +1643,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readShort():Int
 	{
+		__checkAvailable(2);
 		var ch1:Int = readUnsignedByte();
 		var ch2:Int = readUnsignedByte();
 
@@ -1727,6 +1683,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readUnsignedInt():Int
 	{
+		__checkAvailable(4);
 		var ch1:Int = readUnsignedByte();
 		var ch2:Int = readUnsignedByte();
 		var ch3:Int = readUnsignedByte();
@@ -1744,6 +1701,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readUnsignedShort():Int
 	{
+		__checkAvailable(2);
 		var ch1:Int = readUnsignedByte();
 		var ch2:Int = readUnsignedByte();
 
@@ -1771,10 +1729,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readUTFBytes(length:Int):String
 	{
-		if (position + length > __length)
-		{
-			throw new EOFError();
-		}
+		__checkAvailable(length);
 
 		position += length;
 
@@ -1927,28 +1882,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		switch (objectEncoding)
 		{
-			case AMF0:
-				var value = AMFTools.encode(object);
-				var output:BytesOutput = new BytesOutput();
-				var writer:AMFWriter = new AMFWriter(output);
-				writer.write(value);
-				writeBytes(output.getBytes());
-
-			case AMF3:
-				var output:BytesOutput = new BytesOutput();
-				var writer:AMF3Writer = new AMF3Writer(output);
-
-				if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (object, ByteArrayData))
-				{
-					writer.write(AByteArray(object));
-				}
-				else
-				{
-					var value = AMF3Tools.encode(object);
-					writer.write(value);
-				}
-
-				writeBytes(output.getBytes());
+			case AMF0, AMF3:
+				AMFWriter.writeTo(this, objectEncoding, object);
 
 			case HXSF:
 				var value:String = Serializer.run(object);
@@ -2023,6 +1958,19 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		__setData(bytes);
 		__length = bytes.length;
+	}
+
+	/**
+		Throws an error if there are not as many bytes to read, before any of
+		them is taken: the position stays, so that a program can read again
+		when more has come. A length above 2147483647 is negative here.
+	**/
+	@:noCompletion private function __checkAvailable(count:Int):Void
+	{
+		if (count < 0 || count > __length - position)
+		{
+			throw new EOFError();
+		}
 	}
 
 	@:noCompletion private function __resize(size:Int):Void
