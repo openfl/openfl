@@ -747,14 +747,8 @@ class TouchEvent extends Event
 		stageX = Math.NaN;
 		stageY = Math.NaN;
 
-		if (samples != null)
-		{
-			__samples = [];
-			for (i in 0...Std.int(samples.length / 4))
-			{
-				__samples.push(samples.readFloat());
-			}
-		}
+		// The length of a ByteArray that is null is 0
+		__samples = [for (i in 0...Std.int(samples.length / 4)) samples.readFloat()];
 
 		__updateAfterEventFlag = false;
 	}
@@ -793,8 +787,6 @@ class TouchEvent extends Event
 		{
 			buffer.length = 0;
 		}
-
-		if (__samples == null) return 0;
 
 		for (value in __samples)
 		{

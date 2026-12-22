@@ -1,6 +1,7 @@
 package;
 
 import lime.ui.Touch;
+import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.display.Stage;
 import openfl.events.GestureEvent;
@@ -8,14 +9,17 @@ import openfl.events.GesturePhase;
 import openfl.events.MouseEvent;
 import openfl.events.TouchEvent;
 import openfl.events.TransformGestureEvent;
+import openfl.geom.Matrix;
 import openfl.ui.Multitouch;
 import openfl.ui.MultitouchInputMode;
+import openfl.utils._internal.TouchData;
 import openfl.Lib;
 import utest.Assert;
 import utest.Test;
 
 // What the stage does with the touches of Lime. These run only where there is a stage, so in an application.
 @:access(lime.app.Event)
+@:access(openfl.display.DisplayObject)
 @:access(openfl.display.Stage)
 @:access(openfl.events.MouseEvent)
 class GestureTest extends Test
@@ -176,6 +180,7 @@ class GestureTest extends Test
 		touch("end", 1, 360, 390, 1300);
 		Assert.equals("gesturePan end", takeLog());
 		Assert.equals(sprite, events[2].target);
+		Assert.isNull(stage.__gestureTarget);
 		touch("end", 2, 460, 390, 1300);
 		Assert.equals("", takeLog());
 		Assert.equals(3, onStage);
@@ -270,6 +275,115 @@ class GestureTest extends Test
 		Assert.isFalse((tap is TransformGestureEvent));
 		Assert.equals(90.0, tap.localX);
 		Assert.equals(40.0, tap.localY);
+		Assert.isTrue(tap.bubbles);
+		Assert.isFalse(tap.cancelable);
+		Assert.isNull(stage.__gestureTarget);
+	}
+
+	public function test_target()
+	{
+		if (noStage()) return;
+
+		// a Shape gets no events, so the object that holds it does
+		var shape = new Shape();
+		shape.graphics.beginFill(0x00FF00);
+		shape.graphics.drawRect(50, 0, 100, 100);
+		sprite.addChild(shape);
+		// and an object is only where something is drawn: not in the corner of a circle
+		var circle = new Sprite();
+		circle.graphics.beginFill(0x0000FF);
+		circle.graphics.drawCircle(150, 150, 50);
+		sprite.addChild(circle);
+
+		var target:Dynamic = null;
+		sprite.addEventListener(GestureEvent.GESTURE_TWO_FINGER_TAP, function(event:GestureEvent) target = event.target);
+		var tap = function(x:Float, y:Float)
+		{
+			target = null;
+			touch("start", 1, x - 30, y, 1000);
+			touch("start", 2, x + 30, y, 1000);
+			touch("end", 1, x - 30, y, 1100);
+			touch("end", 2, x + 30, y, 1100);
+		};
+		tap(100, 60);
+		Assert.equals(sprite, target);
+		tap(170, 160);
+		Assert.equals(circle, target);
+		tap(125, 115);
+		Assert.equals(sprite, target);
+	}
+
+	public function test_updateAfterEvent()
+	{
+		if (noStage()) return;
+
+		var asks = true;
+		sprite.addEventListener(TransformGestureEvent.GESTURE_PAN, function(event:TransformGestureEvent)
+		{
+			sprite.x += 1;
+			if (asks) event.updateAfterEvent();
+		});
+		pan();
+		Assert.isFalse(sprite.__transformDirty);
+		asks = false;
+		touch("move", 1, 60, 100, 1200);
+		touch("move", 2, 160, 100, 1200);
+		update();
+		Assert.isTrue(sprite.__transformDirty);
+		touch("end", 1, 60, 100, 1300);
+		touch("end", 2, 160, 100, 1300);
+	}
+
+	public function test_scale()
+	{
+		if (noStage()) return;
+
+		// the distances are those of the screen, so a stage that is shown larger needs less of its own
+		var matrix = stage.__displayMatrix;
+		stage.__displayMatrix = new Matrix(2 * stage.window.scale, 0, 0, 8 * stage.window.scale);
+		touch("start", 1, 20, 20, 1000);
+		touch("start", 2, 60, 20, 1000);
+		touch("move", 1, 22, 20, 1100);
+		touch("move", 2, 62, 20, 1100);
+		update();
+		Assert.equals("", takeLog());
+		touch("move", 1, 22.5, 20, 1100);
+		touch("move", 2, 62.5, 20, 1100);
+		update();
+		Assert.equals("gesturePan begin", takeLog());
+		touch("end", 1, 22.5, 20, 1200);
+		touch("end", 2, 62.5, 20, 1200);
+		stage.__displayMatrix = matrix;
+	}
+
+	public function test_touchEvents()
+	{
+		if (noStage()) return;
+
+		Multitouch.inputMode = MultitouchInputMode.TOUCH_POINT;
+		var flags:Array<String> = [];
+		for (type in [TouchEvent.TOUCH_BEGIN, TouchEvent.TOUCH_MOVE, TouchEvent.TOUCH_END])
+		{
+			sprite.addEventListener(type, function(event:TouchEvent)
+			{
+				flags.push(event.touchPointID + (event.isPrimaryTouchPoint ? " primary" : "") + (event.isTouchPointCanceled ? " canceled" : ""));
+			});
+		}
+		var takeFlags = function():String
+		{
+			var result = flags.join(", ");
+			flags = [];
+			return result;
+		};
+		touch("start", 1, 60, 50, 1000);
+		touch("start", 2, 160, 50, 1000);
+		Assert.equals("1 primary, 2", takeFlags());
+		touch("move", 1, 60, 60, 1100);
+		touch("move", 2, 160, 60, 1100);
+		Assert.equals("1 primary, 2", takeFlags());
+		touch("end", 1, 60, 60, 1200);
+		touch("cancel", 2, 160, 60, 1200);
+		Assert.equals("1 primary, 2 canceled", takeFlags());
 	}
 
 	public function test_stageTarget()
@@ -317,6 +431,12 @@ class GestureTest extends Test
 		touch("end", 2, 160, 90, 1200);
 		touch("end", 1, 60, 90, 1200);
 		Assert.equals("", takeLog());
+		// nor is there a gesture that needs no update
+		touch("start", 1, 60, 50, 1000);
+		touch("start", 2, 160, 50, 1000);
+		touch("end", 1, 60, 50, 1100);
+		touch("end", 2, 160, 50, 1100);
+		Assert.equals("", takeLog());
 	}
 
 	public function test_inputMode_changed()
@@ -346,6 +466,12 @@ class GestureTest extends Test
 		touch("end", 1, 60, 50, 1100);
 		Assert.isFalse(stage.__touchData.exists(1));
 		Assert.equals("touchBegin", takeLog());
+
+		// a touch that began as part of a gesture has nothing to forget
+		var kept = TouchData.__pool.activeObjects;
+		touch("start", 1, 60, 50, 1000);
+		touch("end", 1, 60, 50, 1100);
+		Assert.equals(kept, TouchData.__pool.activeObjects);
 	}
 
 	public function test_focusOut()
@@ -360,6 +486,29 @@ class GestureTest extends Test
 		touch("end", 2, 160, 90, 1300);
 		Assert.equals("", takeLog());
 		stage.__onLimeWindowFocusIn(stage.window);
+
+		// or before any touch
+		stage.__gestures = null;
+		stage.__onLimeWindowFocusOut(stage.window);
+		stage.__onLimeWindowFocusIn(stage.window);
+		Assert.isNull(stage.__gestures);
+	}
+
+	public function test_close()
+	{
+		if (noStage()) return;
+
+		// the window named here is another one, so that the stage keeps its own
+		pan();
+		takeLog();
+		stage.__onLimeWindowClose(null);
+		Assert.equals("gesturePan end", takeLog());
+		touch("end", 1, 60, 190, 1300);
+		touch("end", 2, 160, 90, 1300);
+
+		stage.__gestures = null;
+		stage.__onLimeWindowClose(null);
+		Assert.isNull(stage.__gestures);
 	}
 
 	#if (js && html5)
