@@ -1,8 +1,11 @@
 package openfl.net;
 
 #if !flash
+import openfl.errors.IOError;
+import openfl.errors.TypeError;
 import openfl.events.EventDispatcher;
 import openfl.events.Event;
+import openfl.events.HTTPStatusEvent;
 import openfl.events.IOErrorEvent;
 import openfl.events.SecurityErrorEvent;
 import openfl.events.ProgressEvent;
@@ -83,11 +86,20 @@ class URLStream extends EventDispatcher implements IDataInput
 	/**
 		Indicates whether this URLStream object is currently connected. A call
 		to this property returns a value of `true` if the URLStream object is
-		connected, or `false` otherwise.
+		connected, or `false` otherwise. It is connected from a call to
+		`load()` until a call to `close()`, also when the download has ended.
 	**/
 	public var connected(get, never):Bool;
 
-	// @:require(flash11_4) public var diskCacheEnabled (default, null):Bool;
+	/**
+		Indicates whether the data is also kept on disk while it is
+		downloaded, so that `position` can be moved.
+
+		Only Flash Player does so, in some browsers. It is always `false` in
+		AIR, and in OpenFL.
+	**/
+	public var diskCacheEnabled(get, never):Bool;
+
 
 	/**
 		Indicates the byte order for the data. Possible values are
@@ -97,7 +109,12 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public var endian(get, set):Endian;
 
-	// @:require(flash11_4) public var length (default, null):Float;
+	/**
+		The number of bytes that were downloaded, with those that were read
+		already, when `diskCacheEnabled` is `true`. Otherwise it is 0.
+	**/
+	public var length(get, never):Float;
+
 
 	/**
 		Controls the version of Action Message Format (AMF) used when writing
@@ -105,8 +122,15 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public var objectEncoding:ObjectEncoding;
 
-	// @:require(flash11_4) public var position:Float;
+	/**
+		The offset in bytes at which the next read starts, when
+		`diskCacheEnabled` is `true`. Otherwise it is 0, and setting it does
+		nothing.
+	**/
+	public var position(get, set):Float;
+	@:noCompletion private var __connected:Bool;
 	@:noCompletion private var __data:ByteArray;
+	@:noCompletion private var __endian:Endian;
 	@:noCompletion private var __loader:URLLoader;
 
 	#if openfljs
@@ -115,9 +139,15 @@ class URLStream extends EventDispatcher implements IDataInput
 		untyped Object.defineProperties(URLStream.prototype, {
 			"bytesAvailable": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_bytesAvailable (); }")},
 			"connected": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_connected (); }")},
+			"diskCacheEnabled": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_diskCacheEnabled (); }")},
 			"endian": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_endian (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_endian (v); }")
+			},
+			"length": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_length (); }")},
+			"position": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_position (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_position (v); }")
 			},
 		});
 	}
@@ -128,6 +158,8 @@ class URLStream extends EventDispatcher implements IDataInput
 		super();
 
 		objectEncoding = ObjectEncoding.DEFAULT;
+		__connected = false;
+		__endian = Endian.BIG_ENDIAN;
 
 		__loader = new URLLoader();
 		__loader.dataFormat = URLLoaderDataFormat.BINARY;
@@ -142,7 +174,10 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function close():Void
 	{
+		__checkConnected();
 		__removeEventListeners();
+		__loader.close();
+		__connected = false;
 		__data = null;
 	}
 
@@ -223,10 +258,8 @@ class URLStream extends EventDispatcher implements IDataInput
 		_always_ sent. If there is an error, the URLRequest object dispatches
 		an IOError event.
 
-		@param request A URLRequest object specifying the URL to download. If
-					   the value of this parameter or the `URLRequest.url`
-					   property of the URLRequest object passed are `null`,
-					   the application throws a null pointer error.
+		@param request A URLRequest object specifying the URL to download.
+		@throws TypeError     The request or its URL is `null`.
 		@throws ArgumentError `URLRequest.requestHeader` objects may not
 							  contain certain prohibited HTTP request headers.
 							  For more information, see the URLRequestHeader
@@ -276,7 +309,19 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function load(request:URLRequest):Void
 	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+		if (request.url == null)
+		{
+			throw new TypeError("Error #2007: Parameter url must be non-null.", 2007);
+		}
+
 		__removeEventListeners();
+		if (__connected) __loader.close();
+		__setData(null);
+		__connected = true;
 		__addEventListeners();
 
 		__loader.load(request);
@@ -299,7 +344,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readBoolean():Bool
 	{
-		return __data.readBoolean();
+		return __getData().readBoolean();
 	}
 
 	/**
@@ -319,7 +364,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readByte():Int
 	{
-		return __data.readByte();
+		return __getData().readByte();
 	}
 
 	/**
@@ -344,7 +389,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readBytes(bytes:ByteArray, offset:UInt = 0, length:Int = 0):Void
 	{
-		__data.readBytes(bytes, offset, length);
+		__getData().readBytes(bytes, offset, length);
 	}
 
 	/**
@@ -365,7 +410,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readDouble():Float
 	{
-		return __data.readDouble();
+		return __getData().readDouble();
 	}
 
 	/**
@@ -386,7 +431,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readFloat():Float
 	{
-		return __data.readFloat();
+		return __getData().readFloat();
 	}
 
 	/**
@@ -406,7 +451,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readInt():Int
 	{
-		return __data.readInt();
+		return __getData().readInt();
 	}
 
 	/**
@@ -440,7 +485,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readMultiByte(length:UInt, charSet:String):String
 	{
-		return __data.readMultiByte(length, charSet);
+		return __getData().readMultiByte(length, charSet);
 	}
 
 	/**
@@ -460,8 +505,8 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readObject():Dynamic
 	{
-		__data.objectEncoding = objectEncoding;
-		return __data.readObject();
+		__getData().objectEncoding = objectEncoding;
+		return __getData().readObject();
 	}
 
 	/**
@@ -481,7 +526,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readShort():Int
 	{
-		return __data.readShort();
+		return __getData().readShort();
 	}
 
 	/**
@@ -501,7 +546,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readUnsignedByte():UInt
 	{
-		return __data.readUnsignedByte();
+		return __getData().readUnsignedByte();
 	}
 
 	/**
@@ -521,7 +566,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readUnsignedInt():UInt
 	{
-		return __data.readUnsignedInt();
+		return __getData().readUnsignedInt();
 	}
 
 	/**
@@ -541,7 +586,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readUnsignedShort():UInt
 	{
-		return __data.readUnsignedShort();
+		return __getData().readUnsignedShort();
 	}
 
 	/**
@@ -561,7 +606,7 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readUTF():String
 	{
-		return __data.readUTF();
+		return __getData().readUTF();
 	}
 
 	/**
@@ -583,12 +628,21 @@ class URLStream extends EventDispatcher implements IDataInput
 	**/
 	public function readUTFBytes(length:UInt):String
 	{
-		return __data.readUTFBytes(length);
+		return __getData().readUTFBytes(length);
 	}
 
-	// @:require(flash11_4) public function stop ():Void;
+	/**
+		Stops the download while the data stays there to be read, when
+		`diskCacheEnabled` is `true`. Otherwise it does nothing: `close()` is
+		what ends a download.
+	**/
+	public function stop():Void {}
+
 	@:noCompletion private function __addEventListeners():Void
 	{
+		__loader.addEventListener(Event.OPEN, loader_onEvent);
+		__loader.addEventListener(HTTPStatusEvent.HTTP_RESPONSE_STATUS, loader_onEvent);
+		__loader.addEventListener(HTTPStatusEvent.HTTP_STATUS, loader_onEvent);
 		__loader.addEventListener(Event.COMPLETE, loader_onComplete);
 		__loader.addEventListener(IOErrorEvent.IO_ERROR, loader_onIOError);
 		__loader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, loader_onSecurityError);
@@ -597,25 +651,53 @@ class URLStream extends EventDispatcher implements IDataInput
 
 	@:noCompletion private function __removeEventListeners():Void
 	{
+		__loader.removeEventListener(Event.OPEN, loader_onEvent);
+		__loader.removeEventListener(HTTPStatusEvent.HTTP_RESPONSE_STATUS, loader_onEvent);
+		__loader.removeEventListener(HTTPStatusEvent.HTTP_STATUS, loader_onEvent);
 		__loader.removeEventListener(Event.COMPLETE, loader_onComplete);
 		__loader.removeEventListener(IOErrorEvent.IO_ERROR, loader_onIOError);
 		__loader.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, loader_onSecurityError);
 		__loader.removeEventListener(ProgressEvent.PROGRESS, loader_onProgressEvent);
 	}
 
+	@:noCompletion private function __checkConnected():Void
+	{
+		if (!__connected)
+		{
+			throw new IOError("Error #2029: This URLStream object does not have a stream opened.", 2029);
+		}
+	}
+
+	@:noCompletion private function __getData():ByteArray
+	{
+		__checkConnected();
+		return __data;
+	}
+
+	@:noCompletion private function __setData(data:ByteArray):Void
+	{
+		__data = data == null ? new ByteArray() : data;
+		__data.endian = __endian;
+	}
+
 	// Event Handlers
+	@:noCompletion private function loader_onEvent(event:Event):Void
+	{
+		dispatchEvent(event);
+	}
+
 	@:noCompletion private function loader_onComplete(event:Event):Void
 	{
 		__removeEventListeners();
-		__data = __loader.data;
+		__setData(__loader.data);
 
 		#if openfl_pool_events
 		var progressEvent = ProgressEvent.__pool.get();
 		progressEvent.type = ProgressEvent.PROGRESS;
-		progressEvent.bytesLoaded = __loader.bytesLoaded;
-		progressEvent.bytesTotal = __loader.bytesTotal;
+		progressEvent.bytesLoaded = __data.length;
+		progressEvent.bytesTotal = __data.length;
 		#else
-		var progressEvent = new ProgressEvent(ProgressEvent.PROGRESS, false, false, __loader.bytesLoaded, __loader.bytesTotal);
+		var progressEvent = new ProgressEvent(ProgressEvent.PROGRESS, false, false, __data.length, __data.length);
 		#end
 
 		dispatchEvent(progressEvent);
@@ -654,34 +736,49 @@ class URLStream extends EventDispatcher implements IDataInput
 
 	@:noCompletion private function loader_onProgressEvent(event:ProgressEvent):Void
 	{
-		__data = __loader.data;
 		dispatchEvent(event);
 	}
 
 	// Get & Set Methods
 	private function get_bytesAvailable():UInt
 	{
-		if (__data != null)
-		{
-			return __data.length - __data.position;
-		}
-
-		return 0;
+		return __getData().bytesAvailable;
 	}
 
 	private function get_connected():Bool
+	{
+		return __connected;
+	}
+
+	private function get_diskCacheEnabled():Bool
 	{
 		return false;
 	}
 
 	private function get_endian():Endian
 	{
-		return __data.endian;
+		return __endian;
 	}
 
 	private function set_endian(value:Endian):Endian
 	{
-		return __data.endian = value;
+		if (__data != null) __data.endian = value;
+		return __endian = value;
+	}
+
+	private function get_length():Float
+	{
+		return 0;
+	}
+
+	private function get_position():Float
+	{
+		return 0;
+	}
+
+	private function set_position(value:Float):Float
+	{
+		return 0;
 	}
 }
 #else

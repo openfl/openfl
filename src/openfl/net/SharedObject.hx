@@ -6,6 +6,7 @@ import haxe.io.Path;
 import haxe.Serializer;
 import haxe.Unserializer;
 import openfl.errors.Error;
+import openfl.errors.TypeError;
 import openfl.events.EventDispatcher;
 import openfl.utils._internal.AMFSharedObject;
 import openfl.utils.ByteArray;
@@ -199,7 +200,14 @@ class SharedObject extends EventDispatcher
 	**/
 	public static var defaultObjectEncoding:ObjectEncoding = ObjectEncoding.DEFAULT;
 
-	// @:noCompletion @:dox(hide) @:require(flash11_7) public static var preventBackup:Bool;
+	/**
+		Whether the shared objects of the program are kept out of the backups
+		that iOS makes.
+
+		OpenFL does not do that: this is `false`, and setting it does nothing,
+		as in AIR on the systems that have no such backups.
+	**/
+	public static var preventBackup(get, set):Bool;
 
 	/**
 		Indicates the object on which callback methods are invoked. The
@@ -314,6 +322,16 @@ class SharedObject extends EventDispatcher
 		untyped global.Object.defineProperty(SharedObject.prototype, "size", {
 			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_size (); }")
 		});
+		untyped global.Object.defineProperty(SharedObject, "preventBackup", {
+			get: function()
+			{
+				return SharedObject.get_preventBackup();
+			},
+			set: function(value)
+			{
+				return SharedObject.set_preventBackup(value);
+			}
+		});
 	}
 	#end
 
@@ -390,7 +408,18 @@ class SharedObject extends EventDispatcher
 	}
 	#end
 
-	// @:noCompletion @:dox(hide) public static function deleteAll (url:String):Int;
+	/**
+		Meant to delete all shared objects of a domain. AIR has no such thing,
+		and neither has OpenFL: it throws an error for any URL.
+
+		@param url The domain or path.
+		@throws TypeError The URL is `null`.
+		@throws Error     The feature is not available.
+	**/
+	public static function deleteAll(url:String):Int
+	{
+		return __refuseURL(url);
+	}
 
 	/**
 		Immediately writes a locally persistent shared object to a local file. If
@@ -489,7 +518,19 @@ class SharedObject extends EventDispatcher
 		return SharedObjectFlushStatus.FLUSHED;
 	}
 
-	// @:noCompletion @:dox(hide) public static function getDiskUsage (url:String):Int;
+	/**
+		Meant to tell how much of the disk the shared objects of a domain take.
+		AIR has no such thing, and neither has OpenFL: it throws an error for
+		any URL. `size` tells it of one shared object.
+
+		@param url The domain or path.
+		@throws TypeError The URL is `null`.
+		@throws Error     The feature is not available.
+	**/
+	public static function getDiskUsage(url:String):Int
+	{
+		return __refuseURL(url);
+	}
 
 	/**
 		Returns a reference to a locally persistent shared object that is only
@@ -657,7 +698,7 @@ class SharedObject extends EventDispatcher
 
 		if (!allowed)
 		{
-			throw new Error("Error #2134: Cannot create SharedObject.");
+			throw new Error("Error #2134: Cannot create SharedObject.", 2134);
 			return null;
 		}
 
@@ -968,6 +1009,15 @@ class SharedObject extends EventDispatcher
 		#end
 	}
 
+	@:noCompletion private static function __refuseURL(url:String):Int
+	{
+		if (url == null)
+		{
+			throw new TypeError("Error #2007: Parameter url must be non-null.", 2007);
+		}
+		throw new Error("Error #2014: Feature is not available at this time.", 2014);
+	}
+
 	@:noCompletion private static function __resolveClass(name:String):Class<Dynamic>
 	{
 		if (name != null)
@@ -1055,6 +1105,16 @@ class SharedObject extends EventDispatcher
 	}
 
 	// Getters & Setters
+	@:noCompletion private static function get_preventBackup():Bool
+	{
+		return false;
+	}
+
+	@:noCompletion private static function set_preventBackup(value:Bool):Bool
+	{
+		return false;
+	}
+
 	@:noCompletion private function get_size():Int
 	{
 		var encodedData:Bytes = null;

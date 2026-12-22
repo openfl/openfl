@@ -12,6 +12,7 @@ class Tests
 		runner.addCase(new DictionaryTest());
 		runner.addCase(new EndianTest());
 		runner.addCase(new JSONTest());
+		runner.addCase(new LibTest());
 		runner.addCase(new MemoryTest());
 		runner.addCase(new NamespaceTest());
 		runner.addCase(new ProxyTest());

@@ -1,5 +1,7 @@
 package;
 
+import openfl.errors.TypeError;
+import openfl.errors.Error;
 import haxe.io.Bytes;
 import openfl.net.ObjectEncoding;
 import openfl.net.SharedObject;
@@ -302,4 +304,48 @@ class SharedObjectExternal implements IExternalizable
 	public function readExternal(input:IDataInput):Void {}
 
 	public function writeExternal(output:IDataOutput):Void {}
+
+	public function test_preventBackup()
+	{
+		Assert.isFalse(SharedObject.preventBackup);
+		SharedObject.preventBackup = true;
+		Assert.isFalse(SharedObject.preventBackup);
+	}
+
+	public function test_of_domain()
+	{
+		// AIR 32 has the two methods, but not what they do
+		var calls:Array<String->Int> = [SharedObject.deleteAll, SharedObject.getDiskUsage];
+		for (call in calls)
+		{
+			for (url in ["", "localhost", "http://www.example.com/"])
+			{
+				var id = 0;
+				try
+				{
+					call(url);
+				}
+				catch (e:Error)
+				{
+					id = e.errorID;
+				}
+				Assert.equals(2014, id);
+			}
+			Assert.raises(function() call(null), TypeError);
+		}
+	}
+
+	public function test_getLocal_name_error()
+	{
+		var id = 0;
+		try
+		{
+			SharedObject.getLocal("a b");
+		}
+		catch (e:Error)
+		{
+			id = e.errorID;
+		}
+		Assert.equals(2134, id);
+	}
 }
