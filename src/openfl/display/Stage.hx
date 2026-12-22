@@ -1028,6 +1028,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	#end
 	@:noCompletion private var __deltaTime:Int;
 	@:noCompletion private var __dirty:Bool;
+	@:noCompletion private var __contextMenuDisplayed:Bool;
 	@:noCompletion private var __displayMatrix:Matrix;
 	@:noCompletion private var __displayRect:Rectangle;
 	@:noCompletion private var __displayState:StageDisplayState;
@@ -1525,6 +1526,27 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			result = super.__dispatchEvent(event);
 		}
 		return result;
+	}
+
+	// Returns whether a menu was displayed
+	@:noCompletion private function __dispatchContextMenu(target:InteractiveObject, stack:Array<DisplayObject>, targetPoint:Point):Bool
+	{
+		var event = MouseEvent.__create(MouseEvent.CONTEXT_MENU, 2, 0, __mouseX, __mouseY, target.__globalToLocal(targetPoint, new Point()), target);
+		event.cancelable = true;
+		// In Flash the button is still down. Lime asks for menus to open once it is up: on some
+		// platforms, a menu that opens before takes the release, and the next press is lost.
+		event.buttonDown = true;
+
+		__contextMenuDisplayed = false;
+		__dispatchStack(event, stack);
+
+		// An item may close the window
+		if (event.__updateAfterEventFlag && window != null)
+		{
+			__renderAfterEvent();
+		}
+
+		return __contextMenuDisplayed;
 	}
 
 	@:noCompletion private function __dispatchPendingMouseEvent():Void
@@ -2362,6 +2384,19 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 	}
 
+	#if (js && html5)
+	@:noCompletion private function __hasContextMenu(target:InteractiveObject):Bool
+	{
+		while (target != null)
+		{
+			if (target.contextMenu != null) return true;
+			target = target.parent;
+		}
+
+		return false;
+	}
+	#end
+
 	@:noCompletion private function __onLimeMouseDown(window:Window, x:Float, y:Float, button:Int):Void
 	{
 		if (this.window == null || this.window != window) return;
@@ -2377,7 +2412,13 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		__onMouse(type, Std.int(x * window.scale), Std.int(y * window.scale), button);
 
-		if (!showDefaultContextMenu && button == 2)
+		var hidesDefaultContextMenu = !showDefaultContextMenu;
+		#if (js && html5)
+		// Some browsers show their menu when the button is pressed, before the menu of the object
+		if (__hasContextMenu(__mouseDownRight)) hidesDefaultContextMenu = true;
+		#end
+
+		if (hidesDefaultContextMenu && button == 2)
 		{
 			window.onMouseDown.cancel();
 		}
@@ -3078,6 +3119,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (target == null) target = this;
 
+		var eventTarget = target;
+		var eventStack = stack;
 		var clickType:String = null;
 		var supportsClickCount = false;
 
@@ -3184,12 +3227,20 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 					supportsClickCount = true;
 
 				case MouseEvent.RIGHT_MOUSE_UP:
-					if (__mouseDownRight == target)
+					var mouseDownTarget = __mouseDownRight;
+					__mouseDownRight = null;
+
+					if (mouseDownTarget != null && __dispatchContextMenu(target, stack, targetPoint))
+					{
+						// As in AIR, the menu takes the click, and only the stage hears of the release
+						eventTarget = this;
+						eventStack = [this];
+					}
+					else if (mouseDownTarget == target)
 					{
 						clickType = MouseEvent.RIGHT_CLICK;
 					}
 
-					__mouseDownRight = null;
 					supportsClickCount = true;
 
 				default:
@@ -3208,19 +3259,19 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		{
 			var event:MouseEvent = null;
 
-			var clickCount = #if (lime >= "8.1.0") supportsClickCount ? window.clickCount : 0 #else 0 #end;
+			var clickCount = #if (lime >= "8.1.0") supportsClickCount && window != null ? window.clickCount : 0 #else 0 #end;
 			#if openfl_pool_events
 			event = MouseEvent.__pool.get();
 			event.type = type;
 			event.stageX = __mouseX;
 			event.stageY = __mouseY;
-			var local = target.__globalToLocal(targetPoint, localPoint);
+			var local = eventTarget.__globalToLocal(targetPoint, localPoint);
 			event.localX = local.x;
 			event.localY = local.y;
-			event.target = target;
+			event.target = eventTarget;
 			event.clickCount = clickCount;
 			#else
-			event = MouseEvent.__create(type, button, clickCount, __mouseX, __mouseY, target.__globalToLocal(targetPoint, localPoint), target);
+			event = MouseEvent.__create(type, button, clickCount, __mouseX, __mouseY, eventTarget.__globalToLocal(targetPoint, localPoint), eventTarget);
 			#end
 
 			if (type == MouseEvent.MOUSE_MOVE)
@@ -3231,7 +3282,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 				__mouseMovementY = 0;
 			}
 
-			__dispatchStack(event, stack);
+			__dispatchStack(event, eventStack);
 
 			if (event.__updateAfterEventFlag)
 			{
@@ -4533,6 +4584,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function get_supportedOrientations():Vector<StageOrientation>
 	{
 		return new Vector<StageOrientation>();
+	}
+
+	@:noCompletion private override function set_contextMenu(value:NativeMenu):NativeMenu
+	{
+		throw new IllegalOperationError("Error #2071: The Stage class does not implement this property or method.", 2071);
 	}
 
 	@:noCompletion private override function get_tabEnabled():Bool
