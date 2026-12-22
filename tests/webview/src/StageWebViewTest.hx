@@ -937,6 +937,14 @@ class StageWebViewTest extends Test
 		other.assignFocus();
 		Assert.same(["focusOut", "other focusIn"], events);
 
+		// and keeps it when the first one leaves
+		events = [];
+		view.stage = null;
+		view.stage = stage;
+		stage.focus = field;
+		Assert.same(["other focusOut", "stage focusIn"], events);
+		other.assignFocus();
+
 		// a listener has the last word
 		view.addEventListener(FocusEvent.FOCUS_IN, function(_) stage.focus = field);
 		events = [];
