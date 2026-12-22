@@ -2,6 +2,7 @@ package openfl.events;
 
 #if !flash
 // import openfl.utils.ObjectPool;
+import openfl.display.FocusDirection;
 import openfl.display.InteractiveObject;
 
 /**
@@ -111,6 +112,14 @@ class FocusEvent extends Event
 	#end
 
 	/**
+		The direction from which the focus was assigned: the `direction`
+		parameter of the Stage `assignFocus()` method. When the focus changed in
+		any other way, and for all events but `focusIn`, this is
+		`FocusDirection.NONE`.
+	**/
+	public var direction:FocusDirection;
+
+	/**
 		The key code value of the key pressed to trigger a
 		`keyFocusChange` event.
 	**/
@@ -162,20 +171,24 @@ class FocusEvent extends Event
 							 activated.
 		@param keyCode       Indicates the code of the key pressed to trigger a
 							 `keyFocusChange` event.
+		@param direction     Indicates from which direction the focus was
+							 assigned, as one of the constants of the
+							 FocusDirection class.
 	**/
 	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, relatedObject:InteractiveObject = null, shiftKey:Bool = false,
-			keyCode:Int = 0)
+			keyCode:Int = 0, direction:FocusDirection = NONE)
 	{
 		super(type, bubbles, cancelable);
 
 		this.keyCode = keyCode;
 		this.shiftKey = shiftKey;
 		this.relatedObject = relatedObject;
+		this.direction = direction;
 	}
 
 	public override function clone():FocusEvent
 	{
-		var event = new FocusEvent(type, bubbles, cancelable, relatedObject, shiftKey, keyCode);
+		var event = new FocusEvent(type, bubbles, cancelable, relatedObject, shiftKey, keyCode, direction);
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;
@@ -184,7 +197,7 @@ class FocusEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("FocusEvent", ["type", "bubbles", "cancelable", "relatedObject", "shiftKey", "keyCode"]);
+		return __formatToString("FocusEvent", ["type", "bubbles", "cancelable", "relatedObject", "shiftKey", "keyCode", "direction"]);
 	}
 
 	@:noCompletion private override function __init():Void
@@ -193,6 +206,7 @@ class FocusEvent extends Event
 		keyCode = 0;
 		shiftKey = false;
 		relatedObject = null;
+		direction = NONE;
 	}
 }
 #else

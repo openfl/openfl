@@ -586,7 +586,7 @@ class NativeDragTest extends Test
 		// The first of copy, move and link that is allowed
 		for (expected in ["1 copy true false false", "2 move false true false", "4 link false false true", "6 move false true true", "5 copy true false true"])
 		{
-			var actions = Std.parseInt(expected);
+			var actions:Int = Std.parseInt(expected);
 			var given = null;
 			onDrag = function(event)
 			{
