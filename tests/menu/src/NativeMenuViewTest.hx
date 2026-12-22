@@ -6,6 +6,7 @@ import lime.ui.KeyCode;
 import lime.ui.KeyModifier;
 import lime.ui.Menu as LimeMenu;
 import lime.ui.MenuItem as LimeMenuItem;
+import lime.ui.MouseButton;
 import lime.ui.Window as LimeWindow;
 import openfl.desktop.Clipboard;
 import openfl.desktop.ClipboardFormats;
@@ -34,6 +35,7 @@ import utest.Assert;
 **/
 @:access(lime.ui.Menu)
 @:access(lime.ui.MenuItem)
+@:access(lime.ui.Window)
 @:access(openfl.display.NativeMenu)
 @:access(openfl.display.Stage)
 @:access(openfl.display._internal.NativeMenuView)
@@ -54,6 +56,7 @@ class NativeMenuViewTest extends MenuTest
 	private var root:Sprite;
 	private var show:Function;
 	private var stage:Stage;
+	private var window:LimeWindow;
 
 	public function setup():Void
 	{
@@ -63,6 +66,7 @@ class NativeMenuViewTest extends MenuTest
 		stage = TestStage.get();
 		root = new Sprite();
 		stage.addChild(root);
+		window = stage.window;
 		// The stage of the tests has no window that could show a cursor
 		Mouse.__hidden = true;
 
@@ -85,6 +89,9 @@ class NativeMenuViewTest extends MenuTest
 	{
 		NativeMenuView.show = cast show;
 		Mouse.__hidden = false;
+		stage.showDefaultContextMenu = true;
+		stage.window = window;
+		window.__backend = null;
 		stage.removeChild(root);
 	}
 
@@ -336,6 +343,10 @@ class NativeMenuViewTest extends MenuTest
 		Assert.equals(0, menu.getItemAt(1).submenu.__views.length);
 		view.update();
 		Assert.equals("a,sub[in],b", shown(view.menu));
+		menu.getItemAt(1).submenu.addItem(new NativeMenuItem("in 2"));
+		Assert.equals("a,sub[in],b", shown(view.menu));
+		view.update();
+		Assert.equals("a,sub[in,in 2],b", shown(view.menu));
 	}
 
 	public function test_oneItemTwiceInCustomItems():Void
@@ -466,6 +477,17 @@ class NativeMenuViewTest extends MenuTest
 		});
 		new NativeMenuView(menu).menu.items[0].onSelect.dispatch();
 		Assert.equals(other, again.target);
+
+		// In AIR 32, so is one that has been round
+		var kept:Event = null;
+		menu = menuOf(["b"]);
+		item = menu.getItemAt(0);
+		menu.addEventListener(Event.SELECT, function(event) kept = event);
+		new NativeMenuView(menu).menu.items[0].onSelect.dispatch();
+		other.dispatchEvent(kept);
+		Assert.equals(item, kept.target);
+		Assert.equals(other, again.target);
+		Assert.notEquals(kept, again);
 	}
 
 	public function test_display():Void
@@ -517,7 +539,79 @@ class NativeMenuViewTest extends MenuTest
 		Assert.isNull(popups[2].y);
 		Assert.isNull(popups[3].x);
 		Assert.isNull(popups[3].y);
+
+		// The matrix of the stage spoils both when one is not a number, so ask the view itself too
+		var view = new NativeMenuView(menu);
+		view.popup(stage.window, Math.NaN, 30);
+		view.popup(stage.window, 20, Math.NaN);
+		Assert.isNull(popups[4].x);
+		Assert.isNull(popups[4].y);
+		Assert.isNull(popups[5].x);
+		Assert.isNull(popups[5].y);
 	}
+
+	// Closes the window of the stage, as it does itself when the window is closed
+	private function closeWindow():Void
+	{
+		stage.window = null;
+		entries.push("closed");
+	}
+
+	public function test_windowClosedBeforeTheMenuIsShown():Void
+	{
+		// The events are dispatched, as for any menu that is not shown, and the click goes on
+		var sprite = box(50, "sprite");
+		var menu = menuOf(["a"]);
+		log(entries, menu, "menu", MENU_EVENTS);
+		menu.addEventListener(Event.PREPARING, function(_) closeWindow());
+		sprite.contextMenu = menu;
+		rightClick(60, 20);
+		Assert.same([
+			"sprite rightMouseDown",
+			"sprite contextMenu",
+			"menu menuSelect",
+			"menu preparing",
+			"closed",
+			"menu displaying",
+			"sprite rightMouseUp",
+			"sprite rightClick"
+		], entries);
+		Assert.equals(0, popups.length);
+	}
+
+	public function test_itemThatClosesTheWindow():Void
+	{
+		var sprite = box(50, "sprite");
+		var menu = menuOf(["Close"]);
+		menu.addEventListener(Event.SELECT, function(_) closeWindow());
+		// There is nothing left to draw on
+		sprite.addEventListener(MouseEvent.CONTEXT_MENU, function(event:MouseEvent) event.updateAfterEvent());
+		sprite.contextMenu = menu;
+		onPopup = function(limeMenu) limeMenu.items[0].onSelect.dispatch();
+		rightClick(60, 20);
+		Assert.same(["sprite rightMouseDown", "sprite contextMenu", "closed"], entries);
+	}
+
+	public function test_itemThatRemovesTheObject():Void
+	{
+		var sprite = box(50, "sprite");
+		var menu = menuOf(["Delete"]);
+		menu.addEventListener(Event.SELECT, function(_) root.removeChild(sprite));
+		sprite.contextMenu = menu;
+		root.contextMenu = menuOf(["other"]);
+		onPopup = function(limeMenu)
+		{
+			entries.push("shows " + shown(limeMenu));
+			limeMenu.items[0].onSelect.dispatch();
+		};
+		var onStage = function(event:MouseEvent) entries.push((event.target == stage ? "stage " : "other ") + event.type);
+		stage.addEventListener(MouseEvent.RIGHT_MOUSE_UP, onStage);
+		rightClick(60, 20);
+		stage.removeEventListener(MouseEvent.RIGHT_MOUSE_UP, onStage);
+		Assert.isNull(sprite.parent);
+		Assert.same(["sprite rightMouseDown", "sprite contextMenu", "shows Delete", "stage rightMouseUp"], entries);
+	}
+
 
 	public function test_displayWithNothingToShow():Void
 	{
@@ -683,6 +777,10 @@ class NativeMenuViewTest extends MenuTest
 		// A key that has no name in Keyboard
 		Assert.isNull(window.getItemAt(1).keyEquivalent);
 
+		// A separator has no key, and the codes of keys that type no character start here
+		Assert.isNull(menu.getItemAt(1).keyEquivalent);
+		Assert.isNull(NativeMenuView.getKeyEquivalent(cast 0x40000000));
+
 		// The items do what the system makes them do, in any menu, and so do copies
 		Assert.equals("terminate:", new NativeMenuView(menu).menu.items[0].__systemAction);
 		Assert.equals("terminate:", new NativeMenuView(menu.clone()).menu.items[0].__systemAction);
@@ -780,6 +878,118 @@ class NativeMenuViewTest extends MenuTest
 		Assert.equals(20.0, popups[0].y);
 	}
 
+	public function test_rightClickOnItemOfSubmenu():Void
+	{
+		// AIR 32 gives the objects of the click to an item at any depth
+		var sprite = box(50, "sprite");
+		var submenu = new NativeMenu();
+		var item = new ContextMenuItem("item");
+		submenu.addItem(item);
+		var menu = new ContextMenu();
+		menu.addSubmenu(submenu, "sub");
+		root.contextMenu = menu;
+		var selected:ContextMenuEvent = null;
+		item.addEventListener(ContextMenuEvent.MENU_ITEM_SELECT, function(event) selected = event);
+		onPopup = function(limeMenu) limeMenu.items[0].submenu.items[0].onSelect.dispatch();
+		rightClick(60, 20);
+		Assert.equals(sprite, selected.mouseTarget);
+		Assert.equals(root, selected.contextMenuOwner);
+	}
+
+	#if sys
+	public function test_updateAfterEvent():Void
+	{
+		var sprite = box(50, "sprite");
+		var backend:TestWindowBackend = Type.createEmptyInstance(TestWindowBackend);
+		backend.rendered = 0;
+		stage.window.__backend = backend;
+		rightClick(60, 20);
+		Assert.equals(0, backend.rendered);
+		sprite.addEventListener(MouseEvent.CONTEXT_MENU, function(event:MouseEvent) event.updateAfterEvent());
+		rightClick(60, 20);
+		Assert.equals(1, backend.rendered);
+	}
+	#end
+
+	// Presses a button as Lime tells of it, and returns whether that keeps the browser's own menu away
+	private function hidesDefaultMenu(x:Float, y:Float, button:MouseButton):Bool
+	{
+		stage.window.onMouseDown = new lime.app.Event<Float->Float->MouseButton->Void>();
+		stage.__onLimeMouseDown(stage.window, x, y, button);
+		var canceled = stage.window.onMouseDown.canceled;
+		mouse(button == MouseButton.RIGHT ? MouseEvent.RIGHT_MOUSE_UP : MouseEvent.MOUSE_UP, x, y, button);
+		return canceled;
+	}
+
+	public function test_defaultContextMenu():Void
+	{
+		var sprite = box(50, "sprite");
+		var isBrowser = #if (js && html5) true #else false #end;
+
+		Assert.isFalse(hidesDefaultMenu(60, 20, MouseButton.RIGHT));
+		stage.showDefaultContextMenu = false;
+		Assert.isTrue(hidesDefaultMenu(60, 20, MouseButton.RIGHT));
+		Assert.isFalse(hidesDefaultMenu(60, 20, MouseButton.LEFT));
+		stage.showDefaultContextMenu = true;
+
+		// The menu of an object takes the place of the one of the browser, also for what is in the object
+		root.contextMenu = menuOf(["a"]);
+		Assert.equals(isBrowser, hidesDefaultMenu(60, 20, MouseButton.RIGHT));
+		Assert.isFalse(hidesDefaultMenu(60, 20, MouseButton.LEFT));
+		// There is no object here
+		Assert.isFalse(hidesDefaultMenu(300, 200, MouseButton.RIGHT));
+		root.contextMenu = null;
+		sprite.contextMenu = menuOf(["a"]);
+		Assert.equals(isBrowser, hidesDefaultMenu(60, 20, MouseButton.RIGHT));
+	}
+
+	#if (js && html5)
+	// What the page shows of the menus that are open
+	private function drawn():Array<String>
+	{
+		return [for (label in js.Browser.document.querySelectorAll(".lime-menu .lime-menu-label")) label.textContent];
+	}
+
+	public function test_menuInThePage():Void
+	{
+		// Browsers let Lime draw the menu, so here a real one can be shown
+		NativeMenuView.show = cast show;
+		var backend:lime._internal.backend.html5.HTML5Window = Type.createEmptyInstance(lime._internal.backend.html5.HTML5Window);
+		@:privateAccess backend.parent = stage.window;
+		stage.window.__backend = backend;
+
+		box(50, "sprite");
+		var menu = new ContextMenu();
+		menu.customItems = [new ContextMenuItem("a"), new ContextMenuItem("b")];
+		logAll(menu, "menu");
+		menu.addEventListener(Event.DISPLAYING, function(_) menu.getItemAt(0).label = "A");
+		root.contextMenu = menu;
+		rightClick(60, 20);
+		Assert.same(["A", "b"], drawn());
+
+		entries.splice(0, entries.length);
+		var rows = js.Browser.document.querySelectorAll(".lime-menu .lime-menu-item");
+		rows[1].dispatchEvent(new js.html.MouseEvent("mouseup"));
+		Assert.same(["b select", "menu select", "b menuItemSelect"], entries);
+		Assert.same([], drawn());
+	}
+
+	public function test_commandKeyInABrowserOnMac():Void
+	{
+		var navigator = js.Browser.navigator;
+		for (platform in ["MacIntel", "iPhone", "iPad", "Win32", "Linux x86_64"])
+		{
+			js.lib.Object.defineProperty(navigator, "platform", {value: platform, configurable: true});
+			var isMac = platform != "Win32" && platform != "Linux x86_64";
+			Assert.same([isMac ? Keyboard.COMMAND : Keyboard.CONTROL], new NativeMenuItem("a").keyEquivalentModifiers);
+			Assert.equals(isMac ? KeyModifier.META : KeyModifier.CTRL, limeKey("k", null).keyModifier);
+			Assert.equals(isMac ? KeyModifier.META : KeyModifier.NONE, limeKey("k", [Keyboard.COMMAND]).keyModifier);
+		}
+		// The browser's own again
+		js.Syntax.delete(navigator, "platform");
+	}
+	#end
+
 	public function test_rightClickWithoutMenu():Void
 	{
 		box(50, "sprite");
@@ -849,4 +1059,16 @@ class NativeMenuViewTest extends MenuTest
 		Assert.equals(0, popups.length);
 	}
 }
+
+#if sys
+private class TestWindowBackend extends lime._internal.backend.native.NativeWindow
+{
+	public var rendered:Int;
+
+	public override function render():Void
+	{
+		rendered++;
+	}
+}
+#end
 #end
