@@ -253,6 +253,51 @@ class MessageChannelTest extends Test
 		}, 50);
 	}
 
+	@:timeout(3000)
+	public function testStateEventAfterMessageEvents(async:Async):Void
+	{
+		channel = createChannel("a");
+		channel.send(1);
+
+		Timer.delay(function()
+		{
+			channel.close();
+
+			Timer.delay(function()
+			{
+				channel.receive();
+
+				Timer.delay(function()
+				{
+					Assert.equals("a message open true,a state closing true,a state closed false", log.join(","));
+					// It is closed already
+					channel.close();
+
+					Timer.delay(function()
+					{
+						Assert.equals("a message open true,a state closing true,a state closed false", log.join(","));
+						async.done();
+					}, 50);
+				}, 50);
+			}, 50);
+		}, 50);
+	}
+
+	public function testStateChangesInMessageListener(async:Async):Void
+	{
+		channel = createChannel("a");
+		channel.addEventListener(Event.CHANNEL_MESSAGE, function(_) channel.receive());
+		channel.send(1);
+		channel.close();
+
+		Timer.delay(function()
+		{
+			// It was closing when the message's event came, and closed before that of the state did
+			Assert.equals("a message closing true,a state closed false", log.join(","));
+			async.done();
+		}, 50);
+	}
+
 	public function testSendFromListener(async:Async):Void
 	{
 		var received:Array<Int> = [];
@@ -305,6 +350,17 @@ class MessageChannelTest extends Test
 			Assert.isNull(MessageChannel.__eventsTimer);
 			async.done();
 		}, 50);
+	}
+
+	public function testOneTimerForAllEvents():Void
+	{
+		channel.send(1);
+		var timer = MessageChannel.__eventsTimer;
+		Assert.notNull(timer);
+		channel.send(2);
+		Assert.isTrue(MessageChannel.__eventsTimer == timer);
+		MessageChannel.__dispatchEvents();
+		Assert.isNull(MessageChannel.__eventsTimer);
 	}
 
 	// AIR may let other code run between them too, but not after each. Here a listener that always answers cannot stop it.

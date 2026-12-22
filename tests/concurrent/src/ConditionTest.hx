@@ -60,6 +60,9 @@ class ConditionTest extends Test
 		var condition = new Condition(new Mutex());
 		condition.mutex.lock();
 		condition.notify();
+		// Nobody waits for the mutex because of it
+		Assert.isTrue(condition.mutex.tryLock());
+		condition.mutex.unlock();
 		condition.notifyAll();
 		// Nobody waited, so it is lost
 		Assert.isTrue(condition.wait(1));
