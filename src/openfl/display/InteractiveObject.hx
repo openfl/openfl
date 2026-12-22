@@ -1312,6 +1312,9 @@ class InteractiveObject extends DisplayObject
 
 	@:noCompletion private override function __displayContextMenu(event:Event):Void
 	{
+		// An item may remove this object, so that it has no stage any more
+		var stage = this.stage;
+
 		if (__contextMenu == null || stage == null || event.eventPhase == CAPTURING_PHASE || event.__preventDefault || event.__isCanceledNow) return;
 
 		var mouseEvent:MouseEvent = cast event;

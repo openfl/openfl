@@ -473,9 +473,9 @@ class NativeMenu extends EventDispatcher
 	{
 		var event = new Event(Event.SELECT);
 		event.target = item;
+		// A listener that dispatches it again, now or later, dispatches a copy, as in AIR
 		event.__dispatching = true;
 		__dispatchEvent(event);
-		event.__dispatching = false;
 	}
 
 	// Returns whether the menu is shown. The two objects are for the events of a ContextMenuItem.

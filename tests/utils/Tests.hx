@@ -7,6 +7,7 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new AMFTest());
+		runner.addCase(new ByteArrayAtomicTest());
 		runner.addCase(new ByteArrayTest());
 		runner.addCase(new CompressionAlgorithmTest());
 		runner.addCase(new DictionaryTest());

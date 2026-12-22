@@ -304,7 +304,8 @@ class NativeApplication extends EventDispatcher
 		__menu = value;
 
 		#if (lime >= "8.4.0")
-		if (supportsMenu && LimeApplication.current != null)
+		// Where supportsMenu is false, Lime keeps the menu and displays nothing
+		if (LimeApplication.current != null)
 		{
 			var previousView = __menuView;
 			__menuView = value != null ? new NativeMenuView(value, true) : null;
