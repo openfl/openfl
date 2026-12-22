@@ -4,6 +4,7 @@ package openfl.display;
 import haxe.CallStack;
 import haxe.ds.ArraySort;
 import openfl.utils._internal.Log;
+import openfl.utils._internal.GestureRecognizer;
 import openfl.utils._internal.TouchData;
 import openfl.display3D.Context3D;
 import openfl.display.Application as OpenFLApplication;
@@ -13,22 +14,28 @@ import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
 import openfl.events.FocusEvent;
 import openfl.events.FullScreenEvent;
+import openfl.events.GestureEvent;
+import openfl.events.GesturePhase;
 import openfl.events.KeyboardEvent;
 import openfl.events.MouseEvent;
 import openfl.events.StageOrientationEvent;
 import openfl.events.TextEvent;
 import openfl.events.TouchEvent;
+import openfl.events.TransformGestureEvent;
 import openfl.events.UncaughtErrorEvent;
 import openfl.events.UncaughtErrorEvents;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.geom.Transform;
+import openfl.system.Capabilities;
 import openfl.text.TextField;
 import openfl.ui.GameInput;
 import openfl.ui.Keyboard;
 import openfl.ui.Mouse;
 import openfl.ui.MouseCursor;
+import openfl.ui.Multitouch;
+import openfl.ui.MultitouchInputMode;
 #if lime
 import lime.app.Application;
 import lime.app.IModule;
@@ -1074,7 +1081,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __vsyncEnabled:Bool = false;
 	@:noCompletion private var __wasFullscreen:Bool;
 	#if lime
+	@:noCompletion private var __gestures:GestureRecognizer;
+	// What the pan, zoom and rotation being made began on
+	@:noCompletion private var __gestureTarget:InteractiveObject;
 	@:noCompletion private var __primaryTouch:Touch;
+	#if (js && html5)
+	// Whether the next mouse event is the one Lime makes of the touch before it, which mapTouchToMouse turned off
+	@:noCompletion private var __skipMouseEvent:Bool = false;
+	#end
 	#end
 	private var __oldStageOrientation:StageOrientation = UNKNOWN;
 
@@ -2366,6 +2380,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	{
 		if (this.window == null || this.window != window) return;
 
+		#if (js && html5)
+		if (__skipMouseEvent)
+		{
+			__skipMouseEvent = false;
+			return;
+		}
+		#end
+
 		__dispatchPendingMouseEvent();
 
 		var type = switch (button)
@@ -2386,6 +2408,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __onLimeMouseMove(window:Window, x:Float, y:Float):Void
 	{
 		if (this.window == null || this.window != window) return;
+
+		#if (js && html5)
+		if (__skipMouseEvent)
+		{
+			__skipMouseEvent = false;
+			return;
+		}
+		#end
 
 		// Lime dispatches onMouseMoveRelative right after onMouseMove, so the
 		// move event stays pending until its movement has been added. With
@@ -2423,6 +2453,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __onLimeMouseUp(window:Window, x:Float, y:Float, button:Int):Void
 	{
 		if (this.window == null || this.window != window) return;
+
+		#if (js && html5)
+		if (__skipMouseEvent)
+		{
+			__skipMouseEvent = false;
+			return;
+		}
+		#end
 
 		__dispatchPendingMouseEvent();
 
@@ -2775,12 +2813,12 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			__primaryTouch = null;
 		}
 
-		__onTouch(TouchEvent.TOUCH_END, touch, isPrimaryTouchPoint, true, #if (lime >= "8.4.0") Touch.onCancel.timestamp #else Lib.getTimer() #end);
+		__onTouchInput(TouchEvent.TOUCH_END, touch, isPrimaryTouchPoint, true, #if (lime >= "8.4.0") Touch.onCancel.timestamp #else Lib.getTimer() #end);
 	}
 
 	@:noCompletion private function __onLimeTouchMove(touch:Touch):Void
 	{
-		__onTouch(TouchEvent.TOUCH_MOVE, touch, __primaryTouch == touch, false, #if (lime >= "8.4.0") Touch.onMove.timestamp #else Lib.getTimer() #end);
+		__onTouchInput(TouchEvent.TOUCH_MOVE, touch, __primaryTouch == touch, false, #if (lime >= "8.4.0") Touch.onMove.timestamp #else Lib.getTimer() #end);
 	}
 
 	@:noCompletion private function __onLimeTouchEnd(touch:Touch):Void
@@ -2791,7 +2829,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			__primaryTouch = null;
 		}
 
-		__onTouch(TouchEvent.TOUCH_END, touch, isPrimaryTouchPoint, false, #if (lime >= "8.4.0") Touch.onEnd.timestamp #else Lib.getTimer() #end);
+		__onTouchInput(TouchEvent.TOUCH_END, touch, isPrimaryTouchPoint, false, #if (lime >= "8.4.0") Touch.onEnd.timestamp #else Lib.getTimer() #end);
 	}
 
 	@:noCompletion private function __onLimeTouchStart(touch:Touch):Void
@@ -2801,14 +2839,30 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			__primaryTouch = touch;
 		}
 
-		__onTouch(TouchEvent.TOUCH_BEGIN, touch, __primaryTouch == touch, false, #if (lime >= "8.4.0") Touch.onStart.timestamp #else Lib.getTimer() #end);
+		__onTouchInput(TouchEvent.TOUCH_BEGIN, touch, __primaryTouch == touch, false, #if (lime >= "8.4.0") Touch.onStart.timestamp #else Lib.getTimer() #end);
 	}
 
 	@:noCompletion private function __onLimeUpdate(deltaTime:Int):Void
 	{
 		__deltaTime = deltaTime;
 
+		#if (js && html5)
+		__skipMouseEvent = false;
+		#end
+
 		__dispatchPendingMouseEvent();
+
+		if (__gestures != null)
+		{
+			if (Multitouch.inputMode == MultitouchInputMode.GESTURE)
+			{
+				__gestures.update(Lib.getTimer());
+			}
+			else
+			{
+				__gestures.clear();
+			}
+		}
 	}
 
 	@:noCompletion private function __onLimeWindowActivate(window:Window):Void
@@ -2831,6 +2885,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 
 		__primaryTouch = null;
+		if (__gestures != null) __gestures.clear();
 
 		var event:Event = null;
 
@@ -2936,6 +2991,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		if (this.window == null || this.window != window) return;
 
 		__primaryTouch = null;
+		if (__gestures != null) __gestures.clear();
 
 		var event:Event = null;
 
@@ -3577,11 +3633,122 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__displayMatrix.__transformInversePoint(point);
 	}
 
-	// With Lime 8.4 or later, timestamp is when the platform took the input, on the clock of Lib.getTimer()
-	@:noCompletion private function __onTouch(type:String, touch:Touch, isPrimaryTouchPoint:Bool, isTouchPointCanceled:Bool = false, timestamp:Float = -1):Void
+	// What a touch is depends on the input mode: an event, a part of a gesture, or nothing but the mouse Lime makes of it
+	@:noCompletion private function __onTouchInput(type:String, touch:Touch, isPrimaryTouchPoint:Bool, isTouchPointCanceled:Bool, timestamp:Float):Void
 	{
 		if (timestamp < 0) timestamp = Lib.getTimer();
 
+		if (Multitouch.inputMode == MultitouchInputMode.TOUCH_POINT)
+		{
+			__onTouch(type, touch, isPrimaryTouchPoint, isTouchPointCanceled, timestamp);
+		}
+		else
+		{
+			if (type == TouchEvent.TOUCH_END) __releaseTouchData(touch.id);
+			if (Multitouch.inputMode == MultitouchInputMode.GESTURE) __onGestureTouch(type, touch, isTouchPointCanceled, timestamp);
+		}
+
+		#if (js && html5)
+		// Lime dispatches the mouse event of the first touch next. A canceled touch has none.
+		if (isPrimaryTouchPoint && !isTouchPointCanceled && !Multitouch.mapTouchToMouse && window != null && touch.device == window.id)
+		{
+			__skipMouseEvent = true;
+		}
+		#end
+	}
+
+	@:noCompletion private function __onGestureTouch(type:String, touch:Touch, isTouchPointCanceled:Bool, timestamp:Float):Void
+	{
+		if (__gestures == null) __gestures = new GestureRecognizer(__onGesture);
+
+		var point = Point.__pool.get();
+		__getTouchStagePoint(touch, point);
+
+		switch (type)
+		{
+			case TouchEvent.TOUCH_BEGIN:
+				if (!__gestures.hasTouches) __gestures.pointScale = __getPointScale();
+				__gestures.begin(touch.id, point.x, point.y, timestamp);
+
+			case TouchEvent.TOUCH_END:
+				__gestures.end(touch.id, point.x, point.y, timestamp, isTouchPointCanceled);
+
+			default:
+				__gestures.move(touch.id, point.x, point.y);
+		}
+
+		Point.__pool.release(point);
+	}
+
+	// How many units of the stage make a point: about 1/160 of an inch on a phone or tablet, and what the system or the
+	// browser takes for a pixel elsewhere
+	@:noCompletion private function __getPointScale():Float
+	{
+		var pixels = #if mobile Capabilities.screenDPI / 160 #else window.scale #end;
+		var matrix = __displayMatrix;
+		return pixels / Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
+	}
+
+	@:noCompletion private function __onGesture(gesture:Gesture):Void
+	{
+		var target = __gestureTarget;
+
+		// A gesture stays with the object it began on, whether the fingers or the object move on, and a pan, zoom and
+		// rotation of the same fingers have one target
+		if (gesture.phase == GesturePhase.ALL || (gesture.phase == GesturePhase.BEGIN && !__gestures.active))
+		{
+			var hits:Array<DisplayObject> = [];
+			target = __hitTest(gesture.x, gesture.y, false, hits, true, this) ? cast hits[hits.length - 1] : this;
+			if (gesture.phase == GesturePhase.BEGIN) __gestureTarget = target;
+		}
+
+		var local = Point.__pool.get();
+		local.setTo(gesture.x, gesture.y);
+		target.__globalToLocal(local, local);
+
+		var event:GestureEvent;
+
+		if (gesture.type == GestureEvent.GESTURE_TWO_FINGER_TAP)
+		{
+			event = new GestureEvent(gesture.type, true, false, gesture.phase, local.x, local.y, MouseEvent.__ctrlKey, MouseEvent.__altKey,
+				MouseEvent.__shiftKey, MouseEvent.__commandKey, MouseEvent.__controlKey);
+		}
+		else
+		{
+			event = new TransformGestureEvent(gesture.type, true, false, gesture.phase, local.x, local.y, gesture.scale, gesture.scale, gesture.rotation,
+				gesture.offsetX, gesture.offsetY, MouseEvent.__ctrlKey, MouseEvent.__altKey, MouseEvent.__shiftKey, MouseEvent.__commandKey,
+				MouseEvent.__controlKey, gesture.velocity);
+		}
+
+		Point.__pool.release(local);
+
+		var stack:Array<DisplayObject> = [];
+		target.__getInteractive(stack);
+		stack.reverse();
+		__dispatchStack(event, stack);
+
+		if (event.__updateAfterEventFlag)
+		{
+			__renderAfterEvent();
+		}
+
+		if (!__gestures.active && gesture.phase == GesturePhase.END) __gestureTarget = null;
+	}
+
+	@:noCompletion private function __releaseTouchData(touchId:Int):Void
+	{
+		var touchData = __touchData.get(touchId);
+
+		if (touchData != null)
+		{
+			__touchData.remove(touchId);
+			TouchData.__pool.release(touchData);
+		}
+	}
+
+	// With Lime 8.4 or later, timestamp is when the platform took the input, on the clock of Lib.getTimer()
+	@:noCompletion private function __onTouch(type:String, touch:Touch, isPrimaryTouchPoint:Bool, isTouchPointCanceled:Bool, timestamp:Float):Void
+	{
 		var targetPoint = Point.__pool.get();
 		__getTouchStagePoint(touch, targetPoint);
 
@@ -3788,9 +3955,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (releaseTouchData)
 		{
-			__touchData.remove(touchId);
-			touchData.reset();
-			TouchData.__pool.release(touchData);
+			__releaseTouchData(touchId);
 		}
 	}
 	#end

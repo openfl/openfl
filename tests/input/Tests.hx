@@ -9,6 +9,10 @@ class Tests
 		runner.addCase(new ActivityEventTest());
 		runner.addCase(new GameInputEventTest());
 		runner.addCase(new GestureEventTest());
+		#if (lime && !flash)
+		runner.addCase(new GestureRecognizerTest());
+		runner.addCase(new GestureTest());
+		#end
 		runner.addCase(new KeyboardEventTest());
 		runner.addCase(new KeyboardTest());
 		runner.addCase(new MouseEventTest());
