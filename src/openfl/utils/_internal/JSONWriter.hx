@@ -518,6 +518,8 @@ import openfl.utils.Namespace;
 		return StringTools.startsWith(field, "_")
 			|| variables.indexOf(field) >= 0
 			|| getters.indexOf(field) >= 0
+			// hxcpp lists a property that has no variable behind it too
+			|| setters.indexOf(field) >= 0
 			|| hidden.indexOf(field) >= 0;
 	}
 

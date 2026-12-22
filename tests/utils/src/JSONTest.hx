@@ -212,8 +212,10 @@ class JSONTest extends Test
 		{
 			Assert.equals(item[1], numberText(JSON.parse(item[0])), item[0]);
 		}
+		#if !flash
 		// not as AIR, which overruns its buffer here: as many digits as there are
 		Assert.equals("Infinity", numberText(JSON.parse(ones(1300))));
+		#end
 	}
 
 	public function test_parseBigIntegerRounding()
@@ -582,15 +584,20 @@ class JSONTest extends Test
 		// 1000 levels, well within the stack of every target
 		var revive = function(key:String, value:Dynamic):Dynamic return value;
 		Assert.notNull(JSON.parse(nested(1000), revive));
+		#if flash
+		// Flash goes on for as long as its stack lasts
+		var error = catchError(function() JSON.parse(nested(100000), revive));
+		#else
 		var error = catchError(function() JSON.parse(nested(1001), revive));
+		#end
 		Assert.notNull(error);
-		if (error != null)
-		{
-			Assert.equals(1023, error.errorID);
-			Assert.equals("Error #1023: Stack overflow occurred.", error.message);
-		}
+		#if !flash
+		// Flash's own has no number when Haxe code catches it
+		Assert.equals(1023, error.errorID);
+		Assert.equals("Error #1023: Stack overflow occurred.", error.message);
 		var objects = StringTools.rpad("", '{"a":', 5 * 1001) + "1" + StringTools.rpad("", "}", 1001);
 		Assert.equals(1023, catchError(function() JSON.parse(objects, revive)).errorID);
+		#end
 		// without a reviver there is no limit
 		Assert.notNull(JSON.parse(nested(5000)));
 	}
@@ -839,13 +846,18 @@ class JSONTest extends Test
 		// every target
 		var text = nested(999);
 		Assert.equals(text, JSON.stringify(JSON.parse(text)));
+		#if flash
+		// Flash goes on for as long as its stack lasts
+		var error = catchError(function() JSON.stringify(JSON.parse(nested(100000))));
+		#else
 		var error = catchError(function() JSON.stringify(JSON.parse(nested(1000))));
+		#end
 		Assert.notNull(error);
-		if (error != null)
-		{
-			Assert.equals(1023, error.errorID);
-			Assert.equals("Error #1023: Stack overflow occurred.", error.message);
-		}
+		#if !flash
+		// Flash's own has no number when Haxe code catches it
+		Assert.equals(1023, error.errorID);
+		Assert.equals("Error #1023: Stack overflow occurred.", error.message);
+		#end
 	}
 
 	// AIR 32 (air-oracle), probe stringify_space
@@ -1482,10 +1494,14 @@ private class RuntimeArray
 private class SealedClass
 {
 	public var prop1:String;
+	#if !flash
 	@:noCompletion private var __privateProp:String = "Hidden";
+	#end
 	public var prop2:Bool;
 	public final MY_CONST:String = "Const val";
+	#if !flash
 	public var myGetter(get, never):String;
+	#end
 
 	public function new(prop1:String, prop2:Bool)
 	{
@@ -1493,6 +1509,7 @@ private class SealedClass
 		this.prop2 = prop2;
 	}
 
+	#if flash @:getter(myGetter) #end
 	private function get_myGetter():String
 	{
 		return "Getter value";
@@ -1502,7 +1519,9 @@ private class SealedClass
 private class DynamicClass
 {
 	public var prop1:String;
+	#if !flash
 	@:noCompletion private var __privateProp:String = "Hidden";
+	#end
 	public var prop2:Bool;
 
 	public function new(prop1:String, prop2:Bool)
@@ -1520,22 +1539,27 @@ private class Struct
 	public final s4:Int = 0;
 	public final s5:Int = 0;
 	public final s6:Int = 0;
+	#if !flash
 	public var m1(get, never):Int;
 	public var m2(get, never):Int;
 	public var m3(get, never):Int;
+	#end
 
 	public function new() {}
 
+	#if flash @:getter(m1) #end
 	private function get_m1():Int
 	{
 		return 0;
 	}
 
+	#if flash @:getter(m2) #end
 	private function get_m2():Int
 	{
 		return 0;
 	}
 
+	#if flash @:getter(m3) #end
 	private function get_m3():Int
 	{
 		return 0;
@@ -1547,9 +1571,13 @@ private class Base
 	public static var staticVar:Int = 5;
 
 	public var baseVar:Int = 1;
+	#if !flash
 	@:noCompletion private var __privVar:Int = 3;
+	#end
 	public final baseConst:String = "bc";
+	#if !flash
 	public var baseGetter(get, never):String;
+	#end
 	public var onlySetter(never, set):Int;
 	@:noCompletion private var __hiddenGetter(get, never):Int;
 	@:noCompletion private var __hiddenSetter(never, set):Int;
@@ -1558,6 +1586,7 @@ private class Base
 
 	public function method():Void {}
 
+	#if flash @:getter(baseGetter) #end
 	private function get_baseGetter():String
 	{
 		return "bg";
@@ -1585,9 +1614,11 @@ private class Derived extends Base
 	public var alpha:Int = 11;
 	public var fn:Void->Void = function() {};
 	public var nul:Dynamic = null;
+	#if !flash
 	public var derivedGetter(get, never):String;
 	public var aGetter(get, never):Int;
 	public var zGetter(get, never):Int;
+	#end
 
 	public function new()
 	{
@@ -1596,16 +1627,19 @@ private class Derived extends Base
 
 	override public function method():Void {}
 
+	#if flash @:getter(derivedGetter) #end
 	private function get_derivedGetter():String
 	{
 		return "dg";
 	}
 
+	#if flash @:getter(aGetter) #end
 	private function get_aGetter():Int
 	{
 		return 13;
 	}
 
+	#if flash @:getter(zGetter) #end
 	private function get_zGetter():Int
 	{
 		return 14;
@@ -1615,10 +1649,13 @@ private class Derived extends Base
 private class Thrower
 {
 	public var before:Int = 1;
+	#if !flash
 	public var bad(get, never):Int;
+	#end
 
 	public function new() {}
 
+	#if flash @:getter(bad) #end
 	private function get_bad():Int
 	{
 		throw new Error("getter", 99);
@@ -1643,18 +1680,22 @@ private class Fields
 	public var stack:Int = 1;
 	public var native_:Int = 2;
 	public var toJSON:Int = 5;
+	#if !flash
 	public var getter(get, never):Int;
 	public var previous(get, never):Int;
+	#end
 
 	public function new() {}
 
 	public function method():Void {}
 
+	#if flash @:getter(getter) #end
 	private function get_getter():Int
 	{
 		return 6;
 	}
 
+	#if flash @:getter(previous) #end
 	private function get_previous():Int
 	{
 		return 7;
@@ -1663,16 +1704,20 @@ private class Fields
 
 private class Stored
 {
+	#if !flash
 	public var first(get, null):Int = 1;
 	public var second(get, null):Int = 2;
+	#end
 
 	public function new() {}
 
+	#if flash @:getter(first) #end
 	private function get_first():Int
 	{
 		return 7;
 	}
 
+	#if flash @:getter(second) #end
 	private function get_second():Int
 	{
 		return 8;
