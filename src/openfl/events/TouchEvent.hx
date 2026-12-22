@@ -3,6 +3,7 @@ package openfl.events;
 #if !flash
 // import openfl.utils.ObjectPool;
 import openfl.display.InteractiveObject;
+import openfl.errors.TypeError;
 import openfl.geom.Point;
 import openfl.Lib;
 import openfl.utils.ByteArray;
@@ -42,13 +43,243 @@ import openfl.utils.ByteArray;
 #end
 class TouchEvent extends Event
 {
-	// @:noCompletion @:dox(hide) public static var PROXIMITY_BEGIN:String;
-	// @:noCompletion @:dox(hide) public static var PROXIMITY_END:String;
-	// @:noCompletion @:dox(hide) public static var PROXIMITY_MOVE:String;
-	// @:noCompletion @:dox(hide) public static var PROXIMITY_OUT:String;
-	// @:noCompletion @:dox(hide) public static var PROXIMITY_OVER:String;
-	// @:noCompletion @:dox(hide) public static var PROXIMITY_ROLL_OUT:String;
-	// @:noCompletion @:dox(hide) public static var PROXIMITY_ROLL_OVER:String;
+	/**
+		Defines the value of the `type` property of a `PROXIMITY_BEGIN` touch event
+		object. It is dispatched when a stylus comes near enough to the
+		screen to be detected, before it touches it.
+		The dispatched TouchEvent object has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `altKey` | `true` if the Alt key is active (Windows or Linux). |
+		| `bubbles` | `true` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `commandKey` | `true` on the Mac if the Command key is active; `false` if it is inactive. Always `false` on Windows. |
+		| `controlKey` | `true` if the Ctrl or Control key is active; `false` if it is inactive. |
+		| `ctrlKey` | `true` on Windows or Linux if the Ctrl key is active. `true` on Mac if either the Ctrl key or the Command key is active. Otherwise, `false`. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `eventPhase` | The current phase in the event flow. |
+		| `isRelatedObjectInaccessible` | `true` if the relatedObject property is set to `null` because of security sandbox rules. |
+		| `localX` | The horizontal coordinate at which the event occurred relative to the containing sprite. |
+		| `localY` | The vertical coordinate at which the event occurred relative to the containing sprite. |
+		| `pressure` | A value between `0.0` and `1.0` indicating force of the contact with the device. If the device does not support detecting the pressure, the value is `1.0`. |
+		| `relatedObject` | A reference to a display list object related to the event. |
+		| `shiftKey` | `true` if the Shift key is active; `false` if it is inactive. |
+		| `sizeX` | Width of the contact area. |
+		| `sizeY` | Height of the contact area. |
+		| `stageX` | The horizontal coordinate at which the event occurred in global stage coordinates. |
+		| `stageY` | The vertical coordinate at which the event occurred in global stage coordinates. |
+		| `target` | The InteractiveObject instance under the touching device. The `target` is not always the object in the display list that registered the event listener. Use the `currentTarget` property to access the object in the display list that is currently processing the event. |
+		| `touchPointID` | A unique identification number (as an int) assigned to the touch point. |
+
+		_OpenFL target support:_ Lime reports no touch before it is on the
+		screen, so OpenFL does not dispatch this event.
+	**/
+	public static inline var PROXIMITY_BEGIN:EventType<TouchEvent> = "proximityBegin";
+
+	/**
+		Defines the value of the `type` property of a `PROXIMITY_END` touch event
+		object. It is dispatched when a stylus that was near the screen
+		is no longer detected.
+		The dispatched TouchEvent object has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `altKey` | `true` if the Alt key is active (Windows or Linux). |
+		| `bubbles` | `true` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `commandKey` | `true` on the Mac if the Command key is active; `false` if it is inactive. Always `false` on Windows. |
+		| `controlKey` | `true` if the Ctrl or Control key is active; `false` if it is inactive. |
+		| `ctrlKey` | `true` on Windows or Linux if the Ctrl key is active. `true` on Mac if either the Ctrl key or the Command key is active. Otherwise, `false`. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `eventPhase` | The current phase in the event flow. |
+		| `isRelatedObjectInaccessible` | `true` if the relatedObject property is set to `null` because of security sandbox rules. |
+		| `localX` | The horizontal coordinate at which the event occurred relative to the containing sprite. |
+		| `localY` | The vertical coordinate at which the event occurred relative to the containing sprite. |
+		| `pressure` | A value between `0.0` and `1.0` indicating force of the contact with the device. If the device does not support detecting the pressure, the value is `1.0`. |
+		| `relatedObject` | A reference to a display list object related to the event. |
+		| `shiftKey` | `true` if the Shift key is active; `false` if it is inactive. |
+		| `sizeX` | Width of the contact area. |
+		| `sizeY` | Height of the contact area. |
+		| `stageX` | The horizontal coordinate at which the event occurred in global stage coordinates. |
+		| `stageY` | The vertical coordinate at which the event occurred in global stage coordinates. |
+		| `target` | The InteractiveObject instance under the touching device. The `target` is not always the object in the display list that registered the event listener. Use the `currentTarget` property to access the object in the display list that is currently processing the event. |
+		| `touchPointID` | A unique identification number (as an int) assigned to the touch point. |
+
+		_OpenFL target support:_ Lime reports no touch before it is on the
+		screen, so OpenFL does not dispatch this event.
+	**/
+	public static inline var PROXIMITY_END:EventType<TouchEvent> = "proximityEnd";
+
+	/**
+		Defines the value of the `type` property of a `PROXIMITY_MOVE` touch event
+		object. It is dispatched when a stylus moves above the screen
+		without touching it.
+		The dispatched TouchEvent object has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `altKey` | `true` if the Alt key is active (Windows or Linux). |
+		| `bubbles` | `true` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `commandKey` | `true` on the Mac if the Command key is active; `false` if it is inactive. Always `false` on Windows. |
+		| `controlKey` | `true` if the Ctrl or Control key is active; `false` if it is inactive. |
+		| `ctrlKey` | `true` on Windows or Linux if the Ctrl key is active. `true` on Mac if either the Ctrl key or the Command key is active. Otherwise, `false`. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `eventPhase` | The current phase in the event flow. |
+		| `isRelatedObjectInaccessible` | `true` if the relatedObject property is set to `null` because of security sandbox rules. |
+		| `localX` | The horizontal coordinate at which the event occurred relative to the containing sprite. |
+		| `localY` | The vertical coordinate at which the event occurred relative to the containing sprite. |
+		| `pressure` | A value between `0.0` and `1.0` indicating force of the contact with the device. If the device does not support detecting the pressure, the value is `1.0`. |
+		| `relatedObject` | A reference to a display list object related to the event. |
+		| `shiftKey` | `true` if the Shift key is active; `false` if it is inactive. |
+		| `sizeX` | Width of the contact area. |
+		| `sizeY` | Height of the contact area. |
+		| `stageX` | The horizontal coordinate at which the event occurred in global stage coordinates. |
+		| `stageY` | The vertical coordinate at which the event occurred in global stage coordinates. |
+		| `target` | The InteractiveObject instance under the touching device. The `target` is not always the object in the display list that registered the event listener. Use the `currentTarget` property to access the object in the display list that is currently processing the event. |
+		| `touchPointID` | A unique identification number (as an int) assigned to the touch point. |
+
+		_OpenFL target support:_ Lime reports no touch before it is on the
+		screen, so OpenFL does not dispatch this event.
+	**/
+	public static inline var PROXIMITY_MOVE:EventType<TouchEvent> = "proximityMove";
+
+	/**
+		Defines the value of the `type` property of a `PROXIMITY_OUT` touch event
+		object. It is dispatched when a stylus above the screen moves
+		away from an InteractiveObject.
+		The dispatched TouchEvent object has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `altKey` | `true` if the Alt key is active (Windows or Linux). |
+		| `bubbles` | `true` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `commandKey` | `true` on the Mac if the Command key is active; `false` if it is inactive. Always `false` on Windows. |
+		| `controlKey` | `true` if the Ctrl or Control key is active; `false` if it is inactive. |
+		| `ctrlKey` | `true` on Windows or Linux if the Ctrl key is active. `true` on Mac if either the Ctrl key or the Command key is active. Otherwise, `false`. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `eventPhase` | The current phase in the event flow. |
+		| `isRelatedObjectInaccessible` | `true` if the relatedObject property is set to `null` because of security sandbox rules. |
+		| `localX` | The horizontal coordinate at which the event occurred relative to the containing sprite. |
+		| `localY` | The vertical coordinate at which the event occurred relative to the containing sprite. |
+		| `pressure` | A value between `0.0` and `1.0` indicating force of the contact with the device. If the device does not support detecting the pressure, the value is `1.0`. |
+		| `relatedObject` | A reference to a display list object related to the event. |
+		| `shiftKey` | `true` if the Shift key is active; `false` if it is inactive. |
+		| `sizeX` | Width of the contact area. |
+		| `sizeY` | Height of the contact area. |
+		| `stageX` | The horizontal coordinate at which the event occurred in global stage coordinates. |
+		| `stageY` | The vertical coordinate at which the event occurred in global stage coordinates. |
+		| `target` | The InteractiveObject instance under the touching device. The `target` is not always the object in the display list that registered the event listener. Use the `currentTarget` property to access the object in the display list that is currently processing the event. |
+		| `touchPointID` | A unique identification number (as an int) assigned to the touch point. |
+
+		_OpenFL target support:_ Lime reports no touch before it is on the
+		screen, so OpenFL does not dispatch this event.
+	**/
+	public static inline var PROXIMITY_OUT:EventType<TouchEvent> = "proximityOut";
+
+	/**
+		Defines the value of the `type` property of a `PROXIMITY_OVER` touch event
+		object. It is dispatched when a stylus above the screen moves
+		over an InteractiveObject.
+		The dispatched TouchEvent object has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `altKey` | `true` if the Alt key is active (Windows or Linux). |
+		| `bubbles` | `true` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `commandKey` | `true` on the Mac if the Command key is active; `false` if it is inactive. Always `false` on Windows. |
+		| `controlKey` | `true` if the Ctrl or Control key is active; `false` if it is inactive. |
+		| `ctrlKey` | `true` on Windows or Linux if the Ctrl key is active. `true` on Mac if either the Ctrl key or the Command key is active. Otherwise, `false`. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `eventPhase` | The current phase in the event flow. |
+		| `isRelatedObjectInaccessible` | `true` if the relatedObject property is set to `null` because of security sandbox rules. |
+		| `localX` | The horizontal coordinate at which the event occurred relative to the containing sprite. |
+		| `localY` | The vertical coordinate at which the event occurred relative to the containing sprite. |
+		| `pressure` | A value between `0.0` and `1.0` indicating force of the contact with the device. If the device does not support detecting the pressure, the value is `1.0`. |
+		| `relatedObject` | A reference to a display list object related to the event. |
+		| `shiftKey` | `true` if the Shift key is active; `false` if it is inactive. |
+		| `sizeX` | Width of the contact area. |
+		| `sizeY` | Height of the contact area. |
+		| `stageX` | The horizontal coordinate at which the event occurred in global stage coordinates. |
+		| `stageY` | The vertical coordinate at which the event occurred in global stage coordinates. |
+		| `target` | The InteractiveObject instance under the touching device. The `target` is not always the object in the display list that registered the event listener. Use the `currentTarget` property to access the object in the display list that is currently processing the event. |
+		| `touchPointID` | A unique identification number (as an int) assigned to the touch point. |
+
+		_OpenFL target support:_ Lime reports no touch before it is on the
+		screen, so OpenFL does not dispatch this event.
+	**/
+	public static inline var PROXIMITY_OVER:EventType<TouchEvent> = "proximityOver";
+
+	/**
+		Defines the value of the `type` property of a `PROXIMITY_ROLL_OUT` touch event
+		object. It is dispatched when a stylus above the screen
+		moves away from an InteractiveObject and its children.
+		The dispatched TouchEvent object has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `altKey` | `true` if the Alt key is active (Windows or Linux). |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `commandKey` | `true` on the Mac if the Command key is active; `false` if it is inactive. Always `false` on Windows. |
+		| `controlKey` | `true` if the Ctrl or Control key is active; `false` if it is inactive. |
+		| `ctrlKey` | `true` on Windows or Linux if the Ctrl key is active. `true` on Mac if either the Ctrl key or the Command key is active. Otherwise, `false`. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `eventPhase` | The current phase in the event flow. |
+		| `isRelatedObjectInaccessible` | `true` if the relatedObject property is set to `null` because of security sandbox rules. |
+		| `localX` | The horizontal coordinate at which the event occurred relative to the containing sprite. |
+		| `localY` | The vertical coordinate at which the event occurred relative to the containing sprite. |
+		| `pressure` | A value between `0.0` and `1.0` indicating force of the contact with the device. If the device does not support detecting the pressure, the value is `1.0`. |
+		| `relatedObject` | A reference to a display list object related to the event. |
+		| `shiftKey` | `true` if the Shift key is active; `false` if it is inactive. |
+		| `sizeX` | Width of the contact area. |
+		| `sizeY` | Height of the contact area. |
+		| `stageX` | The horizontal coordinate at which the event occurred in global stage coordinates. |
+		| `stageY` | The vertical coordinate at which the event occurred in global stage coordinates. |
+		| `target` | The InteractiveObject instance under the touching device. The `target` is not always the object in the display list that registered the event listener. Use the `currentTarget` property to access the object in the display list that is currently processing the event. |
+		| `touchPointID` | A unique identification number (as an int) assigned to the touch point. |
+
+		_OpenFL target support:_ Lime reports no touch before it is on the
+		screen, so OpenFL does not dispatch this event.
+	**/
+	public static inline var PROXIMITY_ROLL_OUT:EventType<TouchEvent> = "proximityRollOut";
+
+	/**
+		Defines the value of the `type` property of a `PROXIMITY_ROLL_OVER` touch event
+		object. It is dispatched when a stylus above the screen
+		moves over an InteractiveObject or its children from outside them.
+		The dispatched TouchEvent object has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `altKey` | `true` if the Alt key is active (Windows or Linux). |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `commandKey` | `true` on the Mac if the Command key is active; `false` if it is inactive. Always `false` on Windows. |
+		| `controlKey` | `true` if the Ctrl or Control key is active; `false` if it is inactive. |
+		| `ctrlKey` | `true` on Windows or Linux if the Ctrl key is active. `true` on Mac if either the Ctrl key or the Command key is active. Otherwise, `false`. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `eventPhase` | The current phase in the event flow. |
+		| `isRelatedObjectInaccessible` | `true` if the relatedObject property is set to `null` because of security sandbox rules. |
+		| `localX` | The horizontal coordinate at which the event occurred relative to the containing sprite. |
+		| `localY` | The vertical coordinate at which the event occurred relative to the containing sprite. |
+		| `pressure` | A value between `0.0` and `1.0` indicating force of the contact with the device. If the device does not support detecting the pressure, the value is `1.0`. |
+		| `relatedObject` | A reference to a display list object related to the event. |
+		| `shiftKey` | `true` if the Shift key is active; `false` if it is inactive. |
+		| `sizeX` | Width of the contact area. |
+		| `sizeY` | Height of the contact area. |
+		| `stageX` | The horizontal coordinate at which the event occurred in global stage coordinates. |
+		| `stageY` | The vertical coordinate at which the event occurred in global stage coordinates. |
+		| `target` | The InteractiveObject instance under the touching device. The `target` is not always the object in the display list that registered the event listener. Use the `currentTarget` property to access the object in the display list that is currently processing the event. |
+		| `touchPointID` | A unique identification number (as an int) assigned to the touch point. |
+
+		_OpenFL target support:_ Lime reports no touch before it is on the
+		screen, so OpenFL does not dispatch this event.
+	**/
+	public static inline var PROXIMITY_ROLL_OVER:EventType<TouchEvent> = "proximityRollOver";
 
 	/**
 		Defines the value of the `type` property of a `TOUCH_BEGIN` touch
@@ -334,19 +565,12 @@ class TouchEvent extends Event
 	**/
 	public var isTouchPointCanceled:Bool;
 
-	#if false
 	/**
-		If `true`, the `relatedObject` property is set to `null` for reasons
-		related to security sandboxes. If the nominal value of `relatedObject`
-		is a reference to a DisplayObject in another sandbox, `relatedObject`
-		is set to `null` unless there is permission in both directions across
-		this sandbox boundary. Permission is established by calling
-		`Security.allowDomain()` from a SWF file, or by providing a policy
-		file from the server of an image file, and setting the
-		`LoaderContext.checkPolicyFile` property when loading the image.
+		If `true`, the `relatedObject` property is `null` because the related
+		object is in a security sandbox that the listener has no access to.
+		OpenFL has no such sandboxes, and dispatches every event with `false`.
 	**/
-	// @:noCompletion @:dox(hide) public var isRelatedObjectInaccessible:Bool;
-	#end
+	public var isRelatedObjectInaccessible:Bool;
 
 	/**
 		The horizontal coordinate at which the event occurred relative to the
@@ -428,6 +652,16 @@ class TouchEvent extends Event
 	**/
 	public var timestamp:Float;
 
+	/**
+		What touched the device: a value of the TouchEventIntent class.
+
+		_OpenFL target support:_ Lime does not tell a stylus from a finger, so
+		the events that the stage dispatches have the value
+		`TouchEventIntent.UNKNOWN`.
+	**/
+	public var touchIntent:TouchEventIntent;
+
+	@:noCompletion private var __samples:Array<Float>;
 	@:noCompletion private var __updateAfterEventFlag:Bool;
 
 	// @:noCompletion private static var __pool:ObjectPool<TouchEvent> = new ObjectPool<TouchEvent>(function() return new TouchEvent(null),
@@ -468,11 +702,27 @@ class TouchEvent extends Event
 		@param altKey              Indicates whether the Alt key is activated
 								  (Windows or Linux only).
 		@param shiftKey            Indicates whether the Shift key is activated.
+		@param commandKey          Indicates whether the Command key is
+								   activated (Mac only).
+		@param controlKey          Indicates whether the Ctrl or Control key is
+								   activated.
+		@param timestamp           The time of the event, in milliseconds.
+		@param touchIntent         What touched the device: a TouchEventIntent
+								   value. It is `TouchEventIntent.UNKNOWN` if it
+								   is not given.
+		@param samples             The samples that `getSamples()` gives, as
+								   single-precision floats, three for each
+								   sample. All of the ByteArray is read, so its
+								   `position` has to be 0.
+		@param isTouchPointCanceled Indicates whether the touch was canceled by
+								   the device rather than ended by the user.
+
+		@throws EOFError The `position` of the `samples` is not 0.
 	**/
 	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, touchPointID:Int = 0, isPrimaryTouchPoint:Bool = false, localX:Float = 0,
 			localY:Float = 0, sizeX:Float = 0, sizeY:Float = 0, pressure:Float = 0, relatedObject:InteractiveObject = null, ctrlKey:Bool = false,
-			altKey:Bool = false, shiftKey:Bool = false, commandKey:Bool = false, controlKey:Bool = false, timestamp:Float = 0, touchIntent:String = null,
-			samples:ByteArray = null, isTouchPointCanceled:Bool = false)
+			altKey:Bool = false, shiftKey:Bool = false, commandKey:Bool = false, controlKey:Bool = false, timestamp:Float = 0,
+			touchIntent:TouchEventIntent = null, samples:ByteArray = null, isTouchPointCanceled:Bool = false)
 	{
 		super(type, bubbles, cancelable);
 
@@ -491,9 +741,20 @@ class TouchEvent extends Event
 		this.controlKey = controlKey;
 		this.timestamp = timestamp;
 		this.isTouchPointCanceled = isTouchPointCanceled;
+		this.touchIntent = touchIntent != null ? touchIntent : TouchEventIntent.UNKNOWN;
 
+		isRelatedObjectInaccessible = false;
 		stageX = Math.NaN;
 		stageY = Math.NaN;
+
+		if (samples != null)
+		{
+			__samples = [];
+			for (i in 0...Std.int(samples.length / 4))
+			{
+				__samples.push(samples.readFloat());
+			}
+		}
 
 		__updateAfterEventFlag = false;
 	}
@@ -501,11 +762,60 @@ class TouchEvent extends Event
 	public override function clone():TouchEvent
 	{
 		var event = new TouchEvent(type, bubbles, cancelable, touchPointID, isPrimaryTouchPoint, localX, localY, sizeX, sizeY, pressure, relatedObject,
-			ctrlKey, altKey, shiftKey, commandKey, controlKey, timestamp, null, null, isTouchPointCanceled);
+			ctrlKey, altKey, shiftKey, commandKey, controlKey, timestamp, touchIntent, null, isTouchPointCanceled);
+		event.__samples = __samples;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;
 		return event;
+	}
+
+	/**
+		Writes the samples of this event to a ByteArray, as single-precision
+		floats. A device that measures a touch more often than it dispatches an
+		event for it gives what it measured since the last event as samples, of
+		three numbers each: the position, and the pressure.
+
+		_OpenFL target support:_ Lime reports no samples, so the events that
+		the stage dispatches have none.
+
+		@param buffer The ByteArray to write to.
+		@param append If `true`, the samples are written at the `position` of
+					  the buffer. Otherwise the buffer is emptied first.
+		@return The number of samples written.
+		@throws TypeError The buffer is `null`.
+	**/
+	public function getSamples(buffer:ByteArray, append:Bool = false):Int
+	{
+		if (buffer == null) throw new TypeError("Error #2007: Parameter bytes must be non-null.", 2007);
+
+		if (!append)
+		{
+			buffer.length = 0;
+		}
+
+		if (__samples == null) return 0;
+
+		for (value in __samples)
+		{
+			buffer.writeFloat(value);
+		}
+
+		return Std.int(__samples.length / 3);
+	}
+
+	/**
+		Tells whether a button of the stylus that touches the device is down.
+
+		_OpenFL target support:_ Lime reports no stylus, so this is always
+		`false`.
+
+		@param index The number of the button, from 0.
+		@return `true` if the button is down.
+	**/
+	public function isToolButtonDown(index:Int):Bool
+	{
+		return false;
 	}
 
 	public override function toString():String
@@ -514,10 +824,13 @@ class TouchEvent extends Event
 			"type",
 			"bubbles",
 			"cancelable",
+			"eventPhase",
 			"touchPointID",
 			"isPrimaryTouchPoint",
 			"localX",
 			"localY",
+			"stageX",
+			"stageY",
 			"sizeX",
 			"sizeY",
 			"pressure",
@@ -526,7 +839,10 @@ class TouchEvent extends Event
 			"altKey",
 			"shiftKey",
 			"commandKey",
-			"controlKey"
+			"controlKey",
+			"timestamp",
+			"touchIntent",
+			"isTouchPointCanceled"
 		]);
 	}
 

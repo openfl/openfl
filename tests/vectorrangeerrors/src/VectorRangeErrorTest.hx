@@ -126,8 +126,9 @@ class VectorRangeErrorTest extends Test
 		var v = new Vector<Int>(1);
 		try
 		{
-			v[1];
-			Assert.fail("no error");
+			// returned to a variable, as Flash's compiler leaves out a read nobody uses
+			var value = v[1];
+			Assert.fail("no error, but " + value);
 		}
 		catch (e:RangeError)
 		{
@@ -192,12 +193,15 @@ class VectorRangeErrorTest extends Test
 			v.unshift(a);
 			return null;
 		});
+		#if (!flash || flash19)
+		// Flash has these two from SWF version 30 on, and before that OpenFL makes them of splice()
 		assertFixedError(function():Dynamic
 		{
 			v.insertAt(0, a);
 			return null;
 		});
 		assertFixedError(function():Dynamic return v.removeAt(0));
+		#end
 		assertFixedError(function():Dynamic return v.length = 5);
 		// even to the length it has
 		assertFixedError(function():Dynamic return v.length = 3);
@@ -242,7 +246,9 @@ class VectorRangeErrorTest extends Test
 	@:generic private static function removeAtCases<T>(a:T, b:T):Void
 	{
 		var v = Vector.ofArray([a, a, b]);
+		#if (!flash || flash19)
 		assertIndexError(3, 3, function():Dynamic return v.removeAt(3));
+		#end
 		Assert.equals(3, v.length);
 
 		// a negative index counts from the end
@@ -251,8 +257,10 @@ class VectorRangeErrorTest extends Test
 		Assert.equals(a, v.removeAt(1));
 		Assert.equals(1, v.length);
 
+		#if (!flash || flash19)
 		var empty = Vector.ofArray(([] : Array<T>));
 		assertIndexError(0, 0, function():Dynamic return empty.removeAt(0));
+		#end
 	}
 
 	@:generic private static function insertAtCases<T>(a:T, b:T):Void

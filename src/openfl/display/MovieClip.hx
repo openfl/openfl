@@ -141,7 +141,19 @@ class MovieClip extends Sprite #if (openfl_dynamic && haxe_ver < "4.0.0") implem
 	**/
 	public var totalFrames(get, never):Int;
 
-	// @:noCompletion @:dox(hide) public var trackAsMenu:Bool;
+	/**
+		Indicates whether other display objects that are SimpleButton or
+		MovieClip objects can receive user input release events, which lets you
+		create menus: a press on one item may be released on another.
+
+		_OpenFL target support:_ The property holds its value and has no
+		effect, as SimpleButton's. A MouseEvent goes to the object that the
+		pointer is over, wherever the button was pressed.
+
+		@default false
+	**/
+	public var trackAsMenu:Bool;
+
 	@:noCompletion private var __enabled:Bool;
 	@:noCompletion private var __hasDown:Bool;
 	@:noCompletion private var __hasOver:Bool;
@@ -178,6 +190,7 @@ class MovieClip extends Sprite #if (openfl_dynamic && haxe_ver < "4.0.0") implem
 	{
 		super();
 
+		trackAsMenu = false;
 		__enabled = true;
 		// __type = MOVIE_CLIP;
 	}

@@ -17,7 +17,23 @@ package openfl.events;
 #end
 class IOErrorEvent extends ErrorEvent
 {
-	// @:noCompletion @:dox(hide) public static var DISK_ERROR:String;
+	/**
+		Defines the value of the `type` property of a `diskError` event
+		object. The Flash runtimes have this constant, but do not document it.
+		OpenFL dispatches `ioError` for every such error.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `errorID` | A reference number associated with the specific error (AIR only). |
+		| `target` | The object on which the error occurred. |
+		| `text` | Text to be displayed as an error message. |
+	**/
+	public static inline var DISK_ERROR:EventType<IOErrorEvent> = "diskError";
 
 	/**
 		Defines the value of the `type` property of an `ioError` event object.
@@ -71,10 +87,64 @@ class IOErrorEvent extends ErrorEvent
 		| `text` | Text to be displayed as an error message. |
 	**/
 	public static inline var STANDARD_ERROR_IO_ERROR:EventType<IOErrorEvent> = "standardErrorIoError";
+
+	/**
+		The `standardInputIoError` event is dispatched when an error occurs
+		while writing data to the `standardInput` stream of a NativeProcess
+		object.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event. |
+		| `errorID` | The reference number associated with the specific error. |
+		| `target` | The object on which the error occurred. |
+		| `text` | Text to be displayed as an error message. |
+
+		_OpenFL target support:_ NativeProcess does not dispatch this event.
+	**/
+	public static inline var STANDARD_INPUT_IO_ERROR:EventType<IOErrorEvent> = "standardInputIoError";
 	#end
 
-	// @:noCompletion @:dox(hide) public static var NETWORK_ERROR:String;
-	// @:noCompletion @:dox(hide) public static var VERIFY_ERROR:String;
+	/**
+		Defines the value of the `type` property of a `networkError` event
+		object. The Flash runtimes have this constant, but do not document it.
+		OpenFL dispatches `ioError` for every such error.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `errorID` | A reference number associated with the specific error (AIR only). |
+		| `target` | The object on which the error occurred. |
+		| `text` | Text to be displayed as an error message. |
+	**/
+	public static inline var NETWORK_ERROR:EventType<IOErrorEvent> = "networkError";
+
+	/**
+		Defines the value of the `type` property of a `verifyError` event
+		object. The Flash runtimes have this constant, but do not document it.
+		OpenFL dispatches `ioError` for every such error.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `errorID` | A reference number associated with the specific error (AIR only). |
+		| `target` | The object on which the error occurred. |
+		| `text` | Text to be displayed as an error message. |
+	**/
+	public static inline var VERIFY_ERROR:EventType<IOErrorEvent> = "verifyError";
+
 	// @:noCompletion private static var __pool:ObjectPool<IOErrorEvent> = new ObjectPool<IOErrorEvent>(function() return new IOErrorEvent(null),
 	// function(event) event.__init());
 

@@ -66,6 +66,15 @@ class MovieClipTest extends Test
 		Assert.notNull(exists);
 	}
 
+	public function test_trackAsMenu()
+	{
+		// as in AIR 32
+		var movieClip = new MovieClip();
+		Assert.isFalse(movieClip.trackAsMenu);
+		movieClip.trackAsMenu = true;
+		Assert.isTrue(movieClip.trackAsMenu);
+	}
+
 	public function test_totalFrames()
 	{
 		// TODO: Confirm functionality
