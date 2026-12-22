@@ -27,6 +27,8 @@ class AMFTest extends Test
 		Lib.registerClassAlias("al.Two", AMFTwo);
 		Lib.registerClassAlias("al.Ext", AMFExternal);
 		Lib.registerClassAlias("al.Err", AMFError);
+		Lib.registerClassAlias("al.Many", AMFMany);
+		Lib.registerClassAlias("al.Dyn", AMFDynamic);
 		AMFExternal.reads = null;
 		AMFExternal.writes = null;
 	}
@@ -336,7 +338,10 @@ class AMFTest extends Test
 	public function test_read_numbers_kinds()
 	{
 		// a whole number is an int in ActionScript
-		var ints = [0, 5, -5, 268435456];
+		var ints = [0, 5, -5, 268435456, 2147483647];
+		#if !js // where Haxe's typeof() takes the lowest Int for a Float
+		ints.push(-2147483647 - 1);
+		#end
 		for (value in ints)
 		{
 			Assert.equals("TInt", Std.string(Type.typeof(read(AMF0, write(AMF0, value)))), Std.string(value));
@@ -358,10 +363,55 @@ class AMFTest extends Test
 
 	public function test_read_error()
 	{
-		var error:AMFError = read(AMF3, "0a130d616c2e457272" + "0f6d657373616765" + "0603" + "61");
+		var error:AMFError = read(AMF3, "0a230d616c2e457272" + "09636f6465" + "0f6d657373616765" + "0405" + "0603" + "61");
 		Assert.isTrue((error is AMFError));
+		Assert.equals(5, error.code);
 		Assert.equals("a", error.message);
 	}
+
+	public function test_write_members_of_every_kind()
+	{
+		// a variable that holds a function is undefined, and a method is no member
+		var hex = write(AMF3, new AMFMany());
+		for (member in ["0378", "0b6c6f6e6778", "0366", "0f6d657373616765"])
+		{
+			Assert.isTrue(hex.indexOf(member) != -1, member + " in " + hex);
+		}
+		#if !flash
+		// Haxe makes what is private public in Flash Player
+		Assert.equals("0a430f616c2e4d616e79" + "0366" + "0b6c6f6e6778" + "0f6d657373616765" + "0378" + "00" + "0402" + "04" + "03" + "0401", hex);
+		#end
+	}
+
+	public function test_read_members_of_every_kind()
+	{
+		var many:AMFMany = read(AMF3, "0a330f616c2e4d616e79" + "0b6c6f6e6778" + "0f6d657373616765" + "0378" + "0405" + "0406" + "0407");
+		Assert.equals(5, many.longx);
+		Assert.equals(6, many.message);
+		Assert.equals(7, many.x);
+
+		// what cannot be set is left alone
+		var two:AMFTwo = read(AMF3, "0a130d616c2e54776f" + "0372" + "0405");
+		Assert.equals(9, two.r);
+		#if !flash
+		Assert.equals(-1, Reflect.fields(two).indexOf("r"));
+		#end
+	}
+
+	#if !flash
+	public function test_dynamic_class()
+	{
+		// what a dynamic class of ActionScript gives, which Haxe cannot make in Flash Player
+		var object:AMFDynamic = new AMFDynamic();
+		Reflect.setField(object, "extra", 5);
+		checkWrites("100006616c2e44796e000161003ff000000000000000056578747261004014000000000000000009",
+			"0a1b0d616c2e44796e" + "0361" + "0401" + "0b6578747261" + "0405" + "01", object);
+		object = read(AMF3, "0a1b0d616c2e44796e" + "0361" + "0402" + "0b6578747261" + "0406" + "01");
+		Assert.isTrue((object is AMFDynamic));
+		Assert.equals(2, object.a);
+		Assert.equals(6, Reflect.field(object, "extra"));
+	}
+	#end
 
 	private static function checkName(name:String, key:Dynamic, ?pos:haxe.PosInfos):Void
 	{
@@ -1420,7 +1470,55 @@ class AMFStatic
 	}
 }
 
-class AMFError extends Error {}
+class AMFError extends Error
+{
+	public var code:Int = 0;
+}
+
+class AMFMany
+{
+	public var f:Void->Void;
+	public var longx:Int = 2;
+	public var message:Int = 3;
+	public var x:Int = 1;
+
+	#if !flash
+	private var _hidden(get, set):Int;
+
+	@:isVar public var once(get, null):Int = 4;
+	#end
+
+	public function new()
+	{
+		f = method;
+	}
+
+	public function method():Void {}
+
+	#if !flash
+	private function get__hidden():Int
+	{
+		return 1;
+	}
+
+	private function set__hidden(value:Int):Int
+	{
+		return value;
+	}
+
+	private function get_once():Int
+	{
+		return once;
+	}
+	#end
+}
+
+class AMFDynamic
+{
+	public var a:Int = 1;
+
+	public function new() {}
+}
 
 #if !flash
 @:rtti
