@@ -305,6 +305,44 @@ class CollatorTest extends Test
 		Assert.isTrue(collator.equals("\uFF76", "\u30AB"));
 	}
 
+	public function test_compare_kana()
+	{
+		// what is ignored (c the case, w the width, d diacritics, k the kana type) and the result, and whether
+		// a browser has it the other way round, with hiragana before katakana and the usual width first
+		for (row in [
+			["\u304B", "\u30AB", "c=1 d=1 cd=1 k=0 cw=1 dw=1 dk=0", "swapped"],
+			["\u304B", "\u304C", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\u304C", "\u304B", "c=1 d=1 cd=1 k=1 cw=1 dw=1 dk=1", ""],
+			["\u304F", "\u3050", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\u306F", "\u3070", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\u3070", "\u3071", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\u306F", "\u3071", "c=-1 d=-1 cd=-1 k=-1 cw=-1 dw=-1 dk=-1", ""],
+			["\uFF76", "\u30AB", "c=-1 d=-1 cd=-1 k=-1 cw=0 dw=0 dk=-1", "swapped"],
+			["a\uFF76", "a\u30AB", "c=-1 d=-1 cd=-1 k=-1 cw=0 dw=0 dk=-1", "swapped"],
+			["\u30AB", "\uFF76", "c=1 d=1 cd=1 k=1 cw=0 dw=0 dk=1", "swapped"],
+			["\u304Bb", "\u30ABb", "c=1 d=1 cd=1 k=0 cw=1 dw=1 dk=0", "swapped"],
+			["\u30AB\u304B", "\u304B\u30AB", "c=-1 d=-1 cd=-1 k=0 cw=-1 dw=-1 dk=0", "swapped"],
+			["\uFF21", "a", "c=0 d=1 cd=0 k=1 cw=0 dw=1 dk=1", ""],
+			["\uFF76\u30AB", "\u30AB\uFF76", "c=-1 d=-1 cd=-1 k=-1 cw=0 dw=0 dk=-1", "swapped"]
+		])
+		{
+			for (entry in row[2].split(" "))
+			{
+				var parts = entry.split("=");
+				var collator = new Collator("en-US");
+				collator.ignoreCase = parts[0].indexOf("c") >= 0;
+				collator.ignoreCharacterWidth = parts[0].indexOf("w") >= 0;
+				collator.ignoreDiacritics = parts[0].indexOf("d") >= 0;
+				collator.ignoreKanaType = parts[0].indexOf("k") >= 0;
+				var expected = Std.parseInt(parts[1]);
+				#if (js && html5)
+				if (row[3] == "swapped") expected = -expected;
+				#end
+				Assert.equals(expected, collator.compare(row[0], row[1]), row[0] + " " + row[1] + " " + entry);
+			}
+		}
+	}
+
 	public function test_ignoreSymbols()
 	{
 		var collator = new Collator("en-US");
