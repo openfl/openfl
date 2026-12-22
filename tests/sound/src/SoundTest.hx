@@ -1,5 +1,6 @@
 package;
 
+import openfl.errors.Error;
 import openfl.media.Sound;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
@@ -125,6 +126,117 @@ class SoundTest extends Test
 		var exists = sound.loadPCMFromByteArray;
 
 		Assert.notNull(exists);
+	}
+
+	private function errorOf(call:Void->Void):Int
+	{
+		try
+		{
+			call();
+		}
+		catch (e:Dynamic)
+		{
+			return cast(e, Error).errorID;
+		}
+		return 0;
+	}
+
+	private function errorOfCompressed(length:Int, position:Int, bytesLength:Int, shareable:Bool = false):Int
+	{
+		var bytes = new ByteArray();
+		bytes.length = length;
+		bytes.position = position;
+		if (shareable) bytes.shareable = true;
+		return errorOf(function()
+		{
+			var sound = new Sound();
+			sound.addEventListener("ioError", function(_) {});
+			sound.loadCompressedDataFromByteArray(bytes, bytesLength);
+		});
+	}
+
+	private function errorOfPCM(length:Int, position:Int, samples:Int, format:String = "float", stereo:Bool = true, rate:Float = 44100,
+			shareable:Bool = false):Int
+	{
+		var bytes = new ByteArray();
+		bytes.length = length;
+		bytes.position = position;
+		if (shareable) bytes.shareable = true;
+		return errorOf(function() new Sound().loadPCMFromByteArray(bytes, samples, format, stereo, rate));
+	}
+
+	public function test_loadCompressedDataErrors()
+	{
+		Assert.equals(2007, errorOf(function() new Sound().loadCompressedDataFromByteArray(null, 0)));
+		Assert.equals(2084, errorOfCompressed(0, 0, 0));
+		Assert.equals(2084, errorOfCompressed(100, 0, 0));
+		Assert.equals(2084, errorOfCompressed(100, 0, -1));
+		Assert.equals(0, errorOfCompressed(100, 0, 100));
+		Assert.equals(2084, errorOfCompressed(100, 0, 101));
+		// Only what is left counts
+		Assert.equals(0, errorOfCompressed(100, 50, 50));
+		Assert.equals(2084, errorOfCompressed(100, 50, 51));
+		Assert.equals(2084, errorOfCompressed(100, 100, 1));
+	}
+
+	#if !flash
+	public function test_loadCompressedDataUnknown()
+	{
+		var bytes = new ByteArray();
+		bytes.length = 100;
+		var errors = 0;
+		var sound = new Sound();
+		sound.addEventListener("ioError", function(_) errors++);
+		sound.loadCompressedDataFromByteArray(bytes, 100);
+		Assert.equals(1, errors);
+	}
+	#end
+
+	public function test_loadCompressedDataShareable()
+	{
+		// AIR looks at this before the length
+		Assert.equals(3735, errorOfCompressed(100, 0, 100, true));
+		Assert.equals(3735, errorOfCompressed(0, 0, 0, true));
+		Assert.equals(3735, errorOfCompressed(100, 0, 101, true));
+		Assert.equals(3735, errorOfCompressed(100, 0, -1, true));
+	}
+
+	public function test_loadPCMErrors()
+	{
+		Assert.equals(2007, errorOf(function() new Sound().loadPCMFromByteArray(null, 0, "x")));
+		Assert.equals(0, errorOfPCM(800, 0, 100));
+		Assert.equals(2084, errorOfPCM(800, 0, 0));
+		Assert.equals(3767, errorOfPCM(800, 0, -1));
+		Assert.equals(2084, errorOfPCM(800, 0, 100, "float", true, 0));
+		Assert.equals(2084, errorOfPCM(800, 0, -1, "float", true, 0));
+
+		// The format comes before the length and the rate
+		Assert.equals(2005, errorOfPCM(800, 0, 100, "x"));
+		Assert.equals(2005, errorOfPCM(800, 0, 100, "Float"));
+		Assert.equals(2005, errorOfPCM(800, 0, 0, "x"));
+		Assert.equals(2005, errorOfPCM(800, 0, -1, "x"));
+		Assert.equals(2005, errorOfPCM(800, 0, 100, "x", true, 0));
+
+		Assert.equals(0, errorOfPCM(800, 0, 200, "short"));
+		Assert.equals(2084, errorOfPCM(800, 0, 201, "short"));
+		Assert.equals(0, errorOfPCM(800, 0, 400, "short", false));
+		Assert.equals(2084, errorOfPCM(800, 0, 401, "short", false));
+
+		// Bytes enough for 16-bit samples but not for floats are another error
+		Assert.equals(2030, errorOfPCM(800, 0, 101));
+		Assert.equals(2030, errorOfPCM(800, 0, 200));
+		Assert.equals(2084, errorOfPCM(800, 0, 201));
+		Assert.equals(0, errorOfPCM(800, 0, 200, "float", false));
+		Assert.equals(2030, errorOfPCM(800, 0, 201, "float", false));
+		Assert.equals(0, errorOfPCM(800, 400, 50));
+		Assert.equals(2030, errorOfPCM(800, 400, 51));
+	}
+
+	public function test_loadPCMShareable()
+	{
+		Assert.equals(0, errorOfPCM(800, 0, 100, "float", true, 44100, true));
+		Assert.equals(2005, errorOfPCM(0, 0, 0, "x", true, 44100, true));
+		Assert.equals(2084, errorOfPCM(0, 0, 0, "float", true, 44100, true));
 	}
 
 	public function test_play()

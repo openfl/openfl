@@ -2,7 +2,10 @@ package openfl.media;
 
 #if !flash
 import haxe.Int64;
+import openfl.errors.ArgumentError;
+import openfl.errors.EOFError;
 import openfl.errors.IOError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.IOErrorEvent;
@@ -617,13 +620,24 @@ class Sound extends EventDispatcher
 
 		@param	bytes
 		@param	bytesLength
+		@throws	TypeError	The ByteArray is `null`.
+		@throws	ArgumentError	The ByteArray is shareable, the length is not above 0 or there are fewer bytes than that.
 	**/
 	public function loadCompressedDataFromByteArray(bytes:ByteArray, bytesLength:Int):Void
 	{
-		if (bytes == null || bytesLength <= 0)
+		if (bytes == null)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
-			return;
+			throw new TypeError("Error #2007: Parameter byteArray must be non-null.", 2007);
+		}
+
+		if (bytes.shareable)
+		{
+			throw new ArgumentError("Error #3735: This API cannot accept shared ByteArrays.", 3735);
+		}
+
+		if (bytesLength <= 0 || bytesLength > (bytes.length : Int) - (bytes.position : Int))
+		{
+			throw new ArgumentError("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", 2084);
 		}
 
 		if (bytes.position > 0 || bytes.length > bytesLength)
@@ -634,7 +648,15 @@ class Sound extends EventDispatcher
 		}
 
 		#if lime
-		__buffer = AudioBuffer.fromBytes(bytes);
+		try
+		{
+			__buffer = AudioBuffer.fromBytes(bytes);
+		}
+		catch (e:Dynamic)
+		{
+			// Lime throws on HTML5 when it does not know the format, and gives `null` elsewhere
+			__buffer = null;
+		}
 
 		if (__buffer == null)
 		{
@@ -751,18 +773,45 @@ class Sound extends EventDispatcher
 		@param	format
 		@param	stereo
 		@param	sampleRate
+		@throws	TypeError	The ByteArray is `null`.
+		@throws	ArgumentError	The format is neither `"float"` nor `"short"`, or there are too few samples, a rate below 1
+								or too few bytes.
+		@throws	EOFError	There are bytes enough for 16-bit samples but not for floats.
 	**/
 	public function loadPCMFromByteArray(bytes:ByteArray, samples:Int, format:String = "float", stereo:Bool = true, sampleRate:Float = 44100):Void
 	{
 		if (bytes == null)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
-			return;
+			throw new TypeError("Error #2007: Parameter byteArray must be non-null.", 2007);
+		}
+
+		if (format != "float" && format != "short")
+		{
+			throw new ArgumentError("Error #2005: Parameter  is of the incorrect type. Should be type .", 2005);
+		}
+
+		var available = (bytes.length : Int) - (bytes.position : Int);
+
+		// Flash first asks for the bytes that 16-bit samples would take, whatever the format is
+		if (samples == 0 || sampleRate < 1 || samples * (stereo ? 2 : 1) * 2 > available)
+		{
+			throw new ArgumentError("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", 2084);
+		}
+
+		if (samples < 0)
+		{
+			throw new ArgumentError("Error #3767: The argument samples is too big. More than 1800 seconds of audio data is not permitted in a single call of loadPCMFromByteArray.",
+				3767);
 		}
 
 		var bitsPerSample = (format == "float" ? 32 : 16); // "short"
 		var channels = (stereo ? 2 : 1);
 		var bytesLength = Std.int(samples * channels * (bitsPerSample / 8));
+
+		if (bytesLength > available)
+		{
+			throw new EOFError("Error #2030: End of file was encountered.", 2030);
+		}
 
 		#if !js
 		// On JavaScript the array below would take all that a ByteArray has room for
