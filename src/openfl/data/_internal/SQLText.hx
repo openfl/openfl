@@ -121,7 +121,7 @@ package openfl.data._internal;
 		var i = __is(1, "VIEW") ? 2 : 3;
 		if (kind != "CREATE" || !__is(i - 1, "VIEW")) return null;
 		var database = i == 2 ? "main" : "temp";
-		if (__is(i, "IF") && __is(i + 1, "NOT")) i += 3;
+		if (__is(i, "IF")) i += 3;
 		var result = __readTarget(i);
 		if (result.database == null) result.database = database;
 		return result;

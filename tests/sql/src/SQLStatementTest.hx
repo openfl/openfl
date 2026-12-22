@@ -685,7 +685,7 @@ class SQLStatementTest extends SQLTest
 	public function test_casts_in_other_places():Void
 	{
 		__checkAll([
-			["create table k(a, check (cast(a as String) = '5'))", "null 0 0"],
+			["create table k(a, check (typeof(cast(a as String)) || cast(a as String) = 'text5'))", "null 0 0"],
 			["insert into k values(5)", "null 1 1"],
 			["insert into k values('5')", "null 1 2"],
 			["select typeof(a) as t from k", "[{t: 'integer'}, {t: 'text'}] 0 0"],
