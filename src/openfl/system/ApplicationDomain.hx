@@ -138,26 +138,23 @@ import openfl.Vector;
 	{
 		var names:Array<String> = [];
 
-		if (parentDomain == null)
+		#if cpp
+		names = untyped __global__.__hxcpp_get_class_list();
+		#elseif neko
+		__addNames(untyped neko.Boot.__classes, "", names);
+		#elseif hl
+		var keys = @:privateAccess Type.allTypes.keysArray();
+		for (i in 0...keys.length)
 		{
-			#if cpp
-			names = untyped __global__.__hxcpp_get_class_list();
-			#elseif neko
-			__addNames(untyped neko.Boot.__classes, "", names);
-			#elseif hl
-			var keys = @:privateAccess Type.allTypes.keysArray();
-			for (i in 0...keys.length)
-			{
-				names.push(@:privateAccess String.fromUCS2(keys[i]));
-			}
-			#elseif js
-			names = Reflect.fields(untyped #if haxe4 js.Syntax.code #else __js__ #end ("$hxClasses"));
-			#end
-
-			// These tables have the enums as well
-			names = names.filter(hasDefinition);
-			names.sort(Reflect.compare);
+			names.push(@:privateAccess String.fromUCS2(keys[i]));
 		}
+		#elseif js
+		names = Reflect.fields(untyped #if haxe4 js.Syntax.code #else __js__ #end ("$hxClasses"));
+		#end
+
+		// These tables have the enums as well, and are the same for a domain that holds none of it
+		names = names.filter(hasDefinition);
+		names.sort(Reflect.compare);
 
 		return Vector.ofArray(names);
 	}
