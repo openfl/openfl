@@ -66,6 +66,8 @@ import js.html.CanvasRenderingContext2D;
 
 	@:noCompletion private var __bounds:Rectangle;
 	@:noCompletion private var __commands:DrawCommandBuffer;
+	// The same shape with opaque fills and lines, while a blendShader needs it
+	@:noCompletion private var __coverage:Shape;
 	@:noCompletion private var __dirty(default, set):Bool = true;
 	@:noCompletion private var __hitTestRects:Array<Float>;
 	@:noCompletion private var __hitTestRectsLength:Int = -1;
@@ -2401,6 +2403,7 @@ import js.html.CanvasRenderingContext2D;
 			__softwareDirty = true;
 			__hardwareDirty = true;
 			__hitTestRectsLength = -1;
+			__coverage = null;
 		}
 
 		return __dirty = value;

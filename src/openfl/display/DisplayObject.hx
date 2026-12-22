@@ -1,9 +1,12 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.Context3DBlendShader;
+import openfl.display._internal.Context3DShaderRunner;
 import openfl.display._internal.IBitmapDrawableType;
 import openfl.utils.ObjectPool;
 import openfl.utils._internal.Lib;
+import openfl.errors.ArgumentError;
 import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
@@ -209,6 +212,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private static var __boundsTarget:DisplayObject;
 	@:noCompletion private static var __broadcastEvents:Map<String, Array<DisplayObject>> = new Map();
+	// Whether any object was ever given a blendShader, so that programs without one look for none
+	@:noCompletion private static var __hasBlendShaders:Bool = false;
 	@:noCompletion private static var __hitPoint:Point = new Point();
 	@:noCompletion private static var __initStage:Stage;
 	@:noCompletion private static var __instanceCount:Int = 0;
@@ -288,31 +293,40 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public var blendMode(get, set):BlendMode;
 
-	#if false
 	/**
-		Sets a shader that is used for blending the foreground and background. When the `blendMode` property is set
-		to `BlendMode.SHADER`, the specified Shader is used to create the blend mode output for the display object.
+		Sets a shader that blends this object with what is behind it. Setting it
+		also sets `blendMode` to `BlendMode.SHADER`. If you change `blendMode`
+		afterward, you can set it back to `BlendMode.SHADER` to use the same
+		shader again.
 
-		Setting the `blendShader` property of a display object to a Shader instance automatically sets the display
-		object's `blendMode` property to `BlendMode.SHADER`. If the `blendShader` property is set (which sets the
-		`blendMode` property to `BlendMode.SHADER`), then the value of the `blendMode` property is changed, the
-		blend mode can be reset to use the blend shader simply by setting the `blendMode` property to
-		`BlendMode.SHADER`. The `blendShader` property does not need to be set again except to change the shader
-		that's used for the blend mode.
+		The shader must have at least two inputs, which you do not set: the
+		first one is what is behind the object, and the second one is the
+		object, with its children, alpha, color transform and filters. If it has
+		more inputs, set the `input` property of each of those.
 
-		The Shader assigned to the `blendShader` property must specify at least two `image4` inputs. The inputs do
-		not need to be specified in code using the associated ShaderInput objects' input properties. The background
-		display object is automatically used as the first input (the input with index 0). The foreground display
-		object is used as the second input (the input with index 1). A shader used as a blend shader can specify more
-		than two inputs. In that case, any additional input must be specified by setting its ShaderInput instance's
-		`input` property.
+		The shader runs for each pixel that the object covers, and its result
+		replaces what is there, alpha included. Where an edge covers a part of a
+		pixel, that part is replaced. All of the bitmap is replaced for a Bitmap,
+		for an object with `cacheAsBitmap` and for one with filters. The colors
+		are multiplied by their alpha, both those the shader gets and those it
+		gives.
 
-		When you assign a Shader instance to this property the shader is copied internally. The blend operation uses
-		that internal copy, not a reference to the original shader. Any changes made to the shader, such as changing
-		a parameter value, input, or bytecode, are not applied to the copied shader that's used for the blend mode.
+		The shader is copied when you set this property. Changes you make to it
+		afterward, to a parameter for example, are not used until you set the
+		property again.
+
+		**OpenFL target support:** The shader is GLSL, and runs where OpenGL or
+		WebGL draws the display list. Its inputs are the `sampler2D` uniforms in
+		the order of the source. It takes several draw calls, and a copy of what
+		is behind. The software renderers, which also draw into a BitmapData that
+		is `readable`, do not run it: they draw the object as with
+		`BlendMode.NORMAL`.
+
+		@throws TypeError     When the shader is `null` or has no program.
+		@throws ArgumentError When the shader has fewer than two inputs, or one
+							  after the second is not set.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var blendShader(null, default):Shader;
-	#end
+	public var blendShader(never, set):Shader;
 
 	/**
 		All vector data for a display object that has a cached bitmap is drawn
@@ -979,6 +993,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private var __alpha:Float;
 	@:noCompletion private var __blendMode:BlendMode;
+	@:noCompletion private var __blendRenderer:Context3DBlendShader;
+	@:noCompletion private var __blendShader:Shader;
 	@:noCompletion private var __cacheAsBitmap:Bool;
 	@:noCompletion private var __cacheAsBitmapMatrix:Matrix;
 	@:noCompletion private var __cacheBitmap:Bitmap;
@@ -1068,6 +1084,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			"blendMode": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_blendMode (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_blendMode (v); }")
+			},
+			"blendShader": {
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_blendShader (v); }")
 			},
 			"cacheAsBitmap": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_cacheAsBitmap (); }"),
@@ -1652,6 +1671,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		{
 			__cacheBitmapData.dispose();
 			__cacheBitmapData = null;
+		}
+
+		if (__blendRenderer != null)
+		{
+			__blendRenderer.dispose();
+			__blendRenderer = null;
 		}
 
 		if (__cacheBitmapData2 != null)
@@ -2812,6 +2837,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	}
 
 	// Whether an object inside this one has a 3D transform
+	// Whether a child, or a child of one, is drawn with its blendShader
+	@:noCompletion private function __hasBlendShaderDescendant():Bool
+	{
+		return false;
+	}
+
 	@:noCompletion private function __has3DDescendant():Bool
 	{
 		return false;
@@ -2974,6 +3005,34 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		if (value != __blendMode) __setRenderDirty();
 		return __blendMode = value;
+	}
+
+	@:noCompletion private function set_blendShader(value:Shader):Shader
+	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter blendShader must be non-null.", 2007);
+		}
+
+		if (!Context3DShaderRunner.hasProgram(value))
+		{
+			throw new TypeError("Error #2007: Parameter data must be non-null.", 2007);
+		}
+
+		var copy = Context3DShaderRunner.copy(value);
+
+		if (copy.__inputBitmapData.length < 2)
+		{
+			throw new ArgumentError("Error #2167: The Shader does not have the required number of inputs for this operation.", 2167);
+		}
+
+		Context3DShaderRunner.checkInputs(copy, 2);
+
+		__blendShader = copy;
+		__hasBlendShaders = true;
+		__blendMode = SHADER;
+		__setRenderDirty();
+		return value;
 	}
 
 	@:noCompletion private function get_cacheAsBitmap():Bool

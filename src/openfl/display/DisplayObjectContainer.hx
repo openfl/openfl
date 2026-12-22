@@ -777,6 +777,16 @@ class DisplayObjectContainer extends InteractiveObject
 		}
 	}
 
+	@:noCompletion private override function __hasBlendShaderDescendant():Bool
+	{
+		for (child in __children)
+		{
+			if ((child.__blendMode == SHADER && child.__blendShader != null) || child.__hasBlendShaderDescendant()) return true;
+		}
+
+		return false;
+	}
+
 	@:noCompletion private override function __has3DDescendant():Bool
 	{
 		for (child in __children)
