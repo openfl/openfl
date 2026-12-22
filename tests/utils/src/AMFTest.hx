@@ -325,7 +325,15 @@ class AMFTest extends Test
 		var type:Dynamic = haxe.ds.Option;
 		Assert.equals(2004, errorID(function() write(AMF3, type)));
 		Assert.equals(2004, errorID(function() write(AMF3, haxe.ds.Option.None)));
+		type = AMFEnum;
+		Assert.equals(2004, errorID(function() write(AMF3, type)));
 		Assert.equals(2004, errorID(function() write(AMF0, type)));
+		#if js
+		// an object of a class that is not Haxe's
+		var set = new js.lib.Set<Int>();
+		Reflect.setField(set, "a", 1);
+		checkWrites("03000161003ff0000000000000000009", "0a0b010361040101", set);
+		#end
 		var enums = new Dictionary<haxe.ds.Option<Int>, Int>();
 		enums[haxe.ds.Option.None] = 1;
 		Assert.equals("0300044e6f6e65003ff0000000000000000009", write(AMF0, enums));
@@ -359,6 +367,15 @@ class AMFTest extends Test
 		{
 			Assert.equals("TFloat", Std.string(Type.typeof(read(AMF0, write(AMF0, value)))), Std.string(value));
 		}
+	}
+	#end
+
+	#if !neko // where a Date holds no NaN
+	public function test_write_invalid_date()
+	{
+		var date = Date.fromTime(Math.NaN);
+		Assert.equals("0b7fffffffe00000000000", write(AMF0, date));
+		Assert.equals("08017fffffffe0000000", write(AMF3, date));
 	}
 	#end
 
@@ -1518,6 +1535,11 @@ class AMFError extends Error
 	public var code:Int = 0;
 }
 
+enum AMFEnum
+{
+	With(value:Int);
+}
+
 class AMFMany
 {
 	public var f:Void->Void;
@@ -1529,6 +1551,8 @@ class AMFMany
 	private var _hidden(get, set):Int;
 
 	@:isVar public var once(get, null):Int = 4;
+
+	public var toSet(never, set):Int;
 	#end
 
 	public function new()
@@ -1552,6 +1576,11 @@ class AMFMany
 	private function get_once():Int
 	{
 		return once;
+	}
+
+	private function set_toSet(value:Int):Int
+	{
+		return x = value;
 	}
 	#end
 }
