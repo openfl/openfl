@@ -144,7 +144,7 @@ class SQLStatement extends EventDispatcher
 		{
 			database.release(cursor);
 			return null;
-		}, function(_) {}, null);
+		}, function(_) {}, function(_) {});
 	}
 
 	/**

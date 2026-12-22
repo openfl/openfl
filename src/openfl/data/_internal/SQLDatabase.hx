@@ -174,8 +174,16 @@ private typedef NativeResultSet = Dynamic;
 		{
 			// A statement that is not done, or that failed, keeps it from closing
 			__clearError();
-			__connection.close();
+			var connection = __connection;
 			__connection = null;
+			try
+			{
+				connection.close();
+			}
+			catch (e:Dynamic)
+			{
+				throw SQLFailure.fromMessage(Std.string(e));
+			}
 		}
 	}
 
@@ -350,7 +358,7 @@ private typedef NativeResultSet = Dynamic;
 				__change(cursor, text, values, logsChanges);
 			}
 		}
-		catch (e:SQLFailure)
+		catch (e:Dynamic)
 		{
 			release(cursor);
 			__checkTransaction();
@@ -365,20 +373,25 @@ private typedef NativeResultSet = Dynamic;
 	public function fetch(cursor:SQLCursor, prefetch:Int):Void
 	{
 		cursor.rows = [];
-		__checkCursor(cursor);
-		// asked for before it was known that there is nothing left
-		if (cursor.isComplete) throw SQLFailure.createPlain(3133);
-		while (prefetch == -1 || cursor.rows.length < prefetch)
+		try
 		{
-			__checkCursor(cursor);
-			var row = cursor.unread.length > 0 ? cursor.unread.shift() : __readRow(cursor);
-			if (row == null && cursor.failure != null)
+			cursor.check();
+			// asked for before it was known that there is nothing left
+			if (cursor.isComplete) throw SQLFailure.createPlain(3133);
+			while (prefetch == -1 || cursor.rows.length < prefetch)
 			{
-				release(cursor);
-				throw cursor.failure;
+				cursor.check();
+				var row = cursor.unread.length > 0 ? cursor.unread.shift() : __readRow(cursor);
+				if (row == null && cursor.failure != null) throw cursor.failure;
+				if (row == null) break;
+				cursor.rows.push(row);
 			}
-			if (row == null) break;
-			cursor.rows.push(row);
+		}
+		catch (e:Dynamic)
+		{
+			// Its other rows would keep a transaction from being rolled back
+			release(cursor);
+			throw e;
 		}
 		cursor.isComplete = prefetch < 1 || cursor.rows.length < prefetch;
 		if (cursor.isComplete) release(cursor);
@@ -545,12 +558,6 @@ private typedef NativeResultSet = Dynamic;
 			lastInsertRowID = counts[2];
 			cursor.lastInsertRowID = lastInsertRowID;
 		}
-	}
-
-	private function __checkCursor(cursor:SQLCursor):Void
-	{
-		if (cursor.isCancelled) release(cursor);
-		cursor.check();
 	}
 
 	/**
