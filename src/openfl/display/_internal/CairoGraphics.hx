@@ -1427,6 +1427,34 @@ class CairoGraphics
 
 					hasStroke = true;
 
+				case LINE_SHADER_STYLE:
+					var c = data.readLineShaderStyle();
+					// only the commands of a stroke have this one
+					closePath(true);
+
+					if (hasScale9Grid)
+					{
+						var scaledX = toScale9Position(positionX - offsetX, scale9Grid.x - offsetX, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
+						var scaledY = toScale9Position(positionY - offsetY, scale9Grid.y - offsetY, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
+						cairo.moveTo(scaledX, scaledY);
+					}
+					else
+					{
+						cairo.moveTo(positionX - offsetX, positionY - offsetY);
+					}
+
+					var shaderStroke = new ShaderStroke(graphics, c.shader, c.matrix);
+
+					if (shaderStroke.bitmapData != null)
+					{
+						strokePattern = createImagePattern(shaderStroke.bitmapData, shaderStroke.repeat, shaderStroke.smooth);
+						var strokeMatrix = shaderStroke.matrix;
+						strokeMatrix.invert();
+						strokePattern.matrix = strokeMatrix.__toMatrix3();
+						bitmapStroke = null;
+						bitmapStrokeMatrix = null;
+					}
+
 				case BEGIN_BITMAP_FILL:
 					var c = data.readBeginBitmapFill();
 
@@ -2312,6 +2340,12 @@ class CairoGraphics
 
 						hasLineStyle = true;
 						strokeCommands.lineBitmapStyle(c.bitmap, c.matrix, c.repeat, c.smooth);
+
+					case LINE_SHADER_STYLE:
+						var c = data.readLineShaderStyle();
+
+						// as in Flash, there is a line to draw only after lineStyle(), so that hasLineStyle stays as it is
+						strokeCommands.lineShaderStyle(c.shader, c.matrix);
 
 					case LINE_STYLE:
 						var c = data.readLineStyle();

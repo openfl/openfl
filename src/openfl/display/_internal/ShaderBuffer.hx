@@ -129,7 +129,9 @@ class ShaderBuffer
 		for (i in 0...inputCount)
 		{
 			input = shader.__inputBitmapData[i];
-			inputs[i] = input.input;
+			// The numbers a ShaderJob takes as an input are not drawn
+			var value:Dynamic = (cast input : ShaderInput<Dynamic>).input;
+			inputs[i] = (value is BitmapData) ? value : null;
 			inputFilter[i] = input.filter;
 			inputMipFilter[i] = input.mipFilter;
 			inputRefs[i] = input;
