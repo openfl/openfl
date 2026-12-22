@@ -70,6 +70,8 @@ class LocalConnectionTest extends Test
 		connection.addEventListener(StatusEvent.STATUS, function(event:StatusEvent)
 		{
 			Assert.isNull(event.code);
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
 			Assert.equals(connection, event.target);
 			log.push(event.level);
 		});
@@ -143,6 +145,34 @@ class LocalConnectionTest extends Test
 		Assert.isTrue(connection.domain.length > 0);
 		Assert.equals(-1, connection.domain.indexOf(":"));
 	}
+
+	#if !html5
+	public function test_domain()
+	{
+		var connection = new LocalConnection();
+		#if flash
+		Assert.equals("app#" + flash.desktop.NativeApplication.nativeApplication.applicationID, connection.domain);
+		#else
+		var application = Lib.application;
+
+		if (application == null)
+		{
+			Assert.equals("localhost", connection.domain);
+			return;
+		}
+
+		var id = application.meta.get("packageName");
+		application.meta.set("packageName", "com.example.Domain");
+		Assert.equals("app#com.example.Domain", connection.domain);
+		application.meta.set("packageName", "");
+		Assert.equals("localhost", connection.domain);
+		application.meta.remove("packageName");
+		Assert.equals("localhost", connection.domain);
+
+		if (id != null) application.meta.set("packageName", id);
+		#end
+	}
+	#end
 
 	public function test_client()
 	{
@@ -537,6 +567,8 @@ class LocalConnectionTest extends Test
 		receiver.addEventListener(AsyncErrorEvent.ASYNC_ERROR, function(event:AsyncErrorEvent)
 		{
 			Assert.equals(receiver, event.target);
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
 			errors.push(event);
 			log.push("asyncError");
 		});
@@ -567,6 +599,8 @@ class LocalConnectionTest extends Test
 		var onUncaught = function(event:UncaughtErrorEvent)
 		{
 			event.preventDefault();
+			Assert.isTrue(event.bubbles);
+			Assert.isTrue(event.cancelable);
 			Assert.isOfType(event.error, AsyncErrorEvent);
 			Assert.equals("from the method", ((event.error : AsyncErrorEvent).error : Error).message);
 			log.push("uncaught");
@@ -589,7 +623,7 @@ class LocalConnectionTest extends Test
 	**/
 	private static inline var STRANGER:String = "app#Com.Example.Stranger";
 
-	private function encode(domain:String, methodName:String, args:Array<Dynamic>):Bytes
+	private function encode(domain:String, methodName:String, args:Dynamic):Bytes
 	{
 		var bytes = LocalConnection.__createBytes();
 		bytes.writeUTF(domain);
@@ -618,6 +652,8 @@ class LocalConnectionTest extends Test
 		receiver.addEventListener(SecurityErrorEvent.SECURITY_ERROR, function(event:SecurityErrorEvent)
 		{
 			Assert.equals(2047, event.errorID);
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
 			Assert.equals("Error #2047: Security sandbox violation: LocalConnection.send: " + STRANGER + " cannot access " + receiver.domain + ".",
 				event.text);
 			log.push("refused");
@@ -679,8 +715,9 @@ class LocalConnectionTest extends Test
 		var log = [];
 		connect("_" + name, {method: function() log.push("called")}).allowDomain("*");
 		stranger("_" + name, [Bytes.ofString("not a call"), encode(STRANGER, "method", [])], log);
+		stranger("_" + name, [encode(STRANGER, "method", "not a list")], log);
 
-		expect(async, log, ["closed"]);
+		expect(async, log, ["closed", "closed"]);
 	}
 
 	@:timeout(8000)
@@ -732,6 +769,27 @@ class LocalConnectionTest extends Test
 		connection.send(STRANGER + ":" + name, "fourth", 4);
 
 		expect(async, log, ["first", "[1,x]", "status", "second", "[]", "status", "error", "fourth", "[4]", "status"], function() server.close());
+	}
+
+	@:timeout(8000)
+	public function test_send_connections(async:Async)
+	{
+		var log = [];
+		var connection = sender(log);
+		var server = new LocalServer();
+		server.onConnect.add(function(socket)
+		{
+			log.push("connected");
+			socket.onClose.add(function() log.push("closed"));
+			socket.onData.add(function(_) socket.send(Bytes.alloc(1)));
+		});
+		Assert.isTrue(server.listen(LocalConnection.__getSocketName("_" + name.toLowerCase())));
+
+		connection.send("_" + name, "first");
+		connection.send("_" + name, "second");
+
+		// One connection for both calls, that ends when none is left to make
+		expect(async, log, ["connected", "status", "status", "closed"], function() server.close());
 	}
 
 	@:timeout(8000)

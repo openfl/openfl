@@ -500,15 +500,11 @@ class LocalConnection extends EventDispatcher
 		socket.onConnect.add(function() reached = true);
 		socket.onData.add(function(_)
 		{
-			if (socket != __socket) return;
-
 			__takeMessages(1);
 			__dispatchStatus("status");
 		});
 		socket.onClose.add(function()
 		{
-			if (socket != __socket) return;
-
 			__socket = null;
 
 			var count = 1;

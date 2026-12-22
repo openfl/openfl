@@ -79,13 +79,6 @@ class StatusEvent extends Event
 	{
 		return __formatToString("StatusEvent", ["type", "bubbles", "cancelable", "eventPhase", "code", "level"]);
 	}
-
-	@:noCompletion private override function __init():Void
-	{
-		super.__init();
-		code = "";
-		level = "";
-	}
 }
 #else
 typedef StatusEvent = flash.events.StatusEvent;
