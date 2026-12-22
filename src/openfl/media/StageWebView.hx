@@ -324,8 +324,6 @@ class StageWebView extends EventDispatcher
 	**/
 	public function historyBack():Void
 	{
-		if (!__check()) return;
-
 		#if (lime >= "8.4.0")
 		if (isHistoryBackEnabled)
 		{
@@ -341,8 +339,6 @@ class StageWebView extends EventDispatcher
 	**/
 	public function historyForward():Void
 	{
-		if (!__check()) return;
-
 		#if (lime >= "8.4.0")
 		if (isHistoryForwardEnabled)
 		{
@@ -732,7 +728,7 @@ class StageWebView extends EventDispatcher
 	@:noCompletion private function __webView_onURLChange(url:String):Void
 	{
 		// WebView2 has no URL for the page of a data: URL
-		if (url == null || url == "") return;
+		if (url == "") return;
 
 		if (url != BLANK) __html = null;
 		// Going back within a page is over without the view asking

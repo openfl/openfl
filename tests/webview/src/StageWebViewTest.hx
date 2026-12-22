@@ -3,6 +3,7 @@ package;
 import haxe.Timer;
 import openfl.Lib;
 import openfl.display.BitmapData;
+import openfl.display.FocusDirection;
 import openfl.errors.ArgumentError;
 import openfl.errors.TypeError;
 import openfl.events.ErrorEvent;
@@ -523,6 +524,19 @@ class StageWebViewTest extends Test
 			{
 				Assert.same(["locationChange " + one, "locationChange about:blank", "complete"], events);
 				Assert.equals("Text", view.title);
+
+				view.loadURL(one);
+			},
+			function()
+			{
+				events = [];
+				view.reload();
+				view.loadURL(two);
+			},
+			function()
+			{
+				Assert.same(["locationChange " + two, "complete"], events);
+				titleIs("Two");
 			}
 		]);
 	}
@@ -870,7 +884,9 @@ class StageWebViewTest extends Test
 		view.assignFocus();
 		Assert.same(["focusIn"], events);
 
+		// the same stage again changes nothing
 		events = [];
+		view.stage = stage;
 		stage.focus = field;
 		Assert.same(["focusOut", "stage focusIn"], events);
 
@@ -964,6 +980,61 @@ class StageWebViewTest extends Test
 		stage.removeChild(field);
 	}
 
+	#if html5
+	/**
+		Elsewhere, only a window in front of the others can show it.
+	**/
+	@:timeout(20000)
+	public function test_assignFocus_inThePage(async:Async):Void
+	{
+		var stage = Lib.current.stage;
+		if (stage == null)
+		{
+			skip(async);
+			return;
+		}
+
+		view.stage = stage;
+		view.viewPort = new Rectangle(10, 10, 80, 60);
+
+		run(async, [
+			function() view.loadString("<input id='first'><input id='middle'><input id='last'>"),
+			function()
+			{
+				view.assignFocus(FocusDirection.TOP);
+				Assert.equals("first", focusedElement());
+				view.assignFocus(FocusDirection.BOTTOM);
+				Assert.equals("last", focusedElement());
+				view.assignFocus();
+				Assert.equals("last", focusedElement());
+
+				js.Browser.document.activeElement.blur();
+				Assert.isNull(focusedElement());
+				view.assignFocus();
+				Assert.notNull(focusedElement());
+
+				// a listener has the last word
+				var field = new openfl.text.TextField();
+				field.type = INPUT;
+				stage.addChild(field);
+				stage.focus = field;
+				js.Browser.document.activeElement.blur();
+				view.addEventListener(FocusEvent.FOCUS_IN, function(_) stage.focus = field);
+				view.assignFocus();
+				Assert.isNull(focusedElement());
+				stage.focus = null;
+				stage.removeChild(field);
+			}
+		]);
+	}
+
+	private function focusedElement():String
+	{
+		var frame:js.html.IFrameElement = Std.downcast(js.Browser.document.activeElement, js.html.IFrameElement);
+		return frame != null ? frame.contentDocument.activeElement.id : null;
+	}
+	#end
+
 	public function test_viewPort_place():Void
 	{
 		var stage = Lib.current.stage;
@@ -985,6 +1056,17 @@ class StageWebViewTest extends Test
 
 		view.viewPort = new Rectangle(-10, 40, 90, 70);
 		placeIs(-10 / scale, 40 / scale, 90 / scale, 70 / scale);
+
+		// one value at a time
+		view.viewPort = new Rectangle(-10, 45, 90, 70);
+		placeIs(-10 / scale, 45 / scale, 90 / scale, 70 / scale);
+		view.viewPort = new Rectangle(-5, 45, 90, 70);
+		placeIs(-5 / scale, 45 / scale, 90 / scale, 70 / scale);
+		view.viewPort = new Rectangle(-5, 45, 95, 70);
+		placeIs(-5 / scale, 45 / scale, 95 / scale, 70 / scale);
+		view.viewPort = new Rectangle(-5, 45, 95, 75);
+		placeIs(-5 / scale, 45 / scale, 95 / scale, 75 / scale);
+		view.viewPort = new Rectangle(-10, 40, 90, 70);
 
 		// it follows the stage
 		var matrix = stage.__displayMatrix;
@@ -1064,9 +1146,126 @@ class StageWebViewTest extends Test
 
 				view.loadString("<title>Third</title>");
 				view.stop();
+				view.stop();
 				events = [];
 				view.__webView.onError.dispatch("Navigation failed: 9");
 				Assert.same([], events);
+				view.__webView.onError.dispatch("Navigation failed: 9");
+				Assert.same(["error"], events);
+			}
+		]);
+	}
+
+	@:timeout(20000)
+	public function test_onNavigate(async:Async):Void
+	{
+		if (!StageWebView.isSupported)
+		{
+			skip(async);
+			return;
+		}
+
+		run(async, [
+			function()
+			{
+				view.loadString("<title>Title</title>");
+
+				// the page before the string can still go somewhere, but the string's own URL is not news
+				view.__webView.onNavigate.dispatch("about:other");
+				Assert.same(["locationChanging about:other from about:blank"], events);
+				view.__webView.onNavigate.dispatch("data:text/html,a");
+				Assert.equals(1, events.length);
+			},
+			function()
+			{
+				events = [];
+				view.__webView.onNavigate.dispatch("data:text/html,a");
+				Assert.same(["locationChanging data:text/html,a from about:blank"], events);
+
+				// only what the application asked for, once
+				events = [];
+				view.__requests = ["about:a", "about:b", "about:c"];
+				view.__webView.onNavigate.dispatch("about:d");
+				Assert.same(["locationChanging about:d from about:blank"], events);
+				view.__webView.onNavigate.dispatch("about:b");
+				view.__webView.onNavigate.dispatch("about:c/");
+				Assert.equals(1, events.length);
+				view.__webView.onNavigate.dispatch("about:c");
+				Assert.equals(2, events.length);
+
+				// a page of the history can be any
+				events = [];
+				view.__requests = [null];
+				view.__webView.onNavigate.dispatch("about:e");
+				view.__requests = [null];
+				view.__webView.onURLChange.dispatch("about:blank");
+				Assert.same([], events);
+				view.__webView.onNavigate.dispatch("about:e");
+				Assert.equals(1, events.length);
+
+				// while a page of a URL loads, one from data: is another
+				events = [];
+				view.__html = null;
+				view.__isLoading = true;
+				view.__webView.onNavigate.dispatch("data:text/html,a");
+				Assert.equals(1, events.length);
+			}
+		]);
+	}
+
+	@:timeout(20000)
+	public function test_onURLChange(async:Async):Void
+	{
+		if (!StageWebView.isSupported)
+		{
+			skip(async);
+			return;
+		}
+
+		run(async, [
+			function() view.loadString("<title>Title</title>"),
+			function()
+			{
+				Assert.notNull(view.__html);
+				events = [];
+				view.__webView.onURLChange.dispatch("");
+				view.__webView.onURLChange.dispatch("about:blank");
+				Assert.same([], events);
+				Assert.equals("about:blank", view.location);
+				Assert.notNull(view.__html);
+
+				// the page went on by itself: it is what a reload has to load
+				view.__webView.onURLChange.dispatch("http://localhost");
+				Assert.same(["locationChange http://localhost"], events);
+				Assert.isNull(view.__html);
+
+				view.__webView.onURLChange.dispatch("http://localhost/");
+				Assert.equals(1, events.length);
+				Assert.equals("http://localhost/", view.location);
+			}
+		]);
+	}
+
+	/**
+		AIR does not load these.
+	**/
+	@:timeout(20000)
+	public function test_loadURL_data(async:Async):Void
+	{
+		if (!StageWebView.isSupported)
+		{
+			skip(async);
+			return;
+		}
+
+		var url = "data:text/html,<title>Data</title>";
+
+		run(async, [
+			function() view.loadURL(url),
+			function()
+			{
+				Assert.same(["locationChange " + url, "complete"], events);
+				Assert.equals(url, view.location);
 			}
 		]);
 	}
