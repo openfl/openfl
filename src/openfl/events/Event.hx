@@ -416,6 +416,55 @@ class Event
 	public static inline var FULLSCREEN:EventType<Event> = "fullScreen";
 
 	/**
+		The `Event.HTML_BOUNDS_CHANGE` constant defines the value of the
+		`type` property of an `htmlBoundsChange` event object. It is dispatched when the
+		size of the page in an HTMLLoader object has changed.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The HTMLLoader object. |
+	**/
+	public static inline var HTML_BOUNDS_CHANGE:EventType<Event> = "htmlBoundsChange";
+
+	/**
+		The `Event.HTML_DOM_INITIALIZE` constant defines the value of the
+		`type` property of an `htmlDOMInitialize` event object. It is dispatched when
+		the document of a page in an HTMLLoader object has been created, before
+		its scripts run.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The HTMLLoader object. |
+	**/
+	public static inline var HTML_DOM_INITIALIZE:EventType<Event> = "htmlDOMInitialize";
+
+	/**
+		The `Event.HTML_RENDER` constant defines the value of the
+		`type` property of an `htmlRender` event object. It is dispatched when an
+		HTMLLoader object has drawn its page.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The HTMLLoader object. |
+	**/
+	public static inline var HTML_RENDER:EventType<Event> = "htmlRender";
+
+	/**
 		The `Event.ID3` constant defines the value of the `type` property of
 		an `id3` event object.
 		This event has the following properties:
@@ -442,6 +491,22 @@ class Event
 		| `target` | The LoaderInfo object associated with the SWF file being loaded. |
 	**/
 	public static inline var INIT:EventType<Event> = "init";
+
+	/**
+		The `Event.LOCATION_CHANGE` constant defines the value of the
+		`type` property of a `locationChange` event object. It is dispatched when the
+		location of an HTMLLoader object has changed.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The HTMLLoader object. |
+	**/
+	public static inline var LOCATION_CHANGE:EventType<Event> = "locationChange";
 
 	/**
 		The `Event.MOUSE_LEAVE` constant defines the value of the `type`
