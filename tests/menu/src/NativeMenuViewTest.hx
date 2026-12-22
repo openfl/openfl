@@ -897,12 +897,38 @@ class NativeMenuViewTest extends MenuTest
 	}
 
 	#if sys
+	private function countingBackend():TestWindowBackend
+	{
+		var backend:TestWindowBackend = Type.createEmptyInstance(TestWindowBackend);
+		backend.rendered = 0;
+		backend.menusBuilt = 0;
+		stage.window.__backend = backend;
+		return backend;
+	}
+
+	public function test_nativeMenuIsBuiltOnlyForChanges():Void
+	{
+		// Every change of a Lime menu makes the menu bar anew, which closes it if it is open
+		var backend = countingBackend();
+		var menu = menuOf(["a", "b"]);
+		menu.addSubmenu(menuOf(["in"]), "sub");
+		menu.getItemAt(0).keyEquivalent = "K";
+		var view = new NativeMenuView(menu, true);
+		stage.window.menu = view.menu;
+		backend.menusBuilt = 0;
+		view.update();
+		menu.getItemAt(1).label = "b";
+		Assert.equals(0, backend.menusBuilt);
+		menu.getItemAt(1).label = "B";
+		Assert.equals(1, backend.menusBuilt);
+		stage.window.menu = null;
+		view.dispose();
+	}
+
 	public function test_updateAfterEvent():Void
 	{
 		var sprite = box(50, "sprite");
-		var backend:TestWindowBackend = Type.createEmptyInstance(TestWindowBackend);
-		backend.rendered = 0;
-		stage.window.__backend = backend;
+		var backend = countingBackend();
 		rightClick(60, 20);
 		Assert.equals(0, backend.rendered);
 		sprite.addEventListener(MouseEvent.CONTEXT_MENU, function(event:MouseEvent) event.updateAfterEvent());
@@ -966,6 +992,9 @@ class NativeMenuViewTest extends MenuTest
 		root.contextMenu = menu;
 		rightClick(60, 20);
 		Assert.same(["A", "b"], drawn());
+		var place = js.Browser.document.querySelector(".lime-menu").getBoundingClientRect();
+		Assert.equals(60, Math.round(place.left));
+		Assert.equals(20, Math.round(place.top));
 
 		entries.splice(0, entries.length);
 		var rows = js.Browser.document.querySelectorAll(".lime-menu .lime-menu-item");
@@ -1047,6 +1076,24 @@ class NativeMenuViewTest extends MenuTest
 		Assert.same(["right rightMouseUp"], entries);
 	}
 
+	public function test_clickCount():Void
+	{
+		// AIR counts the presses and releases, and gives 0 for the other events
+		var sprite = box(50, "sprite");
+		var counts:Array<String> = [];
+		for (type in [MouseEvent.MOUSE_DOWN, MouseEvent.MOUSE_UP, MouseEvent.CLICK, MouseEvent.MOUSE_MOVE, MouseEvent.RIGHT_MOUSE_DOWN])
+		{
+			sprite.addEventListener(type, function(event:MouseEvent) counts.push(event.type + " " + event.clickCount));
+		}
+		window.clickCount = 2;
+		mouse(MouseEvent.MOUSE_MOVE, 60, 20, 0);
+		mouse(MouseEvent.MOUSE_DOWN, 60, 20, 0);
+		mouse(MouseEvent.MOUSE_UP, 60, 20, 0);
+		mouse(MouseEvent.RIGHT_MOUSE_DOWN, 60, 20, 2);
+		window.clickCount = 0;
+		Assert.same(["mouseMove 0", "mouseDown 2", "mouseUp 2", "click 0", "rightMouseDown 2"], counts);
+	}
+
 	public function test_otherButtonsShowNoMenu():Void
 	{
 		var sprite = box(50, "sprite");
@@ -1063,11 +1110,17 @@ class NativeMenuViewTest extends MenuTest
 #if sys
 private class TestWindowBackend extends lime._internal.backend.native.NativeWindow
 {
+	public var menusBuilt:Int;
 	public var rendered:Int;
 
 	public override function render():Void
 	{
 		rendered++;
+	}
+
+	public override function setMenu(menu:LimeMenu):Void
+	{
+		menusBuilt++;
 	}
 }
 #end

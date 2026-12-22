@@ -2385,11 +2385,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	}
 
 	#if (js && html5)
-	@:noCompletion private function __hasContextMenu(target:DisplayObject):Bool
+	@:noCompletion private function __hasContextMenu(target:InteractiveObject):Bool
 	{
 		while (target != null)
 		{
-			if ((target is InteractiveObject) && (cast target : InteractiveObject).contextMenu != null) return true;
+			if (target.contextMenu != null) return true;
 			target = target.parent;
 		}
 

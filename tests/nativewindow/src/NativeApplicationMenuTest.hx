@@ -77,6 +77,22 @@ class NativeApplicationMenuTest extends Test
 		Assert.equals(0, @:privateAccess second.__views.length);
 	}
 
+	public function test_menuWithoutApplication():Void
+	{
+		// A program without Lime's application, such as a test, keeps the menu too
+		var limeApplication = Application.current;
+		@:privateAccess Application.current = null;
+		var application = NativeApplication.nativeApplication;
+		var first = application.menu;
+		var menu = new NativeMenu();
+		application.menu = menu;
+		var second = application.menu;
+		@:privateAccess Application.current = limeApplication;
+		Assert.isNull(first);
+		Assert.equals(menu, second);
+		Assert.equals(0, @:privateAccess menu.__views.length);
+	}
+
 	public function test_menuStartsWithTheDefaultMenuBar():Void
 	{
 		// On macOS, Lime's menu is a copy of the default menu bar from the start
