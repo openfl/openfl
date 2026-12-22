@@ -16,13 +16,14 @@ import StringTools;
 @:noCompletion class LocaleName
 {
 	private static var TOKEN:EReg = ~/^[A-Za-z0-9]+/;
+	private static var START:EReg = ~/^($|[-_@;])/;
 	private static var LANGUAGE:EReg = ~/^[A-Za-z]{2,8}$/;
 	private static var SCRIPT:EReg = ~/^[A-Za-z]{4}$/;
 	private static var REGION:EReg = ~/^([A-Za-z]{2}|[0-9]{3})$/;
 	private static var VARIANT:EReg = ~/^([A-Za-z]{2,}|[0-9][A-Za-z]{3})$/;
 	private static var KEY:EReg = ~/^[A-Za-z]{2,}$/;
 	private static var VALUE:EReg = ~/^[A-Za-z0-9_-]+/;
-	private static var PLAIN_VALUE:EReg = ~/^([A-Za-z]{2,}[0-9]*|[0-9]{2,})$/;
+	private static var PLAIN_VALUE:EReg = ~/^([A-Za-z]{2}[A-Za-z0-9]*|[0-9]{2,})$/;
 
 	/**
 		The name with `-` for each `_` and each part in its usual case. A name
@@ -81,7 +82,7 @@ import StringTools;
 	private function __read():Bool
 	{
 		var token = __peek(TOKEN);
-		if (token == "" && __rest != "" && !__at("-") && !__at("_") && !__at("@")) return false;
+		if (token == "" && !START.match(__rest)) return false;
 		if (token != "" && !LANGUAGE.match(token)) return false;
 		language = token.toLowerCase();
 		__take(token, language);
