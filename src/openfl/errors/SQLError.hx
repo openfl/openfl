@@ -58,7 +58,7 @@ class SQLError extends Error
 		super(message, id);
 
 		this.operation = operation;
-		__details = details == null ? "" : details;
+		__details = details;
 		this.detailID = detailID;
 		detailArguments = detailArgs == null ? [] : cast detailArgs;
 	}

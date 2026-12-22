@@ -156,7 +156,9 @@ import openfl.xml._internal.E4XNode;
 				return Bytes.ofHex(text.substr(2, text.length - 3));
 			default:
 				var number = Std.parseFloat(text);
-				return number >= -2147483648.0 && number <= 2147483647.0 ? Std.int(number) : number;
+				// not in one expression, which would be a Float again
+				if (number >= -2147483648.0 && number <= 2147483647.0) return Std.int(number);
+				return number;
 		}
 	}
 

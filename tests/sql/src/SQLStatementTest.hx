@@ -673,6 +673,41 @@ class SQLStatementTest extends SQLTest
 			["insert into t select 1", "SQLError 3115 2100 table 't' has 2 columns but 1 values were supplied [t, 2, 1]"],
 			["insert into t(d) select 1, 2", "SQLError 3115 2100 2 values for 1 columns [2, 1]"]
 		]);
+		// The space that a statement ends with is what is wrong with it
+		__checkAll([
+			["select a from   ", "SQLError 3115 2003 near '   ': syntax error [   ]"],
+			["create table z(a, b   ", "SQLError 3115 2003 near '   ': syntax error [   ]"],
+			["alter table t add column", "SQLError 3115 2003 near 'column': syntax error [column]"],
+			["alter table t add  ", "SQLError 3115 2003 near '  ': syntax error [  ]"]
+		]);
+	}
+
+	public function test_casts_in_other_places():Void
+	{
+		__checkAll([
+			["create table k(a, check (cast(a as String) = '5'))", "null 0 0"],
+			["insert into k values(5)", "null 1 1"],
+			["insert into k values('5')", "null 1 2"],
+			["select typeof(a) as t from k", "[{t: 'integer'}, {t: 'text'}] 0 0"],
+			["create table b(d ByteArray)", "null 0 0"]
+		]);
+		var fails = __run(connection, "insert into k values(6)");
+		Assert.isTrue(StringTools.startsWith(fails, "SQLError 3131"), fails);
+		for (entry in [
+			["cast(x'0102' as blob) = 5", "0"],
+			["5 = cast(x'0102' as blob)", "0"],
+			["cast(x'0102' as blob) is not null", "1"],
+			["cast(x'0102' as Number)", "0"]
+		])
+		{
+			__checkAll([
+				["insert into b values(" + entry[0] + ")", null],
+				["select d, typeof(d) as t from b", "[{d: " + entry[1] + ", t: 'integer'}] 0 0"],
+				["delete from b", null]
+			]);
+		}
+		// the end of the text right after a cast that is a column
+		__check(connection, "select cast('abc' as ByteArray)", null, "[{cast('abc' as ByteArray): ByteArray(610062006300)}] 0 0");
 	}
 
 	/**
@@ -789,6 +824,12 @@ class SQLStatementTest extends SQLTest
 				["with c as (select 1 as b) select c.b, B + 1 from c", "[{B + 1: 2, " + (style == SQLColumnNameStyle.LONG ? "c_b" : "c_b") + ": 1}] 0 0"]
 			]);
 		}
+		__checkAll([
+			["create table k(a integer primary key, d date)", "null 0 0"],
+			["insert into k select 1, 5 where 1 on conflict(a) do nothing", "null 1 1"],
+			["insert into k select 1, 5 where 1 on conflict(a) do nothing", "null 0 1"],
+			["insert into k select 2, 5 returning a", "null 1 2"]
+		]);
 	}
 
 	/**
@@ -828,6 +869,14 @@ class SQLStatementTest extends SQLTest
 		Assert.isTrue((row.c is Int));
 		Assert.isFalse((row.d is Int));
 		Assert.isFalse((row.e is Int));
+		#if !flash
+		// Without a real number beside them, for which hxcpp would keep the whole row as Float
+		row = __query(connection, "select 1 as a, 2147483647 as b, -2147483648 as c").data[0];
+		for (value in ([row.a, row.b, row.c] : Array<Dynamic>))
+		{
+			Assert.equals(Type.ValueType.TInt, Type.typeof(value));
+		}
+		#end
 	}
 
 	public function test_errors():Void
@@ -1180,6 +1229,11 @@ class SQLStatementTest extends SQLTest
 		__check(connection, "select d from t", null, "[{d: Date(1968-05-24 00:00:00)}] 0 0");
 		__check(connection, "update t set d = 5373483.5", null, "null 1 0");
 		__check(connection, "select d from t", null, "[{d: Date(9999-12-31 00:00:00)}] 0 0");
+		#if !flash
+		__check(connection, "update t set d = 1721059.5", null, "null 1 0");
+		var date:Date = __query(connection, "select d from t").data[0].d;
+		Assert.equals("0 0 1", date.getFullYear() + " " + date.getMonth() + " " + date.getDate());
+		#end
 		#else
 		__query(connection, "delete from t");
 		__check(connection, "insert into t(d) values(2440000.5)", null, "null 1 1");
