@@ -18,6 +18,8 @@ class Tests
 		runner.addCase(new NumberFormatterTest());
 		runner.addCase(new NumberParseResultTest());
 		runner.addCase(new StringToolsTest());
+		runner.addCase(new CollatorModeTest());
+		runner.addCase(new CollatorTest());
 		Report.create(runner);
 		runner.run();
 	}

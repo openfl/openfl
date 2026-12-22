@@ -1,6 +1,6 @@
 package openfl.globalization._internal;
 
-#if !flash
+#if (!flash && !(js && html5))
 /**
 	The upper and lower case of characters, for StringTools on targets where no
 	browser knows them.
@@ -59,28 +59,38 @@ package openfl.globalization._internal;
 		return ~/^(tr|az)\b/.match(locale);
 	}
 
-	public static function toLowerCase(text:String, dottedPairs:Bool):String
+	public static function getLowerCase(code:Int):Int
 	{
 		__load();
+		var lower = __lower.get(code);
+		return lower == null ? code : lower;
+	}
+
+	public static function getUpperCase(code:Int):Int
+	{
+		__load();
+		var upper = __upper.get(code);
+		return upper == null ? code : upper;
+	}
+
+	public static function toLowerCase(text:String, dottedPairs:Bool):String
+	{
 		var result = new StringBuf();
 		for (code in CodePoints.split(text))
 		{
-			var lower = __lower.get(code);
-			if (dottedPairs && code == "I".code) lower = DOTLESS_I;
-			result.add(CodePoints.toString(lower == null ? code : lower));
+			result.add(CodePoints.toString(dottedPairs && code == "I".code ? DOTLESS_I : getLowerCase(code)));
 		}
 		return result.toString();
 	}
 
 	public static function toUpperCase(text:String, dottedPairs:Bool):String
 	{
-		__load();
 		var result = new StringBuf();
 		for (code in CodePoints.split(text))
 		{
-			var upper = __upper.get(code);
-			if (dottedPairs && code == "i".code) upper = DOTTED_I;
-			result.add(code == SHARP_S ? "SS" : CodePoints.toString(upper == null ? code : upper));
+			if (code == SHARP_S) result.add("SS");
+			else
+				result.add(CodePoints.toString(dottedPairs && code == "i".code ? DOTTED_I : getUpperCase(code)));
 		}
 		return result.toString();
 	}

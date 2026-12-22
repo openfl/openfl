@@ -17,7 +17,7 @@ import openfl.system.Capabilities;
 	/**
 		The locale used if the user's own cannot be told.
 	**/
-	private static inline var FALLBACK:String = "en-US";
+	public static inline var FALLBACK:String = "en-US";
 
 	/**
 		Each language and what follows it in the names of its locales, with `.`

@@ -17,29 +17,50 @@ import openfl.globalization.LastOperationStatus;
 	public var actualName(default, null):String;
 	public var status(default, null):LastOperationStatus;
 
-	public function new(requestedLocaleIDName:String)
+	private var __hasData:String->Bool;
+
+	/**
+		Finds the locale. If a class has less data than there are locales,
+		`hasData` tells which ones it can use.
+	**/
+	public function new(requestedLocaleIDName:String, hasData:String->Bool = null)
 	{
+		__hasData = hasData;
 		checkNonNull(requestedLocaleIDName, "requestedLocaleIDName");
 		var name = new LocaleName(requestedLocaleIDName);
 		requestedName = name.name;
 		status = NO_ERROR;
 		if (requestedName == "" || requestedName == LocaleID.DEFAULT)
 		{
-			actualName = LocaleData.getDefaultName();
+			__chooseDefault();
 			return;
 		}
-		actualName = LocaleData.find(name);
+		actualName = __find(name);
 		if (actualName == null && name.region != "")
 		{
 			// the language as it is spoken elsewhere
 			status = USING_FALLBACK_WARNING;
-			actualName = LocaleData.find(name.withoutRegion());
+			actualName = __find(name.withoutRegion());
 		}
 		if (actualName == null)
 		{
+			__chooseDefault();
 			status = USING_DEFAULT_WARNING;
-			actualName = LocaleData.getDefaultName();
 		}
+	}
+
+	private function __find(name:LocaleName):String
+	{
+		var found = LocaleData.find(name);
+		return found == null || __hasData == null || __hasData(found) ? found : null;
+	}
+
+	private function __chooseDefault():Void
+	{
+		actualName = LocaleData.getDefaultName();
+		if (__hasData == null || __hasData(actualName)) return;
+		status = USING_FALLBACK_WARNING;
+		actualName = LocaleData.FALLBACK;
 	}
 
 	public static function checkNonNull(value:Dynamic, parameter:String):Void
