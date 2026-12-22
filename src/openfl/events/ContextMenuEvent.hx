@@ -12,8 +12,6 @@ import openfl.display.InteractiveObject;
 	* `ContextMenuEvent.MENU_ITEM_SELECT`
 	* `ContextMenuEvent.MENU_SELECT`
 
-	_OpenFL target support:_ Not currently supported, except when targeting AIR.
-
 	@see `InteractiveObject.contextMenu`
 **/
 #if !openfl_debug
@@ -61,7 +59,6 @@ class ContextMenuEvent extends Event
 	**/
 	public var contextMenuOwner:InteractiveObject;
 
-	#if false
 	/**
 		Indicates whether the `mouseTarget` property was set to `null` for
 		security reasons. If the nominal value of `menuTarget` would be a
@@ -71,9 +68,11 @@ class ContextMenuEvent extends Event
 		calling `Security.allowDomain()` from a SWF file, or providing a
 		policy file from the server of an image file, and setting the
 		`LoaderContext.checkPolicyFile` flag when loading the image.
+
+		_OpenFL target support:_ OpenFL has no security sandboxes, so this is
+		always `false`, except when targeting Flash and AIR.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var isMouseTargetInaccessible:Bool;
-	#end
+	public var isMouseTargetInaccessible:Bool;
 
 	/**
 		The display list object on which the user right-clicked to display the
@@ -84,7 +83,7 @@ class ContextMenuEvent extends Event
 		there no mouse target, for example when you mouse over something from
 		the background; or there is a mouse target, but it is in a security
 		sandbox to which you don't have access. Use the
-		`isMouseTargetInaccessible()` property to determine which of these
+		`isMouseTargetInaccessible` property to determine which of these
 		reasons applies.
 	**/
 	public var mouseTarget:InteractiveObject;
@@ -123,6 +122,7 @@ class ContextMenuEvent extends Event
 
 		this.mouseTarget = mouseTarget;
 		this.contextMenuOwner = contextMenuOwner;
+		isMouseTargetInaccessible = false;
 	}
 
 	public override function clone():ContextMenuEvent
@@ -136,7 +136,7 @@ class ContextMenuEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("ContextMenuEvent", ["type", "bubbles", "cancelable", "mouseTarget", "contextMenuOwner"]);
+		return __formatToString("ContextMenuEvent", ["type", "bubbles", "cancelable", "eventPhase", "mouseTarget", "contextMenuOwner"]);
 	}
 
 	@:noCompletion private override function __init():Void
@@ -144,6 +144,7 @@ class ContextMenuEvent extends Event
 		super.__init();
 		mouseTarget = null;
 		contextMenuOwner = null;
+		isMouseTargetInaccessible = false;
 	}
 }
 #else

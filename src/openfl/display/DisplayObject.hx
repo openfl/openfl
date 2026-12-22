@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.accessibility.AccessibilityProperties;
 import openfl.display._internal.Context3DBlendShader;
 import openfl.display._internal.Context3DShaderRunner;
 import openfl.display._internal.IBitmapDrawableType;
@@ -224,7 +225,6 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private static var __tempStack:ObjectPool<Vector<DisplayObject>> = new ObjectPool<Vector<DisplayObject>>(function() return
 		new Vector<DisplayObject>(), function(stack) stack.length = 0);
 
-	#if false
 	/**
 		The current accessibility options for this display object. If you modify the `accessibilityProperties`
 		property or any of the fields within `accessibilityProperties`, you must call the
@@ -232,9 +232,13 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		**Note:** For an object created in the Flash authoring environment, the value of `accessibilityProperties`
 		is prepopulated with any information you entered in the Accessibility panel for that object.
+
+		_OpenFL target support:_ OpenFL has no connection to screen readers, so
+		the property only holds the object.
+
+		@throws IllegalOperationError It is set on the Stage (#2071).
 	**/
-	// @:noCompletion @:dox(hide) public var accessibilityProperties:openfl.accessibility.AccessibilityProperties;
-	#end
+	public var accessibilityProperties(get, set):AccessibilityProperties;
 
 	/**
 		Indicates the alpha transparency value of the object specified. Valid
@@ -991,6 +995,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	@:keep public var z(get, set):Float;
 
+	@:noCompletion private var __accessibilityProperties:AccessibilityProperties;
 	@:noCompletion private var __alpha:Float;
 	@:noCompletion private var __blendMode:BlendMode;
 	@:noCompletion private var __blendRenderer:Context3DBlendShader;
@@ -1077,6 +1082,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private static function __init__()
 	{
 		untyped Object.defineProperties(DisplayObject.prototype, {
+			"accessibilityProperties": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_accessibilityProperties (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_accessibilityProperties (v); }")
+			},
 			"alpha": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_alpha (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_alpha (v); }")
@@ -1704,10 +1713,17 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function __dispatchChildren(event:Event):Void {}
 
+	@:noCompletion private function __displayContextMenu(event:Event):Void {}
+
 	@:noCompletion private override function __dispatchEvent(event:Event):Bool
 	{
 		var parent = event.bubbles ? this.parent : null;
 		var atTargetResult = super.__dispatchEvent(event);
+
+		if (event.type == MouseEvent.CONTEXT_MENU)
+		{
+			__displayContextMenu(event);
+		}
 
 		if (event.__isCanceled)
 		{
@@ -2979,6 +2995,16 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	}
 
 	// Get & Set Methods
+	@:noCompletion private function get_accessibilityProperties():AccessibilityProperties
+	{
+		return __accessibilityProperties;
+	}
+
+	@:noCompletion private function set_accessibilityProperties(value:AccessibilityProperties):AccessibilityProperties
+	{
+		return __accessibilityProperties = value;
+	}
+
 	@:keep @:noCompletion private function get_alpha():Float
 	{
 		return __alpha;

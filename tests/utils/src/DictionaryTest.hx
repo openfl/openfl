@@ -249,6 +249,18 @@ class DictionaryTest extends Test
 			count++;
 		return count;
 	}
+
+	public function test_remove_class()
+	{
+		var dictionary = new Dictionary<Class<Dynamic>, String>();
+		dictionary.set(DictionaryTest, "a");
+		dictionary.set(String, "b");
+		Assert.isTrue(dictionary.remove(DictionaryTest));
+		Assert.isFalse(dictionary.exists(DictionaryTest));
+		Assert.isFalse(dictionary.remove(DictionaryTest));
+		Assert.isNull(dictionary.get(DictionaryTest));
+		Assert.equals("b", dictionary.get(String));
+	}
 }
 
 private class DictionaryTestKey

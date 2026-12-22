@@ -2,6 +2,7 @@ package openfl.geom;
 
 #if !flash
 import openfl.utils.ObjectPool;
+import openfl.utils._internal.AS3Number;
 #if lime
 import lime.math.Rectangle as LimeRectangle;
 #end
@@ -564,9 +565,17 @@ class Rectangle
 		height = heighta;
 	}
 
+	/**
+		Builds and returns a string that lists the horizontal and vertical
+		positions and the width and height of the Rectangle object.
+
+		@return A string listing the value of each of the following properties
+				of the Rectangle object: `x`, `y`, `width` and `height`, as in
+				`(x=1, y=2, w=3, h=4)`.
+	**/
 	public function toString():String
 	{
-		return '(x=$x, y=$y, width=$width, height=$height)';
+		return "(x=" + AS3Number.toString(x) + ", y=" + AS3Number.toString(y) + ", w=" + AS3Number.toString(width) + ", h=" + AS3Number.toString(height) + ")";
 	}
 
 	/**

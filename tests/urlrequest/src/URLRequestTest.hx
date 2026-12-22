@@ -1,5 +1,11 @@
 package;
 
+import openfl.media.Sound;
+import openfl.Lib;
+import openfl.errors.TypeError;
+import openfl.errors.Error;
+import openfl.errors.ArgumentError;
+import openfl.display.Loader;
 import openfl.net.URLRequest;
 import utest.Assert;
 import utest.Test;
@@ -77,5 +83,66 @@ class URLRequestTest extends Test
 
 		var urlRequest = new URLRequest();
 		Assert.notNull(urlRequest);
+	}
+
+	// Expected values of the tests below are what Adobe AIR 32 gives
+
+	private function errorID(call:Void->Void):Int
+	{
+		try
+		{
+			call();
+		}
+		catch (e:Error)
+		{
+			return e.errorID;
+		}
+		return 0;
+	}
+
+	public function test_digest()
+	{
+		var request = new URLRequest();
+		Assert.isNull(request.digest);
+		request.digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF";
+		Assert.equals("0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF", request.digest);
+		request.digest = null;
+		Assert.isNull(request.digest);
+	}
+
+	public function test_digest_invalid()
+	{
+		var valid = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+		var request = new URLRequest();
+		request.digest = valid;
+		for (digest in ["", "0123", valid.substr(1), "0" + valid, "G" + valid.substr(1), valid.substr(1) + "g", valid.substr(1) + "\n", valid + "\n"])
+		{
+			Assert.equals(2034, errorID(function() request.digest = digest), digest);
+		}
+		Assert.raises(function() request.digest = "", ArgumentError);
+		Assert.equals(valid, request.digest);
+	}
+
+	public function test_digest_not_supported()
+	{
+		var request = new URLRequest("none.bin");
+		request.digest = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+		Assert.equals(2042, errorID(function() new Loader().load(request)));
+		Assert.equals(2042, errorID(function() new Sound().load(request)));
+		#if !flash // Haxe's sendToURL() goes through a URLLoader there
+		Assert.equals(2042, errorID(function() Lib.sendToURL(request)));
+		#end
+	}
+
+	public function test_useRedirectedURL()
+	{
+		var request = new URLRequest("a");
+		request.useRedirectedURL(null);
+		Assert.equals("a", request.url);
+		Assert.equals(2037, errorID(function() request.useRedirectedURL(new URLRequest("b"))));
+		Assert.equals("a", request.url);
+		Assert.equals(2007, errorID(function() new URLRequest().useRedirectedURL(null)));
+		Assert.equals(2007, errorID(function() new URLRequest().useRedirectedURL(new URLRequest("b"))));
+		Assert.raises(function() new URLRequest().useRedirectedURL(null), TypeError);
 	}
 }

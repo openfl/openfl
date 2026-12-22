@@ -2,6 +2,7 @@ package;
 
 import openfl.display.NativeWindowSystemChrome;
 import openfl.Lib;
+import openfl.display.NativeMenu;
 import openfl.display.NativeWindow;
 import openfl.display.NativeWindowInitOptions;
 import openfl.display.NativeWindowType;
@@ -151,6 +152,113 @@ class NativeWindowTest extends Test
 				async.done();
 			}, 250);
 		}, 250);
+	}
+	#end
+
+	public function test_supportsMenu():Void
+	{
+		#if (flash || lime < "8.4.0")
+		Assert.equals(#if flash true #else false #end, NativeWindow.supportsMenu);
+		#else
+		// AIR 32 gives true on Windows, where Lime has menu bars too
+		Assert.equals(lime.ui.Window.supportsMenu, NativeWindow.supportsMenu);
+		#if windows
+		Assert.isTrue(NativeWindow.supportsMenu);
+		#end
+		#end
+	}
+
+	public function test_menu():Void
+	{
+		// AIR 32 gives these values
+		var nativeWindow = new NativeWindow(new NativeWindowInitOptions());
+		Assert.isNull(nativeWindow.menu);
+
+		var menu = new NativeMenu();
+		menu.addSubmenu(new NativeMenu(), "File");
+		nativeWindow.menu = menu;
+		Assert.equals(menu, nativeWindow.menu);
+		Assert.isNull(menu.parent);
+
+		// One menu may be the menu of two windows
+		var other = new NativeWindow(new NativeWindowInitOptions());
+		other.menu = menu;
+		Assert.equals(menu, nativeWindow.menu);
+		Assert.equals(menu, other.menu);
+		other.close();
+
+		nativeWindow.menu = null;
+		Assert.isNull(nativeWindow.menu);
+
+		// A closed window keeps its menu, and can be given another
+		nativeWindow.menu = menu;
+		nativeWindow.close();
+		Assert.equals(menu, nativeWindow.menu);
+		menu = new NativeMenu();
+		nativeWindow.menu = menu;
+		Assert.equals(menu, nativeWindow.menu);
+	}
+
+	#if (!flash && lime >= "8.4.0")
+	private function labels(nativeWindow:NativeWindow):String
+	{
+		var menu = nativeWindow.stage.window.menu;
+		return menu != null ? [for (item in menu.items) item.label].join(",") : null;
+	}
+
+	public function test_menuBarOfTheWindow():Void
+	{
+		if (!NativeWindow.supportsMenu)
+		{
+			Assert.pass("Skipping the menu bar of a window");
+			return;
+		}
+
+		var nativeWindow = new NativeWindow(new NativeWindowInitOptions());
+		var other = new NativeWindow(new NativeWindowInitOptions());
+		Assert.isNull(labels(nativeWindow));
+
+		var menu = new NativeMenu();
+		menu.addSubmenu(new NativeMenu(), "File");
+		nativeWindow.menu = menu;
+		other.menu = menu;
+		Assert.equals("File", labels(nativeWindow));
+		Assert.equals("File", labels(other));
+
+		// A change is shown at once, in both
+		var edit = menu.addSubmenu(new NativeMenu(), "Edit");
+		edit.label = "Edit 2";
+		Assert.equals("File,Edit 2", labels(nativeWindow));
+		Assert.equals("File,Edit 2", labels(other));
+
+		// Neither a menu that was replaced nor that of a closed window is brought up to date
+		var second = new NativeMenu();
+		second.addSubmenu(new NativeMenu(), "Second");
+		nativeWindow.menu = second;
+		Assert.equals("Second", labels(nativeWindow));
+		Assert.equals(1, @:privateAccess menu.__views.length);
+		other.close();
+		Assert.equals(0, @:privateAccess menu.__views.length);
+		other.menu = second;
+		Assert.equals(1, @:privateAccess second.__views.length);
+
+		nativeWindow.menu = null;
+		Assert.isNull(labels(nativeWindow));
+		Assert.equals(0, @:privateAccess second.__views.length);
+		nativeWindow.close();
+	}
+
+	public function test_noMenuBarWithoutSystemChrome():Void
+	{
+		var options = new NativeWindowInitOptions();
+		options.systemChrome = NativeWindowSystemChrome.NONE;
+		var nativeWindow = new NativeWindow(options);
+		var menu = new NativeMenu();
+		menu.addSubmenu(new NativeMenu(), "File");
+		nativeWindow.menu = menu;
+		Assert.equals(menu, nativeWindow.menu);
+		Assert.isNull(labels(nativeWindow));
+		nativeWindow.close();
 	}
 	#end
 }

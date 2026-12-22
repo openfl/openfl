@@ -209,6 +209,48 @@ class ServerSocketTest extends Test
 		Assert.isFalse(clientSocket.connected);
 		clientSocket.connect(serverSocket.localAddress, serverSocket.localPort);
 	}
+
+	@:timeout(4000)
+	public function test_sendObjects(async:Async):Void
+	{
+		serverSocket = new ServerSocket();
+		serverSocket.bind(0, "127.0.0.1");
+		serverSocket.addEventListener(ServerSocketConnectEvent.CONNECT, function(event:ServerSocketConnectEvent):Void
+		{
+			// each takes as many bytes as AIR 32 writes for it
+			var serverClientSocket = event.socket;
+			serverClientSocket.objectEncoding = AMF3;
+			serverClientSocket.writeObject({a: 1.5});
+			serverClientSocket.objectEncoding = AMF0;
+			serverClientSocket.writeObject("abc");
+			serverClientSocket.writeByte(7);
+			serverClientSocket.flush();
+		});
+		serverSocket.listen();
+		clientSocket = new Socket();
+		clientSocket.addEventListener(ProgressEvent.SOCKET_DATA, function(event:ProgressEvent):Void
+		{
+			if (async.timedOut || clientSocket.bytesAvailable < 22)
+			{
+				return;
+			}
+			Assert.equals(15 + 6 + 1, (clientSocket.bytesAvailable : Int));
+			clientSocket.objectEncoding = AMF3;
+			Assert.equals(1.5, clientSocket.readObject().a);
+			clientSocket.objectEncoding = AMF0;
+			Assert.equals("abc", clientSocket.readObject());
+			Assert.equals(7, clientSocket.readByte());
+			async.done();
+		});
+		clientSocket.connect("127.0.0.1", serverSocket.localPort);
+	}
+
+	public function test_objects_not_connected():Void
+	{
+		var socket = new Socket();
+		Assert.raises(function() socket.writeObject(1), openfl.errors.IOError);
+		Assert.raises(function() socket.readObject(), openfl.errors.IOError);
+	}
 	#else
 	public function test_test()
 	{

@@ -4,8 +4,16 @@ package openfl.desktop;
 #if lime
 import lime.system.System;
 #end
+import openfl.display.NativeMenu;
 import openfl.display.NativeWindow;
+#if (lime >= "8.4.0")
+import lime.app.Application as LimeApplication;
+import lime.net.NetworkInterface;
+import openfl.display._internal.NativeMenuView;
+#end
+import openfl.events.Event;
 import openfl.events.EventDispatcher;
+import openfl.events.EventType;
 import openfl.system.Capabilities;
 import openfl.utils._internal.Lib;
 
@@ -18,10 +26,18 @@ import openfl.utils._internal.Lib;
 	The NativeApplication object is a singleton object, created automatically
 	at startup. Get the NativeApplication instance of an application with the
 	static property `NativeApplication.nativeApplication`.
+
+	@event networkChange Dispatched when a network interface of the device
+						 comes, goes, or gets other addresses. It needs Lime
+						 8.4.0 or later.
 **/
 class NativeApplication extends EventDispatcher
 {
 	@:noCompletion private static var __nativeApplication:NativeApplication;
+
+	#if (lime >= "8.4.0")
+	@:noCompletion private var __watchingNetwork:Bool = false;
+	#end
 
 	/**
 		The singleton instance of the `NativeApplication` object.
@@ -86,9 +102,7 @@ class NativeApplication extends EventDispatcher
 
 	/**
 		Specifies whether the current operating system supports a global
-		application menu bar.
-
-		_OpenFL target support:_ Not currently supported, except when targeting AIR.
+		application menu bar, as macOS does.
 
 		When `true`, the `NativeApplication.menu` property can be used to
 		define (or access) a native application menu.
@@ -103,7 +117,11 @@ class NativeApplication extends EventDispatcher
 
 	@:noCompletion private static function get_supportsMenu():Bool
 	{
+		#if (lime >= "8.4.0")
+		return LimeApplication.supportsMenu;
+		#else
 		return false;
+		#end
 	}
 
 	/**
@@ -245,6 +263,60 @@ class NativeApplication extends EventDispatcher
 		return false;
 	}
 
+	/**
+		The application menu, or `null` for none.
+
+		When `NativeApplication.supportsMenu` is `true`, this menu is displayed
+		as the menu bar of the application. Assigning a menu when `supportsMenu`
+		is `false` is allowed, but does nothing.
+
+		On macOS, the menu starts with the items of the default menu bar, and
+		your own may be added to it. Items such as Quit still do what they do on
+		the default menu bar, also in a menu of your own that they are moved to.
+		The submenu of the first item becomes the application menu, and the items
+		of the menu bar should all have submenus.
+
+		@see `openfl.display.NativeWindow.menu`
+	**/
+	public var menu(get, set):NativeMenu;
+
+	@:noCompletion private var __menu:NativeMenu;
+	#if (lime >= "8.4.0")
+	@:noCompletion private var __menuView:NativeMenuView;
+	#end
+
+	@:noCompletion private function get_menu():NativeMenu
+	{
+		#if (lime >= "8.4.0")
+		var application = LimeApplication.current;
+
+		if (__menu == null && application != null && application.menu != null)
+		{
+			menu = NativeMenuView.read(application.menu);
+		}
+		#end
+
+		return __menu;
+	}
+
+	@:noCompletion private function set_menu(value:NativeMenu):NativeMenu
+	{
+		__menu = value;
+
+		#if (lime >= "8.4.0")
+		// Where supportsMenu is false, Lime keeps the menu and displays nothing
+		if (LimeApplication.current != null)
+		{
+			var previousView = __menuView;
+			__menuView = value != null ? new NativeMenuView(value, true) : null;
+			LimeApplication.current.menu = value != null ? __menuView.menu : null;
+			if (previousView != null) previousView.dispose();
+		}
+		#end
+
+		return value;
+	}
+
 	@:noCompletion private var __openedWindows:Array<NativeWindow> = [];
 
 	/**
@@ -317,6 +389,29 @@ class NativeApplication extends EventDispatcher
 	{
 		super();
 	}
+
+	override public function addEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false, priority:Int = 0,
+			useWeakReference:Bool = false):Void
+	{
+		super.addEventListener(type, listener, useCapture, priority, useWeakReference);
+
+		#if (lime >= "8.4.0")
+		// Lime compares the network's interfaces once a second from here on
+		if (!__watchingNetwork && hasEventListener(Event.NETWORK_CHANGE))
+		{
+			__watchingNetwork = true;
+			NetworkInterface.onChange.add(network_onChange);
+		}
+		#end
+	}
+
+	#if (lime >= "8.4.0")
+	// Event Handlers
+	@:noCompletion private function network_onChange():Void
+	{
+		dispatchEvent(new Event(Event.NETWORK_CHANGE));
+	}
+	#end
 
 	/**
 		Terminates this application.
