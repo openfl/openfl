@@ -1,6 +1,7 @@
 package openfl.data._internal;
 
 #if !flash
+import openfl.errors.Error;
 import openfl.errors.SQLError;
 
 /**
@@ -13,27 +14,6 @@ import openfl.errors.SQLError;
 #end
 @:noCompletion class SQLFailure
 {
-	private static var MESSAGES:Map<Int, String> = [
-		3115 => "SQL Error.",
-		3118 => "Operation aborted.",
-		3119 => "Database file is currently locked.",
-		3120 => "Table is locked.",
-		3121 => "Out of memory.",
-		3122 => "Attempt to write a readonly database.",
-		3123 => "Database disk image is malformed.",
-		3124 => "Insertion failed because database is full.",
-		3125 => "Unable to open the database file.",
-		3128 => "Disk I/O error occurred.",
-		3130 => "Too much data for one row of a table.",
-		3131 => "Abort due to constraint violation.",
-		3132 => "Data type mismatch.",
-		3133 => "An internal error occurred.",
-		3134 => "Feature not supported on this operating system.",
-		3137 => "An index specified for a parameter was out of range.",
-		3138 => "File opened is not a database file.",
-		3143 => "Unencrypted databases may not be reencrypted."
-	];
-
 	/**
 		SQLite's messages, each with AIR's text for the same and the number that
 		AIR gives it. A `$` and a digit in AIR's text stands for a part of the
@@ -260,7 +240,7 @@ import openfl.errors.SQLError;
 
 	public function toError(operation:String):SQLError
 	{
-		return new SQLError(operation, details, "Error #" + errorID + ": " + MESSAGES[errorID], errorID, detailID, detailArguments);
+		return new SQLError(operation, details, Error.getErrorMessage(errorID), errorID, detailID, detailArguments);
 	}
 }
 #end
