@@ -56,6 +56,8 @@ class VideoTest extends Test
 	public function test_deblocking()
 	{
 		var video = new Video();
+		video.deblocking = 3;
+		Assert.equals(3, video.deblocking);
 		video.deblocking = 7;
 		Assert.equals(7, video.deblocking);
 		video.deblocking = 8;

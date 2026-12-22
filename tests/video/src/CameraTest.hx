@@ -831,6 +831,29 @@ class CameraTest extends Test
 	}
 
 	#if !js
+	public function test_pictureOfSameData()
+	{
+		// Lime writes each frame into the same data, which may be larger than the frame
+		var picture = new VideoPicture();
+		var frame = makeFrame(4, 3, 0, colors);
+		picture.setFrame(frame);
+		var bitmapData = picture.getBitmapData();
+		Assert.isFalse(bitmapData.transparent);
+		var version = bitmapData.image.version;
+		picture.setFrame(frame);
+		Assert.isTrue(bitmapData == picture.getBitmapData());
+		// What was drawn before has to be read again
+		Assert.equals(version + 1, bitmapData.image.version);
+
+		frame.width = 2;
+		picture.setFrame(frame);
+		Assert.equals("2x3", picture.getBitmapData().width + "x" + picture.getBitmapData().height);
+		Assert.equals(colors(2, 0), picture.getBitmapData().getPixel(0, 1));
+		frame.height = 2;
+		picture.setFrame(frame);
+		Assert.equals("2x2", picture.getBitmapData().width + "x" + picture.getBitmapData().height);
+	}
+
 	@:access(openfl.display.CairoRenderer)
 	@:access(openfl.display.DisplayObject)
 	public function test_cairo()
@@ -937,6 +960,29 @@ class CameraTest extends Test
 		Assert.equals(0xFF000000 | colors(3, 2), image.getPixel32(7, 5));
 		Assert.equals(0, image.getPixel32(8, 5));
 		Assert.equals(0, image.getPixel32(7, 6));
+
+		// Only a new picture is drawn again
+		@:privateAccess
+		{
+			video.__renderable = true;
+			video.__enterFrame(0);
+			video.__renderDirty = false;
+			video.__enterFrame(0);
+			Assert.isFalse(video.__renderDirty);
+			camera.__addFrame(makeFrame(4, 3, 0, colors));
+			video.__renderable = false;
+			video.__enterFrame(0);
+			Assert.isFalse(video.__renderDirty);
+			video.__renderable = true;
+			video.__enterFrame(0);
+			Assert.isTrue(video.__renderDirty);
+
+			var other = new Video();
+			other.__renderable = true;
+			other.__renderDirty = false;
+			other.__enterFrame(0);
+			Assert.isFalse(other.__renderDirty);
+		}
 
 		// clear() hides it until there is another
 		video.clear();

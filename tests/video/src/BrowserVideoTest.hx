@@ -290,7 +290,12 @@ class BrowserVideoTest extends Test
 		video.__enterFrame(0);
 		Assert.isFalse(video.__renderDirty);
 
-		// Until there is another picture
+		// Until there is another picture, also at the beginning
+		element.currentTime = 0;
+		Assert.isFalse(video.__isCleared());
+		video.clear();
+		Assert.isTrue(video.__isCleared());
+		element.currentTime = 0.5;
 		Assert.isFalse(video.__isCleared());
 		video.clear();
 		Assert.isTrue(video.__isCleared());

@@ -256,10 +256,7 @@ class Video extends DisplayObject
 	**/
 	public function attachCamera(camera:Camera):Void
 	{
-		if (camera == null || camera != __camera)
-		{
-			__attach(camera, null, camera != null ? camera.__picture : null);
-		}
+		__attach(camera, null, camera != null ? camera.__picture : null);
 	}
 
 	/**
