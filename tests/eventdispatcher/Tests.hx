@@ -10,8 +10,12 @@ class Tests
 		runner.addCase(new EventDispatcherTest());
 		runner.addCase(new EventPhaseTest());
 		runner.addCase(new EventTest());
+		runner.addCase(new NetDataEventTest());
+		runner.addCase(new NetFilterEventTest());
 		runner.addCase(new ProgressEventTest());
+		runner.addCase(new SyncEventTest());
 		runner.addCase(new TextEventTest());
+		runner.addCase(new ThrottleEventTest());
 		Report.create(runner);
 		runner.run();
 	}
