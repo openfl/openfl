@@ -1232,383 +1232,383 @@ import lime.ui.KeyCode;
 		The Unicode value that macOS uses for the Up Arrow function key
 		(U+F700).
 	**/
-	public static var STRING_UPARROW(default, never):String = String.fromCharCode(0xF700);
+	public static var STRING_UPARROW(default, never):String = "\uF700";
 
 	/**
 		The Unicode value that macOS uses for the Down Arrow function key
 		(U+F701).
 	**/
-	public static var STRING_DOWNARROW(default, never):String = String.fromCharCode(0xF701);
+	public static var STRING_DOWNARROW(default, never):String = "\uF701";
 
 	/**
 		The Unicode value that macOS uses for the Left Arrow function key
 		(U+F702).
 	**/
-	public static var STRING_LEFTARROW(default, never):String = String.fromCharCode(0xF702);
+	public static var STRING_LEFTARROW(default, never):String = "\uF702";
 
 	/**
 		The Unicode value that macOS uses for the Right Arrow function key
 		(U+F703).
 	**/
-	public static var STRING_RIGHTARROW(default, never):String = String.fromCharCode(0xF703);
+	public static var STRING_RIGHTARROW(default, never):String = "\uF703";
 
 	/**
 		The Unicode value that macOS uses for the F1 function key (U+F704).
 	**/
-	public static var STRING_F1(default, never):String = String.fromCharCode(0xF704);
+	public static var STRING_F1(default, never):String = "\uF704";
 
 	/**
 		The Unicode value that macOS uses for the F2 function key (U+F705).
 	**/
-	public static var STRING_F2(default, never):String = String.fromCharCode(0xF705);
+	public static var STRING_F2(default, never):String = "\uF705";
 
 	/**
 		The Unicode value that macOS uses for the F3 function key (U+F706).
 	**/
-	public static var STRING_F3(default, never):String = String.fromCharCode(0xF706);
+	public static var STRING_F3(default, never):String = "\uF706";
 
 	/**
 		The Unicode value that macOS uses for the F4 function key (U+F707).
 	**/
-	public static var STRING_F4(default, never):String = String.fromCharCode(0xF707);
+	public static var STRING_F4(default, never):String = "\uF707";
 
 	/**
 		The Unicode value that macOS uses for the F5 function key (U+F708).
 	**/
-	public static var STRING_F5(default, never):String = String.fromCharCode(0xF708);
+	public static var STRING_F5(default, never):String = "\uF708";
 
 	/**
 		The Unicode value that macOS uses for the F6 function key (U+F709).
 	**/
-	public static var STRING_F6(default, never):String = String.fromCharCode(0xF709);
+	public static var STRING_F6(default, never):String = "\uF709";
 
 	/**
 		The Unicode value that macOS uses for the F7 function key (U+F70A).
 	**/
-	public static var STRING_F7(default, never):String = String.fromCharCode(0xF70A);
+	public static var STRING_F7(default, never):String = "\uF70A";
 
 	/**
 		The Unicode value that macOS uses for the F8 function key (U+F70B).
 	**/
-	public static var STRING_F8(default, never):String = String.fromCharCode(0xF70B);
+	public static var STRING_F8(default, never):String = "\uF70B";
 
 	/**
 		The Unicode value that macOS uses for the F9 function key (U+F70C).
 	**/
-	public static var STRING_F9(default, never):String = String.fromCharCode(0xF70C);
+	public static var STRING_F9(default, never):String = "\uF70C";
 
 	/**
 		The Unicode value that macOS uses for the F10 function key (U+F70D).
 	**/
-	public static var STRING_F10(default, never):String = String.fromCharCode(0xF70D);
+	public static var STRING_F10(default, never):String = "\uF70D";
 
 	/**
 		The Unicode value that macOS uses for the F11 function key (U+F70E).
 	**/
-	public static var STRING_F11(default, never):String = String.fromCharCode(0xF70E);
+	public static var STRING_F11(default, never):String = "\uF70E";
 
 	/**
 		The Unicode value that macOS uses for the F12 function key (U+F70F).
 	**/
-	public static var STRING_F12(default, never):String = String.fromCharCode(0xF70F);
+	public static var STRING_F12(default, never):String = "\uF70F";
 
 	/**
 		The Unicode value that macOS uses for the F13 function key (U+F710).
 	**/
-	public static var STRING_F13(default, never):String = String.fromCharCode(0xF710);
+	public static var STRING_F13(default, never):String = "\uF710";
 
 	/**
 		The Unicode value that macOS uses for the F14 function key (U+F711).
 	**/
-	public static var STRING_F14(default, never):String = String.fromCharCode(0xF711);
+	public static var STRING_F14(default, never):String = "\uF711";
 
 	/**
 		The Unicode value that macOS uses for the F15 function key (U+F712).
 	**/
-	public static var STRING_F15(default, never):String = String.fromCharCode(0xF712);
+	public static var STRING_F15(default, never):String = "\uF712";
 
 	/**
 		The Unicode value that macOS uses for the F16 function key (U+F713).
 	**/
-	public static var STRING_F16(default, never):String = String.fromCharCode(0xF713);
+	public static var STRING_F16(default, never):String = "\uF713";
 
 	/**
 		The Unicode value that macOS uses for the F17 function key (U+F714).
 	**/
-	public static var STRING_F17(default, never):String = String.fromCharCode(0xF714);
+	public static var STRING_F17(default, never):String = "\uF714";
 
 	/**
 		The Unicode value that macOS uses for the F18 function key (U+F715).
 	**/
-	public static var STRING_F18(default, never):String = String.fromCharCode(0xF715);
+	public static var STRING_F18(default, never):String = "\uF715";
 
 	/**
 		The Unicode value that macOS uses for the F19 function key (U+F716).
 	**/
-	public static var STRING_F19(default, never):String = String.fromCharCode(0xF716);
+	public static var STRING_F19(default, never):String = "\uF716";
 
 	/**
 		The Unicode value that macOS uses for the F20 function key (U+F717).
 	**/
-	public static var STRING_F20(default, never):String = String.fromCharCode(0xF717);
+	public static var STRING_F20(default, never):String = "\uF717";
 
 	/**
 		The Unicode value that macOS uses for the F21 function key (U+F718).
 	**/
-	public static var STRING_F21(default, never):String = String.fromCharCode(0xF718);
+	public static var STRING_F21(default, never):String = "\uF718";
 
 	/**
 		The Unicode value that macOS uses for the F22 function key (U+F719).
 	**/
-	public static var STRING_F22(default, never):String = String.fromCharCode(0xF719);
+	public static var STRING_F22(default, never):String = "\uF719";
 
 	/**
 		The Unicode value that macOS uses for the F23 function key (U+F71A).
 	**/
-	public static var STRING_F23(default, never):String = String.fromCharCode(0xF71A);
+	public static var STRING_F23(default, never):String = "\uF71A";
 
 	/**
 		The Unicode value that macOS uses for the F24 function key (U+F71B).
 	**/
-	public static var STRING_F24(default, never):String = String.fromCharCode(0xF71B);
+	public static var STRING_F24(default, never):String = "\uF71B";
 
 	/**
 		The Unicode value that macOS uses for the F25 function key (U+F71C).
 	**/
-	public static var STRING_F25(default, never):String = String.fromCharCode(0xF71C);
+	public static var STRING_F25(default, never):String = "\uF71C";
 
 	/**
 		The Unicode value that macOS uses for the F26 function key (U+F71D).
 	**/
-	public static var STRING_F26(default, never):String = String.fromCharCode(0xF71D);
+	public static var STRING_F26(default, never):String = "\uF71D";
 
 	/**
 		The Unicode value that macOS uses for the F27 function key (U+F71E).
 	**/
-	public static var STRING_F27(default, never):String = String.fromCharCode(0xF71E);
+	public static var STRING_F27(default, never):String = "\uF71E";
 
 	/**
 		The Unicode value that macOS uses for the F28 function key (U+F71F).
 	**/
-	public static var STRING_F28(default, never):String = String.fromCharCode(0xF71F);
+	public static var STRING_F28(default, never):String = "\uF71F";
 
 	/**
 		The Unicode value that macOS uses for the F29 function key (U+F720).
 	**/
-	public static var STRING_F29(default, never):String = String.fromCharCode(0xF720);
+	public static var STRING_F29(default, never):String = "\uF720";
 
 	/**
 		The Unicode value that macOS uses for the F30 function key (U+F721).
 	**/
-	public static var STRING_F30(default, never):String = String.fromCharCode(0xF721);
+	public static var STRING_F30(default, never):String = "\uF721";
 
 	/**
 		The Unicode value that macOS uses for the F31 function key (U+F722).
 	**/
-	public static var STRING_F31(default, never):String = String.fromCharCode(0xF722);
+	public static var STRING_F31(default, never):String = "\uF722";
 
 	/**
 		The Unicode value that macOS uses for the F32 function key (U+F723).
 	**/
-	public static var STRING_F32(default, never):String = String.fromCharCode(0xF723);
+	public static var STRING_F32(default, never):String = "\uF723";
 
 	/**
 		The Unicode value that macOS uses for the F33 function key (U+F724).
 	**/
-	public static var STRING_F33(default, never):String = String.fromCharCode(0xF724);
+	public static var STRING_F33(default, never):String = "\uF724";
 
 	/**
 		The Unicode value that macOS uses for the F34 function key (U+F725).
 	**/
-	public static var STRING_F34(default, never):String = String.fromCharCode(0xF725);
+	public static var STRING_F34(default, never):String = "\uF725";
 
 	/**
 		The Unicode value that macOS uses for the F35 function key (U+F726).
 	**/
-	public static var STRING_F35(default, never):String = String.fromCharCode(0xF726);
+	public static var STRING_F35(default, never):String = "\uF726";
 
 	/**
 		The Unicode value that macOS uses for the Insert function key
 		(U+F727).
 	**/
-	public static var STRING_INSERT(default, never):String = String.fromCharCode(0xF727);
+	public static var STRING_INSERT(default, never):String = "\uF727";
 
 	/**
 		The Unicode value that macOS uses for the Delete function key
 		(U+F728).
 	**/
-	public static var STRING_DELETE(default, never):String = String.fromCharCode(0xF728);
+	public static var STRING_DELETE(default, never):String = "\uF728";
 
 	/**
 		The Unicode value that macOS uses for the Home function key (U+F729).
 	**/
-	public static var STRING_HOME(default, never):String = String.fromCharCode(0xF729);
+	public static var STRING_HOME(default, never):String = "\uF729";
 
 	/**
 		The Unicode value that macOS uses for the Begin function key (U+F72A).
 	**/
-	public static var STRING_BEGIN(default, never):String = String.fromCharCode(0xF72A);
+	public static var STRING_BEGIN(default, never):String = "\uF72A";
 
 	/**
 		The Unicode value that macOS uses for the End function key (U+F72B).
 	**/
-	public static var STRING_END(default, never):String = String.fromCharCode(0xF72B);
+	public static var STRING_END(default, never):String = "\uF72B";
 
 	/**
 		The Unicode value that macOS uses for the Page Up function key
 		(U+F72C).
 	**/
-	public static var STRING_PAGEUP(default, never):String = String.fromCharCode(0xF72C);
+	public static var STRING_PAGEUP(default, never):String = "\uF72C";
 
 	/**
 		The Unicode value that macOS uses for the Page Down function key
 		(U+F72D).
 	**/
-	public static var STRING_PAGEDOWN(default, never):String = String.fromCharCode(0xF72D);
+	public static var STRING_PAGEDOWN(default, never):String = "\uF72D";
 
 	/**
 		The Unicode value that macOS uses for the Print Screen function key
 		(U+F72E).
 	**/
-	public static var STRING_PRINTSCREEN(default, never):String = String.fromCharCode(0xF72E);
+	public static var STRING_PRINTSCREEN(default, never):String = "\uF72E";
 
 	/**
 		The Unicode value that macOS uses for the Scroll Lock function key
 		(U+F72F).
 	**/
-	public static var STRING_SCROLLLOCK(default, never):String = String.fromCharCode(0xF72F);
+	public static var STRING_SCROLLLOCK(default, never):String = "\uF72F";
 
 	/**
 		The Unicode value that macOS uses for the Pause function key (U+F730).
 	**/
-	public static var STRING_PAUSE(default, never):String = String.fromCharCode(0xF730);
+	public static var STRING_PAUSE(default, never):String = "\uF730";
 
 	/**
 		The Unicode value that macOS uses for the System Request function key
 		(U+F731).
 	**/
-	public static var STRING_SYSREQ(default, never):String = String.fromCharCode(0xF731);
+	public static var STRING_SYSREQ(default, never):String = "\uF731";
 
 	/**
 		The Unicode value that macOS uses for the Break function key (U+F732).
 	**/
-	public static var STRING_BREAK(default, never):String = String.fromCharCode(0xF732);
+	public static var STRING_BREAK(default, never):String = "\uF732";
 
 	/**
 		The Unicode value that macOS uses for the Reset function key (U+F733).
 	**/
-	public static var STRING_RESET(default, never):String = String.fromCharCode(0xF733);
+	public static var STRING_RESET(default, never):String = "\uF733";
 
 	/**
 		The Unicode value that macOS uses for the Stop function key (U+F734).
 	**/
-	public static var STRING_STOP(default, never):String = String.fromCharCode(0xF734);
+	public static var STRING_STOP(default, never):String = "\uF734";
 
 	/**
 		The Unicode value that macOS uses for the Menu function key (U+F735).
 	**/
-	public static var STRING_MENU(default, never):String = String.fromCharCode(0xF735);
+	public static var STRING_MENU(default, never):String = "\uF735";
 
 	/**
 		The Unicode value that macOS uses for the User function key (U+F736).
 	**/
-	public static var STRING_USER(default, never):String = String.fromCharCode(0xF736);
+	public static var STRING_USER(default, never):String = "\uF736";
 
 	/**
 		The Unicode value that macOS uses for the System function key
 		(U+F737).
 	**/
-	public static var STRING_SYSTEM(default, never):String = String.fromCharCode(0xF737);
+	public static var STRING_SYSTEM(default, never):String = "\uF737";
 
 	/**
 		The Unicode value that macOS uses for the Print function key (U+F738).
 	**/
-	public static var STRING_PRINT(default, never):String = String.fromCharCode(0xF738);
+	public static var STRING_PRINT(default, never):String = "\uF738";
 
 	/**
 		The Unicode value that macOS uses for the Clear Line function key
 		(U+F739).
 	**/
-	public static var STRING_CLEARLINE(default, never):String = String.fromCharCode(0xF739);
+	public static var STRING_CLEARLINE(default, never):String = "\uF739";
 
 	/**
 		The Unicode value that macOS uses for the Clear Display function key
 		(U+F73A).
 	**/
-	public static var STRING_CLEARDISPLAY(default, never):String = String.fromCharCode(0xF73A);
+	public static var STRING_CLEARDISPLAY(default, never):String = "\uF73A";
 
 	/**
 		The Unicode value that macOS uses for the Insert Line function key
 		(U+F73B).
 	**/
-	public static var STRING_INSERTLINE(default, never):String = String.fromCharCode(0xF73B);
+	public static var STRING_INSERTLINE(default, never):String = "\uF73B";
 
 	/**
 		The Unicode value that macOS uses for the Delete Line function key
 		(U+F73C).
 	**/
-	public static var STRING_DELETELINE(default, never):String = String.fromCharCode(0xF73C);
+	public static var STRING_DELETELINE(default, never):String = "\uF73C";
 
 	/**
 		The Unicode value that macOS uses for the Insert Character function
 		key (U+F73D).
 	**/
-	public static var STRING_INSERTCHAR(default, never):String = String.fromCharCode(0xF73D);
+	public static var STRING_INSERTCHAR(default, never):String = "\uF73D";
 
 	/**
 		The Unicode value that macOS uses for the Delete Character function
 		key (U+F73E).
 	**/
-	public static var STRING_DELETECHAR(default, never):String = String.fromCharCode(0xF73E);
+	public static var STRING_DELETECHAR(default, never):String = "\uF73E";
 
 	/**
 		The Unicode value that macOS uses for the Previous function key
 		(U+F73F).
 	**/
-	public static var STRING_PREV(default, never):String = String.fromCharCode(0xF73F);
+	public static var STRING_PREV(default, never):String = "\uF73F";
 
 	/**
 		The Unicode value that macOS uses for the Next function key (U+F740).
 	**/
-	public static var STRING_NEXT(default, never):String = String.fromCharCode(0xF740);
+	public static var STRING_NEXT(default, never):String = "\uF740";
 
 	/**
 		The Unicode value that macOS uses for the Select function key
 		(U+F741).
 	**/
-	public static var STRING_SELECT(default, never):String = String.fromCharCode(0xF741);
+	public static var STRING_SELECT(default, never):String = "\uF741";
 
 	/**
 		The Unicode value that macOS uses for the Execute function key
 		(U+F742).
 	**/
-	public static var STRING_EXECUTE(default, never):String = String.fromCharCode(0xF742);
+	public static var STRING_EXECUTE(default, never):String = "\uF742";
 
 	/**
 		The Unicode value that macOS uses for the Undo function key (U+F743).
 	**/
-	public static var STRING_UNDO(default, never):String = String.fromCharCode(0xF743);
+	public static var STRING_UNDO(default, never):String = "\uF743";
 
 	/**
 		The Unicode value that macOS uses for the Redo function key (U+F744).
 	**/
-	public static var STRING_REDO(default, never):String = String.fromCharCode(0xF744);
+	public static var STRING_REDO(default, never):String = "\uF744";
 
 	/**
 		The Unicode value that macOS uses for the Find function key (U+F745).
 	**/
-	public static var STRING_FIND(default, never):String = String.fromCharCode(0xF745);
+	public static var STRING_FIND(default, never):String = "\uF745";
 
 	/**
 		The Unicode value that macOS uses for the Help function key (U+F746).
 	**/
-	public static var STRING_HELP(default, never):String = String.fromCharCode(0xF746);
+	public static var STRING_HELP(default, never):String = "\uF746";
 
 	/**
 		The Unicode value that macOS uses for the Mode Switch function key
 		(U+F747).
 	**/
-	public static var STRING_MODESWITCH(default, never):String = String.fromCharCode(0xF747);
+	public static var STRING_MODESWITCH(default, never):String = "\uF747";
 
 	/**
 		Specifies whether the Caps Lock key is activated (`true`) or

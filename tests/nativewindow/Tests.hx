@@ -9,6 +9,7 @@ class Tests
 		// these tests only work on sys or air targets,
 		// and you must use Lime tools
 		var runner = new Runner();
+		runner.addCase(new NativeApplicationMenuTest());
 		runner.addCase(new NativeWindowTest());
 		Report.create(runner);
 		runner.run();
