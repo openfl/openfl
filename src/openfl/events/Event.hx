@@ -458,6 +458,23 @@ class Event
 	public static inline var MOUSE_LEAVE:EventType<Event> = "mouseLeave";
 
 	/**
+		The `Event.NETWORK_CHANGE` constant defines the value of the `type`
+		property of a `networkChange` event object. It is dispatched when a
+		network interface of the device comes, goes, or gets other addresses.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The NetworkInfo object, or the NativeApplication object. |
+
+		@see `openfl.net.NetworkInfo`
+	**/
+	public static inline var NETWORK_CHANGE:EventType<Event> = "networkChange";
+
+	/**
 		The `Event.OPEN` constant defines the value of the `type` property of
 		an `open` event object.
 		This event has the following properties:
