@@ -16,6 +16,21 @@ class KeyboardTest extends Test
 		Assert.notNull(exists);
 	}
 
+	public function test_stringConstants()
+	{
+		// AIR 32 gives these codes
+		Assert.equals("\uF700", Keyboard.STRING_UPARROW);
+		Assert.equals("\uF704", Keyboard.STRING_F1);
+		Assert.equals("\uF70F", Keyboard.STRING_F12);
+		Assert.equals("\uF727", Keyboard.STRING_INSERT);
+		Assert.equals("\uF728", Keyboard.STRING_DELETE);
+		Assert.equals("\uF729", Keyboard.STRING_HOME);
+		Assert.equals("\uF72B", Keyboard.STRING_END);
+		Assert.equals("\uF72C", Keyboard.STRING_PAGEUP);
+		// On Neko, whose strings hold bytes, this was the page up key too
+		Assert.notEquals(",", Keyboard.STRING_PAGEUP);
+	}
+
 	#if (!lime || flash)
 	@Ignored
 	#end

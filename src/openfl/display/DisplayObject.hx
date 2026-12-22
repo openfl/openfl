@@ -1688,10 +1688,17 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function __dispatchChildren(event:Event):Void {}
 
+	@:noCompletion private function __displayContextMenu(event:Event):Void {}
+
 	@:noCompletion private override function __dispatchEvent(event:Event):Bool
 	{
 		var parent = event.bubbles ? this.parent : null;
 		var atTargetResult = super.__dispatchEvent(event);
+
+		if (event.type == MouseEvent.CONTEXT_MENU)
+		{
+			__displayContextMenu(event);
+		}
 
 		if (event.__isCanceled)
 		{

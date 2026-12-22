@@ -3,7 +3,9 @@ package openfl.display;
 #if !flash
 import openfl.accessibility.AccessibilityImplementation;
 import openfl.errors.RangeError;
+import openfl.events.ContextMenuEvent;
 import openfl.events.Event;
+import openfl.events.MouseEvent;
 import openfl.geom.Rectangle;
 
 /**
@@ -1051,6 +1053,8 @@ import openfl.geom.Rectangle;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.display.NativeMenu)
+@:access(openfl.display.Stage)
 @:access(openfl.events.Event)
 class InteractiveObject extends DisplayObject
 {
@@ -1066,7 +1070,32 @@ class InteractiveObject extends DisplayObject
 	**/
 	public var accessibilityImplementation(get, set):AccessibilityImplementation;
 
-	// @:noCompletion @:dox(hide) public var contextMenu:openfl.ui.ContextMenu;
+	/**
+		The context menu of this object, or `null` for none, which is the
+		default. It is displayed when the user right-clicks this object, or one
+		of its children that has no context menu of its own.
+
+		This may be a ContextMenu or any other NativeMenu, and several objects
+		may have the same menu.
+
+		A right click dispatches a `contextMenu` event, which bubbles. The first
+		object it reaches that has a menu displays it, unless a listener called
+		`preventDefault()`. The menu dispatches `menuSelect`, `preparing` and
+		`displaying` before it is displayed, and shows the changes that the
+		listeners make. A menu without any items is not displayed.
+
+		After a menu was displayed, only the Stage dispatches `rightMouseUp`, and
+		no object dispatches `rightClick`.
+
+		On HTML5, the menu of the browser is not displayed for this object. See
+		`NativeMenu` for the platforms that show menus.
+
+		@see `openfl.display.NativeMenu`
+		@see `openfl.events.ContextMenuEvent`
+		@see `openfl.events.MouseEvent.CONTEXT_MENU`
+		@see `openfl.ui.ContextMenu`
+	**/
+	public var contextMenu(get, set):NativeMenu;
 
 	/**
 		Specifies whether the object receives `doubleClick` events. The
@@ -1206,6 +1235,7 @@ class InteractiveObject extends DisplayObject
 	public var tabIndex(get, set):Int;
 
 	@:noCompletion private var __accessibilityImplementation:AccessibilityImplementation;
+	@:noCompletion private var __contextMenu:NativeMenu;
 	@:noCompletion private var __tabEnabled:Null<Bool>;
 	@:noCompletion private var __tabIndex:Int;
 
@@ -1216,6 +1246,10 @@ class InteractiveObject extends DisplayObject
 			"accessibilityImplementation": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_accessibilityImplementation (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_accessibilityImplementation (v); }")
+			},
+			"contextMenu": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_contextMenu (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_contextMenu (v); }")
 			},
 			"tabEnabled": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_tabEnabled (); }"),
@@ -1280,6 +1314,38 @@ class InteractiveObject extends DisplayObject
 		return mouseEnabled && tabEnabled;
 	}
 
+	@:noCompletion private override function __dispatch(event:Event):Bool
+	{
+		var result = super.__dispatch(event);
+
+		if (__contextMenu != null && event.type == MouseEvent.CONTEXT_MENU)
+		{
+			__displayContextMenu(event);
+		}
+
+		return result;
+	}
+
+	@:noCompletion private override function __displayContextMenu(event:Event):Void
+	{
+		if (__contextMenu == null || stage == null || event.eventPhase == CAPTURING_PHASE || event.__preventDefault || event.__isCanceledNow) return;
+
+		var mouseEvent:MouseEvent = cast event;
+		var mouseTarget:InteractiveObject = cast event.target;
+		// A listener of menuSelect may set another menu, which is for the next right click
+		var menu = __contextMenu;
+
+		menu.dispatchEvent(new ContextMenuEvent(ContextMenuEvent.MENU_SELECT, false, false, mouseTarget, this));
+
+		if (menu.__display(stage, mouseEvent.stageX, mouseEvent.stageY, mouseTarget, this))
+		{
+			stage.__contextMenuDisplayed = true;
+		}
+
+		// The objects that this one is in may have menus too
+		event.stopPropagation();
+	}
+
 	@:noCompletion private override function __getInteractive(stack:Array<DisplayObject>):Bool
 	{
 		if (stack != null)
@@ -1319,6 +1385,16 @@ class InteractiveObject extends DisplayObject
 	@:noCompletion private function set_accessibilityImplementation(value:AccessibilityImplementation):AccessibilityImplementation
 	{
 		return __accessibilityImplementation = value;
+	}
+
+	@:noCompletion private function get_contextMenu():NativeMenu
+	{
+		return __contextMenu;
+	}
+
+	@:noCompletion private function set_contextMenu(value:NativeMenu):NativeMenu
+	{
+		return __contextMenu = value;
 	}
 
 	@:noCompletion private function get_tabEnabled():Bool
