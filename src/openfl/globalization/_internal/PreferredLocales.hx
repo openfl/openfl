@@ -125,7 +125,7 @@ private class Candidate
 		{
 			if (want.__name.get(key) == __name.get(key)) met++;
 		}
-		__grades = [region, isOtherVariant ? 1 : 0, -met, __name.keys.length - met, isKeywordMet ? 0 : 1, __index];
+		__grades = [region, isOtherVariant ? 1 : 0, -met, __name.keys.length, isKeywordMet ? 0 : 1, __index];
 
 		if (region >= 2 || (isInterface && region == 1 && isOtherVariant)) return 2;
 		return !isInterface && region == 0 && isKeywordMet && isLikely ? 0 : 1;

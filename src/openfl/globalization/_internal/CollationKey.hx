@@ -27,6 +27,15 @@ package openfl.globalization._internal;
 	private static inline var REPEAT:Int = 0x500000;
 
 	/**
+		What the diacritic of a combining mark is counted from that follows no
+		character, and of one that follows a hyphen or an apostrophe. They come
+		after those of all letters.
+	**/
+	private static inline var FIRST_ALONE:Int = 0x20000;
+
+	private static inline var FIRST_AFTER_MARK:Int = 0x10000;
+
+	/**
 		The digit zero of the scripts whose digits numericComparison knows.
 	**/
 	private static var ZEROS:Array<Int> = [
@@ -45,6 +54,7 @@ package openfl.globalization._internal;
 	public var kanaWidths(default, null):Array<Int> = [];
 
 	private var __rules:CollationRules;
+	private var __isAfterMark:Bool = false;
 
 	public function new(text:String, order:CollationOrder, rules:CollationRules)
 	{
@@ -93,6 +103,7 @@ package openfl.globalization._internal;
 			// the later it stands, the sooner the string comes
 			marks.push(-weights.length);
 			marks.push(entry.mark);
+			__isAfterMark = true;
 			return;
 		}
 		if (entry.weights.length == 0)
@@ -122,18 +133,21 @@ package openfl.globalization._internal;
 		weights.push(weight);
 		diacritics.push(diacritic);
 		cases.push(letterCase);
+		__isAfterMark = false;
 	}
 
 	/**
-		Adds the diacritic of a combining mark to the character before it.
+		Adds the diacritic of a combining mark to the character before it. After
+		a hyphen or an apostrophe, and at the start, it stands for itself.
 	**/
 	private function __addDiacritic(diacritic:Int):Void
 	{
-		var last = diacritics.length - 1;
 		if (__rules.ignoreDiacritics && (weights.length == 0 || !__isKana(weights[weights.length - 1]))) return;
-		if (last < 0) diacritics.push(diacritic);
+		if (__isAfterMark && !__rules.ignoreDiacritics) diacritics.push(FIRST_AFTER_MARK + diacritic);
+		else if (diacritics.length == 0) diacritics.push(FIRST_ALONE + diacritic);
 		else
-			diacritics[last] += diacritic;
+			diacritics[diacritics.length - 1] += diacritic;
+		__isAfterMark = false;
 	}
 
 	/**

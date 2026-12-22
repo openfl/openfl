@@ -27,7 +27,7 @@ package openfl.globalization._internal;
 	**/
 	public static inline var USUAL:Int = 2;
 
-	private static var __blocks:Map<Int, Map<Int, CollationEntry>>;
+	private static var __blocks:Map<Int, Map<Int, CollationEntry>> = new Map();
 	private static var __orders:Map<Int, CollationOrder> = new Map();
 
 	private var __changes:Map<Int, CollationEntry> = new Map();
@@ -165,14 +165,6 @@ package openfl.globalization._internal;
 		var entry = __changes.get(code);
 		if (entry != null) return entry;
 
-		if (__blocks == null)
-		{
-			__blocks = new Map();
-			for (block in CollationData.BLOCKS)
-			{
-				__blocks.set(CollationEntry.readCode(block) >> 8, null);
-			}
-		}
 		var block = __blocks.get(code >> 8);
 		if (block == null)
 		{
@@ -221,24 +213,15 @@ package openfl.globalization._internal;
 				key1.diacritics.reverse();
 				key2.diacritics.reverse();
 			}
-			result = __compareLists(__trim(key1.diacritics), __trim(key2.diacritics));
+			result = __compareLists(key1.diacritics, key2.diacritics);
 		}
-		if (result == 0 && !rules.ignoreCase) result = __compareLists(__trim(key1.cases), __trim(key2.cases));
+		if (result == 0 && !rules.ignoreCase) result = __compareLists(key1.cases, key2.cases);
 		if (result == 0) result = __compareLists(key1.kanaSizes, key2.kanaSizes);
 		if (result == 0) result = __compareLists(key1.kanaRepeats, key2.kanaRepeats);
 		if (result == 0 && !rules.ignoreKanaType) result = __compareLists(key1.kanaTypes, key2.kanaTypes);
 		if (result == 0 && !rules.ignoreCharacterWidth) result = __compareLists(key1.kanaWidths, key2.kanaWidths);
 		if (result == 0) result = __compareLists(key1.marks, key2.marks);
 		return result;
-	}
-
-	private static function __trim(list:Array<Int>):Array<Int>
-	{
-		while (list.length > 0 && list[list.length - 1] == USUAL)
-		{
-			list.pop();
-		}
-		return list;
 	}
 
 	private static function __compareLists(list1:Array<Int>, list2:Array<Int>):Int

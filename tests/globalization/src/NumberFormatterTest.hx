@@ -892,6 +892,51 @@ class NumberFormatterTest extends Test
 		Assert.equals(-1234.5, formatter.parseNumber("-1-234.5"));
 	}
 
+	public function test_parse_likeFlash()
+	{
+		// a negative format, a type of digits, or the two separators; the text; and what Flash reads: the number, the
+		// part of the text that is the number, and what parseNumber() gives
+		for (line in [
+			"n0|1:|1|1|", "n0|1/|1|1|", "n0|00|0|00|0", "n0|1,0|10|1,0|10", "n0|1,05|105|1,05|105", "n0|1,005.0|1005|1,005.0|1005",
+			"n0|.05|0.05|.05|0.05", "n0|.0|0|.0|0", "n0|5.|5|5.|5", "n0|5,|5|5|", "n0|(5|5|5|", "n0|(5 |5|5|", "n0|5 (|5|5|",
+			"n0|5 -|5|5|", "n0|- 5|5|5|", "n0|( 5)|-5|( 5)|-5", "n0|(5 )|-5|(5 )|-5", "n0|( 5 )|-5|( 5 )|-5", "n0|-|||", "n0|- |||",
+			"n0|(|||", "n0|\u202d5|5|\u202d5|5", "n0|\u202e5|5|5|", "n0|\u202a5|5|\u202a5|5", "n0|\u20295|5|5|", "n0|5\u202d|5|5\u202d|5",
+			"n0|\u20005|5|5|5", "n0|5\u200a|5|5|5", "n0|\u200b5|5|5|", "n0|5\u200b|5|5|", "n0|\u1fff5|5|5|", "n0|-\u202d5|5|\u202d5|",
+			"n0|\u202d-5|5|5|", "n0|\uff08\uff15\uff09|-5|\uff08\uff15\uff09|-5", "n1|- 5|-5|- 5|-5", "n1|-\u202d5|5|\u202d5|",
+			"n1|\u202d-5|-5|\u202d-5|-5", "n1|\uff0d5|-5|\uff0d5|-5", "n1|5 -|5|5|", "n1|-|||", "n1|- |||", "n4|5 -|-5|5 -|-5",
+			"n4|5 |5|5|5", "n4|5 (|5|5|", "n4|- 5|5|5|", "d65|BC|12|BC|12", "d65|J|9|J|9", "d65|K|||", "d65|@|||", "d65|\uff21|0|\uff21|0",
+			"d65|1:|1|1|", "d9312|\u2460\u2461|1|\u2460\u2461|1", "d9312|\u2469|9|\u2469|9", "d9312|\u246a|||", "s! ,|1!5|1.5|1!5|1.5",
+			"s! ,|1\uff015|1.5|1\uff015|1.5", "s! ,|1.5|1|1|", "s! ,|1 |1|1|1", "s~ ,|1~5|1.5|1~5|1.5", "s~ ,|1\uff5e5|1.5|1\uff5e5|1.5",
+			"s. !|1!5|15|1!5|15", "s. !|1\uff015|15|1\uff015|15", "sab ,|1ab5|1.5|1ab5|1.5", "sab ,|1a5|1|1|", "sab ,|1a|1|1|",
+			"sab ,|1ab|1|1ab|1", "sab ,|ab5|0.5|ab5|0.5", "sab ,|a|||", "s. ab|1ab5|15|1ab5|15", "s. ab|1a5|1|1|", "s. ab|1a|1|1|",
+			"s. ab|1ab|1|1|", "s. ab|ab5|5|5|", "s  ,|1 5|1.5|1 5|1.5", "s  ,|1\u00a05|1.5|1\u00a05|1.5", "s  ,|1\u20095|1|1|",
+			"s  ,|1 |1|1 |1", "s.  |1 5|15|1 5|15", "s.  |1 |1|1|1", "s.  |1\u30005|15|1\u30005|15", "s\uff01 ,|1!5|1.5|1!5|1.5",
+			"s\uff01 ,|1\uff015|1.5|1\uff015|1.5"
+		])
+		{
+			var parts = line.split("|");
+			var setting = parts[0].substr(1);
+			var formatter = new NumberFormatter("en-US");
+			switch (parts[0].charAt(0))
+			{
+				case "n":
+					formatter.negativeNumberFormat = Std.parseInt(setting);
+				case "d":
+					var zero:Int = Std.parseInt(setting);
+					formatter.digitsType = cast zero;
+				default:
+					var space = setting.indexOf(" ", 1);
+					formatter.decimalSeparator = setting.substr(0, space);
+					formatter.groupingSeparator = setting.substr(space + 1);
+			}
+			var result = formatter.parse(parts[1]);
+			Assert.equals(parts[2], Math.isNaN(result.value) ? "" : "" + result.value, line);
+			if (parts[2] != "") Assert.equals(parts[3], parts[1].substring(result.startIndex, result.endIndex), line);
+			var number = formatter.parseNumber(parts[1]);
+			Assert.equals(parts[4], Math.isNaN(number) ? "" : "" + number, line);
+		}
+	}
+
 	public function test_parse_long()
 	{
 		var formatter = new NumberFormatter("en-US");
