@@ -94,7 +94,7 @@ class StorageVolumeTest extends Test
 	public function test_events():Void
 	{
 		// No drive can be plugged in here, so the test does what Lime does then
-		var info = StorageVolumeInfo.storageVolumeInfo;
+		var info = @:privateAccess new StorageVolumeInfo();
 		var events:Array<StorageVolumeChangeEvent> = [];
 		var note = function(event:StorageVolumeChangeEvent) events.push(event);
 		info.addEventListener(StorageVolumeChangeEvent.STORAGE_VOLUME_MOUNT, note);
@@ -108,6 +108,8 @@ class StorageVolumeTest extends Test
 		Assert.equals(1, events.length);
 		Assert.equals(1, count);
 		Assert.equals("storageVolumeMount", events[0].type);
+		Assert.isFalse(events[0].bubbles);
+		Assert.isFalse(events[0].cancelable);
 		Assert.equals(info, events[0].target);
 		Assert.equals("/media/usb", events[0].rootDirectory.url.substr(-10));
 		Assert.equals(events[0].rootDirectory, events[0].storageVolume.rootDirectory);
@@ -120,6 +122,8 @@ class StorageVolumeTest extends Test
 		LimeStorageVolume.onUnmount.dispatch(createVolume("/media/usb", "USB", "E"));
 		Assert.equals(2, events.length);
 		Assert.equals("storageVolumeUnmount", events[1].type);
+		Assert.isFalse(events[1].bubbles);
+		Assert.isFalse(events[1].cancelable);
 		Assert.equals("/media/usb", events[1].rootDirectory.url.substr(-10));
 		// The reference: there is no volume any more
 		Assert.isNull(events[1].storageVolume);
@@ -133,6 +137,22 @@ class StorageVolumeTest extends Test
 		// Lime stops comparing the volumes when nothing listens
 		Assert.isFalse(LimeStorageVolume.onMount.has(@:privateAccess info.volume_onMount));
 		Assert.isFalse(LimeStorageVolume.onUnmount.has(@:privateAccess info.volume_onUnmount));
+
+		// Listeners can come back, and one that goes leaves the others
+		events = [];
+		count = 0;
+		for (type in [StorageVolumeChangeEvent.STORAGE_VOLUME_MOUNT, StorageVolumeChangeEvent.STORAGE_VOLUME_UNMOUNT])
+		{
+			info.addEventListener(type, note);
+			info.addEventListener(type, countEvent);
+			info.removeEventListener(type, note);
+		}
+		LimeStorageVolume.onMount.dispatch(createVolume("/media/usb", "USB", "E"));
+		LimeStorageVolume.onUnmount.dispatch(createVolume("/media/usb", "USB", "E"));
+		Assert.equals(0, events.length);
+		Assert.equals(2, count);
+		info.removeEventListener(StorageVolumeChangeEvent.STORAGE_VOLUME_MOUNT, countEvent);
+		info.removeEventListener(StorageVolumeChangeEvent.STORAGE_VOLUME_UNMOUNT, countEvent);
 	}
 
 	public function test_nameOfAVolumeWithoutOne():Void
