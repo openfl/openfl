@@ -61,19 +61,12 @@ package openfl.utils._internal;
 	**/
 	public function addCaseless(low:Int, high:Int):Void
 	{
-		if (high - low > 4096)
+		for (c in RegExpUnicode.casedCodePoints())
 		{
-			// a wide range: walk the case sets rather than the range
-			for (c in RegExpUnicode.casedCodePoints())
+			if (c < low || c > high) continue;
+			for (member in RegExpUnicode.caseSet(c))
 			{
-				if (c >= low && c <= high) __addCaseSet(c);
-			}
-		}
-		else
-		{
-			for (c in low...high + 1)
-			{
-				__addCaseSet(c);
+				addChar(member);
 			}
 		}
 	}
@@ -125,18 +118,6 @@ package openfl.utils._internal;
 	public inline function matches(c:Int):Bool
 	{
 		return c < 256 ? __low[c] : __matchesSlow(c);
-	}
-
-	@:noCompletion private function __addCaseSet(c:Int):Void
-	{
-		var members = RegExpUnicode.caseSet(c);
-		if (members != null)
-		{
-			for (member in members)
-			{
-				addChar(member);
-			}
-		}
 	}
 
 	@:noCompletion private function __matchesSlow(c:Int):Bool
