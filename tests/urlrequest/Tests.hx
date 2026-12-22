@@ -7,6 +7,12 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new HTTPStatusEventTest());
+		#if !flash
+		runner.addCase(new NetConnectionCallTest());
+		#end
+		#if !js
+		runner.addCase(new NetConnectionServerTest());
+		#end
 		runner.addCase(new NetConnectionTest());
 		runner.addCase(new NetStatusEventTest());
 		runner.addCase(new URLRequestHeaderTest());
