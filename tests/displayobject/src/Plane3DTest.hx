@@ -106,7 +106,8 @@ class Plane3DTest extends Test
 		}
 
 		Assert.isTrue(minW >= 0.05 - 1e-9, "w " + minW);
-		Assert.floatEquals(100 * 475 / Math.sin(80 * Math.PI / 180), area, 1e-6);
+		// The object's matrix is made from sines and cosines in 32-bit floats, as AIR 32's is
+		Assert.floatEquals(100 * 475 / Math.sin(80 * Math.PI / 180), area, 0.01);
 		Assert.isTrue(onCut > 0);
 
 		// Turned about y, the cut runs across the image the other way: w = 0.4 - u sin(80) / 500 is 0.05
@@ -125,7 +126,7 @@ class Plane3DTest extends Test
 				- (triangles[j + 8] - triangles[j]) * (triangles[j + 5] - triangles[j + 1])) / 2;
 		}
 
-		Assert.floatEquals(100 * 175 / Math.sin(80 * Math.PI / 180), area, 1e-6);
+		Assert.floatEquals(100 * 175 / Math.sin(80 * Math.PI / 180), area, 0.01);
 
 		// Only one corner in front, each in turn: a triangle of it is drawn, and the cells the cut runs
 		// through are cut in every way

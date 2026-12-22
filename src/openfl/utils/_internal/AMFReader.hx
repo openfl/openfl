@@ -2,7 +2,9 @@ package openfl.utils._internal;
 
 #if !flash
 import openfl.errors.EOFError;
+import openfl.errors.Error;
 import openfl.errors.RangeError;
+import openfl.errors.TypeError;
 import openfl.net.ObjectEncoding;
 import openfl.utils.ByteArray;
 
@@ -156,7 +158,7 @@ class AMFReader
 	@:noCompletion private static function __toXML(markup:String):Dynamic
 	{
 		var type = Type.resolveClass("openfl.xml._internal.E4XNode");
-		if (type == null) return Xml.parse(markup);
+		if (type == null) return __toHaxeXml(markup, TypeError);
 		return Reflect.callMethod(type, Reflect.field(type, "create"), [markup]);
 	}
 
@@ -167,8 +169,21 @@ class AMFReader
 	@:noCompletion private static function __toXMLDocument(markup:String):Dynamic
 	{
 		var type = Type.resolveClass("openfl.xml.XMLDocument");
-		if (type == null) return Xml.parse(markup);
+		if (type == null) return __toHaxeXml(markup, Error);
 		return Type.createInstance(type, [markup]);
+	}
+
+	// Haxe's parser has errors of its own, which a program that expects Flash Player's does not catch
+	@:noCompletion private static function __toHaxeXml(markup:String, errorType:Class<Error>):Xml
+	{
+		try
+		{
+			return Xml.parse(markup);
+		}
+		catch (e:Dynamic)
+		{
+			throw Type.createInstance(errorType, ["Error #1090: XML parser failure: element is malformed.", 1090]);
+		}
 	}
 }
 #end

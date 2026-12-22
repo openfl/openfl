@@ -799,6 +799,8 @@ class DisplayObjectContainer extends InteractiveObject
 
 	@:noCompletion private override function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
+		if (__getFlatBounds3D(rect)) return;
+
 		super.__getBounds(rect, matrix);
 
 		if (__children.length == 0) return;
@@ -818,6 +820,29 @@ class DisplayObjectContainer extends InteractiveObject
 		}
 
 		Matrix.__pool.release(childWorldTransform);
+	}
+
+	// AIR 32 measures a container drawn in 3D as one plane, by the corners of the box around all it holds,
+	// unless something in it is in 3D itself: then each part is measured where it is drawn. False for such a
+	// container, and for one that is measured flat.
+	@:noCompletion private function __getFlatBounds3D(rect:Rectangle):Bool
+	{
+		var target = DisplayObject.__boundsTarget;
+		if (target == null) return false;
+
+		__getRenderTransform();
+		if (__renderTransform3D == null || __has3DDescendant()) return false;
+		target.__getRenderTransform();
+		if (target.__renderTransform3D != null) return false;
+
+		var local = Rectangle.__pool.get();
+		DisplayObject.__boundsTarget = this;
+		__getBounds(local, Matrix.__identity);
+		DisplayObject.__boundsTarget = target;
+		// Content with no width or no height is no plane: Flash measures nothing
+		if (local.width > 0 && local.height > 0) __getBounds3D(rect, local);
+		Rectangle.__pool.release(local);
+		return true;
 	}
 
 	@:noCompletion private override function __getFilterBounds(rect:Rectangle, matrix:Matrix):Void
@@ -881,20 +906,7 @@ class DisplayObjectContainer extends InteractiveObject
 		if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled && !mouseChildren)) return false;
 		if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
-		if (__scrollRect != null)
-		{
-			var point = Point.__pool.get();
-			point.setTo(x, y);
-			__getRenderTransform().__transformInversePoint(point);
-
-			if (!__scrollRect.containsPoint(point))
-			{
-				Point.__pool.release(point);
-				return false;
-			}
-
-			Point.__pool.release(point);
-		}
+		if (__isClippedAt(x, y)) return false;
 
 		var i = __children.length;
 		if (interactiveOnly)

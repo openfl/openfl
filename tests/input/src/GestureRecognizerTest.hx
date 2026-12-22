@@ -131,7 +131,11 @@ class GestureRecognizerTest extends Test
 		recognizer.update(1060);
 		Assert.equals("", found());
 
-		recognizer.end(1, 95, 100, 1070);
+		// once it has begun, any change counts
+		movePair(94.5, 100, 205.5, 100, 1065);
+		Assert.equals("gestureZoom update 150 100 scale 1.009", found());
+
+		recognizer.end(1, 94.5, 100, 1070);
 		Assert.equals("gestureZoom end 150 100", found());
 	}
 
@@ -181,6 +185,19 @@ class GestureRecognizerTest extends Test
 		Assert.equals("", found());
 		turn(-0.1001, 1040);
 		Assert.equals("gestureRotate begin 150 100 rotation -5.735", found());
+
+		// once it has begun, any change counts
+		turn(-0.1101, 1050);
+		Assert.equals("gestureRotate update 150 100 rotation -0.573", found());
+	}
+
+	public function test_rotate_slop_exact()
+	{
+		// a quarter turn of fingers that are 100 apart goes as far as the slop is made here
+		recognizer.pointScale = Math.PI * 5;
+		pair(100, 100, 200, 100);
+		movePair(150, 50, 150, 150, 1020);
+		Assert.equals("gestureRotate begin 150 100 rotation 90", found());
 	}
 
 	public function test_all()
@@ -368,6 +385,16 @@ class GestureRecognizerTest extends Test
 		recognizer.end(3, 300, 100, 1100);
 		Assert.equals("", found());
 
+		// or of three, two of which come back as one
+		pair(100, 100, 200, 100);
+		recognizer.begin(3, 300, 100, 1020);
+		recognizer.end(1, 100, 100, 1030);
+		recognizer.end(2, 200, 100, 1040);
+		recognizer.begin(1, 100, 100, 1050);
+		recognizer.end(1, 100, 100, 1060);
+		recognizer.end(3, 300, 100, 1070);
+		Assert.equals("", found());
+
 		// a tap of one
 		recognizer.begin(1, 100, 100, 1000);
 		recognizer.end(1, 100, 100, 1090);
@@ -470,5 +497,13 @@ class GestureRecognizerTest extends Test
 		recognizer.end(7, 100, 100, 1000);
 		Assert.equals("", found());
 		Assert.isFalse(recognizer.hasTouches);
+
+		// it ends nothing of the others
+		pair(100, 100, 200, 100);
+		movePair(100, 120, 200, 120, 1110);
+		found();
+		recognizer.end(7, 500, 500, 1120);
+		Assert.equals("", found());
+		Assert.isTrue(recognizer.active);
 	}
 }

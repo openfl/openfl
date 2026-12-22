@@ -780,7 +780,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	{
 		if (handleScrollRect && object.__hasClippingScrollRect())
 		{
-			// A 2D object inside a 3D one clips in its plane, as AIR 32 (air-oracle) draws it
+			// A 2D object inside a 3D one clips in its plane, as AIR 32 draws it
 			if (object.__renderTransform3D != null || object.__renderTransform.b != 0 || object.__renderTransform.c != 0)
 			{
 				__pushMaskShape(object.__scrollRect, object);

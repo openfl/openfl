@@ -7,6 +7,7 @@ import haxe.ds.IntMap;
 import haxe.ds.ObjectMap;
 import haxe.ds.EnumValueMap;
 import haxe.Constraints.IMap;
+import openfl.utils._internal.AS3Number;
 #if cpp
 import haxe.ds.WeakMap;
 #end
@@ -140,6 +141,18 @@ abstract Dictionary<K, V>(IMap<K, V>)
 		return this.iterator();
 	}
 
+	// These come first, and name their types instead of asking for one that fits: a key of
+	// one of them fits String too, and objects would all be the same text
+	@:to private static function toDynamicMap<V>(t:IMap<Any, V>, weakKeys:Bool):AnyKeyMap<Any, V>
+	{
+		return new AnyKeyMap<Any, V>(weakKeys);
+	}
+
+	@:to private static function toUtilsObjectKeyMap<V>(t:IMap<Object, V>, weakKeys:Bool):AnyKeyMap<Object, V>
+	{
+		return new AnyKeyMap<Object, V>(weakKeys);
+	}
+
 	@:to private static function toStringMap<K:String, V>(t:IMap<K, V>, weakKeys:Bool):StringMap<V>
 	{
 		return new StringMap<V>();
@@ -206,6 +219,147 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	@:from private static inline function fromClassMap<K:Class<Dynamic>, V>(map:ClassMap<K, V>):Dictionary<K, V>
 	{
 		return cast map;
+	}
+}
+
+/**
+	The keys of an ActionScript Dictionary, which can be of every kind at once.
+	An object is a key by its identity, and anything else by its text, so that 1
+	and "1" are the same key.
+
+	A key that is not an object comes back as the Int or the String it was set
+	with first. In Flash Player it is the Int for "1" too.
+**/
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
+@SuppressWarnings(["checkstyle:Dynamic", "checkstyle:FieldDocComment"])
+@:dox(hide) private class AnyKeyMap<K, V> implements IMap<K, V>
+{
+	// Haxe's enum values with arguments are the same key when they are equal
+	@:noCompletion private var enums:EnumValueMap<Dynamic, V>;
+	// the keys of `texts` that were set as an Int
+	@:noCompletion private var ints:StringMap<Int>;
+	@:noCompletion private var objects:UtilsObjectMap<Dynamic, V>;
+	@:noCompletion private var texts:StringMap<V>;
+
+	public function new(weakKeys:Bool)
+	{
+		enums = new EnumValueMap<Dynamic, V>();
+		ints = new StringMap<Int>();
+		objects = new UtilsObjectMap<Dynamic, V>(weakKeys);
+		texts = new StringMap<V>();
+	}
+
+	// null for an object
+	@:noCompletion private static function getText(key:Dynamic):String
+	{
+		if (key == null) return "null";
+		if ((key is String)) return key;
+		if ((key is Float)) return AS3Number.toString(key);
+		if ((key is Bool)) return key ? "true" : "false";
+		return null;
+	}
+
+	@:noCompletion private function getObjects(key:Dynamic):IMap<Dynamic, V>
+	{
+		if (Reflect.isEnumValue(key)) return enums;
+		return objects;
+	}
+
+	#if haxe4
+	public function clear():Void
+	{
+		enums.clear();
+		ints.clear();
+		objects.clear();
+		texts.clear();
+	}
+
+	public function copy():AnyKeyMap<K, V>
+	{
+		var copied = new AnyKeyMap<K, V>(#if cpp @:privateAccess objects.weakMap != null #else false #end);
+		for (key in keys())
+			copied.set(key, get(key));
+		return copied;
+	}
+	#end
+
+	public function exists(key:K):Bool
+	{
+		var text = getText(key);
+		return text != null ? texts.exists(text) : getObjects(key).exists(key);
+	}
+
+	#if (haxe5 && haxe != "5.0.0-preview.1")
+	public function size():Int
+	{
+		return texts.size() + enums.size() + objects.size();
+	}
+	#end
+
+	public function get(key:K):Null<V>
+	{
+		var text = getText(key);
+		return text != null ? texts.get(text) : getObjects(key).get(key);
+	}
+
+	#if haxe4
+	@:runtime public inline function keyValueIterator():KeyValueIterator<K, V>
+	{
+		return new haxe.iterators.MapKeyValueIterator(this);
+	}
+	#end
+
+	public function keys():Iterator<K>
+	{
+		// a list, so that a loop may remove the keys it comes to
+		var keys:Array<Dynamic> = [];
+		for (text in texts.keys())
+			keys.push(ints.exists(text) ? ints.get(text) : text);
+		for (key in enums.keys())
+			keys.push(key);
+		for (key in objects.keys())
+			keys.push(key);
+		return cast keys.iterator();
+	}
+
+	public function iterator():Iterator<V>
+	{
+		var values:Array<V> = [];
+		for (value in texts)
+			values.push(value);
+		for (value in enums)
+			values.push(value);
+		for (value in objects)
+			values.push(value);
+		return values.iterator();
+	}
+
+	public function remove(key:K):Bool
+	{
+		var text = getText(key);
+		if (text == null) return getObjects(key).remove(key);
+		ints.remove(text);
+		return texts.remove(text);
+	}
+
+	public function set(key:K, value:V):Void
+	{
+		var text = getText(key);
+		if (text == null)
+		{
+			getObjects(key).set(key, value);
+			return;
+		}
+		if ((key is Int) && !texts.exists(text)) ints.set(text, Std.int(cast key));
+		texts.set(text, value);
+	}
+
+	public function toString():String
+	{
+		return "[" + [for (key in keys()) Std.string(key) + " => " + Std.string(get(key))].join(", ") + "]";
 	}
 }
 
