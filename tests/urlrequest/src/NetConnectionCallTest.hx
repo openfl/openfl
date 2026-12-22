@@ -391,9 +391,8 @@ class NetConnectionCallTest extends Test
 		for (version in ["0000", "0001", "0002", "0003"])
 		{
 			var results = packet([message("/1/onResult", object), message("/2/onResult", "003ff0000000000000")], "0000", version);
-			var text = answer(results, AMF3);
-			Assert.isTrue(StringTools.startsWith(text, "A result {"), version + " " + text);
-			Assert.isTrue(StringTools.endsWith(text, ", B result 1"), version + " " + text);
+			// each target has its own string for an object
+			Assert.equals("A result " + Std.string({a: 5}) + ",B result 1", answer(results, AMF3).split(", ").join(","), version);
 		}
 		Assert.equals("A result 5", answer(packet([message("/1/onResult", "110405")]), AMF3));
 
@@ -618,7 +617,7 @@ class NetConnectionCallTest extends Test
 	}
 	#end
 
-	#if !js
+	#if neko // where Lime does not queue a new timer for the main thread first
 	public function test_calls_of_a_frame_are_sent_once()
 	{
 		connect();
