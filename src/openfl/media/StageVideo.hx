@@ -249,7 +249,8 @@ class StageVideo extends EventDispatcher
 		var width = __video.videoWidth;
 		var height = __video.videoHeight;
 
-		if (width == 0 || height == 0)
+		// It has both or none
+		if (width == 0)
 		{
 			// The size stays when a stream closes, and what it plays next is another video
 			__isNew = true;
