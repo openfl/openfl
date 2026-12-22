@@ -195,6 +195,31 @@ class JSONTest extends Test
 		}
 	}
 
+	public function test_parseBigIntegerRounding()
+	{
+		// AIR 32 (air-oracle), probe rounding: over 15 digits Flash rounds the
+		// integer to 53 bits to even, but looks for the bits that break a tie
+		// only down to the 32-bit word below the last bit it keeps
+		var low = Math.pow(2, 152);
+		var high = Math.pow(2, 152) + Math.pow(2, 100);
+		// 2^152 + 2^99 + 1: the 1 is below that word, so a tie to even
+		Assert.equals(low, JSON.parse("5708990770823840158058443991912681293882589185"));
+		// 2^152 + 2^99 + 2^70: the 2^70 is in it, so up
+		Assert.equals(high, JSON.parse("5708990770823840158058445172504302011293892608"));
+		// 2^152 + 2^99, a tie, to even
+		Assert.equals(low, JSON.parse("5708990770823840158058443991912681293882589184"));
+		// 2^152 + 2^100 + 2^99, a tie, to even
+		Assert.equals(Math.pow(2, 152) + Math.pow(2, 101), JSON.parse("5708990770823841425709044220142082790585794560"));
+	}
+
+	public function test_parseBigIntegerLimit()
+	{
+		// AIR 32 (air-oracle), probe words_limit: digits and a power of ten that
+		// together need more than the 130 words of Flash's big integers read as NaN
+		Assert.equals(Math.POSITIVE_INFINITY, JSON.parse(ones(1200) + "e48"));
+		Assert.isTrue(Math.isNaN(JSON.parse(ones(1200) + "e49")));
+	}
+
 	// AIR 32 (air-oracle), probe parse_grammar
 
 	public function test_parseWhiteSpace()
@@ -254,6 +279,20 @@ class JSONTest extends Test
 		Assert.equals(0xDE00, highThenText.charCodeAt(2));
 	}
 	#end
+
+	public function test_parseSurrogateEscapes()
+	{
+		// a surrogate escape that is not one of a pair is kept, as one UTF-16
+		// unit where strings are UTF-16 and as its three UTF-8 bytes on Neko
+		var unit = #if target.utf16 1 #else 3 #end;
+		Assert.equals(unit, (JSON.parse('"\\ud83d"') : String).length);
+		Assert.equals(unit + 1, (JSON.parse('"\\ud83dx"') : String).length);
+		Assert.equals(unit + 1, (JSON.parse('"\\ud83d\\u0041"') : String).length);
+		Assert.equals(unit, (JSON.parse('"\\ude00"') : String).length);
+		Assert.equals(2 * unit, (JSON.parse('"\\ud83d\\ud83d"') : String).length);
+		Assert.equals(unit + #if target.utf16 2 #else 4 #end, (JSON.parse('"\\ud83d\\ud83d\\ude00"') : String).length);
+		Assert.equals("x" + JSON.parse('"\\ud83d\\ude00"'), JSON.parse('"x\\ud83d\\ude00"'));
+	}
 
 	public function test_parseStringErrors()
 	{
@@ -429,7 +468,26 @@ class JSONTest extends Test
 		Assert.equals("TypeError", notFunction.name);
 		Assert.equals(1034, notFunction.errorID);
 		Assert.equals("Error #1034: Type Coercion failed: cannot convert \"notfunction\" to Function.", notFunction.message);
+		Assert.equals("Error #1034: Type Coercion failed: cannot convert 5 to Function.", catchError(function() JSON.parse("1", 5)).message);
+		Assert.equals("Error #1034: Type Coercion failed: cannot convert true to Function.", catchError(function() JSON.parse("1", true)).message);
 		#end
+	}
+
+	public function test_reviverDepth()
+	{
+		// the walk recurses, and stops with Flash's stack overflow error past
+		// 1000 levels, well within the stack of every target
+		var revive = function(key:String, value:Dynamic):Dynamic return value;
+		Assert.notNull(JSON.parse(nested(1000), revive));
+		var error = catchError(function() JSON.parse(nested(1001), revive));
+		Assert.notNull(error);
+		if (error != null)
+		{
+			Assert.equals(1023, error.errorID);
+			Assert.equals("Error #1023: Stack overflow occurred.", error.message);
+		}
+		// without a reviver there is no limit
+		Assert.notNull(JSON.parse(nested(5000)));
 	}
 
 	// Ruffle's json_stringify, with Flash Player's output
@@ -669,6 +727,22 @@ class JSONTest extends Test
 		Assert.equals(1129, catchError(function() JSON.stringify(holder)).errorID);
 	}
 
+	public function test_stringifyDepth()
+	{
+		// the writer recurses, and stops with Flash's stack overflow error past
+		// 1000 levels (AIR 32 gives #1023 for 100000), well within the stack of
+		// every target
+		var text = nested(999);
+		Assert.equals(text, JSON.stringify(JSON.parse(text)));
+		var error = catchError(function() JSON.stringify(JSON.parse(nested(1000))));
+		Assert.notNull(error);
+		if (error != null)
+		{
+			Assert.equals(1023, error.errorID);
+			Assert.equals("Error #1023: Stack overflow occurred.", error.message);
+		}
+	}
+
 	// AIR 32 (air-oracle), probe stringify_space
 
 	public function test_stringifySpace()
@@ -861,6 +935,20 @@ class JSONTest extends Test
 		Assert.isTrue(StringTools.startsWith(late, "Fri Dec 31 23:59:59 GMT"), late);
 	}
 
+	public function test_stringifyInvalidDate()
+	{
+		// AIR 32 (air-oracle), probe misc2: {"d":"Invalid Date"}
+		var invalid = Date.fromTime(Math.NaN);
+		if (Math.isNaN(invalid.getTime()))
+		{
+			Assert.equals('{"d":"Invalid Date"}', JSON.stringify({d: invalid}));
+		}
+		else
+		{
+			Assert.pass("this target's Date holds no invalid time");
+		}
+	}
+
 	public function test_stringifyVectors()
 	{
 		Assert.equals("[1,2,3]", JSON.stringify(new Vector<Int>([1, 2, 3])));
@@ -908,6 +996,8 @@ class JSONTest extends Test
 		Assert.equals("ReferenceError", missing.name);
 		Assert.equals(1069, missing.errorID);
 		Assert.equals("Error #1069: Property nope not found on " + Type.getClassName(Derived) + " and there is no default value.", missing.message);
+		// a name that starts with _ is private, as Flash's private members are
+		Assert.equals(1069, catchError(function() JSON.stringify(new Derived(), ["__hiddenSetter"])).errorID);
 		var writeOnly = catchError(function() JSON.stringify(new Derived(), ["onlySetter"]));
 		Assert.equals(1077, writeOnly.errorID);
 		Assert.equals("Error #1077: Illegal read of write-only property onlySetter on " + Type.getClassName(Derived) + ".", writeOnly.message);
@@ -924,6 +1014,8 @@ class JSONTest extends Test
 	{
 		// as Haxe's own JSON writer writes them
 		Assert.equals("[1]", JSON.stringify(([Kind.Second] : Array<Dynamic>)));
+		// an enum itself is written as a class is
+		Assert.equals('{"prototype":{}}', JSON.stringify(Kind));
 	}
 	#end
 
@@ -1085,6 +1177,19 @@ class JSONTest extends Test
 		}
 	}
 
+	/**
+		The JSON text of arrays nested `depth` deep below the outermost.
+	**/
+	private static function nested(depth:Int):String
+	{
+		return StringTools.lpad("", "[", depth + 1) + StringTools.lpad("", "]", depth + 1);
+	}
+
+	private static function ones(count:Int):String
+	{
+		return StringTools.lpad("", "1", count);
+	}
+
 	private static function zeros(count:Int):String
 	{
 		return StringTools.lpad("", "0", count);
@@ -1178,6 +1283,8 @@ private class Base
 	public final baseConst:String = "bc";
 	public var baseGetter(get, never):String;
 	public var onlySetter(never, set):Int;
+	@:noCompletion private var __hiddenGetter(get, never):Int;
+	@:noCompletion private var __hiddenSetter(never, set):Int;
 
 	public function new() {}
 
@@ -1189,6 +1296,16 @@ private class Base
 	}
 
 	private function set_onlySetter(value:Int):Int
+	{
+		return value;
+	}
+
+	@:noCompletion private function get___hiddenGetter():Int
+	{
+		return 7;
+	}
+
+	@:noCompletion private function set___hiddenSetter(value:Int):Int
 	{
 		return value;
 	}

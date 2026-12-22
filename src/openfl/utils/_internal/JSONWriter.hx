@@ -375,7 +375,8 @@ import openfl.xml._internal.E4XNode;
 		}
 
 		// only a replacer array names a property that may not be there; a class
-		// instance does not take new properties, so as in Flash this is an error
+		// instance does not take new properties, so as in Flash this is an error,
+		// and a property with a setter but no getter or storage is write-only
 		var className = Type.getClassName(Type.getClass(value));
 		if (properties.setters.indexOf(name) >= 0)
 		{
@@ -511,16 +512,10 @@ import openfl.xml._internal.E4XNode;
 				__add(setters, field.substr(4));
 			}
 		}
+		// the get_ and set_ methods stay among the variables, as functions give no output
 		for (field in fields)
 		{
-			if (StringTools.startsWith(field, "_") || StringTools.startsWith(field, "get_") || StringTools.startsWith(field, "set_")) continue;
-			if (getters.indexOf(field) >= 0) continue;
-			variables.push(field);
-		}
-		var i = setters.length;
-		while (i-- > 0)
-		{
-			if (getters.indexOf(setters[i]) >= 0 || variables.indexOf(setters[i]) >= 0) setters.splice(i, 1);
+			if (!StringTools.startsWith(field, "_") && getters.indexOf(field) < 0) variables.push(field);
 		}
 	}
 
