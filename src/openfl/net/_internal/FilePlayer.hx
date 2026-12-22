@@ -66,10 +66,18 @@ class FilePlayer extends StreamPlayer
 			return;
 		}
 
+		var position = Std.int(time * 1000);
+		__source.currentTime = position;
+		if (Math.abs(__source.currentTime - position) > 100)
+		{
+			// It stays where it is when it cannot seek
+			__stream.__sendStatus({code: "NetStream.Seek.Failed", level: "status"});
+			return;
+		}
+
 		__isEnded = false;
 		__isSeeking = true;
 		__needsFrame = false;
-		__source.currentTime = Std.int(time * 1000);
 		if (!isPaused) __play();
 	}
 

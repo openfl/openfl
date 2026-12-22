@@ -1,7 +1,6 @@
 package openfl.net._internal;
 
 #if (!flash && lime >= "8.4.0")
-import lime.media.VideoSource;
 import openfl.utils.ByteArray;
 
 /**
@@ -20,22 +19,22 @@ class AppendPlayer extends StreamPlayer
 	// The next video opens this long before the one that plays ends, in milliseconds
 	private static inline var OPEN_AHEAD:Int = 500;
 
+	private var __current:AppendPart;
 	private var __data:AppendedVideo;
+
+	// Until when there are videos, those that are not open yet included
 	private var __end:Int = -1;
 	private var __hasFailed:Bool = false;
 	private var __hasFlushed:Bool = false;
 	private var __isCompleted:Bool = false;
 	private var __isWaiting:Bool = true;
 	private var __needsFrame:Bool = false;
-	private var __next:VideoSource;
-	private var __nextEnd:Int = 0;
-	private var __nextStart:Int = 0;
+	private var __next:AppendPart;
 	private var __position:Int = 0;
 
 	// The one before, which HTML5 shows until the first frame of the current one
-	private var __previous:VideoSource;
+	private var __previous:AppendPart;
 	private var __seekPoint:Null<Float>;
-	private var __start:Int = 0;
 
 	public function new(stream:NetStream)
 	{
@@ -56,7 +55,7 @@ class AppendPlayer extends StreamPlayer
 	public override function dispose():Void
 	{
 		super.dispose();
-		__disposeOthers();
+		__disposeParts();
 	}
 
 	// How many bytes are left to play
@@ -79,71 +78,73 @@ class AppendPlayer extends StreamPlayer
 		__data.setAction(action);
 	}
 
-	private function __disposeOthers():Void
+	private function __disposeParts():Void
 	{
-		if (__next != null) __next.dispose();
-		__next = null;
-		if (__previous != null) __previous.dispose();
+		for (part in [__previous, __current, __next])
+		{
+			if (part != null) part.dispose();
+		}
 		__previous = null;
+		__current = null;
+		__next = null;
 	}
 
 	private function __fail():Void
 	{
 		// Said once, as nothing that follows can be played either
-		if (__hasFailed) return;
 		__hasFailed = true;
 		__sendCodes(["NetStream.Play.Failed", "NetStream.Play.Stop"]);
 	}
 
-	// Makes a video of what there is from a time on
-	private function __open(time:Int):Bool
+	// Makes a video of what comes after those there are
+	private function __open():Void
 	{
+		var time = __end >= 0 ? __data.getNextTime(__end) : 0;
 		var file = __data.write(time);
-		var source = new VideoSource();
-		if (file == null || !VideoSource.isSupported || !source.openBytes(file.bytes, BGRA))
+		if (file == null)
 		{
 			__fail();
-			return false;
+			return;
 		}
 
-		__next = source;
-		__nextStart = file.start;
-		__nextEnd = file.end;
-		source.onError.add(function(_) __fail());
-		__setSound(source);
-		// Decoders start at a key frame, which may be before the time
-		if (time > file.start) source.currentTime = time - file.start;
-		return true;
+		__next = new AppendPart(file, time);
+		__end = file.end;
 	}
 
 	private override function __seek(time:Float):Void
 	{
 		__data.clear();
-		__disposeOthers();
-		if (__source != null) __source.pause();
-		__previous = __source;
+		// HTML5 shows the picture of a video for as long as that is there
+		var last = __current;
+		__current = null;
+		__disposeParts();
+		__previous = last;
+		if (last != null) last.source.pause();
 		__source = null;
-		__isCompleted = false;
-		__isWaiting = true;
+
+		__end = -1;
 		__hasFailed = false;
 		__hasFlushed = false;
+		__isCompleted = false;
+		__isWaiting = true;
 		__position = 0;
-		__end = -1;
 		__stream.bufferLength = 0;
 	}
 
-	// The video that was opened takes over
+	// The next video takes over
 	private function __switch():Void
 	{
 		if (__previous != null) __previous.dispose();
-		__previous = __source;
-		__source = __next;
+		__previous = __current;
+		__current = __next;
 		__next = null;
+
+		__source = __current.source;
 		__source.onComplete.add(source_onComplete);
-		__start = __nextStart;
-		__end = __nextEnd;
+		__setSound(__source);
+
 		__isCompleted = false;
-		__needsFrame = __isWaiting;
+		if (__isWaiting) __needsFrame = true;
 		__isWaiting = false;
 		if (!isPaused) __play();
 	}
@@ -160,53 +161,14 @@ class AppendPlayer extends StreamPlayer
 
 		if (!__updateScripts()) return;
 
-		if (__data.isEnded && !__hasFlushed)
+		if (__data.isEnded != __hasFlushed)
 		{
-			__hasFlushed = true;
-			if (!__sendCodes(["NetStream.Buffer.Flush"])) return;
-		}
-		else if (!__data.isEnded)
-		{
-			__hasFlushed = false;
+			__hasFlushed = __data.isEnded;
+			if (__hasFlushed && !__sendCodes(["NetStream.Buffer.Flush"])) return;
 		}
 
-		if (__hasFailed) return;
-
-		if (__isWaiting)
-		{
-			var ahead = __data.end - __position;
-			if (ahead > 0 && (__data.isEnded || ahead >= __stream.bufferTime * 1000))
-			{
-				if (!__open(__end >= 0 ? __data.getNextTime(__end) : __position)) return;
-				__switch();
-			}
-		}
-		else if (__next == null && __data.end > __end && (__isCompleted || __end - __position < OPEN_AHEAD))
-		{
-			if (!__open(__data.getNextTime(__end))) return;
-		}
-
-		if (__source == null) return;
-
-		if (__isCompleted)
-		{
-			__isCompleted = false;
-
-			if (__next != null)
-			{
-				__switch();
-			}
-			else if (!__isWaiting)
-			{
-				__isWaiting = true;
-				__position = __end;
-				__stream.time = __position / 1000;
-				__updateBuffer();
-				if (__needsFrame && !__sendCodes(["NetStream.Buffer.Full"])) return;
-				__needsFrame = false;
-				if (!__sendCodes(["NetStream.Buffer.Empty"])) return;
-			}
-		}
+		if (!__hasFailed) __updateParts();
+		if (__isDisposed || __source == null) return;
 
 		var hasFrame = __readFrame(__source);
 		if (__isDisposed || __source == null) return;
@@ -217,23 +179,59 @@ class AppendPlayer extends StreamPlayer
 			__previous = null;
 		}
 
-		if (!__isWaiting)
-		{
-			__position = Std.int(Math.max(__position, Math.min(__end, __start + __source.currentTime)));
-			__stream.time = __position / 1000;
-			__updateBuffer();
+		if (__isWaiting) return;
 
-			if (__needsFrame && (hasFrame || !__source.hasVideo))
-			{
-				__needsFrame = false;
-				__sendCodes(["NetStream.Buffer.Full"]);
-			}
+		// The last video begins at a key frame, which may be before where it goes on
+		var time = __current.start + __source.currentTime;
+		__position = Std.int(Math.max(__position, Math.min(__current.end, time)));
+		__stream.time = __position / 1000;
+		__updateBuffer();
+
+		if (__needsFrame && (hasFrame || !__source.hasVideo))
+		{
+			__needsFrame = false;
+			__sendCodes(["NetStream.Buffer.Full"]);
 		}
 	}
 
 	private function __updateBuffer():Void
 	{
 		__stream.bufferLength = Math.max(0, (__data.end - __position) / 1000);
+	}
+
+	// Opens the next video in time, and goes on to it when the current one is over
+	private function __updateParts():Void
+	{
+		if ((__next != null && __next.hasFailed) || (__current != null && __current.hasFailed))
+		{
+			__fail();
+			return;
+		}
+
+		if (__next == null)
+		{
+			var ahead = __data.end - __position;
+			var needsMore = __isWaiting ? ahead > 0
+				&& (__data.isEnded || ahead >= __stream.bufferTime * 1000) : __isCompleted || __end - __position < OPEN_AHEAD;
+			if (needsMore && __data.end > __end) __open();
+			if (__isDisposed || __hasFailed) return;
+		}
+
+		if (__next != null)
+		{
+			if (__next.source != null && (__isWaiting || __isCompleted)) __switch();
+		}
+		else if (__isCompleted && !__isWaiting)
+		{
+			__position = __end;
+			__stream.time = __position / 1000;
+			__updateBuffer();
+			__isWaiting = true;
+			// A video can be too short for a frame
+			if (__needsFrame && !__sendCodes(["NetStream.Buffer.Full"])) return;
+			__needsFrame = false;
+			__sendCodes(["NetStream.Buffer.Empty"]);
+		}
 	}
 
 	// Calls the client with the data that is due
