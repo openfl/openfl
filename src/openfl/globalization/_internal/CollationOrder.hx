@@ -188,8 +188,7 @@ package openfl.globalization._internal;
 	private static function __getWeight(code:Int):Int
 	{
 		if (code >= FIRST_SYMBOL && code <= LAST_SYMBOL) return SYMBOLS + code - FIRST_SYMBOL;
-		// the Han characters come last, first those that Unicode had first, and before them the Korean syllables
-		if (code >= 0xAC00 && code < 0xD7A4) return HAN - 0x10000 + code;
+		// the Han characters come last, first those that Unicode had first
 		if (code >= 0x3400 && code < 0x4DC0) return HAN + 0x10000 + code;
 		var isHan = (code >= 0x4E00 && code < 0xA000) || (code >= 0xF900 && code < 0xFB00) || (code >= 0x20000 && code < 0x40000);
 		return (isHan ? HAN : OTHERS) + code;

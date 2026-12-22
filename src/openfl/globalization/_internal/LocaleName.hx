@@ -16,7 +16,6 @@ import StringTools;
 @:noCompletion class LocaleName
 {
 	private static var TOKEN:EReg = ~/^[A-Za-z0-9]+/;
-	private static var START:EReg = ~/^($|[-_@;])/;
 	private static var LANGUAGE:EReg = ~/^[A-Za-z]{2,8}$/;
 	private static var SCRIPT:EReg = ~/^[A-Za-z]{4}$/;
 	private static var REGION:EReg = ~/^([A-Za-z]{2}|[0-9]{3})$/;
@@ -39,13 +38,13 @@ import StringTools;
 	public var script(default, null):String = "";
 	public var region(default, null):String = "";
 	public var variant(default, null):String = "";
-	public var keys(default, null):Array<String> = [];
-	public var values(default, null):Array<String> = [];
-
 	/**
-		The keyword that the name has last, which may stand in `keys` already.
+		The keywords in their order. Of a keyword that stands there twice, the
+		first value counts.
 	**/
-	public var lastKey(default, null):String;
+	public var keys(default, null):Array<String> = [];
+
+	public var values(default, null):Array<String> = [];
 
 	/**
 		Whether the name could be read.
@@ -82,7 +81,6 @@ import StringTools;
 	private function __read():Bool
 	{
 		var token = __peek(TOKEN);
-		if (token == "" && !START.match(__rest)) return false;
 		if (token != "" && !LANGUAGE.match(token)) return false;
 		language = token.toLowerCase();
 		__take(token, language);
@@ -140,12 +138,8 @@ import StringTools;
 			}
 			if (!isHidden)
 			{
-				lastKey = key;
-				if (keys.indexOf(key) < 0)
-				{
-					keys.push(key);
-					values.push(value);
-				}
+				keys.push(key);
+				values.push(value);
 			}
 			if (isAssigned && value == "") return true;
 			isPlain = isPlain && PLAIN_VALUE.match(value);

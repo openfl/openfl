@@ -1,7 +1,6 @@
 package openfl.globalization._internal;
 
 #if !flash
-import openfl.system.Capabilities;
 
 /**
 	What the formatters know of each locale. In a browser that is what its
@@ -209,7 +208,6 @@ import openfl.system.Capabilities;
 		#if lime
 		name = lime.system.Locale.currentLocale;
 		#end
-		if (name == null) name = Capabilities.language;
 		if (name == null) return FALLBACK;
 		var wanted = new LocaleName(name);
 		var found = find(wanted);
