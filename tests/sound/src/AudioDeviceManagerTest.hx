@@ -10,6 +10,7 @@ import utest.Assert;
 import utest.Test;
 #if (lime >= "8.4.0" && !flash)
 import lime.media.AudioManager;
+import lime.media.AudioOutputDevice;
 #end
 
 /**
@@ -105,6 +106,82 @@ class AudioDeviceManagerTest extends Test
 			Assert.equals(AudioManager.currentOutputDevice.name, manager.deviceNames[manager.selectedDeviceIndex]);
 		}
 		manager.removeEventListener(AudioOutputChangeEvent.AUDIO_OUTPUT_CHANGE, listener);
+	}
+	#end
+
+	#if (lime >= "8.4.0" && neko)
+	/**
+		With devices that are not there, put in place of Lime's, which only
+		Neko allows. AIR could not be asked: the rules are the reference's.
+	**/
+	public function test_devices()
+	{
+		var devices = [for (name in ["A", "B", "C"]) new AudioOutputDevice(name, "id " + name)];
+		var current = devices[1];
+		var chosen = [];
+		var saved = [
+			for (name in ["get_outputDevices", "get_currentOutputDevice", "setOutputDevice"])
+				name => Reflect.field(AudioManager, name)
+		];
+		Reflect.setField(AudioManager, "get_outputDevices", function() return devices);
+		Reflect.setField(AudioManager, "get_currentOutputDevice", function() return current);
+		Reflect.setField(AudioManager, "setOutputDevice", function(device:AudioOutputDevice)
+		{
+			chosen.push(device == null ? "default" : device.name);
+			current = device == null ? devices[0] : device;
+			// Lime tells of it before the call returns
+			AudioManager.onOutputDeviceChange.dispatch();
+			return true;
+		});
+
+		var manager = new AudioDeviceManager();
+		var reasons = [];
+		manager.addEventListener(AudioOutputChangeEvent.AUDIO_OUTPUT_CHANGE, function(event:AudioOutputChangeEvent) reasons.push((event.reason : String)));
+		Assert.equals("A B C", manager.deviceNames.join(" "));
+		Assert.equals(1, manager.selectedDeviceIndex);
+
+		function select(index:Int):String
+		{
+			chosen = [];
+			reasons = [];
+			try
+			{
+				manager.selectedDeviceIndex = index;
+			}
+			catch (error:RangeError)
+			{
+				return "error " + error.errorID + " " + manager.selectedDeviceIndex;
+			}
+			return chosen.join(" ") + " " + manager.selectedDeviceIndex + " " + reasons.join(" ");
+		}
+
+		// The system's own choice
+		current = devices[2];
+		AudioManager.onOutputDeviceChange.dispatch();
+		Assert.same(["deviceChange"], reasons);
+		Assert.equals(2, manager.selectedDeviceIndex);
+
+		Assert.equals("B 1 userSelection", select(1));
+		Assert.equals("B 1 ", select(1));
+		Assert.equals("A 0 userSelection", select(0));
+		Assert.equals("C 2 userSelection", select(2));
+		Assert.equals("default 0 userSelection", select(-1));
+		Assert.equals("error 1125 0", select(3));
+		Assert.equals("error 1125 0", select(-2));
+
+		current = null;
+		Assert.equals(0, manager.selectedDeviceIndex);
+		// It is told of only after a choice
+		reasons = [];
+		devices = devices.slice(1);
+		current = devices[0];
+		AudioManager.onOutputDevicesChange.dispatch();
+		Assert.same(["deviceChange"], reasons);
+
+		for (name in saved.keys())
+			Reflect.setField(AudioManager, name, saved[name]);
+		// For the manager of the other tests, which heard of these devices too
+		AudioManager.onOutputDevicesChange.dispatch();
 	}
 	#end
 

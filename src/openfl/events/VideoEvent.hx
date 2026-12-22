@@ -79,13 +79,6 @@ class VideoEvent extends Event
 		event.eventPhase = eventPhase;
 		return event;
 	}
-
-	@:noCompletion private override function __init():Void
-	{
-		super.__init();
-		codecInfo = null;
-		status = null;
-	}
 }
 #else
 typedef VideoEvent = flash.events.VideoEvent;

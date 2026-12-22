@@ -60,6 +60,9 @@ import openfl.net.NetStream;
 	@:noCompletion private var __cacheTime:Float;
 	@:noCompletion private var __camera:Camera;
 	@:noCompletion private var __netStream:NetStream;
+
+	// On Neko a method is another function each time it is named, so what is to be removed again is kept
+	@:noCompletion private var __onChange:Void->Void;
 	@:noCompletion private var __picture:VideoPicture;
 	@:noCompletion private var __pictureVersion:Int = 0;
 
@@ -137,7 +140,8 @@ import openfl.net.NetStream;
 	@:noCompletion private function __attachPicture(picture:VideoPicture):Void
 	{
 		__picture = picture;
-		__picture.onChange.push(__onPicture);
+		__onChange = __onPicture;
+		__picture.onChange.push(__onChange);
 		if (__picture.version > 0) __onPicture();
 	}
 
@@ -146,7 +150,7 @@ import openfl.net.NetStream;
 		if (__camera != null) __camera.__detach();
 		__camera = null;
 
-		if (__picture != null) __picture.onChange.remove(__onPicture);
+		if (__picture != null) __picture.onChange.remove(__onChange);
 		__picture = null;
 		__pictureVersion = 0;
 

@@ -71,14 +71,6 @@ class StageVideoAvailabilityEvent extends Event
 		event.eventPhase = eventPhase;
 		return event;
 	}
-
-	@:noCompletion private override function __init():Void
-	{
-		super.__init();
-		availability = null;
-		driver = null;
-		reason = null;
-	}
 }
 #else
 typedef StageVideoAvailabilityEvent = flash.events.StageVideoAvailabilityEvent;

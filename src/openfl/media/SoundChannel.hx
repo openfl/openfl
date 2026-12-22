@@ -318,16 +318,13 @@ import lime.utils.Int16Array;
 		var read = 0;
 
 		#if lime
-		if (__isValid)
-		{
-			var rate = __sound.__getFrameRate();
+		var rate = __sound.__getFrameRate();
 
-			// 0 for a sound that sampleData listeners give
-			if (rate > 0)
-			{
-				step = rate / Sound.EXTRACT_RATE;
-				read = __sound.__readFrames(Std.int(position * rate / 1000), Math.ceil(left.length * step), samples);
-			}
+		// 0 for a sound that sampleData listeners give
+		if (rate > 0)
+		{
+			step = rate / Sound.EXTRACT_RATE;
+			read = __sound.__readFrames(Std.int(position * rate / 1000), Math.ceil(left.length * step), samples);
 		}
 		#end
 		#if lime_openal
@@ -344,8 +341,6 @@ import lime.utils.Int16Array;
 			read = __readPlayingData(offset, left.length, samples);
 		}
 		#end
-
-		if (read == 0) return;
 
 		var pan = SoundMixer.__soundTransform.pan + __soundTransform.pan;
 		if (pan < -1) pan = -1;

@@ -106,7 +106,7 @@ class VideoPicture
 	{
 		#if (js && html5)
 		// A stream that was closed has no size any more
-		if (version > __bitmapDataVersion && width > 0)
+		if (version > __bitmapDataVersion && width > 0 && element != null)
 		{
 			var canvas:CanvasElement = cast Browser.document.createElement("canvas");
 			canvas.width = width;
