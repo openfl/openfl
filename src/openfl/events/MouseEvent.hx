@@ -50,18 +50,26 @@ class MouseEvent extends Event
 	**/
 	public static inline var CLICK:EventType<MouseEvent> = "click";
 
-	#if false
 	/**
 		The `MouseEvent.CONTEXT_MENU` constant defines the value of the `type`
-		property of a `contextMenu` event object.
+		property of a `contextMenu` event object, which is dispatched when the
+		user right-clicks an object.
+
+		The first object the event reaches that has a `contextMenu` displays
+		that menu, after its own listeners, and the event goes no further. Call
+		`preventDefault()` in a listener to keep the menu from being displayed.
+
+		Flash dispatches this event when the right button is pressed. OpenFL
+		does so when it is released, before `rightMouseUp`.
+
 		This event has the following properties:
 
 		| Property | Value |
 		| --- | --- |
 		| `altKey` | `true` if the Alt key is active (Windows). |
 		| `bubbles` | `true` |
-		| `buttonDown` | `true` if the right mouse button is pressed; `false` otherwise. |
-		| `cancelable` | `false`; the default behavior cannot be canceled. |
+		| `buttonDown` | `true` |
+		| `cancelable` | `true`; the default behavior is to display the context menu. |
 		| `commandKey` | `true` on the Mac if the Command key is active; `false` if it is inactive. Always `false` on Windows. |
 		| `controlKey` | `true` if the Ctrl or Control key is active; `false` if it is inactive. |
 		| `ctrlKey` | `true` on Windows or Linux if the Ctrl key is active. `true` on Mac if either the Ctrl key or the Command key is active. Otherwise, `false`. |
@@ -74,8 +82,7 @@ class MouseEvent extends Event
 		| `stageY` | The vertical coordinate at which the event occurred in global stage coordinates. |
 		| `target` | The InteractiveObject instance under the pointing device. The `target` is not always the object in the display list that registered the event listener. Use the `currentTarget` property to access the object in the display list that is currently processing the event. |
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash11_2) public static var CONTEXT_MENU:String;
-	#end
+	public static inline var CONTEXT_MENU:EventType<MouseEvent> = "contextMenu";
 
 	/**
 		Defines the value of the `type` property of a `doubleClick` event
