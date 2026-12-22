@@ -903,9 +903,10 @@ class Event
 	public static inline var USER_PRESENT:EventType<Event> = "userPresent";
 
 	/**
-		The `Event.VIDEO_FRAME` constant defines the value of the `type`
-		property of a `videoFrame` event object. It is dispatched by a Camera
-		object when a new frame of video is available.
+		The `Event.VIDEO_FRAME` constant defines the value of the `type` property
+		of a `videoFrame` event object. A Camera object dispatches it when it has
+		a new frame, and captures video while it has a listener for it.
+
 		This event has the following properties:
 
 		| Property | Value |
@@ -913,9 +914,7 @@ class Event
 		| `bubbles` | `false` |
 		| `cancelable` | `false`; there is no default behavior to cancel. |
 		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
-		| `target` | The Camera object that has the frame. |
-
-		_OpenFL target support:_ OpenFL does not dispatch this event.
+		| `target` | The Camera object. |
 	**/
 	public static inline var VIDEO_FRAME:EventType<Event> = "videoFrame";
 

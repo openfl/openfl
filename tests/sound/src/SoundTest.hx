@@ -1,9 +1,23 @@
 package;
 
+import openfl.errors.Error;
 import openfl.media.Sound;
+import openfl.utils.ByteArray;
+import openfl.utils.Endian;
 import utest.Assert;
+import utest.Async;
 import utest.Test;
+#if (lime && !flash)
+import haxe.io.Bytes;
+import lime.media.AudioBuffer;
+import lime.utils.UInt8Array;
+#end
 
+/**
+	What the `extract` tests expect was read from Adobe AIR 32. AIR takes
+	sound files of 5.5, 11, 22 and 44 kHz with the samples these tests use out
+	of a SWF; no build for AIR can make them, so those tests are not run there.
+**/
 class SoundTest extends Test
 {
 	public function test_bytesLoaded()
@@ -120,6 +134,117 @@ class SoundTest extends Test
 		Assert.notNull(exists);
 	}
 
+	private function errorOf(call:Void->Void):Int
+	{
+		try
+		{
+			call();
+		}
+		catch (e:Dynamic)
+		{
+			return cast(e, Error).errorID;
+		}
+		return 0;
+	}
+
+	private function errorOfCompressed(length:Int, position:Int, bytesLength:Int, shareable:Bool = false):Int
+	{
+		var bytes = new ByteArray();
+		bytes.length = length;
+		bytes.position = position;
+		if (shareable) bytes.shareable = true;
+		return errorOf(function()
+		{
+			var sound = new Sound();
+			sound.addEventListener("ioError", function(_) {});
+			sound.loadCompressedDataFromByteArray(bytes, bytesLength);
+		});
+	}
+
+	private function errorOfPCM(length:Int, position:Int, samples:Int, format:String = "float", stereo:Bool = true, rate:Float = 44100,
+			shareable:Bool = false):Int
+	{
+		var bytes = new ByteArray();
+		bytes.length = length;
+		bytes.position = position;
+		if (shareable) bytes.shareable = true;
+		return errorOf(function() new Sound().loadPCMFromByteArray(bytes, samples, format, stereo, rate));
+	}
+
+	public function test_loadCompressedDataErrors()
+	{
+		Assert.equals(2007, errorOf(function() new Sound().loadCompressedDataFromByteArray(null, 0)));
+		Assert.equals(2084, errorOfCompressed(0, 0, 0));
+		Assert.equals(2084, errorOfCompressed(100, 0, 0));
+		Assert.equals(2084, errorOfCompressed(100, 0, -1));
+		Assert.equals(0, errorOfCompressed(100, 0, 100));
+		Assert.equals(2084, errorOfCompressed(100, 0, 101));
+		// Only what is left counts
+		Assert.equals(0, errorOfCompressed(100, 50, 50));
+		Assert.equals(2084, errorOfCompressed(100, 50, 51));
+		Assert.equals(2084, errorOfCompressed(100, 100, 1));
+	}
+
+	#if !flash
+	public function test_loadCompressedDataUnknown()
+	{
+		var bytes = new ByteArray();
+		bytes.length = 100;
+		var errors = 0;
+		var sound = new Sound();
+		sound.addEventListener("ioError", function(_) errors++);
+		sound.loadCompressedDataFromByteArray(bytes, 100);
+		Assert.equals(1, errors);
+	}
+	#end
+
+	public function test_loadCompressedDataShareable()
+	{
+		// AIR looks at this before the length
+		Assert.equals(3735, errorOfCompressed(100, 0, 100, true));
+		Assert.equals(3735, errorOfCompressed(0, 0, 0, true));
+		Assert.equals(3735, errorOfCompressed(100, 0, 101, true));
+		Assert.equals(3735, errorOfCompressed(100, 0, -1, true));
+	}
+
+	public function test_loadPCMErrors()
+	{
+		Assert.equals(2007, errorOf(function() new Sound().loadPCMFromByteArray(null, 0, "x")));
+		Assert.equals(0, errorOfPCM(800, 0, 100));
+		Assert.equals(2084, errorOfPCM(800, 0, 0));
+		Assert.equals(3767, errorOfPCM(800, 0, -1));
+		Assert.equals(2084, errorOfPCM(800, 0, 100, "float", true, 0));
+		Assert.equals(2084, errorOfPCM(800, 0, -1, "float", true, 0));
+
+		// The format comes before the length and the rate
+		Assert.equals(2005, errorOfPCM(800, 0, 100, "x"));
+		Assert.equals(2005, errorOfPCM(800, 0, 100, "Float"));
+		Assert.equals(2005, errorOfPCM(800, 0, 0, "x"));
+		Assert.equals(2005, errorOfPCM(800, 0, -1, "x"));
+		Assert.equals(2005, errorOfPCM(800, 0, 100, "x", true, 0));
+
+		Assert.equals(0, errorOfPCM(800, 0, 200, "short"));
+		Assert.equals(2084, errorOfPCM(800, 0, 201, "short"));
+		Assert.equals(0, errorOfPCM(800, 0, 400, "short", false));
+		Assert.equals(2084, errorOfPCM(800, 0, 401, "short", false));
+
+		// Bytes enough for 16-bit samples but not for floats are another error
+		Assert.equals(2030, errorOfPCM(800, 0, 101));
+		Assert.equals(2030, errorOfPCM(800, 0, 200));
+		Assert.equals(2084, errorOfPCM(800, 0, 201));
+		Assert.equals(0, errorOfPCM(800, 0, 200, "float", false));
+		Assert.equals(2030, errorOfPCM(800, 0, 201, "float", false));
+		Assert.equals(0, errorOfPCM(800, 400, 50));
+		Assert.equals(2030, errorOfPCM(800, 400, 51));
+	}
+
+	public function test_loadPCMShareable()
+	{
+		Assert.equals(0, errorOfPCM(800, 0, 100, "float", true, 44100, true));
+		Assert.equals(2005, errorOfPCM(0, 0, 0, "x", true, 44100, true));
+		Assert.equals(2084, errorOfPCM(0, 0, 0, "float", true, 44100, true));
+	}
+
 	public function test_play()
 	{
 		// TODO: Confirm functionality
@@ -129,4 +254,440 @@ class SoundTest extends Test
 
 		Assert.notNull(exists);
 	}
+
+	// Samples of the two sides from 32-bit floats: `left(i)` and its negative
+	private function pcm(count:Int, left:Int->Float):Sound
+	{
+		var bytes = new ByteArray();
+		bytes.endian = Endian.LITTLE_ENDIAN;
+		for (i in 0...count)
+		{
+			bytes.writeFloat(left(i));
+			bytes.writeFloat(-left(i));
+		}
+		bytes.position = 0;
+		var sound = new Sound();
+		sound.loadPCMFromByteArray(bytes, count);
+		return sound;
+	}
+
+	public function test_extractWithoutSamples()
+	{
+		var target = new ByteArray();
+		var sound = new Sound();
+		Assert.equals(0, sound.extract(target, 4));
+		Assert.equals(0, sound.extract(null, 4));
+		Assert.equals(0, target.length);
+	}
+
+	public function test_extractNullTarget()
+	{
+		Assert.equals(0, pcm(100, function(i) return 0.25).extract(null, 4));
+	}
+
+	#if (flash || lime >= "8.4.0")
+	public function test_extractPCM()
+	{
+		// AIR plays loaded PCM 31 samples late, so this looks at what does not depend on that
+		var sound = pcm(1000, function(i) return i < 500 ? 0.25 : 0.5);
+		var target = new ByteArray();
+		target.endian = Endian.LITTLE_ENDIAN;
+		target.writeInt(7);
+		target.writeInt(8);
+		target.position = 4;
+
+		Assert.equals(3, sound.extract(target, 3, 200));
+		Assert.equals(4 + 3 * 8, target.position);
+		Assert.equals(4 + 3 * 8, target.length);
+		target.position = 0;
+		Assert.equals(7, target.readInt());
+		for (i in 0...3)
+		{
+			Assert.floatEquals(0.25, target.readFloat());
+			Assert.floatEquals(-0.25, target.readFloat());
+		}
+
+		// In the target's own byte order
+		target = new ByteArray();
+		target.endian = Endian.BIG_ENDIAN;
+		Assert.equals(1, sound.extract(target, 1, 700));
+		target.position = 0;
+		Assert.floatEquals(0.5, target.readFloat());
+		Assert.floatEquals(-0.5, target.readFloat());
+	}
+
+	public function test_extractPosition()
+	{
+		var sound = pcm(1000, function(i) return i / 1024);
+		var step = 1 / 1024;
+
+		function first(length:Float, ?start:Float):Float
+		{
+			var target = new ByteArray();
+			var count = start == null ? sound.extract(target, length) : sound.extract(target, length, start);
+			target.position = 0;
+			return count > 0 ? target.readFloat() : 0;
+		}
+
+		var start = first(5, 100);
+		Assert.floatEquals(start + 5 * step, first(5), 0.0001);
+		// Any negative position carries on, and a fraction is dropped
+		Assert.floatEquals(start + 10 * step, first(2, -1), 0.0001);
+		Assert.floatEquals(start + 12 * step, first(2.9, -7.5), 0.0001);
+		Assert.floatEquals(start + 14 * step, first(1), 0.0001);
+		Assert.floatEquals(start + 50 * step, first(1, 150.9), 0.0001);
+	}
+
+	public function test_extractCount()
+	{
+		var sound = pcm(1000, function(i) return i / 1024);
+
+		function count(length:Float, ?start:Float):Float
+		{
+			var target = new ByteArray();
+			var result = start == null ? sound.extract(target, length) : sound.extract(target, length, start);
+			Assert.equals(Std.int(result) * 8, target.length);
+			return result;
+		}
+
+		Assert.equals(5, count(5));
+		Assert.equals(1000, count(1000, 0));
+		Assert.equals(0, count(5));
+		Assert.equals(1000, count(1001, 0));
+		Assert.equals(1000, count(1e10, 0));
+		Assert.equals(1000, count(Math.POSITIVE_INFINITY, 0));
+		Assert.equals(2, count(5, 998));
+		Assert.equals(0, count(5));
+		Assert.equals(1, count(5, 999));
+		Assert.equals(0, count(5, 1000));
+		Assert.equals(0, count(5, 1001));
+		#if !flash
+		// AIR reads from somewhere in the sound when the position is no 32-bit integer
+		Assert.equals(0, count(5, 1e10));
+		#end
+		// No length leaves the position where it was, at the end
+		for (length in [0, -1, -7, Math.NaN])
+		{
+			Assert.equals(0, count(length, 2));
+			Assert.equals(0, count(1));
+		}
+		// A length under 1 reads nothing, but moves it
+		Assert.equals(0, count(0.9, 998));
+		Assert.equals(2, count(5));
+		// Not a number is the beginning
+		Assert.equals(1000, count(2000, Math.NaN));
+	}
+	#end
+
+	#if (flash || lime >= "8.4.0")
+	public function test_loadPCMRounding()
+	{
+		// Floats, and the 32768ths that AIR makes of them
+		var values = [
+			0.5, 16384, -0.5, -16384, 1, 32767, -1, -32767, 2, 32767, -2, -32768, 0, 0, 100.4 / 32767, 100, 100.6 / 32767, 101, -100.4 / 32767, -100,
+			-100.6 / 32767, -101, 20000.8 / 32768, 20000, -20000.8 / 32768, -20000
+		];
+		for (i in 0...values.length >> 1)
+		{
+			var target = new ByteArray();
+			Assert.equals(1, pcm(1000, function(_) return values[i * 2]).extract(target, 1, 500));
+			target.position = 0;
+			Assert.floatEquals(values[i * 2 + 1], target.readFloat() * 32768, 0.001);
+		}
+	}
+
+	public function test_loadPCMAgain()
+	{
+		// The bytes are read and left as they were
+		var bytes = new ByteArray();
+		bytes.endian = Endian.LITTLE_ENDIAN;
+		for (i in 0...1000)
+			bytes.writeFloat(0.25);
+		bytes.position = 0;
+		var sound = new Sound();
+		sound.loadPCMFromByteArray(bytes, 1000, "float", false);
+		#if !flash
+		Assert.equals(0, bytes.position);
+		#end
+		Assert.equals(4000, bytes.length);
+		bytes.position = 0;
+		Assert.floatEquals(0.25, bytes.readFloat());
+	}
+
+	public function test_loadPCMByteOrder()
+	{
+		for (endian in [Endian.BIG_ENDIAN, Endian.LITTLE_ENDIAN])
+		{
+			for (format in ["float", "short"])
+			{
+				for (skipped in [0, 10])
+				{
+					var bytes = new ByteArray();
+					bytes.endian = endian;
+					for (i in 0...skipped)
+						bytes.writeInt(0x7F7F7F7F);
+					for (i in 0...1000)
+					{
+						if (format == "float")
+						{
+							bytes.writeFloat(0.25);
+							// Too loud, which is cut to the loudest there is
+							bytes.writeFloat(i % 2 == 0 ? -2 : 2);
+						}
+						else
+						{
+							bytes.writeShort(8192);
+							bytes.writeShort(-4096);
+						}
+					}
+					bytes.position = skipped * 4;
+
+					var sound = new Sound();
+					sound.loadPCMFromByteArray(bytes, 1000, format);
+					var target = new ByteArray();
+					Assert.equals(2, sound.extract(target, 2, 500));
+					target.position = 0;
+					Assert.floatEquals(0.25, target.readFloat());
+					var right = target.readFloat();
+					Assert.floatEquals(format == "float" ? 1 : 0.125, Math.abs(right), 0.0001);
+				}
+			}
+		}
+	}
+	#end
+
+	#if (lime >= "8.4.0" && !flash)
+	private function file(rate:Int, channels:Int, bitsPerSample:Int, count:Int, sample:Int->Int->Int):Sound
+	{
+		var size = bitsPerSample >> 3;
+		var bytes = Bytes.alloc(count * channels * size);
+		for (i in 0...count)
+		{
+			for (channel in 0...channels)
+			{
+				var position = (i * channels + channel) * size;
+				if (size == 1) bytes.set(position, sample(i, channel));
+				else
+					bytes.setUInt16(position, sample(i, channel) & 0xFFFF);
+			}
+		}
+		var buffer = new AudioBuffer();
+		buffer.sampleRate = rate;
+		buffer.channels = channels;
+		buffer.bitsPerSample = bitsPerSample;
+		buffer.data = UInt8Array.fromBytes(bytes);
+		return Sound.fromAudioBuffer(buffer);
+	}
+
+	// What a call gives, and the samples it wrote for the left side in 32768ths
+	private function extract(sound:Sound, length:Float, ?start:Float, right:Bool = false):String
+	{
+		var target = new ByteArray();
+		var result = start == null ? sound.extract(target, length) : sound.extract(target, length, start);
+		var samples = [];
+		target.position = 0;
+		while (target.bytesAvailable > 0)
+		{
+			var left = target.readFloat() * 32768;
+			var other = target.readFloat() * 32768;
+			samples.push(Math.round(right ? other : left));
+		}
+		if (samples.length > 12) samples = samples.slice(0, 5).concat(samples.slice(samples.length - 5));
+		return result + "/" + Std.int(target.length / 8) + ": " + samples.join(" ");
+	}
+
+	public function test_extractFile44()
+	{
+		var sound = file(44100, 2, 16, 600, function(i, channel) return channel == 0 ? i + 1 : -i - 1);
+		Assert.equals("8/8: 1 2 3 4 5 6 7 8", extract(sound, 8, 0));
+		Assert.equals("7/7: 9 10 11 12 13 14 15", extract(sound, 7));
+		Assert.equals("3/3: -101 -102 -103", extract(sound, 3, 100, true));
+		Assert.equals("600/600: 1 2 3 4 5 596 597 598 599 600", extract(sound, 601, 0));
+		Assert.equals("500/500: 101 102 103 104 105 596 597 598 599 600", extract(sound, 1200, 100));
+	}
+
+	public function test_extractFile22()
+	{
+		var sound = file(22050, 1, 16, 600, function(i, channel) return i + 1);
+		Assert.equals("8/8: 1 1 2 2 3 3 4 4", extract(sound, 8, 0));
+		// An odd length is cut to whole samples of the file, of which 1 is less than one
+		Assert.equals("6/6: 5 5 6 6 7 7", extract(sound, 7));
+		Assert.equals("0/0: ", extract(sound, 1));
+		Assert.equals("8/8: 8 8 9 9 10 10 11 11", extract(sound, 9));
+		// The position counts the samples of the file
+		Assert.equals("8/8: 2 2 3 3 4 4 5 5", extract(sound, 8, 1));
+		Assert.equals("4/4: 101 101 102 102", extract(sound, 4, 100, true));
+		Assert.equals("1200/1200: 1 1 2 2 3 598 599 599 600 600", extract(sound, 1201, 0));
+		// Cut short by the end, it counts the samples read
+		Assert.equals("600/1200: 1 1 2 2 3 598 599 599 600 600", extract(sound, 1202, 0));
+		Assert.equals("1/2: 600 600", extract(sound, 8, 599));
+		Assert.equals("0/0: ", extract(sound, 8, 600));
+	}
+
+	public function test_extractFile11()
+	{
+		var sound = file(11025, 1, 16, 600, function(i, channel) return i + 1);
+		Assert.equals("8/8: 1 1 1 1 2 2 2 2", extract(sound, 8, 0));
+		Assert.equals("4/4: 3 3 3 3", extract(sound, 7));
+		Assert.equals("596/596: 1 1 1 1 2 148 149 149 149 149", extract(sound, 599, 0));
+		Assert.equals("2400/2400: 1 1 1 1 2 599 600 600 600 600", extract(sound, 2401, 0));
+		Assert.equals("600/2400: 1 1 1 1 2 599 600 600 600 600", extract(sound, 8192, 0));
+	}
+
+	public function test_extractFile5()
+	{
+		for (rate in [5512, 5513])
+		{
+			var sound = file(rate, 1, 16, 600, function(i, channel) return i + 1);
+			Assert.equals("8/8: 1 1 1 1 1 1 1 1", extract(sound, 8, 0));
+			Assert.equals("0/0: ", extract(sound, 7));
+			Assert.equals("16/16: 2 2 2 2 2 3 3 3 3 3", extract(sound, 16));
+			Assert.equals("4792/4792: 1 1 1 1 1 599 599 599 599 599", extract(sound, 4799, 0));
+			Assert.equals("600/4800: 1 1 1 1 1 600 600 600 600 600", extract(sound, 8192, 0));
+		}
+	}
+
+	public function test_extractFile8Bit()
+	{
+		var sound = file(22050, 2, 8, 600, function(i, channel) return channel == 0 ? i % 127 + 129 : 127 - i % 127);
+		Assert.equals("8/8: 256 256 512 512 768 768 1024 1024", extract(sound, 8, 0));
+		Assert.equals("4/4: -256 -256 -512 -512", extract(sound, 4, 0, true));
+		Assert.equals("1/2: 23552 23552", extract(sound, 8, 599));
+		Assert.equals("1/1: -32768", extract(file(44100, 1, 8, 1, function(i, channel) return 0), 1));
+	}
+
+	public function test_extractManySides()
+	{
+		// Flash has no sound with more than two sides: only the first two of these are given
+		var sound = file(44100, 6, 16, 4, function(i, channel) return i * 10 + channel);
+		Assert.equals("4/4: 0 10 20 30", extract(sound, 4, 0));
+		Assert.equals("4/4: 1 11 21 31", extract(sound, 4, 0, true));
+	}
+
+	public function test_extractLong()
+	{
+		// Longer than the blocks it is read in
+		var sound = file(22050, 1, 16, 10000, function(i, channel) return i + 1);
+		Assert.equals("20000/20000: 1 1 2 2 3 9998 9999 9999 10000 10000", extract(sound, 20000));
+		Assert.equals("4096/8192: 5905 5905 5906 5906 5907 9998 9999 9999 10000 10000", extract(sound, 8194, 5904));
+	}
+
+	private function rated(rate:Float, count:Int):Sound
+	{
+		var bytes = new ByteArray();
+		bytes.endian = Endian.LITTLE_ENDIAN;
+		for (i in 0...count)
+			bytes.writeShort(i * 4);
+		bytes.position = 0;
+		var sound = new Sound();
+		sound.loadPCMFromByteArray(bytes, count, "short", false, rate);
+		return sound;
+	}
+
+	public function test_extractConvertedCount()
+	{
+		// How many samples AIR makes of 8 and of 2000 at these rates
+		var expected = [
+			[8000, 44, 11025], [11025, 32, 8000], [16000, 22, 5512], [22050, 16, 4000], [32000, 11, 2756], [48000, 7, 1837], [96000, 3, 918]
+		];
+		for (item in expected)
+		{
+			Assert.equals(item[1], Std.int(rated(item[0], 8).extract(new ByteArray(), 100, 0)), "8 at " + item[0]);
+			Assert.equals(item[2], Std.int(rated(item[0], 2000).extract(new ByteArray(), 1e9, 0)), "2000 at " + item[0]);
+		}
+	}
+
+	public function test_extractConverted()
+	{
+		// AIR gives noise for loaded PCM at another rate. These lie on the lines between the samples.
+		Assert.equals("9/9: 0 2 4 6 8 10 12 14 16", extract(rated(22050, 100), 9, 0));
+		// The position counts samples at 44100 Hz, and carries on
+		var sound = rated(22050, 100);
+		Assert.equals("3/3: 14 16 18", extract(sound, 3, 7));
+		Assert.equals("3/3: 20 22 24", extract(sound, 3));
+		Assert.equals("2/2: 396 396", extract(sound, 9, 198));
+		Assert.equals("0/0: ", extract(sound, 9));
+
+		// Longer than one block
+		var target = new ByteArray();
+		Assert.equals(18375, Std.int(rated(24000, 10000).extract(target, 1e9)));
+		target.position = 0;
+		var worst = 0.0;
+		for (i in 0...18374)
+		{
+			var difference = Math.abs(target.readFloat() * 32768 - (i * 24000 / 44100 * 4 + 32768) % 65536 + 32768);
+			target.readFloat();
+			// Not where the samples pass the largest short and start again at the smallest
+			if (difference > worst && difference < 1000) worst = difference;
+		}
+		Assert.isTrue(worst < 0.01, "off by " + worst);
+	}
+
+	public function test_extractFileConverted()
+	{
+		// A file at a rate Flash cannot play is converted too
+		Assert.equals("4/4: 0 49 98 147", extract(file(21609, 1, 16, 100, function(i, channel) return i * 100), 4, 0));
+		Assert.equals("4/4: 0 0 100 100", extract(file(22051, 1, 16, 100, function(i, channel) return i * 100), 4, 0));
+	}
+	#end
+
+	#if ((lime >= "8.4.0" && lime_howlerjs) || (lime >= "8.4.0" && lime_cffi && !flash))
+	/**
+		A sound the platform decodes, which the browser gives back at the rate
+		of its audio device.
+	**/
+	@:timeout(4000)
+	public function test_extractDecoded(async:Async)
+	{
+		var count = 44100;
+		var wave = new ByteArray();
+		wave.endian = Endian.LITTLE_ENDIAN;
+		wave.writeUTFBytes("RIFF");
+		wave.writeInt(36 + count * 4);
+		wave.writeUTFBytes("WAVEfmt ");
+		wave.writeInt(16);
+		wave.writeShort(1);
+		wave.writeShort(2);
+		wave.writeInt(44100);
+		wave.writeInt(44100 * 4);
+		wave.writeShort(4);
+		wave.writeShort(16);
+		wave.writeUTFBytes("data");
+		wave.writeInt(count * 4);
+		for (i in 0...count)
+		{
+			wave.writeShort(Std.int(i / 2));
+			wave.writeShort(-Std.int(i / 4));
+		}
+		wave.position = 0;
+
+		var sound = new Sound();
+		sound.loadCompressedDataFromByteArray(wave, wave.length);
+		checkDecoded(sound, count, async);
+	}
+
+	private function checkDecoded(sound:Sound, count:Int, async:Async):Void
+	{
+		var target = new ByteArray();
+		var read = sound.extract(target, 100, 20000);
+
+		#if js
+		if (read == 0)
+		{
+			// The browser is decoding it
+			haxe.Timer.delay(function() checkDecoded(sound, count, async), 50);
+			return;
+		}
+		#end
+
+		Assert.equals(100, read);
+		target.position = 0;
+		Assert.floatEquals(10000 / 32768, target.readFloat(), 0.001);
+		Assert.floatEquals(-5000 / 32768, target.readFloat(), 0.001);
+		target.position = 99 * 8;
+		Assert.floatEquals(10050 / 32768, target.readFloat(), 0.001);
+		Assert.floatEquals(count, sound.extract(new ByteArray(), 1e9, 0), 1);
+		async.done();
+	}
+	#end
 }

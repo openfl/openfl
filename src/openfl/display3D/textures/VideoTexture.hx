@@ -5,6 +5,7 @@ import haxe.Timer;
 import openfl.display3D._internal.GLTexture;
 import openfl.events.Event;
 import openfl.media.Camera;
+import openfl.media._internal.VideoPicture;
 import openfl.net.NetStream;
 
 /**
@@ -31,6 +32,7 @@ import openfl.net.NetStream;
 #end
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display.Stage)
+@:access(openfl.media.Camera)
 @:access(openfl.net.NetStream)
 @:access(openfl.events.Event)
 @:final class VideoTexture extends TextureBase
@@ -56,7 +58,10 @@ import openfl.net.NetStream;
 	public var videoWidth(default, null):Int;
 
 	@:noCompletion private var __cacheTime:Float;
+	@:noCompletion private var __camera:Camera;
 	@:noCompletion private var __netStream:NetStream;
+	@:noCompletion private var __picture:VideoPicture;
+	@:noCompletion private var __pictureVersion:Int = 0;
 
 	@:noCompletion private function new(context:Context3D)
 	{
@@ -74,11 +79,16 @@ import openfl.net.NetStream;
 		`theCamera` parameter to `null`.
 
 		@param	theCamera
-
-		OpenFL has no camera input, so this only takes `null`, which Starling passes
-		to drop a video source.
 	**/
-	public function attachCamera(theCamera:Camera):Void {}
+	public function attachCamera(theCamera:Camera):Void
+	{
+		// Starling passes `null` here to drop any video source
+		if (theCamera != null) theCamera.__attach();
+		__detach();
+
+		__camera = theCamera;
+		if (theCamera != null) __attachPicture(theCamera.__picture);
+	}
 
 	/**
 		Specifies a video stream to be rendered within the texture of the VideoTexture
@@ -92,19 +102,17 @@ import openfl.net.NetStream;
 	**/
 	public function attachNetStream(netStream:NetStream):Void
 	{
-		#if (js && html5)
-		if (__netStream != null)
-		{
-			__netStream.__video.removeEventListener("canplay", __onCanPlay, false);
-		}
-		#end
+		__detach();
 
-		__cacheTime = -1;
 		__netStream = netStream;
 
 		if (__netStream != null)
 		{
+			__attachPicture(__netStream.__picture);
+
 			#if (js && html5)
+			if (__netStream.__video == null) return;
+
 			if (__netStream.__video.readyState >= 2)
 			{
 				Timer.delay(function()
@@ -122,14 +130,42 @@ import openfl.net.NetStream;
 
 	public override function dispose():Void
 	{
-		#if openfl_html5
+		__detach();
+		super.dispose();
+	}
+
+	@:noCompletion private function __attachPicture(picture:VideoPicture):Void
+	{
+		__picture = picture;
+		__picture.onChange.push(__onPicture);
+		if (__picture.version > 0) __onPicture();
+	}
+
+	@:noCompletion private function __detach():Void
+	{
+		if (__camera != null) __camera.__detach();
+		__camera = null;
+
+		if (__picture != null) __picture.onChange.remove(__onPicture);
+		__picture = null;
+		__pictureVersion = 0;
+
+		#if (js && html5)
 		if (__netStream != null && __netStream.__video != null)
 		{
+			__netStream.__video.removeEventListener("canplay", __onCanPlay, false);
 			__netStream.__video.removeEventListener("timeupdate", __onTimeUpdate);
 		}
 		#end
+		__netStream = null;
+		__cacheTime = -1;
+	}
 
-		super.dispose();
+	@:noCompletion private function __onPicture():Void
+	{
+		videoWidth = __picture.width;
+		videoHeight = __picture.height;
+		__dispatchReady();
 	}
 
 	#if (js && html5)
@@ -150,8 +186,28 @@ import openfl.net.NetStream;
 
 	@:noCompletion private override function __getTexture():GLTexture
 	{
+		if (__picture != null && __picture.version > __pictureVersion)
+		{
+			__pictureVersion = __picture.version;
+
+			#if (js && html5)
+			if (__picture.element != null)
+			{
+				var gl = __context.gl;
+				__context.__bindGLTexture2D(__textureID);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, __picture.element);
+			}
+			#elseif lime
+			var bitmapData = __picture.getBitmapData();
+			if (bitmapData != null) __uploadFromImage(bitmapData.image);
+			#end
+		}
+
 		#if (js && html5)
-		if (__netStream.__video.currentTime != __cacheTime && __netStream.__video.readyState >= 2)
+		if (__netStream != null
+			&& __netStream.__video != null
+			&& __netStream.__video.currentTime != __cacheTime
+			&& __netStream.__video.readyState >= 2)
 		{
 			var gl = __context.gl;
 
@@ -171,6 +227,11 @@ import openfl.net.NetStream;
 		videoHeight = __netStream.__video.videoHeight;
 		#end
 
+		__dispatchReady();
+	}
+
+	@:noCompletion private function __dispatchReady():Void
+	{
 		var event:Event = null;
 
 		#if openfl_pool_events
