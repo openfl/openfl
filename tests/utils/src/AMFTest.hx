@@ -325,6 +325,15 @@ class AMFTest extends Test
 		var type:Dynamic = haxe.ds.Option;
 		Assert.equals(2004, errorID(function() write(AMF3, type)));
 		Assert.equals(2004, errorID(function() write(AMF3, haxe.ds.Option.None)));
+		Assert.equals(2004, errorID(function() write(AMF0, type)));
+		var enums = new Dictionary<haxe.ds.Option<Int>, Int>();
+		enums[haxe.ds.Option.None] = 1;
+		Assert.equals("0300044e6f6e65003ff0000000000000000009", write(AMF0, enums));
+		#if cpp // elsewhere such a Dictionary takes no key
+		var bools = new Dictionary<Bool, Int>();
+		bools[true] = 1;
+		checkWrites("03000474727565003ff0000000000000000009", "11030006097472756504" + "01", bools);
+		#end
 		// the bits that AIR writes for its own NaN
 		checkWrites("007fffffffe0000000", "057fffffffe0000000", Math.NaN);
 	}
@@ -352,6 +361,12 @@ class AMFTest extends Test
 		}
 	}
 	#end
+
+	public function test_write_namespace()
+	{
+		Assert.equals("0d", write(AMF0, new openfl.utils.Namespace("a")));
+		Assert.equals(2004, errorID(function() write(AMF3, new openfl.utils.Namespace("a"))));
+	}
 
 	public function test_read_negative_zero()
 	{
@@ -1008,6 +1023,19 @@ class AMFTest extends Test
 		var mixed:Vector<Object> = read(AMF3, "1005000103060361");
 		Assert.equals(true, mixed[0]);
 		Assert.equals("a", mixed[1]);
+		var none:Vector<Object> = read(AMF3, "10010001");
+		Assert.equals(0, (none.length : Int));
+		var objects:Vector<Object> = read(AMF3, "100500010101");
+		Assert.isNull(objects[0]);
+
+		#if (!flash && !openfljs)
+		// a Vector of another class would be null when it is cast on hxcpp
+		Assert.equals(Type.getClass(new Vector<Bool>()), Type.getClass(value));
+		for (vector in [mixed, none, objects])
+		{
+			Assert.equals(Type.getClass(new Vector<Object>()), Type.getClass((vector : Dynamic)));
+		}
+		#end
 	}
 
 	public function test_read_array_length_amf0()
@@ -1065,6 +1093,17 @@ class AMFTest extends Test
 		}
 		Assert.equals(3, count);
 		Assert.equals(1, mixed["k"]);
+		#if (!flash && !openfljs)
+		var map:haxe.Constraints.IMap<Dynamic, Dynamic> = cast mixed;
+		var copied = map.copy();
+		copied.set("n", 1);
+		Assert.equals(3, [for (key in copied.keys()) key].length);
+		Assert.equals(1, copied.get("k"));
+		Assert.isFalse(map.exists("n"));
+		copied.clear();
+		Assert.isFalse(copied.keys().hasNext());
+		Assert.isTrue(map.exists("k"));
+		#end
 		mixed["m"] = 5;
 		Assert.isTrue(mixed.exists("m"));
 		Assert.isTrue(mixed.remove("k"));

@@ -615,6 +615,14 @@ class NetConnectionCallTest extends Test
 	}
 
 	#if !(js && html5) // where the browser says what it can take
+	public function test_address()
+	{
+		Assert.equals("http://127.0.0.1/A", openfl.net._internal.RemotingGateway.__getAddress(" HTTP://127.0.0.1/A"));
+		Assert.equals("https://127.0.0.1/A", openfl.net._internal.RemotingGateway.__getAddress("https://127.0.0.1/A"));
+		Assert.isNull(openfl.net._internal.RemotingGateway.__getAddress("http ://127.0.0.1/A"));
+		Assert.isNull(openfl.net._internal.RemotingGateway.__getAddress("A"));
+	}
+
 	public function test_send_to_other_protocols()
 	{
 		connect();
@@ -649,7 +657,17 @@ class NetConnectionCallTest extends Test
 	public function test_uncaught()
 	{
 		var loaderInfo = Lib.current.__loaderInfo;
-		if (loaderInfo == null) Lib.current.__loaderInfo = openfl.display.LoaderInfo.create(null);
+		if (loaderInfo == null)
+		{
+			// there is nothing to tell of it yet
+			connect();
+			connection = new NetConnection();
+			connection.connect(URI);
+			connection.__gateway.__takeCalls();
+			connection.__gateway.__receive(404, null, new Map());
+			Assert.equals(0, log.length);
+			Lib.current.__loaderInfo = openfl.display.LoaderInfo.create(null);
+		}
 		var events:Array<UncaughtErrorEvent> = [];
 		var listener = function(event:UncaughtErrorEvent)
 		{
@@ -692,6 +710,31 @@ class NetConnectionCallTest extends Test
 
 		Lib.current.__loaderInfo.uncaughtErrorEvents.removeEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, listener);
 		Lib.current.__loaderInfo = loaderInfo;
+	}
+
+	public function test_result_error_without_stage()
+	{
+		if (Lib.current.stage != null)
+		{
+			// NetConnectionServerTest has what follows there
+			Assert.pass();
+			return;
+		}
+		connect();
+		var error = new Error("mine");
+		connection.call("a", new Responder(function(value:Dynamic) throw error));
+		var responders = connection.__gateway.__responders;
+		connection.__gateway.__takeCalls();
+		var caught:Dynamic = null;
+		try
+		{
+			connection.__gateway.__receive(200, fromHex(packet([message("/1/onResult", "05")])), responders);
+		}
+		catch (e:Dynamic)
+		{
+			caught = e;
+		}
+		Assert.equals(error, caught);
 	}
 
 	// it can connect again after a listener that failed
