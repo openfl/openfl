@@ -8,6 +8,7 @@ class Tests
 		var runner = new Runner();
 		runner.addCase(new AudioDeviceManagerTest());
 		runner.addCase(new ID3InfoTest());
+		runner.addCase(new MicrophoneTest());
 		runner.addCase(new SampleDataEventTest());
 		runner.addCase(new SoundChannelTest());
 		runner.addCase(new SoundLoaderContextTest());

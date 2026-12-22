@@ -19,6 +19,8 @@ import lime.media.AudioManager;
 @:access(openfl.media.AudioDeviceManager)
 class AudioDeviceManagerTest extends Test
 {
+	// AIR has these classes for a SWF of version 32 and later, which Lime's AIR target does not make
+	#if (!flash || flash32)
 	private function select(index:Int):Int
 	{
 		try
@@ -129,6 +131,8 @@ class AudioDeviceManagerTest extends Test
 		Assert.equals(0, copy.toString().indexOf('[AudioOutputChangeEvent type="x" bubbles=true cancelable=true reason='));
 		#end
 	}
+
+	#end
 
 	public function test_constants()
 	{
