@@ -12,6 +12,7 @@ class Tests
 		#end
 		runner.addCase(new ClipboardDataTest());
 		#if (sys || air)
+		runner.addCase(new EncryptedLocalStoreTest());
 		runner.addCase(new InteractiveIconTest());
 		#end
 		#if (!flash && sys)
