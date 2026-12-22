@@ -2,6 +2,8 @@ package openfl.ui;
 
 #if !flash
 import openfl.Vector;
+import openfl.events.GestureEvent;
+import openfl.events.TransformGestureEvent;
 
 /**
 	The Multitouch class manages and provides information about the current
@@ -55,11 +57,33 @@ import openfl.Vector;
 		(such as tap), or none at all (contact is handled as a mouse event). To
 		set this property, use values from the openfl.ui.MultitouchInputMode class.
 
-		@default gesture
+		| Value | What a touch is |
+		| --- | --- |
+		| `MultitouchInputMode.TOUCH_POINT` | TouchEvent objects are dispatched. |
+		| `MultitouchInputMode.GESTURE` | GestureEvent and TransformGestureEvent objects are dispatched for the gestures that `supportedGestures` names. |
+		| `MultitouchInputMode.NONE` | Neither is dispatched. |
+
+		In every mode the first finger acts as the mouse too, unless
+		`mapTouchToMouse` is `false`.
+
+		**Note:** The Flash runtimes start with `MultitouchInputMode.GESTURE` on
+		a device that has a touch screen.
+
+		@default touchPoint
 	**/
 	public static var inputMode:MultitouchInputMode;
 
-	// @:noCompletion @:dox(hide) public static var mapTouchToMouse:Bool;
+	/**
+		Whether the first finger on the screen acts as the mouse, so that
+		MouseEvent objects are dispatched for it.
+
+		_OpenFL target support:_ It can be turned off on HTML5 only. On other
+		targets the system or Lime makes mouse events of a touch without saying
+		so, and the value stays `true`.
+
+		@default true
+	**/
+	public static var mapTouchToMouse(get, set):Bool;
 
 	/**
 		The maximum number of concurrent touch points supported by the current
@@ -77,17 +101,16 @@ import openfl.Vector;
 		If the Flash runtime is in an environment that does not support any
 		multi-touch gestures, the value is `null`.
 
-		**Note:** For Mac OS 10.5.3 and later,
-		`Multitouch.supportedGestures` returns non-null values
-		(possibly indicating incorrectly that gesture events are supported) even
-		if the current hardware does not support gesture input.
+		OpenFL recognizes `gesturePan`, `gestureRotate`, `gestureSwipe`,
+		`gestureTwoFingerTap` and `gestureZoom` itself, from the touches of the
+		screen, wherever `supportsTouchEvents` is `true`.
 
 		Use this property to test for multi-touch gesture support. Then, use
 		event handlers for the available multi-touch gestures. For those gestures
 		that are not supported in the current evironment, you'll need to create
 		alternative event handling.
 	**/
-	public static var supportedGestures(default, null):Vector<String>;
+	public static var supportedGestures(get, never):Vector<String>;
 
 	/**
 		Indicates whether the current environment supports gesture input, such as
@@ -95,12 +118,10 @@ import openfl.Vector;
 		the TransformGestureEvent, PressAndTapGestureEvent, and GestureEvent
 		classes.
 
-		**Note:** For Mac OS 10.5.3 and later, this value is always
-		`true`. `Multitouch.supportsGestureEvent` returns
-		`true` even if the hardware does not support gesture
-		events.
+		OpenFL recognizes gestures from the touches of the screen, so the value
+		is that of `supportsTouchEvents`.
 	**/
-	public static var supportsGestureEvents(default, null):Bool;
+	public static var supportsGestureEvents(get, never):Bool;
 
 	/**
 		Indicates whether the current environment supports basic touch input, such
@@ -108,15 +129,38 @@ import openfl.Vector;
 	**/
 	public static var supportsTouchEvents(get, never):Bool;
 
+	@:noCompletion private static var __mapTouchToMouse:Bool;
+
 	private static function __init__():Void
 	{
 		maxTouchPoints = 2;
-		supportedGestures = null;
-		supportsGestureEvents = false;
 		inputMode = MultitouchInputMode.TOUCH_POINT;
+		__mapTouchToMouse = true;
 
 		#if openfljs
 		untyped Object.defineProperties(Multitouch, {
+			"mapTouchToMouse": {
+				get: function()
+				{
+					return Multitouch.get_mapTouchToMouse();
+				},
+				set: function(value)
+				{
+					return Multitouch.set_mapTouchToMouse(value);
+				}
+			},
+			"supportedGestures": {
+				get: function()
+				{
+					return Multitouch.get_supportedGestures();
+				}
+			},
+			"supportsGestureEvents": {
+				get: function()
+				{
+					return Multitouch.get_supportsGestureEvents();
+				}
+			},
 			"supportsTouchEvents": {
 				get: function()
 				{
@@ -128,6 +172,38 @@ import openfl.Vector;
 	}
 
 	// Getters & Setters
+	@:noCompletion private static function get_mapTouchToMouse():Bool
+	{
+		return __mapTouchToMouse;
+	}
+
+	@:noCompletion private static function set_mapTouchToMouse(value:Bool):Bool
+	{
+		#if (js && html5)
+		__mapTouchToMouse = value;
+		#end
+		return __mapTouchToMouse;
+	}
+
+	@:noCompletion private static function get_supportedGestures():Vector<String>
+	{
+		if (!supportsGestureEvents) return null;
+
+		return Vector.ofArray(([
+			TransformGestureEvent.GESTURE_PAN,
+			TransformGestureEvent.GESTURE_ROTATE,
+			TransformGestureEvent.GESTURE_SWIPE,
+			GestureEvent.GESTURE_TWO_FINGER_TAP,
+			TransformGestureEvent.GESTURE_ZOOM
+		] : Array<String>));
+	}
+
+	@:noCompletion private static function get_supportsGestureEvents():Bool
+	{
+		// The stage recognizes gestures in the touches that Lime gives it
+		return #if lime supportsTouchEvents #else false #end;
+	}
+
 	@:noCompletion private static function get_supportsTouchEvents():Bool
 	{
 		#if (js && html5)

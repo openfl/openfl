@@ -4,31 +4,42 @@ package openfl.display;
 import haxe.CallStack;
 import haxe.ds.ArraySort;
 import openfl.utils._internal.Log;
+import openfl.utils._internal.GestureRecognizer;
 import openfl.utils._internal.TouchData;
+import openfl.accessibility.AccessibilityImplementation;
+import openfl.accessibility.AccessibilityProperties;
 import openfl.display3D.Context3D;
 import openfl.display.Application as OpenFLApplication;
+import openfl.errors.ArgumentError;
 import openfl.errors.IllegalOperationError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
 import openfl.events.FocusEvent;
 import openfl.events.FullScreenEvent;
+import openfl.events.GestureEvent;
+import openfl.events.GesturePhase;
 import openfl.events.KeyboardEvent;
 import openfl.events.MouseEvent;
 import openfl.events.StageOrientationEvent;
 import openfl.events.TextEvent;
 import openfl.events.TouchEvent;
+import openfl.events.TransformGestureEvent;
 import openfl.events.UncaughtErrorEvent;
 import openfl.events.UncaughtErrorEvents;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.geom.Transform;
+import openfl.system.Capabilities;
 import openfl.text.TextField;
 import openfl.ui.GameInput;
 import openfl.ui.Keyboard;
 import openfl.ui.Mouse;
 import openfl.ui.MouseCursor;
+import openfl.ui.Multitouch;
+import openfl.ui.MultitouchInputMode;
 #if lime
 import lime.app.Application;
 import lime.app.IModule;
@@ -275,65 +286,30 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	**/
 	public var color(get, set):Null<Int>;
 
-	#if false
 	/**
-		Controls Flash runtime color correction for displays. Color correction
-		works only if the main monitor is assigned a valid ICC color profile,
-		which specifies the device's particular color attributes. By default,
-		the Flash runtime tries to match the color correction of its host
-		(usually a browser).
-		Use the `Stage.colorCorrectionSupport` property to determine if color
-		correction is available on the current system and the default state. .
-		If color correction is available, all colors on the stage are assumed
-		to be in the sRGB color space, which is the most standard color space.
-		Source profiles of input devices are not considered during color
-		correction. No input color correction is applied; only the stage
-		output is mapped to the main monitor's ICC color profile.
+		Says whether the colors of the stage are corrected for the main
+		monitor's ICC color profile: the values of the ColorCorrection class
+		are `"default"`, to do as the host does, `"on"` and `"off"`.
 
-		In general, the benefits of activating color management include
-		predictable and consistent color, better conversion, accurate proofing
-		and more efficient cross-media output. Be aware, though, that color
-		management does not provide perfect conversions due to devices having
-		a different gamut from each other or original images. Nor does color
-		management eliminate the need for custom or edited profiles. Color
-		profiles are dependent on browsers, operating systems (OS), OS
-		extensions, output devices, and application support.
+		_OpenFL target support:_ OpenFL does not correct colors, as
+		`Stage.colorCorrectionSupport` says, so the property only holds its
+		value.
 
-		Applying color correction degrades the Flash runtime performance. A
-		Flash runtime's color correction is document style color correction
-		because all SWF movies are considered documents with implicit sRGB
-		profiles. Use the `Stage.colorCorrectionSupport` property to tell the
-		Flash runtime to correct colors when displaying the SWF file
-		(document) to the display color space. Flash runtimes only compensates
-		for differences between monitors, not for differences between input
-		devices (camera/scanner/etc.).
-
-		The three possible values are strings with corresponding constants in
-		the openfl.display.ColorCorrection class:
-
-		* `"default"`: Use the same color correction as the host system.
-		* `"on"`: Always perform color correction.
-		* `"off"`: Never perform color correction.
+		@default "default"
+		@throws ArgumentError It is set to another value (#2008).
+		@throws TypeError It is set to `null` (#2007).
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var colorCorrection:openfl.display.ColorCorrection;
-	#end
-	#if false
+	public var colorCorrection(get, set):ColorCorrection;
+
 	/**
-		Specifies whether the Flash runtime is running on an operating system
-		that supports color correction and whether the color profile of the
-		main (primary) monitor can be read and understood by the Flash
-		runtime. This property also returns the default state of color
-		correction on the host system (usually the browser). Currently the
-		return values can be:
-		The three possible values are strings with corresponding constants in
-		the openfl.display.ColorCorrectionSupport class:
+		Says whether the host can correct the colors of the stage, and whether
+		it does so by default, as one of the values of the
+		ColorCorrectionSupport class.
 
-		* `"unsupported"`: Color correction is not available.
-		* `"defaultOn"`: Always performs color correction.
-		* `"defaultOff"`: Never performs color correction.
+		_OpenFL target support:_ OpenFL does not correct colors, so this is
+		always `"unsupported"`.
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash10) public var colorCorrectionSupport (default, null):openfl.display.ColorCorrectionSupport;
-	#end
+	public var colorCorrectionSupport(get, never):ColorCorrectionSupport;
 
 	/**
 		The browser zoom factor, which Starling multiplies into its content
@@ -388,7 +364,13 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	**/
 	public var deviceOrientation(get, never):StageOrientation;
 
-	// @:noCompletion @:dox(hide) @:require(flash11) public var displayContextInfo (default, null):String;
+	/**
+		The name of what the stage is drawn with, where the runtime tells it.
+
+		_OpenFL target support:_ This is always `null`, as in AIR on Windows.
+		`Context3D.driverInfo` has the name of the graphics driver.
+	**/
+	public var displayContextInfo(get, never):String;
 
 	/**
 		A value from the StageDisplayState class that specifies which display
@@ -960,65 +942,19 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	#end
 
 	/**
-		Indicates whether GPU compositing is available and in use. The
-		`wmodeGPU` value is `true` _only_ when all three of the following
-		conditions exist:
-		* GPU compositing has been requested.
-		* GPU compositing is available.
-		* GPU compositing is in use.
+		Indicates whether the content is in a web page whose `wmode` parameter
+		asked Flash Player for GPU compositing, and got it.
 
-		Specifically, the `wmodeGPU` property indicates one of the following:
-
-		1. GPU compositing has not been requested or is unavailable. In this
-		case, the `wmodeGPU` property value is `false`.
-		2. GPU compositing has been requested (if applicable and available),
-		but the environment is operating in "fallback mode" (not optimal
-		rendering) due to limitations of the content. In this case, the
-		`wmodeGPU` property value is `true`.
-		3. GPU compositing has been requested (if applicable and available),
-		and the environment is operating in the best mode. In this case, the
-		`wmodeGPU` property value is also `true`.
-
-		In other words, the `wmodeGPU` property identifies the capability and
-		state of the rendering environment. For runtimes that do not support
-		GPU compositing, such as AIR 1.5.2, the value is always `false`,
-		because (as stated above) the value is `true` only when GPU
-		compositing has been requested, is available, and is in use.
-
-		The `wmodeGPU` property is useful to determine, at runtime, whether or
-		not GPU compositing is in use. The value of `wmodeGPU` indicates if
-		your content is going to be scaled by hardware, or not, so you can
-		present graphics at the correct size. You can also determine if you're
-		rendering in a fast path or not, so that you can adjust your content
-		complexity accordingly.
-
-		For Flash Player in a browser, GPU compositing can be requested by the
-		value of `gpu` for the `wmode` HTML parameter in the page hosting the
-		SWF file. For other configurations, GPU compositing can be requested
-		in the header of a SWF file (set using SWF authoring tools).
-
-		However, the `wmodeGPU` property does not identify the current
-		rendering performance. Even if GPU compositing is "in use" the
-		rendering process might not be operating in the best mode. To adjust
-		your content for optimal rendering, use a Flash runtime debugger
-		version, and set the `DisplayGPUBlendsetting` in your mm.cfg file.
-
-		**Note:** This property is always `false` when referenced from
-		Haxe code that runs before the runtime performs its first rendering
-		pass. For example, if you examine `wmodeGPU` from a script in Frame 1
-		of Adobe Flash Professional, and your SWF file is the first SWF file
-		loaded in a new instance of the runtime, then the `wmodeGPU` value is
-		`false`. To get an accurate value, wait until at least one rendering
-		pass has occurred. If you write an event listener for the `exitFrame`
-		event of any `DisplayObject`, the `wmodeGPU` value at is the correct
-		value.
+		_OpenFL target support:_ OpenFL has no `wmode`, so this is always
+		`false`, as in AIR. It says nothing about how OpenFL renders: see
+		`context3D` for that.
 	**/
-	#if false
-	// @:noCompletion @:dox(hide) @:require(flash10_1) public var wmodeGPU (default, null):Bool;
-	#end
+	public var wmodeGPU(get, never):Bool;
+
 	@:noCompletion private var __cacheFocus:InteractiveObject;
 	@:noCompletion private var __clearBeforeRender:Bool;
 	@:noCompletion private var __color:Int;
+	@:noCompletion private var __colorCorrection:ColorCorrection;
 	@:noCompletion private var __colorSplit:Array<Float>;
 	@:noCompletion private var __colorString:String;
 	@:noCompletion private var __contentsScaleFactor:Float;
@@ -1075,7 +1011,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __vsyncEnabled:Bool = false;
 	@:noCompletion private var __wasFullscreen:Bool;
 	#if lime
+	@:noCompletion private var __gestures:GestureRecognizer;
+	// What the pan, zoom and rotation being made began on
+	@:noCompletion private var __gestureTarget:InteractiveObject;
 	@:noCompletion private var __primaryTouch:Touch;
+	#if (js && html5)
+	// Whether the next mouse event is the one Lime makes of the touch before it, which mapTouchToMouse turned off
+	@:noCompletion private var __skipMouseEvent:Bool = false;
+	#end
 	#end
 	private var __oldStageOrientation:StageOrientation = UNKNOWN;
 
@@ -1093,6 +1036,19 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			"color": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_color (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_color (v); }")
+			},
+			"colorCorrection": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_colorCorrection (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_colorCorrection (v); }")
+			},
+			"colorCorrectionSupport": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_colorCorrectionSupport (); }")
+			},
+			"displayContextInfo": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_displayContextInfo (); }")
+			},
+			"wmodeGPU": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_wmodeGPU (); }")
 			},
 			"browserZoomFactor": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_browserZoomFactor (); }")
@@ -1147,6 +1103,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		this.name = null;
 
 		__color = 0xFFFFFFFF;
+		__colorCorrection = DEFAULT;
 		__colorSplit = [0xFF, 0xFF, 0xFF];
 		__colorString = "#FFFFFF";
 		__contentsScaleFactor = 1;
@@ -1348,7 +1305,17 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__renderDirty = true;
 	}
 
-	// @:noCompletion @:dox(hide) public function isFocusInaccessible ():Bool;
+	/**
+		Determines whether the `focus` property would return `null` because the
+		object with the focus is in another security sandbox.
+
+		@return `false`: OpenFL has one security sandbox.
+	**/
+	public function isFocusInaccessible():Bool
+	{
+		return false;
+	}
+
 	public override function localToGlobal(pos:Point):Point
 	{
 		return pos.clone();
@@ -2401,6 +2368,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	{
 		if (this.window == null || this.window != window) return;
 
+		#if (js && html5)
+		if (__skipMouseEvent)
+		{
+			__skipMouseEvent = false;
+			return;
+		}
+		#end
+
 		__dispatchPendingMouseEvent();
 
 		var type = switch (button)
@@ -2427,6 +2402,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __onLimeMouseMove(window:Window, x:Float, y:Float):Void
 	{
 		if (this.window == null || this.window != window) return;
+
+		#if (js && html5)
+		if (__skipMouseEvent)
+		{
+			__skipMouseEvent = false;
+			return;
+		}
+		#end
 
 		// Lime dispatches onMouseMoveRelative right after onMouseMove, so the
 		// move event stays pending until its movement has been added. With
@@ -2464,6 +2447,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __onLimeMouseUp(window:Window, x:Float, y:Float, button:Int):Void
 	{
 		if (this.window == null || this.window != window) return;
+
+		#if (js && html5)
+		if (__skipMouseEvent)
+		{
+			__skipMouseEvent = false;
+			return;
+		}
+		#end
 
 		__dispatchPendingMouseEvent();
 
@@ -2816,12 +2807,12 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			__primaryTouch = null;
 		}
 
-		__onTouch(TouchEvent.TOUCH_END, touch, isPrimaryTouchPoint, true, #if (lime >= "8.4.0") Touch.onCancel.timestamp #else Lib.getTimer() #end);
+		__onTouchInput(TouchEvent.TOUCH_END, touch, isPrimaryTouchPoint, true, #if (lime >= "8.4.0") Touch.onCancel.timestamp #else Lib.getTimer() #end);
 	}
 
 	@:noCompletion private function __onLimeTouchMove(touch:Touch):Void
 	{
-		__onTouch(TouchEvent.TOUCH_MOVE, touch, __primaryTouch == touch, false, #if (lime >= "8.4.0") Touch.onMove.timestamp #else Lib.getTimer() #end);
+		__onTouchInput(TouchEvent.TOUCH_MOVE, touch, __primaryTouch == touch, false, #if (lime >= "8.4.0") Touch.onMove.timestamp #else Lib.getTimer() #end);
 	}
 
 	@:noCompletion private function __onLimeTouchEnd(touch:Touch):Void
@@ -2832,7 +2823,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			__primaryTouch = null;
 		}
 
-		__onTouch(TouchEvent.TOUCH_END, touch, isPrimaryTouchPoint, false, #if (lime >= "8.4.0") Touch.onEnd.timestamp #else Lib.getTimer() #end);
+		__onTouchInput(TouchEvent.TOUCH_END, touch, isPrimaryTouchPoint, false, #if (lime >= "8.4.0") Touch.onEnd.timestamp #else Lib.getTimer() #end);
 	}
 
 	@:noCompletion private function __onLimeTouchStart(touch:Touch):Void
@@ -2842,14 +2833,30 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			__primaryTouch = touch;
 		}
 
-		__onTouch(TouchEvent.TOUCH_BEGIN, touch, __primaryTouch == touch, false, #if (lime >= "8.4.0") Touch.onStart.timestamp #else Lib.getTimer() #end);
+		__onTouchInput(TouchEvent.TOUCH_BEGIN, touch, __primaryTouch == touch, false, #if (lime >= "8.4.0") Touch.onStart.timestamp #else Lib.getTimer() #end);
 	}
 
 	@:noCompletion private function __onLimeUpdate(deltaTime:Int):Void
 	{
 		__deltaTime = deltaTime;
 
+		#if (js && html5)
+		__skipMouseEvent = false;
+		#end
+
 		__dispatchPendingMouseEvent();
+
+		if (__gestures != null)
+		{
+			if (Multitouch.inputMode == MultitouchInputMode.GESTURE)
+			{
+				__gestures.update(Lib.getTimer());
+			}
+			else
+			{
+				__gestures.clear();
+			}
+		}
 	}
 
 	@:noCompletion private function __onLimeWindowActivate(window:Window):Void
@@ -2872,6 +2879,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 
 		__primaryTouch = null;
+		if (__gestures != null) __gestures.clear();
 
 		var event:Event = null;
 
@@ -2977,6 +2985,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		if (this.window == null || this.window != window) return;
 
 		__primaryTouch = null;
+		if (__gestures != null) __gestures.clear();
 
 		var event:Event = null;
 
@@ -3628,11 +3637,122 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__displayMatrix.__transformInversePoint(point);
 	}
 
-	// With Lime 8.4 or later, timestamp is when the platform took the input, on the clock of Lib.getTimer()
-	@:noCompletion private function __onTouch(type:String, touch:Touch, isPrimaryTouchPoint:Bool, isTouchPointCanceled:Bool = false, timestamp:Float = -1):Void
+	// What a touch is depends on the input mode: an event, a part of a gesture, or nothing but the mouse Lime makes of it
+	@:noCompletion private function __onTouchInput(type:String, touch:Touch, isPrimaryTouchPoint:Bool, isTouchPointCanceled:Bool, timestamp:Float):Void
 	{
 		if (timestamp < 0) timestamp = Lib.getTimer();
 
+		if (Multitouch.inputMode == MultitouchInputMode.TOUCH_POINT)
+		{
+			__onTouch(type, touch, isPrimaryTouchPoint, isTouchPointCanceled, timestamp);
+		}
+		else
+		{
+			if (type == TouchEvent.TOUCH_END) __releaseTouchData(touch.id);
+			if (Multitouch.inputMode == MultitouchInputMode.GESTURE) __onGestureTouch(type, touch, isTouchPointCanceled, timestamp);
+		}
+
+		#if (js && html5)
+		// Lime dispatches the mouse event of the first touch next. A canceled touch has none.
+		if (isPrimaryTouchPoint && !isTouchPointCanceled && !Multitouch.mapTouchToMouse && window != null && touch.device == window.id)
+		{
+			__skipMouseEvent = true;
+		}
+		#end
+	}
+
+	@:noCompletion private function __onGestureTouch(type:String, touch:Touch, isTouchPointCanceled:Bool, timestamp:Float):Void
+	{
+		if (__gestures == null) __gestures = new GestureRecognizer(__onGesture);
+
+		var point = Point.__pool.get();
+		__getTouchStagePoint(touch, point);
+
+		switch (type)
+		{
+			case TouchEvent.TOUCH_BEGIN:
+				if (!__gestures.hasTouches) __gestures.pointScale = __getPointScale();
+				__gestures.begin(touch.id, point.x, point.y, timestamp);
+
+			case TouchEvent.TOUCH_END:
+				__gestures.end(touch.id, point.x, point.y, timestamp, isTouchPointCanceled);
+
+			default:
+				__gestures.move(touch.id, point.x, point.y);
+		}
+
+		Point.__pool.release(point);
+	}
+
+	// How many units of the stage make a point: about 1/160 of an inch on a phone or tablet, and what the system or the
+	// browser takes for a pixel elsewhere
+	@:noCompletion private function __getPointScale():Float
+	{
+		var pixels = #if mobile Capabilities.screenDPI / 160 #else window.scale #end;
+		var matrix = __displayMatrix;
+		return pixels / Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
+	}
+
+	@:noCompletion private function __onGesture(gesture:Gesture):Void
+	{
+		var target = __gestureTarget;
+
+		// A gesture stays with the object it began on, whether the fingers or the object move on, and a pan, zoom and
+		// rotation of the same fingers have one target
+		if (gesture.phase == GesturePhase.ALL || (gesture.phase == GesturePhase.BEGIN && !__gestures.active))
+		{
+			var hits:Array<DisplayObject> = [];
+			target = __hitTest(gesture.x, gesture.y, false, hits, true, this) ? cast hits[hits.length - 1] : this;
+			if (gesture.phase == GesturePhase.BEGIN) __gestureTarget = target;
+		}
+
+		var local = Point.__pool.get();
+		local.setTo(gesture.x, gesture.y);
+		target.__globalToLocal(local, local);
+
+		var event:GestureEvent;
+
+		if (gesture.type == GestureEvent.GESTURE_TWO_FINGER_TAP)
+		{
+			event = new GestureEvent(gesture.type, true, false, gesture.phase, local.x, local.y, MouseEvent.__ctrlKey, MouseEvent.__altKey,
+				MouseEvent.__shiftKey, MouseEvent.__commandKey, MouseEvent.__controlKey);
+		}
+		else
+		{
+			event = new TransformGestureEvent(gesture.type, true, false, gesture.phase, local.x, local.y, gesture.scale, gesture.scale, gesture.rotation,
+				gesture.offsetX, gesture.offsetY, MouseEvent.__ctrlKey, MouseEvent.__altKey, MouseEvent.__shiftKey, MouseEvent.__commandKey,
+				MouseEvent.__controlKey, gesture.velocity);
+		}
+
+		Point.__pool.release(local);
+
+		var stack:Array<DisplayObject> = [];
+		target.__getInteractive(stack);
+		stack.reverse();
+		__dispatchStack(event, stack);
+
+		if (event.__updateAfterEventFlag)
+		{
+			__renderAfterEvent();
+		}
+
+		if (!__gestures.active && gesture.phase == GesturePhase.END) __gestureTarget = null;
+	}
+
+	@:noCompletion private function __releaseTouchData(touchId:Int):Void
+	{
+		var touchData = __touchData.get(touchId);
+
+		if (touchData != null)
+		{
+			__touchData.remove(touchId);
+			TouchData.__pool.release(touchData);
+		}
+	}
+
+	// With Lime 8.4 or later, timestamp is when the platform took the input, on the clock of Lib.getTimer()
+	@:noCompletion private function __onTouch(type:String, touch:Touch, isPrimaryTouchPoint:Bool, isTouchPointCanceled:Bool, timestamp:Float):Void
+	{
 		var targetPoint = Point.__pool.get();
 		__getTouchStagePoint(touch, targetPoint);
 
@@ -3839,9 +3959,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (releaseTouchData)
 		{
-			__touchData.remove(touchId);
-			touchData.reset();
-			TouchData.__pool.release(touchData);
+			__releaseTouchData(touchId);
 		}
 	}
 	#end
@@ -4249,6 +4367,16 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	#end
 
 	// Get & Set Methods
+	@:noCompletion private override function set_accessibilityImplementation(value:AccessibilityImplementation):AccessibilityImplementation
+	{
+		throw new IllegalOperationError("Error #2071: The Stage class does not implement this property or method.", 2071);
+	}
+
+	@:noCompletion private override function set_accessibilityProperties(value:AccessibilityProperties):AccessibilityProperties
+	{
+		throw new IllegalOperationError("Error #2071: The Stage class does not implement this property or method.", 2071);
+	}
+
 	@:noCompletion private static function get_supportsOrientationChange():Bool
 	{
 		#if (lime >= "8.3.0")
@@ -4301,6 +4429,36 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 
 		return value;
+	}
+
+	@:noCompletion private function get_colorCorrection():ColorCorrection
+	{
+		return __colorCorrection;
+	}
+
+	@:noCompletion private function set_colorCorrection(value:ColorCorrection):ColorCorrection
+	{
+		if (value == null) throw new TypeError("Error #2007: Parameter colorCorrection must be non-null.", 2007);
+		if (value != DEFAULT && value != ON && value != OFF)
+		{
+			throw new ArgumentError("Error #2008: Parameter colorCorrection must be one of the accepted values.", 2008);
+		}
+		return __colorCorrection = value;
+	}
+
+	@:noCompletion private function get_colorCorrectionSupport():ColorCorrectionSupport
+	{
+		return UNSUPPORTED;
+	}
+
+	@:noCompletion private function get_displayContextInfo():String
+	{
+		return null;
+	}
+
+	@:noCompletion private function get_wmodeGPU():Bool
+	{
+		return false;
 	}
 
 	@:noCompletion private function get_browserZoomFactor():Float
