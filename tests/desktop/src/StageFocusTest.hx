@@ -39,6 +39,9 @@ class StageFocusTest extends Test
 	private function root_onFocus(event:FocusEvent):Void
 	{
 		var related:Sprite = cast event.relatedObject;
+		Assert.isTrue(event.bubbles);
+		Assert.isFalse(event.cancelable);
+		Assert.isFalse(event.shiftKey);
 		log.push([
 			event.type,
 			cast(event.target, Sprite).name,

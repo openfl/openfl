@@ -47,6 +47,34 @@ class NativeApplicationTest extends Test
 	#end
 
 	#if (!flash && lime >= "8.4.0")
+	public function test_activateWithoutAWindow():Void
+	{
+		var first = new NativeWindow(new NativeWindowInitOptions());
+		var second = new NativeWindow(new NativeWindowInitOptions());
+		var windows = [NotedWindow.replace(first, "first"), NotedWindow.replace(second, "second")];
+		var activeWindow = application.__activeWindow;
+		var openedWindows = application.__openedWindows;
+		application.__openedWindows = [];
+		NotedWindow.log = [];
+		application.__activeWindow = null;
+		application.activate();
+		NotedWindow.check([]);
+
+		application.__openedWindows.push(first);
+		application.__openedWindows.push(second);
+		application.activate();
+		NotedWindow.check(["first focus"]);
+		application.__activeWindow = second;
+		application.activate();
+		NotedWindow.check(["second focus"]);
+
+		application.__activeWindow = activeWindow;
+		application.__openedWindows = openedWindows;
+		for (window in windows) window.putBack();
+		first.close();
+		second.close();
+	}
+
 	public function test_systemIdleMode():Void
 	{
 		application.systemIdleMode = SystemIdleMode.KEEP_AWAKE;
