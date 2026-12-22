@@ -44,21 +44,39 @@ class NativeApplicationMenuTest extends Test
 		application.menu = menu;
 		Assert.equals(menu, application.menu);
 
-		#if (!flash && lime >= "8.4.0")
-		if (NativeApplication.supportsMenu)
-		{
-			menu.addSubmenu(new NativeMenu(), "File");
-			Assert.same(["App", "File"], [for (item in Application.current.menu.items) item.label]);
-		}
-		else
-		{
-			Assert.isNull(Application.current.menu);
-			Assert.equals(0, @:privateAccess menu.__views.length);
-		}
-		#end
+		application.menu = null;
+		if (!NativeApplication.supportsMenu) Assert.isNull(application.menu);
 	}
 
 	#if (!flash && lime >= "8.4.0")
+	private function limeLabels():Array<String>
+	{
+		return [for (item in Application.current.menu.items) item.label];
+	}
+
+	public function test_limeMenuOfTheApplication():Void
+	{
+		// Where Lime has no such menu bar, it holds the menu all the same
+		var application = NativeApplication.nativeApplication;
+		var menu = new NativeMenu();
+		menu.addSubmenu(new NativeMenu(), "App");
+		application.menu = menu;
+		menu.addSubmenu(new NativeMenu(), "File");
+		Assert.same(["App", "File"], limeLabels());
+
+		// A menu that was replaced is no longer brought up to date
+		var second = new NativeMenu();
+		second.addSubmenu(new NativeMenu(), "Second");
+		application.menu = second;
+		Assert.same(["Second"], limeLabels());
+		Assert.equals(0, @:privateAccess menu.__views.length);
+		Assert.equals(1, @:privateAccess second.__views.length);
+
+		application.menu = null;
+		if (!NativeApplication.supportsMenu) Assert.isNull(Application.current.menu);
+		Assert.equals(0, @:privateAccess second.__views.length);
+	}
+
 	public function test_menuStartsWithTheDefaultMenuBar():Void
 	{
 		// On macOS, Lime's menu is a copy of the default menu bar from the start
