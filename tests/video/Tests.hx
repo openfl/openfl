@@ -9,6 +9,9 @@ class Tests
 		#if !flash
 		runner.addCase(new AppendedVideoTest());
 		#end
+		#if (js && html5)
+		runner.addCase(new BrowserVideoTest());
+		#end
 		runner.addCase(new CameraRollTest());
 		runner.addCase(new CameraTest());
 		runner.addCase(new NetMonitorTest());
