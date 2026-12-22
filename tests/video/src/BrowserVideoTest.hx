@@ -18,7 +18,9 @@ import openfl.media.Video;
 import openfl.media._internal.VideoPicture;
 import openfl.net.NetConnection;
 import openfl.net.NetStream;
+#if (lime >= "8.4.0")
 import openfl.net._internal.AppendPart;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -572,6 +574,7 @@ class BrowserVideoTest extends Test
 		Assert.isTrue(bitmapData == picture.getBitmapData());
 	}
 
+	#if (lime >= "8.4.0")
 	public function test_part():Void
 	{
 		Assert.isTrue(new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(0)}, 0).hasFailed);
@@ -585,6 +588,7 @@ class BrowserVideoTest extends Test
 		part.dispose();
 		Assert.isNull(@:privateAccess part.source.__backend.element);
 	}
+	#end
 
 	public function test_dom():Void
 	{
