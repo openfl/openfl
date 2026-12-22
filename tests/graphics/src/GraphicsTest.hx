@@ -4,6 +4,7 @@ import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.GradientType;
 import openfl.display.Graphics;
+import openfl.display.GraphicsGradientFill;
 import openfl.display.Shape;
 import openfl.display.LineScaleMode;
 import openfl.display.JointStyle;
@@ -474,6 +475,37 @@ class GraphicsTest extends Test
 		var exists = graphics.lineTo;
 
 		Assert.notNull(exists);
+	}
+
+	public function test_readGraphicsDataGradientFill()
+	{
+		var shape = new Shape();
+		var graphics = shape.graphics;
+		graphics.beginGradientFill(GradientType.LINEAR, [0xFF0000, 0x0000FF], [0.5, 0.5], [0, 255], new Matrix());
+		graphics.drawRect(0, 0, 10, 10);
+		graphics.endFill();
+
+		var fill = readGradientFill(graphics);
+		Assert.notNull(fill);
+		fill.colors[0] = 0x00FF00;
+		fill.alphas[0] = 1;
+		fill.ratios[0] = 100;
+
+		// What was read is a copy: changing it leaves the graphics as they were
+		fill = readGradientFill(graphics);
+		Assert.equals(0xFF0000, fill.colors[0] & 0xFFFFFF);
+		Assert.isTrue(Math.abs(fill.alphas[0] - 0.5) < 0.01);
+		Assert.equals(0, fill.ratios[0]);
+	}
+
+	private function readGradientFill(graphics:Graphics):GraphicsGradientFill
+	{
+		var data = graphics.readGraphicsData(false);
+		for (i in 0...data.length)
+		{
+			if ((data[i] is GraphicsGradientFill)) return cast data[i];
+		}
+		return null;
 	}
 
 	public function test_moveTo()

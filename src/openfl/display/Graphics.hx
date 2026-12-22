@@ -2112,8 +2112,8 @@ import js.html.CanvasRenderingContext2D;
 
 				case BEGIN_GRADIENT_FILL:
 					var c = data.readBeginGradientFill();
-					graphicsData.push(new GraphicsGradientFill(c.type, c.colors, c.alphas, c.ratios, c.matrix.clone(), c.spreadMethod, c.interpolationMethod,
-						c.focalPointRatio));
+					graphicsData.push(new GraphicsGradientFill(c.type, c.colors.copy(), c.alphas.copy(), c.ratios.copy(), c.matrix.clone(), c.spreadMethod,
+						c.interpolationMethod, c.focalPointRatio));
 
 				case BEGIN_SHADER_FILL:
 
