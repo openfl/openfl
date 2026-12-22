@@ -1204,6 +1204,16 @@ class StageWebViewTest extends Test
 				Assert.same([], events);
 				view.__webView.onError.dispatch("Navigation failed: 9");
 				Assert.same(["error"], events);
+
+				// a page that is loaded again in another window is no news, whether it comes or not
+				for (event in [view.__webView.onLoad.dispatch, view.__webView.onError.dispatch.bind("Navigation failed: 0")])
+				{
+					events = [];
+					view.__hasFailed = false;
+					view.__isRestoring = true;
+					event();
+					Assert.same([], events);
+				}
 			}
 		]);
 	}
