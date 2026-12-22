@@ -150,9 +150,7 @@ class Clipboard
 	// Whether the general clipboard's items are what this application put there, and what identified them on the
 	// system's clipboard, which tells when another application has replaced them
 	@:noCompletion private var __owned:Bool;
-	#if (js && html5)
-	@:noCompletion private var __writing:Bool;
-	#else
+	#if !(js && html5)
 	@:noCompletion private var __written:String;
 	#end
 
@@ -208,7 +206,6 @@ class Clipboard
 		{
 			#if (js && html5)
 			if (Application.current == null) return __own();
-			__writing = true;
 			#end
 
 			#if (lime >= "8.4.0")
@@ -655,7 +652,6 @@ class Clipboard
 		#if (js && html5)
 		// Lime writes text through the application's window
 		if (Application.current == null) return __own();
-		__writing = true;
 		#end
 
 		if (item.format == TEXT_FORMAT && !__sharesFormat(item))
@@ -688,10 +684,9 @@ class Clipboard
 
 	@:noCompletion private function __own():Void
 	{
+		// Lime may have dispatched its update event for what was written
 		__owned = true;
-		#if (js && html5)
-		__writing = false;
-		#else
+		#if !(js && html5)
 		__written = __identify();
 		#end
 	}
@@ -700,7 +695,7 @@ class Clipboard
 	// A browser tells what the clipboard holds as something is pasted, and Lime dispatches its update event then
 	@:noCompletion private function __onUpdate():Void
 	{
-		if (!__writing) __owned = false;
+		__owned = false;
 	}
 	#else
 	@:noCompletion private static function __identify():String

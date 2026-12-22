@@ -679,13 +679,10 @@ class PrintJob extends EventDispatcher
 
 	@:noCompletion private function __end():Void
 	{
+		// Starting a job ends the one before it, so a job that is still started is the active one
 		__started = false;
-
-		if (__activeJob == this)
-		{
-			__activeJob = null;
-			active = false;
-		}
+		__activeJob = null;
+		active = false;
 	}
 
 	@:noCompletion private function __getPageRule():String
