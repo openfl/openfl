@@ -8,10 +8,8 @@ import openfl.errors.TypeError;
 	The H264VideoStreamSettings class holds how the video of a stream that
 	publishes to Flash Media Server is compressed with H.264.
 
-	OpenFL publishes to no server, so it checks and keeps the values and does
-	nothing with them.
-
-	@see `openfl.net.NetStream.videoStreamSettings`
+	OpenFL publishes to no server, so the values are checked and kept, and
+	nothing takes them.
 **/
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')

@@ -9,11 +9,8 @@ import openfl.events.AsyncErrorEvent;
 import openfl.events.EventDispatcher;
 import openfl.events.NetStatusEvent;
 import openfl.media._internal.VideoPicture;
-import openfl.media.Camera;
-import openfl.media.Microphone;
 import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
-import openfl.media.VideoStreamSettings;
 import openfl.net._internal.AppendedVideo;
 #if (lime >= "8.4.0")
 import openfl.net._internal.AppendPlayer;
@@ -528,6 +525,7 @@ import js.Browser;
 #end
 class NetStream extends EventDispatcher
 {
+	#if false
 	/**
 		A static object used as a parameter to the constructor for a NetStream
 		instance. It is the default value of the second parameter in the
@@ -535,15 +533,17 @@ class NetStream extends EventDispatcher
 		progressive media playback. When used, this parameter causes the
 		constructor to make a connection to a Flash Media Server instance.
 	**/
-	public static inline var CONNECT_TO_FMS:String = "connectToFMS";
-
+	// @:noCompletion @:dox(hide) @:require(flash10) public static var CONNECT_TO_FMS:String;
+	#end
+	#if false
 	/**
 		Creates a peer-to-peer publisher connection. Pass this string for the
 		second (optional) parameter to the constructor for a NetStream
 		instance. With this string, an application can create a NetStream
 		connection for the purposes of publishing audio and video to clients.
 	**/
-	public static inline var DIRECT_CONNECTIONS:String = "directConnections";
+	// @:noCompletion @:dox(hide) @:require(flash10) public static var DIRECT_CONNECTIONS:String;
+	#end
 
 	/**
 		A number for the format of the sound, from the FLV file format: 2 is
@@ -552,35 +552,70 @@ class NetStream extends EventDispatcher
 	**/
 	public var audioCodec(default, null):Int = AppendedVideo.NO_AUDIO_CODEC;
 
+	#if false
 	/**
-		For RTMFP connections, specifies whether sound is sent again until it
-		arrives. OpenFL has no RTMFP connections, so it keeps the value and
-		does nothing with it.
+		For RTMFP connections, specifies whether audio is sent with full
+		reliability. When TRUE, all audio transmitted over this NetStream is
+		fully reliable. When FALSE, the audio transmitted is not fully
+		reliable, but instead is retransmitted for a limited time and then
+		dropped. You can use the FALSE value to reduce latency at the expense
+		of audio quality.
+		If you try to set this property to FALSE on a network protocol that
+		does not support partial reliability, the attempt is ignored and the
+		property is set to TRUE.
 	**/
-	public var audioReliable:Bool = true;
-
+	// @:noCompletion @:dox(hide) @:require(flash10_1) public var audioReliable:Bool;
+	#end
+	#if false
 	/**
-		For RTMFP connections, specifies whether the subscribers may read the
-		sound that is sent to them.
-
-		@throws ArgumentError The stream does not publish to peers. OpenFL has
-							  no RTMFP connections, so this is always the case.
+		For RTMFP connections, specifies whether peer-to-peer subscribers on
+		this NetStream are allowed to capture the audio stream. When FALSE,
+		subscriber attempts to capture the audio stream show permission
+		errors.
 	**/
-	public var audioSampleAccess(get, set):Bool;
-
+	// @:noCompletion @:dox(hide) @:require(flash10_1) public var audioSampleAccess:Bool;
+	#end
+	#if false
 	/**
-		The number of seconds of data behind the current time that are still in
-		the buffer. Only a stream from Flash Media Server keeps what it played,
-		which OpenFL has none of, so this is always 0.
-	**/
-	public var backBufferLength(default, null):Float = 0;
+		The number of seconds of previously displayed data that currently
+		cached for rewinding and playback.
+		This property is available only when data is streaming from Flash
+		Media Server 3.5.3 or higher; for more information on Flash Media
+		Server, see the class description.
 
-	/**
-		How many seconds of data a stream from Flash Media Server keeps behind
-		the current time. The default value is 30, and a negative value becomes
-		0. OpenFL keeps the value and does nothing with it.
+		To specify how much previously displayed data is cached, use the
+		`Netstream.backBufferTime` property.
+
+		To prevent data from being cached, set the `Netstream.inBufferSeek`
+		property to FALSE.
 	**/
-	public var backBufferTime(get, set):Float;
+	// @:noCompletion @:dox(hide) @:require(flash10_1) public var backBufferLength (default, null):Float;
+	#end
+	#if false
+	/**
+		Specifies how much previously displayed data Flash Player tries to
+		cache for rewinding and playback, in seconds. The default value is 30
+		seconds for desktop applications and 3 seconds for mobile
+		applications.
+		This property is available only when data is streaming from Flash
+		Media Server version 3.5.3 or later; for more information on Flash
+		Media Server, see the class description.
+
+		Using this property improves performance for rewind operations, as
+		data that has already been displayed isn't retrieved from the server
+		again. Instead, the stream begins replaying from the buffer. During
+		playback, data continues streaming from the server until the buffer is
+		full.
+
+		If the rewind position is farther back than the data in the cache, the
+		buffer is flushed; the data then starts streaming from the server at
+		the requested position.
+
+		To use this property set the `Netstream.inBufferSeek` property to
+		TRUE.
+	**/
+	// @:noCompletion @:dox(hide) @:require(flash10_1) public var backBufferTime:Float;
+	#end
 
 	/**
 		The number of seconds of data currently in the buffer. You can use
@@ -661,15 +696,33 @@ class NetStream extends EventDispatcher
 	**/
 	public var bufferTime(get, set):Float;
 
+	#if false
 	/**
-		The length to which a live stream lets its buffer grow, in seconds,
-		before it plays faster to catch up. The default value is 0, which stands
-		for no limit, and a negative value becomes 0. So does any value while
-		`bufferTime` is 0. OpenFL plays no live
-		streams from Flash Media Server, so it keeps the value and does nothing
-		with it.
+		Specifies a maximum buffer length for live streaming content, in
+		seconds. The default value is 0. Buffer length can grow over time due
+		to networking and device issues (such as clock drift between sender
+		and receiver). Set this property to cap the buffer length for live
+		applications such as meetings and surveillance.
+		When `bufferTimeMax > 0` and `bufferLength >= bufferTimeMax`, audio
+		plays faster until `bufferLength` reaches `bufferTime`. If a live
+		stream is video-only, video plays faster until `bufferLength` reaches
+		`bufferTime`.
+
+		Depending on how much playback is lagging (the difference between
+		`bufferLength` and `bufferTime`), Flash Player controls the rate of
+		catch-up between 1.5% and 6.25%. If the stream contains audio, faster
+		playback is achieved by frequency domain downsampling which minimizes
+		audible distortion.
+
+		Set the `bufferTimeMax` property to enable live buffered stream
+		catch-up in the following cases:
+
+		* Streaming live media from Flash Media Server.
+		* Streaming live media in Data Generation Mode
+		(`NetStream.appendBytes()`).
 	**/
-	public var bufferTimeMax(get, set):Float;
+	// @:noCompletion @:dox(hide) @:require(flash10_1) public var bufferTimeMax:Float;
+	#end
 
 	/**
 		The number of bytes of data that have been loaded into the
@@ -817,13 +870,21 @@ class NetStream extends EventDispatcher
 	**/
 	public var currentFPS(default, null):Float = 0;
 
+	#if false
 	/**
-		For RTMFP connections, specifies whether the data of `send()` is sent
-		again until it arrives. OpenFL has no RTMFP connections, so it keeps the
-		value and does nothing with it.
+		For RTMFP connections, specifies whether `NetStream.send()` calls are
+		sent with full reliability. When TRUE, `NetStream.send()` calls that
+		are transmitted over this NetStream are fully reliable. When FALSE,
+		`NetStream.send()` calls are not transmitted with full reliability,
+		but instead are retransmitted for a limited time and then dropped. You
+		can set this value to FALSE to reduce latency at the expense of data
+		quality.
+		If you try to set this property to FALSE on a network protocol that
+		does not support partial reliability, the attempt is ignored and the
+		property is set to TRUE.
 	**/
-	public var dataReliable:Bool = true;
-
+	// @:noCompletion @:dox(hide) @:require(flash10_1) public var dataReliable:Bool;
+	#end
 	@:dox(hide) @:noCompletion @SuppressWarnings("checkstyle:FieldDocComment")
 	public var decodedFrames(default, null):Int = 0;
 
@@ -842,13 +903,37 @@ class NetStream extends EventDispatcher
 	**/
 	// @:noCompletion @:dox(hide) @:require(flash10) public var farNonce (default, null):String;
 	#end
-
+	#if false
 	/**
-		Whether `seek()` moves within the buffer of a stream from Flash Media
-		Server. For any other stream it stays `false`, whatever it is set to, and
-		OpenFL has no other streams.
+		Specifies whether displayed data is cached for smart seeking (`TRUE`),
+		or not (`FALSE`). The default value is FALSE.
+		Flash Media Server 3.5.3 and Flash Player 10.1 work together to
+		support smart seeking. Smart seeking uses back and forward buffers to
+		seek without requesting data from the server. Standard seeking flushes
+		buffered data and asks the server to send new data based on the seek
+		time.
+
+		Call `NetStream.step()` to step forward and backward a specified
+		number of frames. Call `NetStream.seek()` to seek forward and backward
+		a specified number of seconds.
+
+		Smart seeking reduces server load and improves seeking performance.
+		Set `inBufferSeek=true` and call `step()` and `seek()` to create:
+
+		* Client-side DVR functionality. Seek within the client-side buffer
+		instead of going to the server for delivery of new video.
+		* Trick modes. Create players that step through frames, fast-forward,
+		fast-rewind, and advance in slow-motion.
+
+		When `inBufferSeek=true` and a call to `NetStream.seek()` is
+		successful, the NetStatusEvent `info.description` property contains
+		the string `"client-inBufferSeek"`.
+
+		When a call to `NetStream.step()` is successful, the NetStatusEvent
+		`info.code` property contains the string `"NetStream.Step.Notify"`.
 	**/
-	public var inBufferSeek(get, set):Bool;
+	// @:noCompletion @:dox(hide) @:require(flash10_1) public var inBufferSeek:Bool;
+	#end
 
 	/**
 		A NetStreamInfo object with what is known about the stream now: how much
@@ -869,12 +954,18 @@ class NetStream extends EventDispatcher
 	**/
 	public var liveDelay(default, null):Float = 0;
 
+	#if false
 	/**
-		How many seconds of a live stream from Flash Media Server are kept while
-		it is paused. The default value is 600, and a negative value becomes 0.
-		OpenFL keeps the value and does nothing with it.
+		Specifies how long to buffer messages during pause mode, in seconds.
+		This property can be used to limit how much buffering is done during
+		pause mode. As soon as the value of `NetStream.bufferLength` reaches
+		this limit, it stops buffering.
+		If this value is not set, it defaults the limit to 60 seconds or twice
+		the value of `NetStream.bufferTime` on each pause, whichever is
+		higher.
 	**/
-	public var maxPauseBufferTime(get, set):Float;
+	// @:noCompletion @:dox(hide) @:require(flash10) public var maxPauseBufferTime:Float;
+	#end
 	#if false
 	/**
 		For RTMFP connections, specifies whether peer-to-peer multicast
@@ -1024,12 +1115,7 @@ class NetStream extends EventDispatcher
 	**/
 	public var useHardwareDecoder:Bool = true;
 
-	/**
-		Whether a live stream from Flash Media Server evens out how its data
-		arrives. For any other stream it stays `false`, whatever it is set to, and
-		OpenFL has no other.
-	**/
-	public var useJitterBuffer(get, set):Bool;
+	// @:noCompletion @:dox(hide) @:require(flash11_3) public var useJitterBuffer:Bool;
 
 	/**
 		A number for the format of the video, from the FLV file format: 2 is
@@ -1038,39 +1124,37 @@ class NetStream extends EventDispatcher
 	**/
 	public var videoCodec(default, null):Int = AppendedVideo.NO_VIDEO_CODEC;
 
+	#if false
 	/**
-		For RTMFP connections, specifies whether video is sent again until it
-		arrives. OpenFL has no RTMFP connections, so it keeps the value and does
-		nothing with it.
+		For RTMFP connections, specifies whether video is sent with full
+		reliability. When TRUE, all video transmitted over this NetStream is
+		fully reliable. When FALSE, the video transmitted is not fully
+		reliable, but instead is retransmitted for a limited time and then
+		dropped. You can use the FALSE value to reduce latency at the expense
+		of video quality.
+		If you try to set this property to FALSE on a network protocol that
+		does not support partial reliability, the attempt is ignored and the
+		property is set to TRUE.
 	**/
-	public var videoReliable:Bool = true;
-
+	// @:noCompletion @:dox(hide) @:require(flash10_1) public var videoReliable:Bool;
+	#end
+	#if false
 	/**
-		For RTMFP connections, specifies whether the subscribers may read the
-		video that is sent to them.
-
-		@throws ArgumentError The stream does not publish to peers. OpenFL has
-							  no RTMFP connections, so this is always the case.
+		For RTMFP connections, specifies whether peer-to-peer subscribers on
+		this NetStream are allowed to capture the video stream. When FALSE,
+		subscriber attempts to capture the video stream show permission
+		errors.
 	**/
-	public var videoSampleAccess(get, set):Bool;
-
-	/**
-		How the video of a stream that publishes to Flash Media Server is
-		compressed. For any other stream it stays `null`, whatever it is set to,
-		and OpenFL has no other.
-	**/
-	public var videoStreamSettings(get, set):VideoStreamSettings;
-
-	@:noCompletion private var __backBufferTime:Float = 30;
+	// @:noCompletion @:dox(hide) @:require(flash10_1) public var videoSampleAccess:Bool;
+	#end
+	// @:noCompletion @:dox(hide) @:require(flash11) public var videoStreamSettings:openfl.media.VideoStreamSettings;
 	@:noCompletion private var __bufferTime:Float = 0;
-	@:noCompletion private var __bufferTimeMax:Float = 0;
 	@:noCompletion private var __client:Dynamic;
 	@:noCompletion private var __closed:Bool = false;
 	@:noCompletion private var __connection:NetConnection;
 
 	// Whether play(null) told the stream to play bytes
 	@:noCompletion private var __isAppending:Bool = false;
-	@:noCompletion private var __maxPauseBufferTime:Float = 600;
 	@:noCompletion private var __metaData:Dynamic;
 
 	// The picture of what `__player` plays
@@ -1091,35 +1175,15 @@ class NetStream extends EventDispatcher
 	@:noCompletion private static function __init__()
 	{
 		untyped Object.defineProperties(NetStream.prototype, {
-			"audioSampleAccess": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_audioSampleAccess (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_audioSampleAccess (v); }")
-			},
-			"backBufferTime": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_backBufferTime (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_backBufferTime (v); }")
-			},
 			"bufferTime": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_bufferTime (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_bufferTime (v); }")
-			},
-			"bufferTimeMax": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_bufferTimeMax (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_bufferTimeMax (v); }")
 			},
 			"client": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_client (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_client (v); }")
 			},
-			"inBufferSeek": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_inBufferSeek (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_inBufferSeek (v); }")
-			},
 			"info": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_info (); }")},
-			"maxPauseBufferTime": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_maxPauseBufferTime (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_maxPauseBufferTime (v); }")
-			},
 			"soundTransform": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_soundTransform (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_soundTransform (v); }")
@@ -1127,18 +1191,6 @@ class NetStream extends EventDispatcher
 			"speed": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_speed (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_speed (v); }")
-			},
-			"useJitterBuffer": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_useJitterBuffer (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_useJitterBuffer (v); }")
-			},
-			"videoSampleAccess": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_videoSampleAccess (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_videoSampleAccess (v); }")
-			},
-			"videoStreamSettings": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_videoStreamSettings (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_videoStreamSettings (v); }")
 			},
 		});
 	}
@@ -1286,41 +1338,130 @@ class NetStream extends EventDispatcher
 		#end
 	}
 
+	#if false
 	/**
-		Moves the stream to another NetConnection object. What it plays goes on.
+		Attaches a stream to a new NetConnection object. Call this method to
+		attach a NetStream to a new NetConnection object after a connection
+		has dropped and been reconnected. Flash Player and AIR resume
+		streaming from the playback point when the connection was lost.You can
+		also use this method to implement load balancing.
+		This method requires Flash Media Server version 3.5.3 or later.
 
-		@throws TypeError `connection` is `null`.
+		To use this method to implement **stream reconnection**, see the <a
+		href="http://www.adobe.com/go/learn_fms_docs_en"
+		scope="external">Flash Media Server 3.5.3 documentation</a>.
+
+		To use this method to implement **load balancing**, do the following:
+
+		1.  Attach a connected stream to a NetConnection object on another
+		server.
+		2. After the stream is successfully attached to the new connection,
+		call `NetConnection.close()` on the prior connection to prevent data
+		leaks.
+		3. Call `NetStream.play2()` and set the value of
+		`NetStreamPlayOptions.transition` to RESUME. Set the rest of the
+		NetStreamPlayOptions properties to the same values you used when you
+		originally called `NetStream.play()` or `NetStream.play2()` to start
+		the stream.
 	**/
-	public function attach(connection:NetConnection):Void
-	{
-		if (connection == null) throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
-
-		__connection = connection;
-	}
-
+	// @:noCompletion@:dox(hide) @:require(flash10_1) public function attach(connection:NetConnection):Void;
+	#end
+	#if false
 	/**
-		Attaches the sound of a Microphone object to a stream that publishes to
-		Flash Media Server. OpenFL publishes to no server, so this does nothing,
-		as in AIR without one, and the microphone stays off. To hear a microphone,
-		use `Microphone.setLoopBack()`. To read its sound, listen for its
-		`sampleData` event.
+		Attaches an audio stream to a NetStream object from a Microphone
+		object passed as the source. This method is available only to the
+		publisher of the specified stream.
+		Use this method with Flash Media Server to send live audio to the
+		server. Call this method before or after you call the `publish()`
+		method.
 
-		@param microphone The microphone, or `null` for none.
+		Set the `Microphone.rate` property to match the rate of the sound
+		capture device. Call `setSilenceLevel()` to set the silence level
+		threshold. To control the sound properties (volume and panning) of the
+		audio stream, use the `Microphone.soundTransform` property.
+
+		```haxe
+		var nc = new NetConnection();
+		nc.connect("rtmp://server.domain.com/app");
+		var ns = new NetStream(nc);
+		var live_mic = Microphone.get();
+		live_mic.rate = 8;
+		live_mic.setSilenceLevel(20,200);
+		var soundTrans = new SoundTransform();
+		soundTrans.volume = 6;
+		live_mic.soundTransform = soundTrans;
+		ns.attachAudio(live_mic);
+		ns.publish("mic_stream","live");
+		```
+
+		To hear the audio, call the `NetStream.play()` method and call
+		`DisplayObjectContainer.addChild()` to route the audio to an object on
+		the display list.
+
+		@param microphone The source of the audio stream to be transmitted.
 	**/
-	public function attachAudio(microphone:Microphone):Void {}
-
+	// @:noCompletion @:dox(hide) public function attachAudio (microphone:openfl.media.Microphone):Void;
+	#end
+	#if false
 	/**
-		Attaches the video of a Camera object to a stream that publishes to Flash
-		Media Server. OpenFL publishes to no server, so this does nothing, as in
-		AIR without one, and the camera stays off. To show a camera, use
-		`Video.attachCamera()`.
+		Starts capturing video from a camera, or stops capturing if
+		`theCamera` is set to `null`. This method is available only to the
+		publisher of the specified stream.
+		This method is intended for use with Flash Media Server; for more
+		information, see the class description.
 
-		@param theCamera            The camera, or `null` for none.
-		@param snapshotMilliseconds For a stream that is recorded, the time of the
-									only picture to take, or -1 to take all.
+		After attaching the video source, you must call `NetStream.publish()`
+		to begin transmitting. Subscribers who want to display the video must
+		call the `NetStream.play()` and `Video.attachCamera()` methods to
+		display the video on the stage.
+
+		You can use `snapshotMilliseconds` to send a single snapshot (by
+		providing a value of 0) or a series of snapshots — in effect,
+		time-lapse footage — by providing a positive number that adds a
+		trailer of the specified number of milliseconds to the video feed. The
+		trailer extends the display time of the video message. By repeatedly
+		calling `attachCamera()` with a positive value for
+		`snapshotMilliseconds`, the sequence of alternating snapshots and
+		trailers creates time-lapse footage. For example, you could capture
+		one frame per day and append it to a video file. When a subscriber
+		plays the file, each frame remains onscreen for the specified number
+		of milliseconds and then the next frame is displayed.
+
+		The purpose of the `snapshotMilliseconds` parameter is different from
+		the `fps` parameter you can set with `Camera.setMode()`. When you
+		specify `snapshotMilliseconds`, you control how much time elapses
+		between recorded frames. When you specify `fps` using
+		`Camera.setMode()`, you are controlling how much time elapses during
+		recording and playback.
+
+		For example, suppose you want to take a snapshot every 5 minutes for a
+		total of 100 snapshots. You can do this in two ways:
+
+		* You can issue a `NetStream.attachCamera(myCamera, 500)` command 100
+		times, once every 5 minutes. This takes 500 minutes to record, but the
+		resulting file will play back in 50 seconds (100 frames with 500
+		milliseconds between frames).
+		* You can issue a `Camera.setMode()` command with an `fps` value of
+		1/300 (one per 300 seconds, or one every 5 minutes), and then issue a
+		`NetStream.attachCamera(source)` command, letting the camera capture
+		continuously for 500 minutes. The resulting file will play back in 500
+		minutes — the same length of time that it took to record — with
+		each frame being displayed for 5 minutes.
+
+		Both techniques capture the same 500 frames, and both approaches are
+		useful; the approach to use depends primarily on your playback
+		requirements. For example, in the second case, you could be recording
+		audio the entire time. Also, both files would be approximately the
+		same size.
+
+		@param theCamera The source of the video transmission. Valid values
+						 are a Camera object (which starts capturing video)
+						 and `null`. If you pass `null`, the application stops
+						 capturing video, and any additional parameters you
+						 send are ignored.
 	**/
-	public function attachCamera(theCamera:Camera, snapshotMilliseconds:Int = -1):Void {}
-
+	// @:noCompletion @:dox(hide) public function attachCamera (theCamera:openfl.media.Camera, snapshotMilliseconds:Int = -1):Void;
+	#end
 	/**
 		Stops playing all data on the stream, sets the `time` property to 0,
 		and makes the stream available for another use. This method also
@@ -1588,36 +1729,179 @@ class NetStream extends EventDispatcher
 		play(param.streamName);
 	}
 
+	#if false
 	/**
-		Sends the sound and video of the attached microphone and camera to Flash
-		Media Server. OpenFL connects to no server, so this does nothing, as in
-		AIR without one.
+		Sends streaming audio, video, and data messages from a client to Flash
+		Media Server, optionally recording the stream during transmission.
+		This method dispatches a NetStatusEvent object with information about
+		the stream. Before you call `NetStream.publish()`, capture the
+		`"NetConnection.Connect.Success"` event to verify that the application
+		has successfully connected to Flash Media Server.
+		While publishing, you can record files in FLV or F4V format. If you
+		record a file in F4V format, use a flattener tool to edit or play the
+		file in another application. To download the tool, see <a
+		href="http://www.adobe.com/go/fms_tools"
+		scope="external">www.adobe.com/go/fms_tools</a>.
 
-		@param name The name to publish under.
-		@param type What the server does with it: `"live"`, `"record"`, `"append"`
-					or `"appendWithGap"`.
+		**Note:** Do not use this method to play a stream. To play a stream,
+		call the `NetStream.play()` method.
+
+		Workflow for publishing a stream
+
+		1. Create a NetConnection object and call `NetConnection.connect()`.
+		2. Call `NetConnection.addEventListener()` to listen for NetStatusEvent
+		events.
+		3. On the `"NetConnection.Connect.Success"` event, create a NetStream
+		object and pass the NetConnection object to the constructor.
+		4. To capture audio and video, call the `NetStream.attachAudio()`method
+		and the `NetStream.attachCamera()` method.
+		5. To publish a stream, call the `NetStream.publish()` method. You can
+		record the data as you publish it so that users can play it back
+		later.
+
+		**Note:** A NetStream can either publish a stream or play a stream, it
+		cannot do both. To publish a stream and view the playback from the
+		server, create two NetStream objects. You can send multiple NetStream
+		objects over one NetConnection object.
+
+		When Flash Media Server records a stream it creates a file. By
+		default, the server creates a directory with the application instance
+		name passed to `NetConnection.connect()` and stores the file in the
+		directory. For example, the following code connects to the default
+		instance of the "lectureseries" application and records a stream
+		called "lecture". The file "lecture.flv" is recorded in the
+		applications/lectureseries/streams/_definst_ directory:
+
+		```as3
+		var nc:NetConnection = new NetConnection();
+		nc.connect("rtmp://fms.example.com/lectureseries");
+		nc.addEventListener(NetStatusEvent.NET_STATUS, netStatusHandler);
+
+		function netStatusHandler(event:NetStatusEvent):void{
+			if (event.info.code == "NetConnection.Connect.Success"){
+				var ns:NetStream = new NetStream(nc);
+				ns.publish("lecture", "record");
+			}
+		}
+		```
+
+		The following example connects to the "monday" instance of the same
+		application. The file "lecture.flv" is recorded in the directory
+		/applications/lectureseries/streams/monday:
+
+		```as3
+		var nc:NetConnection = new NetConnection();
+		nc.addEventListener(NetStatusEvent.NET_STATUS, netStatusHandler);
+		nc.connect("rtmp://fms.example.com/lectureseries/monday");
+
+		function netStatusHandler(event:NetStatusEvent):void{
+			if (event.info.code == "NetConnection.Connect.Success"){
+				var ns:NetStream = new NetStream(nc);
+				ns.publish("lecture", "record");
+			}
+		}
+		```
+
+		@param name A string that identifies the stream. Clients that
+					subscribe to this stream pass this name when they call
+					`NetStream.play()`. Don't follow the stream name with a
+					"/". For example, don't use the stream name `"bolero/"`.
+					You can record files in the formats described in the
+					following table (you cannot use `publish()` for MP3 format
+					files). The syntax differs depending on the file format.
+
+					| File format | Syntax | Example |
+					| --- | --- | --- |
+					| FLV | Specify the stream name as a string without a filename extension. | `ns.publish("myflvstream");` |
+					| MPEG-4-based files (such as F4V or MP4) | Specify the stream name as a string with the prefix `mp4:` with or without the filename extension. Flash Player doesn't encode using H.264, but Flash Media Server can record any codec in the F4V container. Flash Media Live Encoder can encode using H.264. | `ns.publish("mp4:myvideo.f4v")` `ns.publish("mp4:myvideo");` |
+					| RAW | Specify the stream name as a string with the prefix `raw:` | `ns.publish("raw:myvideo");` |
+		@param type A string that specifies how to publish the stream. Valid
+					values are "`record`", "`append`", "`appendWithGap`", and
+					"`live`". The default value is "`live`".
+					* If you pass "`record`", the server publishes and records
+					live data, saving the recorded data to a new file with a
+					name matching the value passed to the `name` parameter. If
+					the file exists, it is overwritten.
+					* If you pass "`append`", the server publishes and records
+					live data, appending the recorded data to a file with a
+					name that matches the value passed to the `name`
+					parameter. If no file matching the `name` parameter is
+					found, it is created.
+					* If you pass "`appendWithGap`", additional information
+					about time coordination is passed to help the server
+					determine the correct transition point when dynamic
+					streaming.
+					* If you omit this parameter or pass "`live`", the server
+					publishes live data without recording it. If a file with a
+					name that matches the value passed to the `name` parameter
+					exists, it is deleted.
 	**/
-	public function publish(name:String = null, type:String = null):Void {}
-
+	// @:noCompletion @:dox(hide) public function publish (?name:String, ?type:String):Void;
+	#end
+	#if false
 	/**
-		Specifies whether a stream from Flash Media Server sends its sound. It does
-		nothing to any other stream, and OpenFL has no other. To mute a stream,
-		use its `soundTransform`.
-	**/
-	public function receiveAudio(flag:Bool):Void {}
+		Specifies whether incoming audio plays on the stream. This method is
+		available only to clients subscribed to the specified stream. It is
+		not available to the publisher of the stream. Call this method before
+		or after you call the `NetStream.play()` method. For example, attach
+		this method to a button to allow users to mute and unmute the audio.
+		Use this method only on unicast streams that are played back from
+		Flash Media Server. This method doesn't work on RTMFP multicast
+		streams or when using the `NetStream.appendBytes()` method.
 
+		@param flag Specifies whether incoming audio plays on the stream
+					(`true`) or not (`false`). The default value is `true`. If
+					the specified stream contains only audio data,
+					`NetStream.time` stops incrementing when you pass `false`.
+	**/
+	// @:noCompletion @:dox(hide) public function receiveAudio (flag:Bool):Void;
+	#end
+	#if false
 	/**
-		Specifies whether a stream from Flash Media Server sends its video. It does
-		nothing to any other stream, and OpenFL has no other.
-	**/
-	public function receiveVideo(flag:Bool):Void {}
+		Specifies whether incoming video plays on the stream. This method is
+		available only to clients subscribed to the specified stream. It is
+		not available to the publisher of the stream. Call this method before
+		or after you call the `NetStream.play()` method. For example, attach
+		this method to a button to allow users to show and hide the video. Use
+		this method only on unicast streams that are played back from Flash
+		Media Server. This method doesn't work on RTMFP multicast streams or
+		when using `the NetStream.appendBytes()` method.
 
+		@param flag Specifies whether incoming video plays on this stream
+					(`true`) or not (`false`). The default value is `true`. If
+					the specified stream contains only video data,
+					`NetStream.time` stops incrementing when you pass `false`.
+	**/
+	// @:noCompletion @:dox(hide) public function receiveVideo (flag:Bool):Void;
+	#end
+	#if false
 	/**
-		Specifies how many frames of video a second a stream from Flash Media
-		Server sends. It does nothing to any other stream, and OpenFL has no other.
-	**/
-	public function receiveVideoFPS(FPS:Float):Void {}
+		Specifies the frame rate for incoming video. This method is available
+		only to clients subscribed to the specified stream. It is not
+		available to the publisher of the stream. Call this method before or
+		after you call the `NetStream.play()` method. For example, call this
+		method to allow users to set the video frame rate. To determine the
+		current frame rate, use `NetStream.currentFPS`. To stop receiving
+		video, pass `0`.
+		When you pass a value to the FPS parameter to limit the frame rate of
+		the video, Flash Media Server attempts to reduce the frame rate while
+		preserving the integrity of the video. Between every two keyframes,
+		the server sends the minimum number of frames needed to satisfy the
+		desired rate. Please note that I-frames (or intermediate frames) must
+		be sent contiguously, otherwise the video is corrupted. Therefore, the
+		desired number of frames is sent immediately and contiguously
+		following a keyframe. Since the frames are not evenly distributed, the
+		motion appears smooth in segments punctuated by stalls.
 
+		Use this method only on unicast streams that are played back from
+		Flash Media Server. This method doesn't work on RTMFP multicast
+		streams or when using the `NetStream.appendBytes()` method.
+
+		@param FPS Specifies the frame rate per second at which the incoming
+				   video plays.
+	**/
+	// @:noCompletion @:dox(hide) public function receiveVideoFPS (FPS:Float):Void;
+	#end
 	#if false
 	/**
 		Deletes all locally cached digital rights management (DRM) voucher
@@ -1774,18 +2058,73 @@ class NetStream extends EventDispatcher
 		#end
 	}
 
+	#if false
 	/**
-		Sends a message to all who play a stream that is published to Flash Media
-		Server, where the method `handlerName` of their `client` is called. OpenFL
-		connects to no server, so this does nothing, as in AIR without one.
-	**/
-	public function send(handlerName:String, p1:Dynamic = null, p2:Dynamic = null, p3:Dynamic = null, p4:Dynamic = null, p5:Dynamic = null):Void {}
+		Sends a message on a published stream to all subscribing clients. This
+		method is available only to the publisher of the specified stream.
+		This method is available for use with Flash Media Server only. To
+		process and respond to this message, create a handler on the
+		`NetStream` object, for example, `ns.HandlerName`.
+		Flash Player or AIR does not serialize methods or their data, object
+		prototype variables, or non-enumerable variables. For display objects,
+		Flash Player or AIR serializes the path but none of the data.
 
+		You can call the `send()` method to add data keyframes to a live
+		stream published to Flash Media Server. A data keyframe is a message a
+		publisher adds to a live stream. Data keyframes are typically used to
+		add metadata to a live stream before data is captured for the stream
+		from camera and microphone. A publisher can add a data keyframe at any
+		time while the live stream is being published. The data keyframe is
+		saved in the server's memory as long as the publisher is connected to
+		the server.
+
+		Clients who are subscribed to the live stream before a data keyframe
+		is added receive the keyframe as soon as it is added. Clients who
+		subscribe to the live stream after the data keyframe is added receive
+		the keyframe when they subscribe.
+
+		To add a keyframe of metadata to a live stream sent to Flash Media
+		Server, use `@setDataFrame` as the handler name, followed by two
+		additional arguments, for example:
+
+		```as3
+		var ns:NetStream = new NetStream(nc);
+		ns.send("@setDataFrame", "onMetaData", metaData);
+		```
+
+		The `@setDataFrame` argument refers to a special handler built in to
+		Flash Media Server. The `onMetaData` argument is the name of a
+		callback function in your client application that listens for the
+		`onMetaData` event and retrieves the metadata. The third item,
+		`metaData`, is an instance of `Object` or `Array` with properties that
+		define the metadata values.
+
+		Use `@clearDataFrame` to clear a keyframe of metadata that has already
+		been set in the stream:
+
+		```as3
+		ns.send("@clearDataFrame", "onMetaData");
+		```
+
+		@param handlerName The message to send; also the name of the
+						   ActionScript handler to receive the message. The
+						   handler name can be only one level deep (that is,
+						   it can't be of the form parent/child) and is
+						   relative to the stream object. Do not use a
+						   reserved term for a handler name. For example,
+						   using "`close`" as a handler name causes the method
+						   to fail. With Flash Media Server, use
+						   `@setDataFrame` to add a keyframe of metadata to a
+						   live stream or `@clearDataFrame` to remove a
+						   keyframe.
+	**/
+	// @:noCompletion @:dox(hide) public function send (handlerName:String, ?p1:Dynamic, ?p2:Dynamic, ?p3:Dynamic, ?p4:Dynamic, ?p5:Dynamic):Void;
+	#end
 	/**
 		Shows the frame that is `frames` after the current one, or before it for a
-		negative number, in a paused stream from Flash Media Server whose
-		`inBufferSeek` is `true`. It does nothing to any other stream, and OpenFL
-		has no other. To show another frame of a file, use `seek()`.
+		negative number, in a paused stream from Flash Media Server that has both
+		in its buffer. It does nothing to a file or to appended bytes, as in AIR,
+		and OpenFL has no other streams. To show another frame, use `seek()`.
 	**/
 	public function step(frames:Int):Void {}
 
@@ -2015,26 +2354,6 @@ class NetStream extends EventDispatcher
 	}
 
 	// Get & Set Methods
-	@:noCompletion private function get_audioSampleAccess():Bool
-	{
-		throw new ArgumentError("Error #2154: The NetStream Object is invalid.  This may be due to a failed NetConnection.", 2154);
-	}
-
-	@:noCompletion private function set_audioSampleAccess(value:Bool):Bool
-	{
-		return get_audioSampleAccess();
-	}
-
-	@:noCompletion private function get_backBufferTime():Float
-	{
-		return __backBufferTime;
-	}
-
-	@:noCompletion private function set_backBufferTime(value:Float):Float
-	{
-		return __backBufferTime = value > 0 ? value : 0;
-	}
-
 	@:noCompletion private function get_bufferTime():Float
 	{
 		return __bufferTime;
@@ -2043,17 +2362,6 @@ class NetStream extends EventDispatcher
 	@:noCompletion private function set_bufferTime(value:Float):Float
 	{
 		return __bufferTime = value > 0.1 ? value : 0.1;
-	}
-
-	@:noCompletion private function get_bufferTimeMax():Float
-	{
-		return __bufferTimeMax;
-	}
-
-	@:noCompletion private function set_bufferTimeMax(value:Float):Float
-	{
-		// It is a limit for the buffer time, so it needs one
-		return __bufferTimeMax = value > 0 && __bufferTime > 0 ? value : 0;
 	}
 
 	@:noCompletion private function get_client():Dynamic
@@ -2066,16 +2374,6 @@ class NetStream extends EventDispatcher
 		if (value == null) throw new TypeError("Error #2004: One of the parameters is invalid.", 2004);
 
 		return __client = value;
-	}
-
-	@:noCompletion private function get_inBufferSeek():Bool
-	{
-		return false;
-	}
-
-	@:noCompletion private function set_inBufferSeek(value:Bool):Bool
-	{
-		return false;
 	}
 
 	@:noCompletion private function get_info():NetStreamInfo
@@ -2100,16 +2398,6 @@ class NetStream extends EventDispatcher
 		return new NetStreamInfo(0, 0, 0, 0, 0, 0, 0, 0, 0, bytesPerSecond, droppedFrames, audioSize, videoSize,
 			0, audioCodec != AppendedVideo.NO_AUDIO_CODEC ? bufferLength : 0, videoCodec != AppendedVideo.NO_VIDEO_CODEC
 			|| __resourceName != null ? bufferLength : 0, 0, 0, 0, 0, __metaData, null, null, __resourceName, __resourceName == null && !__isAppending);
-	}
-
-	@:noCompletion private function get_maxPauseBufferTime():Float
-	{
-		return __maxPauseBufferTime;
-	}
-
-	@:noCompletion private function set_maxPauseBufferTime(value:Float):Float
-	{
-		return __maxPauseBufferTime = value > 0 ? value : 0;
 	}
 
 	@:noCompletion private function get_soundTransform():SoundTransform
@@ -2161,35 +2449,6 @@ class NetStream extends EventDispatcher
 		return value;
 	}
 
-	@:noCompletion private function get_useJitterBuffer():Bool
-	{
-		return false;
-	}
-
-	@:noCompletion private function set_useJitterBuffer(value:Bool):Bool
-	{
-		return false;
-	}
-
-	@:noCompletion private function get_videoSampleAccess():Bool
-	{
-		return get_audioSampleAccess();
-	}
-
-	@:noCompletion private function set_videoSampleAccess(value:Bool):Bool
-	{
-		return get_audioSampleAccess();
-	}
-
-	@:noCompletion private function get_videoStreamSettings():VideoStreamSettings
-	{
-		return null;
-	}
-
-	@:noCompletion private function set_videoStreamSettings(value:VideoStreamSettings):VideoStreamSettings
-	{
-		return null;
-	}
 }
 #else
 typedef NetStream = flash.net.NetStream;

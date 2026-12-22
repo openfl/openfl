@@ -7,10 +7,8 @@ package openfl.media;
 	and bandwidth. A value of -1, which all have at first, leaves the choice to
 	the camera.
 
-	OpenFL publishes to no server, so it checks and keeps the values and does
-	nothing with them.
-
-	@see `openfl.net.NetStream.videoStreamSettings`
+	OpenFL publishes to no server, so the values are checked and kept, and
+	nothing takes them.
 **/
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')

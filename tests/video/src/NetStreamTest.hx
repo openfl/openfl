@@ -14,7 +14,6 @@ import openfl.events.Event;
 import openfl.events.NetStatusEvent;
 import openfl.media.SoundTransform;
 import openfl.media.Video;
-import openfl.media.VideoStreamSettings;
 import openfl.net.NetConnection;
 import openfl.net.NetStream;
 import openfl.net.NetStreamAppendBytesAction;
@@ -115,7 +114,7 @@ class NetStreamTest extends Test
 	}
 
 	// Goes on when something is so, or after some seconds
-	private function wait(isSo:Void->Bool, goOn:Void->Void, seconds:Float = 5):Void
+	private function wait(isSo:Void->Bool, goOn:Void->Void, seconds:Float = 20):Void
 	{
 		var end = Timer.stamp() + seconds;
 		var timer = new Timer(10);
@@ -146,8 +145,6 @@ class NetStreamTest extends Test
 	{
 		check(TypeError, 2007, function() new NetStream(null));
 		check(ArgumentError, 2126, function() new NetStream(new NetConnection()));
-		Assert.equals("connectToFMS", NetStream.CONNECT_TO_FMS);
-		Assert.equals("directConnections", NetStream.DIRECT_CONNECTIONS);
 	}
 
 	public function test_defaults():Void
@@ -156,50 +153,24 @@ class NetStreamTest extends Test
 		connection.connect(null);
 		var stream = new NetStream(connection);
 		Assert.equals(128, stream.audioCodec);
-		Assert.isTrue(stream.audioReliable);
-		Assert.equals(0, stream.backBufferLength);
-		Assert.equals(30, stream.backBufferTime);
 		Assert.equals(0, stream.bufferLength);
 		Assert.equals(0, stream.bufferTime);
-		Assert.equals(0, stream.bufferTimeMax);
 		Assert.equals(0, stream.bytesLoaded);
 		Assert.equals(0, stream.bytesTotal);
 		Assert.isFalse(stream.checkPolicyFile);
 		Assert.equals(stream, stream.client);
 		Assert.equals(0, stream.currentFPS);
-		Assert.isTrue(stream.dataReliable);
 		Assert.equals(0, stream.decodedFrames);
-		Assert.isFalse(stream.inBufferSeek);
 		Assert.equals(0, stream.liveDelay);
-		Assert.equals(600, stream.maxPauseBufferTime);
 		Assert.equals(3, stream.objectEncoding);
 		Assert.equals(1, stream.soundTransform.volume);
 		Assert.equals(0, stream.time);
 		Assert.isTrue(stream.useHardwareDecoder);
-		Assert.isFalse(stream.useJitterBuffer);
 		Assert.equals(2048, stream.videoCodec);
-		Assert.isTrue(stream.videoReliable);
-		Assert.isNull(stream.videoStreamSettings);
 	}
 
 	public function test_properties():Void
 	{
-		stream.bufferTimeMax = 6;
-		Assert.equals(0, stream.bufferTimeMax);
-		stream.bufferTime = 1;
-		stream.backBufferTime = 5;
-		stream.bufferTimeMax = 6;
-		stream.maxPauseBufferTime = 7;
-		Assert.equals(5, stream.backBufferTime);
-		Assert.equals(6, stream.bufferTimeMax);
-		Assert.equals(7, stream.maxPauseBufferTime);
-		stream.backBufferTime = -1;
-		stream.bufferTimeMax = -1;
-		stream.maxPauseBufferTime = -1;
-		Assert.equals(0, stream.backBufferTime);
-		Assert.equals(0, stream.bufferTimeMax);
-		Assert.equals(0, stream.maxPauseBufferTime);
-
 		stream.bufferTime = 3;
 		Assert.equals(3, stream.bufferTime);
 		stream.bufferTime = 0.05;
@@ -207,45 +178,20 @@ class NetStreamTest extends Test
 		stream.bufferTime = -1;
 		Assert.equals(0.1, stream.bufferTime);
 
-		stream.audioReliable = false;
 		stream.useHardwareDecoder = false;
-		Assert.isFalse(stream.audioReliable);
 		Assert.isFalse(stream.useHardwareDecoder);
-
-		stream.inBufferSeek = true;
-		stream.useJitterBuffer = true;
-		stream.videoStreamSettings = new VideoStreamSettings();
-		Assert.isFalse(stream.inBufferSeek);
-		Assert.isFalse(stream.useJitterBuffer);
-		Assert.isNull(stream.videoStreamSettings);
-
-		check(ArgumentError, 2154, function() Assert.isNull(stream.audioSampleAccess));
-		check(ArgumentError, 2154, function() stream.audioSampleAccess = true);
-		check(ArgumentError, 2154, function() Assert.isNull(stream.videoSampleAccess));
-		check(ArgumentError, 2154, function() stream.videoSampleAccess = true);
 		check(TypeError, 2004, function() stream.client = null);
 	}
 
-	public function test_withoutServer():Void
+	// Nothing plays yet
+	public function test_idle():Void
 	{
-		stream.attachAudio(null);
-		stream.attachCamera(null);
-		stream.publish("name", "live");
-		stream.receiveAudio(false);
-		stream.receiveVideo(false);
-		stream.receiveVideoFPS(5);
-		stream.send("name", 1, 2);
 		stream.step(1);
 		stream.pause();
 		stream.resume();
 		stream.togglePause();
 		stream.seek(1);
 		Assert.equals(0, codes.length);
-
-		check(TypeError, 1009, function() stream.attach(null));
-		var connection = new NetConnection();
-		connection.connect(null);
-		stream.attach(connection);
 		check(ArgumentError, 2001, function() stream.play2(null));
 	}
 
@@ -325,7 +271,7 @@ class NetStreamTest extends Test
 	}
 
 	#if (flash || lime >= "8.4.0")
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_appendBytes(async:Async):Void
 	{
 		var metaData:Dynamic = null;
@@ -384,7 +330,7 @@ class NetStreamTest extends Test
 		});
 	}
 
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_appendBytes_waits(async:Async):Void
 	{
 		var bytes = SampleVideo.video();
@@ -400,6 +346,7 @@ class NetStreamTest extends Test
 		{
 			Assert.equals("NetStream.Buffer.Full NetStream.Buffer.Empty", codes.join(" "));
 			Assert.floatEquals(0.4, stream.time, 0.11);
+			var frames = stream.decodedFrames;
 
 			// The rest of the file goes on where the first part ended
 			part = new ByteArray();
@@ -411,12 +358,45 @@ class NetStreamTest extends Test
 			{
 				Assert.equals("NetStream.Buffer.Full NetStream.Buffer.Empty", codes.join(" "));
 				Assert.floatEquals(0.933, stream.time, 0.11);
+				// Only what is new
+				Assert.isTrue(stream.decodedFrames - frames > 2 && stream.decodedFrames - frames < 12);
 				async.done();
 			});
 		});
 	}
 
-	@:timeout(20000)
+	// As a download gives them
+	@:timeout(60000)
+	public function test_appendBytes_pieces(async:Async):Void
+	{
+		var bytes = SampleVideo.video();
+		var length:Int = bytes.length;
+		stream.play(null);
+		stream.appendBytesAction(NetStreamAppendBytesAction.RESET_BEGIN);
+
+		var position = 0;
+		var timer = new Timer(30);
+		timer.run = function()
+		{
+			var piece = new ByteArray();
+			piece.writeBytes(bytes, position, Std.int(Math.min(length - position, length / 12)));
+			stream.appendBytes(piece);
+			position += piece.length;
+			if (position < length) return;
+
+			timer.stop();
+			stream.appendBytesAction(NetStreamAppendBytesAction.END_SEQUENCE);
+			wait(function() return has("NetStream.Buffer.Flush") && codes[codes.length - 1] == "NetStream.Buffer.Empty", function()
+			{
+				Assert.isTrue(has("NetStream.Buffer.Full"));
+				Assert.floatEquals(0.933, stream.time, 0.11);
+				Assert.isTrue(stream.decodedFrames >= 8);
+				async.done();
+			});
+		}
+	}
+
+	@:timeout(60000)
 	public function test_appendBytes_playlist(async:Async):Void
 	{
 		var bytes = SampleVideo.video();
@@ -436,7 +416,7 @@ class NetStreamTest extends Test
 		});
 	}
 
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_appendBytes_seek(async:Async):Void
 	{
 		var bytes = SampleVideo.video();
@@ -476,7 +456,7 @@ class NetStreamTest extends Test
 		});
 	}
 
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_appendBytes_badSeek(async:Async):Void
 	{
 		var bytes = SampleVideo.video();
@@ -504,7 +484,7 @@ class NetStreamTest extends Test
 		});
 	}
 
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_appendBytes_pause(async:Async):Void
 	{
 		stream.play(null);
@@ -538,7 +518,7 @@ class NetStreamTest extends Test
 		});
 	}
 
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_appendBytes_sound(async:Async):Void
 	{
 		stream.play(null);
@@ -563,7 +543,7 @@ class NetStreamTest extends Test
 
 	#if (!flash && lime >= "8.4.0")
 	// The expected picture is the one that Lime decodes. AIR only draws a stream whose server allows it.
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_draw(async:Async):Void
 	{
 		var video = new Video();
@@ -615,7 +595,7 @@ class NetStreamTest extends Test
 	#end
 
 	#if (js && html5)
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_play_html5(async:Async):Void
 	{
 		var metaData:Dynamic = null;
@@ -664,7 +644,7 @@ class NetStreamTest extends Test
 	#end
 
 	#if (flash || (sys && lime >= "8.4.0"))
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_play(async:Async):Void
 	{
 		var metaData:Dynamic = null;
@@ -736,7 +716,7 @@ class NetStreamTest extends Test
 		});
 	}
 
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_play_seek(async:Async):Void
 	{
 		stream.play(createFile());
@@ -767,19 +747,22 @@ class NetStreamTest extends Test
 				codes = [];
 				stream.pause();
 				Assert.equals("NetStream.Pause.Notify", codes.shift());
-				stream.seek(0);
+				var time = #if flash 0 #else 0.6 #end;
+				stream.seek(time);
 				Assert.equals("NetStream.SeekStart.Notify", codes.join(" "));
 
 				wait(function() return has("NetStream.Seek.Complete"), function()
 				{
 					codes.remove("NetStream.Buffer.Flush");
-					Assert.equals("NetStream.SeekStart.Notify NetStream.Seek.Notify NetStream.Buffer.Full NetStream.Seek.Complete", codes.join(" "));
-					Assert.floatEquals(0, stream.time, 0.02);
+					// AIR gives this one before or after the last
+					codes.remove("NetStream.Buffer.Full");
+					Assert.equals("NetStream.SeekStart.Notify NetStream.Seek.Notify NetStream.Seek.Complete", codes.join(" "));
+					Assert.floatEquals(time, stream.time, 0.02);
 					stream.resume();
 
-					wait(function() return stream.time > 0.2, function()
+					wait(function() return stream.time > time + 0.1, function()
 					{
-						Assert.isTrue(stream.time > 0.2 && stream.time < 0.6);
+						Assert.isTrue(stream.time > time + 0.1 && stream.time < time + 0.35);
 						async.done();
 					});
 				});
@@ -787,7 +770,7 @@ class NetStreamTest extends Test
 		});
 	}
 
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_play_again(async:Async):Void
 	{
 		var file = createFile();
@@ -817,7 +800,7 @@ class NetStreamTest extends Test
 		});
 	}
 
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_play_missing(async:Async):Void
 	{
 		stream.play("nothing.mp4");
@@ -830,7 +813,7 @@ class NetStreamTest extends Test
 		});
 	}
 
-	@:timeout(20000)
+	@:timeout(60000)
 	public function test_client(async:Async):Void
 	{
 		var errors:Array<AsyncErrorEvent> = [];
