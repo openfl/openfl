@@ -36,12 +36,12 @@ class AMFTest extends Test
 
 	private static function toHex(bytes:ByteArray):String
 	{
-		var hex = "";
+		var hex = new StringBuf();
 		for (i in 0...(bytes.length : Int))
 		{
-			hex += StringTools.hex(bytes[i], 2).toLowerCase();
+			hex.add(StringTools.hex(bytes[i], 2).toLowerCase());
 		}
-		return hex;
+		return hex.toString();
 	}
 
 	private static function fromHex(hex:String):ByteArray

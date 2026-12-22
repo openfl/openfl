@@ -20,12 +20,12 @@ class XMLByteArrayTest extends Test
 		var bytes = new ByteArray();
 		bytes.objectEncoding = encoding;
 		bytes.writeObject(value);
-		var hex = "";
+		var hex = new StringBuf();
 		for (i in 0...(bytes.length : Int))
 		{
-			hex += StringTools.hex(bytes[i], 2).toLowerCase();
+			hex.add(StringTools.hex(bytes[i], 2).toLowerCase());
 		}
-		return hex;
+		return hex.toString();
 	}
 
 	private function read(encoding:ObjectEncoding, hex:String):Dynamic
