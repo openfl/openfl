@@ -261,7 +261,7 @@ import openfl.xml._internal.E4XNode;
 		if (year < 0 || year > 9999) return null;
 
 		var second = Std.int(seconds);
-		var date:Date;
+		var date:Date = null;
 		try
 		{
 			date = new Date(Std.int(year), month - 1, dayOfYear - Std.int((153 * shifted + 2) / 5) + 1, Std.int(second / 3600), Std.int(second / 60) % 60,

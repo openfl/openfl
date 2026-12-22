@@ -1147,7 +1147,7 @@ private typedef NativeResultSet = Dynamic;
 			originals[replaced[cast_.start]] = text.render(function(i) return null, cast_.start, cast_.end + 1);
 		}
 
-		var rows;
+		var rows:Array<SQLTableColumn> = null;
 		var view = PREFIX + "view";
 		if (__isReadOnly) __request("PRAGMA query_only = 0");
 		try
@@ -1297,7 +1297,7 @@ private typedef NativeResultSet = Dynamic;
 	private function __readRow(cursor:SQLCursor):Array<Dynamic>
 	{
 		if (cursor.results == null) return null;
-		var row:Dynamic;
+		var row:Dynamic = null;
 		try
 		{
 			row = cursor.results.next();
