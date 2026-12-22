@@ -3,19 +3,22 @@ package openfl.display;
 #if (!flash && sys && (!flash_doc_gen || air_doc_gen))
 import openfl.Lib;
 import openfl.desktop.NativeApplication;
+import openfl.desktop.NotificationType;
 import openfl.display.Stage;
 import openfl.display.Window;
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.NativeWindowBoundsEvent;
 import openfl.events.NativeWindowDisplayStateEvent;
-import openfl.geom.Rectangle;
-#if (lime >= "8.1.0")
 import openfl.geom.Point;
-#end
+import openfl.geom.Rectangle;
 #if (lime >= "8.4.0")
+import lime.ui.WindowEdge;
+import lime.ui.WindowFlashMode;
 import openfl.display._internal.NativeMenuView;
 #end
 
@@ -79,7 +82,7 @@ import openfl.display._internal.NativeMenuView;
 @:access(lime.ui.Window)
 class NativeWindow extends EventDispatcher
 {
-	@:noCompletion private static var ERROR_CLOSED = "Cannot perform operation on closed window.";
+	@:noCompletion private static var ERROR_CLOSED = "Error #3200: Cannot perform operation on closed window.";
 
 	/**
 		Indicates whether native windows are supported on the client system.
@@ -124,6 +127,23 @@ class NativeWindow extends EventDispatcher
 	}
 
 	/**
+		Indicates whether OpenFL can ask for the user's attention through a
+		window, with the NativeWindow `notifyUser()` method.
+
+		_OpenFL target support:_ This needs Lime 8.4.0 or later.
+	**/
+	public static var supportsNotification(get, never):Bool;
+
+	@:noCompletion private static function get_supportsNotification():Bool
+	{
+		#if (lime >= "8.4.0")
+		return isSupported;
+		#else
+		return false;
+		#end
+	}
+
+	/**
 		Indicates whether OpenFL supports native windows with transparent pixels.
 
 		When `NativeWindow.supportsTransparency` is `true`, transparency in
@@ -139,13 +159,51 @@ class NativeWindow extends EventDispatcher
 
 		Note: The value of this property might change while an application is
 		running, based on user preferences set for the operating system.
+
+		_OpenFL target support:_ This needs Lime 8.4.0 or later, and is `false`
+		on Linux, where it depends on the window manager. A window that asks for
+		transparency gets it there too, where the window manager allows it.
 	**/
 	public static var supportsTransparency(get, never):Bool;
 
 	@:noCompletion private static function get_supportsTransparency():Bool
 	{
+		#if (lime >= "8.4.0" && (windows || mac))
+		return isSupported;
+		#else
 		return false;
+		#end
 	}
+
+	/**
+		The largest size a window can have, as a new Point object each time. A
+		new window has it as its `maxSize`.
+	**/
+	public static var systemMaxSize(get, never):Point;
+
+	@:noCompletion private static function get_systemMaxSize():Point
+	{
+		// What a Lime window without a maximum size has
+		return new Point(0x7FFFFFFF, 0x7FFFFFFF);
+	}
+
+	/**
+		The smallest size a window can have, as a new Point object each time. A
+		new window has it as its `minSize`.
+
+		_OpenFL target support:_ Except when targeting AIR, this is 0 by 0, as
+		the size of a window is that of its content. The system may keep a window
+		with system chrome larger than that.
+	**/
+	public static var systemMinSize(get, never):Point;
+
+	@:noCompletion private static function get_systemMinSize():Point
+	{
+		return new Point(0, 0);
+	}
+
+	// The open windows from the last to the front one, which Lime can't tell
+	@:noCompletion private static var __order:Array<NativeWindow> = [];
 
 	@:noCompletion private var __initOptions:NativeWindowInitOptions;
 	@:noCompletion private var __window:Window;
@@ -162,6 +220,7 @@ class NativeWindow extends EventDispatcher
 	@:noCompletion private var __previousHeight:Int;
 	@:noCompletion private var __previousDisplayState:NativeWindowDisplayState;
 	@:noCompletion private var __active:Bool = false;
+	@:noCompletion private var __alwaysInFront:Bool = false;
 	@:noCompletion private var __ownedWindows:Vector<NativeWindow> = new Vector();
 	@:noCompletion private var __skipClosingEvent:Bool = false;
 	@:noCompletion private var __mouseButtonDown:Bool = false;
@@ -181,7 +240,8 @@ class NativeWindow extends EventDispatcher
 
 		The settings defined in the `initOptions` parameter cannot be changed
 		after the window is created. Invalid `initOptions` settings will cause
-		an illegal operation error to be thrown. Settings that are valid but not
+		an error to be thrown: a transparent window, and one of the lightweight
+		type, cannot have system chrome. Settings that are valid but not
 		available on the current system will not throw an exception. The window
 		capabilities specific to the current operating system can be detected,
 		if desired, using the static `NativeWindow` members such as
@@ -193,13 +253,27 @@ class NativeWindow extends EventDispatcher
 		to `true` or call `activate()` until the window changes are finished.
 
 		Note: On non-AIR targets, a `renderMode` of `"cpu"` renders the window
-		with software, `"direct"` or `"gpu"` with OpenGL, and `"auto"` or `null`
-		as the main application window renders.
+		with software, `"direct"` or `"gpu"` with OpenGL, and `"auto"` as the
+		main application window renders.
 	**/
 	public function new(initOptions:NativeWindowInitOptions)
 	{
 		super();
+
+		if (initOptions.systemChrome != NONE)
+		{
+			if (initOptions.transparent)
+			{
+				throw new Error("Illegal window settings.  Transparent windows are only supported when systemChrome is set to \"none\".");
+			}
+			else if (initOptions.type == LIGHTWEIGHT)
+			{
+				throw new Error("Illegal window settings.  Lightweight windows are only supported when systemChrome is set to \"none\".");
+			}
+		}
+
 		__initOptions = initOptions;
+		__type = initOptions.type;
 		if (__initOptions.__window != null)
 		{
 			__window = __initOptions.__window;
@@ -224,6 +298,9 @@ class NativeWindow extends EventDispatcher
 				fullscreen: false,
 				frameRate: app.window.stage.frameRate,
 				borderless: __initOptions.systemChrome == NONE,
+				#if (lime >= "8.4.0")
+				transparent: __initOptions.transparent,
+				#end
 				context:
 				{
 					hardware: __usesHardware(app)
@@ -234,6 +311,7 @@ class NativeWindow extends EventDispatcher
 			if (__initOptions.owner != null)
 			{
 				__initOptions.owner.__ownedWindows.push(this);
+				__updateAlwaysInFront();
 			}
 		}
 		__previousX = __window.x;
@@ -249,6 +327,7 @@ class NativeWindow extends EventDispatcher
 		__window.stage.nativeWindow = this;
 
 		NativeApplication.nativeApplication.__openedWindows.push(this);
+		__order.push(this);
 		__window.onActivate.add(window_onActivate);
 		__window.onDeactivate.add(window_onDeactivate);
 		__window.onFocusIn.add(window_onFocusIn);
@@ -261,6 +340,34 @@ class NativeWindow extends EventDispatcher
 		__window.onClose.add(window_onClose);
 		__window.onMouseDown.add(window_onMouseDown, 0x7FFFFFFF);
 		__window.onMouseUp.add(window_onMouseUp);
+	}
+
+	/**
+		Specifies whether this window will always be in front of other windows
+		(including those of other applications).
+
+		A window that has an owner is always in front while its owner is, and
+		setting its own property changes nothing.
+
+		Notes:
+
+		- Windows that are always in front are ordered among themselves as other
+		windows are.
+		- _OpenFL target support:_ Except when targeting AIR, Lime 8.4.0 or later
+		is needed for this to have an effect.
+	**/
+	public var alwaysInFront(get, set):Bool;
+
+	@:noCompletion private function get_alwaysInFront():Bool
+	{
+		return __initOptions.owner != null ? __initOptions.owner.alwaysInFront : __alwaysInFront;
+	}
+
+	@:noCompletion private function set_alwaysInFront(value:Bool):Bool
+	{
+		__alwaysInFront = value;
+		if (!__closed) __updateAlwaysInFront();
+		return value;
 	}
 
 	/**
@@ -277,7 +384,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __type;
 	}
@@ -299,7 +406,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __window.stage;
 	}
@@ -332,7 +439,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __window.x;
 	}
@@ -341,7 +448,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __window.x = Std.int(value);
 	}
@@ -374,7 +481,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __window.y;
 	}
@@ -383,7 +490,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __window.y = Std.int(value);
 	}
@@ -421,7 +528,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		#if (lime < "8.1.0")
 		if (!__opened)
@@ -436,7 +543,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		#if (lime < "8.1.0")
 		if (!__opened)
@@ -482,7 +589,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		#if (lime < "8.1.0")
 		if (!__opened)
@@ -497,7 +604,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		#if (lime < "8.1.0")
 		if (!__opened)
@@ -558,7 +665,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return new Rectangle(__window.x, __window.y, __window.width, __window.height);
 	}
@@ -567,7 +674,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		__window.move(Std.int(value.x), Std.int(value.y));
 		__window.resize(Std.int(value.width), Std.int(value.height));
@@ -586,7 +693,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __window.title;
 	}
@@ -595,7 +702,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __window.title = value;
 	}
@@ -669,7 +776,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		#if (lime < "8.1.0")
 		return __opened;
@@ -683,7 +790,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		#if (lime < "8.1.0")
 		if (!__opened)
@@ -700,6 +807,8 @@ class NativeWindow extends EventDispatcher
 		}
 		return __opened;
 		#else
+		// A window that is shown comes in front of the others
+		if (value && !__window.visible) __moveToFrontOfOrder();
 		return __window.visible = value;
 		#end
 	}
@@ -718,7 +827,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __initOptions.systemChrome;
 	}
@@ -732,7 +841,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		if (__window.minimized)
 		{
@@ -756,7 +865,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __active;
 	}
@@ -803,7 +912,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __initOptions.maximizable;
 	}
@@ -822,7 +931,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __initOptions.minimizable;
 	}
@@ -844,7 +953,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __initOptions.owner;
 	}
@@ -883,7 +992,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __initOptions.renderMode;
 	}
@@ -899,7 +1008,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return __initOptions.resizable;
 	}
@@ -929,9 +1038,9 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
-		return false;
+		return __initOptions.transparent;
 	}
 
 	#if (lime >= "8.1.0")
@@ -961,7 +1070,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return new Point(__window.minWidth, __window.minHeight);
 	}
@@ -970,7 +1079,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		__window.setMinSize(Std.int(value.x), Std.int(value.y));
 		return value;
@@ -1017,7 +1126,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		return new Point(__window.maxWidth, __window.maxHeight);
 	}
@@ -1026,7 +1135,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		__window.setMaxSize(Std.int(value.x), Std.int(value.y));
 		return value;
@@ -1050,7 +1159,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		visible = true;
 		__window.focus();
@@ -1088,10 +1197,28 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			return;
 		}
 		__skipClosingEvent = true;
 		__window.close();
+	}
+
+	/**
+		Converts a point of this window's stage to a point of the desktop.
+
+		@param globalPoint A point in the coordinates of the stage, which are the
+						   global coordinates of its display objects.
+		@return The same point in the coordinates of the desktop, as the bounds of
+				a window and those of a Screen object are, or `null` for `null`.
+	**/
+	public function globalToScreen(globalPoint:Point):Point
+	{
+		if (globalPoint == null) return null;
+
+		var stage = __window.stage;
+		var point = stage.__displayMatrix.transformPoint(globalPoint);
+		point.setTo(point.x / __window.scale + __window.x, point.y / __window.scale + __window.y);
+		return point;
 	}
 
 	/**
@@ -1124,7 +1251,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		__window.minimized = true;
 	}
@@ -1162,7 +1289,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		__window.maximized = true;
 	}
@@ -1186,7 +1313,7 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		if (__window.maximized)
 		{
@@ -1198,11 +1325,157 @@ class NativeWindow extends EventDispatcher
 		}
 	}
 
+	/**
+		Asks for the user's attention: on Windows and Linux the button of the
+		window in the task bar flashes, on macOS the dock icon bounces.
+
+		For `NotificationType.INFORMATIONAL` this is brief, while for
+		`NotificationType.CRITICAL` it goes on until the user activates the
+		window. It does nothing for a window that is active.
+
+		_OpenFL target support:_ This needs Lime 8.4.0 or later, see
+		`NativeWindow.supportsNotification`.
+
+		@param type The urgency, one of the constants of the NotificationType
+					class.
+		@throws TypeError The type is `null` (#2007).
+	**/
+	public function notifyUser(type:NotificationType):Void
+	{
+		if (type == null) throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
+
+		#if (lime >= "8.4.0")
+		if (!__closed) __window.flash(type == CRITICAL ? WindowFlashMode.UNTIL_FOCUSED : WindowFlashMode.BRIEFLY);
+		#end
+	}
+
+	/**
+		Sends this window directly behind another one, without activating it. The
+		windows it owns stay in front of it.
+
+		_OpenFL target support:_ This needs Lime 8.4.0 or later.
+
+		@param window A window of this application.
+		@return `true` if the window was sent there, `false` if one of the two is
+				hidden, minimized or closed, or if this window is owned by the
+				other one, which it must be in front of.
+		@throws TypeError The window is `null` (#1009).
+	**/
+	public function orderInBackOf(window:NativeWindow):Bool
+	{
+		if (!__canOrder()) return false;
+		if (window == null) throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
+		if (window == this) return true;
+		if (!window.__canOrder() || __isOwnedBy(window)) return false;
+
+		#if (lime >= "8.4.0")
+		if (!__window.orderBelow(window.__window)) return false;
+		__moveInOrder(window, 0);
+		__orderOwnedWindows();
+		#end
+		return true;
+	}
+
+	/**
+		Brings this window directly in front of another one, without activating
+		it. The windows it owns stay in front of it.
+
+		_OpenFL target support:_ This needs Lime 8.4.0 or later.
+
+		@param window A window of this application.
+		@return `true` if the window was brought there, `false` if one of the two
+				is hidden, minimized, closed or the same, or if this window owns
+				the other one, which must be in front of it.
+		@throws TypeError The window is `null` (#1009).
+	**/
+	public function orderInFrontOf(window:NativeWindow):Bool
+	{
+		if (!__canOrder()) return false;
+		if (window == null) throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
+		if (window == this || !window.__canOrder() || window.__isOwnedBy(this)) return false;
+
+		#if (lime >= "8.4.0")
+		if (!__window.orderAbove(window.__window)) return false;
+		__moveInOrder(window, 1);
+		__orderOwnedWindows();
+		#end
+		return true;
+	}
+
+	/**
+		Sends this window behind any other visible windows, without activating
+		another one. The windows it owns stay in front of it, and its owner goes
+		behind it.
+
+		_OpenFL target support:_ This needs Lime 8.4.0 or later.
+
+		@return `true` if the window was sent there, `false` if it is hidden,
+				minimized or closed.
+	**/
+	public function orderToBack():Bool
+	{
+		if (!__canOrder()) return false;
+
+		#if (lime >= "8.4.0")
+		// The owner must be behind this window, and there is nothing behind the last one
+		if (__initOptions.owner != null) return __initOptions.owner.orderToBack();
+		if (!__window.orderToBack()) return false;
+		__order.remove(this);
+		__order.unshift(this);
+		__orderOwnedWindows();
+		#end
+		return true;
+	}
+
+	/**
+		Brings this window in front of any other visible windows, without
+		activating it. The windows it owns stay in front of it.
+
+		_OpenFL target support:_ This needs Lime 8.4.0 or later.
+
+		@return `true` if the window was brought there, `false` if it is hidden,
+				minimized or closed.
+	**/
+	public function orderToFront():Bool
+	{
+		if (!__canOrder()) return false;
+
+		#if (lime >= "8.4.0")
+		var activeWindow = NativeApplication.nativeApplication.activeWindow;
+		var front:NativeWindow = null;
+
+		if (activeWindow != null && activeWindow != this)
+		{
+			for (window in __order)
+			{
+				if (window != this && window.alwaysInFront == alwaysInFront && window.__canOrder()) front = window;
+			}
+		}
+
+		if (front != null)
+		{
+			if (!__window.orderAbove(front.__window)) return false;
+		}
+		else
+		{
+			// Becoming one of the windows that are, or are not, always in front puts a window before all of them, those of
+			// other applications too. It activates the window as well on Windows, which the active window must not notice.
+			var alwaysOnTop = __window.alwaysOnTop;
+			__window.alwaysOnTop = !alwaysOnTop;
+			__window.alwaysOnTop = alwaysOnTop;
+		}
+
+		__moveToFrontOfOrder();
+		__orderOwnedWindows();
+		#end
+		return true;
+	}
+
 	public function startMove():Bool
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		if (__moveInProgress)
 		{
@@ -1224,6 +1497,52 @@ class NativeWindow extends EventDispatcher
 	}
 
 	/**
+		Starts a resize of this window by the user, from an edge or a corner. It
+		goes on until the button of the pointing device is released, so call it
+		from a listener of a `mouseDown` event.
+
+		This is for windows without system chrome, which have no border to resize
+		them by. It works for a window that is not `resizable` too.
+
+		_OpenFL target support:_ This needs Lime 8.4.0 or later. Except when
+		targeting AIR, no `resizing` events are dispatched, and on Windows and
+		macOS the method returns once the button is released.
+
+		@param edgeOrCorner Where to resize the window from, one of the constants
+							of the NativeWindowResize class.
+		@return `true` if the resize started. Except when targeting AIR, this is
+				`false` while the button is not down.
+		@throws ArgumentError The edge or corner is unknown (#2004).
+	**/
+	public function startResize(edgeOrCorner:NativeWindowResize = BOTTOM_RIGHT):Bool
+	{
+		if (__closed)
+		{
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
+		}
+
+		#if (lime >= "8.4.0")
+		var edge = switch (edgeOrCorner)
+		{
+			case BOTTOM: WindowEdge.BOTTOM;
+			case BOTTOM_LEFT: WindowEdge.BOTTOM_LEFT;
+			case BOTTOM_RIGHT: WindowEdge.BOTTOM_RIGHT;
+			case LEFT: WindowEdge.LEFT;
+			case RIGHT: WindowEdge.RIGHT;
+			case TOP: WindowEdge.TOP;
+			case TOP_LEFT: WindowEdge.TOP_LEFT;
+			case TOP_RIGHT: WindowEdge.TOP_RIGHT;
+			case NONE: return true;
+			default: throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
+		return __window.startResize(edge);
+		#else
+		return false;
+		#end
+	}
+
+	/**
 		Returns a list of the NativeWindow objects that are owned by this
 		window.
 
@@ -1235,10 +1554,71 @@ class NativeWindow extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new Error(ERROR_CLOSED, 3200);
+			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
 		// don't allow the original value to be edited externally
 		return __ownedWindows.copy();
+	}
+
+	@:noCompletion private function __canOrder():Bool
+	{
+		#if (lime >= "8.4.0")
+		return !__closed && __window.visible && !__window.minimized;
+		#else
+		return false;
+		#end
+	}
+
+	@:noCompletion private function __isOwnedBy(window:NativeWindow):Bool
+	{
+		var owner = __initOptions.owner;
+
+		while (owner != null && owner != window)
+		{
+			owner = owner.__initOptions.owner;
+		}
+
+		return owner != null;
+	}
+
+	#if (lime >= "8.4.0")
+	// Lime's windows have no owner, which the system would keep behind the windows it owns
+	@:noCompletion private function __orderOwnedWindows():Void
+	{
+		for (window in __ownedWindows)
+		{
+			if (window.__canOrder())
+			{
+				window.__window.orderAbove(__window);
+				window.__moveInOrder(this, 1);
+				window.__orderOwnedWindows();
+			}
+		}
+	}
+	#end
+
+	@:noCompletion private function __moveInOrder(window:NativeWindow, offset:Int):Void
+	{
+		__order.remove(this);
+		__order.insert(__order.indexOf(window) + offset, this);
+	}
+
+	@:noCompletion private function __moveToFrontOfOrder():Void
+	{
+		__order.remove(this);
+		__order.push(this);
+	}
+
+	@:noCompletion private function __updateAlwaysInFront():Void
+	{
+		#if (lime >= "8.4.0")
+		if (__window.alwaysOnTop != alwaysInFront) __window.alwaysOnTop = alwaysInFront;
+		#end
+
+		for (window in __ownedWindows)
+		{
+			window.__updateAlwaysInFront();
+		}
 	}
 
 	@:noCompletion private function window_onActivate():Void
@@ -1268,6 +1648,10 @@ class NativeWindow extends EventDispatcher
 
 		__active = true;
 		NativeApplication.nativeApplication.__activeWindow = this;
+		__moveToFrontOfOrder();
+		#if (lime >= "8.4.0")
+		__orderOwnedWindows();
+		#end
 
 		#if openfl_pool_events
 		var activateEvent = Event.__pool.get();
@@ -1449,6 +1833,7 @@ class NativeWindow extends EventDispatcher
 		{
 			NativeApplication.nativeApplication.__openedWindows.splice(index, 1);
 		}
+		__order.remove(this);
 
 		#if openfl_pool_events
 		var closeEvent = Event.__pool.get();

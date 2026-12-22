@@ -10,6 +10,9 @@ import openfl.accessibility.AccessibilityImplementation;
 import openfl.accessibility.AccessibilityProperties;
 import openfl.display3D.Context3D;
 import openfl.display.Application as OpenFLApplication;
+#if (!flash_doc_gen || air_doc_gen)
+import openfl.desktop.NativeDragManager;
+#end
 import openfl.errors.ArgumentError;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.TypeError;
@@ -56,6 +59,9 @@ import lime.ui.MouseWheelMode;
 import lime.ui.Window;
 #if (lime >= "8.3.0")
 import lime.system.Orientation;
+#end
+#if (lime >= "8.4.0")
+import lime.ui.DragData;
 #end
 #end
 #if hxtelemetry
@@ -191,6 +197,7 @@ typedef Element = Dynamic;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.desktop.NativeDragManager)
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display.DisplayObjectRenderer)
 @:access(openfl.display.LoaderInfo)
@@ -1276,6 +1283,31 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	}
 
 	/**
+		Gives the focus to an object, saying from which direction it comes. An
+		object with parts of its own that can have the focus, such as a component,
+		can choose its first or last part by the `direction` property of the
+		`focusIn` event.
+
+		Setting the `focus` property gives the focus from the direction
+		`FocusDirection.NONE`.
+
+		@param objectToFocus The object to focus, or `null` to clear the focus.
+		@param direction     The direction, one of the constants of the
+							 FocusDirection class.
+		@throws ArgumentError The direction is unknown (#2004).
+	**/
+	public function assignFocus(objectToFocus:InteractiveObject, direction:FocusDirection):Void
+	{
+		switch (direction)
+		{
+			case BOTTOM, NONE, TOP:
+				__setFocus(objectToFocus, direction);
+			default:
+				throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+	}
+
+	/**
 		Calling the `invalidate()` method signals Flash runtimes to
 		alert display objects on the next opportunity it has to render the display
 		list (for example, when the playhead advances to a new frame). After you
@@ -1319,6 +1351,31 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	public override function localToGlobal(pos:Point):Point
 	{
 		return pos.clone();
+	}
+
+	/**
+		Turns the stage so that it is wider than high, or higher than wide,
+		whichever way the device is held.
+
+		_OpenFL target support:_ Except when targeting AIR on a mobile device, the
+		stage is not turned. The orientation may be restricted at build-time in a
+		project.xml file, using `<app orientation="landscape"/>` or
+		`<app orientation="portrait"/>`.
+
+		@param newAspectRatio The new aspect ratio, one of the constants of the
+							  StageAspectRatio class.
+		@throws ArgumentError The aspect ratio is unknown (#2004).
+
+		@see `Stage.supportsOrientationChange`
+	**/
+	public function setAspectRatio(newAspectRatio:StageAspectRatio):Void
+	{
+		switch (newAspectRatio)
+		{
+			case ANY, LANDSCAPE, PORTRAIT:
+			default:
+				throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
 	}
 
 	/**
@@ -2189,6 +2246,13 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		window.onActivate.add(__onLimeWindowActivate.bind(window));
 		window.onClose.add(__onLimeWindowClose.bind(window), false, -9000);
 		window.onDeactivate.add(__onLimeWindowDeactivate.bind(window));
+		#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
+		window.onDragEnter.add(__onLimeDragEnter.bind(window));
+		window.onDragLeave.add(__onLimeDragLeave.bind(window));
+		window.onDragOver.add(__onLimeDragOver.bind(window));
+		window.onDrop.add(__onLimeDrop.bind(window));
+		if (NativeDragManager.__listening) window.dropTarget = true;
+		#end
 		window.onDropFile.add(__onLimeWindowDropFile.bind(window));
 		window.onEnter.add(__onLimeWindowEnter.bind(window));
 		window.onExpose.add(__onLimeWindowExpose.bind(window));
@@ -2215,6 +2279,36 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		__onLimeWindowCreate(window);
 	}
+
+	#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
+	@:noCompletion private function __onLimeDragEnter(window:Window, data:DragData, x:Float, y:Float):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		NativeDragManager.__onDragEnter(this, data, Std.int(x * window.scale), Std.int(y * window.scale));
+	}
+
+	@:noCompletion private function __onLimeDragLeave(window:Window):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		NativeDragManager.__onDragLeave(this);
+	}
+
+	@:noCompletion private function __onLimeDragOver(window:Window, x:Float, y:Float):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		NativeDragManager.__onDragOver(this, Std.int(x * window.scale), Std.int(y * window.scale));
+	}
+
+	@:noCompletion private function __onLimeDrop(window:Window, data:DragData, x:Float, y:Float):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		NativeDragManager.__onDrop(this, data);
+	}
+	#end
 
 	@:noCompletion private function __onLimeGamepadAxisMove(gamepad:Gamepad, axis:GamepadAxis, value:Float):Void
 	{
@@ -3099,6 +3193,20 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __renderAfterEvent():Void {}
 	#end
 
+	// What a pointer at x and y is over, the stage first, as a mouse event would find it. point receives the position on
+	// the stage
+	@:noCompletion private function __getStackUnderPoint(x:Float, y:Float, point:Point):Array<DisplayObject>
+	{
+		point.setTo(x, y);
+		__displayMatrix.__transformInversePoint(point);
+
+		__mouseX = point.x;
+		__mouseY = point.y;
+
+		var stack:Array<DisplayObject> = [];
+		return __hitTest(point.x, point.y, true, stack, true, this) ? stack : [this];
+	}
+
 	@:noCompletion private function __onMouse(type:String, x:Float, y:Float, button:Int):Void
 	{
 		if (button > 2) return;
@@ -3589,6 +3697,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		Point.__pool.release(targetPoint);
 		Point.__pool.release(localPoint);
+
+		#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
+		// A drag that a listener of the event asked for lasts until the button is released, on Windows even within this call
+		NativeDragManager.__begin();
+		#end
 	}
 
 	#if lime
@@ -4527,6 +4640,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 	@:noCompletion private function set_focus(value:InteractiveObject):InteractiveObject
 	{
+		return __setFocus(value, NONE);
+	}
+
+	@:noCompletion private function __setFocus(value:InteractiveObject, direction:FocusDirection):InteractiveObject
+	{
 		if (value != __focus || (value == null && __cacheFocus != null))
 		{
 			var oldFocus = __focus;
@@ -4544,7 +4662,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 			if (value != null)
 			{
-				var event = new FocusEvent(FocusEvent.FOCUS_IN, true, false, oldFocus, false, 0);
+				var event = new FocusEvent(FocusEvent.FOCUS_IN, true, false, oldFocus, false, 0, direction);
 				var stack = new Array<DisplayObject>();
 				value.__getInteractive(stack);
 				stack.reverse();
