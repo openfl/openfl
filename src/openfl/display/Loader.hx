@@ -5,6 +5,8 @@ import openfl.display._internal.AssetManifestLoader;
 import openfl.display._internal.BitmapDataLoader;
 import openfl.display._internal.ScriptLoader;
 import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
+import openfl.events.AsyncErrorEvent;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.events.ProgressEvent;
@@ -403,7 +405,7 @@ class Loader extends DisplayObjectContainer
 	**/
 	public function load(request:URLRequest, context:LoaderContext = null):Void
 	{
-		unload();
+		var parent = __useContext(context);
 
 		var openEvent:Event = new Event(Event.OPEN);
 		contentLoaderInfo.dispatchEvent(openEvent);
@@ -479,7 +481,7 @@ class Loader extends DisplayObjectContainer
 
 		if (future != null)
 		{
-			future.onComplete(Loader_onComplete);
+			future.onComplete(function(content) Loader_onComplete(content, parent));
 			future.onProgress(Loader_onProgress);
 			future.onError(Loader_onError);
 		}
@@ -575,6 +577,9 @@ class Loader extends DisplayObjectContainer
 	**/
 	public function loadBytes(buffer:ByteArray, context:LoaderContext = null):Void
 	{
+		var parent = __useContext(context);
+		__unloaded = false;
+
 		var future:Future<DisplayObject> = null;
 		var i = __registeredLoaders.length;
 		var loader:IDisplayObjectLoader = null;
@@ -589,7 +594,7 @@ class Loader extends DisplayObjectContainer
 
 		if (future != null)
 		{
-			future.onComplete(Loader_onComplete);
+			future.onComplete(function(content) Loader_onComplete(content, parent));
 			future.onProgress(Loader_onProgress);
 			future.onError(Loader_onError);
 		}
@@ -694,8 +699,11 @@ class Loader extends DisplayObjectContainer
 			contentLoaderInfo.content = null;
 			contentLoaderInfo.bytesLoaded = 0;
 			contentLoaderInfo.bytesTotal = 0;
-			contentLoaderInfo.width = 0;
-			contentLoaderInfo.height = 0;
+			// Not known, so that the next content sets them
+			contentLoaderInfo.width = -1;
+			contentLoaderInfo.height = -1;
+			contentLoaderInfo.parameters = {};
+			contentLoaderInfo.__childSandboxBridge = null;
 			__unloaded = true;
 
 			#if openfl_pool_events
@@ -764,6 +772,73 @@ class Loader extends DisplayObjectContainer
 		}
 	}
 
+	@:noCompletion private function __addToRequestedParent(content:DisplayObject, parent:DisplayObjectContainer):Bool
+	{
+		try
+		{
+			parent.addChild(content);
+			return true;
+		}
+		catch (error:Dynamic)
+		{
+			contentLoaderInfo.dispatchEvent(new AsyncErrorEvent(AsyncErrorEvent.ASYNC_ERROR, false, false,
+				"Error #2195: Error thrown as Loader called addChild.", error));
+			return false;
+		}
+	}
+
+	// Takes what a load needs from its context, since later changes to it do not count, and makes way for the new
+	// content. Returns the parent that the content is to have, or null.
+	@:noCompletion private function __useContext(context:LoaderContext):DisplayObjectContainer
+	{
+		var parent = context != null ? context.requestedContentParent : null;
+
+		if ((parent is Loader))
+		{
+			throw new IllegalOperationError("Error #2194: Parameter LoaderContext.requestedContentParent cannot be a Loader.", 2194);
+		}
+
+		var parameters = __copyParameters(context != null ? context.parameters : null);
+
+		for (name in Reflect.fields(parameters))
+		{
+			if (!(Reflect.field(parameters, name) is String))
+			{
+				throw new IllegalOperationError("Error #2196: Parameter LoaderContext.parameters must be an Object with only String values.", 2196);
+			}
+		}
+
+		unload();
+		contentLoaderInfo.parameters = parameters;
+
+		return parent;
+	}
+
+	@:noCompletion private function __copyParameters(source:Dynamic):Dynamic<String>
+	{
+		var result:Dynamic<String> = {};
+
+		if ((source is Array))
+		{
+			var values:Array<Dynamic> = source;
+
+			for (i in 0...values.length)
+			{
+				Reflect.setField(result, Std.string(i), values[i]);
+			}
+		}
+		// The fields of any other object, such as a Date, are no parameters
+		else if (Type.typeof(source) == TObject)
+		{
+			for (name in Reflect.fields(source))
+			{
+				Reflect.setField(result, name, Reflect.field(source, name));
+			}
+		}
+
+		return result;
+	}
+
 	@SuppressWarnings("checkstyle:Dynamic")
 	@:noCompletion private function __dispatchError(error:Dynamic):Void
 	{
@@ -781,7 +856,7 @@ class Loader extends DisplayObjectContainer
 
 	// Event Handlers
 
-	@:noCompletion private function Loader_onComplete(content:DisplayObject):Void
+	@:noCompletion private function Loader_onComplete(content:DisplayObject, parent:DisplayObjectContainer):Void
 	{
 		// TODO: Dispatch HTTPStatusEvent
 
@@ -801,7 +876,10 @@ class Loader extends DisplayObjectContainer
 			contentLoaderInfo.height = Std.int(content.height);
 		}
 
-		__addChildAt(content, 0);
+		if (parent == null || !__addToRequestedParent(content, parent))
+		{
+			__addChildAt(content, 0);
+		}
 
 		#if openfl_pool_events
 		var completeEvent = Event.__pool.get();
