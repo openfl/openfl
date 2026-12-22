@@ -160,9 +160,9 @@ class NativeMenuView
 	**/
 	public function update():Void
 	{
-		var isContextMenu = (source is ContextMenu);
+		var contextMenu:ContextMenu = (source is ContextMenu) ? cast source : null;
 		var items = source.__getVisibleItems();
-		if (isContextMenu) items = addCommands(cast source, items);
+		if (contextMenu != null) items = addCommands(contextMenu, items);
 
 		var previousRows = rows;
 		var limeItems:Array<LimeMenuItem> = [];
@@ -174,7 +174,7 @@ class NativeMenuView
 			updateRow(row);
 			rows.push(row);
 
-			if (isContextMenu && (item is ContextMenuItem) && (cast item : ContextMenuItem).separatorBefore)
+			if (contextMenu != null && (item is ContextMenuItem) && (cast item : ContextMenuItem).separatorBefore)
 			{
 				if (row.separator == null) row.separator = new LimeMenuItem("", true);
 				limeItems.push(row.separator);
@@ -437,11 +437,7 @@ class NativeMenuView
 	private function menu_onOpen():Void
 	{
 		// NativeMenu.display() dispatched the events of a menu that is popped up, to know whether to show it
-		if (openingDispatched)
-		{
-			openingDispatched = false;
-			return;
-		}
+		if (openingDispatched) return;
 
 		source.__dispatchOpening();
 		update();

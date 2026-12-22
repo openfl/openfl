@@ -242,6 +242,13 @@ class NativeMenuItemTest extends MenuTest
 		a.submenu = submenu;
 		Assert.equals(submenu, a.submenu);
 		Assert.equals(menu, submenu.parent);
+
+		// The item it is given to takes it, even if that item has it already
+		other.addItem(b);
+		b.submenu = submenu;
+		Assert.isNull(a.submenu);
+		Assert.equals(submenu, b.submenu);
+		Assert.equals(other, submenu.parent);
 	}
 
 	#if !flash
