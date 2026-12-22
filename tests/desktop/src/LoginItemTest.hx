@@ -185,12 +185,9 @@ class LoginItemTest extends Test
 	{
 		var application = NativeApplication.nativeApplication;
 		Assert.equals(LoginItem.isSupported(), NativeApplication.supportsStartAtLogin);
-		#if (neko || hl)
-		// Neko or HashLink would be started, not the script
-		if (Path.extension(Sys.programPath()) != "exe") Assert.isFalse(NativeApplication.supportsStartAtLogin);
-		#elseif desktop
-		Assert.isTrue(NativeApplication.supportsStartAtLogin);
-		#end
+		// Neko or HashLink would be started, not the script, unless the script is a program of its own
+		var extension = Path.extension(Sys.programPath());
+		Assert.equals(#if desktop extension != "n" && extension != "hl" #else false #end, NativeApplication.supportsStartAtLogin);
 
 		Assert.isFalse(application.startAtLogin);
 		application.startAtLogin = true;
