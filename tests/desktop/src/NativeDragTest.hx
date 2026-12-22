@@ -6,6 +6,7 @@ import lime.graphics.Image;
 import lime.system.ClipboardFormat;
 import lime.ui.DragData;
 import lime.ui.DropAction;
+import openfl.Lib;
 import openfl.desktop.Clipboard;
 import openfl.desktop.ClipboardFormats;
 import openfl.desktop.NativeDragActions;
@@ -14,15 +15,52 @@ import openfl.desktop.NativeDragOptions;
 import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
 import openfl.display.InteractiveObject;
+import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.display.Stage;
+import openfl.display.Window;
 import openfl.events.EventType;
 import openfl.events.MouseEvent;
 import openfl.events.NativeDragEvent;
+import openfl.events.UncaughtErrorEvent;
 import openfl.geom.Point;
 import openfl.ui.Mouse;
 import utest.Assert;
 import utest.Test;
+
+/**
+	A window that is not one of the system's, and notes the drags it is asked for.
+**/
+private class DragWindow extends Window
+{
+	public var calls:Array<{data:DragData, image:Image, x:Int, y:Int, actions:DropAction}>;
+
+	public override function doDragDrop(data:DragData, image:Image = null, offsetX:Int = 0, offsetY:Int = 0, actions:DropAction = COPY):Future<DropAction>
+	{
+		calls.push({data: data, image: image, x: offsetX, y: offsetY, actions: actions});
+		return Future.withValue(DropAction.NONE);
+	}
+}
+
+/**
+	The data of a drag with a text and a picture, which notes what is read of it.
+**/
+private class CountedData extends DragData
+{
+	public var image:Image;
+	public var reads:Array<Int>;
+
+	public override function getData(format:ClipboardFormat):Dynamic
+	{
+		reads.push(format);
+		return format == ClipboardFormat.IMAGE ? image : "text";
+	}
+
+	public override function hasFormat(format:ClipboardFormat):Bool
+	{
+		return format == ClipboardFormat.TEXT || format == ClipboardFormat.IMAGE;
+	}
+}
 
 /**
 	Drags over a stage without a window, with what the system would do played by
@@ -430,6 +468,7 @@ class NativeDragTest extends Test
 		{
 			// Its own formats are not the system's
 			Assert.isFalse(data.hasFormat(ClipboardFormat.HTML));
+			Assert.equals("hello", data.getData(ClipboardFormat.TEXT));
 			enter(new DragData(), 99, 100);
 			over(99, 100);
 			return drop(new DragData());
@@ -581,10 +620,27 @@ class NativeDragTest extends Test
 		Assert.equals("one,one,one", read.join(","));
 	}
 
+	public function test_aPictureIsReadOnlyWhenItIsAskedFor()
+	{
+		var data:CountedData = Type.createEmptyInstance(CountedData);
+		data.allowedActions = COPY;
+		data.reads = [];
+		data.image = new BitmapData(3, 2).image;
+		var clipboard:Clipboard = null;
+		onDrag = function(event) clipboard = event.clipboard;
+		enter(data, 99, 100);
+		Assert.same([(ClipboardFormat.TEXT : Int)], data.reads);
+
+		var picture:BitmapData = clipboard.getData(ClipboardFormats.BITMAP_FORMAT);
+		Assert.equals(3, picture.width);
+		Assert.same([(ClipboardFormat.TEXT : Int), (ClipboardFormat.IMAGE : Int)], data.reads);
+		leave();
+	}
+
 	public function test_allowedActionsOfAnotherApplication()
 	{
 		// The first of copy, move and link that is allowed
-		for (expected in ["1 copy true false false", "2 move false true false", "4 link false false true", "6 move false true true", "5 copy true false true"])
+		for (expected in ["1 copy true false false", "2 move false true false", "4 link false false true", "6 move false true true", "5 copy true false true", "0 none false false false"])
 		{
 			var actions:Int = Std.parseInt(expected);
 			var given = null;
@@ -725,6 +781,131 @@ class NativeDragTest extends Test
 		over(99, 100);
 		Assert.equals("false false false false true", keys);
 		leave();
+	}
+
+	public function test_overShapes()
+	{
+		// As the mouse, a drag is over what is drawn, and a Shape object counts as the object it is in
+		var circle = new Sprite();
+		circle.name = "circle";
+		circle.graphics.beginFill(0x00FF00);
+		circle.graphics.drawCircle(100, 100, 100);
+		root.addChild(circle);
+		var shape = new Shape();
+		shape.graphics.beginFill(0x0000FF);
+		shape.graphics.drawRect(0, 0, 200, 50);
+		b.addChild(shape);
+
+		enter(text("one"), 100, 100);
+		Assert.equals("Enter circle 100,100 100,100 null copy copy", log[2]);
+		log = [];
+		over(4, 4);
+		Assert.equals("Enter a 4,4 4,4 null copy copy", log[1]);
+		log = [];
+		over(300, 20);
+		Assert.equals("Enter b 100,20 300,20 null copy copy", log[1]);
+		leave();
+	}
+
+	public function test_anObjectThatIsRemovedMeanwhile()
+	{
+		var types = [];
+		a.addEventListener(NativeDragEvent.NATIVE_DRAG_EXIT, function(event) types.push(event.type + " " + nameOf(event.target)));
+		enter(text("one"), 99, 100);
+		log = [];
+		root.removeChild(a);
+		over(248, 100);
+		// It hears that the drag has left it, and what it was in does not, as for any event
+		Assert.equals("nativeDragExit a", types.join(","));
+		check([
+			"Enter b 48,100 248,100 null copy copy",
+			"Over stage 248,100 248,100 null copy copy",
+			"Over root 248,100 248,100 null copy copy"
+		]);
+		leave();
+	}
+
+	public function test_anErrorOfAListener()
+	{
+		var errors:Array<String> = [];
+		var note = function(event:UncaughtErrorEvent):Void
+		{
+			errors.push(Std.string(event.error));
+			event.preventDefault();
+		};
+		var uncaughtErrorEvents = Lib.current.loaderInfo.uncaughtErrorEvents;
+		uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, note);
+		onDrag = function(event) if (event.type == NativeDragEvent.NATIVE_DRAG_ENTER && event.target == a) throw "of a listener";
+		enter(text("one"), 99, 100);
+		uncaughtErrorEvents.removeEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, note);
+		Assert.equals("of a listener", errors.join(","));
+		Assert.isTrue(NativeDragManager.isDragging);
+		leave();
+	}
+
+	public function test_nothingIsKeptOfADragThatIsOver()
+	{
+		accept(a);
+		enter(text("one"), 99, 100);
+		over(99, 100);
+		drop(text("one"));
+		enter(text("one"), 99, 100);
+		over(99, 100);
+		leave();
+		for (kept in ([
+			NativeDragManager.__acceptedBy,
+			NativeDragManager.__droppedOn,
+			NativeDragManager.__overClipboard,
+			NativeDragManager.__overStack,
+			NativeDragManager.__overStage,
+			NativeDragManager.__under
+		] : Array<Dynamic>))
+		{
+			Assert.isNull(kept);
+		}
+	}
+
+	public function test_dragOverAnotherWindow()
+	{
+		// Every stage hears of the drags over every window
+		var other:Window = Type.createEmptyInstance(Window);
+		stage.__onLimeDragEnter(other, text("one"), 99, 100);
+		check([]);
+		Assert.isFalse(NativeDragManager.isDragging);
+
+		accept(a);
+		enter(text("one"), 99, 100);
+		log = [];
+		stage.__onLimeDragOver(other, 99, 100);
+		stage.__onLimeDrop(other, text("one"), 99, 100);
+		stage.__onLimeDragLeave(other);
+		check([]);
+		Assert.isTrue(NativeDragManager.isDragging);
+		leave();
+	}
+
+	public function test_startDrag_asksTheWindow()
+	{
+		var window = stage.window;
+		var dragWindow:DragWindow = Type.createEmptyInstance(DragWindow);
+		dragWindow.calls = [];
+		var data = new DragData();
+		var bitmapData = new BitmapData(20, 10);
+		stage.window = dragWindow;
+		startDrag(stage, data, 3, -4, COPY | LINK);
+		NativeDragManager.__dragImage = bitmapData;
+		startDrag(stage, data, 5, 6, MOVE);
+		NativeDragManager.__dragImage = null;
+		stage.window = window;
+
+		Assert.equals(2, dragWindow.calls.length);
+		var first = dragWindow.calls[0];
+		Assert.isTrue(first.data == data);
+		Assert.isNull(first.image);
+		Assert.equals("3,-4,5", [first.x, first.y, (first.actions : Int)].join(","));
+		var second = dragWindow.calls[1];
+		Assert.isTrue(second.image == bitmapData.image);
+		Assert.equals("5,6,2", [second.x, second.y, (second.actions : Int)].join(","));
 	}
 
 	public function test_eventsWithoutADragOver()

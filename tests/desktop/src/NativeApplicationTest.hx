@@ -316,6 +316,16 @@ class NativeApplicationTest extends Test
 		Assert.same(["textInput abc cancelable", "change bubbles"], events);
 	}
 
+	public function test_pasteOfLinesIntoAMultilineTextField():Void
+	{
+		if (isClipboardInUse()) return;
+		textField.multiline = true;
+		select(5, 5);
+		clipboard.setData(ClipboardFormats.TEXT_FORMAT, "a\nb\r\nc");
+		Assert.isTrue(application.paste());
+		Assert.equals("helloa|b|c", ~/\r\n|\r|\n/g.split(textField.text).join("|"));
+	}
+
 	public function test_clear():Void
 	{
 		if (isClipboardInUse()) return;
@@ -434,6 +444,18 @@ class NativeApplicationTest extends Test
 	}
 
 	#if (!flash && lime >= "8.4.0")
+	public function test_newApplication():Void
+	{
+		var fresh = new NativeApplication();
+		Assert.isFalse(fresh.executeInBackground);
+		// Nobody has been away yet, so nobody comes back
+		var types = [];
+		fresh.addEventListener(Event.USER_PRESENT, function(event:Event) types.push(event.type));
+		fresh.__updateUser(0, 1000);
+		Assert.same([], types);
+		if (fresh.__watchingUserSince != -1) lime.app.Application.current.onUpdate.remove(fresh.application_onUpdate);
+	}
+
 	public function test_timeSinceLastUserInput():Void
 	{
 		// AIR gives whole seconds

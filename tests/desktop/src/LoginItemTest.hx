@@ -8,14 +8,22 @@ import sys.io.File;
 import sys.io.Process;
 import utest.Assert;
 import utest.Test;
+#if lime
+import lime.app.Application as LimeApplication;
+#end
 
 /**
 	In a place of the test's own: the applications that really start at login are left alone.
 **/
+#if lime
+@:access(lime.app.Application)
+#end
+@:access(openfl.utils._internal.LoginItem)
 class LoginItemTest extends Test
 {
 	private static inline var MARK:String = "OpenFLLoginItemTest";
 
+	private var systemName:String;
 	private var isWindows:Bool = Sys.systemName() == "Windows";
 	private var location:String;
 	private var ownLocation:String;
@@ -23,6 +31,7 @@ class LoginItemTest extends Test
 	public function setup():Void
 	{
 		location = LoginItem.location;
+		systemName = LoginItem.systemName;
 		ownLocation = (isWindows ? "HKCU\\Software\\" : "/tmp/") + MARK + Std.random(0x3FFFFFFF);
 		LoginItem.location = ownLocation;
 	}
@@ -30,6 +39,7 @@ class LoginItemTest extends Test
 	public function teardown():Void
 	{
 		LoginItem.location = location;
+		LoginItem.systemName = systemName;
 
 		// Whatever LoginItem.location says, only what this test made is deleted, never the user's own login programs
 		if (ownLocation == null || ownLocation.indexOf(MARK) == -1) return;
@@ -98,6 +108,79 @@ class LoginItemTest extends Test
 		Assert.isFalse(LoginItem.exists());
 	}
 
+	public function test_filesOfMacAndLinux():Void
+	{
+		// The files are the same wherever they are written, so any system can play both. A program that is not the
+		// system's own never looks here
+		var directory = Path.addTrailingSlash(isWindows ? Sys.getEnv("TEMP") : "/tmp") + MARK + Std.random(0x3FFFFFFF);
+		LoginItem.location = directory;
+
+		for (system in ["Mac", "Linux"])
+		{
+			LoginItem.systemName = system;
+			Assert.isFalse(LoginItem.exists());
+			LoginItem.remove();
+
+			LoginItem.add();
+			Assert.isTrue(LoginItem.exists());
+			LoginItem.add();
+			var name = LoginItem.getName();
+			var program = Sys.programPath();
+			var file = directory + "/" + name + (system == "Mac" ? ".plist" : ".desktop");
+			Assert.same([Path.withoutDirectory(file)], FileSystem.readDirectory(directory));
+			Assert.equals(system == "Mac" ? LoginItem.getPropertyList(name, program) : LoginItem.getDesktopEntry(name, program), File.getContent(file));
+
+			LoginItem.remove();
+			Assert.isFalse(LoginItem.exists());
+			Assert.isFalse(FileSystem.exists(file));
+		}
+
+		FileSystem.deleteDirectory(directory);
+	}
+
+	public function test_locationsOfMacAndLinux():Void
+	{
+		var home = Sys.getEnv("HOME");
+		var config = Sys.getEnv("XDG_CONFIG_HOME");
+		var locate = function(system:String, home:String, config:String):String
+		{
+			LoginItem.systemName = system;
+			Sys.putEnv("HOME", home);
+			Sys.putEnv("XDG_CONFIG_HOME", config);
+			return LoginItem.getLocation();
+		};
+		var locations = [
+			locate("Mac", "/Users/a", "/b"),
+			locate("Linux", "/home/a", ""),
+			locate("Linux", "/home/a", "/b")
+		];
+		// The XDG Base Directory Specification: a variable that is empty counts as one that is not set
+		Sys.putEnv("HOME", home == null ? "" : home);
+		Sys.putEnv("XDG_CONFIG_HOME", config == null ? "" : config);
+		Assert.same(["/Users/a/Library/LaunchAgents", "/home/a/.config/autostart", "/b/autostart"], locations);
+	}
+
+	#if lime
+	public function test_nameOfTheApplication():Void
+	{
+		var application = LimeApplication.current;
+		var fake = Type.createEmptyInstance(LimeApplication);
+		LimeApplication.current = fake;
+		fake.meta = ["packageName" => "org.openfl.test"];
+		var names = [LoginItem.getName()];
+		fake.meta = ["packageName" => ""];
+		names.push(LoginItem.getName());
+		fake.meta = new Map();
+		names.push(LoginItem.getName());
+		fake.meta = null;
+		names.push(LoginItem.getName());
+		LimeApplication.current = application;
+
+		var program = Path.withoutDirectory(Path.withoutExtension(Sys.programPath()));
+		Assert.same(["org.openfl.test", program, program, program], names);
+	}
+	#end
+
 	public function test_startAtLogin():Void
 	{
 		var application = NativeApplication.nativeApplication;
@@ -116,6 +199,11 @@ class LoginItemTest extends Test
 		application.startAtLogin = false;
 		Assert.isFalse(application.startAtLogin);
 		Assert.isFalse(LoginItem.exists());
+
+		// Where it is not supported, nothing is read either
+		LoginItem.add();
+		Assert.equals(NativeApplication.supportsStartAtLogin, application.startAtLogin);
+		LoginItem.remove();
 	}
 
 	public function test_desktopEntry():Void

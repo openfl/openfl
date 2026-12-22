@@ -18,6 +18,11 @@ import lime.app.Application as LimeApplication;
 import lime.system.Clipboard as LimeClipboard;
 import lime.system.ClipboardFormat as LimeClipboardFormat;
 #end
+#if (!flash && lime >= "8.4.0" && !(js && html5))
+import lime.graphics.Image;
+import lime.system.Clipboard as LimeClipboard;
+import lime.system.ClipboardFormat as LimeClipboardFormat;
+#end
 #if air
 import flash.filesystem.File;
 #elseif sys
@@ -512,8 +517,135 @@ class ClipboardDataTest extends Test
 
 			clipboard.setDataHandler(ClipboardFormats.TEXT_FORMAT, function():Dynamic return 5);
 			Assert.isTrue(clipboard.getData(ClipboardFormats.TEXT_FORMAT) == "5");
+			clipboard.clear();
+			clipboard.setDataHandler(ClipboardFormats.TEXT_FORMAT, function():Dynamic return null);
+			Assert.isNull(clipboard.getData(ClipboardFormats.TEXT_FORMAT));
 		});
 	}
+
+	#if (!flash && lime >= "8.4.0" && !(js && html5))
+	// Puts data on the system's clipboard as another application would, and is false where there is no such clipboard, as
+	// in a program without a window
+	private function putThere(items:Array<{format:LimeClipboardFormat, data:Dynamic}>):Bool
+	{
+		LimeClipboard.clear();
+		for (item in items) LimeClipboard.setData(item.format, item.data);
+		@:privateAccess LimeClipboard.__items = new Map();
+		for (item in items)
+		{
+			if (LimeClipboard.hasFormat(item.format)) continue;
+			Assert.pass("Skipping the system's clipboard");
+			return false;
+		}
+		return true;
+	}
+
+	private function image(width:Int):Image
+	{
+		return new BitmapData(width, 2, false, 0x123456).image;
+	}
+
+	public function test_generalClipboard_replacesWhatIsThere()
+	{
+		if (!putThere([{format: HTML, data: "<b>theirs</b>"}, {format: TEXT, data: "theirs"}])) return;
+
+		var general = Clipboard.generalClipboard;
+		Assert.same([HTML_FORMAT, TEXT_FORMAT], general.formats);
+		Assert.equals("<b>theirs</b>", general.getData(HTML_FORMAT));
+		general.setData(TEXT_FORMAT, "mine");
+		Assert.same([TEXT_FORMAT], general.formats);
+		Assert.isFalse(LimeClipboard.hasFormat(HTML));
+		Assert.equals("mine", LimeClipboard.text);
+
+		// What this application puts there next joins it, in any order
+		general.setData(HTML_FORMAT, "<i>mine</i>");
+		Assert.equals("mine", LimeClipboard.text);
+		Assert.equals("<i>mine</i>", LimeClipboard.getData(HTML));
+		general.setData(TEXT_FORMAT, "changed");
+		Assert.equals("changed", LimeClipboard.text);
+		Assert.equals("<i>mine</i>", LimeClipboard.getData(HTML));
+
+		// Formats of its own stay in this application, and go with the rest
+		general.clear();
+		general.setData("com.example.own", 5);
+		Assert.isFalse(LimeClipboard.hasFormat(TEXT) && LimeClipboard.text != "");
+		general.setData(TEXT_FORMAT, "");
+		Assert.equals("", LimeClipboard.text);
+		general.setData(TEXT_FORMAT, "a\nb");
+		Assert.same(["com.example.own", TEXT_FORMAT], general.formats);
+		general.clear();
+	}
+
+	public function test_generalClipboard_clearDataLeavesTheRestThere()
+	{
+		var theirs:Array<{format:LimeClipboardFormat, data:Dynamic}> = [{format: HTML, data: "<b>theirs</b>"}, {format: TEXT, data: "theirs"}];
+		if (!putThere(theirs)) return;
+
+		var general = Clipboard.generalClipboard;
+		general.clearData(TEXT_FORMAT);
+		Assert.isFalse(LimeClipboard.hasFormat(TEXT) && LimeClipboard.text != "");
+		Assert.equals("<b>theirs</b>", LimeClipboard.getData(HTML));
+		Assert.same([HTML_FORMAT], general.formats);
+
+		// Without such data it stays the other application's
+		putThere(theirs);
+		general.clearData(URL_FORMAT);
+		Assert.isFalse(@:privateAccess general.__owned);
+		Assert.same([HTML_FORMAT, TEXT_FORMAT], general.formats);
+
+		// A clipboard of this application is another matter
+		var own = newClipboard();
+		own.setData(TEXT_FORMAT, "own");
+		own.setData(HTML_FORMAT, "<i>own</i>");
+		own.clearData(TEXT_FORMAT);
+		own.clear();
+		Assert.equals("theirs", LimeClipboard.text);
+		Assert.equals("<b>theirs</b>", LimeClipboard.getData(HTML));
+		general.clear();
+	}
+
+	public function test_generalClipboard_noticesWhatOthersPutThere()
+	{
+		var general = Clipboard.generalClipboard;
+		general.clear();
+		general.setData("com.example.own", 5);
+		general.setData(TEXT_FORMAT, "mine");
+		if (!putThere([{format: TEXT, data: "theirs"}])) return;
+		Assert.same([TEXT_FORMAT], general.formats);
+		Assert.equals("theirs", general.getData(TEXT_FORMAT));
+
+		general.setData(TEXT_FORMAT, "same");
+		putThere([{format: TEXT, data: "same"}, {format: HTML, data: "<b>theirs</b>"}]);
+		Assert.same([HTML_FORMAT, TEXT_FORMAT], general.formats);
+
+		#if sys
+		var folder = File.documentsDirectory;
+		general.clear();
+		general.setData(FILE_LIST_FORMAT, [folder]);
+		putThere([{format: FILE_LIST, data: [folder.resolvePath("theirs.txt").nativePath]}]);
+		var files:Array<File> = general.getData(FILE_LIST_FORMAT);
+		Assert.same(["theirs.txt"], [for (file in files) file.name]);
+		#end
+
+		// Two pictures look the same from outside
+		general.clear();
+		general.setData(BITMAP_FORMAT, new BitmapData(5, 2));
+		putThere([{format: IMAGE, data: image(4)}, {format: TEXT, data: "theirs"}]);
+		general.setData(BITMAP_FORMAT, new BitmapData(5, 2));
+		putThere([{format: IMAGE, data: image(3)}]);
+		var picture:BitmapData = general.getData(BITMAP_FORMAT);
+		Assert.equals(3, picture.width);
+
+		putThere([{format: IMAGE, data: image(3)}, {format: TEXT, data: "theirs"}]);
+		var own = newClipboard();
+		own.setData(BITMAP_FORMAT, new BitmapData(5, 2));
+		own.setData(TEXT_FORMAT, "own");
+		picture = own.getData(BITMAP_FORMAT);
+		Assert.equals(5, picture.width);
+		Assert.equals("own", own.getData(TEXT_FORMAT));
+		general.clear();
+	}
+	#end
 
 	#if (js && html5 && lime >= "8.4.0")
 	@:access(lime._internal.backend.html5.HTML5Clipboard)
@@ -528,7 +660,11 @@ class ClipboardDataTest extends Test
 		var application = LimeApplication.current;
 		LimeApplication.current = new LimeApplication();
 
+		// What was pasted before the application first asked is there as well
+		@:privateAccess Clipboard.__generalClipboard = null;
+		HTML5Clipboard.data = [LimeClipboardFormat.HTML => "<b>before</b>"];
 		var clipboard = Clipboard.generalClipboard;
+		Assert.same([HTML_FORMAT], clipboard.formats);
 		clipboard.clear();
 		clipboard.setData("own", 5);
 		clipboard.setData(TEXT_FORMAT, "mine");

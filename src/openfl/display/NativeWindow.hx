@@ -366,7 +366,7 @@ class NativeWindow extends EventDispatcher
 	@:noCompletion private function set_alwaysInFront(value:Bool):Bool
 	{
 		__alwaysInFront = value;
-		if (!__closed) __updateAlwaysInFront();
+		__updateAlwaysInFront();
 		return value;
 	}
 
@@ -1345,7 +1345,7 @@ class NativeWindow extends EventDispatcher
 		if (type == null) throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
 
 		#if (lime >= "8.4.0")
-		if (!__closed) __window.flash(type == CRITICAL ? WindowFlashMode.UNTIL_FOCUSED : WindowFlashMode.BRIEFLY);
+		__window.flash(type == CRITICAL ? WindowFlashMode.UNTIL_FOCUSED : WindowFlashMode.BRIEFLY);
 		#end
 	}
 

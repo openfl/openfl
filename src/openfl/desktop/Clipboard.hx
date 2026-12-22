@@ -574,8 +574,7 @@ class Clipboard
 		{
 			if (!ClipboardItem.isStandard(item.format)) continue;
 
-			var data:Dynamic = item.getSystemData();
-			if (data != null) result.setData(ClipboardItem.getSystemFormat(item.format), data);
+			result.setData(ClipboardItem.getSystemFormat(item.format), item.getSystemData());
 		}
 
 		return result;
@@ -662,8 +661,7 @@ class Clipboard
 		#if (lime >= "8.4.0")
 		else if (ClipboardItem.isStandard(item.format))
 		{
-			var data:Dynamic = item.getSystemData();
-			if (data != null) LimeClipboard.setData(ClipboardItem.getSystemFormat(item.format), data);
+			LimeClipboard.setData(ClipboardItem.getSystemFormat(item.format), item.getSystemData());
 		}
 		#end
 
@@ -794,20 +792,18 @@ class Clipboard
 
 		try
 		{
-			setData(handler());
+			var value = handler();
+			if (value != null) setData(value);
 		}
 		catch (error:Dynamic)
 		{
 			// As in AIR, a handler that fails gives no data
-			data = null;
 		}
 	}
 
 	// Returns false for data that leaves the clipboard as it was
 	public function setData(value:Dynamic):Bool
 	{
-		if (value == null) return false;
-
 		switch (format)
 		{
 			case HTML_FORMAT, TEXT_FORMAT, URL_FORMAT:
