@@ -96,7 +96,7 @@ class RegExpCorpusTest extends Test
 		return out.toString();
 	}
 
-	private static function codePoint(c:Int):String
+	public static function codePoint(c:Int):String
 	{
 		if ("\u{1F600}".length == 4)
 		{

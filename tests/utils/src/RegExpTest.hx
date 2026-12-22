@@ -2,6 +2,9 @@ package;
 
 import openfl.errors.TypeError;
 import openfl.utils.RegExp;
+#if !flash
+import openfl.utils._internal.RegExpUnicode;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -447,6 +450,91 @@ class RegExpTest extends Test
 		Assert.equals(12, new RegExp("\\bword\\b").exec("\u00e9word words word").index);
 		Assert.equals("\u00e9", show(new RegExp("\\w").exec("!\u00e9")));
 		Assert.equals("\u{1D400}\u{1D401}", show(new RegExp("\\w+").exec("\u{1D400}\u{1D401}!")));
+	}
+
+	public function test_unicodeProperties()
+	{
+		// AIR 32 (air-oracle): the first and last code points of every category and script, and those next to them
+		var wrong:Array<String> = [];
+		for (property in RegExpUnicodeCases.properties)
+		{
+			var parts = property.split(" ");
+			var name = parts[0];
+			var first = Std.parseInt("0x" + parts[1]);
+			var last = Std.parseInt("0x" + parts[2]);
+			var is = new RegExp("^\\p{" + name + "}$");
+			var not = new RegExp("^\\P{" + name + "}$");
+			for (c in [first, last])
+			{
+				var text = RegExpCorpusTest.codePoint(c);
+				if (!is.test(text) || not.test(text)) wrong.push(name + " " + StringTools.hex(c));
+			}
+			for (c in [first - 1, last + 1])
+			{
+				// The probe left out NUL and the surrogates
+				if (c < 1 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) continue;
+				var text = RegExpCorpusTest.codePoint(c);
+				if (is.test(text) || !not.test(text)) wrong.push(name + " not " + StringTools.hex(c));
+			}
+		}
+		Assert.equals("", wrong.join(", "));
+		// AIR 32 (air-oracle): scripts of later Unicode versions make the pattern invalid
+		for (name in RegExpUnicodeCases.refused)
+		{
+			Assert.isFalse(new RegExp("a|\\p{" + name + "}").test("a"), name);
+		}
+		// AIR 32 (air-oracle): \p{Cs} is valid, and nothing has it, since a lone surrogate reads as U+FFFD
+		Assert.isTrue(new RegExp("a|\\p{Cs}").test("a"));
+		Assert.isTrue(new RegExp("^\\P{Cs}$").test("a"));
+		Assert.isFalse(new RegExp("\\p{Cs}").test("a\u{FFFD}\u{1F600}"));
+	}
+
+	#if !flash
+	public function test_unicodeTables()
+	{
+		// AIR 32 (air-oracle): every code point of every category and script, as a checksum each
+		var categories = [for (name in RegExpUnicode.categoryNames) 0];
+		var scripts = [for (name in RegExpUnicode.scriptNames) 0];
+		for (span in [[1, 0xD7FF], [0xE000, 0x2FFFF], [0xE0000, 0xE0FFF]])
+		{
+			for (c in span[0]...span[1] + 1)
+			{
+				var category = RegExpUnicode.category(c);
+				categories[category] = (categories[category] * 31 + c) % 1000003;
+				var script = RegExpUnicode.script(c);
+				if (script >= 0) scripts[script] = (scripts[script] * 31 + c) % 1000003;
+			}
+		}
+		var wrong:Array<String> = [];
+		for (property in RegExpUnicodeCases.properties)
+		{
+			var parts = property.split(" ");
+			var i = RegExpUnicode.categoryNames.indexOf(parts[0]);
+			var sum = i >= 0 ? categories[i] : scripts[RegExpUnicode.scriptNames.indexOf(parts[0])];
+			if (sum != Std.parseInt("0x" + parts[3])) wrong.push(parts[0]);
+		}
+		Assert.equals("", wrong.join(", "));
+	}
+	#end
+
+	public function test_caseSets()
+	{
+		// AIR 32 (air-oracle): every character that matches another with the i flag
+		var wrong:Array<String> = [];
+		for (row in RegExpUnicodeCases.caseSets)
+		{
+			for (set in row.split(" "))
+			{
+				var members = [for (member in set.split(",")) RegExpCorpusTest.codePoint(Std.parseInt("0x" + member))];
+				var all = members.join("");
+				for (member in members)
+				{
+					var found = new RegExp("(?:" + member + ")*", "i").exec(all);
+					if (show(found) != all || new RegExp("[^" + member + "]", "i").test(all)) wrong.push(set);
+				}
+			}
+		}
+		Assert.equals("", wrong.join(", "));
 	}
 
 	public function test_caseFolding()
