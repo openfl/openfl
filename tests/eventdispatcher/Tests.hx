@@ -13,6 +13,7 @@ class Tests
 		runner.addCase(new NetDataEventTest());
 		runner.addCase(new NetFilterEventTest());
 		runner.addCase(new ProgressEventTest());
+		runner.addCase(new ShaderEventTest());
 		runner.addCase(new StatusEventTest());
 		runner.addCase(new SyncEventTest());
 		runner.addCase(new TextEventTest());

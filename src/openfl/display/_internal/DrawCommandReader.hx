@@ -8,6 +8,7 @@ import openfl.display.GradientType;
 import openfl.display.InterpolationMethod;
 import openfl.display.JointStyle;
 import openfl.display.LineScaleMode;
+import openfl.display.Shader;
 import openfl.display.SpreadMethod;
 import openfl.display.TriangleCulling;
 import openfl.geom.Matrix;
@@ -103,6 +104,9 @@ class DrawCommandReader
 				iiPos += 2; // colors, ratios
 				ffPos += 1; // alphas
 				fPos += 1; // focalPointRatio
+
+			case LINE_SHADER_STYLE:
+				oPos += 2; // shader, matrix
 
 			case LINE_STYLE:
 				oPos += 4; // thickness, scaleMode, caps, joints
@@ -273,6 +277,13 @@ class DrawCommandReader
 		advance();
 		prev = LINE_GRADIENT_STYLE;
 		return new LineGradientStyleView(this);
+	}
+
+	public inline function readLineShaderStyle():LineShaderStyleView
+	{
+		advance();
+		prev = LINE_SHADER_STYLE;
+		return new LineShaderStyleView(this);
 	}
 
 	public inline function readLineStyle():LineStyleView
@@ -932,6 +943,28 @@ abstract LineGradientStyleView(DrawCommandReader)
 	private inline function get_focalPointRatio():Float
 	{
 		return cast this.float(0);
+	}
+}
+
+abstract LineShaderStyleView(DrawCommandReader)
+{
+	public inline function new(d:DrawCommandReader)
+	{
+		this = d;
+	}
+
+	public var shader(get, never):Shader;
+
+	private inline function get_shader():Shader
+	{
+		return cast this.obj(0);
+	}
+
+	public var matrix(get, never):Matrix;
+
+	private inline function get_matrix():Matrix
+	{
+		return cast this.obj(1);
 	}
 }
 

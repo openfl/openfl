@@ -10,9 +10,9 @@ import utest.Assert;
 import utest.Test;
 
 // With openfl_vector_range_errors, which this group defines, a Vector throws the RangeErrors Flash Player and AIR
-// throw: every case and message here is what AIR 32 (air-oracle) gives for the same operation. Each case runs on
-// Vectors of Int, Float, Bool, Function and String, as OpenFL keeps each kind in a class of its own; the cases are
-// generic functions, so that each kind is tested through its own type.
+// throw: every case and message here is what AIR 32 gives for the same operation. Each case runs on Vectors of
+// Int, Float, Bool, Function and String, as OpenFL keeps each kind in a class of its own; the cases are generic
+// functions, so that each kind is tested through its own type.
 class VectorRangeErrorTest extends Test
 {
 	private static var f1:Function = function() {};

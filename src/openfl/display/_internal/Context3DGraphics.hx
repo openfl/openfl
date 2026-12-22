@@ -750,6 +750,7 @@ class Context3DGraphics
 			}
 
 			graphics.__renderIn3D = graphics.__owner.__renderTransform3D != null;
+			ShaderStroke.context = renderer.__context3D;
 
 			#if (js && html5)
 			CanvasGraphics.render(graphics, cast renderer.__softwareRenderer);
@@ -757,6 +758,7 @@ class Context3DGraphics
 			CairoGraphics.render(graphics, cast renderer.__softwareRenderer);
 			#end
 
+			ShaderStroke.context = null;
 			graphics.__renderIn3D = false;
 			renderer.__softwareRenderer.__worldTransform = cacheTransform;
 		}

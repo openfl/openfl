@@ -16,8 +16,12 @@ class Tests
 		runner.addCase(new LibTest());
 		runner.addCase(new MemoryTest());
 		runner.addCase(new NamespaceTest());
+		runner.addCase(new ObjectTest());
 		runner.addCase(new ProxyTest());
 		runner.addCase(new QNameTest());
+		runner.addCase(new RegExpCorpusTest());
+		runner.addCase(new RegExpStringTest());
+		runner.addCase(new RegExpTest());
 		runner.addCase(new TimerEventTest());
 		runner.addCase(new TimerTest());
 		runner.addCase(new VectorTest());

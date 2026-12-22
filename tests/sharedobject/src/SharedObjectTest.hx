@@ -21,6 +21,19 @@ import utest.Test;
 
 class SharedObjectTest extends Test
 {
+	#if (!flash && sys)
+	@:access(openfl.net.SharedObject)
+	public function setup()
+	{
+		// a run that was stopped may have left a file that cannot be read
+		SharedObject.__sharedObjects = null;
+		for (name in ["encoding", "flush-amf", "gone", "nm/sub", "so3", "so4", "test"])
+		{
+			if (FileSystem.exists(pathOf(name))) FileSystem.deleteFile(pathOf(name));
+		}
+	}
+	#end
+
 	public function test_data()
 	{
 		// TODO: Confirm functionality
@@ -295,15 +308,33 @@ class SharedObjectTest extends Test
 		}
 	}
 	#end
-}
 
-class SharedObjectExternal implements IExternalizable
-{
-	public function new() {}
+	#if !flash
+	#if sys
+	public function test_file_empty()
+	{
+		var sharedObject = reopen("so3");
+		sharedObject.data.a = 1;
+		sharedObject.flush();
+		// neither an empty file nor another text is an error
+		for (hex in ["", "6162"])
+		{
+			File.saveBytes(pathOf("so3"), Bytes.ofHex(hex));
+			Assert.notNull(reopen("so3").data);
+			Assert.equals(0, Reflect.fields(reopen("so3").data).length);
+		}
+		reopen("so3").clear();
+	}
+	#end
 
-	public function readExternal(input:IDataInput):Void {}
-
-	public function writeExternal(output:IDataOutput):Void {}
+	public function test_size_of_what_cannot_be_written()
+	{
+		var sharedObject = SharedObject.getLocal("so4");
+		sharedObject.objectEncoding = HXSF;
+		sharedObject.data.f = function() {};
+		Assert.equals(0, (sharedObject.size : Int));
+	}
+	#end
 
 	public function test_preventBackup()
 	{
@@ -348,4 +379,13 @@ class SharedObjectExternal implements IExternalizable
 		}
 		Assert.equals(2134, id);
 	}
+}
+
+class SharedObjectExternal implements IExternalizable
+{
+	public function new() {}
+
+	public function readExternal(input:IDataInput):Void {}
+
+	public function writeExternal(output:IDataOutput):Void {}
 }

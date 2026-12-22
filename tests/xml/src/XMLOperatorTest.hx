@@ -13,9 +13,8 @@ import utest.Assert;
 import utest.Test;
 
 // The operators and functions of ActionScript 3.0 that compiled code calls on
-// XML and XMLList values. Every expected value is what AIR 32 (air-oracle)
-// gives for the same ActionScript, compiled with ASC 2.0, with
-// XML.prettyPrinting = false.
+// XML and XMLList values. Every expected value is what AIR 32 gives for the
+// same ActionScript, compiled with ASC 2.0, with XML.prettyPrinting = false.
 class XMLOperatorTest extends Test
 {
 	public function setup():Void

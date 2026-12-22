@@ -166,7 +166,7 @@ package openfl.display;
 		Setting the blendShader property to a Shader instance automatically sets the
 		display object's `blendMode` property to `BlendMode.SHADER`. If the `blendMode`
 		property is set to `BlendMode.SHADER` without first setting the `blendShader`
-		property, the `blendMode` property is set to `BlendMode.NORMAL` instead. If the
+		property, the object is drawn as with `BlendMode.NORMAL`. If the
 		`blendShader` property is set (which sets the `blendMode` property to
 		`BlendMode.SHADER`), then later the value of the `blendMode` property is changed,
 		the blend mode can be reset to use the blend shader simply by setting the
@@ -174,7 +174,9 @@ package openfl.display;
 		need to be set again except to change the shader that's used to define the blend
 		mode.
 
-		Not supported under GPU rendering.
+		**OpenFL target support:** The shader runs where OpenGL or WebGL draws the
+		display list. The software renderers draw the object as with
+		`BlendMode.NORMAL`.
 	**/
 	public var SHADER = 13;
 

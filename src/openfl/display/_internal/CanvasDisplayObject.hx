@@ -36,7 +36,7 @@ class CanvasDisplayObject
 
 			if (displayObject.__renderTransform3D != null)
 			{
-				// In 3D, as AIR 32 (air-oracle) draws it: the box of the content, in its plane
+				// In 3D, as AIR 32 draws it: the box of the content, in its plane
 				var rect = Rectangle.__pool.get();
 				displayObject.__getBounds(rect, Matrix.__identity);
 				renderer.__fillRect3D(displayObject, rect, displayObject.opaqueBackground);

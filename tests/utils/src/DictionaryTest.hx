@@ -1,6 +1,7 @@
 package;
 
 import openfl.utils.Dictionary;
+import openfl.utils.Object;
 import utest.Assert;
 import utest.Test;
 
@@ -250,6 +251,205 @@ class DictionaryTest extends Test
 		return count;
 	}
 
+	// what AIR 32 does; each of these types had one key for all objects
+	public function test_anyKey_objects()
+	{
+		var first = new DictionaryTestText();
+		var second = new DictionaryTestText();
+		var structure = {x: 1};
+
+		var dynamics = new Dictionary<Dynamic, Int>();
+		dynamics[first] = 1;
+		dynamics[second] = 2;
+		dynamics["text"] = 3;
+		dynamics[structure] = 4;
+		dynamics[DictionaryTest] = 5;
+		dynamics[String] = 6;
+		Assert.equals(1, dynamics[first]);
+		Assert.equals(2, dynamics[second]);
+		Assert.equals(3, dynamics["text"]);
+		Assert.equals(4, dynamics[structure]);
+		Assert.equals(5, dynamics[DictionaryTest]);
+		Assert.equals(6, dynamics[String]);
+		Assert.equals(6, count(dynamics.iterator()));
+		Assert.isFalse(dynamics.exists({x: 1}));
+		Assert.isFalse(dynamics.exists(new DictionaryTestText()));
+
+		var objects = new Dictionary<Object, Int>();
+		objects[first] = 1;
+		objects[second] = 2;
+		objects["text"] = 3;
+		Assert.equals(1, objects[first]);
+		Assert.equals(2, objects[second]);
+		Assert.equals(3, objects["text"]);
+		Assert.isTrue(objects.remove(first));
+		Assert.isFalse(objects.remove(first));
+		Assert.isFalse(objects.exists(first));
+		Assert.isTrue(objects.exists(second));
+		Assert.isTrue(objects.exists("text"));
+		Assert.equals(2, count(objects.iterator()));
+
+		var anys = new Dictionary<Any, Int>();
+		anys[first] = 1;
+		anys[second] = 2;
+		Assert.equals(1, anys[first]);
+		Assert.equals(2, anys[second]);
+	}
+
+	#if !openfljs
+	// openfljs has its own Dictionary on a Map of JavaScript, for which 1 and "1" are two keys
+	public function test_anyKey_texts()
+	{
+		var dictionary = new Dictionary<Dynamic, String>();
+		var pairs:Array<Array<Dynamic>> = [[1, "1"], [0, "0"], [-1, "-1"], [1.5, "1.5"], [1e21, "1e+21"], [true, "true"], [false, "false"], [null, "null"], [Math.NaN, "NaN"]];
+		for (pair in pairs)
+		{
+			dictionary[pair[0]] = "value";
+			Assert.equals("value", dictionary[pair[1]], pair[1]);
+			Assert.isTrue(dictionary.exists(pair[0]), pair[1]);
+			Assert.isTrue(dictionary.remove(pair[1]), pair[1]);
+			Assert.isFalse(dictionary.exists(pair[0]), pair[1]);
+			Assert.equals(0, count(dictionary.iterator()));
+			dictionary[pair[1]] = "text";
+			Assert.equals("text", dictionary[pair[0]], pair[1]);
+			dictionary[pair[0]] = "again";
+			Assert.equals("again", dictionary[pair[1]], pair[1]);
+			Assert.equals(1, count(dictionary.iterator()));
+			Assert.isTrue(dictionary.remove(pair[0]), pair[1]);
+			Assert.isFalse(dictionary.remove(pair[0]), pair[1]);
+		}
+		dictionary["01"] = "text";
+		Assert.isFalse(dictionary.exists(1));
+		dictionary[""] = "empty";
+		Assert.equals("empty", dictionary[""]);
+		Assert.isFalse(dictionary.exists(null));
+	}
+
+	#end
+
+	public function test_anyKey_iteration()
+	{
+		var object = new DictionaryTestText();
+		var dictionary = new Dictionary<Dynamic, Int>();
+		dictionary[object] = 1;
+		dictionary[7] = 2;
+		dictionary["a"] = 3;
+		dictionary[2.5] = 4;
+		var found:Array<String> = [];
+		var keys:Array<Dynamic> = [for (key in dictionary) key];
+		for (key in keys)
+		{
+			if ((key is Int)) found.push("Int " + key);
+			else if ((key is String)) found.push("String " + key);
+			else if (key == object) found.push("object");
+		}
+		found.sort(Reflect.compare);
+		#if openfljs
+		Assert.equals("Int 7,String a,object", found.join(","));
+		#else
+		Assert.equals("Int 7,String 2.5,String a,object", found.join(","));
+		#end
+		var sum = 0;
+		for (value in dictionary.each())
+		{
+			sum += value;
+		}
+		Assert.equals(10, sum);
+
+		// a loop may remove what it comes to
+		for (key in dictionary)
+		{
+			dictionary.remove(key);
+		}
+		Assert.equals(0, count(dictionary.iterator()));
+		Assert.equals(0, count(dictionary.each()));
+	}
+
+	#if (!flash && !openfljs)
+	public function test_anyKey_keeps_its_type()
+	{
+		// AIR has an int for "5" too. Haxe does not turn it into the String that a program expects of its own key
+		var dictionary = new Dictionary<Dynamic, Int>();
+		dictionary["5"] = 1;
+		dictionary[5] = 2;
+		dictionary[6] = 3;
+		dictionary["6"] = 4;
+		var keys:Array<Dynamic> = [for (key in dictionary) key];
+		keys.sort(function(a, b) return Reflect.compare(Std.string(a), Std.string(b)));
+		Assert.equals(2, keys.length);
+		Assert.isTrue((keys[0] is String));
+		Assert.isTrue((keys[1] is Int));
+		dictionary.remove("6");
+		dictionary["6"] = 5;
+		dictionary.remove("5");
+		var key:Dynamic = dictionary.iterator().next();
+		Assert.isTrue((key is String));
+	}
+
+	public function test_anyKey_enums()
+	{
+		var dictionary = new Dictionary<Dynamic, Int>();
+		dictionary[DictionaryTestEnum.Plain] = 1;
+		dictionary[DictionaryTestEnum.With(1)] = 2;
+		dictionary[DictionaryTestEnum.With(2)] = 3;
+		Assert.equals(1, dictionary[DictionaryTestEnum.Plain]);
+		Assert.equals(2, dictionary[DictionaryTestEnum.With(1)]);
+		Assert.equals(3, dictionary[DictionaryTestEnum.With(2)]);
+		Assert.isFalse(dictionary.exists(DictionaryTestEnum.With(3)));
+		Assert.equals(3, count(dictionary.iterator()));
+		Assert.equals(3, count(dictionary.each()));
+		Assert.isTrue(dictionary.remove(DictionaryTestEnum.With(1)));
+		Assert.isFalse(dictionary.exists(DictionaryTestEnum.With(1)));
+	}
+	#end
+
+	#if (haxe_ver >= 4.0 && !flash)
+	public function test_anyKey_keyValueIterator()
+	{
+		var object = new DictionaryTestText();
+		var dictionary = new Dictionary<Dynamic, Int>();
+		dictionary[object] = 1;
+		dictionary["a"] = 2;
+		var found:Array<String> = [];
+		for (key => value in dictionary)
+		{
+			var isObject = !(key is String) && key == object;
+			found.push((isObject ? "object" : Std.string(key)) + " " + value);
+		}
+		found.sort(Reflect.compare);
+		Assert.equals("a 2,object 1", found.join(","));
+	}
+	#end
+
+	#if (cpp && haxe_ver >= 4.0)
+	public function test_anyKey_weakKeys()
+	{
+		var weak = new Dictionary<Dynamic, Int>(true);
+		var kept = new DictionaryTestText();
+		weak[kept] = -1;
+		weak["a"] = -2;
+		weak[3] = -3;
+		fillAny(weak);
+		// a second frame, over the stack slots where fillAny() left its last keys
+		fillAny(new Dictionary<Dynamic, Int>());
+
+		cpp.vm.Gc.run(true);
+
+		Assert.isTrue(count(weak.iterator()) < 100);
+		Assert.equals(-1, weak[kept]);
+		Assert.equals(-2, weak["a"]);
+		Assert.equals(-3, weak[3]);
+	}
+
+	@:noinline private function fillAny(dictionary:Dictionary<Dynamic, Int>):Void
+	{
+		for (i in 0...200)
+		{
+			dictionary[new DictionaryTestText()] = i;
+		}
+	}
+	#end
+
 	public function test_remove_class()
 	{
 		var dictionary = new Dictionary<Class<Dynamic>, String>();
@@ -272,3 +472,20 @@ private class DictionaryTestKey
 
 // A key of any type, as an ActionScript Dictionary takes
 private abstract DictionaryTestAnyKey(Dynamic) from Dynamic {}
+
+// All of these have the same text, but each is a key of its own
+private class DictionaryTestText
+{
+	public function new() {}
+
+	public function toString():String
+	{
+		return "text";
+	}
+}
+
+private enum DictionaryTestEnum
+{
+	Plain;
+	With(value:Int);
+}

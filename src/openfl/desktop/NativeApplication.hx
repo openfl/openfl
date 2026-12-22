@@ -22,9 +22,9 @@ import openfl.events.EventType;
 import openfl.events.TextEvent;
 import openfl.system.Capabilities;
 import openfl.text.TextField;
+import openfl.utils._internal.AMFReader;
 import openfl.utils._internal.Lib;
 import openfl.utils._internal.LoginItem;
-import openfl.xml.XML;
 
 /**
 	The NativeApplication class represents this OpenFL application.
@@ -48,6 +48,7 @@ import openfl.xml.XML;
 @:access(openfl.desktop.DockIcon)
 @:access(openfl.desktop.SystemTrayIcon)
 @:access(openfl.text.TextField)
+@:access(openfl.utils._internal.AMFReader)
 class NativeApplication extends EventDispatcher
 {
 	@:noCompletion private static var __nativeApplication:NativeApplication;
@@ -252,10 +253,14 @@ class NativeApplication extends EventDispatcher
 		metadata of the application: `id`, `versionNumber`, `filename` and `name`,
 		in the namespace of the descriptors of AIR 32. Without an application, this
 		is `null`.
-	**/
-	public var applicationDescriptor(get, never):XML;
 
-	@:noCompletion private function get_applicationDescriptor():XML
+		The value is an `openfl.xml.XML`, or an `Xml` of Haxe's in a project that
+		does not use that class. The type does not say so, since that would compile
+		the class into every project.
+	**/
+	public var applicationDescriptor(get, never):Dynamic;
+
+	@:noCompletion private function get_applicationDescriptor():Dynamic
 	{
 		#if lime
 		if (Lib.application == null || Lib.application.meta == null) return null;
@@ -268,7 +273,7 @@ class NativeApplication extends EventDispatcher
 			if (value != null) descriptor += '<${element[0]}>${StringTools.htmlEscape(value)}</${element[0]}>';
 		}
 
-		return new XML(descriptor + "</application>");
+		return AMFReader.__toXML(descriptor + "</application>");
 		#else
 		return null;
 		#end

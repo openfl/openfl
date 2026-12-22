@@ -162,8 +162,45 @@ class LibTest extends Test
 		assertUnescaped([0x10FFFF], "%F4%8F%BF%BF");
 	}
 
+	#if (sys && (lime < "8.4.0"))
+	public function test_generateRandomBytes_withoutSource()
+	{
+		// Windows has no other source than Lime's
+		if (Sys.systemName() != "Windows")
+		{
+			Assert.pass();
+			return;
+		}
+		var id = 0;
+		try
+		{
+			Lib.generateRandomBytes(1);
+		}
+		catch (e:Error)
+		{
+			id = e.errorID;
+		}
+		Assert.equals(2014, id);
+	}
+	#end
+
+	private function hasRandomSource():Bool
+	{
+		#if (sys && (lime < "8.4.0"))
+		return Sys.systemName() != "Windows";
+		#else
+		return true;
+		#end
+	}
+
 	public function test_generateRandomBytes()
 	{
+		if (!hasRandomSource())
+		{
+			Assert.pass();
+			return;
+		}
+
 		var bytes = Lib.generateRandomBytes(16);
 		Assert.equals(16, (bytes.length : Int));
 		Assert.equals(0, (bytes.position : Int));
@@ -173,6 +210,12 @@ class LibTest extends Test
 
 	public function test_generateRandomBytes_values()
 	{
+		if (!hasRandomSource())
+		{
+			Assert.pass();
+			return;
+		}
+
 		var bytes = Lib.generateRandomBytes(1024);
 		Assert.equals(1024, (bytes.length : Int));
 
