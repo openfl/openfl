@@ -53,6 +53,14 @@ class Screen extends EventDispatcher
 	public static var mainScreen(get, never):Screen;
 
 	/**
+		The color depth of this screen, in bits for each pixel.
+
+		_OpenFL target support:_ Except when targeting AIR, this is always 32:
+		OpenFL draws, and Lime's screen modes have, 32 bits for each pixel.
+	**/
+	public var colorDepth(get, never):Int;
+
+	/**
 		The current screen mode of the Screen object.
 	**/
 	public var mode(get, null):ScreenMode;
@@ -111,6 +119,11 @@ class Screen extends EventDispatcher
 		}
 
 		return result;
+	}
+
+	@:noCompletion private function get_colorDepth():Int
+	{
+		return 32;
 	}
 
 	@:noCompletion private function get_modes():Array<ScreenMode>

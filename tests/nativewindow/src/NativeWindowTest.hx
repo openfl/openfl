@@ -5,8 +5,14 @@ import openfl.Lib;
 import openfl.display.NativeMenu;
 import openfl.display.NativeWindow;
 import openfl.display.NativeWindowInitOptions;
+import openfl.display.NativeWindowResize;
 import openfl.display.NativeWindowType;
+import openfl.desktop.NotificationType;
+import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
 import openfl.events.Event;
+import openfl.geom.Point;
+import openfl.geom.Rectangle;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -17,7 +23,7 @@ class NativeWindowTest extends Test
 	{
 		var nativeWindow = new NativeWindow(new NativeWindowInitOptions());
 		Assert.isFalse(nativeWindow.active);
-		// Assert.isFalse(nativeWindow.alwaysInFront);
+		Assert.isFalse(nativeWindow.alwaysInFront);
 		Assert.isFalse(nativeWindow.closed);
 		Assert.isTrue(nativeWindow.maximizable);
 		Assert.isTrue(nativeWindow.minimizable);
@@ -58,6 +64,19 @@ class NativeWindowTest extends Test
 			{
 				return;
 			}
+			Assert.isTrue(nativeWindow.visible);
+			#if !flash
+			var openedWindows = openfl.desktop.NativeApplication.nativeApplication.openedWindows;
+			if (openedWindows.filter(function(openedWindow) return openedWindow.active).length == 0)
+			{
+				// Windows leaves the focus with another application while the user is, or was until lately, working in
+				// it, and only flashes the button in the task bar: SetForegroundWindow() is refused then. All that can
+				// be tested is that OpenFL does not say otherwise, and what it does once the window gets the focus.
+				Assert.isFalse(nativeWindow.active);
+				Assert.isFalse(dispatchedActivate);
+				nativeWindow.stage.window.onFocusIn.dispatch();
+			}
+			#end
 			Assert.isTrue(nativeWindow.active);
 			Assert.isTrue(dispatchedActivate);
 			nativeWindow.close();
@@ -154,6 +173,306 @@ class NativeWindowTest extends Test
 		}, 250);
 	}
 	#end
+
+	private function raises(id:Int, message:String, call:Void->Void):Void
+	{
+		try
+		{
+			call();
+			Assert.fail("Nothing was thrown, instead of: " + message);
+		}
+		catch (error:Error)
+		{
+			Assert.equals(id, error.errorID);
+			Assert.equals(message, error.message);
+		}
+	}
+
+	private function create(owner:NativeWindow = null):NativeWindow
+	{
+		var options = new NativeWindowInitOptions();
+		options.owner = owner;
+		var nativeWindow = new NativeWindow(options);
+		nativeWindow.bounds = new Rectangle(20, 20, 200, 100);
+		return nativeWindow;
+	}
+
+	// AIR 32 gives the values below, on a desktop that is shown
+
+	public function test_supports():Void
+	{
+		#if (flash || (lime >= "8.4.0" && windows))
+		Assert.isTrue(NativeWindow.supportsNotification);
+		Assert.isTrue(NativeWindow.supportsTransparency);
+		#elseif (lime < "8.4.0")
+		Assert.isFalse(NativeWindow.supportsNotification);
+		Assert.isFalse(NativeWindow.supportsTransparency);
+		#else
+		Assert.isTrue(NativeWindow.supportsNotification);
+		#end
+	}
+
+	public function test_systemSizes():Void
+	{
+		var nativeWindow = create();
+		Assert.isTrue(NativeWindow.systemMinSize.equals(nativeWindow.minSize));
+		Assert.isTrue(NativeWindow.systemMaxSize.equals(nativeWindow.maxSize));
+		Assert.isTrue(NativeWindow.systemMaxSize.x > NativeWindow.systemMinSize.x);
+		Assert.isFalse(NativeWindow.systemMinSize == NativeWindow.systemMinSize);
+		Assert.isFalse(NativeWindow.systemMaxSize == NativeWindow.systemMaxSize);
+		nativeWindow.close();
+	}
+
+	public function test_initOptions():Void
+	{
+		var options = new NativeWindowInitOptions();
+		Assert.equals("auto", Std.string(options.renderMode));
+		Assert.equals(NativeWindowSystemChrome.STANDARD, options.systemChrome);
+		Assert.equals(NativeWindowType.NORMAL, options.type);
+
+		for (renderMode in ["cpu", "direct", "gpu", "auto"])
+		{
+			options.renderMode = cast renderMode;
+			Assert.equals(renderMode, Std.string(options.renderMode));
+		}
+
+		var message = "Error #2004: One of the parameters is invalid.";
+		raises(2004, message, function() options.renderMode = cast "xx");
+		raises(2004, message, function() options.renderMode = null);
+		raises(2004, message, function() options.systemChrome = #if flash cast #end "xx");
+		raises(2004, message, function() options.systemChrome = null);
+		raises(2004, message, function() options.type = #if flash cast #end "xx");
+		raises(2004, message, function() options.type = null);
+		Assert.equals("auto", Std.string(options.renderMode));
+		Assert.equals(NativeWindowSystemChrome.STANDARD, options.systemChrome);
+		Assert.equals(NativeWindowType.NORMAL, options.type);
+	}
+
+	public function test_new_withOptionsThatDoNotGoTogether():Void
+	{
+		var options = new NativeWindowInitOptions();
+		options.transparent = true;
+		raises(0, 'Illegal window settings.  Transparent windows are only supported when systemChrome is set to "none".',
+			function() new NativeWindow(options));
+
+		options.transparent = false;
+		options.type = NativeWindowType.LIGHTWEIGHT;
+		raises(0, 'Illegal window settings.  Lightweight windows are only supported when systemChrome is set to "none".',
+			function() new NativeWindow(options));
+
+		options.transparent = true;
+		options.systemChrome = NativeWindowSystemChrome.NONE;
+		var nativeWindow = new NativeWindow(options);
+		Assert.isTrue(nativeWindow.transparent);
+		Assert.equals(NativeWindowType.LIGHTWEIGHT, nativeWindow.type);
+		nativeWindow.close();
+
+		options.type = NativeWindowType.UTILITY;
+		options.transparent = false;
+		nativeWindow = new NativeWindow(options);
+		Assert.isFalse(nativeWindow.transparent);
+		Assert.equals(NativeWindowType.UTILITY, nativeWindow.type);
+		nativeWindow.close();
+	}
+
+	public function test_alwaysInFront():Void
+	{
+		var owner = create();
+		var owned = create(owner);
+		var ownedByOwned = create(owned);
+		Assert.isFalse(owned.alwaysInFront);
+
+		// A window is in front of the others with its owner, whatever its own setting is
+		owned.alwaysInFront = true;
+		Assert.isFalse(owner.alwaysInFront);
+		Assert.isFalse(owned.alwaysInFront);
+		Assert.isFalse(ownedByOwned.alwaysInFront);
+
+		owner.alwaysInFront = true;
+		Assert.isTrue(owned.alwaysInFront);
+		owned.alwaysInFront = false;
+		Assert.isTrue(owned.alwaysInFront);
+		var late = create(owner);
+		Assert.isTrue(late.alwaysInFront);
+		#if (!flash && lime >= "8.4.0")
+		for (nativeWindow in [owner, owned, ownedByOwned, late])
+		{
+			Assert.isTrue(nativeWindow.stage.window.alwaysOnTop);
+		}
+		#end
+
+		owner.alwaysInFront = false;
+		Assert.isFalse(owned.alwaysInFront);
+		Assert.isFalse(late.alwaysInFront);
+		#if (!flash && lime >= "8.4.0")
+		for (nativeWindow in [owner, owned, ownedByOwned, late])
+		{
+			Assert.isFalse(nativeWindow.stage.window.alwaysOnTop);
+		}
+		#end
+		owner.close();
+	}
+
+	#if (flash || lime >= "8.4.0")
+	public function test_order():Void
+	{
+		var a = create();
+		var b = create();
+		var owned = create(a);
+		var hidden = create();
+
+		// Nothing is ordered that is not seen
+		Assert.isFalse(hidden.orderToFront());
+		Assert.isFalse(hidden.orderToBack());
+		Assert.isFalse(hidden.orderInFrontOf(null));
+		Assert.isFalse(hidden.orderInBackOf(null));
+
+		a.visible = b.visible = owned.visible = true;
+
+		if (!a.orderToFront())
+		{
+			// AIR refuses this too on a desktop that is not shown, and Lime on a system without it
+			Assert.pass("Skipping the order of windows");
+			a.close();
+			b.close();
+			hidden.close();
+			return;
+		}
+
+		checkOrder([b, a, owned]);
+		Assert.isTrue(b.orderToFront());
+		checkOrder([a, owned, b]);
+		Assert.isTrue(b.orderToBack());
+		checkOrder([b, a, owned]);
+		Assert.isTrue(b.orderInFrontOf(a));
+		checkOrder([a, b, owned]);
+		Assert.isTrue(b.orderInBackOf(a));
+		checkOrder([b, a, owned]);
+		Assert.isTrue(a.orderInBackOf(b));
+		checkOrder([a, owned, b]);
+		Assert.isTrue(a.orderInFrontOf(b));
+		checkOrder([b, a, owned]);
+
+		// A window is in front of its owner, and only other windows can be ordered against it
+		Assert.isTrue(owned.orderInFrontOf(a));
+		Assert.isFalse(owned.orderInBackOf(a));
+		Assert.isFalse(a.orderInFrontOf(owned));
+		checkOrder([b, a, owned]);
+		Assert.isTrue(owned.orderToBack());
+		checkOrder([a, owned, b]);
+
+		Assert.isFalse(a.orderInFrontOf(a));
+		Assert.isTrue(a.orderInBackOf(a));
+		Assert.isFalse(hidden.orderInFrontOf(a));
+		Assert.isFalse(hidden.orderInBackOf(a));
+		Assert.isFalse(a.orderInFrontOf(hidden));
+		Assert.isFalse(a.orderInBackOf(hidden));
+		Assert.isFalse(hidden.visible);
+		raises(1009, "Error #1009: Cannot access a property or method of a null object reference.", function() a.orderInFrontOf(null));
+		raises(1009, "Error #1009: Cannot access a property or method of a null object reference.", function() a.orderInBackOf(null));
+		checkOrder([a, owned, b]);
+
+		a.alwaysInFront = true;
+		Assert.isTrue(b.orderInFrontOf(a));
+		Assert.isTrue(a.orderInBackOf(b));
+		a.close();
+		b.close();
+		hidden.close();
+	}
+
+	private function checkOrder(expected:Array<NativeWindow>, ?pos:haxe.PosInfos):Void
+	{
+		#if flash
+		Assert.pass("AIR does not say in which order windows are");
+		#else
+		var order = @:privateAccess NativeWindow.__order.filter(function(nativeWindow) return expected.indexOf(nativeWindow) > -1);
+		Assert.equals([for (i in 0...expected.length) i].join(","), [for (nativeWindow in expected) order.indexOf(nativeWindow)].join(","), null, pos);
+		#end
+	}
+	#end
+
+	public function test_startResize():Void
+	{
+		var nativeWindow = create();
+		Assert.isTrue(nativeWindow.startResize(NativeWindowResize.NONE) == #if (flash || lime >= "8.4.0") true #else false #end);
+
+		#if (flash || lime >= "8.4.0")
+		raises(2004, "Error #2004: One of the parameters is invalid.", function() nativeWindow.startResize(cast "xx"));
+		#end
+		nativeWindow.close();
+	}
+
+	public function test_notifyUser():Void
+	{
+		var nativeWindow = create();
+		nativeWindow.notifyUser(NotificationType.INFORMATIONAL);
+		nativeWindow.notifyUser(NotificationType.CRITICAL);
+		raises(2007, "Error #2007: Parameter value must be non-null.", function() nativeWindow.notifyUser(null));
+		nativeWindow.close();
+	}
+
+	public function test_globalToScreen():Void
+	{
+		var options = new NativeWindowInitOptions();
+		options.systemChrome = NativeWindowSystemChrome.NONE;
+		var nativeWindow = new NativeWindow(options);
+		nativeWindow.x = 50;
+		nativeWindow.y = 60;
+		var point = new Point(10, 20);
+		var result = nativeWindow.globalToScreen(point);
+		Assert.isFalse(result == point);
+		Assert.equals("60,80", result.x + "," + result.y);
+		Assert.equals("10,20", point.x + "," + point.y);
+		Assert.isNull(nativeWindow.globalToScreen(null));
+		nativeWindow.close();
+	}
+
+	@:timeout(1000)
+	public function test_closedWindow(async:Async):Void
+	{
+		var nativeWindow = create();
+		var closed = 0;
+		nativeWindow.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			closed++;
+		});
+		nativeWindow.close();
+		Lib.setTimeout(function():Void
+		{
+			if (async.timedOut) return;
+
+			Assert.isTrue(nativeWindow.closed);
+			// These do nothing, and say nothing
+			nativeWindow.close();
+			Assert.equals(1, closed);
+			Assert.isFalse(nativeWindow.orderToFront());
+			Assert.isFalse(nativeWindow.orderToBack());
+			Assert.isFalse(nativeWindow.alwaysInFront);
+			nativeWindow.notifyUser(NotificationType.CRITICAL);
+			var other = create();
+			other.visible = true;
+			Assert.isFalse(nativeWindow.orderInFrontOf(other));
+			Assert.isFalse(nativeWindow.orderInBackOf(other));
+			Assert.isFalse(other.orderInFrontOf(nativeWindow));
+			Assert.isFalse(other.orderInBackOf(nativeWindow));
+			other.close();
+
+			var message = "Error #3200: Cannot perform operation on closed window.";
+			raises(3200, message, function() nativeWindow.minimize());
+			raises(3200, message, function() nativeWindow.startResize());
+			raises(3200, message, function() nativeWindow.startMove());
+			raises(3200, message, function() nativeWindow.type);
+			try
+			{
+				nativeWindow.minimize();
+			}
+			catch (error:Error)
+			{
+				Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (error, IllegalOperationError));
+			}
+			async.done();
+		}, 250);
+	}
 
 	public function test_supportsMenu():Void
 	{

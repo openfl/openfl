@@ -39,7 +39,7 @@ class Icon extends EventDispatcher
 		icon.bitmaps = new Array(icon16x16.bitmapData, icon128x128.bitmapData);
 		```
 
-		Modifying the bitmaps array directly has no effect.
+		Modifying the bitmaps array of an InteractiveIcon directly has no effect.
 
 		To clear the icon image, assign an empty array to the `bitmaps` property.
 
@@ -48,7 +48,19 @@ class Icon extends EventDispatcher
 		on or off transparency (no blending). The JPG format does not support
 		transparency at all.
 	**/
-	public var bitmaps:Array<BitmapData> = [];
+	public var bitmaps(get, set):Array<BitmapData>;
+
+	@:noCompletion private var __bitmaps:Array<BitmapData>;
+
+	@:noCompletion private function get_bitmaps():Array<BitmapData>
+	{
+		return __bitmaps;
+	}
+
+	@:noCompletion private function set_bitmaps(value:Array<BitmapData>):Array<BitmapData>
+	{
+		return __bitmaps = value;
+	}
 }
 #else
 #if air
