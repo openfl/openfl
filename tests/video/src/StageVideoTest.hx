@@ -19,6 +19,8 @@ import openfl.media.Video;
 import openfl.net.NetConnection;
 import openfl.net.NetStream;
 import openfl.net.NetStreamAppendBytesAction;
+import openfl.utils.AGALMiniAssembler;
+import openfl.Vector;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -138,7 +140,7 @@ class StageVideoTest extends Test
 	{
 		if (context == null)
 		{
-			return stage.window.readPixels(new lime.math.Rectangle(x, y, 1, 1)).getPixel(0, 0);
+			return stage.window.readPixels(new lime.math.Rectangle(x, y, 1, 1)).getPixel32(0, 0, ARGB32) & 0xFFFFFF;
 		}
 
 		#if (js && html5)
@@ -177,6 +179,8 @@ class StageVideoTest extends Test
 			#end
 			// Without an application, nothing else makes frames
 			if (context != null) stage.__onLimeRender(context);
+			// A window swaps two pictures, and the one that is read is the older one
+			else stage.__setRenderDirty();
 			#end
 
 			if (isSo() || Timer.stamp() > end)
@@ -580,6 +584,121 @@ class StageVideoTest extends Test
 				});
 			});
 		});
+	}
+
+	// A Video object and a video texture, over a StageVideo object
+	@:timeout(60000)
+	public function test_draw_others(async:Async):Void
+	{
+		var other = new NetStream(connect());
+		other.client = {};
+		var third = new NetStream(connect());
+		third.client = {};
+		for (item in [stream, other, third])
+		{
+			item.play(null);
+			item.pause();
+			item.appendBytes(SampleVideo.video());
+		}
+
+		var video = new Video(160, 90);
+		video.smoothing = true;
+		video.x = 200;
+		video.y = 150;
+		video.attachNetStream(other);
+		stage.addChild(video);
+
+		wait(function() return stream.decodedFrames > 0 && other.decodedFrames > 0 && third.decodedFrames > 0, function()
+		{
+			var picture = new BitmapData(160, 90, false, 0);
+			picture.draw(video);
+			stageVideo.viewPort = new Rectangle(0, 0, 320, 180);
+			stageVideo.zoom = new Point(16, 16);
+			stageVideo.attachNetStream(stream);
+
+			waitFor(0.2, function()
+			{
+				var color = getPixel(100, 100);
+				for (point in [[25, 10], [80, 45], [125, 50], [50, 75]])
+				{
+					Assert.isTrue(isNear(picture.getPixel(point[0], point[1]), getPixel(200 + point[0], 150 + point[1]), 12), "at " + point);
+				}
+
+				var finish = function()
+				{
+					stage.removeChild(video);
+					other.close();
+					third.close();
+					async.done();
+				};
+				if (stage.context3D == null)
+				{
+					finish();
+					return;
+				}
+
+				drawTexture(third, function()
+				{
+					for (point in [[25, 10], [80, 45], [125, 50], [50, 75]])
+					{
+						Assert.isTrue(isNear(picture.getPixel(point[0], point[1]), getPixel(10 + point[0], 20 + point[1]), 12), "at " + point);
+						Assert.isTrue(isNear(picture.getPixel(point[0], point[1]), getPixel(200 + point[0], 150 + point[1]), 12), "at " + point);
+					}
+					// Beside the Stage3D object
+					Assert.isTrue(isNear(color, getPixel(180, 100), 12));
+					stage.stage3Ds[0].context3D.dispose();
+					finish();
+				});
+			});
+		});
+	}
+
+	// Shows a stream with a video texture at (10,20), 160 by 90 pixels large
+	private function drawTexture(stream:NetStream, goOn:Void->Void):Void
+	{
+		var stage3D = stage.stage3Ds[0];
+		stage3D.x = 10;
+		stage3D.y = 20;
+
+		var onCreate = null;
+		onCreate = function(_)
+		{
+			stage3D.removeEventListener(Event.CONTEXT3D_CREATE, onCreate);
+			var context3D = stage3D.context3D;
+			context3D.configureBackBuffer(160, 90, 0, false);
+
+			var isReady = false;
+			var texture = context3D.createVideoTexture();
+			texture.addEventListener(Event.TEXTURE_READY, function(_) isReady = true);
+			texture.attachNetStream(stream);
+			Assert.equals(320, texture.videoWidth);
+			Assert.equals(180, texture.videoHeight);
+
+			var assembler = new AGALMiniAssembler();
+			var program = context3D.createProgram();
+			program.upload(assembler.assemble("vertex", "mov op, va0\nmov v0, va1"),
+				assembler.assemble("fragment", "tex oc, v0, fs0 <2d, linear, nomip, clamp>"));
+			var vertices = context3D.createVertexBuffer(4, 5);
+			vertices.uploadFromVector(Vector.ofArray(([-1, -1, 0, 0, 1, 1, -1, 0, 1, 1, -1, 1, 0, 0, 0, 1, 1, 0, 1, 0] : Array<Float>)), 0, 4);
+			var indices = context3D.createIndexBuffer(6);
+			indices.uploadFromVector(Vector.ofArray(([0, 1, 2, 2, 1, 3] : Array<UInt>)), 0, 6);
+
+			context3D.clear();
+			context3D.setProgram(program);
+			context3D.setTextureAt(0, texture);
+			context3D.setVertexBufferAt(0, vertices, 0, FLOAT_3);
+			context3D.setVertexBufferAt(1, vertices, 3, FLOAT_2);
+			context3D.drawTriangles(indices);
+			context3D.present();
+
+			waitFor(0.2, function()
+			{
+				Assert.isTrue(isReady);
+				goOn();
+			});
+		};
+		stage3D.addEventListener(Event.CONTEXT3D_CREATE, onCreate);
+		stage3D.requestContext3D();
 	}
 
 	private function isNear(a:Int, b:Int, distance:Int):Bool
