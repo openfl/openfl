@@ -18,6 +18,8 @@ class TestShaders
 		- `coord`, `coord2`: the position in pixels / 64 in red and green, without inputs and with `back` and `front`
 		- `src`: its input `src`
 		- `three`: the last of its inputs `back`, `front` and `extra`
+		- `types`, not for AIR: 1 in red if the parameter `flag` is true, and `number` / 255 in green
+		- `bitmap`, `openfl_Texture`, not for AIR: green, with an input of that name
 	**/
 	public static function make(name:String):Shader
 	{
@@ -61,6 +63,11 @@ class TestShaders
 				void main(void) { gl_FragColor = texture2D(src, openfl_TextureCoordv); }";
 			case "three": both + "uniform sampler2D extra;
 				void main(void) { gl_FragColor = texture2D(extra, openfl_TextureCoordv); }";
+			case "types": "uniform bool flag;
+				uniform int number;
+				void main(void) { gl_FragColor = vec4(flag ? 1.0 : 0.0, float(number) / 255.0, 0.0, 1.0); }";
+			case "bitmap", "openfl_Texture": "uniform sampler2D " + name + ";
+				void main(void) { gl_FragColor = vec4(0.0, 1.0, texture2D(" + name + ", openfl_TextureCoordv).a * 0.001, 1.0); }";
 			default: null;
 		}
 		shader.glFragmentSource = "varying vec2 openfl_TextureCoordv;

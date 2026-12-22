@@ -24,7 +24,6 @@ import openfl.display3D.textures.RectangleTexture;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
-import openfl.text.TextField;
 import openfl.Vector;
 
 /**
@@ -53,7 +52,6 @@ import openfl.Vector;
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Rectangle)
-@:access(openfl.text.TextField)
 @SuppressWarnings("checkstyle:FieldDocComment")
 class Context3DBlendShader
 {
@@ -63,6 +61,8 @@ class Context3DBlendShader
 
 	private static var __copyShader:DisplayObjectShader;
 	private static var __frontShader:FrontShader;
+	private static var __noColorTransform:ColorTransform = new ColorTransform();
+	private static var __planeShape:Shape;
 	private static var __resultShader:ResultShader;
 
 	private var back:BitmapData;
@@ -91,7 +91,6 @@ class Context3DBlendShader
 		renderer = new OpenGLRenderer(context, result);
 		renderer.__isGroup = true;
 		renderer.__worldTransform = new Matrix();
-		renderer.__worldColorTransform = new ColorTransform();
 	}
 
 	/**
@@ -163,7 +162,7 @@ class Context3DBlendShader
 		else
 		{
 			var matrix = Matrix.__pool.get();
-			getTransform(object, matrix);
+			matrix.copyFrom(object.__renderTransform);
 			matrix.concat(parent.__worldTransform);
 			object.__getFilterBounds(area, matrix);
 			Matrix.__pool.release(matrix);
@@ -184,20 +183,6 @@ class Context3DBlendShader
 			var right = Math.min(area.right, Math.fceil(clipRect.right));
 			var bottom = Math.min(area.bottom, Math.fceil(clipRect.bottom));
 			area.setTo(x, y, right - x, bottom - y);
-		}
-	}
-
-	// The transform that the object's bounds are measured with
-	private static function getTransform(object:DisplayObject, matrix:Matrix):Void
-	{
-		matrix.copyFrom(object.__renderTransform);
-
-		if (object.__drawableType == TEXT_FIELD)
-		{
-			// It includes the offset of the text's bounds, which the bounds include too
-			var textField:TextField = cast object;
-			matrix.tx -= textField.__offsetX;
-			matrix.ty -= textField.__offsetY;
 		}
 	}
 
@@ -230,14 +215,8 @@ class Context3DBlendShader
 		shader.__inputBitmapData[0].input = null;
 		shader.__inputBitmapData[1].input = null;
 
-		if (target != null)
-		{
-			context.setRenderToTexture(target, targetDepthStencil, targetAntiAlias, targetSurfaceSelector);
-		}
-		else
-		{
-			context.setRenderToBackBuffer();
-		}
+		// null is the window
+		context.setRenderToTexture(target, targetDepthStencil, targetAntiAlias, targetSurfaceSelector);
 
 		parent.__resumeClipAndMask(renderer);
 		drawResult(object, parent);
@@ -296,17 +275,9 @@ class Context3DBlendShader
 		renderer.__roundPixels = parent.__roundPixels;
 		renderer.__stage = parent.__stage;
 		renderer.__worldAlpha = parent.__worldAlpha;
+		renderer.__worldColorTransform = parent.__worldColorTransform;
 		renderer.__worldTransform.copyFrom(parent.__worldTransform);
 		renderer.__worldTransform.translate(-x, -y);
-
-		if (parent.__worldColorTransform != null)
-		{
-			renderer.__worldColorTransform.__copyFrom(parent.__worldColorTransform);
-		}
-		else
-		{
-			renderer.__worldColorTransform.__identity();
-		}
 
 		clear(result);
 		renderer.__setRenderTarget(result);
@@ -320,24 +291,27 @@ class Context3DBlendShader
 		clear(coverage);
 		renderer.__setRenderTarget(coverage);
 		renderer.__worldAlpha = 1;
-		renderer.__worldColorTransform.__identity();
+		renderer.__worldColorTransform = null;
 		context.setScissorRectangle(null);
-		context.setRenderToTexture(coverage.__texture, true);
-		cover(object, true);
+		cover(object);
 	}
 
-	private function cover(object:DisplayObject, isRoot:Bool = false):Void
+	private function cover(object:DisplayObject):Void
 	{
 		if (!object.__renderable || object.__worldAlpha <= 0) return;
 
-		// The mask of the object itself, and its scrollRect, cut what the shader gives
-		if (!isRoot) renderer.__pushMaskObject(object);
+		renderer.__pushMaskObject(object);
 
-		if (object.__cacheBitmap != null)
+		if (object.__renderTransform3D != null)
+		{
+			coverPlane(object);
+		}
+		else if (object.__cacheBitmap != null)
 		{
 			coverCacheBitmap(object);
 		}
-		else
+
+		if (object.__cacheBitmap == null)
 		{
 			if (object.opaqueBackground != null) Context3DDisplayObject.renderBackground(object, renderer);
 
@@ -368,7 +342,7 @@ class Context3DBlendShader
 					var worldAlpha = object.__worldAlpha;
 					var worldColorTransform = object.__worldColorTransform;
 					object.__worldAlpha = 1;
-					object.__worldColorTransform = renderer.__worldColorTransform;
+					object.__worldColorTransform = __noColorTransform;
 					Context3DTilemap.render(cast object, renderer);
 					object.__worldAlpha = worldAlpha;
 					object.__worldColorTransform = worldColorTransform;
@@ -377,23 +351,16 @@ class Context3DBlendShader
 			}
 		}
 
-		if (!isRoot) renderer.__popMaskObject(object);
+		renderer.__popMaskObject(object);
 	}
 
 	// A cached object covers all of the pixels its bitmap has in Flash, where that takes one more to the right
 	// and at the bottom if the object ends between two pixels
 	private function coverCacheBitmap(object:DisplayObject):Void
 	{
-		if (object.__renderTransform3D != null)
-		{
-			renderer.__setBlendMode(NORMAL);
-			Context3DBitmap.renderMask(object.__cacheBitmap, renderer);
-			return;
-		}
-
 		var bounds = Rectangle.__pool.get();
 		var matrix = Matrix.__pool.get();
-		getTransform(object, matrix);
+		matrix.copyFrom(object.__renderTransform);
 		matrix.concat(renderer.__worldTransform);
 		object.__getFilterBounds(bounds, matrix);
 		var x = Math.ffloor(bounds.x);
@@ -409,6 +376,19 @@ class Context3DBlendShader
 		renderer.__popMaskRect();
 		Matrix.__pool.release(matrix);
 		Rectangle.__pool.release(bounds);
+	}
+
+	// An object in 3D covers all of its bounds in its plane, as it is drawn from a bitmap in Flash
+	private function coverPlane(object:DisplayObject):Void
+	{
+		if (__planeShape == null) __planeShape = new Shape();
+		var bounds = Rectangle.__pool.get();
+		object.__getFilterBounds(bounds, Matrix.__identity);
+		__planeShape.graphics.clear();
+		__planeShape.graphics.beginFill(0);
+		__planeShape.graphics.drawRect(bounds.x, bounds.y, bounds.width, bounds.height);
+		Rectangle.__pool.release(bounds);
+		renderCoverage(__planeShape, object);
 	}
 
 	// Draws the same shape with opaque fills and lines
@@ -431,17 +411,23 @@ class Context3DBlendShader
 		}
 
 		shape.__isMask = object.__isMask;
+		shape.__rotation = object.__rotation;
+		shape.__scale9Grid = object.__scale9Grid;
+		shape.__scaleX = object.__scaleX;
+		shape.__scaleY = object.__scaleY;
+		shape.__worldScale9Grid = object.__worldScale9Grid;
+		renderCoverage(shape, object);
+	}
+
+	// Draws `shape` where `object` is
+	private function renderCoverage(shape:Shape, object:DisplayObject):Void
+	{
 		shape.__renderable = true;
 		shape.__renderProjection = object.__renderProjection;
 		shape.__renderProjectionBase = object.__renderProjectionBase;
 		shape.__renderTransform.copyFrom(object.__renderTransform);
 		shape.__renderTransform3D = object.__renderTransform3D;
-		shape.__rotation = object.__rotation;
-		shape.__scale9Grid = object.__scale9Grid;
-		shape.__scaleX = object.__scaleX;
-		shape.__scaleY = object.__scaleY;
 		shape.__worldAlpha = 1;
-		shape.__worldScale9Grid = object.__worldScale9Grid;
 		Context3DShape.render(shape, renderer);
 	}
 

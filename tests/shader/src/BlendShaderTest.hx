@@ -13,6 +13,7 @@ import openfl.filters.DropShadowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
+import openfl.Lib;
 import openfl.Vector;
 #if !flash
 import openfl.display.Tile;
@@ -380,6 +381,11 @@ class BlendShaderTest extends Test
 		TestDrawing.equalPixels("ff00c800 ff0000ff ff0000ff ff0000ff ff0000ff ffff0000", bitmapData, 9, 7);
 		TestDrawing.equalPixels("ffff0000 ffff0000", bitmapData, 28, 7);
 		TestDrawing.equalPixels("ff646464", bitmapData, 32, 7);
+
+		front.opaqueBackground = 0x204060;
+		TestDrawing.equalPixels("ff0000ff ff204060 ff204060", drawFront(front), 13, 7);
+		front.z = 0;
+		TestDrawing.equalPixels("ff204060 ff204060", drawFront(front), 18, 8);
 	}
 
 	public function test_edges()
@@ -586,6 +592,13 @@ class BlendShaderTest extends Test
 		TestDrawing.equalPixels("ff00c800 ffff0000", bitmapData, 9, 7);
 		TestDrawing.equalPixels("ffff0000 ff646464", bitmapData, 29, 7);
 		TestDrawing.equalPixels("ff00c800", bitmapData, 2, 2);
+
+		// and one that has none covers nothing
+		front = new Sprite();
+		front.addChild(rectangle(0x0000FF, 6, 5, 6, 10));
+		front.addChild(new SimpleButton());
+		front.blendShader = constant(1, 0, 0, 1);
+		TestDrawing.equalPixels("ffff0000 ff00c800", drawFront(front), 11, 7);
 	}
 
 	public function test_fills()
@@ -595,11 +608,14 @@ class BlendShaderTest extends Test
 		// Each kind of fill covers its shape, also where it is transparent itself
 		var tile = new BitmapData(4, 4, true, 0);
 		tile.setPixel32(0, 0, 0xFF0000FF);
+		var fillShader = TestShaders.make("constant");
+		fillShader.data.color.value = [0.0, 0, 0, 0];
 		var matrix = new Matrix();
 		matrix.createGradientBox(20, 10, 0, 10, 5);
 		var fills:Array<Shape->Void> = [
 			function(shape) shape.graphics.beginGradientFill(LINEAR, [0x0000FF, 0x0000FF], [0, 1], [0, 255], matrix),
-			function(shape) shape.graphics.beginBitmapFill(tile)
+			function(shape) shape.graphics.beginBitmapFill(tile),
+			function(shape) shape.graphics.beginShaderFill(fillShader)
 		];
 
 		for (fill in fills)
@@ -613,6 +629,29 @@ class BlendShaderTest extends Test
 			TestDrawing.equalPixels("ffff0000 ff646464", bitmapData, 29, 7);
 			TestDrawing.equalPixels("ff00c800 ffff0000", bitmapData, 12, 4, true);
 			TestDrawing.equalPixels("ffff0000 ff00c800", bitmapData, 12, 14, true);
+		}
+
+		// The edges are those that the fill itself has
+		for (gradient in [false, true])
+		{
+			var circles = [
+				for (color in [0xFF0000, 0x0000FF])
+				{
+					var circle = new Shape();
+					if (gradient) circle.graphics.beginGradientFill(LINEAR, [color, color], [1, 1], [0, 255], matrix);
+					else circle.graphics.beginFill(color);
+					circle.graphics.drawCircle(10, 10, 7);
+					circle;
+				}
+			];
+			circles[1].blendShader = constant(1, 0, 0, 1);
+			var expected = drawFront(circles[0]);
+			var actual = drawFront(circles[1]);
+
+			for (y in 0...20)
+			{
+				TestDrawing.equalPixels([for (x in 0...20) StringTools.hex(expected.getPixel32(x, y), 8)].join(" "), actual, 0, y, false, 3);
+			}
 		}
 
 		var front = new Shape();
@@ -688,6 +727,24 @@ class BlendShaderTest extends Test
 			TestDrawing.equalPixels(expected, bitmapData, 3, 4);
 			TestDrawing.equalPixels("ff00c800", bitmapData, 7, 4);
 			TestDrawing.equalPixels(expected, bitmapData, 9, 4);
+		}
+
+		// A bitmap, a gradient or a shader takes the place of the line's color and alpha
+		var lines:Array<Shape->Void> = [
+			function(shape) shape.graphics.lineBitmapStyle(new BitmapData(4, 4, true, 0xFF0000FF)),
+			function(shape) shape.graphics.lineGradientStyle(LINEAR, [0x0000FF, 0x0000FF], [1, 1], [0, 255]),
+			function(shape) shape.graphics.lineShaderStyle(TestShaders.make("coord"))
+		];
+
+		for (line in lines)
+		{
+			var front = new Shape();
+			front.graphics.lineStyle(4, 0x0000FF, 0, false, NORMAL, NONE);
+			line(front);
+			front.graphics.moveTo(2, 4);
+			front.graphics.lineTo(6, 4);
+			front.blendShader = constant(1, 0, 0, 1);
+			TestDrawing.equalPixels("ffff0000 ffff0000 ff00c800", drawFront(front), 4, 4);
 		}
 
 		// but not if that is in another object
@@ -801,6 +858,36 @@ class BlendShaderTest extends Test
 		TestDrawing.equalPixels("ff00c800", bitmapData, 5, 10);
 		TestDrawing.equalPixels("ffff0000 ffff0000 ffff0000 ffff0000", bitmapData, 18, 10);
 		TestDrawing.equalPixels("ff646464", bitmapData, 34, 10);
+
+		// An object in 3D covers all of its bounds, and not only its fills
+		for (cached in [false, true])
+		{
+			front = rectangle(0x0000FF, 6, 5, 6, 10);
+			front.graphics.drawRect(24, 5, 6, 10);
+			front.cacheAsBitmap = cached;
+			front.blendShader = constant(1, 0, 0, 1);
+			TestDrawing.equalPixels(cached ? "ffff0000" : "ff00c800", drawFront(front), 18, 10);
+			front.z = 0;
+
+			for (filtered in [false, true])
+			{
+				bitmapData = drawFront(front);
+				TestDrawing.equalPixels("ff00c800", bitmapData, 1, 10);
+				TestDrawing.equalPixels("ffff0000", bitmapData, 8, 10);
+				TestDrawing.equalPixels("ffff0000 ffff0000 ffff0000 ffff0000", bitmapData, 16, 10);
+				TestDrawing.equalPixels("ffff0000", bitmapData, 27, 10);
+				TestDrawing.equalPixels("ff646464", bitmapData, 35, 10);
+				TestDrawing.equalPixels("ff00c800", bitmapData, 18, 1);
+				front.filters = [new DropShadowFilter(0, 0, 0, 0, 0, 0)];
+			}
+
+			front.filters = [];
+			front.blendMode = BlendMode.NORMAL;
+			parent = new Sprite();
+			parent.addChild(front);
+			parent.blendShader = constant(1, 0, 0, 1);
+			TestDrawing.equalPixels("ffff0000 ffff0000 ffff0000 ffff0000", drawFront(parent), 16, 10);
+		}
 	}
 
 	#if !flash
@@ -960,6 +1047,8 @@ class BlendShaderTest extends Test
 	{
 		if (TestDrawing.skip()) return;
 
+		var stage = Lib.current.stage;
+
 		// The textures are made once, and again when the object covers more
 		var front = rectangle(0x0000FF, 0, 0, 20, 10);
 		front.blendShader = constant(1, 0, 0, 1);
@@ -970,13 +1059,29 @@ class BlendShaderTest extends Test
 		front.x = 7.5;
 		drawFront(front);
 		Assert.equals(renderer, @:privateAccess front.__blendRenderer);
+
+		// So is the shape that covers what the graphics do, until they change
+		var coverage = @:privateAccess front.graphics.__coverage;
+		drawFront(front);
+		Assert.notNull(coverage);
+		Assert.isTrue(coverage == @:privateAccess front.graphics.__coverage);
+		front.graphics.drawRect(0, 0, 1, 1);
+		drawFront(front);
+		Assert.isTrue(coverage != @:privateAccess front.graphics.__coverage);
 		front.width = 35;
 		TestDrawing.equalPixels("ffff0000 ffff0000", drawFront(front), 38, 7);
 		Assert.notEquals(renderer, @:privateAccess front.__blendRenderer);
 		for (texture in textures) Assert.isNull(@:privateAccess texture.__textureID);
 
-		// also when it is higher
+		// Nothing of a lost context is freed, as its ids may be those of new textures
 		renderer = @:privateAccess front.__blendRenderer;
+		var context = stage.context3D;
+		@:privateAccess stage.context3D = null;
+		@:privateAccess renderer.dispose();
+		@:privateAccess stage.context3D = context;
+		Assert.notNull(@:privateAccess renderer.back.__texture.__textureID);
+
+		// also when it is higher
 		front.height = 40;
 		drawIn(front, 100, 100);
 		Assert.notEquals(renderer, @:privateAccess front.__blendRenderer);
@@ -988,6 +1093,15 @@ class BlendShaderTest extends Test
 		renderer = @:privateAccess front.__blendRenderer;
 		Assert.notNull(renderer);
 		var window = @:privateAccess renderer.window;
+		// The stage draws again, and nothing is made again
+		var shaders = getShaders();
+		stage.addChild(parent);
+		TestDrawing.drawOnStage(new Sprite(), 40, 20);
+		stage.removeChild(parent);
+		Assert.isTrue(window == @:privateAccess renderer.window);
+		Assert.isTrue(renderer == @:privateAccess front.__blendRenderer);
+		var again = getShaders();
+		for (i in 0...3) Assert.isTrue(shaders[i] != null && shaders[i] == again[i]);
 		TestDrawing.drawOnStage(new Sprite(), 40, 20);
 		Assert.isNull(@:privateAccess window.__textureID);
 		Assert.isNull(@:privateAccess front.__blendRenderer);
@@ -1005,6 +1119,18 @@ class BlendShaderTest extends Test
 		setup(front);
 		return drawFront(front, transparent);
 	}
+
+	#if !flash
+	@:access(openfl.display._internal.Context3DBlendShader)
+	private static function getShaders():Array<Shader>
+	{
+		return [
+			openfl.display._internal.Context3DBlendShader.__copyShader,
+			openfl.display._internal.Context3DBlendShader.__frontShader,
+			openfl.display._internal.Context3DBlendShader.__resultShader
+		];
+	}
+	#end
 
 	private static function drawFront(front:DisplayObject, transparent:Bool = false):BitmapData
 	{

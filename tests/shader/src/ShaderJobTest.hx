@@ -502,6 +502,35 @@ class ShaderJobTest extends Test
 		Assert.equals(0, job.progress);
 	}
 
+	public function test_types()
+	{
+		// A program is both of its sources
+		var part = new Shader();
+		@:privateAccess part.__glFragmentSource = null;
+		@:privateAccess part.__glVertexSource = "attribute vec4 openfl_Position; void main(void) { gl_Position = openfl_Position; }";
+		throws(2171, "ArgumentError", function() new ShaderJob(part, new BitmapData(1, 1)).start(true));
+
+		if (skip()) return;
+
+		// Parameters of each type are kept, and those that have no value too
+		var bitmapData = new BitmapData(1, 1, true, 0);
+		new ShaderJob(TestShaders.make("types"), bitmapData).start(true);
+		Assert.equals("ff000000", row(bitmapData, 0));
+
+		var shader = TestShaders.make("types");
+		shader.data.flag.value = [true];
+		shader.data.number.value = [128];
+		new ShaderJob(shader, bitmapData).start(true);
+		Assert.equals("ffff8000", row(bitmapData, 0));
+
+		// The inputs that OpenFL's own shaders declare may stay without a value
+		for (name in ["bitmap", "openfl_Texture"])
+		{
+			new ShaderJob(TestShaders.make(name), bitmapData).start(true);
+			Assert.equals("ff00ff00", row(bitmapData, 0));
+		}
+	}
+
 	public function test_disposed()
 	{
 		if (skip()) return;
