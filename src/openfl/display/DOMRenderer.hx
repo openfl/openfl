@@ -311,7 +311,8 @@ class DOMRenderer extends DisplayObjectRenderer
 			element.style.background = "none";
 		}
 
-		__z = 1;
+		// The display list is over the StageVideo objects, which are drawn before it
+		if (__stage.__stageVideoLayer == null || object == __stage.__stageVideoLayer) __z = 1;
 		__renderDrawable(object);
 	}
 

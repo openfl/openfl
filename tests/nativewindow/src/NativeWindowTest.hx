@@ -329,9 +329,10 @@ class NativeWindowTest extends Test
 
 		a.visible = b.visible = owned.visible = true;
 
-		if (!a.orderToFront())
+		if (!a.orderInFrontOf(b) || !a.orderToFront())
 		{
-			// AIR refuses this too on a desktop that is not shown, and Lime on a system without it
+			// AIR refuses this too on a desktop that is not shown, and Lime on a system without it. orderToFront() alone
+			// does not tell: without an active window it has nothing to be put in front of
 			Assert.pass("Skipping the order of windows");
 			a.close();
 			b.close();

@@ -1112,7 +1112,7 @@ class SharedObject extends EventDispatcher
 
 	@:noCompletion private static function set_preventBackup(value:Bool):Bool
 	{
-		return false;
+		return value;
 	}
 
 	@:noCompletion private function get_size():Int

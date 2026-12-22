@@ -6,11 +6,11 @@ import utest.Assert;
 import utest.Test;
 
 /**
-	Every case of RegExpCorpus against AIR 32 (air-oracle)'s answer: the
-	result of `String.match()`, of a global `String.replace()` with `"[$&]"`
-	and of `String.split()`, as the probe wrote them. On Flash the cases call
-	Flash Player's own String methods. A case whose strings hold a lone
-	surrogate runs only where strings are UTF-16.
+	Every case of RegExpCorpus against AIR 32's answer: the result of
+	`String.match()`, of a global `String.replace()` with `"[$&]"` and of
+	`String.split()`. On Flash the cases call Flash Player's own String
+	methods. A case whose strings hold a lone surrogate runs only where
+	strings are UTF-16.
 **/
 class RegExpCorpusTest extends Test
 {
@@ -110,7 +110,7 @@ class RegExpCorpusTest extends Test
 	}
 
 	/**
-		A string as the probe's Show.show() writes it.
+		A string as RegExpCorpus writes it.
 	**/
 	private static function showString(text:String):String
 	{

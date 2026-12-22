@@ -12,6 +12,8 @@ import openfl.errors.Error;
 import openfl.filters.DropShadowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
+import openfl.geom.PerspectiveProjection;
+import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.Lib;
 import openfl.Vector;
@@ -386,6 +388,19 @@ class BlendShaderTest extends Test
 		TestDrawing.equalPixels("ff0000ff ff204060 ff204060", drawFront(front), 13, 7);
 		front.z = 0;
 		TestDrawing.equalPixels("ff204060 ff204060", drawFront(front), 18, 8);
+		// lies in the plane of an object in 3D
+		var root = new Sprite();
+		root.transform.perspectiveProjection = new PerspectiveProjection();
+		root.transform.perspectiveProjection.focalLength = 500;
+		root.transform.perspectiveProjection.projectionCenter = new Point(10, 10);
+		root.addChild(front);
+		front.rotationY = 60;
+		bitmapData = TestDrawing.draw(root, 40, 20);
+		// away from the edges, which AIR moves by a pixel or two
+		TestDrawing.equalPixels("ff204060 ff204060 ff204060 ff204060 ff204060 ff204060", bitmapData, 13, 6);
+		TestDrawing.equalPixels("ff204060 ff204060 ff204060 ff204060 ff204060", bitmapData, 11, 12);
+		TestDrawing.equalPixels("ff0000ff", bitmapData, 19, 12);
+		TestDrawing.equalPixels("0 0 0 0 0", bitmapData, 24, 12);
 	}
 
 	public function test_edges()
@@ -894,6 +909,31 @@ class BlendShaderTest extends Test
 	}
 
 	#if !flash
+	public function test_transparentStage()
+	{
+		var gl = TestDrawing.isSupported() ? @:privateAccess Lib.current.stage.context3D.gl : null;
+
+		if (gl == null || gl.getParameter(gl.ALPHA_BITS) == 0)
+		{
+			Assert.pass();
+			return;
+		}
+
+		// Where the window lets what is below it through, the shader gets that nothing is there, and may leave it so
+		var stage = Lib.current.stage;
+		var transparent = @:privateAccess stage.__transparent;
+		@:privateAccess stage.__transparent = true;
+		var front = rectangle(0x0000FF, 10, 5, 20, 10);
+		front.blendShader = TestShaders.make("back");
+		var back = TestDrawing.drawOnStage(front, 40, 20);
+		front.blendShader = constant(0.25, 0, 0, 0.25);
+		var quarter = TestDrawing.drawOnStage(front, 40, 20);
+		@:privateAccess stage.__transparent = transparent;
+		TestDrawing.equalPixels("0 0 0", back, 9, 7);
+		// as the window has it, multiplied by its alpha
+		TestDrawing.equalPixels("0 40400000 40400000", quarter, 9, 7);
+	}
+
 	public function test_stageAlpha()
 	{
 		if (TestDrawing.skip()) return;

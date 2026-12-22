@@ -210,8 +210,11 @@ import openfl.system.Capabilities;
 		name = lime.system.Locale.currentLocale;
 		#end
 		if (name == null) name = Capabilities.language;
-		name = name == null ? null : find(new LocaleName(name));
-		return name == null ? FALLBACK : name;
+		if (name == null) return FALLBACK;
+		var wanted = new LocaleName(name);
+		var found = find(wanted);
+		if (found == null) found = findElsewhere(wanted);
+		return found == null ? FALLBACK : found;
 		#end
 	}
 
@@ -221,7 +224,6 @@ import openfl.system.Capabilities;
 	**/
 	public static function find(name:LocaleName):String
 	{
-		if (!name.valid) return null;
 		var language = name.language;
 		var script = name.script != "" ? name.script : getLikelyScript(language, name.region);
 		var region = name.region != "" ? name.region : getLikelyRegion(language, name.script);
@@ -241,6 +243,25 @@ import openfl.system.Capabilities;
 			if (isAvailable(candidate)) return candidate;
 		}
 		return null;
+	}
+
+	/**
+		Gives the name of the locale that has the language of a name as it is
+		written in another region, or `null` if there is no data for it.
+	**/
+	public static function findElsewhere(name:LocaleName):String
+	{
+		var script = name.script != "" ? name.script : getLikelyScript(name.language, name.region);
+		var found = find(new LocaleName(__join([name.language, script])));
+		// where Windows takes the first region, not the likely one
+		if (found == "zh-TW") found = "zh-HK";
+		if (found == null) return null;
+		var ofRegion = new EReg("^" + found + "(-" + script + ")?-([A-Z]{2}|[0-9]{3})$", "");
+		for (other in __getNames())
+		{
+			if (ofRegion.match(other)) return other;
+		}
+		return found;
 	}
 
 	/**

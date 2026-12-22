@@ -27,7 +27,7 @@ package openfl.globalization._internal;
 	**/
 	public static inline var USUAL:Int = 2;
 
-	private static var __blocks:Map<Int, Map<Int, CollationEntry>>;
+	private static var __blocks:Map<Int, Map<Int, CollationEntry>> = new Map();
 	private static var __orders:Map<Int, CollationOrder> = new Map();
 
 	private var __changes:Map<Int, CollationEntry> = new Map();
@@ -154,8 +154,7 @@ package openfl.globalization._internal;
 	{
 		if (!__isDoubledShort || start + 2 >= codes.length) return null;
 		if (CaseMap.getLowerCase(codes[start]) != CaseMap.getLowerCase(codes[start + 1])) return null;
-		var group = findGroup(codes, start + 1);
-		return group != null && group.isLetters ? group : null;
+		return findGroup(codes, start + 1);
 	}
 
 	/**
@@ -166,14 +165,6 @@ package openfl.globalization._internal;
 		var entry = __changes.get(code);
 		if (entry != null) return entry;
 
-		if (__blocks == null)
-		{
-			__blocks = new Map();
-			for (block in CollationData.BLOCKS)
-			{
-				__blocks.set(CollationEntry.readCode(block) >> 8, null);
-			}
-		}
 		var block = __blocks.get(code >> 8);
 		if (block == null)
 		{
@@ -197,7 +188,10 @@ package openfl.globalization._internal;
 	private static function __getWeight(code:Int):Int
 	{
 		if (code >= FIRST_SYMBOL && code <= LAST_SYMBOL) return SYMBOLS + code - FIRST_SYMBOL;
-		var isHan = (code >= 0x3400 && code < 0xA000) || (code >= 0xF900 && code < 0xFB00) || (code >= 0x20000 && code < 0x40000);
+		// the Han characters come last, first those that Unicode had first, and before them the Korean syllables
+		if (code >= 0xAC00 && code < 0xD7A4) return HAN - 0x10000 + code;
+		if (code >= 0x3400 && code < 0x4DC0) return HAN + 0x10000 + code;
+		var isHan = (code >= 0x4E00 && code < 0xA000) || (code >= 0xF900 && code < 0xFB00) || (code >= 0x20000 && code < 0x40000);
 		return (isHan ? HAN : OTHERS) + code;
 	}
 
@@ -219,24 +213,15 @@ package openfl.globalization._internal;
 				key1.diacritics.reverse();
 				key2.diacritics.reverse();
 			}
-			result = __compareLists(__trim(key1.diacritics), __trim(key2.diacritics));
+			result = __compareLists(key1.diacritics, key2.diacritics);
 		}
-		if (result == 0 && !rules.ignoreCase) result = __compareLists(__trim(key1.cases), __trim(key2.cases));
+		if (result == 0 && !rules.ignoreCase) result = __compareLists(key1.cases, key2.cases);
 		if (result == 0) result = __compareLists(key1.kanaSizes, key2.kanaSizes);
 		if (result == 0) result = __compareLists(key1.kanaRepeats, key2.kanaRepeats);
 		if (result == 0 && !rules.ignoreKanaType) result = __compareLists(key1.kanaTypes, key2.kanaTypes);
 		if (result == 0 && !rules.ignoreCharacterWidth) result = __compareLists(key1.kanaWidths, key2.kanaWidths);
 		if (result == 0) result = __compareLists(key1.marks, key2.marks);
 		return result;
-	}
-
-	private static function __trim(list:Array<Int>):Array<Int>
-	{
-		while (list.length > 0 && list[list.length - 1] == USUAL)
-		{
-			list.pop();
-		}
-		return list;
 	}
 
 	private static function __compareLists(list1:Array<Int>, list2:Array<Int>):Int

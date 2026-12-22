@@ -129,7 +129,8 @@ class MultiWindowTest extends Test
 	private function open(renderMode:String):NativeWindow
 	{
 		var options = new NativeWindowInitOptions();
-		options.renderMode = renderMode;
+		// Without one, it is the default: null is refused, as in AIR
+		if (renderMode != null) options.renderMode = renderMode;
 		var window = new NativeWindow(options);
 		window.width = 200;
 		window.height = 100;

@@ -35,12 +35,11 @@ import openfl.globalization.LastOperationStatus;
 			__chooseDefault();
 			return;
 		}
-		actualName = __find(name);
+		actualName = __check(LocaleData.find(name));
 		if (actualName == null && name.region != "")
 		{
-			// the language as it is spoken elsewhere
 			status = USING_FALLBACK_WARNING;
-			actualName = __find(name.withoutRegion());
+			actualName = __check(LocaleData.findElsewhere(name));
 		}
 		if (actualName == null)
 		{
@@ -49,9 +48,8 @@ import openfl.globalization.LastOperationStatus;
 		}
 	}
 
-	private function __find(name:LocaleName):String
+	private function __check(found:String):String
 	{
-		var found = LocaleData.find(name);
 		return found == null || __hasData == null || __hasData(found) ? found : null;
 	}
 
