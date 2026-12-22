@@ -171,15 +171,14 @@ class Bitmap extends DisplayObject
 
 		__getRenderTransform();
 
-		if (__renderTransform3D != null && !shapeFlag)
+		if (__renderTransform3D != null && !shapeFlag && stack == null)
 		{
+			// hitTestPoint() without the shape: the box around where it is drawn
 			var local = Rectangle.__pool.get();
 			local.setTo(0, 0, __bitmapData.width, __bitmapData.height);
 			var hit = __hitTestBounds3D(x, y, local);
 			Rectangle.__pool.release(local);
-			if (!hit) return false;
-			if (stack != null && !interactiveOnly) stack.push(hitObject);
-			return true;
+			return hit;
 		}
 
 		var point = __getHitPoint(x, y);
@@ -249,6 +248,8 @@ class Bitmap extends DisplayObject
 
 	@:noCompletion private override function set_height(value:Float):Float
 	{
+		if (__transform3D != null) return super.set_height(value);
+
 		if (__bitmapData != null)
 		{
 			scaleY = value / __bitmapData.height; // get_height();
@@ -262,6 +263,8 @@ class Bitmap extends DisplayObject
 
 	@:noCompletion private override function set_width(value:Float):Float
 	{
+		if (__transform3D != null) return super.set_width(value);
+
 		if (__bitmapData != null)
 		{
 			scaleX = value / __bitmapData.width; // get_width();

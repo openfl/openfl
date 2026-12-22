@@ -134,6 +134,15 @@ class URLRequestTest extends Test
 		#end
 	}
 
+	public function test_load_without_digest()
+	{
+		// the digest is looked at before the address
+		var request = new URLRequest();
+		Assert.equals(2007, errorID(function() new Loader().load(request)));
+		request.digest = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+		Assert.equals(2042, errorID(function() new Loader().load(request)));
+	}
+
 	public function test_useRedirectedURL()
 	{
 		var request = new URLRequest("a");

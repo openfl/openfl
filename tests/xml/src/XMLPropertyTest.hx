@@ -14,9 +14,8 @@ import utest.Test;
 
 // The property access that compiled ActionScript 3.0 code calls for the E4X
 // syntax: getProperty(), setProperty(), deleteProperty() and
-// getDescendants(). Every expected value is what AIR 32 (air-oracle) gives
-// for the same ActionScript, compiled with ASC 2.0, with
-// XML.prettyPrinting = false.
+// getDescendants(). Every expected value is what AIR 32 gives for the same
+// ActionScript, compiled with ASC 2.0, with XML.prettyPrinting = false.
 class XMLPropertyTest extends Test
 {
 	public function setup():Void

@@ -47,7 +47,7 @@ class PerspectiveProjectionTest extends Test
 
 	public function test_fieldOfView_range()
 	{
-		// Flash's limits: more than 0 and less than 180 (ArgumentError #2182, from Flash's error table)
+		// More than 0 and less than 180, as AIR 32 gives
 		var projection = new PerspectiveProjection();
 
 		projection.fieldOfView = 0.001;
@@ -58,6 +58,8 @@ class PerspectiveProjectionTest extends Test
 		assertArgumentError(2182, function() projection.fieldOfView = 0);
 		assertArgumentError(2182, function() projection.fieldOfView = 180);
 		assertArgumentError(2182, function() projection.fieldOfView = -10);
+		assertArgumentError(2182, function() projection.fieldOfView = 200);
+		assertArgumentError(2182, function() projection.fieldOfView = Math.NaN);
 		Assert.equals(179.999, projection.fieldOfView);
 	}
 
@@ -86,7 +88,7 @@ class PerspectiveProjectionTest extends Test
 
 	public function test_focalLength_range()
 	{
-		// More than 0 (ArgumentError #2186, from Flash's error table)
+		// More than 0, and a number, as AIR 32 gives
 		var projection = new PerspectiveProjection();
 
 		projection.focalLength = 0.001;
@@ -94,6 +96,8 @@ class PerspectiveProjectionTest extends Test
 
 		assertArgumentError(2186, function() projection.focalLength = 0);
 		assertArgumentError(2186, function() projection.focalLength = -1);
+		assertArgumentError(2186, function() projection.focalLength = Math.NaN);
+		assertArgumentError(2186, function() projection.focalLength = Math.POSITIVE_INFINITY);
 		assertFloat32(0.001, projection.focalLength);
 	}
 
@@ -197,6 +201,10 @@ class PerspectiveProjectionTest extends Test
 		var rawData = projection.toMatrix3D().rawData;
 		Assert.equals(0.0, rawData[12]);
 		Assert.equals(0.0, rawData[13]);
+
+		// AIR 32 gives these for any other one too
+		projection.projectionCenter = new Point(10, 20);
+		assertRawData([480.24554443359375, 0, 0, 0, 0, 480.24554443359375, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
 	}
 
 	// A 32-bit float step of `expected`: Flash rounds the focal length to a 32-bit float, and its result
