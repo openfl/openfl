@@ -173,6 +173,40 @@ class NumberFormatterTest extends Test
 		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
 	}
 
+	#if !(js && html5)
+	public function test_new_likelyLocales()
+	{
+		assertActualNames([
+			"uz-AF|uz-Arab-AF", "pa-PK|pa-Arab-PK", "az|az-Latn-AZ", "az-Cyrl|az-Cyrl-AZ", "shi|shi", "en-us-!|en-US", "en-Latn-US|en-US",
+			"sd|sd", "EN-US@|en-US"
+		], LastOperationStatus.NO_ERROR);
+		// a region that Flash has no data for
+		assertActualNames([
+			"de-AA|de-DE", "sr-Latn-US|sr-Latn-RS", "sr-Cyrl-US|sr-Cyrl-RS", "sr-US|sr-Cyrl-RS", "az-Cyrl-US|az-Cyrl-AZ",
+			"az-US|az-Latn-AZ", "zh-US|zh-CN", "zh-Hant-US|zh-HK", "uz-US|uz-Cyrl-UZ", "pa-Arab-US|pa-Arab-PK", "pa-US|pa-IN",
+			"mn-Mong-US|mn-Mong-CN", "mn-US|mn-MN", "tzm-US|tzm-Latn-DZ", "tzm-Tfng-US|tzm-Tfng-MA", "sd-US|sd-Arab-PK", "agq-US|agq-CM",
+			"eo-US|eo-001", "pap-US|pap-029", "lrc-US|lrc-IQ", "ff-Latn-US|ff-Latn-BF", "chr-Cher-ZZ|chr-Cher-US", "lkt-ZZ|lkt-US",
+			"shi-US|shi", "vai-US|vai", "ff-US|ff", "en-Latn-ZZ|en-US"
+		], LastOperationStatus.USING_FALLBACK_WARNING);
+		// a script that is not the language's own
+		assertActualNames([
+			"az-IR|en-US", "ku-TR|en-US", "ha-SD|en-US", "de-Cyrl|en-US", "en-Cyrl-US|en-US", "zh-Latn-US|en-US", "ff-Adlm-US|en-US",
+			"en-US;a=b|en-US", "!x|en-US"
+		], LastOperationStatus.USING_DEFAULT_WARNING);
+	}
+
+	private function assertActualNames(names:Array<String>, status:LastOperationStatus):Void
+	{
+		for (line in names)
+		{
+			var parts = line.split("|");
+			var formatter = new NumberFormatter(parts[0]);
+			Assert.equals(parts[1], formatter.actualLocaleIDName, line);
+			Assert.isTrue(formatter.lastOperationStatus == status, line);
+		}
+	}
+	#end
+
 	public function test_new_unknownLocale()
 	{
 		var usual = new NumberFormatter(LocaleID.DEFAULT).actualLocaleIDName;
@@ -392,6 +426,22 @@ class NumberFormatterTest extends Test
 		assertNullRejected("value", function() formatter.decimalSeparator = null);
 		Assert.equals("\u066B", formatter.decimalSeparator);
 		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
+	}
+
+	public function test_decimalSeparator_beyondBasicPlane()
+	{
+		// such a character counts as two
+		var separator = "\u{10000}";
+		var formatter = new NumberFormatter("en-US");
+		formatter.decimalSeparator = separator + separator;
+		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.ILLEGAL_ARGUMENT_ERROR);
+		Assert.equals(".", formatter.decimalSeparator);
+		for (text in [separator + ",", "\uFFFF\uFFFF\uFFFF"])
+		{
+			formatter.decimalSeparator = text;
+			Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
+			Assert.equals("1" + text + "50", formatter.formatNumber(1.5));
+		}
 	}
 
 	public function test_groupingSeparator()

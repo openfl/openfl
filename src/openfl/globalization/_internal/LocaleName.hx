@@ -6,7 +6,8 @@ import StringTools;
 
 /**
 	A locale ID name in its parts, read the way Flash reads one: a language, a
-	script, a region and variants divided by `-` or `_`, then `@` and keywords.
+	script, a region and variants divided by `-` or `_`, then keywords after `@` or
+	`;`.
 **/
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')
@@ -21,6 +22,7 @@ import StringTools;
 	private static var VARIANT:EReg = ~/^([A-Za-z]{2,}|[0-9][A-Za-z]{3})$/;
 	private static var KEY:EReg = ~/^[A-Za-z]{2,}$/;
 	private static var VALUE:EReg = ~/^[A-Za-z0-9_-]+/;
+	private static var PLAIN_VALUE:EReg = ~/^([A-Za-z]{2,}[0-9]*|[0-9]{2,})$/;
 
 	/**
 		The name with `-` for each `_` and each part in its usual case. A name
@@ -38,6 +40,11 @@ import StringTools;
 	public var variant(default, null):String = "";
 	public var keys(default, null):Array<String> = [];
 	public var values(default, null):Array<String> = [];
+
+	/**
+		The keyword that the name has last, which may stand in `keys` already.
+	**/
+	public var lastKey(default, null):String;
 
 	/**
 		Whether the name could be read.
@@ -69,15 +76,6 @@ import StringTools;
 	{
 		var index = keys.indexOf(key);
 		return index < 0 ? null : values[index];
-	}
-
-	/**
-		The same language in the same script, without the region. The script is
-		the one the region makes likely if the name does not say.
-	**/
-	public function withoutRegion():LocaleName
-	{
-		return new LocaleName(language + "-" + (script != "" ? script : LocaleData.getLikelyScript(language, region)));
 	}
 
 	private function __read():Bool
@@ -115,35 +113,43 @@ import StringTools;
 				return false;
 			}
 		}
-		if (!__at("@")) return true;
-		while (__at("@") || __at(";"))
+		if (!__at("@") && !__at(";")) return true;
+		// Flash writes keywords in small letters as long as all before them are plain, and keeps the others as they are
+		var isPlain = true;
+		do
 		{
+			var isFirst = keys.length == 0;
+			// a keyword after a second @ does not count
+			var isHidden = !isFirst && __at("@");
 			var divider = __rest.charAt(0);
 			__take(divider, divider);
 			var key = __peek(TOKEN);
 			if (key == "") return true;
-			if (KEY.match(key))
-			{
-				key = key.toLowerCase();
-			}
-			else if (divider == "@")
-			{
-				return false;
-			}
-			__take(key, key);
+			if (isFirst && !KEY.match(key)) return false;
+			isPlain = isPlain && !isHidden && KEY.match(key);
+			__take(key, isPlain ? key.toLowerCase() : key);
+			if (isPlain) key = key.toLowerCase();
+			var isAssigned = __at("=");
 			var value = "";
-			if (__at("="))
+			if (isAssigned)
 			{
 				__take("=", "=");
 				value = StringTools.replace(__peek(VALUE), "_", "-");
 				__take(value, value);
 			}
-			if (keys.indexOf(key) < 0)
+			if (!isHidden)
 			{
-				keys.push(key);
-				values.push(value);
+				lastKey = key;
+				if (keys.indexOf(key) < 0)
+				{
+					keys.push(key);
+					values.push(value);
+				}
 			}
+			if (isAssigned && value == "") return true;
+			isPlain = isPlain && PLAIN_VALUE.match(value);
 		}
+		while (__at(";") || __at("@"));
 		return true;
 	}
 

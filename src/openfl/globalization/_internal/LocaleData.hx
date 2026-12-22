@@ -244,6 +244,25 @@ import openfl.system.Capabilities;
 	}
 
 	/**
+		Gives the name of the locale that has the language of a name as it is
+		written in another region, or `null` if there is no data for it.
+	**/
+	public static function findElsewhere(name:LocaleName):String
+	{
+		var script = name.script != "" ? name.script : getLikelyScript(name.language, name.region);
+		var found = find(new LocaleName(__join([name.language, script])));
+		// where Windows takes the first region, not the likely one
+		if (found == "zh-TW") found = "zh-HK";
+		if (found == null) return null;
+		var ofRegion = new EReg("^" + found + "(-" + script + ")?-([A-Z]{2}|[0-9]{3})$", "");
+		for (other in __getNames())
+		{
+			if (ofRegion.match(other)) return other;
+		}
+		return found;
+	}
+
+	/**
 		The script a language is most likely written in, or an empty string for
 		a language that is not known.
 	**/
