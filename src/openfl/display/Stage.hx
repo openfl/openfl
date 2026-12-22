@@ -1507,7 +1507,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__contextMenuDisplayed = false;
 		__dispatchStack(event, stack);
 
-		if (event.__updateAfterEventFlag)
+		// An item may close the window
+		if (event.__updateAfterEventFlag && window != null)
 		{
 			__renderAfterEvent();
 		}
@@ -2351,11 +2352,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	}
 
 	#if (js && html5)
-	@:noCompletion private function __hasContextMenu(target:DisplayObject):Bool
+	@:noCompletion private function __hasContextMenu(target:InteractiveObject):Bool
 	{
 		while (target != null)
 		{
-			if ((target is InteractiveObject) && (cast target : InteractiveObject).contextMenu != null) return true;
+			if (target.contextMenu != null) return true;
 			target = target.parent;
 		}
 
@@ -3267,7 +3268,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		{
 			var event:MouseEvent = null;
 
-			var clickCount = #if (lime >= "8.1.0") supportsClickCount ? window.clickCount : 0 #else 0 #end;
+			var clickCount = #if (lime >= "8.1.0") supportsClickCount && window != null ? window.clickCount : 0 #else 0 #end;
 			#if openfl_pool_events
 			event = MouseEvent.__pool.get();
 			event.type = type;

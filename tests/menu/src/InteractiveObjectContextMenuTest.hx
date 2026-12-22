@@ -80,6 +80,18 @@ class InteractiveObjectContextMenuTest extends MenuTest
 		Assert.equals(nativeMenu, child.contextMenu);
 	}
 
+	#if !flash
+	public function test_objectRemovedInMenuSelect():Void
+	{
+		// AIR throws a TypeError for the stage that its own code has no longer
+		var menu = menu("menu");
+		menu.addEventListener(ContextMenuEvent.MENU_SELECT, function(_) parent.removeChild(child));
+		child.contextMenu = menu;
+		dispatch();
+		Assert.same(["child contextMenu", "menu menuSelect", "menu preparing", "menu displaying"], entries);
+	}	#end
+
+
 	public function test_stageHasNone():Void
 	{
 		Assert.isNull(stage.contextMenu);
