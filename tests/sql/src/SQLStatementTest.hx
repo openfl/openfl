@@ -870,6 +870,8 @@ class SQLStatementTest extends SQLTest
 		Assert.isFalse((row.d is Int));
 		Assert.isFalse((row.e is Int));
 		#if !flash
+		// Without a real number beside them, for which hxcpp would keep the whole row as Float
+		row = __query(connection, "select 1 as a, 2147483647 as b, -2147483648 as c").data[0];
 		for (value in ([row.a, row.b, row.c] : Array<Dynamic>))
 		{
 			Assert.equals(Type.ValueType.TInt, Type.typeof(value));
