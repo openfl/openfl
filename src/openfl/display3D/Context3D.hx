@@ -150,7 +150,7 @@ import lime.math.Vector2;
 	/**
 		Indicates if Context3D supports video texture.
 	**/
-	public static var supportsVideoTexture(default, null):Bool = #if (js && html5) true #else false #end;
+	public static var supportsVideoTexture(default, null):Bool = #if ((js && html5) || lime >= "8.4.0") true #else false #end;
 
 	/**
 		Specifies the height of the back buffer, which can be changed by a successful
@@ -1019,7 +1019,7 @@ import lime.math.Vector2;
 	**/
 	public function createVideoTexture():VideoTexture
 	{
-		#if (js && html5)
+		#if ((js && html5) || lime >= "8.4.0")
 		return new VideoTexture(this);
 		#else
 		throw new Error("Video textures are not supported on this platform");

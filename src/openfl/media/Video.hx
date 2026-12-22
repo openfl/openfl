@@ -3,14 +3,17 @@ package openfl.media;
 #if !flash
 import openfl.display3D._internal.GLBuffer;
 import openfl.display3D.textures.RectangleTexture;
+import openfl.display3D.textures.TextureBase;
 import openfl.display3D.Context3D;
 import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
+import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
+import openfl.media._internal.VideoPicture;
 import openfl.net.NetStream;
 import openfl.utils._internal.Float32Array;
 import openfl.utils._internal.UInt16Array;
@@ -85,6 +88,7 @@ import lime.graphics.RenderContext;
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
+@:access(openfl.media.Camera)
 @:access(openfl.net.NetStream)
 class Video extends DisplayObject
 {
@@ -125,7 +129,7 @@ class Video extends DisplayObject
 		If a user's system is not powerful enough, the user may experience
 		difficulties playing back video with a deblocking filter enabled.
 	**/
-	public var deblocking:Int;
+	public var deblocking(get, set):Int;
 
 	/**
 		Specifies whether the video should be smoothed (interpolated) when it
@@ -160,18 +164,26 @@ class Video extends DisplayObject
 	public var videoWidth(get, never):Int;
 
 	@:noCompletion private var __active:Bool;
+	#if (js && html5)
+	@:noCompletion private var __activeElement:Dynamic;
+	#end
 	@:noCompletion private var __buffer:GLBuffer;
 	@:noCompletion private var __bufferAlpha:Float;
 	@:noCompletion private var __bufferColorTransform:ColorTransform;
 	@:noCompletion private var __bufferContext:#if lime RenderContext #else Dynamic #end;
 	@:noCompletion private var __bufferData:Float32Array;
+	@:noCompletion private var __camera:Camera;
+	@:noCompletion private var __clearedTime:Float = -1;
 	@:noCompletion private var __currentWidth:Float;
 	@:noCompletion private var __currentHeight:Float;
+	@:noCompletion private var __deblocking:Int = 0;
 	@:noCompletion private var __dirty:Bool;
 	@:noCompletion private var __height:Float;
 	@:noCompletion private var __indexBuffer:IndexBuffer3D;
 	@:noCompletion private var __indexBufferContext:#if lime RenderContext #else Dynamic #end;
 	@:noCompletion private var __indexBufferData:UInt16Array;
+	@:noCompletion private var __picture:VideoPicture;
+	@:noCompletion private var __pictureVersion:Int = -1;
 	@:noCompletion private var __stream:NetStream;
 	@:noCompletion private var __texture:RectangleTexture;
 	@:noCompletion private var __textureTime:Float;
@@ -185,6 +197,10 @@ class Video extends DisplayObject
 	@:noCompletion private static function __init__()
 	{
 		untyped Object.defineProperties(Video.prototype, {
+			"deblocking": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_deblocking (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_deblocking (v); }")
+			},
 			"videoHeight": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_videoHeight (); }")},
 			"videoWidth": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_videoWidth (); }")},
 		});
@@ -210,16 +226,14 @@ class Video extends DisplayObject
 		super();
 
 		__drawableType = VIDEO;
-		__width = width;
-		__height = height;
+		__width = width != 0 ? width : 320;
+		__height = height != 0 ? height : 240;
 
 		__textureTime = -1;
 
 		smoothing = false;
-		deblocking = 0;
 	}
 
-	#if false
 	/**
 		Specifies a video stream from a camera to be displayed within the
 		boundaries of the Video object in the application.
@@ -234,8 +248,13 @@ class Video extends DisplayObject
 		@param camera A Camera object that is capturing video data. To drop
 					  the connection to the Video object, pass `null`.
 	**/
-	// function attachCamera(camera : Camera) : Void;
-	#end
+	public function attachCamera(camera:Camera):Void
+	{
+		if (camera == null || camera != __camera)
+		{
+			__attach(camera, null, camera != null ? camera.__picture : null);
+		}
+	}
 
 	/**
 		Specifies a video stream to be displayed within the boundaries of the
@@ -255,7 +274,7 @@ class Video extends DisplayObject
 	**/
 	public function attachNetStream(netStream:NetStream):Void
 	{
-		__stream = netStream;
+		__attach(null, netStream, #if (js && html5) null #else netStream != null ? netStream.__picture : null #end);
 
 		#if (js && html5)
 		if (__stream != null && __stream.__video != null && !__stream.__closed)
@@ -272,13 +291,42 @@ class Video extends DisplayObject
 		information without hiding the Video object.
 
 	**/
-	public function clear():Void {}
+	public function clear():Void
+	{
+		__clearedTime = __getPictureTime();
+		__setRenderDirty();
+	}
+
+	@:noCompletion private function __attach(camera:Camera, stream:NetStream, picture:VideoPicture):Void
+	{
+		if (camera != null) camera.__attach();
+		if (__camera != null) __camera.__detach();
+
+		#if !(js && html5)
+		// The last picture stays when the video goes, until clear() is called
+		if (picture == null && __picture != null && !__isCleared()) picture = __picture.clone();
+		#end
+
+		__camera = camera;
+		__stream = stream;
+		__picture = picture;
+		__pictureVersion = -1;
+		__clearedTime = -1;
+		__textureTime = -1;
+		__setRenderDirty();
+	}
 
 	@:noCompletion private override function __enterFrame(deltaTime:Int):Void
 	{
 		#if (js && html5)
-		if (__renderable && __stream != null)
+		if (__renderable && __getElement() != null)
 		{
+			__setRenderDirty();
+		}
+		#else
+		if (__renderable && __picture != null && __picture.version != __pictureVersion)
+		{
+			__pictureVersion = __picture.version;
 			__setRenderDirty();
 		}
 		#end
@@ -296,6 +344,36 @@ class Video extends DisplayObject
 		}
 
 		Rectangle.__pool.release(bounds);
+	}
+
+	// The picture to show now, or `null` when there is none
+	@:noCompletion private function __getBitmapData():BitmapData
+	{
+		return __picture == null || __isCleared() ? null : __picture.getBitmapData();
+	}
+
+	#if (js && html5)
+	// The element that shows the video, or `null` when there is none
+	@:noCompletion private function __getElement():Dynamic
+	{
+		return __camera != null ? __camera.__picture.element : __stream != null ? __stream.__video : null;
+	}
+	#end
+
+	// What changes with each picture
+	@:noCompletion private function __getPictureTime():Float
+	{
+		#if (js && html5)
+		var element = __getElement();
+		return element != null ? element.currentTime : -1;
+		#else
+		return __picture != null ? __picture.version : -1;
+		#end
+	}
+
+	@:noCompletion private function __isCleared():Bool
+	{
+		return __clearedTime >= 0 && __clearedTime == __getPictureTime();
 	}
 
 	@:noCompletion private function __getIndexBuffer(context:Context3D):IndexBuffer3D
@@ -324,31 +402,33 @@ class Video extends DisplayObject
 		return __indexBuffer;
 	}
 
-	@:noCompletion private function __getTexture(context:Context3D):RectangleTexture
+	@:noCompletion private function __getTexture(context:Context3D):TextureBase
 	{
 		#if (js && html5)
-		if (__stream == null || __stream.__video == null) return null;
+		var element = __getElement();
+		if (element == null || __isCleared()) return null;
 
 		var gl = context.__context.webgl;
 		var internalFormat = gl.RGBA;
 		var format = gl.RGBA;
 
-		if (!__stream.__closed && __stream.__video.currentTime != __textureTime)
+		if ((__stream == null || !__stream.__closed) && element.currentTime != __textureTime)
 		{
 			if (__texture == null)
 			{
-				__texture = context.createRectangleTexture(__stream.__video.videoWidth, __stream.__video.videoHeight, BGRA, false);
+				__texture = context.createRectangleTexture(element.videoWidth, element.videoHeight, BGRA, false);
 			}
 
 			context.__bindGLTexture2D(__texture.__textureID);
-			gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, format, gl.UNSIGNED_BYTE, __stream.__video);
+			gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, format, gl.UNSIGNED_BYTE, element);
 
-			__textureTime = __stream.__video.currentTime;
+			__textureTime = element.currentTime;
 		}
 
 		return __texture;
 		#else
-		return null;
+		var bitmapData = __getBitmapData();
+		return bitmapData != null ? bitmapData.getTexture(context) : null;
 		#end
 	}
 
@@ -359,27 +439,27 @@ class Video extends DisplayObject
 
 		if (__vertexBuffer == null
 			|| __vertexBufferContext != context.__context
-			|| __currentWidth != width
-			|| __currentHeight != height)
+			|| __currentWidth != __width
+			|| __currentHeight != __height)
 		{
-			__currentWidth = width;
-			__currentHeight = height;
+			__currentWidth = __width;
+			__currentHeight = __height;
 			#if openfl_power_of_two
 			var newWidth = 1;
 			var newHeight = 1;
 
-			while (newWidth < width)
+			while (newWidth < __width)
 			{
 				newWidth <<= 1;
 			}
 
-			while (newHeight < height)
+			while (newHeight < __height)
 			{
 				newHeight <<= 1;
 			}
 
-			var uvWidth = width / newWidth;
-			var uvHeight = height / newHeight;
+			var uvWidth = __width / newWidth;
+			var uvHeight = __height / newHeight;
 			#else
 			var uvWidth = 1;
 			var uvHeight = 1;
@@ -387,13 +467,13 @@ class Video extends DisplayObject
 
 			__vertexBufferData = new Float32Array(VERTEX_BUFFER_STRIDE * 4);
 
-			__vertexBufferData[0] = width;
-			__vertexBufferData[1] = height;
+			__vertexBufferData[0] = __width;
+			__vertexBufferData[1] = __height;
 			__vertexBufferData[3] = uvWidth;
 			__vertexBufferData[4] = uvHeight;
-			__vertexBufferData[VERTEX_BUFFER_STRIDE + 1] = height;
+			__vertexBufferData[VERTEX_BUFFER_STRIDE + 1] = __height;
 			__vertexBufferData[VERTEX_BUFFER_STRIDE + 4] = uvHeight;
-			__vertexBufferData[VERTEX_BUFFER_STRIDE * 2] = width;
+			__vertexBufferData[VERTEX_BUFFER_STRIDE * 2] = __width;
 			__vertexBufferData[VERTEX_BUFFER_STRIDE * 2 + 3] = uvWidth;
 
 			__vertexBufferContext = context.__context;
@@ -445,62 +525,34 @@ class Video extends DisplayObject
 	}
 
 	// Get & Set Methods
-	@:noCompletion private override function get_height():Float
+	@:noCompletion private function get_deblocking():Int
 	{
-		return __height * scaleY;
+		return __deblocking;
 	}
 
-	@:noCompletion private override function set_height(value:Float):Float
+	@:noCompletion private function set_deblocking(value:Int):Int
 	{
-		if (scaleY != 1 || value != __height)
-		{
-			__setTransformDirty();
-			__dirty = true;
-		}
-
-		scaleY = 1;
-		return __height = value;
+		return __deblocking = value < 0 ? 0 : value > 7 ? 7 : value;
 	}
 
 	@:noCompletion private function get_videoHeight():Int
 	{
 		#if (js && html5)
-		if (__stream != null && __stream.__video != null)
-		{
-			return Std.int(__stream.__video.videoHeight);
-		}
+		var element = __getElement();
+		return element != null ? element.videoHeight : 0;
+		#else
+		return __picture != null ? __picture.height : 0;
 		#end
-
-		return 0;
 	}
 
 	@:noCompletion private function get_videoWidth():Int
 	{
 		#if (js && html5)
-		if (__stream != null && __stream.__video != null)
-		{
-			return Std.int(__stream.__video.videoWidth);
-		}
+		var element = __getElement();
+		return element != null ? element.videoWidth : 0;
+		#else
+		return __picture != null ? __picture.width : 0;
 		#end
-
-		return 0;
-	}
-
-	@:noCompletion private override function get_width():Float
-	{
-		return __width * __scaleX;
-	}
-
-	@:noCompletion private override function set_width(value:Float):Float
-	{
-		if (__scaleX != 1 || __width != value)
-		{
-			__setTransformDirty();
-			__dirty = true;
-		}
-
-		scaleX = 1;
-		return __width = value;
 	}
 }
 #else

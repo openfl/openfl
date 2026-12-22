@@ -751,7 +751,22 @@ class Event
 	**/
 	public static inline var UNLOAD:EventType<Event> = "unload";
 
-	// @:noCompletion @:dox(hide) public static var VIDEO_FRAME:String;
+	/**
+		The `Event.VIDEO_FRAME` constant defines the value of the `type` property
+		of a `videoFrame` event object. A Camera object dispatches it when it has
+		a new frame, and captures video while it has a listener for it.
+
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The Camera object. |
+	**/
+	public static inline var VIDEO_FRAME:EventType<Event> = "videoFrame";
+
 
 	/**
 		The `Event.WORKER_STATE` constant defines the value of the `type`

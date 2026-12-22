@@ -4,6 +4,7 @@ package openfl.net;
 import haxe.Timer;
 import openfl.events.EventDispatcher;
 import openfl.events.NetStatusEvent;
+import openfl.media._internal.VideoPicture;
 import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
 #if (js && html5)
@@ -1123,6 +1124,9 @@ class NetStream extends EventDispatcher
 	// @:noCompletion @:dox(hide) @:require(flash11) public var videoStreamSettings:openfl.media.VideoStreamSettings;
 	@:noCompletion private var __closed:Bool;
 	@:noCompletion private var __connection:NetConnection;
+	#if !(js && html5)
+	@:noCompletion private var __picture:VideoPicture = new VideoPicture();
+	#end
 	@:noCompletion private var __soundTransform:SoundTransform;
 	@:noCompletion private var __timer:Timer;
 	#if (js && html5)
