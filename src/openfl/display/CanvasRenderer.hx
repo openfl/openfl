@@ -164,7 +164,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 		{
 			if (object.__renderTransform3D != null)
 			{
-				// A 2D object inside a 3D one clips in its plane, as AIR 32 (air-oracle) draws it
+				// A 2D object inside a 3D one clips in its plane, as AIR 32 draws it
 				context.save();
 				__rectPath3D(object, object.__scrollRect);
 				context.clip();
