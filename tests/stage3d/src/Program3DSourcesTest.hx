@@ -10,6 +10,7 @@ import openfl.display3D.Program3D;
 import openfl.display3D.VertexBuffer3D;
 import openfl.display3D.textures.RectangleTexture;
 import openfl.display3D.textures.TextureBase;
+import openfl.geom.Matrix3D;
 import openfl.utils._internal.UInt8Array;
 import openfl.utils.AGALMiniAssembler;
 import openfl.Lib;
@@ -265,6 +266,28 @@ class Program3DSourcesTest extends Test
 		Assert.equals("1 0", draw(2));
 		context.setProgram(agal);
 		Assert.equals("0 2", draw(2));
+	}
+
+	public function test_indices()
+	{
+		if (skip()) return;
+
+		// Attributes and uniforms are found by their names, and a sampler is no constant
+		setTextures(2);
+		var program = makeProgram("attribute vec2 position; uniform mat4 matrix; void main(void) { gl_Position = matrix * vec4(position, 0.0, 1.0); }",
+			"uniform sampler2D first; uniform sampler2D u_tex0; uniform mat4 colors;
+			void main(void) { gl_FragColor = vec4(texture2D(first, vec2(0.5)).r, texture2D(u_tex0, vec2(0.5)).r, colors[0].x, 1.0); }");
+		Assert.equals(0, program.getAttributeIndex("position"));
+		Assert.equals(-1, program.getAttributeIndex("matrix"));
+		Assert.equals(-1, program.getConstantIndex("first"));
+		Assert.equals(-1, program.getConstantIndex("u_tex0"));
+		Assert.equals(-1, program.getConstantIndex("position"));
+
+		context.setProgram(program);
+		context.setProgramConstantsFromMatrix(VERTEX, program.getConstantIndex("matrix"), new Matrix3D());
+		context.setProgramConstantsFromMatrix(FRAGMENT, program.getConstantIndex("colors"),
+			new Matrix3D(new Vector([0x5A / 0xFF, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])));
+		Assert.equals("1 0 5", draw());
 	}
 
 	public function test_ownUniforms()
