@@ -99,7 +99,7 @@ class AppendPlayer extends StreamPlayer
 	// Makes a video of what comes after those there are
 	private function __open():Void
 	{
-		var time = __end >= 0 ? __data.getNextTime(__end) : 0;
+		var time = __data.getNextTime(__end);
 		var file = __data.write(time);
 		if (file == null)
 		{
@@ -125,10 +125,15 @@ class AppendPlayer extends StreamPlayer
 		__end = -1;
 		__hasFailed = false;
 		__hasFlushed = false;
-		__isCompleted = false;
 		__isWaiting = true;
 		__position = 0;
 		__stream.bufferLength = 0;
+	}
+
+	// Whether there is as much to play as `bufferTime` asks for
+	private function __hasEnough():Bool
+	{
+		return __data.end - __position >= __stream.bufferTime * 1000;
 	}
 
 	// The next video takes over
@@ -165,17 +170,15 @@ class AppendPlayer extends StreamPlayer
 
 		if (!__updateScripts()) return;
 
-		if (__data.isEnded != __hasFlushed)
-		{
-			__hasFlushed = __data.isEnded;
-			if (__hasFlushed && !__sendCodes(["NetStream.Buffer.Flush"])) return;
-		}
+		// When there is enough to begin, the buffer is full first
+		if (!((__isWaiting || __needsFrame) && __hasEnough()) && !__updateFlush()) return;
 
 		if (!__hasFailed) __updateParts();
-		if (__isDisposed || __source == null) return;
+		if (__source == null) return;
 
 		var hasFrame = __readFrame(__source);
-		if (__isDisposed || __source == null) return;
+		// Who shows the picture may have closed the stream, or gone to another time
+		if (__source == null) return;
 
 		if (__previous != null && (hasFrame || !__source.hasVideo))
 		{
@@ -194,13 +197,22 @@ class AppendPlayer extends StreamPlayer
 		if (__needsFrame && (hasFrame || !__source.hasVideo))
 		{
 			__needsFrame = false;
-			__sendCodes(["NetStream.Buffer.Full"]);
+			if (__sendCodes(["NetStream.Buffer.Full"])) __updateFlush();
 		}
 	}
 
 	private function __updateBuffer():Void
 	{
 		__stream.bufferLength = Math.max(0, (__data.end - __position) / 1000);
+	}
+
+	// Says once that there is no more to come
+	private function __updateFlush():Bool
+	{
+		if (__data.isEnded == __hasFlushed) return true;
+
+		__hasFlushed = __data.isEnded;
+		return !__hasFlushed || __sendCodes(["NetStream.Buffer.Flush"]);
 	}
 
 	// Opens the next video in time, and goes on to it when the current one is over
@@ -214,9 +226,8 @@ class AppendPlayer extends StreamPlayer
 
 		if (__next == null)
 		{
-			var ahead = __data.end - __position;
-			var needsMore = __isWaiting ? ahead > 0
-				&& (__data.isEnded || ahead >= __stream.bufferTime * 1000) : __isCompleted || __end - __position < OPEN_AHEAD;
+			var needsMore = __isWaiting ? __data.end > __position
+				&& (__data.isEnded || __hasEnough()) : __isCompleted || __end - __position < OPEN_AHEAD;
 			if (needsMore && __data.end > __end) __open();
 			if (__isDisposed || __hasFailed) return;
 		}

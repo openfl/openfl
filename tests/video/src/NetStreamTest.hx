@@ -413,6 +413,8 @@ class NetStreamTest extends Test
 
 		wait(function() return has("NetStream.Buffer.Empty"), function()
 		{
+			// AIR may say again that it is full, just before it is empty
+			Assert.equals("NetStream.Buffer.Full NetStream.Buffer.Flush", codes.slice(0, 2).join(" "));
 			Assert.floatEquals(length, stream.time, 0.001);
 			async.done();
 		});

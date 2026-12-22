@@ -462,6 +462,8 @@ class StreamPlayerTest extends Test
 		var player = new FakeAppendPlayer(stream);
 		stream.__player = player;
 		stream.__isAppending = true;
+		// play() makes it 0.1 at least
+		stream.bufferTime = stream.bufferTime;
 		player.__data.end = end;
 		return player;
 	}
@@ -653,6 +655,134 @@ class StreamPlayerTest extends Test
 		Assert.equals("SeekStart.Notify Seek.Notify", news());
 	}
 
+	public function test_partsFlush():Void
+	{
+		// AIR says that the buffer is full first when there was enough to begin
+		stream.bufferTime = 0.5;
+		var player = createAppendPlayer(500);
+		player.__data.isEnded = true;
+		player.parts = [createPart(source, 0, 500)];
+		player.__update();
+		Assert.equals("", news());
+		source.hasFrame = true;
+		player.__update();
+		Assert.equals("Buffer.Full Buffer.Flush", news());
+		player.__update();
+		Assert.equals("", news());
+
+		// Again for what comes after a seek, also when all of it comes at once
+		player.seek(0);
+		player.__data.end = 500;
+		player.__data.isEnded = true;
+		player.parts = [createPart(source, 0, 500)];
+		player.__update();
+		source.hasFrame = true;
+		player.__update();
+		Assert.equals("SeekStart.Notify Seek.Notify Buffer.Full Buffer.Flush", news());
+
+		// It does not wait when the end is why it begins
+		player.seek(0);
+		player.__data.end = 499;
+		player.__data.isEnded = true;
+		player.parts = [createPart(source, 0, 499)];
+		player.__update();
+		Assert.equals("SeekStart.Notify Seek.Notify Buffer.Flush", news());
+		source.hasFrame = true;
+		player.__update();
+		Assert.equals("Buffer.Full", news());
+
+		// While it plays, and once more when it was not the end
+		player.__data.isEnded = false;
+		player.__update();
+		player.__data.isEnded = true;
+		player.__update();
+		Assert.equals("Buffer.Flush", news());
+
+		// Not when a listener closes the stream before
+		player.seek(0);
+		player.__data.end = 500;
+		player.__data.isEnded = true;
+		player.parts = [createPart(source, 0, 500)];
+		player.__update();
+		source.hasFrame = true;
+		closeAt("Buffer.Full");
+		player.__update();
+		Assert.equals("SeekStart.Notify Seek.Notify Buffer.Full", news());
+	}
+
+	public function test_partsEndWithoutData():Void
+	{
+		var player = createAppendPlayer(0);
+		player.__data.isEnded = true;
+		player.__update();
+		player.__update();
+		Assert.equals("Buffer.Flush", news());
+		Assert.equals("", player.takeOpened());
+	}
+
+	public function test_partSeekToBeginning():Void
+	{
+		var player = createAppendPlayer(1000);
+		player.seek(0);
+		player.__update();
+		Assert.equals("SeekStart.Notify Seek.Notify", news());
+		// What is no time only says that it was asked for
+		player.seek(-0.5);
+		player.__update();
+		Assert.equals("Seek.Notify", news());
+
+		// By who shows the picture
+		player.parts = [createPart(source, 0, 1000)];
+		player.__data.end = 1000;
+		player.__update();
+		source.at = 500;
+		source.hasFrame = true;
+		source.onRead = function()
+		{
+			source.onRead = null;
+			player.seek(0);
+		}
+		player.__update();
+		Assert.equals("SeekStart.Notify", news());
+		Assert.equals(0, stream.time);
+		Assert.isFalse(source.isDisposed);
+	}
+
+	public function test_partSeekWithScripts():Void
+	{
+		// In the same frame as the seek
+		var calls = 0;
+		stream.client = {mine: function(_) calls++};
+		var player = createAppendPlayer(0);
+		player.seek(1);
+		player.__data.__scripts = [{time: 0, name: "mine", value: 1}];
+		player.__update();
+		Assert.equals("SeekStart.Notify Seek.Notify", news());
+		Assert.equals(1, calls);
+
+		// Unless the seek made a listener close the stream
+		player.seek(1);
+		player.__data.__scripts = [{time: 0, name: "mine", value: 1}];
+		closeAt("Seek.Notify");
+		player.__update();
+		Assert.equals(1, calls);
+	}
+
+	public function test_appendClosed():Void
+	{
+		stream.play(null);
+		stream.appendBytes(SampleVideo.video());
+		Assert.equals(7, stream.videoCodec);
+		Assert.isTrue(stream.bufferLength > 0.9);
+
+		stream.close();
+		stream.client = {onSeekPoint: function(_, _) stream.close()};
+		stream.play(null);
+		stream.appendBytes(SampleVideo.video());
+		Assert.equals(2048, stream.videoCodec);
+		Assert.equals(0, stream.bufferLength);
+	}
+
 	public function test_partStartsBefore():Void
 	{
 		// A video from a key frame before the time it is for
@@ -707,9 +837,9 @@ class StreamPlayerTest extends Test
 		for (code in ["Buffer.Flush", "Buffer.Full", "Buffer.Empty", "Play.Failed"])
 		{
 			setup();
-			var player = createAppendPlayer(100);
+			var player = createAppendPlayer(99);
 			player.__data.isEnded = true;
-			player.parts = [createPart(source, 0, 100)];
+			player.parts = [createPart(source, 0, 99)];
 			closeAt(code);
 			player.__update();
 			if (code != "Buffer.Flush")
@@ -751,6 +881,30 @@ class StreamPlayerTest extends Test
 		Assert.equals("", news());
 		Assert.equals(0, stream.time);
 	}
+
+	public function test_soundWithoutPlayer():Void
+	{
+		stream.soundTransform = new SoundTransform(0.5);
+		stream.speed = 2;
+		Assert.equals(0.5, stream.soundTransform.volume);
+		Assert.equals(2, stream.speed);
+		stream.soundTransform = null;
+		Assert.equals(0.5, stream.soundTransform.volume);
+	}
+
+	#if neko
+	public function test_partWithoutSupport():Void
+	{
+		// Only Neko lets a test take the place of a static method
+		var getter = Reflect.field(VideoSource, "get_isSupported");
+		Reflect.setField(VideoSource, "get_isSupported", function() return false);
+		var part = new AppendPart({start: 5, end: 100, bytes: Bytes.alloc(1)}, 0);
+		Reflect.setField(VideoSource, "get_isSupported", getter);
+		Assert.isTrue(part.hasFailed);
+		Assert.isNull(part.__path);
+		Assert.equals("5 100", part.start + " " + part.end);
+	}
+	#end
 
 	public function test_info():Void
 	{
