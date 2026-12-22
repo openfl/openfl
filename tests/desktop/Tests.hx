@@ -23,6 +23,7 @@ class Tests
 		#end
 		runner.addCase(new NativeDragEventTest());
 		runner.addCase(new NativeDragManagerTest());
+		runner.addCase(new PrintJobTest());
 		#if (sys || air)
 		runner.addCase(new ScreenMouseEventTest());
 		#end

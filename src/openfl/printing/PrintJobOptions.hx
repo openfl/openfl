@@ -1,6 +1,8 @@
 package openfl.printing;
 
 #if !flash
+import openfl.errors.ArgumentError;
+
 /**
 	The PrintJobOptions class contains properties to use with the `options`
 	parameter of the `PrintJob.addPage()` method. For more information about
@@ -34,6 +36,30 @@ class PrintJobOptions
 	public var printAsBitmap:Bool;
 
 	/**
+		The resolution, in pixels per inch, of a page that is printed as a bitmap.
+		While it is `NaN`, the runtime chooses.
+
+		_OpenFL target support:_ When not targeting AIR, a value above 0 makes the
+		bitmap of the page finer or coarser, with 72 as one pixel for each unit of
+		the content. The page keeps its size.
+
+		@default NaN
+	**/
+	public var pixelsPerInch:Float = Math.NaN;
+
+	/**
+		Whether the page is printed as a bitmap, or as vectors, or as the runtime
+		chooses. When it is `null`, the `printAsBitmap` property says so.
+
+		_OpenFL target support:_ When not targeting AIR, pages are always printed as
+		bitmaps.
+
+		@default null
+		@throws ArgumentError It is set to `null` (#2008).
+	**/
+	public var printMethod(default, set):PrintMethod;
+
+	/**
 		Creates a new PrintJobOptions object. Pass this object to the
 		`options` parameter of the `PrintJob.addPage()` method.
 
@@ -53,6 +79,20 @@ class PrintJobOptions
 	public function new(printAsBitmap:Bool = false)
 	{
 		this.printAsBitmap = printAsBitmap;
+	}
+
+	// Get & Set Methods
+	@:noCompletion private function set_printMethod(value:PrintMethod):PrintMethod
+	{
+		// AIR has the value by the time it refuses it
+		printMethod = value;
+
+		if (value != AUTO && value != BITMAP && value != VECTOR)
+		{
+			throw new ArgumentError("Error #2008: Parameter printMethod must be one of the accepted values.", 2008);
+		}
+
+		return value;
 	}
 }
 #else
