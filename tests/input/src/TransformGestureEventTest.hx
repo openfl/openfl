@@ -10,7 +10,10 @@ class TransformGestureEventTest extends Test
 {
 	public function test_constants()
 	{
+		#if (!flash || flash24)
+		// newer than the SWF version that applications for AIR have by default
 		Assert.equals("gestureDirectionalTap", (TransformGestureEvent.GESTURE_DIRECTIONAL_TAP : String));
+		#end
 		Assert.equals("gesturePan", (TransformGestureEvent.GESTURE_PAN : String));
 		Assert.equals("gestureRotate", (TransformGestureEvent.GESTURE_ROTATE : String));
 		Assert.equals("gestureSwipe", (TransformGestureEvent.GESTURE_SWIPE : String));
