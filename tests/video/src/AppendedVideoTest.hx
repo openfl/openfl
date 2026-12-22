@@ -207,6 +207,11 @@ class AppendedVideoTest extends Test
 		reader.reset(true);
 		Assert.equals("8@0 x 13", readTags([text("FL"), bytes.sub(2, bytes.length - 2)], reader));
 
+		// Only its first letters are wrong
+		bytes = bytes.sub(0, bytes.length);
+		bytes.set(2, "A".code);
+		Assert.equals("", readTags([bytes]));
+
 		// From another place of the same file, where a tag comes without the size of the one before
 		reader.add(bytes, 10);
 		reader.reset(false);
@@ -343,6 +348,7 @@ class AppendedVideoTest extends Test
 			// MP3 and VP6, which are told of but not played
 			tag(8, 20, bytesOf([0x2F, 1, 2, 3])),
 			tag(9, 30, bytesOf([0x14, 1, 0, 0, 0, 9])),
+			tag(8, 35, bytesOf([0x2F, 1, 2, 3])),
 			// No sound and no picture
 			tag(15, 500, bytesOf([0x2F, 1, 2, 3])),
 			tag(9, 600, text(""))
@@ -350,7 +356,7 @@ class AppendedVideoTest extends Test
 		Assert.equals(2, video.audioCodec);
 		Assert.equals(4, video.videoCodec);
 		// It begins at the time of its first tag
-		Assert.equals(10, video.end);
+		Assert.equals(15, video.end);
 		Assert.equals("null", write(0));
 
 		append([]);
@@ -362,9 +368,10 @@ class AppendedVideoTest extends Test
 			aac(20, ""),
 			tag(8, 30, bytesOf([0xAF])),
 			avc(40, true, ""),
-			tag(9, 50, bytesOf([0x17, 1, 0, 0]))
+			tag(9, 50, bytesOf([0x17, 1, 0, 0])),
+			tag(8, 60, bytesOf([0xAF]))
 		]);
-		Assert.equals(50, video.end);
+		Assert.equals(60, video.end);
 		var result = video.write(0);
 		Assert.equals("1 1", table(result.bytes, "stss"));
 		Assert.equals("0 1 0", table(result.bytes, "stsz"));
@@ -457,6 +464,10 @@ class AppendedVideoTest extends Test
 		Assert.isFalse(video.isEnded);
 		Assert.equals(0, video.end);
 		video.ignore();
+		// Also those that would go on where the last ones ended
+		var next = join([bytesOf([0, 0, 0, 0]), avc(80, true, "[X")]);
+		video.append(next, next.length);
+		Assert.equals(0, video.end);
 		video.append(bytes, bytes.length);
 		Assert.equals("null", write(0));
 		var tags = join([avc(400, true, "[L"), bytesOf([0, 0, 0, 0]), avc(440, false, "b")]);
