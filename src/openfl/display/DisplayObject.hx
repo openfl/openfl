@@ -11,6 +11,10 @@ import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
 import openfl.events.EventType;
 import openfl.events.MouseEvent;
+#if (!flash_doc_gen || air_doc_gen)
+import openfl.desktop.NativeDragManager;
+import openfl.events.NativeDragEvent;
+#end
 import openfl.events.RenderEvent;
 import openfl.events.TouchEvent;
 import openfl.filters.BitmapFilter;
@@ -1252,6 +1256,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 					__customRenderEvent.objectMatrix = new Matrix();
 					__customRenderClear = true;
 				}
+
+			#if (!flash_doc_gen || air_doc_gen)
+			case NativeDragEvent.NATIVE_DRAG_ENTER, NativeDragEvent.NATIVE_DRAG_OVER, NativeDragEvent.NATIVE_DRAG_EXIT, NativeDragEvent.NATIVE_DRAG_DROP,
+				NativeDragEvent.NATIVE_DRAG_UPDATE:
+				@:privateAccess NativeDragManager.__listen();
+			#end
 
 			default:
 		}

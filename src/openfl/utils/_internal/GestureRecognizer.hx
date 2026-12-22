@@ -81,7 +81,7 @@ class GestureRecognizer
 
 		__touches.push(new GestureTouch(id, x, y));
 
-		if (__touches.length > __mostTouches) __mostTouches = __touches.length;
+		__mostTouches = Std.int(Math.max(__mostTouches, __touches.length));
 		if (__touches.length == 2) __beginPair(time);
 	}
 
@@ -178,7 +178,8 @@ class GestureRecognizer
 			move(id, x, y);
 		}
 
-		var inPair = __touches.length > 1 && __touches.indexOf(touch) < 2;
+		// A finger alone passes too, but then nothing has begun that could end
+		var inPair = __touches.indexOf(touch) < 2;
 		var tapX = 0.0;
 		var tapY = 0.0;
 
@@ -259,11 +260,11 @@ class GestureRecognizer
 		var gesture = new Gesture(TransformGestureEvent.GESTURE_SWIPE, GesturePhase.ALL, touch.startX, touch.startY);
 		if (Math.abs(dx) == along)
 		{
-			gesture.offsetX = dx > 0 ? 1 : -1;
+			gesture.offsetX = dx / along;
 		}
 		else
 		{
-			gesture.offsetY = dy > 0 ? 1 : -1;
+			gesture.offsetY = dy / along;
 		}
 		gesture.velocity = __getVelocity(__length(dx, dy), time);
 		__onGesture(gesture);
