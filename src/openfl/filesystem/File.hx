@@ -7,11 +7,14 @@ import openfl.desktop.Icon;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
+import openfl.errors.IOError;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
+import openfl.events.PermissionEvent;
 import openfl.net.FileFilter;
 import openfl.events.FileListEvent;
 import openfl.net.FileReference;
+import openfl.permissions.PermissionStatus;
 import openfl.utils.ByteArray;
 import sys.FileSystem;
 import sys.io.Process;
@@ -162,8 +165,15 @@ class File extends FileReference
 	**/
 	public static var applicationStorageDirectory(get, never):File;
 
-	// public static var cacheDirectory(get, never):File;
-	// TODO
+	/**
+		The application's cache directory, for files that the application can
+		make again. The system may delete them when it needs the space.
+
+		_OpenFL target support:_ With Lime 8.4.0 or later the directory is the
+		application's own, on every system. With older versions, and in AIR on
+		Windows, it is the directory for temporary files.
+	**/
+	public static var cacheDirectory(get, never):File;
 
 	/**
 		The user's desktop directory.
@@ -227,8 +237,17 @@ class File extends FileReference
 	**/
 	public static var workingDirectory(get, never):File;
 
-	// public var downloaded:Bool;
-	// TODO
+	/**
+		Indicates whether the file was downloaded, from the internet or another
+		place that the system does not trust. Set the property to mark a file so,
+		or to take the mark off it.
+
+		Windows and macOS have such marks. Elsewhere, and for directories and files
+		that do not exist, the property is `false`, and setting it does nothing.
+
+		@throws IllegalOperationError The object has no path (#2037).
+	**/
+	public var downloaded(get, set):Bool;
 
 	/**
 		Indicates whether the referenced file or directory exists.  The value is true if the File object points
@@ -297,10 +316,25 @@ class File extends FileReference
 	**/
 	public var isHidden(get, never):Bool;
 
-	// public var isPackage:Bool;
-	// TODO
-	// public var isSymbolicLink:Bool;
-	// TODO
+	/**
+		Indicates whether the reference is to a package: a directory that macOS
+		shows to the user as one file, such as an application. On other systems it
+		is always `false`.
+
+		@throws IllegalOperationError The object has no path (#2037).
+	**/
+	public var isPackage(get, never):Bool;
+
+	/**
+		Indicates whether the reference is to a symbolic link. On Windows,
+		junctions count too.
+
+		_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0
+		or later, and is `false` with older versions.
+
+		@throws IllegalOperationError The object has no path (#2037).
+	**/
+	public var isSymbolicLink(get, never):Bool;
 
 	/**
 		The line-ending character sequence used by the host operating system.
@@ -372,10 +406,23 @@ class File extends FileReference
 	**/
 	public var parent(get, never):File;
 
-	// public static var permissionStatus:String;
-	// TODO
-	// public var preventBackup:Bool;
-	// TODO
+	/**
+		Whether the application may use the user's files. Only mobile systems
+		ask the user, so on a desktop this is always `PermissionStatus.GRANTED`.
+
+		_OpenFL target support:_ When not targeting AIR, this is `GRANTED` on
+		every system.
+	**/
+	public static var permissionStatus(get, never):PermissionStatus;
+
+	/**
+		Specifies whether the operating system leaves the file out of its backups.
+		Only iOS has such a mark.
+
+		_OpenFL target support:_ When not targeting AIR, the property is always
+		`false`, and setting it does nothing, as in AIR on a desktop.
+	**/
+	public var preventBackup(get, set):Bool;
 
 	/**
 		The host operating system's path component separator character.
@@ -392,10 +439,23 @@ class File extends FileReference
 	**/
 	public static var separator(get, never):String;
 
-	// public var spaceAvailable:Float;
-	// TODO
-	// public static var systemCharset:String;
-	// TODO: platorm specific code?
+	/**
+		The space, in bytes, that the user can still use on the volume that holds
+		the file or directory, or 0 when it does not exist.
+
+		_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0
+		or later, and is 0 with older versions.
+
+		@throws IllegalOperationError The object has no path (#2037).
+	**/
+	public var spaceAvailable(get, never):Float;
+
+	/**
+		The name of the character set that the operating system uses for text, such
+		as `"windows-1252"`, as the `readMultiByte()` and `writeMultiByte()` methods
+		take it.
+	**/
+	public static var systemCharset(get, never):String;
 	public var url(get, set):String;
 
 	/**
@@ -485,6 +545,7 @@ class File extends FileReference
 
 	@:noCompletion private var __fileDialog:#if (lime && !macro) FileDialog #else Dynamic #end;
 	@:noCompletion private var __fileWorker:BackgroundWorker;
+	@:noCompletion private static var __systemCharset:String;
 	@:noCompletion private var __fileStatsDirty:Bool = false;
 
 	/**
@@ -1743,6 +1804,91 @@ class File extends FileReference
 	}
 
 	/**
+		Moves the file or directory to the trash of the operating system, from where
+		the user can restore it.
+
+		_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0
+		or later, and is an error with older versions.
+
+		@throws IllegalOperationError The object has no path (#2037).
+		@throws IOError The file or directory does not exist (#3003), or it could not
+						be moved to the trash (#2038), as when it is open.
+	**/
+	public function moveToTrash():Void
+	{
+		__checkPath();
+		if (!exists) throw new IOError("Error #3003: File or directory does not exist.", 3003);
+		if (!#if (lime >= "8.4.0") System.moveToTrash(__path) #else false #end) throw new IOError("Error #2038: File I/O Error.", 2038);
+	}
+
+	/**
+		Moves the file or directory to the trash of the operating system, from where
+		the user can restore it, without waiting until it is there.
+
+		_OpenFL target support:_ Except when targeting AIR, this needs Lime 8.4.0
+		or later, and is an error with older versions.
+
+		@event complete Dispatched when the file or directory is in the trash.
+		@event ioError Dispatched when it does not exist, or could not be moved.
+		@throws IllegalOperationError The object has no path (#2037).
+	**/
+	public function moveToTrashAsync():Void
+	{
+		__checkPath();
+
+		__fileWorker = new BackgroundWorker();
+		__fileWorker.onError.add(function(e:Dynamic):Void
+		{
+			__fileWorker = null;
+			throw e;
+		});
+		__fileWorker.onComplete.add(function(event:Event):Void
+		{
+			__fileWorker = null;
+			dispatchEvent(event);
+		});
+		__fileWorker.doWork.add(function(m:Dynamic)
+		{
+			try
+			{
+				moveToTrash();
+			}
+			catch (e:Dynamic)
+			{
+				var ioErrorEvent = __createIoErrorEvent(e);
+				if (ioErrorEvent != null)
+				{
+					__fileWorker.sendComplete(ioErrorEvent);
+				}
+				else
+				{
+					__fileWorker.sendError(e);
+				}
+				return;
+			}
+			// don't dispatch events directly from doWork because the listeners
+			// will be called in the wrong thread
+			__fileWorker.sendComplete(new Event(Event.COMPLETE));
+		});
+
+		__fileWorker.run();
+	}
+
+	/**
+		Asks the user for the permission to use their files, on systems that have
+		such a permission, and dispatches a `permissionStatus` event with the answer.
+
+		_OpenFL target support:_ When not targeting AIR, the event is dispatched at
+		once with `PermissionStatus.GRANTED`, as in AIR on a desktop.
+
+		@event permissionStatus Dispatched with the answer.
+	**/
+	public function requestPermission():Void
+	{
+		dispatchEvent(new PermissionEvent(PermissionEvent.PERMISSION_STATUS, false, false, GRANTED));
+	}
+
+	/**
 		Opens the file in the application registered by the operating system to open this file type.
 	**/
 	public function openWithDefaultApplication():Void
@@ -2153,6 +2299,31 @@ class File extends FileReference
 		name = Path.withoutDirectory(path);
 	}
 
+	@:noCompletion private function __checkPath():Void
+	{
+		if (__path == null)
+		{
+			throw new IllegalOperationError("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+		}
+	}
+
+	// Runs a program of the system, and gives what it writes, or null when it could not do it
+	@:noCompletion private static function __runTool(command:String, arguments:Array<String>):String
+	{
+		try
+		{
+			var process = new Process(command, arguments);
+			var output = process.stdout.readAll().toString();
+			var exitCode = process.exitCode();
+			process.close();
+			return exitCode == 0 ? output : null;
+		}
+		catch (e:Dynamic)
+		{
+			return null;
+		}
+	}
+
 	@:noCompletion private static function get_applicationDirectory():File
 	{
 		return new File(Path.removeTrailingSlashes(System.applicationDirectory));
@@ -2161,6 +2332,17 @@ class File extends FileReference
 	@:noCompletion private static function get_applicationStorageDirectory():File
 	{
 		return new File(Path.removeTrailingSlashes(System.applicationStorageDirectory));
+	}
+
+	@:noCompletion private static function get_cacheDirectory():File
+	{
+		#if (lime >= "8.4.0")
+		var path = System.cacheDirectory;
+		#else
+		var path:String = null;
+		#end
+		if (path == null) path = Path.directory(__getTempPath(false));
+		return new File(Path.removeTrailingSlashes(path));
 	}
 
 	@:noCompletion private static function get_documentsDirectory():File
@@ -2217,6 +2399,41 @@ class File extends FileReference
 			__updateFileStats();
 		}
 		return name;
+	}
+
+	@:noCompletion private static function get_permissionStatus():PermissionStatus
+	{
+		return GRANTED;
+	}
+
+	@:noCompletion private static function get_systemCharset():String
+	{
+		if (__systemCharset == null)
+		{
+			__systemCharset = "utf-8";
+
+			if (Sys.systemName() == "Windows")
+			{
+				// The code page of programs that do not use Unicode, by the names Windows has for them
+				var output = __runTool("reg", ["query", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage", "/v", "ACP"]);
+				var pattern = ~/REG_SZ\s+(\d+)/;
+
+				if (output != null && pattern.match(output))
+				{
+					__systemCharset = switch (pattern.matched(1))
+					{
+						case "932": "shift_jis";
+						case "936": "gb2312";
+						case "949": "ks_c_5601-1987";
+						case "950": "big5";
+						case "65001": "utf-8";
+						case codePage: "windows-" + codePage;
+					}
+				}
+			}
+		}
+
+		return __systemCharset;
 	}
 
 	@:noCompletion private inline static function get_separator():String
@@ -2362,6 +2579,95 @@ class File extends FileReference
 		return url;
 	}
 
+	@:noCompletion private function get_downloaded():Bool
+	{
+		__checkPath();
+		if (!exists || isDirectory) return false;
+
+		switch (Sys.systemName())
+		{
+			case "Windows":
+				var zone = try sys.io.File.getContent(__path + ":Zone.Identifier") catch (e:Dynamic) "";
+				// 3 is the internet and 4 a site that is not trusted
+				return ~/^\[ZoneTransfer\][\s\S]*^ZoneId=[34]\s*$/m.match(zone);
+
+			case "Mac":
+				return __runTool("xattr", ["-p", "com.apple.quarantine", __path]) != null;
+
+			default:
+				return false;
+		}
+	}
+
+	@:noCompletion private function set_downloaded(value:Bool):Bool
+	{
+		__checkPath();
+		if (!exists || isDirectory) return value;
+
+		switch (Sys.systemName())
+		{
+			case "Windows":
+				try
+				{
+					if (value) sys.io.File.saveContent(__path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
+					else FileSystem.deleteFile(__path + ":Zone.Identifier");
+				}
+				catch (e:Dynamic)
+				{
+					// There was no mark to take off, or the drive has none
+				}
+
+			case "Mac":
+				// The flags of a file that a program downloaded and the user has not opened yet, the time, and the program
+				if (value) __runTool("xattr", ["-w", "com.apple.quarantine", "0081;" + StringTools.hex(Std.int(Date.now().getTime() / 1000), 8).toLowerCase() + ";OpenFL;", __path]);
+				else __runTool("xattr", ["-d", "com.apple.quarantine", __path]);
+
+			default:
+		}
+
+		return value;
+	}
+
+	@:noCompletion private function get_isPackage():Bool
+	{
+		__checkPath();
+		if (Sys.systemName() != "Mac" || !isDirectory) return false;
+
+		var types = __runTool("mdls", ["-name", "kMDItemContentTypeTree", __path]);
+		return types != null && types.indexOf("com.apple.package") != -1;
+	}
+
+	@:noCompletion private function get_isSymbolicLink():Bool
+	{
+		__checkPath();
+		#if (lime >= "8.4.0")
+		return System.isSymbolicLink(__path);
+		#else
+		return false;
+		#end
+	}
+
+	@:noCompletion private function get_preventBackup():Bool
+	{
+		return false;
+	}
+
+	@:noCompletion private function set_preventBackup(value:Bool):Bool
+	{
+		return value;
+	}
+
+	@:noCompletion private function get_spaceAvailable():Float
+	{
+		__checkPath();
+		#if (lime >= "8.4.0")
+		var space = exists ? System.getFreeSpace(__path) : 0;
+		return space > 0 ? space : 0;
+		#else
+		return 0;
+		#end
+	}
+
 	@:noCompletion private function get_exists():Bool
 	{
 		return FileSystem.exists(__path);
@@ -2369,7 +2675,10 @@ class File extends FileReference
 
 	@:noCompletion private function get_isHidden():Bool
 	{
-		#if windows
+		#if (lime >= "8.4.0")
+		__checkPath();
+		return System.isHidden(__path);
+		#elseif windows
 		return __winGetHiddenAttr();
 		#else
 		return name.charAt(0) == ".";
