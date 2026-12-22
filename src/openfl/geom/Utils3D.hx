@@ -1,6 +1,7 @@
 package openfl.geom;
 
 #if !flash
+import openfl.errors.TypeError;
 import openfl.Vector;
 
 /**
@@ -70,6 +71,16 @@ class Utils3D
 	public static function pointTowardsToOutput(percent:Float, mat:Matrix3D, pos:Vector3D, at:Vector3D = null, up:Vector3D = null,
 			output:Matrix3D = null):Matrix3D
 	{
+		if (mat == null)
+		{
+			throw new TypeError("Error #2007: Parameter fromMat must be non-null.", 2007);
+		}
+
+		if (pos == null)
+		{
+			throw new TypeError("Error #2007: Parameter target must be non-null.", 2007);
+		}
+
 		// As AIR 32 (air-oracle) gives it: the rotation of `mat` turned toward the one Matrix3D.pointAt()
 		// sets, by `percent` (from 0 to 1) of the shortest turn between their quaternions, at the position
 		// of `mat`, with no scale
@@ -89,41 +100,8 @@ class Utils3D
 			target.__decompose(Orientation3D.QUATERNION, new Vector3D(), to, scale);
 		}
 
-		var t = percent < 0 ? 0 : (percent > 1 ? 1 : percent);
-		var dot = from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w;
-		var sign = 1.0;
-
-		if (dot < 0)
-		{
-			sign = -1;
-			dot = -dot;
-		}
-
-		var angle = Math.acos(dot < 1 ? dot : 1);
-		var sin = Math.sin(angle);
-		var weightFrom = 1 - t, weightTo = t;
-
-		if (sin > 1e-6)
-		{
-			weightFrom = Math.sin((1 - t) * angle) / sin;
-			weightTo = Math.sin(t * angle) / sin;
-		}
-
-		weightTo *= sign;
-		var rotation = new Vector3D(weightFrom * from.x + weightTo * to.x, weightFrom * from.y + weightTo * to.y, weightFrom * from.z + weightTo * to.z,
-			weightFrom * from.w + weightTo * to.w);
-		var length = Math.sqrt(rotation.x * rotation.x + rotation.y * rotation.y + rotation.z * rotation.z + rotation.w * rotation.w);
-		rotation.x /= length;
-		rotation.y /= length;
-		rotation.z /= length;
-		rotation.w /= length;
-
 		if (output == null) output = new Matrix3D();
-		var components = new Vector<Vector3D>();
-		components.push(position);
-		components.push(rotation);
-		components.push(new Vector3D(1, 1, 1));
-		output.recompose(components, Orientation3D.QUATERNION);
+		output.__setInterpolated(from, to, percent < 0 ? 0 : (percent > 1 ? 1 : percent), position);
 		return output;
 	}
 
@@ -144,23 +122,12 @@ class Utils3D
 		matrix. There is no built-in Matrix3D method for creating a projection Matrix3D
 		object.
 		@param	v	The Vector3D object that is projected to a new space coordinate.
-		@returns	A new Vector3D with a transformed space coordinate.
+		@returns	A new Vector3D with a transformed space coordinate, and the projection
+		depth in its `w`.
 	**/
 	public static function projectVector(m:Matrix3D, v:Vector3D):Vector3D
 	{
-		var n = m.rawData;
-		var l_oProj = new Vector3D();
-
-		l_oProj.x = v.x * n[0] + v.y * n[4] + v.z * n[8] + n[12];
-		l_oProj.y = v.x * n[1] + v.y * n[5] + v.z * n[9] + n[13];
-		l_oProj.z = v.x * n[2] + v.y * n[6] + v.z * n[10] + n[14];
-		var w:Float = v.x * n[3] + v.y * n[7] + v.z * n[11] + n[15];
-
-		l_oProj.z /= w;
-		l_oProj.x /= w;
-		l_oProj.y /= w;
-
-		return l_oProj;
+		return projectVectorToOutput(m, v, null);
 	}
 
 	/**
@@ -182,24 +149,32 @@ class Utils3D
 		@param	v	The Vector3D object that is projected to a new space coordinate.
 		@param output An optional Vector3D object that will be used for the
 					  output rather than creating a new Vector3D object
-		@returns	A new Vector3D with a transformed space coordinate.
+		@returns	The Vector3D with a transformed space coordinate, and the projection
+		depth in its `w`.
 	**/
 	public static function projectVectorToOutput(m:Matrix3D, v:Vector3D, output:Vector3D):Vector3D
 	{
-		var n = m.rawData;
+		if (m == null)
+		{
+			throw new TypeError("Error #2007: Parameter matrix must be non-null.", 2007);
+		}
+
+		if (v == null)
+		{
+			throw new TypeError("Error #2007: Parameter vector must be non-null.", 2007);
+		}
+
 		if (output == null)
 		{
 			output = new Vector3D();
 		}
 
-		output.x = v.x * n[0] + v.y * n[4] + v.z * n[8] + n[12];
-		output.y = v.x * n[1] + v.y * n[5] + v.z * n[9] + n[13];
-		output.z = v.x * n[2] + v.y * n[6] + v.z * n[10] + n[14];
-		var w:Float = v.x * n[3] + v.y * n[7] + v.z * n[11] + n[15];
+		var n = m.rawData;
+		var w = v.x * n[3] + v.y * n[7] + v.z * n[11] + n[15];
 
-		output.z /= w;
-		output.x /= w;
-		output.y /= w;
+		output.setTo((v.x * n[0] + v.y * n[4] + v.z * n[8] + n[12]) / w, (v.x * n[1] + v.y * n[5] + v.z * n[9] + n[13]) / w,
+			(v.x * n[2] + v.y * n[6] + v.z * n[10] + n[14]) / w);
+		output.w = w;
 
 		return output;
 	}
@@ -226,41 +201,53 @@ class Utils3D
 		and z coordinates of a three-dimensional space, like `Vector3D(x,y,z)`.
 		@param	projectedVerts	A vector of Floats, where every two Floats represent a
 		projected two-dimensional coordinate, like Point(x,y). You should pre-allocate the
-		Vector. The `projectVectors()` method fills the values for each projected point.
+		Vector. The `projectVectors()` method fills the values for each projected point,
+		from the start of the Vector, and makes it longer when it is too short.
 		@param	uvts	A vector of Floats, where every three Floats represent the u, v,
 		and t elements of the uvt data. The u and v are the texture coordinate for each
 		projected point. The t value is the projection depth value, the distance from
 		the eye to the Vector3D object in the view or eye space. You should pre-allocate
 		the Vector and specify the u and v values. The projectVectors method fills the t
-		value for each projected point.
+		value for each projected point, with 1 divided by its depth.
 	**/
 	public static function projectVectors(m:Matrix3D, verts:Vector<Float>, projectedVerts:Vector<Float>, uvts:Vector<Float>):Void
 	{
-		if (verts.length % 3 != 0) return;
+		if (m == null)
+		{
+			throw new TypeError("Error #2007: Parameter matrix must be non-null.", 2007);
+		}
+
+		if (verts == null)
+		{
+			throw new TypeError("Error #2007: Parameter vertices must be non-null.", 2007);
+		}
+
+		if (projectedVerts == null)
+		{
+			throw new TypeError("Error #2007: Parameter projectedVertices must be non-null.", 2007);
+		}
+
+		if (uvts == null)
+		{
+			throw new TypeError("Error #2007: Parameter uvts must be non-null.", 2007);
+		}
 
 		var n = m.rawData;
-		var x:Float, y:Float, z:Float, w:Float;
-		var x1:Float, y1:Float, z1:Float, w1:Float;
-		var i = 0;
+		var count = Std.int(verts.length / 3);
 
-		while (i < verts.length)
+		if (projectedVerts.length < count * 2) projectedVerts.length = count * 2;
+		if (uvts.length < count * 3) uvts.length = count * 3;
+
+		for (i in 0...count)
 		{
-			x = verts[i];
-			y = verts[i + 1];
-			z = verts[i + 2];
-			w = 1;
+			var x = verts[i * 3];
+			var y = verts[i * 3 + 1];
+			var z = verts[i * 3 + 2];
+			var w = x * n[3] + y * n[7] + z * n[11] + n[15];
 
-			x1 = x * n[0] + y * n[4] + z * n[8] + w * n[12];
-			y1 = x * n[1] + y * n[5] + z * n[9] + w * n[13];
-			z1 = x * n[2] + y * n[6] + z * n[10] + w * n[14];
-			w1 = x * n[3] + y * n[7] + z * n[11] + w * n[15];
-
-			projectedVerts.push(x1 / w1);
-			projectedVerts.push(y1 / w1);
-
-			uvts[i + 2] = 1 / w1;
-
-			i += 3;
+			projectedVerts[i * 2] = (x * n[0] + y * n[4] + z * n[8] + n[12]) / w;
+			projectedVerts[i * 2 + 1] = (x * n[1] + y * n[5] + z * n[9] + n[13]) / w;
+			uvts[i * 3 + 2] = 1 / w;
 		}
 	}
 }

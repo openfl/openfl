@@ -203,17 +203,28 @@ class Vector3DTest extends Test
 		Assert.equals(false, a.nearEquals(b, 0.1, true));
 		Assert.equals(false, a.nearEquals(c, 0.02, true));
 
-		#if flash
-		// TODO: alpha is considered abs(max(2.3, 2.2) - 0.0) < 2.4 with allFour=true
-		Assert.equals(true, a.nearEquals(b, 2.4, true));
-		Assert.equals(true, a.nearEquals(c, 2.4, true));
-
 		Assert.equals(true, a.nearEquals(b, 0.11, false));
 		Assert.equals(true, a.nearEquals(c, 0.03, false));
-		#else
-		Assert.equals(true, a.nearEquals(b, 0.11, true));
-		Assert.equals(true, a.nearEquals(c, 0.03, true));
-		#end
+
+		// AIR 32 (air-oracle) gives these: with allFour, where x, y and z are near enough, it sets w to the
+		// other vector's, and compares that itself with the tolerance, not the difference of the two
+		Assert.equals(false, a.nearEquals(b, 0.11, true));
+		Assert.equals(2.2, a.w);
+		Assert.equals(2.2, b.w);
+		Assert.equals(false, a.nearEquals(c, 0.03, true));
+		Assert.equals(2.31, a.w);
+		Assert.equals(false, a.nearEquals(b, 2.2, true));
+		Assert.equals(true, a.nearEquals(b, 2.21, true));
+		Assert.equals(false, a.nearEquals(c, 2.31, true));
+		Assert.equals(true, a.nearEquals(c, 2.32, true));
+		Assert.equals(2.31, a.w);
+
+		// Without it, and where x, y or z is too far, w stays
+		a.nearEquals(b, 1);
+		a.nearEquals(new Vector3D(9, -1.1, 6.9, 5), 1, true);
+		a.nearEquals(new Vector3D(3.7, 9, 6.9, 5), 1, true);
+		a.nearEquals(new Vector3D(3.7, -1.1, 9, 5), 1, true);
+		Assert.equals(2.31, a.w);
 	}
 
 	public function test_negate()
@@ -322,11 +333,20 @@ class Vector3DTest extends Test
 		var b = new Vector3D(3.1, 6.2, -5.3, 2.0);
 		var c = new Vector3D(3.1, 6.2, -5.3, 5.1); // w ignored
 
+		// AIR 32 (air-oracle) gives these
 		Assert.equals(0.0, Vector3D.angleBetween(a, a));
+		Assert.floatEquals(1.380156328601877, Vector3D.angleBetween(a, b), 1e-12);
+		Assert.floatEquals(1.380156328601877, Vector3D.angleBetween(a, c), 1e-12);
+		Assert.floatEquals(Math.PI / 2, Vector3D.angleBetween(new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)), 1e-12);
 
-		// TODO: Flash returns 39.3205 - for a/b and a/c.
-		// TODO: I had to remove assertions though because it showed them anyway as failures
-		// ... even when they were commented out
+		// Along the same line, rounding takes nothing away from the angle, in vectors of any length
+		Assert.equals(0.0, Vector3D.angleBetween(new Vector3D(1, 1, 1), new Vector3D(1, 1, 1)));
+		Assert.equals(0.0, Vector3D.angleBetween(new Vector3D(1, 2, 3), new Vector3D(2, 4, 6)));
+		Assert.floatEquals(Math.PI, Vector3D.angleBetween(new Vector3D(1, 2, 3), new Vector3D(-2, -4, -6)), 1e-12);
+
+		// A vector of no length has no angle
+		Assert.isTrue(Math.isNaN(Vector3D.angleBetween(new Vector3D(), a)));
+		Assert.isTrue(Math.isNaN(Vector3D.angleBetween(a, new Vector3D())));
 	}
 
 	public function test_distance()
@@ -402,10 +422,13 @@ class Vector3DTest extends Test
 
 		Assert.isTrue(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 9), 1));
 		Assert.isFalse(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 9), 1, true));
-		#if !flash
-		// Flash gives false here, though every component is within the tolerance
-		Assert.isTrue(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 4.5), 1, true));
-		#end
+		// AIR 32 (air-oracle) gives false here, though every component is within the tolerance, and true for
+		// a w near 0
+		Assert.isFalse(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 4.5), 1, true));
+		Assert.isTrue(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 0.5), 1, true));
+		Assert.isTrue(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, -0.5), 1, true));
+		Assert.isFalse(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, 1), 1, true));
+		Assert.isFalse(a.nearEquals(new Vector3D(1.5, 2.5, 3.5, -1), 1, true));
 
 		// the difference must be less than the tolerance, not equal to it
 		Assert.isFalse(a.nearEquals(new Vector3D(2, 2, 3, 4), 1));
@@ -414,6 +437,8 @@ class Vector3DTest extends Test
 		Assert.isFalse(a.nearEquals(new Vector3D(0, 2, 3, 4), 1));
 		Assert.isFalse(a.nearEquals(new Vector3D(1, 2, 3, 5), 1, true));
 		Assert.isFalse(a.nearEquals(a, 0));
+		Assert.isFalse(a.nearEquals(a, -1));
+		Assert.isFalse(a.nearEquals(a, Math.NaN));
 		Assert.isTrue(a.nearEquals(a, 0.0001));
 
 		// every component must be within the tolerance

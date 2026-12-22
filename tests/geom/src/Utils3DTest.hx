@@ -1,6 +1,9 @@
 package;
 
+import openfl.errors.Error;
+import openfl.errors.TypeError;
 import openfl.geom.Matrix3D;
+import openfl.geom.PerspectiveProjection;
 import openfl.geom.Utils3D;
 import openfl.geom.Vector3D;
 import openfl.Vector;
@@ -11,23 +14,64 @@ class Utils3DTest extends Test
 {
 	public function test_projectVector()
 	{
-		// TODO: Confirm functionality
+		// AIR 32 (air-oracle) gives these: x and y as they are drawn, z divided too, and w the depth it divides by,
+		// in a new vector. The w of the vector given is not used.
+		var vector = new Vector3D(10, 20, 30, 9);
+		var result = Utils3D.projectVector(new PerspectiveProjection().toMatrix3D(), vector);
+		assertVector(160.08186056246086, 320.1637211249217, 1, 30, result);
+		Assert.notEquals(vector, result);
+		assertVector(10, 20, 30, 9, vector);
 
-		var exists = Utils3D.projectVector;
+		assertVector(133.6118282916923, 31.13924541713004, 1.1945483795375793, 35.98076248168945, Utils3D.projectVector(turnedProjection(), vector));
+		assertVector(10, 20, 30, 1, Utils3D.projectVector(new Matrix3D(), vector));
 
-		Assert.notNull(exists);
+		// At the eye
+		result = Utils3D.projectVector(new PerspectiveProjection().toMatrix3D(), new Vector3D(10, 20, 0, 1));
+		Assert.equals(Math.POSITIVE_INFINITY, result.x);
+		Assert.equals(Math.POSITIVE_INFINITY, result.y);
+		Assert.equals(0.0, result.w);
+
+		assertTypeError("Error #2007: Parameter matrix must be non-null.", function() Utils3D.projectVector(null, vector));
+		assertTypeError("Error #2007: Parameter vector must be non-null.", function() Utils3D.projectVector(new Matrix3D(), null));
 	}
 
 	public function test_projectVectors()
 	{
-		// TODO: Confirm functionality
+		// AIR 32 (air-oracle) gives these: x and y as they are drawn, from the start of projectedVertices, and into
+		// the third value of each uvt, one over the depth
+		var vertices = Vector.ofArray([10.0, 20, 30, -5, 6, 100, 1, 2, -400]);
+		var projected = new Vector<Float>();
+		var uvts = Vector.ofArray([0.0, 0, 0, 1, 0, 0, 0.5, 0.5, 0]);
+		var expected:Array<Float> = [133.61183129047797, 31.13924611601968, -26.742855819428247, -240.06962170174273, -1.4048386697766468, -280.4981849024597];
+		Utils3D.projectVectors(turnedProjection(), vertices, projected, uvts);
+		assertValues(expected, projected);
+		assertValues([0, 0, 0.0277926294782913, 1, 0, 0.011160398025132693, 0.5, 0.5, -0.002895108849307323], uvts);
 
-		var exists = Utils3D.projectVectors;
+		// What is past the end stays, and uvts grows
+		projected = Vector.ofArray([9.0, 9, 9, 9, 9, 9, 9, 9, 9]);
+		uvts = Vector.ofArray([0.0, 0, 0, 1, 0, 0]);
+		Utils3D.projectVectors(turnedProjection(), vertices, projected, uvts);
+		assertValues(expected.concat([9, 9, 9]), projected);
+		assertValues([0, 0, 0.0277926294782913, 1, 0, 0.011160398025132693, 0, 0, -0.002895108849307323], uvts);
 
-		Assert.notNull(exists);
+		// Vertices are taken three values at a time
+		projected = new Vector<Float>();
+		uvts = new Vector<Float>(9);
+		Utils3D.projectVectors(turnedProjection(), Vector.ofArray([10.0, 20, 30, -5]), projected, uvts);
+		assertValues(expected.slice(0, 2), projected);
+		assertValues([0, 0, 0.0277926294782913, 0, 0, 0, 0, 0, 0], uvts);
+
+		projected = new Vector<Float>();
+		Utils3D.projectVectors(turnedProjection(), new Vector<Float>(), projected, uvts);
+		assertValues([], projected);
+
+		var matrix = new Matrix3D();
+		assertTypeError("Error #2007: Parameter matrix must be non-null.", function() Utils3D.projectVectors(null, vertices, projected, uvts));
+		assertTypeError("Error #2007: Parameter vertices must be non-null.", function() Utils3D.projectVectors(matrix, null, projected, uvts));
+		assertTypeError("Error #2007: Parameter projectedVertices must be non-null.", function() Utils3D.projectVectors(matrix, vertices, null, uvts));
+		assertTypeError("Error #2007: Parameter uvts must be non-null.", function() Utils3D.projectVectors(matrix, vertices, projected, null));
 	}
 
-	#if !flash
 	public function test_pointTowards()
 	{
 		// AIR 32 (air-oracle) gives these: the matrix's rotation turned by percent (0 to 1) of the shortest
@@ -91,11 +135,19 @@ class Utils3DTest extends Test
 		// Toward the orientation it has, it keeps it
 		check(new Matrix3D(), 0.5, new Vector3D(0, 0, 10), new Vector3D(0, 0, 1), new Vector3D(0, -1, 0), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
-		// Into an output matrix
+		assertTypeError("Error #2007: Parameter fromMat must be non-null.", function() Utils3D.pointTowards(0.5, null, new Vector3D()));
+		assertTypeError("Error #2007: Parameter target must be non-null.", function() Utils3D.pointTowards(0.5, new Matrix3D(), null));
+	}
+
+	// OpenFL only: Flash has no *ToOutput methods
+	#if !flash
+	public function test_pointTowardsToOutput()
+	{
 		var output = new Matrix3D();
 		Assert.equals(output, Utils3D.pointTowardsToOutput(1, new Matrix3D(), new Vector3D(10, 0, 0), null, null, output));
 		Assert.floatEquals(-1, output.rawData[2], 1e-9);
 	}
+	#end
 
 	private static function check(matrix:Matrix3D, percent:Float, pos:Vector3D, at:Vector3D, up:Vector3D, expected:Array<Float>, ?p:haxe.PosInfos):Void
 	{
@@ -136,5 +188,48 @@ class Utils3DTest extends Test
 		m.appendRotation(170, Vector3D.Z_AXIS);
 		return m;
 	}
-	#end
+
+	// A projection moved, and turned 30 degrees about x first
+	private static function turnedProjection():Matrix3D
+	{
+		var m = new PerspectiveProjection().toMatrix3D();
+		m.appendTranslation(5, 6, 7);
+		m.prependRotation(30, Vector3D.X_AXIS);
+		return m;
+	}
+
+	private static function assertVector(x:Float, y:Float, z:Float, w:Float, vector:Vector3D, ?pos:haxe.PosInfos):Void
+	{
+		assertValues([x, y, z, w], Vector.ofArray([vector.x, vector.y, vector.z, vector.w]), pos);
+	}
+
+	// Flash's matrices hold 32-bit floats
+	private static function assertValues(expected:Array<Float>, values:Vector<Float>, ?pos:haxe.PosInfos):Void
+	{
+		Assert.equals(expected.length, values.length, null, pos);
+
+		for (i in 0...expected.length)
+		{
+			Assert.floatEquals(expected[i], values[i], 1e-6 * Math.max(1, Math.abs(expected[i])), "value " + i, pos);
+		}
+	}
+
+	private static function assertTypeError(message:String, f:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		var error:Error = null;
+
+		try
+		{
+			f();
+		}
+		catch (e:TypeError)
+		{
+			error = e;
+		}
+
+		Assert.notNull(error, message, pos);
+		if (error == null) return;
+		Assert.equals(2007, error.errorID, null, pos);
+		Assert.equals(message, error.message, null, pos);
+	}
 }

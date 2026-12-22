@@ -2,6 +2,8 @@ package openfl.geom;
 
 #if !flash
 import haxe.io.FPHelper;
+import openfl.display.DisplayObject;
+import openfl.errors.TypeError;
 import openfl.Vector;
 
 /**
@@ -86,6 +88,9 @@ class Matrix3D
 		needed, create a subclass of the Matrix3D object.
 	**/
 	public var rawData:Vector<Float>;
+
+	// The display object whose transform this matrix is: Flash gives a matrix to no more than one
+	@:noCompletion private var __displayObject:DisplayObject;
 
 	#if openfljs
 	@:noCompletion private static function __init__()
@@ -858,21 +863,17 @@ class Matrix3D
 		@param	toMat	The target Matrix3D object.
 		@param	percent	A value between 0 and 1 that determines the percent the
 		`thisMat` Matrix3D object is interpolated toward the target Matrix3D object.
+		A value outside that range is taken as the nearer end.
 		@returns	A Matrix3D object with elements that place the values of the matrix
 		between the original matrix and the target matrix. When the returned matrix is
 		applied to the this display object, the object moves the specified percent closer
-		to the target object.
+		to the target object. It has no scale: like `interpolateTo()`, this method only
+		turns and moves.
+		@throws	TypeError	`thisMat` or `toMat` is `null`.
 	**/
 	public static function interpolate(thisMat:Matrix3D, toMat:Matrix3D, percent:Float):Matrix3D
 	{
-		var m = new Matrix3D();
-
-		for (i in 0...16)
-		{
-			m.rawData[i] = thisMat.rawData[i] + (toMat.rawData[i] - thisMat.rawData[i]) * percent;
-		}
-
-		return m;
+		return interpolateToOutput(thisMat, toMat, percent, null);
 	}
 
 	/**
@@ -903,23 +904,42 @@ class Matrix3D
 		@param	toMat	The target Matrix3D object.
 		@param	percent	A value between 0 and 1 that determines the percent the
 		`thisMat` Matrix3D object is interpolated toward the target Matrix3D object.
+		A value outside that range is taken as the nearer end.
 		@param output An optional Matrix3D object to be used and returned to avoid the runtime creating a new object.
 		@returns	A Matrix3D object with elements that place the values of the matrix
 		between the original matrix and the target matrix. When the returned matrix is
 		applied to the this display object, the object moves the specified percent closer
-		to the target object.
+		to the target object. It has no scale: like `interpolateTo()`, this method only
+		turns and moves.
+		@throws	TypeError	`thisMat` or `toMat` is `null`.
 	**/
 	public static function interpolateToOutput(thisMat:Matrix3D, toMat:Matrix3D, percent:Float, output:Matrix3D):Matrix3D
 	{
+		if (thisMat == null)
+		{
+			throw new TypeError("Error #2007: Parameter fromMat must be non-null.", 2007);
+		}
+
+		if (toMat == null)
+		{
+			throw new TypeError("Error #2007: Parameter toMat must be non-null.", 2007);
+		}
+
 		if (output == null)
 		{
 			output = new Matrix3D();
 		}
 
-		for (i in 0...16)
-		{
-			output.rawData[i] = thisMat.rawData[i] + (toMat.rawData[i] - thisMat.rawData[i]) * percent;
-		}
+		percent = percent < 0 ? 0 : (percent > 1 ? 1 : percent);
+
+		var from = thisMat.rawData;
+		var to = toMat.rawData;
+		var position = new Vector3D();
+		position.x = from[12] + (to[12] - from[12]) * percent;
+		position.y = from[13] + (to[13] - from[13]) * percent;
+		position.z = from[14] + (to[14] - from[14]) * percent;
+
+		output.__setInterpolated(thisMat.__getInterpolationQuaternion(), toMat.__getInterpolationQuaternion(), percent, position);
 
 		return output;
 	}
@@ -952,16 +972,14 @@ class Matrix3D
 
 		@param	toMat	The target Matrix3D object.
 		@param	percent	A value between 0 and 1 that determines the location of the
-		display object relative to the target. The closer the value is to 1.0, the closer
-		the display object is to its current position. The closer the value is to 0, the
-		closer the display object is to the target.
+		display object relative to the target. At 0 the display object stays at its
+		current position, and at 1 it is at the target's. A value outside that range is
+		taken as the nearer end.
+		@throws	TypeError	`toMat` is `null`.
 	**/
 	public function interpolateTo(toMat:Matrix3D, percent:Float):Void
 	{
-		for (i in 0...16)
-		{
-			rawData[i] = rawData[i] + (toMat.rawData[i] - rawData[i]) * percent;
-		}
+		interpolateToOutput(this, toMat, percent, this);
 	}
 
 	/**
@@ -993,7 +1011,7 @@ class Matrix3D
 	public function invert():Bool
 	{
 		var d = determinant;
-		var invertable = Math.abs(d) > 0.00000000001;
+		var invertable = d != 0;
 
 		if (invertable)
 		{
@@ -1072,6 +1090,11 @@ class Matrix3D
 	**/
 	public function pointAt(pos:Vector3D, at:Vector3D = null, up:Vector3D = null):Void
 	{
+		if (pos == null)
+		{
+			throw new TypeError("Error #2007: Parameter position must be non-null.", 2007);
+		}
+
 		var frame = __getPointAtFrame(pos, at, up);
 		if (frame == null) return;
 
@@ -1691,14 +1714,15 @@ class Matrix3D
 	// Flash's decomposition, as AIR 32 (air-oracle) gives it: the axes are made perpendicular first
 	// (Gram-Schmidt), so a skew is dropped and the scales are the lengths left, a mirrored matrix gets a
 	// negative z scale, and the rotation is that of the perpendicular axes: Euler angles with no special
-	// case where y is 90 degrees, a quaternion, or the axis and angle of that quaternion
+	// case where y is 90 degrees, a quaternion, or the axis and angle of that quaternion. A w row takes part
+	// in making the axes perpendicular, not in their lengths.
 	@:noCompletion private function __decompose(orientationStyle:Orientation3D, pos:Vector3D, rot:Vector3D, scale:Vector3D):Void
 	{
 		var m = rawData;
 		pos.setTo(m[12], m[13], m[14]);
 		pos.w = 0;
 
-		var x0 = m[0], x1 = m[1], x2 = m[2];
+		var x0 = m[0], x1 = m[1], x2 = m[2], x3 = m[3];
 		var scaleX = Math.sqrt(x0 * x0 + x1 * x1 + x2 * x2);
 
 		if (scaleX != 0)
@@ -1706,13 +1730,15 @@ class Matrix3D
 			x0 /= scaleX;
 			x1 /= scaleX;
 			x2 /= scaleX;
+			x3 /= scaleX;
 		}
 
-		var y0 = m[4], y1 = m[5], y2 = m[6];
-		var dot = y0 * x0 + y1 * x1 + y2 * x2;
+		var y0 = m[4], y1 = m[5], y2 = m[6], y3 = m[7];
+		var dot = y0 * x0 + y1 * x1 + y2 * x2 + y3 * x3;
 		y0 -= dot * x0;
 		y1 -= dot * x1;
 		y2 -= dot * x2;
+		y3 -= dot * x3;
 		var scaleY = Math.sqrt(y0 * y0 + y1 * y1 + y2 * y2);
 
 		if (scaleY != 0)
@@ -1720,17 +1746,16 @@ class Matrix3D
 			y0 /= scaleY;
 			y1 /= scaleY;
 			y2 /= scaleY;
+			y3 /= scaleY;
 		}
 
-		var z0 = m[8], z1 = m[9], z2 = m[10];
-		dot = z0 * x0 + z1 * x1 + z2 * x2;
-		z0 -= dot * x0;
-		z1 -= dot * x1;
-		z2 -= dot * x2;
-		dot = z0 * y0 + z1 * y1 + z2 * y2;
-		z0 -= dot * y0;
-		z1 -= dot * y1;
-		z2 -= dot * y2;
+		// Both from the column as it is: with a w row, taking x away first would change what y takes
+		var z0 = m[8], z1 = m[9], z2 = m[10], z3 = m[11];
+		var dotX = z0 * x0 + z1 * x1 + z2 * x2 + z3 * x3;
+		var dotY = z0 * y0 + z1 * y1 + z2 * y2 + z3 * y3;
+		z0 -= dotX * x0 + dotY * y0;
+		z1 -= dotX * x1 + dotY * y1;
+		z2 -= dotX * x2 + dotY * y2;
 		var scaleZ = Math.sqrt(z0 * z0 + z1 * z1 + z2 * z2);
 
 		if (scaleZ != 0)
@@ -1739,6 +1764,10 @@ class Matrix3D
 			z1 /= scaleZ;
 			z2 /= scaleZ;
 		}
+
+		scaleX = __getAxisScale(scaleX);
+		scaleY = __getAxisScale(scaleY);
+		scaleZ = __getAxisScale(scaleZ);
 
 		if (m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]) < 0)
 		{
@@ -1758,64 +1787,137 @@ class Matrix3D
 			return;
 		}
 
-		// The quaternion of the rotation whose columns are the axes; past a half turn, from its largest
-		// component, the first on a tie, as AIR gives it. The diagonal is compared as Flash keeps numbers
-		// (float32), so that a tie there is one here.
-		var trace = x0 + y1 + z2;
-		var qx, qy, qz, qw;
-		var diagonalX = FPHelper.i32ToFloat(FPHelper.floatToI32(x0));
-		var diagonalY = FPHelper.i32ToFloat(FPHelper.floatToI32(y1));
-		var diagonalZ = FPHelper.i32ToFloat(FPHelper.floatToI32(z2));
-
-		if (trace > 0)
-		{
-			qw = Math.sqrt(1 + trace) / 2;
-			qx = (y2 - z1) / (4 * qw);
-			qy = (z0 - x2) / (4 * qw);
-			qz = (x1 - y0) / (4 * qw);
-		}
-		else if (diagonalX >= diagonalY && diagonalX >= diagonalZ)
-		{
-			qx = Math.sqrt(1 + x0 - y1 - z2) / 2;
-			qw = (y2 - z1) / (4 * qx);
-			qy = (x1 + y0) / (4 * qx);
-			qz = (z0 + x2) / (4 * qx);
-		}
-		else if (diagonalY >= diagonalZ)
-		{
-			qy = Math.sqrt(1 + y1 - x0 - z2) / 2;
-			qx = (x1 + y0) / (4 * qy);
-			qw = (z0 - x2) / (4 * qy);
-			qz = (y2 + z1) / (4 * qy);
-		}
-		else
-		{
-			qz = Math.sqrt(1 + z2 - x0 - y1) / 2;
-			qx = (z0 + x2) / (4 * qz);
-			qy = (y2 + z1) / (4 * qz);
-			qw = (x1 - y0) / (4 * qz);
-		}
+		__getQuaternion(x0, x1, x2, y0, y1, y2, z0, z1, z2, rot);
 
 		if (orientationStyle == Orientation3D.QUATERNION)
 		{
-			rot.setTo(qx, qy, qz);
-			rot.w = qw;
 			return;
 		}
 
 		// The axis and angle of the quaternion, none for no rotation
-		var length = Math.sqrt(qx * qx + qy * qy + qz * qz);
+		var length = Math.sqrt(rot.x * rot.x + rot.y * rot.y + rot.z * rot.z);
 
 		if (length > 0)
 		{
-			rot.setTo(qx / length, qy / length, qz / length);
-			rot.w = 2 * Math.atan2(length, qw);
+			rot.setTo(rot.x / length, rot.y / length, rot.z / length);
+			rot.w = 2 * Math.atan2(length, rot.w);
 		}
 		else
 		{
 			rot.setTo(0, 0, 0);
 			rot.w = 0;
 		}
+	}
+
+	// The scale as decompose() gives it: Flash reads a length less than 0.001 away from 1 as 1, compared as
+	// it keeps numbers (float32)
+	@:noCompletion private static function __getAxisScale(length:Float):Float
+	{
+		return Math.abs(__toFloat32(length) - 1) < 0.001 ? 1 : length;
+	}
+
+	// The quaternion, into `output`, of the rotation whose columns are x, y and z; past a half turn, from its
+	// largest component, the first on a tie, as AIR 32 (air-oracle) gives it. The diagonal is compared as Flash
+	// keeps numbers (float32), so that a tie there is one here.
+	@:noCompletion private static function __getQuaternion(x0:Float, x1:Float, x2:Float, y0:Float, y1:Float, y2:Float, z0:Float, z1:Float, z2:Float,
+			output:Vector3D):Void
+	{
+		var trace = x0 + y1 + z2;
+		var diagonalX = __toFloat32(x0);
+		var diagonalY = __toFloat32(y1);
+		var diagonalZ = __toFloat32(z2);
+
+		if (trace > 0)
+		{
+			var w = Math.sqrt(1 + trace) / 2;
+			output.setTo((y2 - z1) / (4 * w), (z0 - x2) / (4 * w), (x1 - y0) / (4 * w));
+			output.w = w;
+		}
+		else if (diagonalX >= diagonalY && diagonalX >= diagonalZ)
+		{
+			var x = Math.sqrt(1 + x0 - y1 - z2) / 2;
+			output.setTo(x, (x1 + y0) / (4 * x), (z0 + x2) / (4 * x));
+			output.w = (y2 - z1) / (4 * x);
+		}
+		else if (diagonalY >= diagonalZ)
+		{
+			var y = Math.sqrt(1 + y1 - x0 - z2) / 2;
+			output.setTo((x1 + y0) / (4 * y), y, (y2 + z1) / (4 * y));
+			output.w = (z0 - x2) / (4 * y);
+		}
+		else
+		{
+			var z = Math.sqrt(1 + z2 - x0 - y1) / 2;
+			output.setTo((z0 + x2) / (4 * z), (y2 + z1) / (4 * z), z);
+			output.w = (x1 - y0) / (4 * z);
+		}
+	}
+
+	// This matrix's quaternion as interpolateTo() takes it: from the 3 x 3 part as it is, a scale included,
+	// then brought to a length of 1
+	@:noCompletion private function __getInterpolationQuaternion():Vector3D
+	{
+		var quaternion = new Vector3D();
+		__getQuaternion(rawData[0], rawData[1], rawData[2], rawData[4], rawData[5], rawData[6], rawData[8], rawData[9], rawData[10], quaternion);
+		__normalizeQuaternion(quaternion);
+		return quaternion;
+	}
+
+	@:noCompletion private static function __normalizeQuaternion(quaternion:Vector3D):Void
+	{
+		var length = Math.sqrt(quaternion.x * quaternion.x + quaternion.y * quaternion.y + quaternion.z * quaternion.z + quaternion.w * quaternion.w);
+		quaternion.x /= length;
+		quaternion.y /= length;
+		quaternion.z /= length;
+		quaternion.w /= length;
+	}
+
+	// Sets this matrix to a rotation at `position`, with no scale: `percent`, kept from 0 to 1, of the
+	// shortest turn from the quaternion `from` to the quaternion `to`
+	@:noCompletion private function __setInterpolated(from:Vector3D, to:Vector3D, percent:Float, position:Vector3D):Void
+	{
+		var dot = from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w;
+		var sign = 1.0;
+
+		if (dot < 0)
+		{
+			sign = -1;
+			dot = -dot;
+		}
+
+		var angle = Math.acos(dot < 1 ? dot : 1);
+		var sin = Math.sin(angle);
+		var weightFrom = 1 - percent, weightTo = percent;
+
+		if (sin > 1e-6)
+		{
+			weightFrom = Math.sin((1 - percent) * angle) / sin;
+			weightTo = Math.sin(percent * angle) / sin;
+		}
+
+		weightTo *= sign;
+		var rotation = new Vector3D(weightFrom * from.x + weightTo * to.x, weightFrom * from.y + weightTo * to.y, weightFrom * from.z + weightTo * to.z,
+			weightFrom * from.w + weightTo * to.w);
+		__normalizeQuaternion(rotation);
+
+		var components = new Vector<Vector3D>();
+		components.push(position);
+		components.push(rotation);
+		components.push(new Vector3D(1, 1, 1));
+		recompose(components, Orientation3D.QUATERNION);
+	}
+
+	// Whether the matrix can be a display object's: Flash looks at the determinant as a 32-bit float, where
+	// one below about 1e-45 is 0
+	@:noCompletion private inline function __isInvertible():Bool
+	{
+		return __toFloat32(determinant) != 0;
+	}
+
+	// A number as Flash's matrices keep it, a 32-bit float
+	@:noCompletion private static inline function __toFloat32(value:Float):Float
+	{
+		return FPHelper.i32ToFloat(FPHelper.floatToI32(value));
 	}
 
 	// Getters & Setters
