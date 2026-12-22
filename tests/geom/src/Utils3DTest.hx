@@ -52,11 +52,15 @@ class Utils3DTest extends Test
 		uvts = Vector.ofArray([0.0, 0, 0, 1, 0, 0]);
 		Utils3D.projectVectors(turnedProjection(), vertices, projected, uvts);
 		assertValues(expected.concat([9, 9, 9]), projected);
+		#if openfljs
+		// Its Vector leaves the values it grows by unset
+		uvts[6] = uvts[7] = 0;
+		#end
 		assertValues([0, 0, 0.0277926294782913, 1, 0, 0.011160398025132693, 0, 0, -0.002895108849307323], uvts);
 
 		// Vertices are taken three values at a time
 		projected = new Vector<Float>();
-		uvts = new Vector<Float>(9);
+		uvts = Vector.ofArray([0.0, 0, 0, 0, 0, 0, 0, 0, 0]);
 		Utils3D.projectVectors(turnedProjection(), Vector.ofArray([10.0, 20, 30, -5]), projected, uvts);
 		assertValues(expected.slice(0, 2), projected);
 		assertValues([0, 0, 0.0277926294782913, 0, 0, 0, 0, 0, 0], uvts);
