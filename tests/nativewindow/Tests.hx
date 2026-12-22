@@ -10,6 +10,7 @@ class Tests
 		// and you must use Lime tools
 		var runner = new Runner();
 		runner.addCase(new NativeApplicationMenuTest());
+		runner.addCase(new NativeApplicationTest());
 		runner.addCase(new NativeWindowTest());
 		Report.create(runner);
 		runner.run();
