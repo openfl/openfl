@@ -20,7 +20,6 @@ import openfl.media._internal.HowlerAudioSource;
 import openfl.events.SampleDataEvent;
 import openfl.utils.ByteArray;
 import lime.media.AudioManager;
-import lime.media.OpenALAudioContext;
 import lime.media.openal.AL;
 import lime.media.openal.ALBuffer;
 import lime.media.openal.ALSource;
@@ -549,12 +548,14 @@ import lime.utils.Int16Array;
 		var pan = __getPan();
 
 		#if lime_openal
-		var alAudioContext = __getPanContext();
+		// OpenAL plays a stereo sound in the middle, wherever its source is, and makes a mono one less loud on each side
+		// than Flash. The OpenAL Soft of Lime 8.4 can pan both as Flash does.
+		var canPan = __hasOpenALExtension("AL_SOFTX_source_panning");
 		var left = __getLeftBalance();
 		var right = __getRightBalance();
 		var loudest = Math.max(left, right);
 		// OpenAL only makes one side less loud, so the gain makes the other one louder
-		if (alAudioContext != null) volume *= loudest;
+		if (canPan) volume *= loudest;
 		#end
 
 		__audioSource.gain = volume;
@@ -566,30 +567,28 @@ import lime.utils.Int16Array;
 
 		#if lime_openal
 		var alSource = __audioSource.__backend.handle;
-		if (alAudioContext != null && alSource != null)
+		if (alSource == null) return;
+
+		if (__hasOpenALExtension("AL_SOFT_gain_clamp_ex"))
 		{
-			alAudioContext.sourcei(alSource, PANNING_ENABLED_SOFT, AL.TRUE);
-			alAudioContext.sourcef(alSource, PAN_SOFT, (right - left) / loudest);
-			// A volume above 1 is still cut to 1
-			alAudioContext.sourcef(alSource, AL.MAX_GAIN, loudest);
+			// Or else it cuts the gain to 1
+			AudioManager.context.openal.sourcef(alSource, AL.MAX_GAIN, Math.max(1, volume));
+		}
+
+		if (canPan)
+		{
+			AudioManager.context.openal.sourcei(alSource, PANNING_ENABLED_SOFT, AL.TRUE);
+			AudioManager.context.openal.sourcef(alSource, PAN_SOFT, (right - left) / loudest);
 		}
 		#end
 	}
 	#end
 
 	#if lime_openal
-	/**
-		OpenAL plays a stereo sound in the middle, wherever its source is, and
-		makes a mono one less loud on each side than Flash. The OpenAL Soft of
-		Lime 8.4 can pan both as Flash does. Gives `null` for an OpenAL that
-		cannot.
-	**/
-	@:noCompletion private function __getPanContext():OpenALAudioContext
+	@:noCompletion private static function __hasOpenALExtension(name:String):Bool
 	{
-		if (AudioManager.context == null) return null;
-
-		var alAudioContext = AudioManager.context.openal;
-		return alAudioContext != null && alAudioContext.isExtensionPresent("AL_SOFTX_source_panning") ? alAudioContext : null;
+		var context = AudioManager.context;
+		return context != null && context.openal != null && context.openal.isExtensionPresent(name);
 	}
 	#end
 
