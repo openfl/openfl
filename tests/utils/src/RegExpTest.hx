@@ -18,6 +18,8 @@ import utest.Test;
 **/
 class RegExpTest extends Test
 {
+	private static inline var MOST_NESTED:Int = #if (cpp && debug) 100 #else 500 #end;
+
 	// Ruffle's regexp_constr: Flash Player's output
 
 	public function test_constructorEmpty()
@@ -624,6 +626,169 @@ class RegExpTest extends Test
 	}
 
 	// Helpers
+
+	// Whether a pattern of `count` levels, each between `open` and `close`, matches
+	private function nested(count:Int, open:String, middle:String, close:String, subject:String, before:String = "", after:String = ""):Bool
+	{
+		var source = new StringBuf();
+		source.add(before);
+		for (i in 0...count)
+			source.add(open);
+		source.add(middle);
+		for (i in 0...count)
+			source.add(close);
+		source.add(after);
+		return new RegExp(source.toString()).exec(subject) != null;
+	}
+
+	/**
+		AIR takes these at once. A compiler that looks at a level twice for
+		each time it looks at the one around it never ends.
+	**/
+	public function test_nestedGroups()
+	{
+		for (count in [1, 2, 25, MOST_NESTED - 1])
+		{
+			Assert.isTrue(nested(count, "(", "hello", ")", "hello"));
+			Assert.isTrue(nested(count, "(?:", "a", "|b)", "xb"));
+			Assert.isTrue(nested(count, "(?:b|", "a", ")", "xb"));
+			Assert.isTrue(nested(count, "(?:", "a", ")?", "a"));
+			Assert.isTrue(nested(count, "(?:", "a", ")*", "a"));
+			Assert.isTrue(nested(count, "(?:", "a", ")++", "a"));
+			Assert.isTrue(nested(count, "(?(?=a)", "a", "|b)", "xb"));
+			Assert.isTrue(nested(count, "(?:", "a", "|b)", "xbc", "(?<=", ")c"));
+			Assert.isTrue(nested(count, "(?:b|", "a", ")", "xbc", "(?<=", ")c"));
+			Assert.isTrue(nested(count, "(?(?=a)", "a", "|b)", "xbc", "(?<=", ")c"));
+			// One length for each way through it
+			Assert.isFalse(nested(count, "(?:", "a", "|bb)", "xbbc", "(?<=", ")c"));
+		}
+	}
+
+	/**
+		Every kind of group at once in the most levels there are, each of which
+		must leave some of the native stack. AIR's own limit is higher, 512 to
+		1000 by the kind of group.
+	**/
+	public function test_mostNestedGroups()
+	{
+		var kinds = [
+			["(", ")"], ["(", ")?+"], ["(\\1?", ")"], ["(?:", ")"], ["(?:", ")*"], ["(?:", ")++"], ["(?:b|", ")??"], ["(?=", ")"], ["(?>", ")?+"], ["(?(?=a)", "|b)"]
+		];
+		for (kind in kinds)
+		{
+			Assert.isTrue(nested(MOST_NESTED, kind[0], "a", kind[1], "a"), kind.join("a"));
+			#if flash
+			Assert.isFalse(nested(1001, kind[0], "a", kind[1], "a"), kind.join("a"));
+			#else
+			Assert.isFalse(nested(MOST_NESTED + 1, kind[0], "a", kind[1], "a"), kind.join("a"));
+			Assert.isFalse(nested(100000, kind[0], "a", kind[1], "a"), kind.join("a"));
+			#end
+		}
+		Assert.isTrue(nested(MOST_NESTED, "(?<=", "a", ")", "ab", "", "b"));
+		Assert.isTrue(nested(MOST_NESTED, "(?!", "a", ")", "a"));
+
+		// Groups side by side are not nested
+		var source = new StringBuf();
+		for (i in 0...1100)
+			source.add("(?:a)");
+		Assert.isNull(new RegExp(source.toString()).exec("a"));
+		Assert.notNull(new RegExp(source.toString() + "|a").exec("a"));
+	}
+
+	// Each group calls the one before it twice, all inside a lookbehind
+	public function test_nestedCalls()
+	{
+		function calls(count:Int, first:String):Bool
+		{
+			var source = new StringBuf();
+			source.add("x|(?:" + first);
+			for (i in 1...count)
+				source.add("((?" + i + ")(?" + i + "))");
+			source.add("|y)(?<=(?" + count + ")|y)");
+			return new RegExp(source.toString()).exec("x") != null;
+		}
+		Assert.isTrue(calls(5, "()"));
+		Assert.isTrue(calls(28, "()"));
+		// Twice as many characters each time, up to 65535. Before that AIR finds the whole pattern too long, at 32768.
+		Assert.isTrue(calls(15, "(a)"));
+		#if !flash
+		Assert.isTrue(calls(16, "(a)"));
+		#end
+		Assert.isFalse(calls(17, "(a)"));
+		Assert.isFalse(calls(33, "(a)"));
+		Assert.isFalse(calls(40, "(a)"));
+	}
+
+	public function test_longLookbehind()
+	{
+		Assert.isTrue(new RegExp("x|(?<=a{65534}a)").test("x"));
+		Assert.isFalse(new RegExp("x|(?<=a{65534}aa)").test("x"));
+		Assert.isTrue(new RegExp("x|(?<=a{30000}b{30000}c{5535})").test("x"));
+		Assert.isFalse(new RegExp("x|(?<=a{30000}b{30000}c{5536})").test("x"));
+		Assert.isTrue(new RegExp("x|(?<=(?:a{21845}){3})").test("x"));
+		Assert.isFalse(new RegExp("x|(?<=(?:a{21846}){3})").test("x"));
+		Assert.isFalse(new RegExp("x|(?<=(?:aa){32768})").test("x"));
+		Assert.isFalse(new RegExp("x|(?<=(?:a{65534}){65534})").test("x"));
+		// As 32-bit numbers these add up to 6584
+		Assert.isFalse(new RegExp("x|(?<=a{60000}(?:a{46340}){46341}(?:a{46340}){46341}a{30000})").test("x"));
+	}
+
+	// A group that calls itself has no length, and one that others call from two places has
+	public function test_callsInLookbehind()
+	{
+		Assert.isFalse(new RegExp("x|(a(?<=(?1)))").test("x"));
+		Assert.isFalse(new RegExp("x|((?2))((?1))(?<=(?1))").test("x"));
+		Assert.isFalse(new RegExp("x|((?2)|a)(b(?1)?)(?<=(?2))").test("x"));
+		Assert.isTrue(new RegExp("x|(a)(b)(?<=(?1)(?2)(?1))c").test("x"));
+		Assert.equals(3, new RegExp("(?<=(?1)(?2)(?1))c|(a)(b)$").exec("abac").index);
+		// Each lookbehind measures for itself
+		Assert.equals(3, new RegExp("(?<=(?1)(?1))(?<=(?1))(?<=b(?1)a|(?1))c|(a)$").exec("baac").index);
+	}
+
+	// Only the alternatives up to the one with an (*ACCEPT) need the same length
+	public function test_acceptInLookbehind()
+	{
+		Assert.equals(1, new RegExp("(?<=(?:a(*ACCEPT)bb|ccc))d").exec("ad cccd").index);
+		Assert.isTrue(new RegExp("x|(?<=(?:c|a(*ACCEPT)bb|ccc))d").test("x"));
+		Assert.isFalse(new RegExp("x|(?<=(?:c|ccc|a(*ACCEPT)bb))d").test("x"));
+	}
+
+	// Calls count for the match limit, so that a search that only makes more and more of them ends
+	public function test_callsOverTheLimit()
+	{
+		function runs(count:Int, limit:Int):Bool
+		{
+			var source = new StringBuf();
+			source.add("(*LIMIT_MATCH=" + limit + ")()");
+			for (i in 1...count)
+				source.add("((?" + i + ")(?" + i + "))");
+			return new RegExp(source.toString() + "y").exec("y") != null;
+		}
+		Assert.isTrue(runs(5, 100));
+		Assert.isFalse(runs(6, 100));
+		Assert.isTrue(runs(8, 1000));
+		Assert.isFalse(runs(9, 1000));
+		Assert.isFalse(runs(60, 1000));
+
+		// One for each of the ten calls. AIR counts one more for the group itself.
+		var calls = "()(?1)(?1)(?1)(?1)(?1)(?1)(?1)(?1)(?1)(?1)y";
+		Assert.isTrue(new RegExp("(*LIMIT_MATCH=13)" + calls).test("y"));
+		#if !flash
+		Assert.isTrue(new RegExp("(*LIMIT_MATCH=12)" + calls).test("y"));
+		#end
+		Assert.isFalse(new RegExp("(*LIMIT_MATCH=11)" + calls).test("y"));
+	}
+
+	// Both double with each level, though the first one matches nothing at all
+	public function test_nestedRepeats()
+	{
+		for (middle in ["", "a"])
+		{
+			Assert.isTrue(nested(8, "(?:", middle, "){2}", "x", "x|"));
+			Assert.isFalse(nested(30, "(?:", middle, "){2}", "x", "x|"));
+			Assert.isFalse(nested(500, "(?:", middle, "){2}", "x", "x|"));
+		}
+	}
 
 	private function checkFlags(source:String, flags:String, text:String, dotall:Bool, extended:Bool, global:Bool, ignoreCase:Bool, multiline:Bool):Void
 	{
