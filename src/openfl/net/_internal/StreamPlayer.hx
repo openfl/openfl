@@ -106,10 +106,9 @@ class StreamPlayer
 
 	private function __setSound(source:VideoSource):Void
 	{
-		var mixer = SoundMixer.__soundTransform;
-		var transform = __stream.__soundTransform;
-		source.gain = mixer.volume * transform.volume;
-		source.pan = Math.max(-1, Math.min(1, mixer.pan + transform.pan));
+		var transform = SoundMixer.__applySoundTransform(__stream.__soundTransform);
+		source.gain = transform.volume;
+		source.pan = transform.pan;
 		source.rate = __stream.__speed;
 	}
 

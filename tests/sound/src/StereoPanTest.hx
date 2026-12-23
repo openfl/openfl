@@ -146,11 +146,21 @@ class StereoPanTest extends Test
 		Assert.equals("0 0", heard(new SoundTransform(0, 1)));
 	}
 
+	// Flash multiplies the levels that the two pans have on each side
 	public function test_mixer()
 	{
 		SoundMixer.soundTransform = new SoundTransform(0.5, 0.5);
-		Assert.equals("200 100", heard(new SoundTransform(1, -0.5)));
-		Assert.equals("0 71", heard(new SoundTransform(0.5, 0.75)));
+		Assert.equals("173 87", heard(new SoundTransform(1, -0.5)));
+		Assert.equals("35 81", heard(new SoundTransform(0.5, 0.75)));
+		Assert.equals("200 0", heard(new SoundTransform(1, -1)));
+		Assert.equals("0 173", heard(new SoundTransform(1, 1)));
+		Assert.equals("35 162", heard(new SoundTransform(0.5, 0.75), 1));
+
+		// Nothing is left of what goes to one side only, and then to the other
+		SoundMixer.soundTransform = new SoundTransform(1, 1);
+		Assert.equals("0 0", heard(new SoundTransform(1, -1)));
+		Assert.equals("0 0", heard(new SoundTransform(1, -3)));
+		Assert.equals("0 400", heard(new SoundTransform(1, 3)));
 
 		// Sounds that play already hear of it
 		SoundMixer.soundTransform = new SoundTransform();
@@ -183,6 +193,22 @@ class StereoPanTest extends Test
 		Assert.isFalse(output.isPanned);
 		Assert.equals(0.25, output.gain);
 		Assert.equals("-0.8 -0.6", output.position());
+	}
+
+	public function test_mixerWithoutPanning()
+	{
+		output.hasPanning = false;
+		SoundMixer.soundTransform = new SoundTransform(0.5, 0.5);
+		play(1, new SoundTransform(1, 0.4));
+		Assert.floatEquals(0.5 * Math.sqrt(1.2), output.gain);
+		Assert.floatEquals(0.75, output.x);
+		play(1, new SoundTransform(1, -0.5));
+		Assert.floatEquals(0.5 * Math.sqrt(0.75), output.gain);
+		Assert.floatEquals(0, output.x);
+		SoundMixer.soundTransform = new SoundTransform(1, 1);
+		play(1, new SoundTransform(1, -1));
+		Assert.equals(0, output.gain);
+		Assert.equals("0 -1", output.position());
 	}
 
 	// An OpenAL that cannot pan them plays them in the middle, as loud as they were

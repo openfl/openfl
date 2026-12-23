@@ -242,6 +242,23 @@ import lime.media.AudioManager;
 		__soundChannels.remove(soundChannel);
 	}
 
+	/**
+		The transform that a sound is heard with, from its own and that of all
+		sounds. Flash multiplies the levels that the two have on each side: the
+		square roots of 1 - pan on the left, and of 1 + pan on the right. One pan
+		and another volume give the same levels as two pans.
+	**/
+	@:noCompletion private static function __applySoundTransform(transform:SoundTransform):SoundTransform
+	{
+		var pan = Math.max(-1, Math.min(1, transform.pan));
+		var mixerPan = Math.max(-1, Math.min(1, __soundTransform.pan));
+		var scale = 1 + pan * mixerPan;
+		var volume = __soundTransform.volume * transform.volume * Math.sqrt(scale);
+
+		// One side only and then the other leaves nothing
+		return new SoundTransform(volume, scale == 0 ? 0 : (pan + mixerPan) / scale);
+	}
+
 	@:noCompletion private static function __writeSpectrum(output:ByteArray, left:Array<Float>, right:Array<Float>, transformed:Bool, stretchFactor:Int):Void
 	{
 		// Flash Player's own numbers: 0 looks at every second value, 1 and 2 at the first ones, 3 gives each value twice

@@ -316,10 +316,14 @@ class SoundMixerTest extends Test
 		channel.soundTransform = new SoundTransform(1, 1);
 		Assert.equals(0, wave().left[0]);
 		SoundMixer.soundTransform = new SoundTransform(1, 0.5);
-		Assert.equals(11314, wave().right[0]);
+		Assert.equals(0, wave().left[0]);
+		Assert.equals(13856, wave().right[0]);
 		channel.soundTransform = new SoundTransform(1, -1);
 		SoundMixer.soundTransform = new SoundTransform(1, -0.5);
-		Assert.equals(14142, wave().left[0]);
+		Assert.equals(17321, wave().left[0]);
+		Assert.equals(0, wave().right[0]);
+		SoundMixer.soundTransform = new SoundTransform(1, 1);
+		Assert.equals(0, wave().left[0]);
 		Assert.equals(0, wave().right[0]);
 	}
 

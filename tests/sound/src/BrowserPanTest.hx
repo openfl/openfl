@@ -223,11 +223,13 @@ class BrowserPanTest extends Test
 			stereo.play(0, 0, new SoundTransform(1, -0.5));
 			at(4, function() SoundMixer.soundTransform = new SoundTransform(0.5, -0.5));
 			at(8, function() SoundMixer.soundTransform = new SoundTransform());
+			at(12, function() SoundMixer.soundTransform = new SoundTransform(0.5, 1));
 			render(function(buffer)
 			{
-				Assert.equals("200 100", heard(buffer, 2));
-				Assert.equals("283 0", heard(buffer, 6));
+				Assert.equals("173 87", heard(buffer, 2));
+				Assert.equals("300 50", heard(buffer, 6));
 				Assert.equals("490 141", heard(buffer, 10));
+				Assert.equals("0 100", heard(buffer, 14));
 				async.done();
 			});
 		});

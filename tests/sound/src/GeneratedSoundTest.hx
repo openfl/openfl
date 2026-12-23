@@ -210,8 +210,11 @@ class GeneratedSoundTest extends Test
 	public function test_mixer()
 	{
 		SoundMixer.soundTransform = new SoundTransform(0.5, 0.5);
-		Assert.equals("200 100", heard(new SoundTransform(1, -0.5)));
-		Assert.equals("0 71", heard(new SoundTransform(0.5, 0.75)));
+		Assert.equals("173 87", heard(new SoundTransform(1, -0.5)));
+		Assert.equals("35 81", heard(new SoundTransform(0.5, 0.75)));
+		SoundMixer.soundTransform = new SoundTransform(1, 1);
+		Assert.equals("0 0", heard(new SoundTransform(1, -1)));
+		Assert.equals("0 400", heard(new SoundTransform(1, 1)));
 
 		SoundMixer.soundTransform = new SoundTransform();
 		output.reset();
@@ -534,7 +537,9 @@ class GeneratedSoundTest extends Test
 			{transform: new SoundTransform(1, -1), mixer: null, left: 566, right: 0},
 			{transform: new SoundTransform(1, 0.25), mixer: null, left: 346, right: 224},
 			{transform: new SoundTransform(1, -3), mixer: null, left: 566, right: 0},
-			{transform: new SoundTransform(1, -0.5), mixer: new SoundTransform(0.5, 0.5), left: 200, right: 100},
+			{transform: new SoundTransform(1, -0.5), mixer: new SoundTransform(0.5, 0.5), left: 173, right: 87},
+			{transform: new SoundTransform(0.5, 0.75), mixer: new SoundTransform(0.5, 0.5), left: 35, right: 81},
+			{transform: new SoundTransform(1, -1), mixer: new SoundTransform(1, 1), left: 0, right: 0},
 		];
 
 		function next()
@@ -573,7 +578,7 @@ class GeneratedSoundTest extends Test
 		{
 			// In the middle of a buffer
 			at(context, COUNT * 4 + 1024, function() channel.soundTransform = new SoundTransform(0.5, -1));
-			at(context, COUNT * 5 + 512, function() SoundMixer.soundTransform = new SoundTransform(0.5, 1));
+			at(context, COUNT * 5 + 512, function() SoundMixer.soundTransform = new SoundTransform(0.5, 0.5));
 		}, function(buffer)
 			{
 				var left = buffer.getChannelData(0), right = buffer.getChannelData(1);
@@ -584,7 +589,7 @@ class GeneratedSoundTest extends Test
 				Assert.equals("400 200", level(COUNT * 4 + 1023));
 				Assert.equals("283 0", level(COUNT * 4 + 1024));
 				Assert.equals("283 0", level(COUNT * 5 + 511));
-				Assert.equals("100 50", level(COUNT * 5 + 512));
+				Assert.equals("100 0", level(COUNT * 5 + 512));
 				async.done();
 			});
 	}

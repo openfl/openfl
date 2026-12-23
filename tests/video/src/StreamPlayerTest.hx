@@ -380,14 +380,15 @@ class StreamPlayerTest extends Test
 		Assert.equals(2, stream.speed);
 		Assert.equals(2, source.speed);
 
-		// Each frame of the application takes over what all sounds have
+		// Each frame of the application takes over what all sounds have. Flash multiplies the levels that the two pans
+		// have on each side, which one pan and another volume do as well.
 		SoundMixer.soundTransform = new SoundTransform(0.5, -0.5);
 		stream.soundTransform = new SoundTransform(0.5, 0.25);
-		Assert.equals(0.25, source.volume);
-		Assert.equals(-0.25, source.side);
+		Assert.floatEquals(0.25 * Math.sqrt(0.875), source.volume);
+		Assert.floatEquals(-0.25 / 0.875, source.side);
 		SoundMixer.soundTransform = new SoundTransform(0.25, 1);
 		Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
-		Assert.equals(0.125, source.volume);
+		Assert.floatEquals(0.125 * Math.sqrt(1.25), source.volume);
 		Assert.equals(1, source.side);
 		SoundMixer.soundTransform = new SoundTransform(1, -1);
 		stream.soundTransform = new SoundTransform(1, -0.5);
