@@ -79,6 +79,21 @@ class GeneratedSoundTest extends Test
 		return sound;
 	}
 
+	// A sound of so many full buffers and then one of fewer samples, however often it is asked. The levels are as above.
+	private function generateShort(buffers:Int, last:Int):Sound
+	{
+		var sound = new Sound();
+		var given = 0;
+		sound.addEventListener(SampleDataEvent.SAMPLE_DATA, function(event:SampleDataEvent)
+		{
+			positions.push(event.position);
+			given++;
+			for (i in 0...(given > buffers ? last : COUNT) * 2)
+				event.data.writeFloat(0.1 * given);
+		});
+		return sound;
+	}
+
 	#if (!js && lime_openal)
 	private var output:FakeOutput;
 	private var madeApplication:Bool;
@@ -264,6 +279,57 @@ class GeneratedSoundTest extends Test
 		}
 	}
 
+	// With fewer than 2048 samples, Flash plays them and ends the sound
+	public function test_shortEnd()
+	{
+		for (last in [1, 100, 2047])
+		{
+			for (buffers in 0...5)
+			{
+				output.reset();
+				positions = [];
+				var completed = 0;
+				var channel = play(generateShort(buffers, last));
+				channel.addEventListener(Event.SOUND_COMPLETE, function(_) completed++);
+				for (i in 0...buffers + 1)
+				{
+					Assert.equals(0, completed);
+					Assert.isTrue(output.isPlaying);
+					update();
+					Assert.floatEquals(i * COUNT / 44.1, channel.position);
+					output.finish(1);
+					update();
+				}
+				// All of it was heard, once, and nobody was asked again after the end
+				Assert.equals([for (i in 1...buffers + 2) i].join(" "), [for (first in output.finished) Math.round(first / 3276.8)].join(" "));
+				Assert.equals(last * 2, output.written.length);
+				Assert.same([for (i in 0...buffers + 1) i * COUNT], positions);
+				Assert.equals(1, completed);
+				Assert.equals(1, output.starts);
+				Assert.isFalse(output.isPlaying);
+				Assert.equals(0, SoundMixer.__soundChannels.length);
+			}
+		}
+	}
+
+	// Of a sample that lacks its right side, or a part of it, nothing is heard
+	public function test_wholeSamples()
+	{
+		for (floats in [201, 2 * COUNT + 1])
+		{
+			output.reset();
+			var sound = new Sound();
+			sound.addEventListener(SampleDataEvent.SAMPLE_DATA, function(event:SampleDataEvent)
+			{
+				for (i in 0...floats)
+					event.data.writeFloat(0.1);
+				event.data.writeByte(1);
+			});
+			play(sound).stop();
+			Assert.equals(floats - 1, output.written.length);
+		}
+	}
+
 	// Buffers that ran out together, as when the application stood still
 	public function test_endAfterAPause()
 	{
@@ -360,19 +426,17 @@ class GeneratedSoundTest extends Test
 
 	#if (!js && lime_openal)
 	/**
-		OpenFL takes 2048 to 8192 samples at a time and says so before it
-		makes anything to play them with.
+		OpenFL takes 8192 samples at a time at most and says so before it makes
+		anything to play them with.
 	**/
 	public function test_wrongCount()
 	{
-		for (count in [2047, 8193])
-		{
-			output.source = null;
-			Assert.raises(function() play(generate(1, 0, 0, count)));
-			Assert.isNull(output.source);
-			SoundMixer.stopAll();
-		}
-		for (count in [2048, 8192])
+		output.source = null;
+		Assert.raises(function() play(generate(1, 0, 0, 8193)));
+		Assert.isNull(output.source);
+		SoundMixer.stopAll();
+
+		for (count in [1, 2047, 2048, 8192])
 		{
 			output.reset();
 			play(generate(1, 0.5, 0.5, count)).stop();
@@ -416,13 +480,19 @@ class GeneratedSoundTest extends Test
 	private function render(sound:Sound, buffers:Int, transform:SoundTransform, start:(SoundChannel, OfflineAudioContext) -> Void, done:AudioBuffer->Void):Void
 	{
 		var context = new OfflineAudioContext(2, COUNT * buffers, RATE);
+		var channel = playIn(context, sound, transform);
+		if (start != null) start(channel, context);
+		context.startRendering().then(done, function(error) Assert.fail(Std.string(error)));
+	}
+
+	private function playIn(context:OfflineAudioContext, sound:Sound, transform:SoundTransform = null):SoundChannel
+	{
 		sound.__webAudioContext = cast context;
 		// Unlike one for the speakers, it refuses this before it starts
 		Reflect.setField(context, "resume", function() {});
 		var channel = sound.play(0, 0, transform);
 		Reflect.deleteField(context, "resume");
-		if (start != null) start(channel, context);
-		context.startRendering().then(done, function(error) Assert.fail(Std.string(error)));
+		return channel;
 	}
 
 	// Calls a function once so many samples have been played
@@ -550,6 +620,110 @@ class GeneratedSoundTest extends Test
 				});
 		}
 		next();
+	}
+
+	// With fewer than 2048 samples, Flash plays them and ends the sound
+	@:timeout(10000)
+	public function test_shortEnd(async:Async)
+	{
+		var cases = [for (last in [1, 100, 2047]) for (buffers in 0...4) {buffers: buffers, last: last}];
+		function next()
+		{
+			var item = cases.shift();
+			if (item == null)
+			{
+				async.done();
+				return;
+			}
+			positions = [];
+			var completed = 0;
+			var channel:SoundChannel = null;
+			render(generateShort(item.buffers, item.last), 9, null, function(playing, _)
+			{
+				channel = playing;
+				channel.addEventListener(Event.SOUND_COMPLETE, function(_) completed++);
+			}, function(buffer)
+				{
+					// All of it was heard, then silence, and nobody was asked again after the end
+					var expected = [for (i in 1...item.buffers + 1) i * 100 + "x2048"].concat([(item.buffers + 1) * 100 + "x" + item.last, "0"]).join(" ");
+					for (side in 0...2)
+						Assert.equals(expected, ~/x[0-9]+$/.replace(levels(buffer, side), ""));
+					Assert.same([for (i in 0...item.buffers + 1) i * COUNT], positions);
+					Assert.equals(1, completed);
+					Assert.equals(0, channel.position);
+					Assert.equals(0, SoundMixer.__soundChannels.length);
+					next();
+				});
+		}
+		next();
+	}
+
+	// The silence that fills the last buffer is no part of the sound
+	@:timeout(10000)
+	public function test_positionInShortEnd(async:Async)
+	{
+		var found:Array<{time:Int, position:Float}> = [];
+		render(generateShort(1, 1000), 7, null, function(channel, context)
+		{
+			for (i in 0...24)
+			{
+				var time = i * 512 + 256;
+				at(context, time, function() found.push({time: time, position: channel.position * RATE / 1000}));
+			}
+		}, function(buffer)
+			{
+				var data = buffer.getChannelData(0);
+				var first = 0;
+				while (data[first] == 0)
+					first++;
+				var checked = 0;
+				for (item in found)
+				{
+					var expected = Math.min(item.time - first, COUNT + 1000);
+					if (expected < 0 || item.time - first >= COUNT * 2) continue;
+					checked++;
+					Assert.floatEquals(expected, item.position, 128.1, item.position + " at " + item.time);
+				}
+				Assert.equals(8, checked);
+				async.done();
+			});
+	}
+
+	// What a browser can take at a time
+	public function test_wrongCount()
+	{
+		function start(count:Int):SoundChannel
+		{
+			return playIn(new OfflineAudioContext(2, 128, RATE), generate(1, 0, 0, count));
+		}
+
+		for (count in [2049, 3000, 8193, 16384])
+		{
+			Assert.raises(function() start(count));
+			SoundMixer.stopAll();
+		}
+		for (count in [1, 2047, 2048])
+			Assert.equals(2048, start(count).__processor.bufferSize);
+		Assert.equals(4096, start(4096).__processor.bufferSize);
+		Assert.equals(8192, start(8192).__processor.bufferSize);
+	}
+
+	// The browser's buffers stay as long as the first one, so one that is shorter leaves silence behind it
+	@:timeout(10000)
+	public function test_shorterBuffer(async:Async)
+	{
+		var counts = [4096, 2048, 4096];
+		var sound = new Sound();
+		sound.addEventListener(SampleDataEvent.SAMPLE_DATA, function(event:SampleDataEvent)
+		{
+			if (counts.length > 0) for (i in 0...counts.shift() * 2)
+				event.data.writeFloat(0.1 * (3 - counts.length));
+		});
+		render(sound, 12, null, null, function(buffer)
+		{
+			Assert.equals("100x4096 200x2048 0x2048 300x4096 0", ~/x[0-9]+$/.replace(levels(buffer, 0), ""));
+			async.done();
+		});
 	}
 
 	/**

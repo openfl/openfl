@@ -105,7 +105,7 @@ import lime.utils.Int16Array;
 	@:noCompletion private var __givenSamples:Float = 0;
 	// Those before the buffer that plays now
 	@:noCompletion private var __playedSamples:Float = 0;
-	// Whether listeners gave no more samples, while the last ones still play
+	// Whether listeners gave their last samples, which may still have to play
 	@:noCompletion private var __hasEnded:Bool = false;
 	#end
 
@@ -116,6 +116,7 @@ import lime.utils.Int16Array;
 	@:noCompletion private var __leftGain:GainNode;
 	@:noCompletion private var __rightGain:GainNode;
 	private var __firstRun:Bool = true;
+	@:noCompletion private var __isLastBuffer:Bool = false;
 	#end
 
 	#if lime_openal
@@ -302,7 +303,7 @@ import lime.utils.Int16Array;
 	}
 
 	#if (lime_openal || (js && html5))
-	// Asks the listeners for the next samples. None are the end of the sound, and a listener may stop it, too.
+	// Asks the listeners for the next samples. A listener may stop the sound.
 	@:noCompletion private function __requestSamples():Bool
 	{
 		__sampleDataEvent.data.length = 0;
@@ -316,6 +317,8 @@ import lime.utils.Int16Array;
 		var count = __sampleDataEvent.data.length >> 3;
 		#end
 		__givenSamples += count;
+		// As in Flash, a sound ends with fewer, which are still heard
+		if (count < SampleDataEvent.MIN_SAMPLES) __hasEnded = true;
 		return count > 0;
 	}
 
@@ -371,7 +374,7 @@ import lime.utils.Int16Array;
 	#end
 
 	#if lime_openal
-	// Asks for samples for each buffer, until there are none or a listener stops the sound
+	// Asks for samples for each buffer, until the last ones or a listener that stops the sound
 	@:noCompletion private function __fillBuffers(buffers:Array<ALBuffer>):Void
 	{
 		for (buffer in buffers)
@@ -381,14 +384,7 @@ import lime.utils.Int16Array;
 			var hasSampleData = __requestSamples();
 			if (!__isValid) return;
 
-			if (hasSampleData)
-			{
-				__queueSamples(buffer);
-			}
-			else
-			{
-				__hasEnded = true;
-			}
+			if (hasSampleData) __queueSamples(buffer);
 		}
 	}
 
@@ -608,8 +604,10 @@ import lime.utils.Int16Array;
 		{
 			if (__firstRun) return 0;
 
+			// The browser fills the last buffer up with silence, which does not count
 			var context = __sound.__webAudioContext;
-			return Math.max(0, __playedSamples / context.sampleRate + context.currentTime - __playingSince) * 1000;
+			var position = __playedSamples / context.sampleRate + context.currentTime - __playingSince;
+			return Math.max(0, Math.min(position, __givenSamples / context.sampleRate)) * 1000;
 		}
 		#end
 
@@ -684,19 +682,20 @@ import lime.utils.Int16Array;
 	private function onSample(event:AudioProcessingEvent):Void
 	{
 		// The last samples have been heard
-		if (__hasEnded)
+		if (__isLastBuffer)
 		{
 			__completeSampleData();
 			return;
 		}
 
-		var given = __firstRun ? 0 : __givenSamples;
-		var hasSampleData = __firstRun || __requestSamples();
+		// The samples that begin to play now are the last ones given, but silence comes before the first ones
+		var playedSamples = __firstRun ? -__processor.bufferSize : __givenSamples - (__playingData[0].length >> 3);
+		var hasSampleData = __firstRun || (!__hasEnded && __requestSamples());
 		__firstRun = false;
 
 		if (!__isValid) return;
 
-		__playedSamples = given - __processor.bufferSize;
+		__playedSamples = playedSamples;
 		__playingSince = __sound.__webAudioContext.currentTime;
 
 		if (hasSampleData)
@@ -707,7 +706,7 @@ import lime.utils.Int16Array;
 		}
 		else
 		{
-			__hasEnded = true;
+			__isLastBuffer = true;
 		}
 	}
 	#end
