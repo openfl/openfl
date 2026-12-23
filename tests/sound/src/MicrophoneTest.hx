@@ -361,38 +361,6 @@ class MicrophoneTest extends Test
 		Assert.isFalse(microphone.__loopBack);
 	}
 
-	public function test_loopBackVolume()
-	{
-		var microphone = new Microphone();
-		microphone.rate = 44;
-		microphone.setSilenceLevel(0);
-		microphone.__loopBack = true;
-
-		function played(volume:Float, pan:Float, sample:Int):String
-		{
-			microphone.soundTransform = new SoundTransform(volume, pan);
-			hear(microphone, [sample]);
-			var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
-			microphone.loopBack_onSampleData(event);
-			event.data.position = 0;
-			return Math.round(event.data.readFloat() * 32768) + " " + Math.round(event.data.readFloat() * 32768);
-		}
-
-		Assert.equals("10000 10000", played(1, 0, 10000));
-		Assert.equals("5000 5000", played(0.5, 0, 10000));
-		Assert.equals("0 0", played(0, 0, 10000));
-		// AIR's leftToLeft and rightToRight for a pan of 0.25
-		Assert.equals("8660 11180", played(1, 0.25, 10000));
-		Assert.equals("0 14142", played(1, 1, 10000));
-		Assert.equals("0 14142", played(1, 2, 10000));
-		Assert.equals("14142 0", played(1, -1, 10000));
-		Assert.equals("7071 0", played(0.5, -2, 10000));
-		// Never past the loudest, which would come out as its opposite
-		Assert.equals("32767 32767", played(1, 0, 32767));
-		Assert.equals("32767 32767", played(4, 0, 10000));
-		Assert.equals("-32768 -32768", played(4, 0, -10000));
-	}
-
 	public function test_eventsOfActivity()
 	{
 		var microphone = new Microphone();
@@ -496,6 +464,38 @@ class MicrophoneTest extends Test
 		microphone.setLoopBack(true);
 		Assert.equals(0, microphone.__loopBackData.length);
 		Assert.equals(0, microphone.__loopBackPosition);
+		microphone.setLoopBack(false);
+	}
+
+	public function test_loopBackVolume()
+	{
+		function transformOf(microphone:Microphone):String
+		{
+			var transform = microphone.__loopBackChannel.soundTransform;
+			return transform.volume + " " + transform.pan;
+		}
+
+		var microphone = absent();
+		microphone.soundTransform = new SoundTransform(0.5, -0.25);
+		microphone.setLoopBack();
+		Assert.equals("0.5 -0.25", transformOf(microphone));
+		microphone.soundTransform = new SoundTransform(0.25, 1);
+		Assert.equals("0.25 1", transformOf(microphone));
+
+		// The channel turns the volume, so the samples stay as they are
+		microphone.rate = 44;
+		microphone.setSilenceLevel(0);
+		hear(microphone, [10000]);
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+		microphone.loopBack_onSampleData(event);
+		event.data.position = 0;
+		Assert.equals(10000, Math.round(event.data.readFloat() * 32768));
+		Assert.equals(10000, Math.round(event.data.readFloat() * 32768));
+
+		microphone.setLoopBack(false);
+		microphone.soundTransform = new SoundTransform(0.75);
+		microphone.setLoopBack(true);
+		Assert.equals("0.75 0", transformOf(microphone));
 		microphone.setLoopBack(false);
 	}
 

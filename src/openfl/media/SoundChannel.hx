@@ -9,6 +9,7 @@ import lime.media.AudioSource;
 #if (js && html5)
 import openfl.events.SampleDataEvent;
 import js.html.audio.AudioProcessingEvent;
+import js.html.audio.GainNode;
 import js.html.audio.ScriptProcessorNode;
 import openfl.utils.ByteArray;
 #end
@@ -89,12 +90,19 @@ import lime.utils.Int16Array;
 	#if (lime_openal || (js && html5))
 	// What the sampleData listeners gave for the buffers playing now and next
 	@:noCompletion private var __playingData:Array<ByteArray> = [];
+	@:noCompletion private var __givenSamples:Float = 0;
+	// Those before the buffer that plays now
+	@:noCompletion private var __playedSamples:Float = 0;
+	// Whether listeners gave no more samples, while the last ones still play
+	@:noCompletion private var __hasEnded:Bool = false;
 	#end
 
 	#if (js && html5)
 	@:noCompletion private var __playingSince:Float = 0;
 	private var __sampleDataEvent:SampleDataEvent;
 	private var __processor:ScriptProcessorNode;
+	@:noCompletion private var __leftGain:GainNode;
+	@:noCompletion private var __rightGain:GainNode;
 	private var __firstRun:Bool = true;
 	#end
 
@@ -105,7 +113,8 @@ import lime.utils.Int16Array;
 	private var __bufferView:ArrayBufferView;
 	private var __alBuffers:Array<ALBuffer>;
 	private var __numberOfBuffers:Int = 3;
-	private var __emptyBuffers:Array<ALBuffer>;
+	@:noCompletion private var __leftScale:Float = 1;
+	@:noCompletion private var __rightScale:Float = 1;
 	#end
 
 	#if openfljs
@@ -175,7 +184,6 @@ import lime.utils.Int16Array;
 			alAudioContext.sourceStop(__alSource);
 			alAudioContext.deleteSource(__alSource);
 			alAudioContext.deleteBuffers(__alBuffers);
-			__emptyBuffers = null;
 			__alSource = null;
 		}
 		#end
@@ -205,34 +213,34 @@ import lime.utils.Int16Array;
 		if (webAudioContext != null)
 		{
 			__sampleDataEvent = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
-			__sound.dispatchEvent(__sampleDataEvent);
-			var bufferSize = __sampleDataEvent.getBufferSize();
-			if (bufferSize == 0)
+			var hasSampleData = __requestSamples();
+
+			// A listener may have stopped it
+			if (!__isValid) return;
+
+			if (!hasSampleData)
 			{
 				// ensure that listeners can be added to the SoundChannel
 				// before dispatching this event
-				openfl.Lib.setTimeout(function():Void
-				{
-					stop();
-
-					#if openfl_pool_events
-					var soundCompleteEvent = Event.__pool.get();
-					soundCompleteEvent.type = Event.SOUND_COMPLETE;
-					#else
-					var soundCompleteEvent = new Event(Event.SOUND_COMPLETE);
-					#end
-
-					dispatchEvent(soundCompleteEvent);
-
-					#if openfl_pool_events
-					Event.__pool.release(soundCompleteEvent);
-					#end
-				}, 1);
+				openfl.Lib.setTimeout(__completeSampleData, 1);
 			}
 			else
 			{
-				__processor = webAudioContext.createScriptProcessor(bufferSize, 0, 2);
-				__processor.connect(webAudioContext.destination);
+				__processor = webAudioContext.createScriptProcessor(__sampleDataEvent.getBufferSize(), 0, 2);
+
+				// Each side has a volume of its own
+				var splitter = webAudioContext.createChannelSplitter(2);
+				var merger = webAudioContext.createChannelMerger(2);
+				__leftGain = webAudioContext.createGain();
+				__rightGain = webAudioContext.createGain();
+				__updateSampleDataVolume();
+				__processor.connect(splitter);
+				splitter.connect(__leftGain, 0);
+				splitter.connect(__rightGain, 1);
+				__leftGain.connect(merger, 0, 0);
+				__rightGain.connect(merger, 0, 1);
+				merger.connect(webAudioContext.destination);
+
 				__processor.onaudioprocess = onSample;
 				#if (haxe_ver >= 4.2)
 				webAudioContext.resume();
@@ -247,35 +255,21 @@ import lime.utils.Int16Array;
 		if (alAudioContext != null)
 		{
 			__sampleDataEvent = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
-			__sound.dispatchEvent(__sampleDataEvent);
-			var bufferSize = __sampleDataEvent.getBufferSize();
-			if (bufferSize == 0)
+			var hasSampleData = __requestSamples();
+
+			// A listener may have stopped it
+			if (!__isValid) return;
+
+			if (!hasSampleData)
 			{
 				// ensure that listeners can be added to the SoundChannel
 				// before dispatching this event
-				openfl.Lib.setTimeout(function():Void
-				{
-					stop();
-
-					#if openfl_pool_events
-					var soundCompleteEvent = Event.__pool.get();
-					soundCompleteEvent.type = Event.SOUND_COMPLETE;
-					#else
-					var soundCompleteEvent = new Event(Event.SOUND_COMPLETE);
-					#end
-
-					dispatchEvent(soundCompleteEvent);
-
-					#if openfl_pool_events
-					Event.__pool.release(soundCompleteEvent);
-					#end
-				}, 1);
+				openfl.Lib.setTimeout(__completeSampleData, 1);
 			}
 			else
 			{
-				bufferSize = 0;
 				__alSource = alAudioContext.createSource();
-				alAudioContext.sourcef(__alSource, AL.GAIN, 1);
+				__updateSampleDataVolume();
 				alAudioContext.source3f(__alSource, AL.POSITION, 0, 0, 0);
 				alAudioContext.sourcef(__alSource, AL.PITCH, 1.0);
 
@@ -283,25 +277,10 @@ import lime.utils.Int16Array;
 				__outputBuffer = new ByteArray();
 				__bufferView = new lime.utils.Int16Array(__outputBuffer);
 
-				for (a in 0...__numberOfBuffers)
-				{
-					if (bufferSize == 0)
-					{
-						bufferSize = __sampleDataEvent.getBufferSize();
-						__sampleDataEvent.getSamples(__outputBuffer);
-						alAudioContext.bufferData(__alBuffers[a], AL.FORMAT_STEREO16, __bufferView, bufferSize * 4, 44100);
-						__keepSampleData();
-					}
-					else
-					{
-						__sound.dispatchEvent(__sampleDataEvent);
-						__sampleDataEvent.getSamples(__outputBuffer);
-						alAudioContext.bufferData(__alBuffers[a], AL.FORMAT_STEREO16, __bufferView, bufferSize * 4, 44100);
-						__keepSampleData();
-					}
-				}
+				__queueSamples(__alBuffers[0]);
+				__fillBuffers(__alBuffers.slice(1));
 
-				alAudioContext.sourceQueueBuffers(__alSource, __numberOfBuffers, __alBuffers);
+				if (!__isValid) return;
 
 				alAudioContext.sourcePlay(__alSource);
 				lime.app.Application.current.onUpdate.add(watchBuffers);
@@ -309,6 +288,108 @@ import lime.utils.Int16Array;
 		}
 		#end
 	}
+
+	#if (lime_openal || (js && html5))
+	// Asks the listeners for the next samples. None are the end of the sound, and a listener may stop it, too.
+	@:noCompletion private function __requestSamples():Bool
+	{
+		__sampleDataEvent.data.length = 0;
+		__sampleDataEvent.position = __givenSamples;
+		__sound.dispatchEvent(__sampleDataEvent);
+
+		#if lime_openal
+		var count = __sampleDataEvent.getBufferSize();
+		#else
+		// Only the first ones have to fill the buffer
+		var count = __sampleDataEvent.data.length >> 3;
+		#end
+		__givenSamples += count;
+		return count > 0;
+	}
+
+	@:noCompletion private function __completeSampleData():Void
+	{
+		stop();
+
+		#if openfl_pool_events
+		var soundCompleteEvent = Event.__pool.get();
+		soundCompleteEvent.type = Event.SOUND_COMPLETE;
+		#else
+		var soundCompleteEvent = new Event(Event.SOUND_COMPLETE);
+		#end
+
+		dispatchEvent(soundCompleteEvent);
+
+		#if openfl_pool_events
+		Event.__pool.release(soundCompleteEvent);
+		#end
+	}
+
+	/**
+		Gives samples that listeners made the volume and the pan of the two
+		transforms, as other sounds have them from their AudioSource.
+	**/
+	@:noCompletion private function __updateSampleDataVolume():Void
+	{
+		var volume = __getVolume();
+		var left = __getLeftBalance();
+		var right = __getRightBalance();
+
+		#if (js && html5)
+		if (__processor != null)
+		{
+			__leftGain.gain.value = volume * left;
+			__rightGain.gain.value = volume * right;
+		}
+		#end
+		#if lime_openal
+		if (__alSource != null)
+		{
+			// OpenAL plays stereo sounds in the middle, wherever their source is, so the samples carry the pan, which is
+			// heard once those that wait have played. The gain carries the volume, as it is heard at once, but only goes
+			// up to 1.
+			var loudest = Math.max(left, right);
+			var scale = Math.max(1 / loudest, volume);
+			__sound.__alAudioContext.sourcef(__alSource, AL.GAIN, Math.min(volume * loudest, 1));
+			__leftScale = left * scale;
+			__rightScale = right * scale;
+		}
+		#end
+	}
+	#end
+
+	#if lime_openal
+	// Asks for samples for each buffer, until there are none or a listener stops the sound
+	@:noCompletion private function __fillBuffers(buffers:Array<ALBuffer>):Void
+	{
+		for (buffer in buffers)
+		{
+			if (__hasEnded) return;
+
+			var hasSampleData = __requestSamples();
+			if (!__isValid) return;
+
+			if (hasSampleData)
+			{
+				__queueSamples(buffer);
+			}
+			else
+			{
+				__hasEnded = true;
+			}
+		}
+	}
+
+	@:noCompletion private function __queueSamples(buffer:ALBuffer):Void
+	{
+		var alAudioContext = __sound.__alAudioContext;
+		var bufferSize = __sampleDataEvent.getBufferSize();
+		__sampleDataEvent.getSamples(__outputBuffer, __leftScale, __rightScale);
+		alAudioContext.bufferData(buffer, AL.FORMAT_STEREO16, __bufferView, bufferSize * 4, 44100);
+		alAudioContext.sourceQueueBuffer(__alSource, buffer);
+		__keepSampleData();
+	}
+	#end
 
 	// Adds the samples heard now to those of the other channels, for SoundMixer.computeSpectrum()
 	@:noCompletion private function __addSamples(left:Array<Float>, right:Array<Float>):Void
@@ -342,14 +423,8 @@ import lime.utils.Int16Array;
 		}
 		#end
 
-		var pan = SoundMixer.__soundTransform.pan + __soundTransform.pan;
-		if (pan < -1) pan = -1;
-		if (pan > 1) pan = 1;
-
-		// How SoundTransform.pan sets leftToLeft and rightToRight in Flash
-		var volume = SoundMixer.__soundTransform.volume * __soundTransform.volume;
-		var leftVolume = volume * Math.sqrt(1 - pan);
-		var rightVolume = volume * Math.sqrt(1 + pan);
+		var leftVolume = __getVolume() * __getLeftBalance();
+		var rightVolume = __getVolume() * __getRightBalance();
 
 		for (i in 0...left.length)
 		{
@@ -402,6 +477,29 @@ import lime.utils.Int16Array;
 	}
 	#end
 
+	// The transforms of the channel and of SoundMixer as one
+	@:noCompletion private function __getVolume():Float
+	{
+		return SoundMixer.__soundTransform.volume * __soundTransform.volume;
+	}
+
+	@:noCompletion private function __getPan():Float
+	{
+		return Math.max(-1, Math.min(1, SoundMixer.__soundTransform.pan + __soundTransform.pan));
+	}
+
+	// What SoundTransform.pan sets leftToLeft to in Flash
+	@:noCompletion private function __getLeftBalance():Float
+	{
+		return Math.sqrt(1 - __getPan());
+	}
+
+	// What SoundTransform.pan sets rightToRight to in Flash
+	@:noCompletion private function __getRightBalance():Float
+	{
+		return Math.sqrt(1 + __getPan());
+	}
+
 	@:noCompletion private function __updateTransform():Void
 	{
 		this.soundTransform = soundTransform;
@@ -427,6 +525,22 @@ import lime.utils.Int16Array;
 	@:noCompletion private function get_position():Float
 	{
 		if (!__isValid) return 0;
+
+		#if lime_openal
+		if (__alSource != null)
+		{
+			return (__playedSamples + __sound.__alAudioContext.getSourcei(__alSource, AL.SAMPLE_OFFSET)) / 44.1;
+		}
+		#end
+		#if (js && html5)
+		if (__processor != null)
+		{
+			if (__firstRun) return 0;
+
+			var context = __sound.__webAudioContext;
+			return Math.max(0, __playedSamples / context.sampleRate + context.currentTime - __playingSince) * 1000;
+		}
+		#end
 
 		#if lime
 		return __audioSource.currentTime + __audioSource.offset;
@@ -457,17 +571,15 @@ import lime.utils.Int16Array;
 			__soundTransform.pan = value.pan;
 			__soundTransform.volume = value.volume;
 
-			var pan = SoundMixer.__soundTransform.pan + __soundTransform.pan;
-
-			if (pan < -1) pan = -1;
-			if (pan > 1) pan = 1;
-
-			var volume = SoundMixer.__soundTransform.volume * __soundTransform.volume;
+			var pan = __getPan();
 
 			if (__isValid)
 			{
+				#if (lime_openal || (js && html5))
+				__updateSampleDataVolume();
+				#end
 				#if lime
-				__audioSource.gain = volume;
+				__audioSource.gain = __getVolume();
 
 				var position = __audioSource.position;
 				position.x = pan;
@@ -504,43 +616,36 @@ import lime.utils.Int16Array;
 	}
 
 	#if (js && html5)
+	/**
+		Fills the buffer after the one that begins to play now.
+	**/
 	private function onSample(event:AudioProcessingEvent):Void
 	{
-		var hasSampleData = false;
-		if (__firstRun)
+		// The last samples have been heard
+		if (__hasEnded)
 		{
-			hasSampleData = true;
-			__firstRun = false;
+			__completeSampleData();
+			return;
 		}
-		else
-		{
-			__sampleDataEvent.data.length = 0;
-			__sound.dispatchEvent(__sampleDataEvent);
-			hasSampleData = __sampleDataEvent.data.length > 0;
-		}
+
+		var given = __firstRun ? 0 : __givenSamples;
+		var hasSampleData = __firstRun || __requestSamples();
+		__firstRun = false;
+
+		if (!__isValid) return;
+
+		__playedSamples = given - __processor.bufferSize;
+		__playingSince = __sound.__webAudioContext.currentTime;
+
 		if (hasSampleData)
 		{
 			__sampleDataEvent.getSamples(event);
 			__playingData = [];
 			__keepSampleData();
-			__playingSince = __sound.__webAudioContext.currentTime;
 		}
 		else
 		{
-			stop();
-
-			#if openfl_pool_events
-			var soundCompleteEvent = Event.__pool.get();
-			soundCompleteEvent.type = Event.SOUND_COMPLETE;
-			#else
-			var soundCompleteEvent = new Event(Event.SOUND_COMPLETE);
-			#end
-
-			dispatchEvent(soundCompleteEvent);
-
-			#if openfl_pool_events
-			Event.__pool.release(soundCompleteEvent);
-			#end
+			__hasEnded = true;
 		}
 	}
 	#end
@@ -549,54 +654,26 @@ import lime.utils.Int16Array;
 	private function watchBuffers(i:Int):Void
 	{
 		var alAudioContext = __sound.__alAudioContext;
-		var hasSampleData = true;
+		var bufferState = alAudioContext.getSourcei(__alSource, AL.BUFFERS_PROCESSED);
+		if (bufferState == 0) return;
 
-		if (alAudioContext != null)
+		var emptyBuffers = alAudioContext.sourceUnqueueBuffers(__alSource, bufferState);
+		for (data in __playingData.splice(0, bufferState))
 		{
-			var bufferState = alAudioContext.getSourcei(__alSource, AL.BUFFERS_PROCESSED);
-			if (bufferState > 0)
-			{
-				__emptyBuffers = alAudioContext.sourceUnqueueBuffers(__alSource, bufferState);
-				__playingData.splice(0, bufferState);
-				for (a in 0...__emptyBuffers.length)
-				{
-					__sampleDataEvent.data.length = 0;
-					__sound.dispatchEvent(__sampleDataEvent);
-					if (__sampleDataEvent.data.length == 0)
-					{
-						hasSampleData = false;
-					}
-					else
-					{
-						__sampleDataEvent.getSamples(__outputBuffer);
-						alAudioContext.bufferData(__emptyBuffers[a], AL.FORMAT_STEREO16, __bufferView, __sampleDataEvent.getBufferSize() * 4, 44100);
-						alAudioContext.sourceQueueBuffer(__alSource, __emptyBuffers[a]);
-						__keepSampleData();
-					}
-				}
-
-				if (hasSampleData && alAudioContext.getSourcei(__alSource, AL.SOURCE_STATE) != AL.PLAYING)
-				{
-					alAudioContext.sourcePlay(__alSource);
-				}
-			}
+			__playedSamples += data.length >> 3;
 		}
-		if (!hasSampleData)
+
+		__fillBuffers(emptyBuffers);
+
+		if (!__isValid) return;
+
+		if (__playingData.length == 0)
 		{
-			stop();
-
-			#if openfl_pool_events
-			var soundCompleteEvent = Event.__pool.get();
-			soundCompleteEvent.type = Event.SOUND_COMPLETE;
-			#else
-			var soundCompleteEvent = new Event(Event.SOUND_COMPLETE);
-			#end
-
-			dispatchEvent(soundCompleteEvent);
-
-			#if openfl_pool_events
-			Event.__pool.release(soundCompleteEvent);
-			#end
+			__completeSampleData();
+		}
+		else if (alAudioContext.getSourcei(__alSource, AL.SOURCE_STATE) != AL.PLAYING)
+		{
+			alAudioContext.sourcePlay(__alSource);
 		}
 	}
 	#end

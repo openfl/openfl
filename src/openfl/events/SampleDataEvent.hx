@@ -194,7 +194,13 @@ class SampleDataEvent extends Event
 		return bufferSize;
 	}
 
-	private function getSamples(outputBuffer:ByteArray):Void
+	// 1 is one more than the highest number of 16 bits, and would come out as the lowest
+	@:noCompletion private static inline function __toInt16(sample:Float):Int
+	{
+		return sample >= 1 ? 32767 : sample <= -1 ? -32768 : Std.int(sample * 32768);
+	}
+
+	private function getSamples(outputBuffer:ByteArray, leftScale:Float = 1, rightScale:Float = 1):Void
 	{
 		var bytesLength:Int = data.length;
 		var tempFloat:Float;
@@ -203,10 +209,10 @@ class SampleDataEvent extends Event
 		while (data.position < bytesLength)
 		{
 			tempFloat = data.readFloat();
-			leftChannel = Std.int(tempFloat * 32768);
+			leftChannel = __toInt16(tempFloat * leftScale);
 			outputBuffer.writeShort(leftChannel);
 			tempFloat = data.readFloat();
-			rightChannel = Std.int(tempFloat * 32768);
+			rightChannel = __toInt16(tempFloat * rightScale);
 			outputBuffer.writeShort(rightChannel);
 		}
 
