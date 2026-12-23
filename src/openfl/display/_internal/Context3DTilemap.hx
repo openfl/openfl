@@ -27,6 +27,7 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display3D.VertexBuffer3D)
 @:access(openfl.display.Shader)
 @:access(openfl.display.Tilemap)
+@:access(openfl.display._internal.Context3DBuffer)
 @:access(openfl.display.Tileset)
 @:access(openfl.display.Tile)
 @:access(openfl.filters.BitmapFilter)
@@ -664,7 +665,8 @@ class Context3DTilemap
 	{
 		numTiles = count;
 
-		if (tilemap.__buffer == null)
+		// A buffer from before a context loss cannot be refilled or drawn
+		if (tilemap.__buffer == null || tilemap.__buffer.context3D != context)
 		{
 			tilemap.__buffer = new Context3DBuffer(context, QUADS, numTiles, dataPerVertex);
 		}

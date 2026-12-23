@@ -4,6 +4,9 @@ import lime.graphics.opengl.GL;
 import openfl.display.Bitmap;
 import openfl.display.Shape;
 import openfl.display.Sprite;
+import openfl.display.Tile;
+import openfl.display.Tilemap;
+import openfl.display.Tileset;
 import openfl.display3D.textures.RectangleTexture;
 import openfl.display3D.Context3DProgramType;
 import openfl.display3D.IndexBuffer3D;
@@ -42,6 +45,8 @@ class ContextLossTest1 extends FunctionalTest
 	private var programVertexAttribute:Int;
 	private var projectionTransform:Matrix3D;
 	private var status:TextField;
+	private var tile:Tile;
+	private var tilemap:Tilemap;
 
 	public function new()
 	{
@@ -114,6 +119,14 @@ class ContextLossTest1 extends FunctionalTest
 		cachedSprite.y = fillShape.y + fillShape.height + margin;
 		content.addChild(cachedSprite);
 
+		// Uploads its buffer every frame, which must not reach another object's
+		tile = new Tile();
+		tilemap = new Tilemap(bitmapData.width * 2, bitmapData.height, new Tileset(bitmapData, [bitmapData.rect]));
+		tilemap.addTile(tile);
+		tilemap.x = margin;
+		tilemap.y = cachedSprite.y + cachedSprite.height + margin;
+		content.addChild(tilemap);
+
 		var textFormat = new TextFormat("_sans", 24, 0xe8c343);
 		status = new TextField();
 		status.selectable = false;
@@ -160,6 +173,7 @@ class ContextLossTest1 extends FunctionalTest
 		content.removeChild(bitmap);
 		content.removeChild(fillShape);
 		content.removeChild(cachedSprite);
+		content.removeChild(tilemap);
 		content.removeChild(status);
 	}
 
@@ -195,6 +209,7 @@ class ContextLossTest1 extends FunctionalTest
 		}
 
 		cachedChild.x = bitmap.x - margin;
+		tile.x = (bitmap.x - margin) % bitmap.width;
 
 		if (stage.stage3Ds[0] != null && stage.stage3Ds[0].context3D != null)
 		{
