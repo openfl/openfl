@@ -79,7 +79,7 @@ class AMFReader
 	**/
 	@:noCompletion private function __checkAvailable(count:Float):Void
 	{
-		if (count < 0 || count > (input.bytesAvailable : Int)) throw new EOFError();
+		if (count < 0 || count > (input.bytesAvailable : Int)) throw new EOFError("Error #2030: End of file was encountered.", 2030);
 	}
 
 	/**

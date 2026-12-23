@@ -1166,10 +1166,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 				throw new RangeError("Error #1506: The specified range is invalid.", 1506);
 			}
 
-			// As in Flash, growing fills with zeros: what is allocated past the length may hold old data.
-			var oldLength:Int = this.length;
+			// As in Flash, growing gives back the bytes that were there before the length was made shorter
 			this.__resize(value);
-			if (value > oldLength) this.fill(oldLength, value - oldLength, 0);
 			if (value < this.position) this.position = value;
 
 			#if openfljs
@@ -1388,6 +1386,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 			throw new RangeError("Error #1506: The specified range is invalid.", 1506);
 		}
 
+		// The bytes do not come back when it grows again, unlike those that a shorter length leaves out
+		__setData(Bytes.alloc(0));
 		__length = 0;
 		position = 0;
 	}
@@ -1464,15 +1464,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readBoolean():Bool
 	{
-		if (position < __length)
-		{
-			return (get(position++) != 0);
-		}
-		else
-		{
-			throw new EOFError();
-			return false;
-		}
+		return readUnsignedByte() != 0;
 	}
 
 	public function readByte():Int
@@ -1491,17 +1483,16 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
 	{
-		if (length == 0) length = __length - position;
-
-		if (position + length > __length)
-		{
-			throw new EOFError();
-		}
+		if (length == 0) length = bytesAvailable;
+		__checkAvailable(length);
 
 		if ((bytes : ByteArrayData).__length < offset + length)
 		{
 			(bytes : ByteArrayData).__resize(offset + length);
 		}
+
+		// the position may be past the end
+		if (length == 0) return;
 
 		(bytes : ByteArrayData).blit(offset, this, position, length);
 		position += length;
@@ -1509,14 +1500,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readDouble():Float
 	{
+		__checkAvailable(8);
+
 		if (endian == LITTLE_ENDIAN)
 		{
-			if (position + 8 > __length)
-			{
-				throw new EOFError();
-				return 0;
-			}
-
 			position += 8;
 			return getDouble(position - 8);
 		}
@@ -1532,14 +1519,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readFloat():Float
 	{
+		__checkAvailable(4);
+
 		if (endian == LITTLE_ENDIAN)
 		{
-			if (position + 4 > __length)
-			{
-				throw new EOFError();
-				return 0;
-			}
-
 			position += 4;
 			return getFloat(position - 4);
 		}
@@ -1569,10 +1552,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readInt64():Int64
 	{
-		if (position + 8 > length)
-		{
-			throw new EOFError();
-		}
+		__checkAvailable(8);
 
 		var high:Int;
 		var low:Int;
@@ -1670,15 +1650,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readUnsignedByte():Int
 	{
-		if (position < __length)
-		{
-			return get(position++);
-		}
-		else
-		{
-			throw new EOFError();
-			return 0;
-		}
+		__checkAvailable(1);
+		return get(position++);
 	}
 
 	public function readUnsignedInt():Int
@@ -1730,6 +1703,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	public function readUTFBytes(length:Int):String
 	{
 		__checkAvailable(length);
+		// the position may be past the end
+		if (length == 0) return "";
 
 		position += length;
 
@@ -1783,6 +1758,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function uncompress(algorithm:CompressionAlgorithm = ZLIB):Void
 	{
+		// as in Flash, there is no error without data
+		if (__length == 0) return;
+
 		#if lime
 		#if js
 		if (__allocated > __length)
@@ -1813,7 +1791,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		}
 		else
 		{
-			throw new IOError("Error #2058: There was an error decompressing the data.");
+			throw new IOError("Error #2058: There was an error decompressing the data.", 2058);
 		}
 		#end
 
@@ -2012,9 +1990,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	**/
 	@:noCompletion private function __checkAvailable(count:Int):Void
 	{
-		if (count < 0 || count > __length - position)
+		if (count < 0 || count > (bytesAvailable : Int))
 		{
-			throw new EOFError();
+			throw new EOFError("Error #2030: End of file was encountered.", 2030);
 		}
 	}
 
@@ -2024,7 +2002,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		{
 			var bytes:Bytes = Bytes.alloc(((size + 1) * 3) >> 1);
 			#if sys
-			bytes.fill(__allocated, size - __allocated, 0);
+			bytes.fill(__allocated, bytes.length - __allocated, 0);
 			#end
 
 			if (__allocated > 0)
@@ -2066,7 +2044,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	// Get & Set Methods
 	@:noCompletion private inline function get_bytesAvailable():Int
 	{
-		return __length - position;
+		// a position above 2147483647 is negative here
+		return position >= 0 && position < __length ? __length - position : 0;
 	}
 
 	@:noCompletion private inline static function get_defaultEndian():Endian
@@ -2398,7 +2377,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		if (position + 8 > length)
 		{
-			throw new EOFError();
+			throw new EOFError("Error #2030: End of file was encountered.", 2030);
 		}
 
 		var high:Int;
