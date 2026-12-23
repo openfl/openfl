@@ -1,6 +1,14 @@
 Changelog
 =========
 
+9.5.3 (??/??/2026)
+------------------
+
+- Fixed a warning that Lime 8.4 may not be compatible with OpenFL.
+- Fixed rendering at the wrong size when the scale of a window changes with Lime 8.4, such as when it is moved to a display with a different scale.
+- Fixed `Stage3D` and `Context3D` keeping their old size when the scale of a window changes.
+- Fixed `contentsScaleFactor` on `Stage` not being updated when the scale of a window changes.
+
 9.5.2 (05/13/2026)
 ------------------
 
