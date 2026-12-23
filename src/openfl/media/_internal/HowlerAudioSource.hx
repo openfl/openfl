@@ -8,9 +8,10 @@ import lime.media.AudioSource;
 import lime.media.howlerjs.Howler;
 
 /**
-	Lime's part of a sound in the browser, which pans a stereo sound as Flash
-	does: each side only gets louder or less loud. Howler places all sounds in
-	3D, where a stereo sound that moves to one side takes the other side along.
+	Lime's part of a sound in the browser, which pans sounds as Flash does: each
+	side only gets louder or less loud, and a mono sound is on both. Howler
+	places all sounds in 3D, where a stereo sound that moves to one side takes
+	the other side along, and a mono one is less loud in the middle.
 **/
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')
@@ -23,7 +24,7 @@ class HowlerAudioSource extends HTML5AudioSource
 {
 	private var leftGain:GainNode;
 	private var rightGain:GainNode;
-	private var panner:Dynamic;
+	private var panner:GainNode;
 
 	public function new(parent:AudioSource)
 	{
@@ -48,50 +49,43 @@ class HowlerAudioSource extends HTML5AudioSource
 
 		var howl:Dynamic = parent.buffer != null ? parent.buffer.__srcHowl : null;
 
-		// Howler must not hear of a sound that has not started: while it loads, it would wait for that one forever, and
-		// play nothing. Sounds that it plays through an audio element have no position.
-		if (howl != null && id != -1 && howl._webAudio)
+		// Howler's own pos() must not hear of a sound that has not started: while it loads, it would wait for that one
+		// forever, and play nothing. What it plays through an audio element cannot be panned.
+		if (howl != null && howl._webAudio)
 		{
-			if (howl.state() == "loaded")
-			{
-				place(howl, id);
-			}
-			else
-			{
-				// As Howler does with its own changes until then
-				howl._queue.push({event: "pos", action: place.bind(howl, id)});
-			}
+			var sound = howl._soundById(id);
+			// There is none before it starts, or once it has ended
+			if (sound != null) pan(sound);
 		}
 
 		return position;
 	}
 
-	private function place(howl:Dynamic, id:Int):Void
+	private function pan(sound:Dynamic):Void
 	{
-		// Right in front, where Howler leaves a stereo sound as it is. It gives a mono one the square root of a half on
-		// each side, so that one is as loud with the gains below as where Howler would place it.
-		howl.pos(0, 0, -1, id);
-
-		var sound = howl._soundById(id);
-		// It may have ended
-		if (sound == null) return;
-
-		if (panner != sound._panner)
+		if (panner == null || panner != sound._panner)
 		{
-			// Howler leaves this one behind when it uses the sound again, and with it all that follows
-			panner = sound._panner;
 			var context = Howler.ctx;
 			var splitter = context.createChannelSplitter(2);
 			var merger = context.createChannelMerger(2);
 			leftGain = context.createGain();
 			rightGain = context.createGain();
-			panner.disconnect();
+
+			// Gives a mono sound to both sides
+			panner = context.createGain();
+			panner.channelCount = 2;
+			panner.channelCountMode = EXPLICIT;
+
 			panner.connect(splitter);
 			splitter.connect(leftGain, 0);
 			splitter.connect(rightGain, 1);
 			leftGain.connect(merger, 0, 0);
 			rightGain.connect(merger, 0, 1);
 			merger.connect(sound._node);
+
+			// Howler plays the sound through this from its next start, which follows at once, as Lime sets the time after
+			// the position. It leaves this behind when it uses the sound again.
+			sound._panner = panner;
 		}
 
 		// What SoundTransform.pan sets leftToLeft and rightToRight to in Flash
