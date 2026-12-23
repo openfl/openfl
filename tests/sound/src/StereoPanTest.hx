@@ -45,6 +45,7 @@ class StereoPanTest extends Test
 		context = AudioManager.context;
 		output = Type.createEmptyInstance(FakeOutput);
 		output.hasPanning = true;
+		output.hasLoudGain = true;
 		output.reset();
 		AudioManager.context = new AudioContext(CUSTOM);
 		AudioManager.context.openal = output;
@@ -98,6 +99,38 @@ class StereoPanTest extends Test
 		Assert.equals("400 200", heard(new SoundTransform()));
 		Assert.equals("200 100", heard(new SoundTransform(0.5)));
 		Assert.equals("0 0", heard(new SoundTransform(0)));
+	}
+
+	// Flash makes a sound louder than it is
+	public function test_volumeAbove1()
+	{
+		Assert.equals("800 400", heard(new SoundTransform(2)));
+		Assert.equals("0 566", heard(new SoundTransform(2, 1)));
+		Assert.equals("600 600", heard(new SoundTransform(1.5), 1));
+
+		SoundMixer.soundTransform = new SoundTransform(4);
+		Assert.equals("800 400", heard(new SoundTransform(0.5)));
+		SoundMixer.soundTransform = new SoundTransform();
+
+		var channel = play(2, new SoundTransform(2));
+		channel.soundTransform = new SoundTransform(0.5);
+		Assert.equals("200 100", output.heard());
+	}
+
+	// OpenAL Soft could do this long before it could pan
+	public function test_volumeAbove1WithoutPanning()
+	{
+		output.hasPanning = false;
+		Assert.equals("800 400", heard(new SoundTransform(2, 1)));
+	}
+
+	// An OpenAL that cannot plays them as loud as they are, and must not be asked for more
+	public function test_withoutLoudGain()
+	{
+		output.hasPanning = false;
+		output.hasLoudGain = false;
+		Assert.equals("400 200", heard(new SoundTransform(2)));
+		Assert.equals("200 100", heard(new SoundTransform(0.5)));
 	}
 
 	public function test_pan()
@@ -249,6 +282,7 @@ private class FakeOutput extends OpenALAudioContext
 	public static inline var PAN:Int = 0x19ED;
 
 	public var hasPanning:Bool;
+	public var hasLoudGain:Bool;
 	public var channels:Int;
 	public var isPanned:Bool;
 	public var gain:Float;
@@ -289,7 +323,7 @@ private class FakeOutput extends OpenALAudioContext
 
 	public override function isExtensionPresent(extname:String, device:lime.media.openal.ALDevice = null):Bool
 	{
-		return hasPanning && extname == "AL_SOFTX_source_panning";
+		return (hasPanning && extname == "AL_SOFTX_source_panning") || (hasLoudGain && extname == "AL_SOFT_gain_clamp_ex");
 	}
 
 	public override function sourcei(source:ALSource, param:Int, value:Dynamic):Void
@@ -304,6 +338,8 @@ private class FakeOutput extends OpenALAudioContext
 		Assert.equals(FakeSource.HANDLE, (cast source : Int));
 		if (param == AL.MAX_GAIN)
 		{
+			// What OpenAL takes, 1 at most without the extension
+			Assert.isTrue(value >= 0 && (hasLoudGain || value <= 1), "largest gain " + value);
 			maxGain = value;
 		}
 		else

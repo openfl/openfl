@@ -2,6 +2,7 @@ package;
 
 #if (js && html5 && lime_howlerjs)
 import haxe.Timer;
+import haxe.crypto.Base64;
 import js.html.audio.AudioBuffer;
 import js.html.audio.OfflineAudioContext;
 import lime.media.AudioSource;
@@ -167,6 +168,52 @@ class BrowserPanTest extends Test
 		});
 	}
 
+	// Flash makes a sound louder than it is
+	public function test_volumeAbove1(async:Async)
+	{
+		hear(stereo(), pans(2, [0, 1]).concat(pans(0.5, [0])).concat(pans(3, [0])).concat(pans(1, [0])), function(levels)
+		{
+			Assert.same(["800 400", "0 566", "200 100", "1200 600", "400 200"], levels);
+			async.done();
+		});
+	}
+
+	public function test_volumeAbove1InLoops(async:Async)
+	{
+		var stereo = stereo();
+		loaded(stereo, function()
+		{
+			var channel = stereo.play(0, 2, new SoundTransform(0.5));
+			at(4, function() channel.soundTransform = new SoundTransform(2));
+			at(8, function() channel.__audioSource.__backend.howl_onEnd());
+			render(function(buffer)
+			{
+				Assert.equals("200 100", heard(buffer, 2));
+				Assert.equals("800 400", heard(buffer, 6));
+				Assert.equals("800 400", heard(buffer, 10));
+				async.done();
+			});
+		});
+	}
+
+	// The last volume counts, whichever way each was set
+	public function test_volumesWhileLoading(async:Async)
+	{
+		var sounds = [stereo(), stereo()];
+		var channel = sounds[0].play(0, 0, new SoundTransform(0.25));
+		channel.soundTransform = new SoundTransform(0.5);
+		channel.soundTransform = new SoundTransform(2);
+		channel = sounds[1].play(0, 0, new SoundTransform(3));
+		channel.soundTransform = new SoundTransform(2);
+		channel.soundTransform = new SoundTransform(0.5);
+		loaded(sounds[0], function() loaded(sounds[1], function() render(function(buffer)
+		{
+			// Both at once: 800 400 and 200 100
+			Assert.equals("1000 500", heard(buffer, 2));
+			async.done();
+		})));
+	}
+
 	public function test_mixer(async:Async)
 	{
 		var stereo = stereo();
@@ -319,23 +366,42 @@ class BrowserPanTest extends Test
 		});
 	}
 
-	// Without Web Audio, Howler has nothing to pan with, and must not wait for anything
+	/**
+		Without Web Audio, Howler has nothing to pan with, and an audio element
+		throws an error for a volume above 1. The browser may let it play or
+		not, as it waits for the user to click.
+	**/
 	public function test_audioElement(async:Async)
 	{
-		var silence = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+		var file = "data:audio/wav;base64," + Base64.encode(Sound.__toWave(sound([0, 0]).__buffer));
 		var buffer = new lime.media.AudioBuffer();
-		buffer.src = new Howl({src: [silence], html5: true});
-		var element = Sound.fromAudioBuffer(buffer);
-		var channel = element.play(0, 0, new SoundTransform(0.5, 1));
-		for (item in (howlOf(element)._queue : Array<Dynamic>))
+		var howl:Dynamic = new Howl({src: [file], html5: true});
+		buffer.src = howl;
+		var channel = Sound.fromAudioBuffer(buffer).play(0, 0, new SoundTransform(2, 1));
+		for (item in (howl._queue : Array<Dynamic>))
 			Assert.notEquals("pos", item.event);
-		loaded(element, function()
+
+		var node = howl._sounds[0]._node;
+		var tries = 0;
+		function check()
 		{
+			if ((howl.state() != "loaded" || howl._playLock) && ++tries < 40)
+			{
+				Timer.delay(check, 5);
+				return;
+			}
+
+			Assert.equals("loaded", howl.state());
+			Assert.equals(1, node.volume);
 			channel.soundTransform = new SoundTransform(0.25, -1);
+			Assert.equals(0.25, node.volume);
 			Assert.equals(-1, channel.soundTransform.pan);
-			Assert.equals(0, howlOf(element)._queue.length);
+			channel.soundTransform = new SoundTransform(3);
+			Assert.equals(1, node.volume);
+			Assert.equals(3, channel.soundTransform.volume);
 			async.done();
-		});
+		}
+		check();
 	}
 
 	// What a source was told before a channel takes it

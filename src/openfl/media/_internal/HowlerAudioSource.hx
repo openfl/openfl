@@ -37,6 +37,27 @@ class HowlerAudioSource extends HTML5AudioSource
 	}
 
 	/**
+		Howler takes no volume above 1 for a sound that it has started, and an
+		audio element none at all.
+	**/
+	public override function setGain(value:Float):Float
+	{
+		var howl:Dynamic = getHowl();
+		if (howl != null && !howl._webAudio) return super.setGain(Math.min(value, 1));
+
+		var sound = howl != null ? howl._soundById(id) : null;
+
+		if (sound != null)
+		{
+			// What it starts a sound with that is still loading
+			sound._volume = value;
+			sound._node.gain.value = value;
+		}
+
+		return gain = value;
+	}
+
+	/**
 		Takes the pan as `x`. Lime also calls this each time the sound starts,
 		as Howler makes another one for each loop.
 	**/
@@ -47,7 +68,7 @@ class HowlerAudioSource extends HTML5AudioSource
 		position.z = value.z;
 		position.w = value.w;
 
-		var howl:Dynamic = parent.buffer != null ? parent.buffer.__srcHowl : null;
+		var howl:Dynamic = getHowl();
 
 		// Howler's own pos() must not hear of a sound that has not started: while it loads, it would wait for that one
 		// forever, and play nothing. What it plays through an audio element cannot be panned.
@@ -59,6 +80,11 @@ class HowlerAudioSource extends HTML5AudioSource
 		}
 
 		return position;
+	}
+
+	private function getHowl():Dynamic
+	{
+		return parent.buffer != null ? parent.buffer.__srcHowl : null;
 	}
 
 	private function pan(sound:Dynamic):Void
