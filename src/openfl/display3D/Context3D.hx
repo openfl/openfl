@@ -2257,7 +2257,7 @@ import lime.math.Vector2;
 
 	@:noCompletion private function __dispose():Void
 	{
-		driverInfo += " (Disposed)";
+		driverInfo = "Disposed";
 
 		if (__stage3D != null)
 		{
