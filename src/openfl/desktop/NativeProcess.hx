@@ -842,7 +842,13 @@ private class OutboundPipe implements IDataOutput
 
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		writeUTFBytes(value);
+		if (output == null)
+		{
+			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+		}
+		var bytes = new ByteArray();
+		bytes.writeMultiByte(value, charSet);
+		output.writeBytes(bytes, 0, bytes.length);
 	}
 
 	public function writeObject(object:Dynamic):Void

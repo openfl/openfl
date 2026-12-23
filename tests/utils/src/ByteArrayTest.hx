@@ -50,7 +50,7 @@ class ByteArrayTest extends Test
 	}
 	#end
 
-	public function test_lengthGrowthFillsWithZeros():Void
+	public function test_lengthGrowthGivesBackBytes():Void
 	{
 		var byteArray = new ByteArray();
 		byteArray.writeUnsignedInt(0xFFFFFFFF);
@@ -59,25 +59,176 @@ class ByteArrayTest extends Test
 		byteArray.length = 2;
 		byteArray.length = 8;
 
-		Assert.equals(8, byteArray.length);
-		Assert.equals(0xFF, byteArray[1]);
-
 		// The documentation says the bytes past the old length are zeros, but the AIR and Flash
 		// runtimes give back the bytes that were there before the length was reduced
-		#if !flash
-		for (i in 2...8)
-		{
-			Assert.equals(0, byteArray[i]);
-		}
+		assertBytes([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], byteArray);
 
 		byteArray.length = 0;
-		byteArray.length = 4;
+		byteArray.length = 9;
+		assertBytes([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0], byteArray);
 
-		for (i in 0...4)
+		// also when something is written past the shorter length
+		byteArray = bytesOf([5, 9, 7, 8]);
+		byteArray.length = 1;
+		byteArray.position = 2;
+		byteArray.writeByte(1);
+		assertBytes([5, 9, 1], byteArray);
+
+		byteArray.length = 1;
+		byteArray[3] = 2;
+		assertBytes([5, 9, 1, 2], byteArray);
+
+		byteArray.length = 1;
+		bytesOf([3]).readBytes(byteArray, 3, 1);
+		assertBytes([5, 9, 1, 3], byteArray);
+
+		// a copy only has the bytes inside the length
+		byteArray.length = 1;
+		var copy = new ByteArray();
+		copy.writeBytes(byteArray);
+		copy.length = 4;
+		assertBytes([5, 0, 0, 0], copy);
+	}
+
+	public function test_lengthGrowthOfNewBytes():Void
+	{
+		// what was never written is zero, however much room there was
+		var byteArray = bytesOf([1, 2, 3]);
+		for (length in [4, 7, 50, 51, 100, 1000])
 		{
-			Assert.equals(0, byteArray[i]);
+			byteArray.length = length;
+			Assert.equals(length, byteArray.length);
+			Assert.equals(3, byteArray[2]);
+
+			var others = 0;
+			for (i in 3...length)
+			{
+				if (byteArray[i] != 0) others++;
+			}
+			Assert.equals(0, others);
 		}
-		#end
+	}
+
+	public function test_clearForgetsBytes():Void
+	{
+		var byteArray = bytesOf([5, 9, 7]);
+		byteArray.clear();
+		Assert.equals(0, byteArray.length);
+		Assert.equals(0, byteArray.position);
+		byteArray.length = 2;
+		assertBytes([0, 0], byteArray);
+
+		// nor do the ones come back that a shorter length left out before
+		byteArray = bytesOf([5, 9, 7]);
+		byteArray.length = 1;
+		byteArray.clear();
+		byteArray.position = 2;
+		byteArray.writeByte(1);
+		assertBytes([0, 0, 1], byteArray);
+	}
+
+	#if !flash
+	public function test_clearLeavesOtherBytes():Void
+	{
+		// a ByteArray made of a Bytes object shares its memory
+		var bytes = haxe.io.Bytes.ofString("abc");
+		var byteArray = ByteArray.fromBytes(bytes);
+		byteArray.clear();
+		byteArray.writeByte(1);
+		Assert.equals("abc", bytes.toString());
+	}
+	#end
+
+	public function test_positionPastEnd():Void
+	{
+		var byteArray = bytesOf([1, 2]);
+		byteArray.position = 1;
+		Assert.equals(1, byteArray.bytesAvailable);
+		byteArray.position = 2;
+		Assert.equals(0, byteArray.bytesAvailable);
+		byteArray.position = 9;
+		Assert.equals(0, byteArray.bytesAvailable);
+		Assert.isFalse(byteArray.bytesAvailable > 0);
+		Assert.equals(9, byteArray.position);
+
+		// there is nothing to read, but reading nothing is no error
+		Assert.raises(function() byteArray.readByte(), EOFError);
+		Assert.raises(function() byteArray.readUTFBytes(1), EOFError);
+		Assert.equals("", byteArray.readUTFBytes(0));
+		var read = new ByteArray();
+		byteArray.readBytes(read);
+		Assert.equals(0, read.length);
+		Assert.raises(function() byteArray.readBytes(read, 0, 1), EOFError);
+		// it is made longer up to where the bytes would go
+		read.writeByte(9);
+		byteArray.readBytes(read, 3);
+		assertBytes([9, 0, 0], read);
+		Assert.equals(9, byteArray.position);
+
+		byteArray.writeByte(7);
+		assertBytes([1, 2, 0, 0, 0, 0, 0, 0, 0, 7], byteArray);
+
+		// the last position there is
+		byteArray.position = 0xFFFFFFFF;
+		Assert.equals(0, byteArray.bytesAvailable);
+		Assert.raises(function() byteArray.readByte(), EOFError);
+	}
+
+	public function test_endOfFile():Void
+	{
+		// AIR leaves the position where it was
+		for (endian in [Endian.BIG_ENDIAN, Endian.LITTLE_ENDIAN])
+		{
+			for (length => reads in [
+				0 => [
+					function(bytes:ByteArray) bytes.readBoolean(),
+					function(bytes:ByteArray) bytes.readByte(),
+					function(bytes:ByteArray) bytes.readUnsignedByte()
+				],
+				1 => [
+					function(bytes:ByteArray) bytes.readShort(),
+					function(bytes:ByteArray) bytes.readUnsignedShort()
+				],
+				3 => [
+					function(bytes:ByteArray) bytes.readFloat(),
+					function(bytes:ByteArray) bytes.readInt(),
+					function(bytes:ByteArray) bytes.readUnsignedInt(),
+					function(bytes:ByteArray) bytes.readUTFBytes(4),
+					function(bytes:ByteArray) bytes.readBytes(new ByteArray(), 0, 4)
+				],
+				7 => [function(bytes:ByteArray) bytes.readDouble(), function(bytes:ByteArray) bytes.readInt64()]
+			])
+			{
+				for (i in 0...reads.length)
+				{
+					var name = 'read $i of $length bytes';
+					var byteArray = bytesOf([1, 2].concat([for (k in 0...length) 0]));
+					byteArray.endian = endian;
+					byteArray.position = 2;
+
+					var error:EOFError = null;
+					try
+					{
+						reads[i](byteArray);
+					}
+					catch (e:EOFError)
+					{
+						error = e;
+					}
+
+					Assert.notNull(error, name);
+					if (error == null) continue;
+					Assert.equals(2030, error.errorID, name);
+					Assert.equals("Error #2030: End of file was encountered.", error.message, name);
+					Assert.equals(2, byteArray.position, name);
+
+					// one byte more is enough
+					byteArray[length + 2] = 0;
+					reads[i](byteArray);
+					Assert.equals(length + 3, byteArray.position, name);
+				}
+			}
+		}
 	}
 
 	// Flash's length is a uint, so it reads -1 as 4294967295 and throws Error #1000 when it can't allocate that
@@ -223,7 +374,16 @@ class ByteArrayTest extends Test
 			}
 			byteArray.position = 3;
 
-			Assert.raises(function() byteArray.uncompress(algorithm), IOError);
+			var errorID = 0;
+			try
+			{
+				byteArray.uncompress(algorithm);
+			}
+			catch (e:IOError)
+			{
+				errorID = e.errorID;
+			}
+			Assert.equals(2058, errorID);
 
 			// the data and the position are left as they were
 			Assert.equals(5, byteArray.length);
@@ -242,6 +402,18 @@ class ByteArrayTest extends Test
 		Assert.equals(1, byteArray.length);
 	}
 	#end
+
+	public function test_uncompressNothing():Void
+	{
+		for (algorithm in [CompressionAlgorithm.ZLIB, CompressionAlgorithm.DEFLATE])
+		{
+			var byteArray = new ByteArray();
+			byteArray.position = 3;
+			byteArray.uncompress(algorithm);
+			Assert.equals(0, byteArray.length);
+			Assert.equals(3, byteArray.position);
+		}
+	}
 
 	public function test_compressUncompressRoundTrip():Void
 	{
@@ -1403,10 +1575,8 @@ class ByteArrayTest extends Test
 		Assert.equals(0, byteArray.position);
 
 		byteArray.length = 3;
-		// AIR and Flash give back the bytes that were there before, as in test_lengthGrowthFillsWithZeros
-		#if !flash
-		assertBytes([0, 0, 0], byteArray);
-		#end
+		// the bytes that were there before, as in test_lengthGrowthGivesBackBytes
+		assertBytes([1, 2, 3], byteArray);
 		Assert.equals(0, byteArray.position);
 	}
 

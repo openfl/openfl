@@ -17,13 +17,13 @@ class EOFError extends IOError
 		Creates a new EOFError object.
 
 		@param message A string associated with the error object.
+		@param id      A reference number to associate with the specific error message.
 	**/
-	public function new(message:String = null, id:Int = 0)
+	public function new(message:String = "", id:Int = 0)
 	{
-		super("End of file was encountered");
+		super(message, id);
 
 		name = "EOFError";
-		errorID = 2030;
 	}
 }
 #else

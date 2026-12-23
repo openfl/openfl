@@ -157,6 +157,42 @@ class ServerSocketTest extends Test
 	}
 
 	@:timeout(4000)
+	public function test_sendMultiByteToClient(async:Async):Void
+	{
+		serverSocket = new ServerSocket();
+		#if air
+		serverSocket.bind(0, "127.0.0.1");
+		#else
+		serverSocket.bind();
+		#end
+		serverSocket.addEventListener(ServerSocketConnectEvent.CONNECT, function(event:ServerSocketConnectEvent):Void
+		{
+			if (async.timedOut) return;
+			event.socket.writeMultiByte("é", "iso-8859-1");
+			event.socket.writeMultiByte("é", "unicode");
+			event.socket.writeMultiByte("é", "utf-8");
+			event.socket.flush();
+		});
+		serverSocket.listen();
+		var loaded:Array<Int> = [];
+		var clientSocket = new Socket();
+		clientSocket.addEventListener(ProgressEvent.SOCKET_DATA, function(event:ProgressEvent):Void
+		{
+			if (async.timedOut) return;
+			while (clientSocket.bytesAvailable > 0)
+			{
+				loaded.push(clientSocket.readUnsignedByte());
+			}
+			if (loaded.length < 5) return;
+			Assert.same([0xE9, 0xE9, 0, 0xC3, 0xA9], loaded);
+			clientSocket.close();
+			serverSocket.close();
+			async.done();
+		});
+		clientSocket.connect(serverSocket.localAddress, serverSocket.localPort);
+	}
+
+	@:timeout(4000)
 	public function test_sendDataToServer(async:Async):Void
 	{
 		serverSocket = new ServerSocket();

@@ -922,7 +922,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 			throw new IOError("Operation attempted on invalid socket.");
 		}
 
-		__output.writeUTFBytes(value);
+		__output.writeMultiByte(value, charSet);
 	}
 
 	/**

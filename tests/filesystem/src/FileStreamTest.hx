@@ -5,6 +5,7 @@ import openfl.events.Event;
 import openfl.filesystem.File;
 import openfl.filesystem.FileStream;
 import openfl.net.ObjectEncoding;
+import openfl.utils.ByteArray;
 #end
 import utest.Assert;
 import utest.Async;
@@ -115,6 +116,39 @@ class FileStreamTest extends Test
 		readStream.close();
 
 		Assert.equals(contentsToWrite, contentsRead);
+	}
+
+	public function test_multiByte()
+	{
+		var file = writableDirectory.resolvePath("multi-byte.txt");
+
+		// a, e with an acute accent and the euro sign
+		var text = new ByteArray();
+		for (value in [0x61, 0xC3, 0xA9, 0xE2, 0x82, 0xAC])
+		{
+			text.writeByte(value);
+		}
+		text.position = 0;
+		var contents = text.readUTFBytes(text.length);
+
+		var stream = new FileStream();
+		stream.open(file, WRITE);
+		stream.writeMultiByte(contents, "windows-1252");
+		stream.writeMultiByte("", "windows-1252");
+		stream.writeMultiByte(contents, "utf-8");
+		stream.writeMultiByte(contents, "us-ascii");
+		stream.close();
+
+		stream = new FileStream();
+		stream.open(file, READ);
+		Assert.equals(12, stream.bytesAvailable);
+		Assert.equals(contents, stream.readMultiByte(3, "windows-1252"));
+		Assert.equals(contents, stream.readMultiByte(6, "utf-8"));
+		Assert.equals("ae?", stream.readMultiByte(3, "us-ascii"));
+		stream.position = 1;
+		Assert.equals(0xE9, stream.readUnsignedByte());
+		Assert.equals(0x80, stream.readUnsignedByte());
+		stream.close();
 	}
 
 	public function test_objects()

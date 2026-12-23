@@ -12,11 +12,13 @@ import openfl.errors.Error;
 import openfl.errors.IOError;
 import openfl.errors.MemoryError;
 import openfl.errors.RangeError;
+import openfl.errors.TypeError;
 import openfl.net.ObjectEncoding;
 #if !flash
 import openfl.system.ApplicationDomain;
 import openfl.utils._internal.AMFReader;
 import openfl.utils._internal.AMFWriter;
+import openfl.utils._internal.CharacterSet;
 #end
 #if lime
 import lime.system.System;
@@ -637,8 +639,13 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		Reads a multibyte string of specified length from the byte stream using
 		the specified character set.
 
-		_OpenFL target support:_ Supported by the HTML5, Flash, and AIR targets.
-		Not currently supported by native targets.
+		As in Flash, the string ends at the first zero, but all the bytes are read.
+
+		_OpenFL target support:_ Except when targeting Flash or AIR, OpenFL knows
+		US-ASCII, UTF-8, UTF-16 (`"unicode"` and `"unicodeFFFE"`), the single byte
+		character sets of Windows, ISO 8859, KOI8, DOS and the Macintosh, and
+		`"shift_jis"`, `"euc-jp"`, `"gb2312"`, `"big5"`, `"euc-kr"` and
+		`"ks_c_5601-1987"`. HTML5 can also read the others that the browser knows.
 
 		@param length  The number of bytes from the byte stream to read.
 		@param charSet The string denoting the character set to use to interpret
@@ -1019,9 +1026,14 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	/**
 		Writes a multibyte string to the byte stream using the specified character
-		set.
+		set. A character that the character set does not have is written as one that
+		looks like it, such as `e` for `é`, or as a question mark.
 
-		_OpenFL target support:_ Not currently supported, except when targeting Flash or AIR.
+		As in Flash, only what is before the first zero of the string is written.
+
+		_OpenFL target support:_ Except when targeting Flash or AIR, OpenFL knows the
+		character sets that `readMultiByte()` lists. The name of any other one stands
+		for the character set of the system, which is UTF-8 except on Windows.
 
 		@param value   The string value to be written.
 		@param charSet The string denoting the character set to use. Possible
@@ -1166,10 +1178,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 				throw new RangeError("Error #1506: The specified range is invalid.", 1506);
 			}
 
-			// As in Flash, growing fills with zeros: what is allocated past the length may hold old data.
-			var oldLength:Int = this.length;
+			// As in Flash, growing gives back the bytes that were there before the length was made shorter
 			this.__resize(value);
-			if (value > oldLength) this.fill(oldLength, value - oldLength, 0);
 			if (value < this.position) this.position = value;
 
 			#if openfljs
@@ -1388,6 +1398,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 			throw new RangeError("Error #1506: The specified range is invalid.", 1506);
 		}
 
+		// The bytes do not come back when it grows again, unlike those that a shorter length leaves out
+		__setData(Bytes.alloc(0));
 		__length = 0;
 		position = 0;
 	}
@@ -1464,15 +1476,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readBoolean():Bool
 	{
-		if (position < __length)
-		{
-			return (get(position++) != 0);
-		}
-		else
-		{
-			throw new EOFError();
-			return false;
-		}
+		return readUnsignedByte() != 0;
 	}
 
 	public function readByte():Int
@@ -1491,17 +1495,16 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
 	{
-		if (length == 0) length = __length - position;
-
-		if (position + length > __length)
-		{
-			throw new EOFError();
-		}
+		if (length == 0) length = bytesAvailable;
+		__checkAvailable(length);
 
 		if ((bytes : ByteArrayData).__length < offset + length)
 		{
 			(bytes : ByteArrayData).__resize(offset + length);
 		}
+
+		// the position may be past the end
+		if (length == 0) return;
 
 		(bytes : ByteArrayData).blit(offset, this, position, length);
 		position += length;
@@ -1509,14 +1512,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readDouble():Float
 	{
+		__checkAvailable(8);
+
 		if (endian == LITTLE_ENDIAN)
 		{
-			if (position + 8 > __length)
-			{
-				throw new EOFError();
-				return 0;
-			}
-
 			position += 8;
 			return getDouble(position - 8);
 		}
@@ -1532,14 +1531,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readFloat():Float
 	{
+		__checkAvailable(4);
+
 		if (endian == LITTLE_ENDIAN)
 		{
-			if (position + 4 > __length)
-			{
-				throw new EOFError();
-				return 0;
-			}
-
 			position += 4;
 			return getFloat(position - 4);
 		}
@@ -1569,10 +1564,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readInt64():Int64
 	{
-		if (position + 8 > length)
-		{
-			throw new EOFError();
-		}
+		__checkAvailable(8);
 
 		var high:Int;
 		var low:Int;
@@ -1593,24 +1585,12 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readMultiByte(length:Int, charSet:String):String
 	{
-		#if (js && lime)
+		if (charSet == null) throw new TypeError("Error #2007: Parameter charSet must be non-null.", 2007);
 		__checkAvailable(length);
-		try
-		{
-			var decoder = new js.html.TextDecoder(charSet, {fatal: true});
-			var start = position;
-			var text = decoder.decode((this : Bytes).getData().slice(start, start + length));
-			position = start + length;
-			return text;
-		}
-		catch (e:Dynamic)
-		{
-			// when a charset isn't supported, fall back to UTF
-			return readUTFBytes(length);
-		}
-		#else
-		return readUTFBytes(length);
-		#end
+
+		var text = CharacterSet.decode(this, position, length, charSet);
+		position += CharacterSet.getReadLength(length, charSet);
+		return text;
 	}
 
 	public function readObject():Dynamic
@@ -1670,15 +1650,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readUnsignedByte():Int
 	{
-		if (position < __length)
-		{
-			return get(position++);
-		}
-		else
-		{
-			throw new EOFError();
-			return 0;
-		}
+		__checkAvailable(1);
+		return get(position++);
 	}
 
 	public function readUnsignedInt():Int
@@ -1730,6 +1703,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	public function readUTFBytes(length:Int):String
 	{
 		__checkAvailable(length);
+		// the position may be past the end
+		if (length == 0) return "";
 
 		position += length;
 
@@ -1783,6 +1758,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function uncompress(algorithm:CompressionAlgorithm = ZLIB):Void
 	{
+		// as in Flash, there is no error without data
+		if (__length == 0) return;
+
 		#if lime
 		#if js
 		if (__allocated > __length)
@@ -1813,7 +1791,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		}
 		else
 		{
-			throw new IOError("Error #2058: There was an error decompressing the data.");
+			throw new IOError("Error #2058: There was an error decompressing the data.", 2058);
 		}
 		#end
 
@@ -1909,18 +1887,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		// for JS, while we can use TextDecoder to read many different charsets
-		// in readMultiByte(), the matching TextEncoder supports utf-8 only.
-		if (charSet != "utf-8")
-		{
-			// if the charset isn't recognized, write all question marks
-			for (i in 0...value.length)
-			{
-				writeByte(0x3f);
-			}
-			return;
-		}
-		writeUTFBytes(value);
+		if (value == null) throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
+		if (charSet == null) throw new TypeError("Error #2007: Parameter charSet must be non-null.", 2007);
+
+		writeBytes(CharacterSet.encode(value, charSet));
 	}
 
 	public function writeObject(object:Dynamic):Void
@@ -2012,9 +1982,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	**/
 	@:noCompletion private function __checkAvailable(count:Int):Void
 	{
-		if (count < 0 || count > __length - position)
+		if (count < 0 || count > (bytesAvailable : Int))
 		{
-			throw new EOFError();
+			throw new EOFError("Error #2030: End of file was encountered.", 2030);
 		}
 	}
 
@@ -2024,7 +1994,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		{
 			var bytes:Bytes = Bytes.alloc(((size + 1) * 3) >> 1);
 			#if sys
-			bytes.fill(__allocated, size - __allocated, 0);
+			bytes.fill(__allocated, bytes.length - __allocated, 0);
 			#end
 
 			if (__allocated > 0)
@@ -2066,7 +2036,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	// Get & Set Methods
 	@:noCompletion private inline function get_bytesAvailable():Int
 	{
-		return __length - position;
+		// a position above 2147483647 is negative here
+		return position >= 0 && position < __length ? __length - position : 0;
 	}
 
 	@:noCompletion private inline static function get_defaultEndian():Endian
@@ -2398,7 +2369,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		if (position + 8 > length)
 		{
-			throw new EOFError();
+			throw new EOFError("Error #2030: End of file was encountered.", 2030);
 		}
 
 		var high:Int;

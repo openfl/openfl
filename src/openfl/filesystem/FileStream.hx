@@ -1204,7 +1204,9 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			return;
 		}
 
-		writeUTFBytes(value);
+		var bytes = new ByteArray();
+		bytes.writeMultiByte(value, charSet);
+		__output.writeBytes(bytes, 0, bytes.length);
 		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
