@@ -104,6 +104,9 @@ class SampleDataEvent extends Event
 	**/
 	public static inline var SAMPLE_DATA:EventType<SampleDataEvent> = "sampleData";
 
+	// Fewer end the sound
+	@:noCompletion private static inline var MIN_SAMPLES:Int = 2048;
+
 	// using @:keep on data/position vars because Haxe removes them with
 	// dce full on some targets (at least cpp and hl), but doesn't remove the
 	// code in the constructor that sets them
@@ -179,17 +182,10 @@ class SampleDataEvent extends Event
 	#if lime_openal
 	private function getBufferSize():Int
 	{
-		var bufferSize:Int = Std.int(data.length / 4 / 2);
-		if (bufferSize > 0)
+		var bufferSize = data.length >> 3;
+		if (bufferSize > 8192)
 		{
-			if (bufferSize >= 2048 && bufferSize <= 8192)
-			{
-				return bufferSize;
-			}
-			else
-			{
-				throw new Error("To be consistent with flash the listener function registered to SampleDataEvent has to provide between 2048 and 8192 samples.");
-			}
+			throw new Error("To be consistent with flash the listener function registered to SampleDataEvent has to provide no more than 8192 samples.");
 		}
 		return bufferSize;
 	}
@@ -202,11 +198,10 @@ class SampleDataEvent extends Event
 
 	private function getSamples(outputBuffer:ByteArray, leftScale:Float = 1, rightScale:Float = 1):Void
 	{
-		var bytesLength:Int = data.length;
 		var tempFloat:Float;
 		data.position = 0;
 		outputBuffer.position = 0;
-		while (data.position < bytesLength)
+		for (i in 0...data.length >> 3)
 		{
 			tempFloat = data.readFloat();
 			leftChannel = __toInt16(tempFloat * leftScale);
@@ -221,22 +216,17 @@ class SampleDataEvent extends Event
 	#end
 
 	#if (js && html5)
+	// The size of the buffers that the browser asks for, which the first samples set
 	private function getBufferSize():Int
 	{
-		var bufferSize:Int = Std.int(data.length / 4 / 2);
-		if (bufferSize > 0)
+		var bufferSize = data.length >> 3;
+		if (bufferSize < MIN_SAMPLES) return MIN_SAMPLES;
+
+		if ((bufferSize & (bufferSize - 1)) != 0 || bufferSize > 8192)
 		{
-			if ((bufferSize != 0) && ((bufferSize & (bufferSize - 1)) == 0) && bufferSize >= 2048 && bufferSize <= 8192)
-			{
-				tempBuffer = new haxe.io.Float32Array(bufferSize * 2);
-				return bufferSize;
-			}
-			else
-			{
-				throw new Error("To be consistent with flash the listener function registered to SampleDataEvent has to provide 2048, 4096 or 8192 samples if targeting HTML5.");
-			}
+			throw new Error("To be consistent with flash the listener function registered to SampleDataEvent has to provide 2048, 4096 or 8192 samples if targeting HTML5, or fewer than 2048 to end the sound.");
 		}
-		return 0;
+		return bufferSize;
 	}
 
 	private function getSamples(event:js.html.audio.AudioProcessingEvent):Void
@@ -245,12 +235,11 @@ class SampleDataEvent extends Event
 		tempBuffer = Float32Array.fromBytes(data);
 		leftChannel = event.outputBuffer.getChannelData(0);
 		rightChannel = event.outputBuffer.getChannelData(1);
-		var pos:Int = 0;
-		var bufferLength:Int = Std.int(data.length / 2);
-		for (i in 0...bufferLength)
+		var count = data.length >> 3;
+		for (i in 0...leftChannel.length)
 		{
-			leftChannel[i] = tempBuffer[pos++];
-			rightChannel[i] = tempBuffer[pos++];
+			leftChannel[i] = i < count ? tempBuffer[i * 2] : 0;
+			rightChannel[i] = i < count ? tempBuffer[i * 2 + 1] : 0;
 		}
 	}
 	#end
