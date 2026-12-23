@@ -488,12 +488,12 @@ import lime.utils.Int16Array;
 	// The transforms of the channel and of SoundMixer as one
 	@:noCompletion private function __getVolume():Float
 	{
-		return SoundMixer.__soundTransform.volume * __soundTransform.volume;
+		return SoundMixer.__applySoundTransform(__soundTransform).volume;
 	}
 
 	@:noCompletion private function __getPan():Float
 	{
-		return Math.max(-1, Math.min(1, SoundMixer.__soundTransform.pan + __soundTransform.pan));
+		return SoundMixer.__applySoundTransform(__soundTransform).pan;
 	}
 
 	// What SoundTransform.pan sets leftToLeft to in Flash
