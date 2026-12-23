@@ -549,7 +549,7 @@ import lime.utils.Int16Array;
 		var pan = __getPan();
 
 		#if lime_openal
-		var alAudioContext = __getStereoPanContext();
+		var alAudioContext = __getPanContext();
 		var left = __getLeftBalance();
 		var right = __getRightBalance();
 		var loudest = Math.max(left, right);
@@ -579,14 +579,14 @@ import lime.utils.Int16Array;
 
 	#if lime_openal
 	/**
-		OpenAL plays a stereo sound in the middle, wherever its source is, but
-		the OpenAL Soft of Lime 8.4 can pan it all the same. Gives `null` for a
-		sound that is not stereo, and for an OpenAL that cannot.
+		OpenAL plays a stereo sound in the middle, wherever its source is, and
+		makes a mono one less loud on each side than Flash. The OpenAL Soft of
+		Lime 8.4 can pan both as Flash does. Gives `null` for an OpenAL that
+		cannot.
 	**/
-	@:noCompletion private function __getStereoPanContext():OpenALAudioContext
+	@:noCompletion private function __getPanContext():OpenALAudioContext
 	{
-		var buffer = __audioSource.buffer;
-		if (buffer == null || buffer.channels != 2 || AudioManager.context == null) return null;
+		if (AudioManager.context == null) return null;
 
 		var alAudioContext = AudioManager.context.openal;
 		return alAudioContext != null && alAudioContext.isExtensionPresent("AL_SOFTX_source_panning") ? alAudioContext : null;

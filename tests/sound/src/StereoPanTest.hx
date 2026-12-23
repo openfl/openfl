@@ -21,9 +21,11 @@ import utest.Test;
 /**
 	The volume and the pan of sounds from files on native targets.
 
-	OpenAL plays a stereo sound in the middle wherever its source is, so its
-	two sides are made as loud as AIR's `leftToLeft` and `rightToRight` say:
-	the square root of 1 - pan on the left, that of 1 + pan on the right. AIR
+	OpenAL plays a stereo sound in the middle wherever its source is, and a
+	mono one less loud than it is. Their two sides are made as loud as AIR's
+	`leftToLeft` and `rightToRight` say: the square root of 1 - pan on the
+	left, that of 1 + pan on the right. A mono sound is one with the same on
+	both sides, as AIR's `extract()` gives it. AIR
 	plays nothing on a machine without an audio device, so what is heard there
 	could not be recorded, and none of this runs there. Nothing here needs a
 	device: a stand-in for OpenAL says what it would play.
@@ -68,6 +70,7 @@ class StereoPanTest extends Test
 	private function play(channels:Int, transform:SoundTransform = null, hasSource:Bool = true):SoundChannel
 	{
 		output.reset();
+		output.channels = channels;
 		var source = new AudioSource();
 		source.__backend = new FakeSource(source, output, hasSource);
 		source.buffer = buffer(channels);
@@ -75,15 +78,15 @@ class StereoPanTest extends Test
 		return new SoundChannel(Sound.fromAudioBuffer(source.buffer), source, transform);
 	}
 
-	// What is heard of a stereo sound of 0.4 on the left and 0.2 on the right, in thousandths
-	private function heard(transform:SoundTransform):String
+	// What is heard of a stereo sound of 0.4 on the left and 0.2 on the right, or of a mono one of 0.4, in thousandths
+	private function heard(transform:SoundTransform, channels:Int = 2):String
 	{
-		var channel = play(2, transform);
+		var channel = play(channels, transform);
 		var atStart = output.heardAtStart;
 
 		// The same when it is set later, whatever was set before
 		channel.stop();
-		channel = play(2, new SoundTransform(0.3, -0.6));
+		channel = play(channels, new SoundTransform(0.3, -0.6));
 		channel.soundTransform = transform;
 		Assert.equals(atStart, output.heard());
 		channel.stop();
@@ -124,9 +127,20 @@ class StereoPanTest extends Test
 		Assert.equals("283 0", output.heard());
 	}
 
-	// OpenAL moves these by their position, as ever
 	public function test_mono()
 	{
+		Assert.equals("400 400", heard(new SoundTransform(), 1));
+		Assert.equals("0 566", heard(new SoundTransform(1, 1), 1));
+		Assert.equals("566 0", heard(new SoundTransform(1, -1), 1));
+		Assert.equals("346 447", heard(new SoundTransform(1, 0.25), 1));
+		Assert.equals("200 200", heard(new SoundTransform(0.5), 1));
+		Assert.equals("245 141", heard(new SoundTransform(0.5, -0.5), 1));
+	}
+
+	// An OpenAL that cannot pan them moves these by their position, as ever
+	public function test_monoWithoutPanning()
+	{
+		output.hasPanning = false;
 		var channel = play(1, new SoundTransform(0.5, 0.6));
 		Assert.isFalse(output.isPanned);
 		Assert.equals(0.5, output.gain);
@@ -181,6 +195,7 @@ class StereoPanTest extends Test
 			for (channels in 1...3)
 			{
 				output.reset();
+				output.channels = channels;
 				var sound = new Sound();
 				sound.__urlLoading = true;
 				var transform = new SoundTransform(0.5, 1);
@@ -189,15 +204,7 @@ class StereoPanTest extends Test
 				var source = sound.__pendingAudioSource;
 				source.__backend = new FakeSource(source, output, true);
 				sound.AudioBuffer_onURLLoad(buffer(channels));
-				if (channels == 2)
-				{
-					Assert.equals("0 141", output.heardAtStart);
-				}
-				else
-				{
-					Assert.equals(0.5, output.gain);
-					Assert.equals("1 0", output.positionAtStart);
-				}
+				Assert.equals(channels == 2 ? "0 141" : "0 283", output.heardAtStart);
 				channel.stop();
 			}
 		}
@@ -242,6 +249,7 @@ private class FakeOutput extends OpenALAudioContext
 	public static inline var PAN:Int = 0x19ED;
 
 	public var hasPanning:Bool;
+	public var channels:Int;
 	public var isPanned:Bool;
 	public var gain:Float;
 	public var maxGain:Float;
@@ -254,6 +262,7 @@ private class FakeOutput extends OpenALAudioContext
 
 	public function reset():Void
 	{
+		channels = 2;
 		isPanned = false;
 		gain = 1;
 		maxGain = 1;
@@ -269,7 +278,8 @@ private class FakeOutput extends OpenALAudioContext
 		var level = Math.min(gain, maxGain) * 1000;
 		var left = isPanned ? Math.min(1 - pan, 1) : 1;
 		var right = isPanned ? Math.min(1 + pan, 1) : 1;
-		return Math.round(0.4 * left * level) + " " + Math.round(0.2 * right * level);
+		// OpenAL gives a mono sound that it pans to both sides. What it plays of one that it places is not known here.
+		return Math.round(0.4 * left * level) + " " + Math.round((channels == 1 ? 0.4 : 0.2) * right * level);
 	}
 
 	public function position():String

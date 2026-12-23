@@ -21,9 +21,10 @@ import utest.Test;
 
 	The two sides of a stereo sound are as loud as AIR's `leftToLeft` and
 	`rightToRight` say: the square root of 1 - pan on the left, that of
-	1 + pan on the right, and nothing of one side is heard on the other. AIR
-	plays nothing on a machine without an audio device, so what is heard
-	there could not be recorded. Here Howler plays into an
+	1 + pan on the right, and nothing of one side is heard on the other. A
+	mono sound is one with the same on both sides, as AIR's `extract()` gives
+	it. AIR plays nothing on a machine without an audio device, so what is
+	heard there could not be recorded. Here Howler plays into an
 	`OfflineAudioContext`, which gives the samples it would play.
 **/
 @:access(lime.media.AudioBuffer)
@@ -185,12 +186,11 @@ class BrowserPanTest extends Test
 		});
 	}
 
-	// Howler places these, as ever
 	public function test_mono(async:Async)
 	{
-		hear(sound([0.4]), pans(1, [0, 1, -1, 0.25]), function(levels)
+		hear(sound([0.4]), pans(1, [0, 1, -1, 0.25]).concat(pans(0.5, [0, -0.5])), function(levels)
 		{
-			Assert.same(["283 283", "0 400", "400 0", "245 316"], levels);
+			Assert.same(["400 400", "0 566", "566 0", "346 447", "200 200", "245 141"], levels);
 			async.done();
 		});
 	}
@@ -268,7 +268,7 @@ class BrowserPanTest extends Test
 	public function test_playedWhileLoading(async:Async)
 	{
 		var sounds = [stereo(), stereo(), sound([0.4])];
-		var expected = ["0 141", "141 122", "0 200"];
+		var expected = ["0 141", "141 122", "0 283"];
 		Assert.equals("loading", howlOf(sounds[0]).state());
 		sounds[0].play(0, 0, new SoundTransform(0.5, 1));
 		sounds[1].play().soundTransform = new SoundTransform(0.5, 0.5);
