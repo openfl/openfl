@@ -6,6 +6,9 @@ import openfl.events.PermissionEvent;
 import openfl.filesystem.File;
 import openfl.filesystem.FileMode;
 import openfl.filesystem.FileStream;
+#if sys
+import openfl.utils._internal.CharacterSet;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -82,9 +85,9 @@ class FileInfoTest extends Test
 
 		// The system is asked once, as that takes a program of its own
 		var systemCharset = File.systemCharset;
-		@:privateAccess File.__systemCharset = "asked before";
+		@:privateAccess CharacterSet.__systemName = "asked before";
 		Assert.equals("asked before", File.systemCharset);
-		@:privateAccess File.__systemCharset = systemCharset;
+		@:privateAccess CharacterSet.__systemName = systemCharset;
 		#end
 	}
 

@@ -16,6 +16,7 @@ import openfl.events.FileListEvent;
 import openfl.net.FileReference;
 import openfl.permissions.PermissionStatus;
 import openfl.utils.ByteArray;
+import openfl.utils._internal.CharacterSet;
 import sys.FileSystem;
 import sys.io.Process;
 #if (lime && !macro)
@@ -545,7 +546,6 @@ class File extends FileReference
 
 	@:noCompletion private var __fileDialog:#if (lime && !macro) FileDialog #else Dynamic #end;
 	@:noCompletion private var __fileWorker:BackgroundWorker;
-	@:noCompletion private static var __systemCharset:String;
 	@:noCompletion private var __fileStatsDirty:Bool = false;
 
 	/**
@@ -2408,32 +2408,7 @@ class File extends FileReference
 
 	@:noCompletion private static function get_systemCharset():String
 	{
-		if (__systemCharset == null)
-		{
-			__systemCharset = "utf-8";
-
-			if (Sys.systemName() == "Windows")
-			{
-				// The code page of programs that do not use Unicode, by the names Windows has for them
-				var output = __runTool("reg", ["query", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage", "/v", "ACP"]);
-				var pattern = ~/REG_SZ\s+(\d+)/;
-
-				if (output != null && pattern.match(output))
-				{
-					__systemCharset = switch (pattern.matched(1))
-					{
-						case "932": "shift_jis";
-						case "936": "gb2312";
-						case "949": "ks_c_5601-1987";
-						case "950": "big5";
-						case "65001": "utf-8";
-						case codePage: "windows-" + codePage;
-					}
-				}
-			}
-		}
-
-		return __systemCharset;
+		return CharacterSet.getSystemName();
 	}
 
 	@:noCompletion private inline static function get_separator():String

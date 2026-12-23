@@ -12,11 +12,13 @@ import openfl.errors.Error;
 import openfl.errors.IOError;
 import openfl.errors.MemoryError;
 import openfl.errors.RangeError;
+import openfl.errors.TypeError;
 import openfl.net.ObjectEncoding;
 #if !flash
 import openfl.system.ApplicationDomain;
 import openfl.utils._internal.AMFReader;
 import openfl.utils._internal.AMFWriter;
+import openfl.utils._internal.CharacterSet;
 #end
 #if lime
 import lime.system.System;
@@ -637,8 +639,13 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		Reads a multibyte string of specified length from the byte stream using
 		the specified character set.
 
-		_OpenFL target support:_ Supported by the HTML5, Flash, and AIR targets.
-		Not currently supported by native targets.
+		As in Flash, the string ends at the first zero, but all the bytes are read.
+
+		_OpenFL target support:_ Except when targeting Flash or AIR, OpenFL knows
+		US-ASCII, UTF-8, UTF-16 (`"unicode"` and `"unicodeFFFE"`), the single byte
+		character sets of Windows, ISO 8859, KOI8, DOS and the Macintosh, and
+		`"shift_jis"`, `"euc-jp"`, `"gb2312"`, `"big5"`, `"euc-kr"` and
+		`"ks_c_5601-1987"`. HTML5 can also read the others that the browser knows.
 
 		@param length  The number of bytes from the byte stream to read.
 		@param charSet The string denoting the character set to use to interpret
@@ -1019,9 +1026,14 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	/**
 		Writes a multibyte string to the byte stream using the specified character
-		set.
+		set. A character that the character set does not have is written as one that
+		looks like it, such as `e` for `é`, or as a question mark.
 
-		_OpenFL target support:_ Not currently supported, except when targeting Flash or AIR.
+		As in Flash, only what is before the first zero of the string is written.
+
+		_OpenFL target support:_ Except when targeting Flash or AIR, OpenFL knows the
+		character sets that `readMultiByte()` lists. The name of any other one stands
+		for the character set of the system, which is UTF-8 except on Windows.
 
 		@param value   The string value to be written.
 		@param charSet The string denoting the character set to use. Possible
@@ -1573,24 +1585,12 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readMultiByte(length:Int, charSet:String):String
 	{
-		#if (js && lime)
+		if (charSet == null) throw new TypeError("Error #2007: Parameter charSet must be non-null.", 2007);
 		__checkAvailable(length);
-		try
-		{
-			var decoder = new js.html.TextDecoder(charSet, {fatal: true});
-			var start = position;
-			var text = decoder.decode((this : Bytes).getData().slice(start, start + length));
-			position = start + length;
-			return text;
-		}
-		catch (e:Dynamic)
-		{
-			// when a charset isn't supported, fall back to UTF
-			return readUTFBytes(length);
-		}
-		#else
-		return readUTFBytes(length);
-		#end
+
+		var text = CharacterSet.decode(this, position, length, charSet);
+		position += CharacterSet.getReadLength(length, charSet);
+		return text;
 	}
 
 	public function readObject():Dynamic
@@ -1887,18 +1887,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		// for JS, while we can use TextDecoder to read many different charsets
-		// in readMultiByte(), the matching TextEncoder supports utf-8 only.
-		if (charSet != "utf-8")
-		{
-			// if the charset isn't recognized, write all question marks
-			for (i in 0...value.length)
-			{
-				writeByte(0x3f);
-			}
-			return;
-		}
-		writeUTFBytes(value);
+		if (value == null) throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
+		if (charSet == null) throw new TypeError("Error #2007: Parameter charSet must be non-null.", 2007);
+
+		writeBytes(CharacterSet.encode(value, charSet));
 	}
 
 	public function writeObject(object:Dynamic):Void

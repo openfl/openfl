@@ -23,6 +23,9 @@ class Tests
 		#end
 		runner.addCase(new NativeDragEventTest());
 		runner.addCase(new NativeDragManagerTest());
+		#if (!flash && sys)
+		runner.addCase(new NativeProcessTest());
+		#end
 		runner.addCase(new PrintJobTest());
 		#if (sys || air)
 		runner.addCase(new RemoteNotifierTest());

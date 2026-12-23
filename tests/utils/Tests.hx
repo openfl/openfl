@@ -9,6 +9,7 @@ class Tests
 		runner.addCase(new AMFTest());
 		runner.addCase(new ByteArrayAtomicTest());
 		runner.addCase(new ByteArrayTest());
+		runner.addCase(new CharacterSetTest());
 		runner.addCase(new CompressionAlgorithmTest());
 		runner.addCase(new DictionaryTest());
 		runner.addCase(new EndianTest());
