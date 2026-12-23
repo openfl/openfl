@@ -1,0 +1,363 @@
+package;
+
+#if (!js && lime_openal)
+import haxe.io.Bytes;
+import lime._internal.backend.native.NativeAudioSource;
+import lime.media.AudioBuffer;
+import lime.media.AudioContext;
+import lime.media.AudioManager;
+import lime.media.AudioSource;
+import lime.media.OpenALAudioContext;
+import lime.media.openal.AL;
+import lime.media.openal.ALSource;
+import lime.utils.UInt8Array;
+import openfl.media.Sound;
+import openfl.media.SoundChannel;
+import openfl.media.SoundMixer;
+import openfl.media.SoundTransform;
+import utest.Assert;
+import utest.Test;
+
+/**
+	The volume and the pan of sounds from files on native targets.
+
+	OpenAL plays a stereo sound in the middle wherever its source is, so its
+	two sides are made as loud as AIR's `leftToLeft` and `rightToRight` say:
+	the square root of 1 - pan on the left, that of 1 + pan on the right. AIR
+	plays nothing on a machine without an audio device, so what is heard there
+	could not be recorded, and none of this runs there. Nothing here needs a
+	device: a stand-in for OpenAL says what it would play.
+**/
+@:access(lime.media.AudioContext)
+@:access(lime.media.AudioSource)
+@:access(openfl.media.Sound)
+@:access(openfl.media.SoundChannel)
+@:access(openfl.media.SoundMixer)
+class StereoPanTest extends Test
+{
+	private var output:FakeOutput;
+	private var context:AudioContext;
+
+	public function setup()
+	{
+		context = AudioManager.context;
+		output = Type.createEmptyInstance(FakeOutput);
+		output.hasPanning = true;
+		output.reset();
+		AudioManager.context = new AudioContext(CUSTOM);
+		AudioManager.context.openal = output;
+	}
+
+	public function teardown()
+	{
+		SoundMixer.stopAll();
+		SoundMixer.soundTransform = new SoundTransform();
+		AudioManager.context = context;
+	}
+
+	private function buffer(channels:Int):AudioBuffer
+	{
+		var buffer = new AudioBuffer();
+		buffer.bitsPerSample = 16;
+		buffer.channels = channels;
+		buffer.sampleRate = 44100;
+		buffer.data = UInt8Array.fromBytes(Bytes.alloc(4096));
+		return buffer;
+	}
+
+	private function play(channels:Int, transform:SoundTransform = null, hasSource:Bool = true):SoundChannel
+	{
+		output.reset();
+		var source = new AudioSource();
+		source.__backend = new FakeSource(source, output, hasSource);
+		source.buffer = buffer(channels);
+		source.init();
+		return new SoundChannel(Sound.fromAudioBuffer(source.buffer), source, transform);
+	}
+
+	// What is heard of a stereo sound of 0.4 on the left and 0.2 on the right, in thousandths
+	private function heard(transform:SoundTransform):String
+	{
+		var channel = play(2, transform);
+		var atStart = output.heardAtStart;
+
+		// The same when it is set later, whatever was set before
+		channel.stop();
+		channel = play(2, new SoundTransform(0.3, -0.6));
+		channel.soundTransform = transform;
+		Assert.equals(atStart, output.heard());
+		channel.stop();
+		return atStart;
+	}
+
+	public function test_volume()
+	{
+		Assert.equals("400 200", heard(new SoundTransform()));
+		Assert.equals("200 100", heard(new SoundTransform(0.5)));
+		Assert.equals("0 0", heard(new SoundTransform(0)));
+	}
+
+	public function test_pan()
+	{
+		Assert.equals("0 283", heard(new SoundTransform(1, 1)));
+		Assert.equals("566 0", heard(new SoundTransform(1, -1)));
+		Assert.equals("346 224", heard(new SoundTransform(1, 0.25)));
+		Assert.equals("447 173", heard(new SoundTransform(1, -0.25)));
+		Assert.equals("283 245", heard(new SoundTransform(1, 0.5)));
+		Assert.equals("0 283", heard(new SoundTransform(1, 3)));
+		Assert.equals("566 0", heard(new SoundTransform(1, -3)));
+		Assert.equals("0 141", heard(new SoundTransform(0.5, 1)));
+		Assert.equals("0 0", heard(new SoundTransform(0, 1)));
+	}
+
+	public function test_mixer()
+	{
+		SoundMixer.soundTransform = new SoundTransform(0.5, 0.5);
+		Assert.equals("200 100", heard(new SoundTransform(1, -0.5)));
+		Assert.equals("0 71", heard(new SoundTransform(0.5, 0.75)));
+
+		// Sounds that play already hear of it
+		SoundMixer.soundTransform = new SoundTransform();
+		play(2);
+		Assert.equals("400 200", output.heard());
+		SoundMixer.soundTransform = new SoundTransform(0.5, -1);
+		Assert.equals("283 0", output.heard());
+	}
+
+	// OpenAL moves these by their position, as ever
+	public function test_mono()
+	{
+		var channel = play(1, new SoundTransform(0.5, 0.6));
+		Assert.isFalse(output.isPanned);
+		Assert.equals(0.5, output.gain);
+		Assert.equals(1, output.maxGain);
+		Assert.equals("0.6 -0.8", output.positionAtStart);
+		channel.soundTransform = new SoundTransform(0.25, -0.8);
+		Assert.isFalse(output.isPanned);
+		Assert.equals(0.25, output.gain);
+		Assert.equals("-0.8 -0.6", output.position());
+	}
+
+	// An OpenAL that cannot pan them plays them in the middle, as loud as they were
+	public function test_withoutPanning()
+	{
+		output.hasPanning = false;
+		Assert.equals("400 200", heard(new SoundTransform(1, 1)));
+		Assert.equals("200 100", heard(new SoundTransform(0.5, -0.5)));
+		play(2, new SoundTransform(1, 1));
+		Assert.isFalse(output.isPanned);
+		Assert.equals(1, output.gain);
+		Assert.equals(1, output.maxGain);
+	}
+
+	// With every OpenAL source in use there is none for this sound
+	public function test_withoutSource()
+	{
+		var channel = play(2, new SoundTransform(1, 1), false);
+		channel.soundTransform = new SoundTransform(1, -1);
+		Assert.isFalse(output.isPanned);
+		Assert.equals(1, output.maxGain);
+		Assert.equals(-1, channel.soundTransform.pan);
+	}
+
+	public function test_withoutOutput()
+	{
+		AudioManager.context.openal = null;
+		var channel = play(2, new SoundTransform(0.5, 1));
+		Assert.equals("200 100", output.heardAtStart);
+		AudioManager.context = null;
+		channel.soundTransform = new SoundTransform(0.25, 1);
+		Assert.equals("100 50", output.heard());
+	}
+
+	/**
+		A sound that is played while it loads has no OpenAL source before it
+		is there, and what is set until then has to wait for it.
+	**/
+	public function test_playedWhileLoading()
+	{
+		for (setLater in [false, true])
+		{
+			for (channels in 1...3)
+			{
+				output.reset();
+				var sound = new Sound();
+				sound.__urlLoading = true;
+				var transform = new SoundTransform(0.5, 1);
+				var channel = sound.play(0, 0, setLater ? null : transform);
+				if (setLater) channel.soundTransform = transform;
+				var source = sound.__pendingAudioSource;
+				source.__backend = new FakeSource(source, output, true);
+				sound.AudioBuffer_onURLLoad(buffer(channels));
+				if (channels == 2)
+				{
+					Assert.equals("0 141", output.heardAtStart);
+				}
+				else
+				{
+					Assert.equals(0.5, output.gain);
+					Assert.equals("1 0", output.positionAtStart);
+				}
+				channel.stop();
+			}
+		}
+	}
+
+	public function test_play()
+	{
+		AudioManager.context = null;
+		var channel = Sound.fromAudioBuffer(buffer(1)).play(0, 0, new SoundTransform(0.5, 0.6));
+		Assert.floatEquals(0.6, channel.__audioSource.position.x);
+		Assert.floatEquals(-0.8, channel.__audioSource.position.z);
+	}
+
+	public function test_transformAfterTheEnd()
+	{
+		var channel = play(2, new SoundTransform(1, 0.5));
+		channel.stop();
+		channel.soundTransform = new SoundTransform(0.5, -1);
+		Assert.equals("283 245", output.heard());
+		Assert.equals(-1, channel.soundTransform.pan);
+	}
+
+	// lime.media.openal.AL does not name these, so an OpenAL that gives them other numbers must not go unnoticed
+	public function test_numbers()
+	{
+		if (AL.getEnumValue("AL_PAN_SOFT") > 0)
+		{
+			Assert.equals(FakeOutput.PANNING_ENABLED, AL.getEnumValue("AL_PANNING_ENABLED_SOFT"));
+			Assert.equals(FakeOutput.PAN, AL.getEnumValue("AL_PAN_SOFT"));
+		}
+		else
+		{
+			Assert.pass();
+		}
+	}
+}
+
+// OpenAL, as far as it says how loud the sides of one source are
+private class FakeOutput extends OpenALAudioContext
+{
+	public static inline var PANNING_ENABLED:Int = 0x19EC;
+	public static inline var PAN:Int = 0x19ED;
+
+	public var hasPanning:Bool;
+	public var isPanned:Bool;
+	public var gain:Float;
+	public var maxGain:Float;
+	public var x:Float;
+	public var z:Float;
+	public var heardAtStart:String;
+	public var positionAtStart:String;
+
+	private var pan:Float;
+
+	public function reset():Void
+	{
+		isPanned = false;
+		gain = 1;
+		maxGain = 1;
+		pan = 0;
+		x = 0;
+		z = 0;
+		heardAtStart = null;
+		positionAtStart = null;
+	}
+
+	public function heard():String
+	{
+		var level = Math.min(gain, maxGain) * 1000;
+		var left = isPanned ? Math.min(1 - pan, 1) : 1;
+		var right = isPanned ? Math.min(1 + pan, 1) : 1;
+		return Math.round(0.4 * left * level) + " " + Math.round(0.2 * right * level);
+	}
+
+	public function position():String
+	{
+		return Math.round(x * 1000) / 1000 + " " + Math.round(z * 1000) / 1000;
+	}
+
+	public override function isExtensionPresent(extname:String, device:lime.media.openal.ALDevice = null):Bool
+	{
+		return hasPanning && extname == "AL_SOFTX_source_panning";
+	}
+
+	public override function sourcei(source:ALSource, param:Int, value:Dynamic):Void
+	{
+		Assert.equals(FakeSource.HANDLE, (cast source : Int));
+		Assert.equals(PANNING_ENABLED, param);
+		isPanned = value == 1;
+	}
+
+	public override function sourcef(source:ALSource, param:Int, value:Float):Void
+	{
+		Assert.equals(FakeSource.HANDLE, (cast source : Int));
+		if (param == AL.MAX_GAIN)
+		{
+			maxGain = value;
+		}
+		else
+		{
+			Assert.equals(PAN, param);
+			// What OpenAL takes
+			Assert.isTrue(value >= -1 && value <= 1, "pan " + value);
+			pan = value;
+		}
+	}
+}
+
+// Lime's part, which has its OpenAL source once it has a buffer
+private class FakeSource extends NativeAudioSource
+{
+	public static inline var HANDLE:Int = 7;
+
+	private var output:FakeOutput;
+	private var hasSource:Bool;
+
+	public function new(parent:AudioSource, output:FakeOutput, hasSource:Bool)
+	{
+		super(parent);
+		this.output = output;
+		this.hasSource = hasSource;
+	}
+
+	public override function init():Void
+	{
+		handle = hasSource ? cast HANDLE : null;
+	}
+
+	public override function play():Void
+	{
+		output.heardAtStart = output.heard();
+		output.positionAtStart = output.position();
+	}
+
+	public override function stop():Void {}
+
+	public override function dispose():Void
+	{
+		handle = null;
+	}
+
+	public override function getGain():Float
+	{
+		return output.gain;
+	}
+
+	public override function setGain(value:Float):Float
+	{
+		if (handle != null) output.gain = value;
+		return value;
+	}
+
+	public override function setPosition(value:lime.math.Vector4):lime.math.Vector4
+	{
+		if (handle != null)
+		{
+			output.x = value.x;
+			output.z = value.z;
+		}
+		return value;
+	}
+}
+#end

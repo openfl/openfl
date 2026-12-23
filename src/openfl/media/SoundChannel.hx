@@ -16,6 +16,8 @@ import openfl.utils.ByteArray;
 #if lime_openal
 import openfl.events.SampleDataEvent;
 import openfl.utils.ByteArray;
+import lime.media.AudioManager;
+import lime.media.OpenALAudioContext;
 import lime.media.openal.AL;
 import lime.media.openal.ALBuffer;
 import lime.media.openal.ALSource;
@@ -40,12 +42,20 @@ import lime.utils.Int16Array;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(lime._internal.backend.native.NativeAudioSource)
+@:access(lime.media.AudioSource)
 @:access(openfl.events.Event)
 @:access(openfl.events.SampleDataEvent)
 @:access(openfl.media.Sound)
 @:access(openfl.media.SoundMixer)
 @:final @:keep class SoundChannel extends EventDispatcher
 {
+	#if lime_openal
+	// The properties of AL_SOFTX_source_panning, which lime.media.openal.AL does not have
+	@:noCompletion private static inline var PANNING_ENABLED_SOFT:Int = 0x19EC;
+	@:noCompletion private static inline var PAN_SOFT:Int = 0x19ED;
+	#end
+
 	/**
 		The current amplitude (volume) of the left channel, from 0 (silent) to 1
 		(full amplitude).
@@ -517,9 +527,63 @@ import lime.utils.Int16Array;
 		__audioSource.onComplete.add(audioSource_onComplete);
 		__isValid = true;
 
+		// Not before, as a sound that was still loading had nothing to set them on
+		__updateAudioSource();
 		__audioSource.play();
 		#end
 	}
+
+	#if lime
+	// Gives the AudioSource the volume and the pan of the two transforms
+	@:noCompletion private function __updateAudioSource():Void
+	{
+		var volume = __getVolume();
+		var pan = __getPan();
+
+		#if lime_openal
+		var alAudioContext = __getStereoPanContext();
+		var left = __getLeftBalance();
+		var right = __getRightBalance();
+		var loudest = Math.max(left, right);
+		// OpenAL only makes one side less loud, so the gain makes the other one louder
+		if (alAudioContext != null) volume *= loudest;
+		#end
+
+		__audioSource.gain = volume;
+
+		var position = __audioSource.position;
+		position.x = pan;
+		position.z = -1 * Math.sqrt(1 - Math.pow(pan, 2));
+		__audioSource.position = position;
+
+		#if lime_openal
+		var alSource = __audioSource.__backend.handle;
+		if (alAudioContext != null && alSource != null)
+		{
+			alAudioContext.sourcei(alSource, PANNING_ENABLED_SOFT, AL.TRUE);
+			alAudioContext.sourcef(alSource, PAN_SOFT, (right - left) / loudest);
+			// A volume above 1 is still cut to 1
+			alAudioContext.sourcef(alSource, AL.MAX_GAIN, loudest);
+		}
+		#end
+	}
+	#end
+
+	#if lime_openal
+	/**
+		OpenAL plays a stereo sound in the middle, wherever its source is, but
+		the OpenAL Soft of Lime 8.4 can pan it all the same. Gives `null` for a
+		sound that is not stereo, and for an OpenAL that cannot.
+	**/
+	@:noCompletion private function __getStereoPanContext():OpenALAudioContext
+	{
+		var buffer = __audioSource.buffer;
+		if (buffer == null || buffer.channels != 2 || AudioManager.context == null) return null;
+
+		var alAudioContext = AudioManager.context.openal;
+		return alAudioContext != null && alAudioContext.isExtensionPresent("AL_SOFTX_source_panning") ? alAudioContext : null;
+	}
+	#end
 
 	// Get & Set Methods
 	@:noCompletion private function get_position():Float
@@ -571,22 +635,13 @@ import lime.utils.Int16Array;
 			__soundTransform.pan = value.pan;
 			__soundTransform.volume = value.volume;
 
-			var pan = __getPan();
-
 			if (__isValid)
 			{
 				#if (lime_openal || (js && html5))
 				__updateSampleDataVolume();
 				#end
 				#if lime
-				__audioSource.gain = __getVolume();
-
-				var position = __audioSource.position;
-				position.x = pan;
-				position.z = -1 * Math.sqrt(1 - Math.pow(pan, 2));
-				__audioSource.position = position;
-
-				return value;
+				__updateAudioSource();
 				#end
 			}
 		}

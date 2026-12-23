@@ -925,23 +925,9 @@ class Sound extends EventDispatcher
 			sndTransform = sndTransform.clone();
 		}
 
-		var pan = SoundMixer.__soundTransform.pan + sndTransform.pan;
-
-		if (pan > 1) pan = 1;
-		if (pan < -1) pan = -1;
-
-		var volume = SoundMixer.__soundTransform.volume * sndTransform.volume;
-
 		var audioSource = new AudioSource(__buffer);
 		audioSource.offset = Std.int(startTime);
 		if (loops > 1) audioSource.loops = loops - 1;
-
-		audioSource.gain = volume;
-
-		var position = audioSource.position;
-		position.x = pan;
-		position.z = -1 * Math.sqrt(1 - Math.pow(pan, 2));
-		audioSource.position = position;
 
 		var soundChannel = new SoundChannel(this, __urlLoading ? null : audioSource, sndTransform);
 		if (__urlLoading)

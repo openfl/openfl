@@ -18,6 +18,9 @@ class Tests
 		runner.addCase(new SoundMixerTest());
 		runner.addCase(new SoundTest());
 		runner.addCase(new SoundTransformTest());
+		#if (!js && lime_openal)
+		runner.addCase(new StereoPanTest());
+		#end
 		Report.create(runner);
 		#if sys
 		var done = false;
