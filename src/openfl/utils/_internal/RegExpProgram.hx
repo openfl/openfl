@@ -113,9 +113,10 @@ package openfl.utils._internal;
 	@:noCompletion private static inline var FRAME_GROUP:Int = 7;
 
 	/**
-		PCRE2's default match limit: past this many steps back from one start,
-		the match fails, as Flash Player's does. PCRE2 counts the calls of its
-		own matching function, which is near this count but not equal to it.
+		PCRE2's default match limit: past this many steps back and calls of
+		groups from one start, the match fails, as Flash Player's does. PCRE2
+		counts the calls of its own matching function, which is near this count
+		but not equal to it.
 	**/
 	public static inline var MATCH_LIMIT:Int = 10000000;
 
@@ -795,6 +796,7 @@ package openfl.utils._internal;
 					}
 
 				case OP_RECURSE:
+					if (++__steps > matchLimit) return __pass(RESULT_ERROR, base);
 					var g = code[pc + 1];
 					for (i in 0...__recursionGroups.length)
 					{

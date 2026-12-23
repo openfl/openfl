@@ -25,6 +25,10 @@ import haxe.ds.ArraySort;
 	@:noCompletion private static inline var MAX_CODE_BITS:Int = 20;
 	@:noCompletion private static inline var MAX_CODE_POINT:Int = 0x10FFFF;
 	@:noCompletion private static inline var MAX_REPEAT:Int = 65535;
+	// How deep groups may go into one another. AIR takes 512 to 1000, by the kind of group. More could end the native
+	// stack and the program with it, as 170 can in a debug build of hxcpp.
+	@:noCompletion private static inline var MAX_NESTING:Int = #if (cpp && debug) 100 #else 500 #end;
+	@:noCompletion private static inline var MAX_LOOKBEHIND:Int = 65535;
 	@:noCompletion private static inline var MAX_NAME:Int = 32;
 	@:noCompletion private static inline var MAX_MARK:Int = 255;
 
@@ -44,6 +48,10 @@ import haxe.ds.ArraySort;
 	@:noCompletion private var __openGroups:Array<Int>;
 	@:noCompletion private var __groupNodes:Array<RegExpNode>;
 	@:noCompletion private var __emitting:Array<Int>;
+	@:noCompletion private var __emitCount:Int;
+	@:noCompletion private var __nesting:Int;
+	// The fixed lengths of the groups that one lookbehind calls
+	@:noCompletion private var __groupLengths:Map<Int, Int>;
 	@:noCompletion private var __program:RegExpProgram;
 	@:noCompletion private var __atomicGroups:Array<Int>;
 	@:noCompletion private var __hasThen:Bool;
@@ -63,6 +71,9 @@ import haxe.ds.ArraySort;
 		__openGroups = [];
 		__groupNodes = [];
 		__emitting = [0];
+		__emitCount = 0;
+		// The whole pattern is no group
+		__nesting = -1;
 		__atomicGroups = [];
 		__hasThen = false;
 		__assertDepth = 0;
@@ -340,6 +351,7 @@ import haxe.ds.ArraySort;
 
 	@:noCompletion private function __parseAlternation(branchReset:Bool):RegExpNode
 	{
+		if (++__nesting > MAX_NESTING) __error();
 		var alternatives = [];
 		var groupBase = __groupCount;
 		var groupMax = __groupCount;
@@ -352,6 +364,7 @@ import haxe.ds.ArraySort;
 			if (branchReset) __groupCount = groupBase;
 		}
 		__groupCount = groupMax;
+		__nesting--;
 		return Alt(alternatives);
 	}
 
@@ -1578,9 +1591,9 @@ import haxe.ds.ArraySort;
 				first;
 			case Alt(items):
 				var first = __firstUnit(items[0]);
-				for (item in items)
+				for (i in 1...items.length)
 				{
-					if (__firstUnit(item) != first) first = FIRST_NONE;
+					if (__firstUnit(items[i]) != first) first = FIRST_NONE;
 				}
 				first;
 			case Group(_, body), Look(RegExpProgram.LOOK_ATOMIC, body):
@@ -1647,31 +1660,36 @@ import haxe.ds.ArraySort;
 					var length = __fixedLength(item);
 					if (length < 0) return -1;
 					total += length;
+					if (total > MAX_LOOKBEHIND) return -1;
 				}
 				total;
 			case Alt(items):
 				var length = __fixedLength(items[0]);
-				for (item in items)
+				for (i in 1...items.length)
 				{
-					if (__fixedLength(item) != length) return -1;
 					// ...and looks at no alternative after the one with the (*ACCEPT)
-					if (__hasAccept(item)) break;
+					if (__hasAccept(items[i - 1])) break;
+					if (__fixedLength(items[i]) != length) return -1;
 				}
 				length;
 			case Group(_, body), Look(RegExpProgram.LOOK_ATOMIC, body): __fixedLength(body);
 			case Empty, Nothing, Assert(_), Look(_, _), Behind(_, _), Keep, Verb(_, _), Then, Accept(_, _), Fail, Never: 0;
 			case Repeat(body, min, max, _):
 				var length = __fixedLength(body);
-				(length < 0 || min != max) ? -1 : length * min;
+				(length < 0 || min != max || length * min > MAX_LOOKBEHIND) ? -1 : length * min;
 			case Cond(_, yes, no), CondLook(_, yes, no): __fixedLength(no.match(Empty) ? yes : Alt([yes, no]));
 			case Recurse(reference):
 				// A call of a group from inside itself has no fixed length
 				var group = reference.groups[0];
 				if (__emitting.indexOf(group) >= 0) return -1;
-				__emitting.push(group);
-				var length = __fixedLength(__groupNodes[group]);
-				__emitting.pop();
-				length;
+				// Groups that call one another would be measured again for each way to them
+				if (!__groupLengths.exists(group))
+				{
+					__emitting.push(group);
+					__groupLengths.set(group, __fixedLength(__groupNodes[group]));
+					__emitting.pop();
+				}
+				__groupLengths.get(group);
 			default: -1;
 		}
 	}
@@ -1704,7 +1722,8 @@ import haxe.ds.ArraySort;
 	@:noCompletion private function __emit(node:RegExpNode):Void
 	{
 		var code = __program.code;
-		if (code.length >> MAX_CODE_BITS != 0) __error();
+		// Copies of a group that has no code count as well
+		if ((code.length | ++__emitCount) >> MAX_CODE_BITS != 0) __error();
 		switch (node)
 		{
 			case Empty, Nothing:
@@ -1902,6 +1921,7 @@ import haxe.ds.ArraySort;
 		code.push(0);
 		code.push(-1);
 		code.push(alternatives.length);
+		__groupLengths = new Map();
 		for (alternative in alternatives)
 		{
 			var length = __fixedLength(alternative);
