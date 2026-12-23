@@ -240,6 +240,27 @@ class DisplayObjectRenderer extends EventDispatcher
 		if (displayObject == null) return false;
 		var renderer = this;
 
+		#if lime
+		// A hardware cache belongs to the context it was drawn with. Drop it
+		// after a context loss, so that it is drawn again with the new one.
+		if (renderer.__type == OPENGL
+			&& displayObject.__cacheBitmapRenderer != null
+			&& displayObject.__cacheBitmapRenderer.__type == OPENGL)
+		{
+			var cacheRenderer:OpenGLRenderer = cast displayObject.__cacheBitmapRenderer;
+			var currentRenderer:OpenGLRenderer = cast renderer;
+
+			if (cacheRenderer.__context3D != currentRenderer.__context3D)
+			{
+				displayObject.__cacheBitmap = null;
+				displayObject.__cacheBitmapData = null;
+				displayObject.__cacheBitmapData2 = null;
+				displayObject.__cacheBitmapData3 = null;
+				displayObject.__cacheBitmapRenderer = null;
+			}
+		}
+		#end
+
 		switch (displayObject.__drawableType)
 		{
 			case BITMAP:

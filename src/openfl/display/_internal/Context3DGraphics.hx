@@ -25,6 +25,8 @@ import openfl.display._internal.stats.DrawCallContext;
 @:noDebug
 #end
 @:access(openfl.display3D.Context3D)
+@:access(openfl.display3D.VertexBuffer3D)
+@:access(openfl.display._internal.Context3DBuffer)
 @:access(openfl.display.DisplayObject)
 @:access(openfl.display.Graphics)
 @:access(openfl.display.Shader)
@@ -781,6 +783,19 @@ class Context3DGraphics
 
 			if (bounds != null && width >= 1 && height >= 1)
 			{
+				// Buffers from before a context loss cannot be drawn or refilled
+				var currentContext = renderer.__context3D;
+
+				if ((graphics.__quadBuffer != null && graphics.__quadBuffer.context3D != currentContext)
+					|| (graphics.__vertexBuffer != null && graphics.__vertexBuffer.__context != currentContext)
+					|| (graphics.__vertexBufferUVT != null && graphics.__vertexBufferUVT.__context != currentContext))
+				{
+					graphics.__quadBuffer = null;
+					graphics.__triangleIndexBuffer = null;
+					graphics.__vertexBuffer = null;
+					graphics.__vertexBufferUVT = null;
+				}
+
 				if (graphics.__hardwareDirty
 					|| (graphics.__quadBuffer == null && graphics.__vertexBuffer == null && graphics.__vertexBufferUVT == null))
 				{
