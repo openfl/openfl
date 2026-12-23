@@ -105,10 +105,16 @@ class Stage3D extends EventDispatcher
 
 	@:noCompletion private var __contextLost:Bool;
 	@:noCompletion private var __contextRequested:Bool;
+	#if openfl_stage3d_skip_idle
+	@:noCompletion private var __changed:Bool;
+	#end
 	@:noCompletion private var __height:Int;
 	@:noCompletion private var __indexBuffer:IndexBuffer3D;
 	@:noCompletion private var __profile:Context3DProfile;
 	@:noCompletion private var __projectionTransform:Matrix3D;
+	#if openfl_stage3d_skip_idle
+	@:noCompletion private var __renderedVisible:Bool;
+	#end
 	@:noCompletion private var __renderTransform:Matrix3D;
 	@:noCompletion private var __stage:Stage;
 	@:noCompletion private var __vertexBuffer:VertexBuffer3D;
@@ -156,6 +162,10 @@ class Stage3D extends EventDispatcher
 		__pixelRatio = 0;
 
 		visible = true;
+		#if openfl_stage3d_skip_idle
+		__changed = false;
+		__renderedVisible = true;
+		#end
 
 		if (stage.stageWidth > 0 && stage.stageHeight > 0)
 		{
@@ -318,6 +328,32 @@ class Stage3D extends EventDispatcher
 
 		requestContext3D(AUTO, requested);
 	}
+
+	#if openfl_stage3d_skip_idle
+	/**
+		Whether this Stage3D has presented a new frame, or been moved, shown or
+		hidden, since the last call. Clears that state, so call it once per stage
+		render.
+	**/
+	@:noCompletion private function __consumeChanges():Bool
+	{
+		var changed = __changed || visible != __renderedVisible;
+		__changed = false;
+		__renderedVisible = visible;
+
+		// A shared context draws into the stage's own back buffer, so there is
+		// nothing to composite
+		if (context3D == null || context3D == __stage.context3D) return false;
+
+		if (context3D.__present)
+		{
+			context3D.__present = false;
+			changed = true;
+		}
+
+		return changed;
+	}
+	#end
 
 	@:noCompletion private function __createContext():Void
 	{
@@ -520,6 +556,9 @@ class Stage3D extends EventDispatcher
 		__renderTransform.identity();
 		__renderTransform.appendTranslation(__x * pixelRatio, __y * pixelRatio, 0);
 		__renderTransform.append(__projectionTransform);
+		#if openfl_stage3d_skip_idle
+		__changed = true;
+		#end
 		return value;
 	}
 
@@ -536,6 +575,9 @@ class Stage3D extends EventDispatcher
 		__renderTransform.identity();
 		__renderTransform.appendTranslation(__x * pixelRatio, __y * pixelRatio, 0);
 		__renderTransform.append(__projectionTransform);
+		#if openfl_stage3d_skip_idle
+		__changed = true;
+		#end
 		return value;
 	}
 }

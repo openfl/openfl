@@ -2742,6 +2742,34 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 			if (context3D != null)
 			{
+				#if openfl_stage3d_skip_idle
+				// The Stage3Ds and the display list share one back buffer, so compositing a Stage3D means redrawing the
+				// videos under it and the display list too. Skip all of it when nothing has changed.
+				#if !openfl_disable_display_render
+				var shouldComposite = shouldRender;
+				#else
+				var shouldComposite = true;
+				#end
+
+				for (stage3D in stage3Ds)
+				{
+					if (stage3D.__consumeChanges()) shouldComposite = true;
+				}
+
+				if (shouldComposite)
+				{
+					if (__stageVideoLayer != null && !__stageVideoLayer.isEmpty) __renderer.__render(__stageVideoLayer);
+
+					for (stage3D in stage3Ds)
+					{
+						context3D.__renderStage3D(stage3D);
+					}
+				}
+
+				#if !openfl_disable_display_render
+				if (shouldComposite || context3D.__present) shouldRender = true;
+				#end
+				#else
 				if (__stageVideoLayer != null && !__stageVideoLayer.isEmpty)
 				{
 					#if !openfl_disable_display_render
@@ -2762,6 +2790,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 				#if !openfl_disable_display_render
 				if (context3D.__present) shouldRender = true;
+				#end
 				#end
 			}
 
