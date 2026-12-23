@@ -330,6 +330,13 @@ class Video extends DisplayObject
 		var internalFormat = gl.RGBA;
 		var format = gl.RGBA;
 
+		// A texture from before a context loss cannot be drawn
+		if (__texture != null && __texture.__context != context)
+		{
+			__texture = null;
+			__textureTime = -1;
+		}
+
 		if (!__stream.__closed && __stream.__video.currentTime != __textureTime)
 		{
 			if (__texture == null)
