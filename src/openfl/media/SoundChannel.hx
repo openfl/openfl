@@ -12,6 +12,9 @@ import js.html.audio.AudioProcessingEvent;
 import js.html.audio.GainNode;
 import js.html.audio.ScriptProcessorNode;
 import openfl.utils.ByteArray;
+#if lime_howlerjs
+import openfl.media._internal.HowlerAudioSource;
+#end
 #end
 #if lime_openal
 import openfl.events.SampleDataEvent;
@@ -523,6 +526,11 @@ import lime.utils.Int16Array;
 		{
 			return;
 		}
+
+		#if (js && html5 && lime_howlerjs)
+		// Lime's own only knows 3D positions
+		__audioSource.__backend = new HowlerAudioSource(__audioSource);
+		#end
 
 		__audioSource.onComplete.add(audioSource_onComplete);
 		__isValid = true;

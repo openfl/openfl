@@ -7,6 +7,9 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new AudioDeviceManagerTest());
+		#if (js && html5 && lime_howlerjs)
+		runner.addCase(new BrowserPanTest());
+		#end
 		#if !flash
 		runner.addCase(new GeneratedSoundTest());
 		#end
