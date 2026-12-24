@@ -869,6 +869,14 @@ class DisplayObject3DTest extends Test
 		Assert.floatEquals(40, local.y, 1e-6);
 		Assert.floatEquals(0, local.z, 1e-6);
 
+		// Skewed, (x, y) is drawn at (x + y, y)
+		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([1.0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]));
+		local = sprite.globalToLocal3D(point);
+		Assert.floatEquals(-10, local.x, 1e-6);
+		Assert.floatEquals(40, local.y, 1e-6);
+		Assert.isFalse(hits(30, 40, true));
+		Assert.isTrue(hits(130, 40, true));
+
 		Lib.current.removeChild(sprite);
 	}
 
@@ -907,6 +915,30 @@ class DisplayObject3DTest extends Test
 		other.transform = sprite.transform;
 		Assert.floatEquals(3, other.scaleX, 1e-6);
 		Assert.equals(0.0, other.scaleY);
+
+		// The y axis alone
+		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([0.0, 0, 0, 0, -3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]));
+		Assert.equals(0.0, sprite.scaleX);
+		Assert.floatEquals(3, sprite.scaleY, 1e-6);
+		Assert.equals(0.0, sprite.scaleZ);
+		Assert.floatEquals(90, sprite.rotationZ, 1e-4);
+
+		// With no depth, a plane that shows its back
+		var turned = scaled(1, 1, 0);
+		turned.appendRotation(120, Vector3D.X_AXIS);
+		turned.appendRotation(30, Vector3D.Y_AXIS);
+		turned.appendRotation(40, Vector3D.Z_AXIS);
+		sprite.transform.matrix3D = turned;
+		assert3DProperties(120, 30, 40, 1, 1, 0, sprite);
+
+		// Of axes that are skewed, the first one that is left keeps its direction, as in a matrix that has an
+		// inverse
+		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([1.0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]));
+		Assert.floatEquals(0, sprite.rotationX, 1e-4);
+		Assert.floatEquals(0, sprite.rotationZ, 1e-4);
+		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([0.0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1]));
+		Assert.floatEquals(0, sprite.rotationX, 1e-4);
+		Assert.floatEquals(0, sprite.rotationZ, 1e-4);
 
 		// The matrix the object has, set again after a change in place
 		var matrix = new Matrix3D();
@@ -1051,6 +1083,79 @@ class DisplayObject3DTest extends Test
 		for (i in 0...3) Assert.equals(i + 50.0, list[i].x);
 	}
 
+	public function test_matrix3DChangedForAnotherObject()
+	{
+		// A program that fills one matrix for the next object changes it in place before it hands it over. The
+		// object that has it follows, as in Flash, until then, and goes back to its own values, also when it
+		// was looked at or changed in between.
+		for (read in 0...5)
+		{
+			var first = new Sprite();
+			var second = new Sprite();
+			var matrix3D = scaled(1, 1, 1, 3, 4, 5);
+			first.transform.matrix3D = matrix3D;
+			matrix3D.rawData[12] = 50;
+			matrix3D.rawData[0] = 2;
+
+			var y = 4.0, scaleY = 1.0;
+
+			switch (read)
+			{
+				case 1:
+					Assert.equals(50.0, first.x);
+					Assert.equals(2.0, first.scaleX);
+				case 2:
+					Assert.isTrue(first.transform.matrix3D == matrix3D);
+				case 3:
+					first.y = y = 7;
+				case 4:
+					// Setting a scale writes the whole matrix but x, y and z
+					first.scaleY = scaleY = 9;
+				default:
+			}
+
+			second.transform.matrix3D = matrix3D;
+			Assert.equals(3.0, first.x, "x " + read);
+			Assert.equals(y, first.y, "y " + read);
+			Assert.equals(5.0, first.z, "z " + read);
+			Assert.equals(read == 4 ? 2.0 : 1.0, first.scaleX, "scaleX " + read);
+			Assert.equals(scaleY, first.scaleY, "scaleY " + read);
+			Assert.equals(3.0, first.localToGlobal(new Point()).x, "drawn " + read);
+			Assert.equals(50.0, second.x, "second x " + read);
+			Assert.equals(4.0, second.y, "second y " + read);
+			Assert.equals(2.0, second.scaleX, "second scaleX " + read);
+			Assert.equals(1.0, second.scaleY, "second scaleY " + read);
+		}
+
+		// Its values set all at once to what they were, and then a value of the object
+		for (vertical in [false, true])
+		{
+			var first = new Sprite();
+			var second = new Sprite();
+			var matrix3D = scaled(1, 1, 1, 3, 4, 5);
+			first.transform.matrix3D = matrix3D;
+			matrix3D.rawData = matrix3D.rawData.concat();
+			if (vertical) first.y = 100 else first.x = 100;
+			second.transform.matrix3D = matrix3D;
+			Assert.equals(vertical ? 3.0 : 100.0, first.x);
+			Assert.equals(vertical ? 100.0 : 4.0, first.y);
+			Assert.equals(3.0, second.x);
+			Assert.equals(4.0, second.y);
+		}
+
+		// Its own values may have no inverse, and the angles that are left are read again
+		var first = new Sprite();
+		var matrix3D = scaled(0, 1, 1);
+		matrix3D.appendRotation(20, Vector3D.X_AXIS);
+		matrix3D.appendRotation(30, Vector3D.Y_AXIS);
+		matrix3D.appendRotation(40, Vector3D.Z_AXIS);
+		first.transform.matrix3D = matrix3D;
+		matrix3D.identity();
+		Assert.equals(1.0, first.scaleX);
+		new Sprite().transform.matrix3D = matrix3D;
+		assert3DProperties(20, 30, 40, 0, 1, 1, first);
+	}
+
 	public function test_matrix3DOfAnotherObject()
 	{
 		var first = new Sprite();
@@ -1098,6 +1203,16 @@ class DisplayObject3DTest extends Test
 		second.transform.matrix3D = matrix3D;
 		Assert.floatEquals(0.5, first.scaleX, 1e-6);
 		Assert.equals(1.0, second.scaleX);
+
+		// The last value of the matrix, which is 1 in one made from the properties
+		matrix3D = scaled(1, 1, 1);
+		matrix3D.rawData[15] = 2;
+		first = new Sprite();
+		first.transform.matrix3D = matrix3D;
+		first.scaleX = 3;
+		second.transform.matrix3D = matrix3D;
+		assertRawData([3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], first.transform.matrix3D);
+		assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2], second.transform.matrix3D);
 
 		// One that is on the stage stays 3D there
 		first = drawnSquare(10, 20, 5);

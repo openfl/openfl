@@ -1178,6 +1178,60 @@ class DisplayObjectProjectionTest extends Test
 		root.transform.perspectiveProjection = null;
 	}
 
+	public function test_noPerspective()
+	{
+		// An angle that Flash refuses, and OpenFL draws without perspective: a point is where its x and y are,
+		// whatever its z, and is found again there. Angles are taken in 32-bit numbers, as in Flash.
+		var container = new Sprite();
+		Lib.current.addChild(container);
+		var projection = new PerspectiveProjection();
+		projection.fieldOfView = 0;
+		container.transform.perspectiveProjection = projection;
+		var object = square(container, 50, 60);
+
+		for (z in [300.0, -2000.0])
+		{
+			object.rotationY = 0;
+			object.z = z;
+			assertPoint(60, 80, object.local3DToGlobal(new Vector3D(10, 20, 5)), 1e-4);
+			var local = object.globalToLocal3D(new Point(60, 80));
+			Assert.floatEquals(10, local.x, 1e-4);
+			Assert.floatEquals(20, local.y, 1e-4);
+			Assert.floatEquals(0, local.z, 1e-4);
+			Assert.isTrue(hits(object, 149, 80));
+			Assert.isFalse(hits(object, 151, 80));
+
+			// Turned by 60 degrees, half of its width is seen
+			object.rotationY = 60;
+			assertPoint(70, 80, object.local3DToGlobal(new Vector3D(40, 20, 0)), 1e-4);
+			local = object.globalToLocal3D(new Point(70, 80));
+			Assert.floatEquals(40, local.x, 1e-4);
+			Assert.floatEquals(20, local.y, 1e-4);
+			Assert.isTrue(hits(object, 99, 80));
+			Assert.isFalse(hits(object, 101, 80));
+		}
+
+		Lib.current.removeChild(container);
+	}
+
+	public function test_defaultProjection()
+	{
+		// What an object that is on no display list is drawn with
+		var center = new Point();
+		var focalLength = @:privateAccess DisplayObject.__getProjectionValues(null, center);
+		var size = new Point();
+		@:privateAccess PerspectiveProjection.__getContentSize(size);
+		Assert.floatEquals((size.x / 2) / Math.tan(55 / 2 * Math.PI / 180), focalLength, 1e-4);
+		Assert.equals(250.0, center.x);
+		Assert.equals(250.0, center.y);
+	}
+
+	// hitTestPoint() needs a stage, so this calls what it calls
+	private static function hits(object:DisplayObject, x:Float, y:Float):Bool
+	{
+		return @:privateAccess object.__hitTest(x, y, true, null, false, object);
+	}
+
 	public function test_projectionChangesDraw()
 	{
 		// A change to a projection draws again, and a projection assigned updates the transforms below
