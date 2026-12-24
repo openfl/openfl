@@ -9,6 +9,7 @@ import openfl.Vector;
 /**
 	Reads values that were written as AMF3, the format of ActionScript 3.0.
 **/
+@:access(openfl.utils.ByteArrayData)
 @:access(openfl.utils.ObjectInput)
 @:access(openfl.Lib)
 @:noCompletion
@@ -102,7 +103,8 @@ class AMF3Reader extends AMFReader
 		// Flash throws an error for a reference to a string that there is not, and here it is null
 		if (header & 1 == 0) return header >> 1 < __strings.length ? __strings[header >> 1] : null;
 		if (header == 1) return "";
-		var text = input.readUTFBytes(header >> 1);
+		// A string has its zero bytes too, which the text of readUTFBytes() ends at in Flash
+		var text = input.__readText(header >> 1);
 		__strings.push(text);
 		return text;
 	}

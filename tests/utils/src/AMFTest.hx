@@ -1001,6 +1001,20 @@ class AMFTest extends Test
 		Assert.equals("abc,abc,,,b,b", strings.join(","));
 	}
 
+	public function test_read_string_with_zero()
+	{
+		// Flash keeps what follows a zero byte in AMF3, and ends an AMF0 string there. OpenFL does so in JavaScript
+		// only, and keeps it on its other targets
+		Assert.equals("a\x00b", read(AMF3, "0607610062"));
+		var object:Dynamic = read(AMF3, "0a0b0107610062040501");
+		Assert.equals(5, Reflect.field(object, "a\x00b"));
+
+		var bytes = fromHex("020003610062");
+		bytes.objectEncoding = AMF0;
+		Assert.equals(#if (flash || js) "a" #else "a\x00b" #end, bytes.readObject());
+		Assert.equals(6, (bytes.position : Int));
+	}
+
 	public function test_read_objects()
 	{
 		var object:Dynamic = read(AMF3, "0a0b010361040101");

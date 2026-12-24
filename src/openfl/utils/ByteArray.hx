@@ -1703,6 +1703,17 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readUTFBytes(length:Int):String
 	{
+		var text = __readText(length);
+		#if js
+		// As in Flash, the text ends at a zero byte. Other targets have always kept what follows
+		var end = text.indexOf("\x00");
+		if (end != -1) return text.substr(0, end);
+		#end
+		return text;
+	}
+
+	@:noCompletion private function __readText(length:Int):String
+	{
 		__checkAvailable(length);
 		// the position may be past the end
 		if (length == 0) return "";

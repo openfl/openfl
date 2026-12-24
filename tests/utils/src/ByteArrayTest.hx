@@ -50,6 +50,37 @@ class ByteArrayTest extends Test
 	}
 	#end
 
+	public function test_readUTFBytes_zero():Void
+	{
+		// Flash ends the text at a zero byte, and so does JavaScript. Elsewhere OpenFL has always read it whole
+		var whole = #if (flash || js) false #else true #end;
+		for (item in [["a\x00b", "a"], ["\x00", ""], ["\x00a", ""], ["ab\x00", "ab"], ["a\x00\x00b", "a"], ["abc", "abc"]])
+		{
+			var expected = whole ? item[0] : item[1];
+			var bytes = new ByteArray();
+			for (i in 0...item[0].length)
+			{
+				bytes.writeByte(StringTools.fastCodeAt(item[0], i));
+			}
+			bytes.position = 0;
+			Assert.equals(expected, bytes.readUTFBytes(bytes.length));
+			Assert.equals((bytes.length : Int), (bytes.position : Int));
+
+			bytes.position = 0;
+			Assert.equals(item[1], bytes.readMultiByte(bytes.length, "utf-8"));
+
+			bytes = new ByteArray();
+			bytes.writeShort(item[0].length);
+			for (i in 0...item[0].length)
+			{
+				bytes.writeByte(StringTools.fastCodeAt(item[0], i));
+			}
+			bytes.position = 0;
+			Assert.equals(expected, bytes.readUTF());
+			Assert.equals((bytes.length : Int), (bytes.position : Int));
+		}
+	}
+
 	public function test_lengthGrowthGivesBackBytes():Void
 	{
 		var byteArray = new ByteArray();
