@@ -71,7 +71,7 @@ class GeolocationTest extends Test
 
 		Assert.isFalse(Geolocation.isSupported);
 		// Lime's class for AIR does not turn into a String by itself
-		Assert.equals("granted", (#if flash cast #end Geolocation.permissionStatus : String));
+		Assert.equals("granted", (Geolocation.permissionStatus : String));
 
 		var geolocation = new Geolocation();
 		Assert.isTrue(geolocation.muted);
