@@ -489,6 +489,35 @@ class GraphicsTest extends Test
 		Assert.notNull(exists);
 	}
 
+	public function test_readGraphicsData_matrix()
+	{
+		var shape = new Shape();
+		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
+		shape.graphics.beginBitmapFill(new BitmapData(2, 2), matrix);
+		shape.graphics.drawRect(0, 0, 2, 2);
+		shape.graphics.beginGradientFill(GradientType.LINEAR, [0, 0xFFFFFF], [1, 1], [0, 255], matrix);
+		shape.graphics.drawRect(0, 0, 2, 2);
+		matrix.identity();
+
+		for (time in 0...2)
+		{
+			var matrices:Array<Matrix> = [];
+			for (data in shape.graphics.readGraphicsData())
+			{
+				if ((data is GraphicsBitmapFill)) matrices.push((cast data : GraphicsBitmapFill).matrix);
+				if ((data is GraphicsGradientFill)) matrices.push((cast data : GraphicsGradientFill).matrix);
+			}
+			Assert.equals(2, matrices.length);
+			for (read in matrices)
+			{
+				// AIR rounds the one of a gradient
+				Assert.same([1.0, 2, 3, 4, 5, 6], [read.a, read.b, read.c, read.d, read.tx, read.ty], true, 0.01);
+				// each time they are new ones
+				read.identity();
+			}
+		}
+	}
+
 	#if !flash
 	public function test_readGraphicsData_withoutMatrix()
 	{
