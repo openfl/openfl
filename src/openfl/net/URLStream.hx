@@ -166,19 +166,21 @@ class URLStream extends EventDispatcher implements IDataInput
 	}
 
 	/**
-		Immediately closes the stream and cancels the download operation. No
-		data can be read from the stream after the `close()` method is called.
+		Immediately closes the stream and cancels the download operation.
 
-		@throws IOError The stream could not be closed, or the stream was not
-						open.
+		In Flash no data can be read from the stream after the `close()` method
+		is called, and an error is thrown if the stream was not open. Here what
+		was downloaded before stays there to be read, and nothing happens if the
+		stream was not open.
 	**/
 	public function close():Void
 	{
-		__checkConnected();
+		if (!__connected) return;
+
 		__removeEventListeners();
 		__loader.close();
 		__connected = false;
-		__data = null;
+		if (__data.length == 0) __data = null;
 	}
 
 	/**
@@ -258,8 +260,10 @@ class URLStream extends EventDispatcher implements IDataInput
 		_always_ sent. If there is an error, the URLRequest object dispatches
 		an IOError event.
 
-		@param request A URLRequest object specifying the URL to download.
-		@throws TypeError     The request or its URL is `null`.
+		@param request A URLRequest object specifying the URL to download. If
+					   its URL is `null`, an `ioError` event is dispatched, where
+					   Flash throws an error.
+		@throws TypeError     The request is `null`.
 		@throws ArgumentError `URLRequest.requestHeader` objects may not
 							  contain certain prohibited HTTP request headers.
 							  For more information, see the URLRequestHeader
@@ -312,10 +316,6 @@ class URLStream extends EventDispatcher implements IDataInput
 		if (request == null)
 		{
 			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
-		}
-		if (request.url == null)
-		{
-			throw new TypeError("Error #2007: Parameter url must be non-null.", 2007);
 		}
 
 		__removeEventListeners();
@@ -500,13 +500,14 @@ class URLStream extends EventDispatcher implements IDataInput
 						 `bytesAvailable` property returns 0 even if data has
 						 been received, and any of the read methods throws an
 						 EOFError exception.
-		@throws IOError  An I/O error occurred on the stream, or the stream is
-						 not open.
 	**/
 	public function readObject():Dynamic
 	{
-		__getData().objectEncoding = objectEncoding;
-		return __getData().readObject();
+		// Flash throws an error
+		if (__data == null) return null;
+
+		__data.objectEncoding = objectEncoding;
+		return __data.readObject();
 	}
 
 	/**
@@ -660,17 +661,13 @@ class URLStream extends EventDispatcher implements IDataInput
 		__loader.removeEventListener(ProgressEvent.PROGRESS, loader_onProgressEvent);
 	}
 
-	@:noCompletion private function __checkConnected():Void
+	@:noCompletion private function __getData():ByteArray
 	{
-		if (!__connected)
+		if (__data == null)
 		{
 			throw new IOError("Error #2029: This URLStream object does not have a stream opened.", 2029);
 		}
-	}
 
-	@:noCompletion private function __getData():ByteArray
-	{
-		__checkConnected();
 		return __data;
 	}
 
@@ -742,7 +739,8 @@ class URLStream extends EventDispatcher implements IDataInput
 	// Get & Set Methods
 	private function get_bytesAvailable():UInt
 	{
-		return __getData().bytesAvailable;
+		// Flash throws an error without a stream
+		return __data != null ? __data.bytesAvailable : 0;
 	}
 
 	private function get_connected():Bool

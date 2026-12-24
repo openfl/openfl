@@ -284,8 +284,22 @@ class ServerSocketTest extends Test
 	public function test_objects_not_connected():Void
 	{
 		var socket = new Socket();
+		#if flash
 		Assert.raises(function() socket.writeObject(1), openfl.errors.IOError);
 		Assert.raises(function() socket.readObject(), openfl.errors.IOError);
+		#else
+		// OpenFL writes nothing and reads null, as it always has
+		for (encoding in ([socket.objectEncoding, AMF0, AMF3, HXSF, JSON] : Array<openfl.net.ObjectEncoding>))
+		{
+			socket.objectEncoding = encoding;
+			socket.writeObject(1);
+			Assert.isNull(socket.readObject());
+		}
+		Assert.isFalse(socket.connected);
+		// the others are errors as before
+		Assert.raises(function() socket.writeByte(1), openfl.errors.IOError);
+		Assert.raises(function() socket.readByte(), openfl.errors.IOError);
+		#end
 	}
 	#else
 	public function test_test()
