@@ -1,6 +1,9 @@
 package openfl.utils._internal;
 
 #if !flash
+import haxe.ds.IntMap;
+import haxe.ds.ObjectMap;
+import haxe.ds.StringMap;
 import haxe.io.Bytes;
 import haxe.Constraints.IMap;
 import openfl.utils.ByteArray;
@@ -15,6 +18,14 @@ import openfl.utils.ByteArray;
 @SuppressWarnings("checkstyle:Dynamic")
 class AMF3Writer extends AMFWriter
 {
+	/**
+		If a value that cannot be written is null rather than an error. It is
+		one within an object that OpenFL wrote as null, whatever it held, before
+		it could write what is in it: a Vector, an object of a class, or a map
+		that is not Haxe's usual one.
+	**/
+	@:noCompletion private var __isTolerant:Bool = false;
+
 	@:noCompletion private var __stringCount:Int;
 	@:noCompletion private var __strings:Map<String, Int>;
 	@:noCompletion private var __traits:Map<String, Int>;
@@ -33,6 +44,19 @@ class AMF3Writer extends AMFWriter
 	{
 		__writeText(name);
 		write(value);
+	}
+
+	@:noCompletion private function __getMember(object:Dynamic, name:String):Dynamic
+	{
+		try
+		{
+			return Reflect.getProperty(object, name);
+		}
+		catch (e:Dynamic)
+		{
+			// the getter of a property can throw an error of its own
+			return null;
+		}
 	}
 
 	@:noCompletion override private function __takesName(name:String):Bool
@@ -168,6 +192,9 @@ class AMF3Writer extends AMFWriter
 	{
 		if (__startObject(0x11, value)) return;
 
+		var isTolerant = __isTolerant;
+		if (!(value is IntMap) && !(value is ObjectMap) && !(value is StringMap)) __isTolerant = true;
+
 		var keys:Array<Dynamic> = [for (key in value.keys()) key];
 		__writeUInt29(keys.length << 1 | 1);
 		output.writeBoolean(__hasWeakKeys(value));
@@ -185,6 +212,8 @@ class AMF3Writer extends AMFWriter
 			}
 			write(value.get(key));
 		}
+
+		__isTolerant = isTolerant;
 	}
 
 	@:noCompletion private static function __hasWeakKeys(value:IMap<Dynamic, Dynamic>):Bool
@@ -199,8 +228,9 @@ class AMF3Writer extends AMFWriter
 	@:noCompletion override private function __writeExternalizable(value:IExternalizable, alias:String):Void
 	{
 		if (__startObject(0x0A, value)) return;
-		// an object that writes itself can only be read by a class that is known
-		if (alias == "") throw AMFWriter.__invalid();
+		// an object that writes itself can only be read by a class that is known. Flash throws an error for one without
+		// an alias, and here its class can be registered under its own name.
+		if (alias == "") alias = Type.getClassName(Type.getClass(value));
 		if (!__writeTraitsReference(alias))
 		{
 			output.writeByte(0x07);
@@ -230,7 +260,8 @@ class AMF3Writer extends AMFWriter
 
 	@:noCompletion override private function __writeNamespace():Void
 	{
-		throw AMFWriter.__invalid();
+		// Flash throws an error
+		__writeNull();
 	}
 
 	@:noCompletion override private function __writeNull():Void
@@ -268,21 +299,37 @@ class AMF3Writer extends AMFWriter
 			}
 		}
 
+		var isTolerant = __isTolerant;
+		if (Type.getClass(value) != null) __isTolerant = true;
+
 		for (name in sealedNames)
 		{
-			write(Reflect.getProperty(value, name));
+			write(__getMember(value, name));
 		}
 		if (isDynamic)
 		{
 			__writeDynamicProperties(value, dynamicNames);
 			output.writeByte(0x01);
 		}
+
+		__isTolerant = isTolerant;
 	}
 
 	@:noCompletion override private function __writeString(value:String):Void
 	{
 		output.writeByte(0x06);
 		__writeText(value);
+	}
+
+	@:noCompletion override private function __writeUnknown():Void
+	{
+		if (__isTolerant)
+		{
+			__writeNull();
+			return;
+		}
+
+		super.__writeUnknown();
 	}
 
 	@:noCompletion override private function __writeUndefined():Void
@@ -302,6 +349,9 @@ class AMF3Writer extends AMFWriter
 		// the alias of the element class, which a Vector of OpenFL does not know
 		if (!isInt && !isFloat) __writeText("");
 
+		var isTolerant = __isTolerant;
+		__isTolerant = true;
+
 		for (element in elements)
 		{
 			if (isInt)
@@ -317,6 +367,8 @@ class AMF3Writer extends AMFWriter
 				write(element);
 			}
 		}
+
+		__isTolerant = isTolerant;
 	}
 
 	@:noCompletion override private function __writeXML(value:Dynamic, markup:String):Void

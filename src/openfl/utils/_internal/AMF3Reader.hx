@@ -3,7 +3,6 @@ package openfl.utils._internal;
 #if !flash
 import openfl.errors.ArgumentError;
 import openfl.errors.RangeError;
-import openfl.errors.TypeError;
 import openfl.utils.ByteArray;
 import openfl.Vector;
 
@@ -75,7 +74,8 @@ class AMF3Reader extends AMFReader
 
 	@:noCompletion override private function __readName():String
 	{
-		return __readText();
+		var name = __readText();
+		return name != null ? name : "null";
 	}
 
 	@:noCompletion private function __addObject(object:Dynamic):Dynamic
@@ -99,7 +99,8 @@ class AMF3Reader extends AMFReader
 	@:noCompletion private function __readText():String
 	{
 		var header = __readUInt29();
-		if (header & 1 == 0) return AMFReader.__getReferenced(__strings, header >> 1);
+		// Flash throws an error for a reference to a string that there is not, and here it is null
+		if (header & 1 == 0) return header >> 1 < __strings.length ? __strings[header >> 1] : null;
 		if (header == 1) return "";
 		var text = input.readUTFBytes(header >> 1);
 		__strings.push(text);
@@ -108,7 +109,7 @@ class AMF3Reader extends AMFReader
 
 	@:noCompletion private function __readArray(length:Int):Dynamic
 	{
-		var name = __readText();
+		var name = __readName();
 
 		// an array of names only can be an object in Haxe, but no Array
 		if (length == 0 && name != "" && AMFDictionary.parseIndex(name) == null)
@@ -117,7 +118,7 @@ class AMF3Reader extends AMFReader
 			while (name != "")
 			{
 				Reflect.setField(object, name, read());
-				name = __readText();
+				name = __readName();
 			}
 			return object;
 		}
@@ -131,7 +132,7 @@ class AMF3Reader extends AMFReader
 		while (name != "")
 		{
 			AMFReader.__setElement(array, name, read());
-			name = __readText();
+			name = __readName();
 		}
 		for (i in 0...length)
 		{
@@ -160,8 +161,9 @@ class AMF3Reader extends AMFReader
 		__addObject(entries);
 		for (i in 0...length)
 		{
+			// Flash writes strings and objects as keys only, and throws an error for others
 			var key:Dynamic = read();
-			if (key == null || (key is Float) || (key is Bool)) throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+			if (key == null) key = "null";
 			// the value may refer to the dictionary, whose kind its keys tell
 			entries.set(key, null);
 			entries.set(key, read());
@@ -172,7 +174,8 @@ class AMF3Reader extends AMFReader
 
 	@:noCompletion override private function __getObject(reference:Int):Dynamic
 	{
-		var object:Dynamic = super.__getObject(reference);
+		// Flash throws an error for a reference to an object that there is not, and here it is null
+		var object:Dynamic = reference < __objects.length ? __objects[reference] : null;
 		return (object is AMFDictionary) ? (object : AMFDictionary).toMap() : object;
 	}
 
@@ -205,7 +208,9 @@ class AMF3Reader extends AMFReader
 	@:noCompletion private function __readObjectVector(length:Int):Dynamic
 	{
 		var fixed = input.readBoolean();
-		var type = openfl.Lib.__registeredClassAliases.get(__readText());
+		// the alias of the element class. A Vector of OpenFL does not know its own, and takes any value, where Flash
+		// throws an error for one of another class.
+		__readText();
 		__checkAvailable(length);
 
 		var vector = new Vector<{}>(length, fixed);
@@ -215,10 +220,6 @@ class AMF3Reader extends AMFReader
 		for (i in 0...length)
 		{
 			var value:Dynamic = read();
-			if (type != null && value != null && !#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (value, type))
-			{
-				throw new TypeError("Error #1034: Type Coercion failed: cannot convert " + Std.string(value) + " to " + Type.getClassName(type) + ".", 1034);
-			}
 			if ((value is Bool)) bools++;
 			vector[i] = value;
 		}
@@ -248,15 +249,17 @@ class AMF3Reader extends AMFReader
 		}
 		else
 		{
+			var alias = __readText();
 			traits = {
-				alias: __readText(),
+				alias: alias != null ? alias : "",
 				isDynamic: header & 4 != 0,
 				isExternalizable: header & 2 != 0,
 				names: []
 			};
-			for (i in 0...header >> 3)
+			// an object that reads itself has no names, whatever the number says
+			for (i in 0...(traits.isExternalizable ? 0 : header >> 3))
 			{
-				traits.names.push(__readText());
+				traits.names.push(__readName());
 			}
 			__traits.push(traits);
 		}
@@ -266,6 +269,9 @@ class AMF3Reader extends AMFReader
 		{
 			if (!(object is IExternalizable))
 			{
+				// Flash throws the error for a class that is known too
+				if (object != null || traits.alias == "") return __addObject(null);
+
 				throw new ArgumentError("Error #2173: Unable to read object in stream.  The class " + traits.alias
 					+ " does not implement flash.utils.IExternalizable but is aliased to an externalizable class.", 2173);
 			}
@@ -285,11 +291,11 @@ class AMF3Reader extends AMFReader
 		}
 		if (traits.isDynamic)
 		{
-			var name = __readText();
+			var name = __readName();
 			while (name != "")
 			{
 				AMFReader.__setMember(object, name, read());
-				name = __readText();
+				name = __readName();
 			}
 		}
 		return object;

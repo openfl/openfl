@@ -384,8 +384,46 @@ class AMFTest extends Test
 	public function test_write_namespace()
 	{
 		Assert.equals("0d", write(AMF0, new openfl.utils.Namespace("a")));
+		#if flash
 		Assert.equals(2004, errorID(function() write(AMF3, new openfl.utils.Namespace("a"))));
+		#else
+		// OpenFL writes null, as it always has
+		Assert.equals("01", write(AMF3, new openfl.utils.Namespace("a")));
+		Assert.equals("0905010104" + "01", write(AMF3, ([new openfl.utils.Namespace("a"), 1] : Array<Dynamic>)));
+		#end
 	}
+
+	#if !flash
+	public function test_write_haxe_objects()
+	{
+		// OpenFL wrote these as null in AMF3, whatever was in them. What cannot be written in one is null now
+		var list = new List<Dynamic>();
+		list.add(1);
+		list.add(haxe.ds.Option.None);
+		var buffer = new StringBuf();
+		buffer.add("a");
+
+		var vector = new Vector<Dynamic>();
+		vector.push(haxe.ds.Option.None);
+
+		for (value in ([list, ~/a/g, buffer, vector] : Array<Dynamic>))
+		{
+			Assert.equals(0, errorID(function() write(AMF3, value)));
+			var object:Dynamic = read(AMF3, write(AMF3, {a: value, b: 1}));
+			Assert.equals(1, object.b);
+			// and what is not within it is an error as before
+			Assert.equals(2004, errorID(function() write(AMF3, ([value, haxe.ds.Option.None] : Array<Dynamic>))));
+		}
+
+		Assert.equals("1003000101", write(AMF3, vector));
+
+		// So is a member whose getter fails
+		var broken:Dynamic = read(AMF3, write(AMF3, new AMFBroken()));
+		Assert.equals(1, broken.a);
+		Assert.isNull(broken.x);
+		Assert.isTrue(Reflect.hasField(broken, "x"));
+	}
+	#end
 
 	public function test_read_negative_zero()
 	{
@@ -572,21 +610,38 @@ class AMFTest extends Test
 
 	public function test_write_external_without_alias()
 	{
-		Assert.equals(2004, errorID(function() write(AMF3, new AMFExternalPlain())));
 		Assert.equals(2004, errorID(function() write(AMF0, new AMFExternalPlain())));
 
-		// what was written before the error stays
 		var bytes = new ByteArray();
 		bytes.objectEncoding = AMF3;
 		var values:Array<Dynamic> = [1, new AMFExternalPlain()];
+		#if flash
+		Assert.equals(2004, errorID(function() write(AMF3, new AMFExternalPlain())));
+
+		// what was written before the error stays
 		Assert.equals(2004, errorID(function() bytes.writeObject(values)));
 		Assert.equals("09050104010a", toHex(bytes));
 		Assert.equals(6, (bytes.position : Int));
+		#else
+		// OpenFL writes the name of the class instead, as it always has
+		bytes.writeObject(values);
+		var name = "21414d4645787465726e616c506c61696e";
+		Assert.equals("0905010401" + "0a07" + name, toHex(bytes));
+		#end
 
 		bytes = new ByteArray();
 		bytes.objectEncoding = AMF0;
 		Assert.equals(2004, errorID(function() bytes.writeObject(values)));
 		Assert.equals("0800000002000130003ff000000000000000013103", toHex(bytes));
+
+		#if !flash
+		// which can be read once it is an alias too
+		Assert.equals(2173, readError(AMF3, "0a07" + name));
+		Lib.registerClassAlias("AMFExternalPlain", AMFExternalPlain);
+		var plain:Array<Dynamic> = read(AMF3, "0905010401" + "0a07" + name);
+		Assert.equals(1, plain[0]);
+		Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (plain[1], AMFExternalPlain));
+		#end
 	}
 
 	public function test_output_values()
@@ -924,17 +979,43 @@ class AMFTest extends Test
 
 	public function test_read_bad_references()
 	{
-		Assert.equals(2006, readError(AMF3, "0600"));
-		Assert.equals(2006, readError(AMF3, "0a00"));
 		Assert.equals(2006, readError(AMF3, "0a01"));
-		Assert.equals(2006, readError(AMF3, "0900"));
 		Assert.equals(2006, readError(AMF0, "070000"));
+
+		for (hex in ["0600", "0a00", "0900", "0d00", "0f00", "1000", "1100", "0c00", "0800"])
+		{
+			#if flash
+			Assert.equals(2006, readError(AMF3, hex), hex);
+			#else
+			// OpenFL reads null, as it always has
+			Assert.isNull(read(AMF3, hex), hex);
+			#end
+		}
+
+		#if !flash
+		var array:Array<Dynamic> = read(AMF3, "0905010600060361");
+		Assert.isNull(array[0]);
+		Assert.equals("a", array[1]);
+		// where it is the name of a member, that is "null"
+		var object:Dynamic = read(AMF3, "0a0b0100040101");
+		Assert.equals("null", Reflect.fields(object).join(","));
+		Assert.equals(1, Reflect.field(object, "null"));
+		object = read(AMF3, "0a130100040" + "5");
+		Assert.equals(5, Reflect.field(object, "null"));
+		// and of a class, that is none
+		object = read(AMF3, "0a130003610405");
+		Assert.equals(5, object.a);
+		#end
 
 		// each value has tables of its own
 		var bytes = fromHex("06076162630600");
 		bytes.objectEncoding = AMF3;
 		Assert.equals("abc", bytes.readObject());
+		#if flash
 		Assert.equals(2006, errorID(function() bytes.readObject()));
+		#else
+		Assert.isNull(bytes.readObject());
+		#end
 		Assert.equals(7, (bytes.position : Int));
 	}
 
@@ -1010,8 +1091,16 @@ class AMFTest extends Test
 		var ones:Vector<AMFOne> = read(AMF3, "1005000d616c2e4f6e650a1300037a0405" + "01");
 		Assert.equals(5, ones[0].z);
 		Assert.isNull(ones[1]);
+		#if flash
 		Assert.equals(1034, readError(AMF3, "1003000d616c2e4f6e650405"));
 		Assert.equals(1034, readError(AMF3, "1003000d616c2e4f6e650a0b0101"));
+		#else
+		// a Vector of OpenFL holds any object
+		var others:Vector<Dynamic> = read(AMF3, "1005000d616c2e4f6e6504050a0b0103610401" + "01");
+		Assert.equals(2, (others.length : Int));
+		Assert.equals(5, others[0]);
+		Assert.equals(1, others[1].a);
+		#end
 	}
 
 	public function test_read_vector_elements()
@@ -1164,12 +1253,33 @@ class AMFTest extends Test
 		Assert.equals(1, count);
 
 		// only strings and objects are keys on the wire
+		#if flash
 		Assert.equals(2004, readError(AMF3, "11030004050401"));
 		Assert.equals(2004, readError(AMF3, "110300030401"));
 		Assert.equals(2004, readError(AMF3, "110300010401"));
 		Assert.equals(2004, readError(AMF3, "110300000401"));
 		Assert.equals(2004, readError(AMF3, "1103000540140000000000000401"));
+		#else
+		// OpenFL takes others as well
+		assertEntry("5", 1, read(AMF3, "11030004050401"));
+		assertEntry("true", 1, read(AMF3, "110300030401"));
+		assertEntry("null", 1, read(AMF3, "110300010401"));
+		assertEntry("null", 1, read(AMF3, "110300000401"));
+		assertEntry("5", 1, read(AMF3, "1103000540140000000000000401"));
+		assertEntry("null", 1, read(AMF3, "110300060004" + "01"));
+		#end
 	}
+
+	#if !flash
+	private static function assertEntry(key:String, value:Dynamic, map:Dynamic, ?pos:haxe.PosInfos):Void
+	{
+		var entries:haxe.Constraints.IMap<Dynamic, Dynamic> = map;
+		var keys = [for (key in entries.keys()) key];
+		Assert.equals(1, keys.length, null, pos);
+		Assert.equals(key, Std.string(keys[0]), null, pos);
+		Assert.equals(value, entries.get(keys[0]), null, pos);
+	}
+	#end
 
 	public function test_read_typed()
 	{
@@ -1246,17 +1356,32 @@ class AMFTest extends Test
 		// nothing writes such traits with names, but Flash Player reads them
 		var next = -1;
 		AMFExternal.reads = function(external, input) next = input.readByte();
+		#if flash
 		var external:AMFExternal = read(AMF3, "0a170d616c2e457874036103");
 		Assert.isTrue((external is AMFExternal));
 		Assert.equals(3, next);
 		read(AMF3, "0a0f0d616c2e45787405");
 		Assert.equals(5, next);
+		#else
+		// OpenFL reads none, as it always has, and as the description of AMF3 says
+		var external:AMFExternal = read(AMF3, "0a170d616c2e45787403");
+		Assert.isTrue((external is AMFExternal));
+		Assert.equals(3, next);
+		read(AMF3, "0a0f0d616c2e45787405");
+		Assert.equals(5, next);
+		#end
 	}
 
 	public function test_read_external_not_known()
 	{
 		Assert.equals(2173, readError(AMF3, "0a070b616c2e4e6f00000000"));
+		#if flash
 		Assert.equals(2173, readError(AMF3, "0a070d616c2e4f6e6500000000"));
+		#else
+		// OpenFL reads null for a class that is known, as it always has, and what follows is another value
+		Assert.isNull(read(AMF3, "0a070d616c2e4f6e65"));
+		Assert.isNull(read(AMF3, "0a0701"));
+		#end
 		try
 		{
 			read(AMF3, "0a070b616c2e4e6f00000000");
@@ -1401,7 +1526,9 @@ class AMFTest extends Test
 		{
 			Assert.equals(2030, readError(AMF3, hex), hex);
 		}
-		for (hex in ["0a7fffffff", "0affffffff", "0c7fffffff", "0cffffffff"])
+		// OpenFL reads an Array without elements for a length below 0, as it always has
+		Assert.equals(0, read(AMF0, "0affffffff").length);
+		for (hex in ["0a7fffffff", "0c7fffffff", "0cffffffff"])
 		{
 			Assert.equals(2030, readError(AMF0, hex), hex);
 		}
@@ -1484,7 +1611,14 @@ class AMFTest extends Test
 	{
 		Assert.equals(2007, errorID(function() Lib.registerClassAlias(null, AMFOne)));
 		Assert.equals(2007, errorID(function() Lib.registerClassAlias("n", null)));
+		#if flash
 		Assert.equals(2085, errorID(function() Lib.registerClassAlias("", AMFOne)));
+		#else
+		// OpenFL throws no error, as it never has
+		var alias = Lib.getClassByAlias("al.One");
+		Assert.equals(0, errorID(function() Lib.registerClassAlias("", AMFPlain)));
+		Assert.equals(alias, Lib.getClassByAlias("al.One"));
+		#end
 		Assert.equals(1014, errorID(function() Lib.getClassByAlias("nope")));
 		Assert.equals(2007, errorID(function() Lib.getClassByAlias(null)));
 	}
@@ -1603,6 +1737,26 @@ class AMFRtti
 	private var hidden:Int = 2;
 
 	public function new() {}
+}
+#end
+
+#if !flash
+class AMFBroken
+{
+	public var a:Int = 1;
+	public var x(get, set):Dynamic;
+
+	public function new() {}
+
+	private function get_x():Dynamic
+	{
+		throw "not now";
+	}
+
+	private function set_x(value:Dynamic):Dynamic
+	{
+		return value;
+	}
 }
 #end
 

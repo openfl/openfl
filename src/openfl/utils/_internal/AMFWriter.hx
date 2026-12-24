@@ -96,7 +96,7 @@ class AMFWriter
 				}
 				else if ((value is Enum))
 				{
-					throw __invalid();
+					__writeUnknown();
 				}
 				else
 				{
@@ -114,7 +114,7 @@ class AMFWriter
 				}
 
 			default:
-				throw __invalid();
+				__writeUnknown();
 		}
 	}
 
@@ -168,6 +168,14 @@ class AMFWriter
 	@:noCompletion private function __takesName(name:String):Bool
 	{
 		return true;
+	}
+
+	/**
+		Writes a value that AMF has no kind for, such as one of an Enum.
+	**/
+	@:noCompletion private function __writeUnknown():Void
+	{
+		throw __invalid();
 	}
 
 	@:noCompletion private function __writeInstance(value:Dynamic, type:Class<Dynamic>):Void
