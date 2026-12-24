@@ -837,10 +837,18 @@ class SoundTest extends Test
 		Assert.equals(-1, [for (event in events) event.type].indexOf("ioError"));
 		#else
 		Assert.equals("open progress", [for (event in events) event.type].join(" "));
-		var progress:ProgressEvent = cast events[1];
+		var progress:ProgressEvent = cast events[events.length - 1];
 		Assert.equals(244.0, progress.bytesLoaded);
 		Assert.equals(244.0, progress.bytesTotal);
 		#end
+
+		// The same for samples without a file
+		wave.position = 44;
+		sound.loadPCMFromByteArray(wave, 50, "short", false);
+		var progress:ProgressEvent = cast events[events.length - 1];
+		Assert.equals("progress", progress.type);
+		Assert.equals(100.0, progress.bytesLoaded);
+		Assert.equals(100.0, progress.bytesTotal);
 
 		for (event in events)
 		{
