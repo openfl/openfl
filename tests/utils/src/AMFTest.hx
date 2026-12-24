@@ -406,7 +406,10 @@ class AMFTest extends Test
 		var vector = new Vector<Dynamic>();
 		vector.push(haxe.ds.Option.None);
 
-		for (value in ([list, ~/a/g, buffer, vector] : Array<Dynamic>))
+		var enums = new haxe.ds.EnumValueMap<haxe.ds.Option<Int>, Dynamic>();
+		enums.set(haxe.ds.Option.Some(1), haxe.ds.Option.None);
+
+		for (value in ([list, ~/a/g, buffer, vector, enums] : Array<Dynamic>))
 		{
 			Assert.equals(0, errorID(function() write(AMF3, value)));
 			var object:Dynamic = read(AMF3, write(AMF3, {a: value, b: 1}));
@@ -417,11 +420,59 @@ class AMFTest extends Test
 
 		Assert.equals("1003000101", write(AMF3, vector));
 
+		// It wrote what is in an object without a class, and in a map of one of these three kinds, so a value
+		// that cannot be written was an error there
+		var names = new haxe.ds.StringMap<Dynamic>();
+		names.set("a", haxe.ds.Option.None);
+		var numbers = new haxe.ds.IntMap<Dynamic>();
+		numbers.set(1, haxe.ds.Option.None);
+
+		for (value in ([{a: haxe.ds.Option.None}, names, numbers] : Array<Dynamic>))
+		{
+			Assert.equals(2004, errorID(function() write(AMF3, value)));
+		}
+
+		// On Neko everything in a map with objects as its keys was null
+		var objects = new haxe.ds.ObjectMap<{}, Dynamic>();
+		objects.set({}, haxe.ds.Option.None);
+		#if neko
+		Assert.equals("1103000a0b010101", write(AMF3, objects));
+		#else
+		Assert.equals(2004, errorID(function() write(AMF3, objects)));
+		#end
+
 		// A member whose getter fails is null too
 		var broken:Dynamic = read(AMF3, write(AMF3, new AMFBroken()));
 		Assert.equals(1, broken.a);
 		Assert.isNull(broken.x);
 		Assert.isTrue(Reflect.hasField(broken, "x"));
+	}
+
+	public function test_write_external_without_alias_held()
+	{
+		// Flash throws an error for one, and OpenFL wrote it so that reading it was the error. It wrote null for
+		// each of these as a whole, which can be read, so the object is null in them
+		var external = new AMFExternalNameless();
+		var vector = new Vector<Dynamic>();
+		vector.push(external);
+		var holder = new AMFHolder();
+		holder.held = external;
+		var enums = new haxe.ds.EnumValueMap<haxe.ds.Option<Int>, Dynamic>();
+		enums.set(haxe.ds.Option.None, external);
+		AMFExternal.writes = function(_, output:IDataOutput) output.writeObject(external);
+		AMFExternal.reads = function(self, input:IDataInput) self.value = input.readObject();
+
+		for (value in ([vector, holder, enums, new AMFExternal(), {a: [vector]}] : Array<Dynamic>))
+		{
+			var hex = write(AMF3, ([value, 5] : Array<Dynamic>));
+			Assert.equals(-1, hex.indexOf(toHex(ByteArray.fromBytes(haxe.io.Bytes.ofString("Nameless")))), hex);
+			Assert.equals(5, (read(AMF3, hex) : Array<Dynamic>)[1]);
+		}
+
+		Assert.equals("1003000101", write(AMF3, vector));
+		Assert.isNull((read(AMF3, write(AMF3, new AMFExternal())) : AMFExternal).value);
+		var hex = write(AMF3, ([vector, external] : Array<Dynamic>));
+		Assert.equals("0905011003000101" + "0a07" + "27" + toHex(ByteArray.fromBytes(haxe.io.Bytes.ofString("AMFExternalNameless"))), hex);
 	}
 	#end
 
@@ -1604,6 +1655,15 @@ class AMFTest extends Test
 		Assert.equals("a", kept.readObject());
 		Assert.equals(5, bytes.bytesAvailable);
 		Assert.equals(256, bytes.readShort());
+
+		// It has a byte order of its own
+		bytes.position = 0;
+		bytes.readObject();
+		kept.endian = LITTLE_ENDIAN;
+		Assert.isTrue(kept.endian == LITTLE_ENDIAN);
+		Assert.equals(256, kept.readShort());
+		bytes.endian = BIG_ENDIAN;
+		Assert.isTrue(kept.endian == LITTLE_ENDIAN);
 		#end
 	}
 
@@ -1770,6 +1830,13 @@ class AMFPlain
 	public function new() {}
 }
 
+class AMFHolder
+{
+	public var held:Dynamic;
+
+	public function new() {}
+}
+
 class AMFOther
 {
 	public function new() {}
@@ -1916,6 +1983,15 @@ class AMFPropertyWriter implements IDynamicPropertyWriter
 }
 
 class AMFExternalPlain implements IExternalizable
+{
+	public function new() {}
+
+	public function readExternal(input:IDataInput):Void {}
+
+	public function writeExternal(output:IDataOutput):Void {}
+}
+
+class AMFExternalNameless implements IExternalizable
 {
 	public function new() {}
 

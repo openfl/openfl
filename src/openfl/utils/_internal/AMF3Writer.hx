@@ -23,6 +23,8 @@ class AMF3Writer extends AMFWriter
 		one within an object that OpenFL always wrote without an error, whatever
 		it held: a Vector, an object of a class or a map that is not Haxe's
 		usual one, which were null as a whole, and an object that writes itself.
+		So is an object that writes itself and has no alias, because reading it
+		would be an error where reading null was none.
 	**/
 	@:noCompletion private var __isTolerant:Bool = false;
 
@@ -193,7 +195,8 @@ class AMF3Writer extends AMFWriter
 		if (__startObject(0x11, value)) return;
 
 		var isTolerant = __isTolerant;
-		if (!(value is IntMap) && !(value is ObjectMap) && !(value is StringMap)) __isTolerant = true;
+		// What an ObjectMap held was always null on Neko, so nothing in one was an error there
+		if (!(value is IntMap) && !(value is StringMap) #if !neko && !(value is ObjectMap) #end) __isTolerant = true;
 
 		var keys:Array<Dynamic> = [for (key in value.keys()) key];
 		__writeUInt29(keys.length << 1 | 1);
@@ -227,10 +230,18 @@ class AMF3Writer extends AMFWriter
 
 	@:noCompletion override private function __writeExternalizable(value:IExternalizable, alias:String):Void
 	{
+		// An object that writes itself can only be read by a class that is known, and Flash throws an error for one
+		// without an alias. Here its class can be registered under its own name.
+		if (alias == "")
+		{
+			if (__isTolerant)
+			{
+				__writeNull();
+				return;
+			}
+			alias = Type.getClassName(Type.getClass(value));
+		}
 		if (__startObject(0x0A, value)) return;
-		// an object that writes itself can only be read by a class that is known. Flash throws an error for one without
-		// an alias, and here its class can be registered under its own name.
-		if (alias == "") alias = Type.getClassName(Type.getClass(value));
 		if (!__writeTraitsReference(alias))
 		{
 			output.writeByte(0x07);

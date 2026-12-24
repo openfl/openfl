@@ -153,6 +153,8 @@ class SharedObjectTest extends Test
 			Assert.equals(0, (sharedObject.size : Int));
 			sharedObject.data.f = function() {};
 			Assert.equals(0, (sharedObject.size : Int));
+			// so there is nothing to be written
+			Assert.isTrue(sharedObject.flush() == FLUSHED);
 			sharedObject.clear();
 		}
 	}
