@@ -133,9 +133,10 @@ class RegExpTest extends Test
 		Assert.isTrue(new RegExp("/a" + nul + "/g").test("/a" + nul + "/g"));
 		Assert.isTrue(new RegExp("/a/g" + nul).global);
 		// AIR 32: the source, and what follows its last slash as flags
-		for (source => flags in ["a//i" => "i", "\\//i/g" => "g", "///g" => "g", "/a/xgims" => "gimsx", "a(?P<" => "", "(?P<n" => "", "//" => "", "/" => ""])
+		var cases = ["a//i" => "i", "\\//i/g" => "g", "///g" => "g", "/a/xgims" => "gimsx", "a(?P<" => "", "(?P<n" => "", "//" => "", "/" => ""];
+		for (source in cases.keys())
 		{
-			Assert.equals("/" + source + "/" + flags, new RegExp(source).toString());
+			Assert.equals("/" + source + "/" + cases.get(source), new RegExp(source).toString());
 		}
 		// flags given, even empty, turn the rule off
 		Assert.equals("//abc/g/", new RegExp("/abc/g", "").toString());

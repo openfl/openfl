@@ -68,7 +68,18 @@ class Program3DSourcesTest extends Test
 		samplers("0 1 2", "uniform sampler2D u_tex0; uniform sampler2D u_tex1; uniform sampler2D u_tex2;", ["u_tex0", "u_tex1", "u_tex2"]);
 		// whatever the name is
 		samplers("0 1", "uniform sampler2D uImage0; uniform sampler2D uImage1;", ["uImage0", "uImage1"]);
-		samplers("1", "uniform sampler2D uImage1;", ["uImage1"]);
+	}
+
+	public function test_onlyOne()
+	{
+		// It read the texture 0 whatever its name was before the others had textures of their own
+		samplers("0", "uniform sampler2D uImage1;", ["uImage1"]);
+		samplers("0", "uniform sampler2D diffuse;", ["diffuse"]);
+		samplers("0", "uniform sampler2D tex15; uniform vec4 color2; // uniform sampler2D tex0;\n", ["tex15"]);
+		// in both programs
+		Assert.equals("tex3", Program3D.__getSamplerNames("uniform sampler2D tex3;", "uniform sampler2D tex3;").join(" "));
+		// With another one, even one that is not used, the numbers count
+		samplers("1", "uniform sampler2D uImage1; uniform sampler2D diffuse;", ["uImage1"]);
 	}
 
 	public function test_numbersInAnotherOrder()
@@ -304,7 +315,7 @@ class Program3DSourcesTest extends Test
 		gl.uniform1i(gl.getUniformLocation(program.__glProgram, "first"), 2);
 		Assert.equals("2 1", draw(2));
 		context.setProgram(other);
-		Assert.equals("1", draw(1));
+		Assert.equals("0", draw(1));
 		context.setProgram(program);
 		Assert.equals("2 1", draw(2));
 	}

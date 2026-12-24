@@ -25,7 +25,7 @@ class VideoStreamSettingsTest extends Test
 		}
 		catch (e:Dynamic)
 		{
-			Assert.isTrue(Std.isOfType(e, type), Std.string(e), pos);
+			Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (e, type), Std.string(e), pos);
 			Assert.equals(id, (e : Error).errorID, pos);
 			Assert.equals(message, (e : Error).message, pos);
 		}

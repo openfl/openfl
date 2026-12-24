@@ -577,7 +577,7 @@ import lime.media.AudioInputDevice;
 	// Get & Set Methods
 	@:noCompletion private static function get_isSupported():Bool
 	{
-		#if (lime >= "8.4.0" && lime_cffi)
+		#if ((lime >= "8.4.0") && lime_cffi)
 		// Lime says no while no microphone is connected
 		return true;
 		#elseif (lime >= "8.4.0")

@@ -345,9 +345,10 @@ class CharacterSetTest extends Test
 	public function test_lengthInsideCharacter():Void
 	{
 		// what comes after the length is left alone
-		for (name => values in ["shift_jis" => [0x61, 0x82, 0xA0], "gb2312" => [0x61, 0xB0, 0xA1], "utf-8" => [0x61, 0xC3, 0xA9]])
+		var cases = ["shift_jis" => [0x61, 0x82, 0xA0], "gb2312" => [0x61, 0xB0, 0xA1], "utf-8" => [0x61, 0xC3, 0xA9]];
+		for (name in cases.keys())
 		{
-			var bytes = bytesOf(values);
+			var bytes = bytesOf(cases.get(name));
 			var expected = name == "shift_jis" ? "61 30fb" : name == "utf-8" ? "61 fffd" : "61 3f";
 			Assert.equals(expected, hexOf(unitsOf(bytes.readMultiByte(2, name))), name);
 			Assert.equals(2, bytes.position, name);

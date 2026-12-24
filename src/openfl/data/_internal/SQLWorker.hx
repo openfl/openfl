@@ -2,8 +2,16 @@ package openfl.data._internal;
 
 #if !flash
 #if (cpp || neko)
+#if haxe4
 import sys.thread.Deque;
 import sys.thread.Thread;
+#elseif cpp
+import cpp.vm.Deque;
+import cpp.vm.Thread;
+#else
+import neko.vm.Deque;
+import neko.vm.Thread;
+#end
 #end
 
 /**

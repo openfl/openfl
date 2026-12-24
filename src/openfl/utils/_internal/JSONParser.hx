@@ -26,7 +26,8 @@ import openfl.utils.JSON;
 
 	@:noCompletion private var __index:Int;
 	@:noCompletion private var __length:Int;
-	#if !target.utf16
+	// Haxe 3 cannot read !target.utf16
+	#if target.utf16 #else
 	// a high surrogate given as an escape, waiting for its low surrogate
 	@:noCompletion private var __surrogate:Int = -1;
 	#end
@@ -418,7 +419,7 @@ import openfl.utils.JSON;
 		else
 		{
 			__addText(buffer, start, __index);
-			#if !target.utf16
+			#if target.utf16 #else
 			__flushSurrogate(buffer);
 			#end
 			__value = buffer.toString();
@@ -430,7 +431,7 @@ import openfl.utils.JSON;
 	@:noCompletion private function __addText(buffer:StringBuf, start:Int, end:Int):Void
 	{
 		if (end == start) return;
-		#if !target.utf16
+		#if target.utf16 #else
 		__flushSurrogate(buffer);
 		#end
 		buffer.addSub(__text, start, end - start);
@@ -464,7 +465,7 @@ import openfl.utils.JSON;
 		#end
 	}
 
-	#if !target.utf16
+	#if target.utf16 #else
 	@:noCompletion private static function __addCode(buffer:StringBuf, code:Int):Void
 	{
 		#if neko

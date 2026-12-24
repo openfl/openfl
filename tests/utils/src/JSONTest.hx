@@ -1058,10 +1058,12 @@ class JSONTest extends Test
 		var text:String = JSON.parse(JSON.stringify(date));
 		var pattern = ~/^Sat Feb 3 04:05:06 GMT[+-][0-9]{4} 2001$/;
 		Assert.isTrue(pattern.match(text), text);
+		#if haxe4
 		var offset = -date.getTimezoneOffset();
 		var zone = (offset < 0 ? "-" : "+") + StringTools.lpad(Std.string(Std.int(Math.abs(offset) / 60)), "0", 2)
 			+ StringTools.lpad(Std.string(Std.int(Math.abs(offset) % 60)), "0", 2);
 		Assert.equals("Sat Feb 3 04:05:06 GMT" + zone + " 2001", text);
+		#end
 		var late:String = JSON.parse(JSON.stringify(new Date(1999, 11, 31, 23, 59, 59)));
 		Assert.isTrue(StringTools.startsWith(late, "Fri Dec 31 23:59:59 GMT"), late);
 	}
@@ -1498,7 +1500,7 @@ private class SealedClass
 	@:noCompletion private var __privateProp:String = "Hidden";
 	#end
 	public var prop2:Bool;
-	public final MY_CONST:String = "Const val";
+	public #if haxe4 final #else var #end MY_CONST:String = "Const val";
 	#if !flash
 	public var myGetter(get, never):String;
 	#end
@@ -1536,9 +1538,9 @@ private class Struct
 	public var s1:Int = 0;
 	public var s2:Int = 0;
 	public var s3:Int = 0;
-	public final s4:Int = 0;
-	public final s5:Int = 0;
-	public final s6:Int = 0;
+	public #if haxe4 final #else var #end s4:Int = 0;
+	public #if haxe4 final #else var #end s5:Int = 0;
+	public #if haxe4 final #else var #end s6:Int = 0;
 	#if !flash
 	public var m1(get, never):Int;
 	public var m2(get, never):Int;
@@ -1574,7 +1576,7 @@ private class Base
 	#if !flash
 	@:noCompletion private var __privVar:Int = 3;
 	#end
-	public final baseConst:String = "bc";
+	public #if haxe4 final #else var #end baseConst:String = "bc";
 	#if !flash
 	public var baseGetter(get, never):String;
 	#end

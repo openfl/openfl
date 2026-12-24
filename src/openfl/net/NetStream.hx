@@ -1126,6 +1126,9 @@ class NetStream extends EventDispatcher
 	**/
 	public var videoCodec(default, null):Int = AppendedVideo.NO_VIDEO_CODEC;
 
+	// The name that videoCodec had by mistake until OpenFL 9.6
+	@:noCompletion @:dox(hide) @:deprecated("NetStream.videoCode is NetStream.videoCodec") public var videoCode(get, never):Int;
+
 	#if false
 	/**
 		For RTMFP connections, specifies whether video is sent with full
@@ -1201,6 +1204,7 @@ class NetStream extends EventDispatcher
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_speed (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_speed (v); }")
 			},
+			"videoCode": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_videoCode (); }")}
 		});
 	}
 	#end
@@ -2436,6 +2440,11 @@ class NetStream extends EventDispatcher
 		}
 
 		return value;
+	}
+
+	@:noCompletion private function get_videoCode():Int
+	{
+		return videoCodec;
 	}
 
 	@:noCompletion private function get_speed():Float

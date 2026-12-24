@@ -154,7 +154,14 @@ import openfl.utils.Namespace;
 	@:noCompletion private static function __dateString(date:Date):String
 	{
 		if (Math.isNaN(date.getTime())) return "Invalid Date";
+		#if haxe4
 		var offset = -date.getTimezoneOffset();
+		#else
+		// from the time of day here and in UTC, which leaves out the day: no more than 13 hours ahead or 10 behind
+		var offset = date.getHours() * 60 + date.getMinutes() - Math.floor(date.getTime() / 60000) % 1440;
+		while (offset > 780) offset -= 1440;
+		while (offset < -600) offset += 1440;
+		#end
 		var sign = offset < 0 ? "-" : "+";
 		if (offset < 0) offset = -offset;
 		return __days[date.getDay()] + " " + __months[date.getMonth()] + " " + date.getDate() + " " + __pad(date.getHours()) + ":"
@@ -451,6 +458,7 @@ import openfl.utils.Namespace;
 		{
 			var fields = Type.getInstanceFields(type);
 			var hidden:Array<String> = [];
+			#if (haxe_ver >= 4.1)
 			// an Error has a message, a name and an errorID, as in Flash, and
 			// not the other fields of the haxe.Exception that OpenFL's extends
 			var superClass = type;
@@ -468,6 +476,7 @@ import openfl.utils.Namespace;
 					if (StringTools.startsWith(field, "get_")) hidden.push(field.substr(4));
 				}
 			}
+			#end
 			properties = new ClassProperties(fields, hidden);
 			__classes.set(name, properties);
 		}

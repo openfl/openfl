@@ -110,7 +110,7 @@ class NetStreamTest extends Test
 		}
 		catch (e:Dynamic)
 		{
-			Assert.isTrue(Std.isOfType(e, type), Std.string(e), pos);
+			Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (e, type), Std.string(e), pos);
 			Assert.equals(id, (e : Error).errorID, pos);
 		}
 	}
@@ -123,7 +123,7 @@ class NetStreamTest extends Test
 		timer.run = function()
 		{
 			#if !flash
-			#if sys
+			#if (sys && haxe_ver >= 4.2)
 			@:privateAccess sys.thread.Thread.processEvents();
 			#end
 			// Without an application, nothing else makes frames, also when another test made a stage
@@ -169,6 +169,10 @@ class NetStreamTest extends Test
 		Assert.equals(0, stream.time);
 		Assert.isTrue(stream.useHardwareDecoder);
 		Assert.equals(2048, stream.videoCodec);
+		#if !flash
+		// The name it had until OpenFL 9.6
+		Assert.equals(2048, stream.videoCode);
+		#end
 	}
 
 	public function test_properties():Void
@@ -317,6 +321,9 @@ class NetStreamTest extends Test
 			Assert.floatEquals(0, stream.bufferLength, 0.001);
 			Assert.isTrue(stream.decodedFrames > 3);
 			Assert.equals(#if flash 2 #else 7 #end, stream.videoCodec);
+			#if !flash
+			Assert.equals(7, stream.videoCode);
+			#end
 			Assert.equals(128, stream.audioCodec);
 			Assert.equals(320, stream.info.metaData.width);
 			Assert.isFalse(stream.info.isLive);

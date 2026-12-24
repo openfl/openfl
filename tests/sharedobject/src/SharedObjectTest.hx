@@ -21,6 +21,17 @@ import utest.Test;
 
 class SharedObjectTest extends Test
 {
+	// Bytes.ofHex(), which came with Haxe 4
+	private static function bytesOf(hex:String):Bytes
+	{
+		var bytes = Bytes.alloc(hex.length >> 1);
+		for (i in 0...bytes.length)
+		{
+			bytes.set(i, Std.parseInt("0x" + hex.substr(i * 2, 2)));
+		}
+		return bytes;
+	}
+
 	#if (!flash && sys)
 	@:access(openfl.net.SharedObject)
 	public function setup()
@@ -221,14 +232,14 @@ class SharedObjectTest extends Test
 		sharedObject.clear();
 		sharedObject.data.a = 1;
 		sharedObject.flush();
-		File.saveBytes(pathOf("so3"), Bytes.ofHex(hex));
+		File.saveBytes(pathOf("so3"), bytesOf(hex));
 		Assert.raises(function() reopen("so3"), openfl.errors.EOFError);
 
 		// what is no shared object of this name counts as none
-		File.saveBytes(pathOf("so3"), Bytes.ofHex(hex + "00"));
+		File.saveBytes(pathOf("so3"), bytesOf(hex + "00"));
 		Assert.notNull(reopen("so3").data);
 		Assert.equals(0, Reflect.fields(reopen("so3").data).length);
-		File.saveBytes(pathOf("so3"), Bytes.ofHex("00"));
+		File.saveBytes(pathOf("so3"), bytesOf("00"));
 		Assert.equals(0, Reflect.fields(reopen("so3").data).length);
 		reopen("so3").clear();
 	}
@@ -266,7 +277,7 @@ class SharedObjectTest extends Test
 	private static function decode(encoding:Int, body:String, header:String = "5443534f000400000000"):Dynamic
 	{
 		var hex = header + "0003736f33" + "000000" + StringTools.hex(encoding, 2) + body;
-		return AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00bf" + StringTools.hex(hex.length >> 1, 8) + hex)));
+		return AMFSharedObject.decode("so3", ByteArray.fromBytes(bytesOf("00bf" + StringTools.hex(hex.length >> 1, 8) + hex)));
 	}
 
 	public function test_decode()
@@ -284,7 +295,7 @@ class SharedObjectTest extends Test
 		// the byte after a value may be another
 		Assert.equals(2, decode(3, "03610401050362040200").b);
 		// so may be the three before the encoding
-		data = AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00bf000000185443534f0004000000000003736f33010203030361040100")));
+		data = AMFSharedObject.decode("so3", ByteArray.fromBytes(bytesOf("00bf000000185443534f0004000000000003736f33010203030361040100")));
 		Assert.equals(1, data.a);
 	}
 
@@ -293,12 +304,12 @@ class SharedObjectTest extends Test
 		Assert.isNull(decode(3, "0361040100", "5443535f000400000000"));
 		Assert.isNull(decode(3, "0361040100", "5443534f000500000000"));
 		Assert.isNull(decode(3, "0361040100", "5443534f000400000001"));
-		Assert.isNull(AMFSharedObject.decode("other", ByteArray.fromBytes(Bytes.ofHex("00bf000000185443534f0004000000000003736f33000000030361040100"))));
+		Assert.isNull(AMFSharedObject.decode("other", ByteArray.fromBytes(bytesOf("00bf000000185443534f0004000000000003736f33000000030361040100"))));
 		// a length that is one too many, one too few, and another first byte
-		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00bf000000195443534f0004000000000003736f33000000030361040100"))));
-		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00bf000000175443534f0004000000000003736f33000000030361040100"))));
-		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("01bf000000185443534f0004000000000003736f33000000030361040100"))));
-		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(Bytes.ofHex("00"))));
+		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(bytesOf("00bf000000195443534f0004000000000003736f33000000030361040100"))));
+		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(bytesOf("00bf000000175443534f0004000000000003736f33000000030361040100"))));
+		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(bytesOf("01bf000000185443534f0004000000000003736f33000000030361040100"))));
+		Assert.isNull(AMFSharedObject.decode("so3", ByteArray.fromBytes(bytesOf("00"))));
 	}
 
 	public function test_decode_cut()
@@ -320,7 +331,7 @@ class SharedObjectTest extends Test
 		// neither an empty file nor another text is an error
 		for (hex in ["", "6162"])
 		{
-			File.saveBytes(pathOf("so3"), Bytes.ofHex(hex));
+			File.saveBytes(pathOf("so3"), bytesOf(hex));
 			Assert.notNull(reopen("so3").data);
 			Assert.equals(0, Reflect.fields(reopen("so3").data).length);
 		}

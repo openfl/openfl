@@ -70,7 +70,7 @@ class Plane3D
 		setRows(object, transform, worldTransform);
 
 		// The image's outline, cut at the near plane
-		polygon.resize(0);
+		clear(polygon);
 		polygon.push(0);
 		polygon.push(0);
 		polygon.push(width);
@@ -98,7 +98,7 @@ class Plane3D
 				var u0 = width * column / cells;
 				var u1 = width * (column + 1) / cells;
 
-				polygon.resize(0);
+				clear(polygon);
 				polygon.push(u0);
 				polygon.push(v0);
 				polygon.push(u1);
@@ -145,10 +145,19 @@ class Plane3D
 		out[11] = 0;
 	}
 
+	private static inline function clear(points:Array<Float>):Void
+	{
+		#if haxe4
+		points.resize(0);
+		#else
+		points.splice(0, points.length);
+		#end
+	}
+
 	// The polygon (u, v pairs) cut where near is below 0, into `out`
 	private static function clipNear(points:Array<Float>, out:Array<Float>):Void
 	{
-		out.resize(0);
+		clear(out);
 		var count = points.length >> 1;
 
 		for (i in 0...count)

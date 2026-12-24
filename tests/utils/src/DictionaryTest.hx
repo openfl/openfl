@@ -403,7 +403,7 @@ class DictionaryTest extends Test
 	}
 	#end
 
-	#if (haxe_ver >= 4.0 && !flash)
+	#if ((haxe_ver >= 4.0) && !flash)
 	public function test_anyKey_keyValueIterator()
 	{
 		var object = new DictionaryTestText();
@@ -421,7 +421,7 @@ class DictionaryTest extends Test
 	}
 	#end
 
-	#if (haxe_ver >= 4.0 && !flash && !openfljs)
+	#if ((haxe_ver >= 4.0) && !flash && !openfljs)
 	public function test_anyKey_copy_and_clear()
 	{
 		var object = new DictionaryTestText();
@@ -492,6 +492,25 @@ class DictionaryTest extends Test
 		Assert.isNull(dictionary.get(DictionaryTest));
 		Assert.equals("b", dictionary.get(String));
 	}
+
+	#if (!flash && !openfljs)
+	public function test_asObjectMap()
+	{
+		// As with a Map: both are the same, and changes to one show in the other
+		var key = new DictionaryTestKey();
+		var dictionary = new Dictionary<DictionaryTestKey, Int>();
+		dictionary[key] = 1;
+
+		var map:haxe.ds.ObjectMap<DictionaryTestKey, Int> = dictionary;
+		Assert.equals(1, map.get(key));
+		var other = new DictionaryTestKey();
+		map.set(other, 2);
+		Assert.equals(2, dictionary[other]);
+
+		dictionary = map;
+		Assert.equals(1, dictionary[key]);
+	}
+	#end
 }
 
 private class DictionaryTestKey

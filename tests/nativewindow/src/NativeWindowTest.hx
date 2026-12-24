@@ -203,7 +203,7 @@ class NativeWindowTest extends Test
 
 	public function test_supports():Void
 	{
-		#if (flash || (lime >= "8.4.0" && windows))
+		#if (flash || ((lime >= "8.4.0") && windows))
 		Assert.isTrue(NativeWindow.supportsNotification);
 		Assert.isTrue(NativeWindow.supportsTransparency);
 		#elseif (lime < "8.4.0")

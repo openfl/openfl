@@ -84,7 +84,7 @@ import openfl.xml._internal.E4XNode;
 	**/
 	public static function wrap(digits:String):String
 	{
-		return __writeObject((ByteArray.fromBytes(Bytes.ofHex(digits)) : ByteArrayData));
+		return __writeObject((ByteArray.fromBytes(__toBytes(digits)) : ByteArrayData));
 	}
 
 	/**
@@ -153,7 +153,7 @@ import openfl.xml._internal.E4XNode;
 			case "'":
 				return text.substr(1, text.length - 2).split("''").join("'");
 			case "X":
-				return Bytes.ofHex(text.substr(2, text.length - 3));
+				return __toBytes(text.substr(2, text.length - 3));
 			default:
 				var number = Std.parseFloat(text);
 				// not in one expression, which would be a Float again
@@ -282,6 +282,20 @@ import openfl.xml._internal.E4XNode;
 		bytes.objectEncoding = ObjectEncoding.AMF3;
 		bytes.writeObject(value);
 		return (bytes : Bytes).sub(0, bytes.length).toHex();
+	}
+
+	private static function __toBytes(digits:String):Bytes
+	{
+		#if haxe4
+		return Bytes.ofHex(digits);
+		#else
+		var bytes = Bytes.alloc(digits.length >> 1);
+		for (i in 0...bytes.length)
+		{
+			bytes.set(i, Std.parseInt("0x" + digits.substr(i * 2, 2)));
+		}
+		return bytes;
+		#end
 	}
 
 	/**

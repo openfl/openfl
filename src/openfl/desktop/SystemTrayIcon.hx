@@ -70,7 +70,7 @@ class SystemTrayIcon extends InteractiveIcon
 	@:noCompletion private var __trayIcon:TrayIcon;
 	#end
 
-	private function new()
+	@:noCompletion public function new()
 	{
 		super();
 	}

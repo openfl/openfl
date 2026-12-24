@@ -37,14 +37,14 @@ class XMLPropertyTest extends Test
 		var xml:Dynamic = new XML("<a><b>1</b></a>");
 		var list:Dynamic = (xml : XML).child("b");
 		var empty:Dynamic = (xml : XML).child("c");
-		Assert.isTrue(Std.isOfType(xml, E4XNode));
-		Assert.isFalse(Std.isOfType(xml, E4XList));
-		Assert.isTrue(Std.isOfType(list, E4XList));
-		Assert.isFalse(Std.isOfType(list, E4XNode));
-		Assert.isTrue(Std.isOfType(xml, IE4XObject));
-		Assert.isTrue(Std.isOfType(list, IE4XObject));
-		Assert.isTrue(Std.isOfType(empty, IE4XObject));
-		Assert.isFalse(Std.isOfType("<a/>", IE4XObject));
+		Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (xml, E4XNode));
+		Assert.isFalse(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (xml, E4XList));
+		Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (list, E4XList));
+		Assert.isFalse(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (list, E4XNode));
+		Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (xml, IE4XObject));
+		Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (list, IE4XObject));
+		Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (empty, IE4XObject));
+		Assert.isFalse(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end ("<a/>", IE4XObject));
 	}
 
 	public function test_untypedAccess():Void
@@ -165,7 +165,7 @@ class XMLPropertyTest extends Test
 		// whose name is not an XML name, which OpenFL does not create)
 		var x = new XML("<a><b/></a>");
 		var attributes:Dynamic = x.getProperty(0, true);
-		Assert.isTrue(Std.isOfType(attributes, E4XList));
+		Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (attributes, E4XList));
 		Assert.equals(0, (attributes : XMLList).length());
 		var list = x.child("b");
 		Assert.equals(0, (list.getProperty(0, true) : XMLList).length());

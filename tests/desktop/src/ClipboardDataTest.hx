@@ -18,12 +18,12 @@ import lime.app.Application as LimeApplication;
 import lime.system.Clipboard as LimeClipboard;
 import lime.system.ClipboardFormat as LimeClipboardFormat;
 #end
-#if (!flash && lime >= "8.4.0" && !(js && html5))
+#if (!flash && (lime >= "8.4.0") && !(js && html5))
 import lime.graphics.Image;
 import lime.system.Clipboard as LimeClipboard;
 import lime.system.ClipboardFormat as LimeClipboardFormat;
 #end
-#if (!flash && lime && lime < "8.4.0" && !(js && html5))
+#if (!flash && lime && (lime < "8.4.0") && !(js && html5))
 import lime.system.Clipboard as LimeClipboard;
 #end
 #if air
@@ -526,7 +526,7 @@ class ClipboardDataTest extends Test
 		});
 	}
 
-	#if (!flash && lime >= "8.4.0" && !(js && html5))
+	#if (!flash && (lime >= "8.4.0") && !(js && html5))
 	// Puts data on the system's clipboard as another application would, and is false where there is no such clipboard, as
 	// in a program without a window
 	private function putThere(items:Array<{format:LimeClipboardFormat, data:Dynamic}>):Bool
@@ -650,7 +650,7 @@ class ClipboardDataTest extends Test
 	}
 	#end
 
-	#if (!flash && lime && lime < "8.4.0" && !(js && html5))
+	#if (!flash && lime && (lime < "8.4.0") && !(js && html5))
 	public function test_generalClipboard_noticesTheTextOfOthers()
 	{
 		var general = Clipboard.generalClipboard;

@@ -5,7 +5,7 @@
 	"tags": ["openfl", "lime", "flash"],
 	"description": "The \"Open Flash Library\" for fast 2D development",
 	"version": "9.7.0",
-	"releasenote": "Various bug fixes",
+	"releasenote": "3D display objects, video, camera and microphone on native targets, SQLite databases, menus, drag and drop, web views, XML, RegExp, JSON, and more",
 	"contributors": [
 		"singmajesty",
 		"bowlerhat",
