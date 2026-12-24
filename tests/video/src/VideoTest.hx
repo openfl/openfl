@@ -38,6 +38,16 @@ class VideoTest extends Test
 
 	public function test_negativeSize()
 	{
+		#if !flash
+		// OpenFL has never thrown an error
+		new Video(-1, 0);
+		new Video(0, -1);
+		var video = new Video(-5, -6);
+		Assert.equals(0, video.videoWidth);
+		video.width = 10;
+		video.height = 12;
+		check(video, 10, 12, 2, 2);
+		#else
 		for (size in [[-1, 0], [0, -1]])
 		{
 			try
@@ -51,6 +61,7 @@ class VideoTest extends Test
 				Assert.equals(2006, (e : Error).errorID);
 			}
 		}
+		#end
 	}
 
 	public function test_deblocking()

@@ -858,9 +858,6 @@ class NetStream extends EventDispatcher
 		event object (in this case the `info` object) is populated with the
 		data. See the class example at the end of the NetStream class, which
 		shows the assignment of a subclass instance to the `client` property.
-
-		@throws TypeError The `client` property must be set to a non-null
-						  object.
 	**/
 	public var client(get, set):Dynamic;
 
@@ -1247,15 +1244,10 @@ class NetStream extends EventDispatcher
 						  If you include this parameter in your constructor
 						  statement but pass a value of `null`, the value is
 						  set to `"connectToFMS"`.
-		@throws ArgumentError The NetConnection instance is not connected.
-		@throws TypeError     `connection` is `null`.
 	**/
 	public function new(connection:NetConnection, peerID:String = null):Void
 	{
 		super();
-
-		if (connection == null) throw new TypeError("Error #2007: Parameter connection must be non-null.", 2007);
-		if (!connection.connected) throw new ArgumentError("Error #2126: NetConnection object must be connected.", 2126);
 
 		__client = this;
 		__connection = connection;
@@ -2178,6 +2170,9 @@ class NetStream extends EventDispatcher
 	// Calls a method of the client that stands for data of the video. Without one the stream says so.
 	@:noCompletion private function __callClient(name:String, p1:Dynamic, p2:Dynamic = null):Void
 	{
+		// Flash throws an error for a client that is null
+		if (__client == null) return;
+
 		var error:Dynamic = null;
 		var handler:Dynamic = Reflect.field(__client, name);
 
@@ -2218,7 +2213,8 @@ class NetStream extends EventDispatcher
 		if (__isAppending) return;
 
 		var event = new NetStatusEvent(NetStatusEvent.NET_STATUS, false, false, {code: code});
-		__connection.dispatchEvent(event);
+		// Flash throws an error for a stream without a connection
+		if (__connection != null) __connection.dispatchEvent(event);
 		dispatchEvent(event);
 	}
 
@@ -2386,8 +2382,6 @@ class NetStream extends EventDispatcher
 
 	@:noCompletion private function set_client(value:Dynamic):Dynamic
 	{
-		if (value == null) throw new TypeError("Error #2004: One of the parameters is invalid.", 2004);
-
 		return __client = value;
 	}
 

@@ -52,9 +52,14 @@ class NetStreamTest extends Test
 	{
 		var connection = new NetConnection();
 		connection.connect(null);
-		stream = new NetStream(connection);
-		stream.soundTransform = new SoundTransform(0);
+		use(new NetStream(connection));
 		stream.client = {};
+	}
+
+	private function use(stream:NetStream):Void
+	{
+		this.stream = stream;
+		stream.soundTransform = new SoundTransform(0);
 		codes = [];
 		infos = [];
 		stream.addEventListener(NetStatusEvent.NET_STATUS, function(event)
@@ -145,9 +150,97 @@ class NetStreamTest extends Test
 
 	public function test_new():Void
 	{
+		#if flash
 		check(TypeError, 2007, function() new NetStream(null));
 		check(ArgumentError, 2126, function() new NetStream(new NetConnection()));
+		#else
+		// OpenFL has never thrown an error for these
+		for (connection in [null, new NetConnection()])
+		{
+			use(new NetStream(connection));
+			Assert.equals(stream, stream.client);
+			Assert.isTrue(stream.info.isLive);
+			test_idle();
+			stream.close();
+			Assert.equals(0, stream.time);
+		}
+		#end
 	}
+
+	#if (!flash && (sys || (js && html5)) && lime >= "8.4.0")
+	private function playWithout(connection:NetConnection, client:Dynamic, done:Void->Void):Void
+	{
+		var heard:Array<String> = [];
+		if (connection != null)
+		{
+			connection.addEventListener(NetStatusEvent.NET_STATUS, function(event) heard.push(event.info.code));
+		}
+		use(new NetStream(connection));
+		stream.client = client;
+		var video = new Video();
+		video.attachNetStream(stream);
+		#if sys
+		var file = createFile();
+		#else
+		var bytes:haxe.io.Bytes = SampleVideo.file();
+		var file = js.html.URL.createObjectURL(new js.html.Blob([bytes.getData()], {type: "video/mp4"}));
+		#end
+		stream.play(file);
+
+		wait(function() return stream.time > 0.3, function()
+		{
+			Assert.isTrue(stream.time > 0.3);
+			Assert.equals(320, video.videoWidth);
+			Assert.equals(180, video.videoHeight);
+			stream.pause();
+			stream.seek(0.1);
+			stream.resume();
+
+			wait(function() return has("NetStream.Play.Stop"), function()
+			{
+				Assert.isTrue(has("NetStream.Play.Start"));
+				#if (js && html5)
+				// The connection hears it too in a browser, whether it is connected or not
+				if (connection != null) Assert.isTrue(heard.indexOf("NetStream.Play.Start") != -1);
+				#end
+				stream.close();
+				Assert.equals(0, video.videoWidth);
+				#if sys
+				directory.deleteDirectory(true);
+				directory = null;
+				#else
+				js.html.URL.revokeObjectURL(file);
+				#end
+				done();
+			});
+		});
+	}
+
+	@:timeout(60000)
+	public function test_play_not_connected(async:Async):Void
+	{
+		playWithout(new NetConnection(), {}, function() async.done());
+	}
+
+	@:timeout(60000)
+	public function test_play_without_connection(async:Async):Void
+	{
+		playWithout(null, {}, function() async.done());
+	}
+
+	// Flash throws an error for a client that is null
+	@:timeout(60000)
+	public function test_play_without_client(async:Async):Void
+	{
+		var connection = new NetConnection();
+		connection.connect(null);
+		playWithout(connection, null, function()
+		{
+			Assert.isNull(stream.client);
+			async.done();
+		});
+	}
+	#end
 
 	public function test_defaults():Void
 	{
@@ -186,7 +279,12 @@ class NetStreamTest extends Test
 
 		stream.useHardwareDecoder = false;
 		Assert.isFalse(stream.useHardwareDecoder);
+		#if flash
 		check(TypeError, 2004, function() stream.client = null);
+		#else
+		stream.client = null;
+		Assert.isNull(stream.client);
+		#end
 	}
 
 	// Nothing plays yet

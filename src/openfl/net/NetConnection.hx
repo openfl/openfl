@@ -556,8 +556,10 @@ class NetConnection extends EventDispatcher
 					   connections do not use.
 		@throws ArgumentError The URI passed to the `command` parameter is
 							  improperly formatted.
-		@throws Error         `connect()` was called from within a `netStatus`
-							  event handler, which is not allowed.
+		@throws Error         `connect()` was called with an address from within
+							  a `netStatus` event handler, which is not
+							  allowed. In Flash, `null` is not allowed there
+							  either.
 		@throws SecurityError Local-with-filesystem SWF files cannot
 							  communicate with the Internet. You can avoid
 							  this problem by reclassifying the SWF file as
@@ -579,7 +581,7 @@ class NetConnection extends EventDispatcher
 		{
 			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
-		if (__statusEventCount > 0)
+		if (command != null && __statusEventCount > 0)
 		{
 			throw new Error("Error #2132: NetConnection.connect cannot be called from a netStatus event handler.", 2132);
 		}
