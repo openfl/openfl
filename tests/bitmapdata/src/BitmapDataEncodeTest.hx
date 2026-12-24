@@ -90,6 +90,8 @@ class BitmapDataEncodeTest extends Test
 			[4, 4, 0, 2],
 			[4, 4, 2, 0],
 			[4, 4, -2, -2],
+			[0, 0, 4, Math.NaN],
+			#if flash
 			[8, 0, 1, 1],
 			[0, 8, 1, 1],
 			[-5, 0, 5, 3],
@@ -97,18 +99,63 @@ class BitmapDataEncodeTest extends Test
 			[0.6, 0.6, 0.6, 0.6],
 			[7.6, 7.6, 3, 3],
 			[Math.NaN, 0, 4, 4],
-			[0, 0, 4, Math.NaN]
+			#end
 		];
 		for (area in areas)
 		{
-			// before the compressor is looked at, but after null is
 			var rect = new Rectangle(area[0], area[1], area[2], area[3]);
 			Assert.equals("ArgumentError 2006 Error #2006: The supplied index is out of bounds.", errorOf(bitmapData, rect, new PNGEncoderOptions()),
 				area.join(","));
+			#if flash
+			// before the compressor is looked at, but after null is
 			Assert.equals("ArgumentError 2006 Error #2006: The supplied index is out of bounds.", errorOf(bitmapData, rect, {}));
 			Assert.equals("TypeError 2007 Error #2007: Parameter compressor must be non-null.", errorOf(bitmapData, rect, null));
+			#end
 		}
 	}
+
+	#if !flash
+	public function test_rect_outside()
+	{
+		// Flash refuses these. OpenFL gives an image of the area's size, as it always has, and what is not in
+		// the BitmapData is transparent
+		var areas:Array<Array<Float>> = [
+			[8, 0, 1, 1],
+			[0, 8, 1, 1],
+			[-5, 0, 5, 3],
+			[0, -5, 3, 5],
+			[7.6, 7.6, 3, 3],
+			[20, 20, 2.1, 1.1]
+		];
+		var sizes = [[1, 1], [1, 1], [5, 3], [3, 5], [3, 3], [3, 2]];
+
+		for (transparent in [true, false])
+		{
+			var bitmapData = numbered(transparent);
+
+			for (i in 0...areas.length)
+			{
+				var png = bitmapData.encode(new Rectangle(areas[i][0], areas[i][1], areas[i][2], areas[i][3]), new PNGEncoderOptions());
+				Assert.equals(sizes[i].join("x"), sizeOf(png), areas[i].join(","));
+				var empty = new BitmapData(sizes[i][0], sizes[i][1], true, 0);
+				assertBytes(empty.encode(empty.rect, new PNGEncoderOptions()), png, areas[i].join(","));
+			}
+
+			// A corner of a pixel stands for one
+			var png = bitmapData.encode(new Rectangle(0.6, 0.6, 0.6, 0.6), new PNGEncoderOptions());
+			var pixel = new BitmapData(1, 1, true, 0xFF010100);
+			assertBytes(pixel.encode(pixel.rect, new PNGEncoderOptions()), png);
+		}
+
+		Assert.isNull(numbered().encode(new Rectangle(9, 9, 1, 1), {}));
+		Assert.isNull(numbered().encode(new Rectangle(0, 0, 0, 0), null));
+	}
+
+	private static function assertBytes(expected:ByteArray, actual:ByteArray, ?message:String, ?pos:haxe.PosInfos):Void
+	{
+		Assert.equals(Std.string([for (i in 0...expected.length) expected[i]]), Std.string([for (i in 0...actual.length) actual[i]]), message, pos);
+	}
+	#end
 
 	private function checkPixels(area:Rectangle, transparent:Bool, first:Int, last:Int, async:Async):Void
 	{
@@ -175,21 +222,37 @@ class BitmapDataEncodeTest extends Test
 		var usual:Int = bitmapData.encode(bitmapData.rect, new JPEGEncoderOptions()).length;
 		Assert.equals(lengths[2], usual);
 
-		var byteArray = new ByteArray();
 		for (quality in [-1, 101, 500])
 		{
+			var byteArray = new ByteArray();
+			#if flash
 			Assert.equals("RangeError 2006 Error #2006: The supplied index is out of bounds.",
 				errorOf(bitmapData, bitmapData.rect, new JPEGEncoderOptions(quality), byteArray));
+			Assert.isTrue(byteArray.length == 0);
+			#else
+			// OpenFL takes any quality, as it always has
+			Assert.equals(byteArray, bitmapData.encode(bitmapData.rect, new JPEGEncoderOptions(quality), byteArray));
+			Assert.equals(0xFF, byteArray[0]);
+			Assert.equals(0xD8, byteArray[1]);
+			#end
 		}
-		Assert.isTrue(byteArray.length == 0);
 	}
 
 	public function test_null()
 	{
 		var bitmapData = numbered();
+		#if flash
 		Assert.equals("TypeError 2007 Error #2007: Parameter rectangle must be non-null.", errorOf(bitmapData, null, new PNGEncoderOptions()));
 		Assert.equals("TypeError 2007 Error #2007: Parameter rectangle must be non-null.", errorOf(bitmapData, null, null));
 		Assert.equals("TypeError 2007 Error #2007: Parameter compressor must be non-null.", errorOf(bitmapData, bitmapData.rect, null));
+		#else
+		// OpenFL gives nothing, as it always has
+		var byteArray = new ByteArray();
+		Assert.isNull(bitmapData.encode(null, new PNGEncoderOptions(), byteArray));
+		Assert.isNull(bitmapData.encode(null, null, byteArray));
+		Assert.isNull(bitmapData.encode(bitmapData.rect, null, byteArray));
+		Assert.isTrue(byteArray.length == 0);
+		#end
 	}
 
 	public function test_compressor()
@@ -205,8 +268,13 @@ class BitmapDataEncodeTest extends Test
 		compressors.push(new JPEGXREncoderOptions(20, cast "bogus"));
 		for (compressor in compressors)
 		{
+			#if flash
 			Assert.equals("ArgumentError 2004 Error #2004: One of the parameters is invalid.",
 				errorOf(bitmapData, bitmapData.rect, compressor, byteArray));
+			#else
+			// OpenFL gives nothing, as it always has
+			Assert.isNull(bitmapData.encode(bitmapData.rect, compressor, byteArray));
+			#end
 		}
 		Assert.isTrue(byteArray.length == 1);
 		Assert.isTrue(byteArray.position == 1);
@@ -216,8 +284,14 @@ class BitmapDataEncodeTest extends Test
 	{
 		var bitmapData = numbered();
 		bitmapData.dispose();
+		#if flash
 		Assert.equals("ArgumentError 2015 Error #2015: Invalid BitmapData.", errorOf(bitmapData, new Rectangle(0, 0, 1, 1), new PNGEncoderOptions()));
 		Assert.equals("ArgumentError 2015 Error #2015: Invalid BitmapData.", errorOf(bitmapData, null, null));
+		#else
+		// OpenFL gives nothing, as it always has
+		Assert.isNull(bitmapData.encode(new Rectangle(0, 0, 1, 1), new PNGEncoderOptions()));
+		Assert.isNull(bitmapData.encode(null, null));
+		#end
 	}
 
 	#if !flash

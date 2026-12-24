@@ -12,7 +12,6 @@ import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
-import openfl.errors.RangeError;
 import openfl.errors.TypeError;
 import openfl.filters.BitmapFilter;
 import openfl.geom.ColorTransform;
@@ -1274,61 +1273,60 @@ class BitmapData implements IBitmapDrawable
 		```
 
 		_OpenFL target support:_ OpenFL has no JPEG XR encoder, so a
-		JPEGXREncoderOptions is refused like any other object that is no
+		JPEGXREncoderOptions gives `null` like any other object that is no
 		compressor.
 
 		@param	rect	The area of the BitmapData object to compress. The part of it that
-		is outside of the BitmapData is left out.
+		is outside of the BitmapData is left out. An area that is all outside gives
+		transparent pixels, where Flash throws an error.
 		@param	compressor	The compressor type to use. Valid values are:
 		flash.display.PNGEncoderOptions, flash.display.JPEGEncoderOptions, and
 		flash.display.JPEGXREncoderOptions.
 		@param	byteArray	The output ByteArray to hold the encoded image, which is written
 		at its position.
-		@return	A ByteArray containing the encoded image.
-		@throws	ArgumentError	The BitmapData is disposed (#2015), no pixel of it is in the
-		area (#2006), or the compressor cannot be used (#2004).
-		@throws	RangeError	The quality of the JPEGEncoderOptions is above 100 (#2006).
-		@throws	TypeError	The rect or the compressor is `null` (#2007).
+		@return	A ByteArray containing the encoded image, or `null`, where Flash throws an
+		error, when the BitmapData is disposed, the rect is `null` or the compressor cannot
+		be used.
+		@throws	ArgumentError	The rect has no width or no height (#2006).
 
 		@see [Compressing bitmap data](https://books.openfl.org/openfl-developers-guide/working-with-bitmaps/compressing-bitmap-data.html)
 	**/
 	public function encode(rect:Rectangle, compressor:Object, byteArray:ByteArray = null):ByteArray
 	{
-		if (!__isValid) throw new ArgumentError("Error #2015: Invalid BitmapData.", 2015);
-		if (rect == null) throw new TypeError("Error #2007: Parameter rectangle must be non-null.", 2007);
-		if (compressor == null) throw new TypeError("Error #2007: Parameter compressor must be non-null.", 2007);
+		#if lime
+		// Flash throws an error for each of these, but for pixels that are only on the graphics processor
+		var jpeg:JPEGEncoderOptions = (compressor is JPEGEncoderOptions) ? compressor : null;
+		if (!readable || rect == null || (jpeg == null && !(compressor is PNGEncoderOptions))) return null;
 
 		var left = Math.max(0, __roundToEven(rect.left));
 		var top = Math.max(0, __roundToEven(rect.top));
 		var area = new Rectangle(left, top, Math.min(width, __roundToEven(rect.right)) - left, Math.min(height, __roundToEven(rect.bottom)) - top);
+		var withAlpha = transparent;
+
 		// written so that NaN is refused too
-		if (!(area.width > 0 && area.height > 0)) throw new ArgumentError("Error #2006: The supplied index is out of bounds.", 2006);
-
-		#if lime
-		var jpeg:JPEGEncoderOptions = (compressor is JPEGEncoderOptions) ? compressor : null;
-		if (jpeg != null || (compressor is PNGEncoderOptions))
+		if (!(area.width > 0 && area.height > 0))
 		{
-			if (jpeg != null && (jpeg.quality < 0 || jpeg.quality > 100))
-			{
-				throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
-			}
-			if (!readable) return null;
+			if (!(rect.width > 0 && rect.height > 0)) throw new ArgumentError("Error #2006: The supplied index is out of bounds.", 2006);
 
-			var image = this.image;
-			if (!area.equals(this.rect))
-			{
-				var part = new BitmapData(Std.int(area.width), Std.int(area.height), transparent, 0);
-				part.copyPixels(this, area, new Point());
-				image = part.image;
-			}
-
-			if (byteArray == null) byteArray = new ByteArray();
-			byteArray.writeBytes(ByteArray.fromBytes(jpeg != null ? image.encode(JPEG, jpeg.quality) : image.encode(PNG)));
-			return byteArray;
+			// Flash refuses an area with no pixel in it. Here it gives an image of the area's size.
+			area.setTo(-Math.round(-rect.x), -Math.round(-rect.y), Math.ceil(rect.width), Math.ceil(rect.height));
+			withAlpha = true;
 		}
-		#end
 
-		throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		var image = this.image;
+		if (!area.equals(this.rect))
+		{
+			var part = new BitmapData(Std.int(area.width), Std.int(area.height), withAlpha, 0);
+			part.copyPixels(this, area, new Point());
+			image = part.image;
+		}
+
+		if (byteArray == null) byteArray = new ByteArray();
+		byteArray.writeBytes(ByteArray.fromBytes(jpeg != null ? image.encode(JPEG, jpeg.quality) : image.encode(PNG)));
+		return byteArray;
+		#else
+		return null;
+		#end
 	}
 
 	/**
