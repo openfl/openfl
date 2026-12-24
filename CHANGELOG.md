@@ -58,7 +58,7 @@ Changelog
 - Fixed extra line drawn by `Graphics` after `drawRect()`, `drawCircle()`, and similar methods with a fill.
 - Fixed draw commands in `Graphics` changing when a `Matrix` or `Vector` parameter is modified and used again.
 - Fixed many issues with `scale9Grid`, including negative scale, hit tests, gradients, `drawTriangles()`, `drawQuads()`, and grids with `x` or `y` that isn't `0.0`.
-- Fixed linear gradients with a skewed matrix, and radial gradients with an elliptical matrix on native targets that use Cairo.
+- Fixed linear gradients with a skewed matrix, and radial gradient fills with an elliptical matrix. On HTML5 target, strokes with a radial gradient are still circular.
 - Fixed intersecting fills and color transforms when `Graphics` is rendered in hardware.
 - Fixed blurry `Bitmap` when the stage is scaled up and `smoothing` is `false`.
 - Fixed `BlendMode.DARKEN` and `BlendMode.LIGHTEN` on webassembly target.
