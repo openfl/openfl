@@ -1,6 +1,9 @@
 package;
 
 import openfl.errors.Error;
+import openfl.events.Event;
+import openfl.events.IOErrorEvent;
+import openfl.events.ProgressEvent;
 import openfl.media.Sound;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
@@ -143,7 +146,10 @@ class SoundTest extends Test
 		}
 		catch (e:Dynamic)
 		{
-			return cast(e, Error).errorID;
+			var error = cast(e, Error);
+			if (error.errorID == 2084) Assert.equals("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", error.message);
+			if (error.errorID == 2030) Assert.equals("Error #2030: End of file was encountered.", error.message);
+			return error.errorID;
 		}
 		return 0;
 	}
@@ -811,10 +817,49 @@ class SoundTest extends Test
 		checkDecoded(decoded(1), 1, async);
 	}
 
+	public function test_loadCompressedDataEvents()
+	{
+		var wave = waveFile(1, 100);
+		var sound = new Sound();
+		var events = [];
+		sound.addEventListener(Event.OPEN, function(event) events.push(event));
+		sound.addEventListener(ProgressEvent.PROGRESS, function(event) events.push(event));
+		sound.addEventListener(IOErrorEvent.IO_ERROR, function(event) events.push(event));
+
+		// There is a sound in it, and none in a part without a length
+		sound.loadCompressedDataFromByteArray(wave, 0);
+		Assert.equals("ioError", [for (event in events) event.type].join(" "));
+
+		events = [];
+		sound.loadCompressedDataFromByteArray(wave, wave.length);
+		#if js
+		// The browser decodes it later
+		Assert.equals(-1, [for (event in events) event.type].indexOf("ioError"));
+		#else
+		Assert.equals("open progress", [for (event in events) event.type].join(" "));
+		var progress:ProgressEvent = cast events[1];
+		Assert.equals(244.0, progress.bytesLoaded);
+		Assert.equals(244.0, progress.bytesTotal);
+		#end
+
+		for (event in events)
+		{
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+		}
+	}
+
 	// A second that rises on the left and falls half as fast on the right
 	private function decoded(channels:Int):Sound
 	{
-		var count = 44100;
+		var wave = waveFile(channels, 44100);
+		var sound = new Sound();
+		sound.loadCompressedDataFromByteArray(wave, wave.length);
+		return sound;
+	}
+
+	private function waveFile(channels:Int, count:Int):ByteArray
+	{
 		var wave = new ByteArray();
 		wave.endian = Endian.LITTLE_ENDIAN;
 		wave.writeUTFBytes("RIFF");
@@ -835,10 +880,7 @@ class SoundTest extends Test
 			if (channels == 2) wave.writeShort(-Std.int(i / 4));
 		}
 		wave.position = 0;
-
-		var sound = new Sound();
-		sound.loadCompressedDataFromByteArray(wave, wave.length);
-		return sound;
+		return wave;
 	}
 
 	private function checkDecoded(sound:Sound, channels:Int, async:Async):Void
