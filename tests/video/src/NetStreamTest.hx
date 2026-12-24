@@ -56,9 +56,9 @@ class NetStreamTest extends Test
 		stream.client = {};
 	}
 
-	private function use(stream:NetStream):Void
+	private function use(newStream:NetStream):Void
 	{
-		this.stream = stream;
+		stream = newStream;
 		stream.soundTransform = new SoundTransform(0);
 		codes = [];
 		infos = [];
