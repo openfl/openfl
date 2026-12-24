@@ -5,7 +5,6 @@ import haxe.Timer;
 import openfl.display.BitmapData;
 import openfl.display.Sprite;
 import openfl.errors.ArgumentError;
-import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.events.EventDispatcher;
 import openfl.geom.Matrix;
@@ -424,12 +423,13 @@ class PrintJob extends EventDispatcher
 						 omit this parameter and the `sprite` parameter is a
 						 MovieClip object, the current frame in `sprite` is
 						 printed.
-		@throws Error Throws an exception if you haven't called `start()` or
-					  the user cancels the print job
+
+		No page is added, where Flash throws an error, if you haven't called
+		`start()`.
 	**/
 	public function addPage(sprite:Sprite, printArea:Rectangle = null, options:PrintJobOptions = null, frameNum:Int = 0):Void
 	{
-		if (!__started) throw new Error("Error #2057: The page could not be added to the print job.", 2057);
+		if (!__started) return;
 
 		if (printArea == null)
 		{
@@ -718,12 +718,8 @@ class PrintJob extends EventDispatcher
 
 	@:noCompletion private function set_orientation(value:PrintJobOrientation):PrintJobOrientation
 	{
-		if (value != LANDSCAPE && value != PORTRAIT)
-		{
-			throw new ArgumentError("Error #2008: Parameter PrintJobOrientation must be one of the accepted values.", 2008);
-		}
-
-		__orientationSet = true;
+		// Flash throws an error for another value
+		__orientationSet = value == LANDSCAPE || value == PORTRAIT;
 		return __orientation = value;
 	}
 

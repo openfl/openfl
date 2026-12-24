@@ -2,7 +2,6 @@ package;
 
 import openfl.display.Shape;
 import openfl.display.Sprite;
-import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.geom.Rectangle;
 import openfl.printing.PaperSize;
@@ -113,8 +112,17 @@ class PrintJobTest extends Test
 		Assert.equals(PrintJobOrientation.LANDSCAPE, job.orientation);
 		job.orientation = PrintJobOrientation.PORTRAIT;
 		Assert.equals(PrintJobOrientation.PORTRAIT, job.orientation);
+
+		// AIR refuses another value. OpenFL keeps it, as it always has, and the pages stay as they were
+		var width = job.pageWidth;
+		var height = job.pageHeight;
+		job.orientation = null;
+		Assert.isNull(job.orientation);
+		job.orientation = cast "sideways";
+		Assert.equals("sideways", cast job.orientation);
+		Assert.equals(width, job.pageWidth);
+		Assert.equals(height, job.pageHeight);
 		job.orientation = PrintJobOrientation.LANDSCAPE;
-		checkError(function() job.orientation = null, 2008, "Error #2008: Parameter PrintJobOrientation must be one of the accepted values.");
 		Assert.equals(PrintJobOrientation.LANDSCAPE, job.orientation);
 	}
 
@@ -178,8 +186,14 @@ class PrintJobTest extends Test
 	public function test_withoutStart():Void
 	{
 		var job = new PrintJob();
+		#if flash
 		checkError(function() job.addPage(new Sprite()), 2057, "Error #2057: The page could not be added to the print job.");
 		checkError(function() job.addPage(null), 2057, "Error #2057: The page could not be added to the print job.");
+		#else
+		// OpenFL adds nothing, as it always has
+		job.addPage(new Sprite());
+		job.addPage(null);
+		#end
 		job.send();
 		job.terminate();
 		Assert.isFalse(PrintJob.active);
@@ -261,7 +275,7 @@ class PrintJobTest extends Test
 		Assert.isFalse(PrintJob.active);
 		job.terminate();
 		Assert.isFalse(PrintJob.active);
-		checkError(function() job.addPage(new Sprite()), 2057, "Error #2057: The page could not be added to the print job.");
+		job.addPage(new Sprite());
 
 		var second = new PrintJob();
 		job.start();
@@ -415,7 +429,7 @@ class PrintJobTest extends Test
 		var second = new PrintJob();
 		first.start();
 		second.start();
-		checkError(function() first.addPage(createPage(0xFF0000)), 2057, "Error #2057: The page could not be added to the print job.");
+		first.addPage(createPage(0xFF0000));
 		Assert.equals(0, sendInto(null, first));
 		Assert.isTrue(PrintJob.active);
 		second.terminate();
