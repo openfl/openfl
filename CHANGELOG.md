@@ -67,7 +67,7 @@ Changelog
 - Fixed negative `length` on `ByteArray` being stored as a very large value.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
-- Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`.
+- Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.
 - Fixed the default element of `Vector` to be `null` when its type is `Object`, `Dynamic`, or `Any`.
 - Fixed volume and pan of `SoundChannel` and `SoundMixer` to match Flash. Volumes above `1.0` now make sounds louder.
 - Fixed exception when a `SampleDataEvent.SAMPLE_DATA` listener provides fewer than 2048 samples. The sound ends after playing them, like in Flash.
