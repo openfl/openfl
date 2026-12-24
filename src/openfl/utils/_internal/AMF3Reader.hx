@@ -107,9 +107,16 @@ class AMF3Reader extends AMFReader
 		return text;
 	}
 
+	// After a reference to a string that there is not, no name of another element follows
+	@:noCompletion private function __readArrayName():String
+	{
+		var name = __readText();
+		return name != null ? name : "";
+	}
+
 	@:noCompletion private function __readArray(length:Int):Dynamic
 	{
-		var name = __readName();
+		var name = __readArrayName();
 
 		// an array of names only can be an object in Haxe, but no Array
 		if (length == 0 && name != "" && AMFDictionary.parseIndex(name) == null)
@@ -118,7 +125,7 @@ class AMF3Reader extends AMFReader
 			while (name != "")
 			{
 				Reflect.setField(object, name, read());
-				name = __readName();
+				name = __readArrayName();
 			}
 			return object;
 		}
@@ -132,7 +139,7 @@ class AMF3Reader extends AMFReader
 		while (name != "")
 		{
 			AMFReader.__setElement(array, name, read());
-			name = __readName();
+			name = __readArrayName();
 		}
 		for (i in 0...length)
 		{
@@ -279,7 +286,7 @@ class AMF3Reader extends AMFReader
 			var objectInput = new ObjectInput(this);
 			(object : IExternalizable).readExternal(objectInput);
 			// a program may keep it, and would read from anywhere later
-			objectInput.__reader = null;
+			objectInput.__isClosed = true;
 			return object;
 		}
 

@@ -1888,7 +1888,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		if (value == null) throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
+		// Flash throws an error for null
+		if (value == null) return;
 		if (charSet == null) return writeUTFBytes(value);
 
 		writeBytes(CharacterSet.encode(value, charSet));

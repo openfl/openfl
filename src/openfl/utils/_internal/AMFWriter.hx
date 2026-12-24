@@ -94,13 +94,10 @@ class AMFWriter
 				{
 					__writeClass(value);
 				}
-				else if ((value is Enum))
-				{
-					__writeUnknown();
-				}
 				else
 				{
-					__writeObject(value, "", "", [], Reflect.fields(value), true);
+					// AMF has no kind for an Enum itself, and none of its fields is data
+					__writeObject(value, "", "", [], (value is Enum) ? [] : Reflect.fields(value), true);
 				}
 
 			case TClass(type):

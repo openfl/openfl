@@ -319,8 +319,8 @@ class CharacterSetTest extends Test
 		}
 
 		var bytes = bytesOf([0x61]);
-		Assert.equals(2007, errorID(function() bytes.writeMultiByte(null, "windows-1252")));
 		#if flash
+		Assert.equals(2007, errorID(function() bytes.writeMultiByte(null, "windows-1252")));
 		Assert.equals(2007, errorID(function() bytes.readMultiByte(1, null)));
 		Assert.equals(2007, errorID(function() bytes.writeMultiByte("a", null)));
 		#end
@@ -338,6 +338,13 @@ class CharacterSetTest extends Test
 		bytes.position = 0;
 		Assert.equals("61 e9", hexOf(unitsOf(bytes.readMultiByte(3, null))));
 		Assert.equals(3, bytes.position);
+
+		// and nothing is written of a text that is null
+		bytes.position = 1;
+		bytes.writeMultiByte(null, "windows-1252");
+		bytes.writeMultiByte(null, null);
+		Assert.equals(3, bytes.length);
+		Assert.equals(1, bytes.position);
 	}
 	#end
 

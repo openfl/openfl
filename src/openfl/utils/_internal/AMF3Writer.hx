@@ -20,9 +20,9 @@ class AMF3Writer extends AMFWriter
 {
 	/**
 		If a value that cannot be written is null rather than an error. It is
-		one within an object that OpenFL wrote as null, whatever it held, before
-		it could write what is in it: a Vector, an object of a class, or a map
-		that is not Haxe's usual one.
+		one within an object that OpenFL always wrote without an error, whatever
+		it held: a Vector, an object of a class or a map that is not Haxe's
+		usual one, which were null as a whole, and an object that writes itself.
 	**/
 	@:noCompletion private var __isTolerant:Bool = false;
 
@@ -238,7 +238,10 @@ class AMF3Writer extends AMFWriter
 		}
 
 		var objectOutput = new ObjectOutput(this);
+		var isTolerant = __isTolerant;
+		__isTolerant = true;
 		value.writeExternal(objectOutput);
+		__isTolerant = isTolerant;
 		// a program may keep it, and what it writes later would go anywhere
 		objectOutput.__writer = null;
 	}

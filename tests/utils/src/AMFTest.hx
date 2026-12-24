@@ -324,12 +324,12 @@ class AMFTest extends Test
 	{
 		Assert.equals("0c0361", write(AMF3, haxe.io.Bytes.ofString("a")));
 		Assert.equals("0c01", write(AMF3, haxe.io.Bytes.ofString("")));
-		var type:Dynamic = haxe.ds.Option;
-		Assert.equals(2004, errorID(function() write(AMF3, type)));
 		Assert.equals(2004, errorID(function() write(AMF3, haxe.ds.Option.None)));
-		type = AMFEnum;
-		Assert.equals(2004, errorID(function() write(AMF3, type)));
-		Assert.equals(2004, errorID(function() write(AMF0, type)));
+		// an Enum itself is an object without properties
+		for (type in ([haxe.ds.Option, AMFEnum] : Array<Dynamic>))
+		{
+			checkWrites("03000009", "0a0b0101", type);
+		}
 		#if js
 		// an object of a class that is not Haxe's
 		var set = new js.lib.Set<Int>();
@@ -417,7 +417,7 @@ class AMFTest extends Test
 
 		Assert.equals("1003000101", write(AMF3, vector));
 
-		// So is a member whose getter fails
+		// A member whose getter fails is null too
 		var broken:Dynamic = read(AMF3, write(AMF3, new AMFBroken()));
 		Assert.equals(1, broken.a);
 		Assert.isNull(broken.x);
@@ -681,29 +681,84 @@ class AMFTest extends Test
 		AMFExternal.writes = function(_, output:IDataOutput)
 		{
 			ids.push(errorID(function() output.writeBytes(bytes, 4)));
-			ids.push(errorID(function() output.writeBytes(bytes, 3, 1)));
-			ids.push(errorID(function() output.writeBytes(bytes, 0, 4)));
 			ids.push(errorID(function() output.writeBytes(bytes, -1)));
 			ids.push(errorID(function() output.writeBytes(bytes, 0, -1)));
+			ids.push(errorID(function() output.writeBytes(bytes, 1, -1)));
+			ids.push(errorID(function() output.writeBytes(bytes, -1, 1)));
+			#if !neko
+			ids.push(errorID(function() output.writeBytes(bytes, 3, 1)));
+			ids.push(errorID(function() output.writeBytes(bytes, 0, 4)));
+			#end
+			#if flash
+			ids.push(errorID(function() output.writeBytes(new ByteArray(), 1)));
 			ids.push(errorID(function() output.writeBytes(null)));
+			#end
 		};
 		Assert.equals("0a070d616c2e457874", write(AMF3, new AMFExternal()));
-		Assert.equals("2006,2006,2006,2006,2006,2007", ids.join(","));
+		Assert.equals("2006,2006,2006,2006,2006" #if !neko + ",2006,2006" #end #if flash + ",2006,2007" #end, ids.join(","));
 	}
+
+	#if !flash
+	public function test_output_writeBytes_openfl()
+	{
+		// Flash throws an error for each of these
+		var bytes = fromHex("01020304");
+		AMFExternal.writes = function(_, output:IDataOutput)
+		{
+			output.writeByte(0xAA);
+			output.writeBytes(null);
+			output.writeBytes(null, 1);
+			output.writeBytes(null, 0, 1);
+			output.writeBytes(new ByteArray(), 1);
+			output.writeBytes(new ByteArray(), 0, 1);
+			output.writeByte(0xBB);
+			#if neko
+			// a byte array has room for more than it holds
+			output.writeBytes(bytes, 2, 3);
+			#end
+			output.writeByte(0xCC);
+		};
+		Assert.equals("0a070d616c2e457874aabb" #if neko + "030400" #end + "cc", write(AMF3, new AMFExternal()));
+	}
+
+	public function test_output_null()
+	{
+		// Flash throws an error for each of these
+		AMFExternal.writes = function(_, output:IDataOutput)
+		{
+			output.writeByte(0xAA);
+			output.writeUTF(null);
+			output.writeByte(0xBB);
+			output.writeUTFBytes(null);
+			output.writeMultiByte(null, "utf-8");
+			output.writeMultiByte(null, null);
+			output.writeMultiByte("é", null);
+			output.writeByte(0xCC);
+			output.endian = LITTLE_ENDIAN;
+			output.endian = null;
+			output.writeShort(1);
+			output.writeObject(haxe.ds.Option.None);
+			output.writeObject("a");
+		};
+		Assert.equals("0a070d616c2e457874aa0000bbc3a9cc000101060361", write(AMF3, new AMFExternal()));
+	}
+	#end
 
 	public function test_output_errors()
 	{
 		var ids = [];
 		AMFExternal.writes = function(_, output:IDataOutput)
 		{
+			ids.push(errorID(function() output.writeUTF(StringTools.rpad("", "a", 65536))));
+			#if flash
 			ids.push(errorID(function() output.writeUTF(null)));
 			ids.push(errorID(function() output.writeUTFBytes(null)));
 			ids.push(errorID(function() output.writeMultiByte(null, "utf-8")));
 			ids.push(errorID(function() output.endian = null));
-			ids.push(errorID(function() output.writeUTF(StringTools.rpad("", "a", 65536))));
+			#end
 		};
 		Assert.equals("0a070d616c2e457874", write(AMF3, new AMFExternal()));
-		Assert.equals("2007,2007,2007,2007,2006", ids.join(","));
+		Assert.equals("2006" #if flash + ",2007,2007,2007,2007" #end, ids.join(","));
 
 		AMFExternal.writes = function(_, output:IDataOutput)
 		{
@@ -764,9 +819,26 @@ class AMFTest extends Test
 		{
 			kept = output;
 		};
-		write(AMF3, new AMFExternal());
+		var bytes = write(AMF3, new AMFExternal());
+		#if flash
 		Assert.equals(2007, errorID(function() kept.writeByte(1)));
 		Assert.equals(2007, errorID(function() kept.writeObject(1)));
+		#else
+		Assert.isTrue(kept.endian == BIG_ENDIAN);
+		kept.writeByte(1);
+		kept.writeObject(1);
+		kept.endian = LITTLE_ENDIAN;
+		Assert.isTrue(kept.endian == LITTLE_ENDIAN);
+
+		// and nothing of it comes into another value
+		AMFExternal.writes = function(_, output:IDataOutput)
+		{
+			output.writeByte(1);
+			kept.writeByte(2);
+			output.writeShort(3);
+		};
+		Assert.equals(bytes + "010003", write(AMF3, new AMFExternal()));
+		#end
 	}
 
 	public function test_output_self()
@@ -996,6 +1068,10 @@ class AMFTest extends Test
 		var array:Array<Dynamic> = read(AMF3, "0905010600060361");
 		Assert.isNull(array[0]);
 		Assert.equals("a", array[1]);
+		// where it is the name of an element, it ends the names
+		Assert.equals("1,2", (read(AMF3, "09050004010402") : Array<Dynamic>).join(","));
+		Assert.equals("1,2", (read(AMF3, "0905036106010204010402") : Array<Dynamic>).join(","));
+		Assert.equals("", (read(AMF3, "090100") : Array<Dynamic>).join(","));
 		// where it is the name of a member, that is "null"
 		var object:Dynamic = read(AMF3, "0a0b0100040101");
 		Assert.equals("null", Reflect.fields(object).join(","));
@@ -1427,15 +1503,31 @@ class AMFTest extends Test
 		{
 			ids.push(errorID(function() input.readInt()));
 			ids.push(errorID(function() input.readBytes(null)));
+			#if flash
 			ids.push(errorID(function() input.endian = null));
+			#end
 			ids.push(errorID(function() input.readUTFBytes(3)));
 			ids.push((input.bytesAvailable : Int));
 			input.readShort();
 			ids.push(errorID(function() input.readObject()));
 		};
 		read(AMF3, "0a070d616c2e4578740001");
-		Assert.equals("2030,2007,2007,2030,2,2030", ids.join(","));
+		Assert.equals("2030,2007," #if flash + "2007," #end + "2030,2,2030", ids.join(","));
 	}
+
+	#if !flash
+	public function test_input_null()
+	{
+		// Flash throws an error for each of these
+		AMFExternal.reads = function(self, input:IDataInput)
+		{
+			input.endian = null;
+			self.value = [Std.string(input.endian == BIG_ENDIAN), Std.string(input.readShort()), input.readMultiByte(2, null), Std.string(input.readObject())].join(",");
+		};
+		// the object is a reference to one that there is not
+		Assert.equals("true,1,é,null", (read(AMF3, "0a070d616c2e4578740001c3a90a08") : AMFExternal).value);
+	}
+	#end
 
 	public function test_input_endian()
 	{
@@ -1481,8 +1573,24 @@ class AMFTest extends Test
 		};
 		var external:AMFExternal = read(AMF3, "0a070d616c2e4578740a00");
 		Assert.isTrue(external.value == external);
+		#if flash
 		Assert.equals(2007, errorID(function() kept.readByte()));
 		Assert.equals(2007, errorID(function() kept.readObject()));
+		#else
+		Assert.equals(0, kept.bytesAvailable);
+		Assert.equals(2030, errorID(function() kept.readByte()));
+
+		// what comes after the object is read, and is there for the byte array too
+		var bytes = fromHex("0a070d616c2e4578740a00" + "0001060361");
+		bytes.objectEncoding = AMF3;
+		bytes.endian = LITTLE_ENDIAN;
+		bytes.readObject();
+		Assert.isTrue(kept.endian == BIG_ENDIAN);
+		Assert.equals(1, kept.readShort());
+		Assert.equals("a", kept.readObject());
+		Assert.equals(5, bytes.bytesAvailable);
+		Assert.equals(256, bytes.readShort());
+		#end
 	}
 
 	public function test_input_error_of_program()
