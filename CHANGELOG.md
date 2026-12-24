@@ -1,6 +1,85 @@
 Changelog
 =========
 
+9.6.0 (??/??/2026)
+------------------
+
+- Added `openfl.xml` package with the `XMLDocument` and `XMLNode` classes from ActionScript 2.0, and the `XML` and `XMLList` classes from ActionScript 3.0, for content ported from Flash. Haxe's `Xml` is still preferred for new code.
+- Added `selectionHighlightColor` and `selectionTextColor` to `TextField` to customize the appearance of selected text.
+- Added `thickness` to `TextField`, which currently has no effect on targets other than Flash and AIR.
+- Added `letterSpacing` support to `TextFormat` on HTML5 target.
+- Added `setProgramConstantsFromArray()` to `Context3D`, and `uploadFromArray()` to `IndexBuffer3D` and `VertexBuffer3D`, to use `Array` instead of `Vector`.
+- Added support for ETC2 compressed textures.
+- Added support for `ANISOTROPIC2X` and higher texture filters in AGAL shaders.
+- Added `startMove()` to `NativeWindow`.
+- Added hardware rendering to additional `NativeWindow` instances, which were always rendered in software before.
+- Added `readMultiByte()` to `ByteArray` on HTML5 target, and to `FileStream` when reading synchronously.
+- Added `soundTransform` to `Sprite`.
+- Added `browserZoomFactor` and `vsyncEnabled` to `Stage`, and `VsyncStateChangeAvailabilityEvent`.
+- Added `SoftKeyboardEvent` and `SoftKeyboardTrigger`.
+- Added `runtimeVersion` and `runtimePatchLevel` to `NativeApplication`.
+- Added `openfl_capabilities_version` define to customize the version in `Capabilities.version`.
+- Added `useCache` and `cacheResponse` to `URLRequest` and `URLRequestDefaults`, which have an effect on Flash and AIR targets only.
+- Added `imageDecodingPolicy` to `LoaderContext`.
+- Added `close()` to `NetConnection`.
+- Added `pauseForGCIfCollectionImminent()` to `System`.
+- Added `pageDomain` and `showSettings()` to `Security`.
+- Added `setPropertyIsEnumerable()` to `Object` for completeness, but it throws an exception on targets other than Flash and AIR.
+- Added optional `id` parameter to the constructors of `ArgumentError`, `IllegalOperationError`, `IOError`, `RangeError`, `SecurityError`, and `TypeError`.
+- Added dispatch of `Event.INIT` and `Event.COMPLETE` to `loaderInfo` of `Stage` on startup.
+- Added weak references to object keys of `Dictionary` on C++ target when `weakKeys` is `true`. An entry is removed when nothing else references its key.
+- Added more event types to the `openfl_pool_events` define.
+- Added `isBold` and `isItalic` detection from Lime 8.4 to populate `fontStyle` on `Font`.
+- Added fonts installed by the current user to `enumerateFonts()` on macOS and Linux.
+- Added default window icon on Linux.
+- Added default fonts to webassembly target.
+- Added `...rest` argument to `push()`, `unshift()`, and `splice()` on `Vector` in npm version.
+- Improved performance of `Vector` iterators, `EventDispatcher`, `Graphics`, `Socket`, and vertex and index buffer uploads by reducing allocations.
+- Fixed `Event.INVOKE` not being dispatched when a listener was added after the first frame.
+- Fixed `sandboxType` on `Security` to return `APPLICATION` on native targets, and `REMOTE` or `LOCAL_WITH_FILE` on HTML5 target.
+- Fixed `exactSettings` on `Security` to be `true` by default, as documented.
+- Fixed `loaderInfo` of content loaded by `Loader` to be the `contentLoaderInfo` of the `Loader` instead of the application's.
+- Fixed `root` on `DisplayObject` returning the main class when the object is added directly to the stage. It returns the stage instead, like Flash.
+- Fixed `getDefinition()` and `hasDefinition()` on `ApplicationDomain` to better match Flash.
+- Fixed wrong return value from `dispatchEvent()` when `preventDefault()` was called and propagation was stopped.
+- Fixed `stopPropagation()` in the capturing phase not stopping listeners on the target.
+- Fixed event state getting corrupted when an event is dispatched again while it is still being dispatched.
+- Fixed missing capturing phase for events dispatched to `Stage`.
+- Fixed `toString()` and `getStackTrace()` on `Error` to start with the name of the error, like Flash.
+- Fixed `keyCode` on `KeyboardEvent` being larger than `255` for media keys and some others.
+- Fixed trailing separator in `nativePath` on `File`.
+- Fixed `dropTarget` when dragging over a child of the dragged `Sprite`.
+- Fixed hit test when a container and all of its hit children have `mouseEnabled` set to `false`.
+- Fixed `hitTest()` on `BitmapData` to include pixels with an alpha value that is equal to the threshold.
+- Fixed overridden methods like `addChild()` getting called internally by `DisplayObjectContainer`.
+- Fixed exception in `mouseX` and `mouseY` when the stage can't be found.
+- Fixed bounds of strokes in `Graphics` to match Flash.
+- Fixed fills and strokes in `Graphics` not closing or not starting at the right position when `moveTo()` is omitted.
+- Fixed extra line drawn by `Graphics` after `drawRect()`, `drawCircle()`, and similar methods with a fill.
+- Fixed draw commands in `Graphics` changing when a `Matrix` or `Vector` parameter is modified and used again.
+- Fixed many issues with `scale9Grid`, including negative scale, hit tests, gradients, `drawTriangles()`, `drawQuads()`, and grids with `x` or `y` that isn't `0.0`.
+- Fixed linear gradients with a skewed matrix, and radial gradients with an elliptical matrix on native targets that use Cairo.
+- Fixed intersecting fills and color transforms when `Graphics` is rendered in hardware.
+- Fixed blurry `Bitmap` when the stage is scaled up and `smoothing` is `false`.
+- Fixed `BlendMode.DARKEN` and `BlendMode.LIGHTEN` on webassembly target.
+- Fixed `draw()` on `BitmapData` for sources that are scaled to `0.0`, sources that are transformed, and `TextField`.
+- Fixed `alpha` on `GlowFilter` and `DropShadowFilter` when there is more than one blur pass.
+- Fixed `totalGPUMemory` on `Context3D` to count the resources of the context only.
+- Fixed `Context3D` ignoring a change of depth and stencil or anti-aliasing when rendering to the same texture again, and rendering to the wrong texture after another one is created for rendering.
+- Fixed `Shader` detecting uniforms and attributes in GLSL comments.
+- Fixed updating `contentsScaleFactor` on `Stage` and the size of `Stage3D` when a window moves to a screen with a different scale.
+- Fixed negative `width` and `height` on `TextField`, which are now ignored.
+- Fixed `textWidth` on `TextField` including indents and margins.
+- Fixed selection of `TextField` following the mouse after `MouseEvent.MOUSE_UP` propagation is stopped, and getting lost after double-click.
+- Fixed `TextField` without focus scrolling when its text is set.
+- Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
+- Fixed `enumerateFonts()` on `Font` skipping some file types and default fonts.
+- Fixed `concat()` on `Vector` with `null` on HTML5 target.
+- Fixed `os` on `Capabilities` starting a new process on Linux every time that it is read.
+- Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_.
+- Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.4.0.
+- Changed `length` on `ByteArray` to fill with zeros when it is made longer. Previously, making it shorter and then longer again restored the old bytes.
+
 9.5.2 (05/13/2026)
 ------------------
 
