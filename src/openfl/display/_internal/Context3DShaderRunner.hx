@@ -19,6 +19,7 @@ import openfl.Vector;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
 import lime.math.Vector2;
+import lime.utils.Log;
 #end
 
 /**
@@ -106,6 +107,15 @@ class Context3DShaderRunner
 	**/
 	public static function checkInputs(shader:Shader, first:Int = 0):Void
 	{
+		var error = getInputError(shader, first);
+		if (error != null) throw error;
+	}
+
+	/**
+		The error that `checkInputs()` throws, or `null` where it throws none.
+	**/
+	public static function getInputError(shader:Shader, first:Int = 0):ArgumentError
+	{
 		for (i in first...shader.__inputBitmapData.length)
 		{
 			var input:ShaderInput<Dynamic> = cast shader.__inputBitmapData[i];
@@ -121,19 +131,48 @@ class Context3DShaderRunner
 				// value is no input that the shader's author asked for
 				if (value == null && (input.name == "bitmap" || input.name == "openfl_Texture")) continue;
 
-				throw new ArgumentError("Error #2164: The Shader input " + input.name + " is missing or an unsupported type.", 2164);
+				return new ArgumentError("Error #2164: The Shader input " + input.name + " is missing or an unsupported type.", 2164);
 			}
 
 			if (input.width <= 0 || input.height <= 0)
 			{
-				throw new ArgumentError("Error #2166: The Shader input " + input.name + " lacks valid dimensions.", 2166);
+				return new ArgumentError("Error #2166: The Shader input " + input.name + " lacks valid dimensions.", 2166);
 			}
 
 			if (length < input.width * input.height)
 			{
-				throw new ArgumentError("Error #2165: The Shader input " + input.name + " does not have enough data.", 2165);
+				return new ArgumentError("Error #2165: The Shader input " + input.name + " does not have enough data.", 2165);
 			}
 		}
+
+		return null;
+	}
+
+	/**
+		Makes the program of a shader, a copy, and gives `false` if its source
+		has an error, which the log shows.
+	**/
+	public static function createProgram(context:Context3D, shader:Shader):Bool
+	{
+		#if lime
+		shader.__context = context;
+
+		try
+		{
+			shader.__init();
+		}
+		catch (e:Dynamic)
+		{
+			// The log can be set to throw what it is given
+			Log.warn(Std.string(e));
+			return false;
+		}
+
+		var gl = context.gl;
+		return gl.getProgramParameter(shader.glProgram, gl.LINK_STATUS) != 0;
+		#else
+		return false;
+		#end
 	}
 
 	/**
