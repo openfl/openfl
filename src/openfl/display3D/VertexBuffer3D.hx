@@ -54,6 +54,7 @@ class VertexBuffer3D
 	@:noCompletion private var __context:Context3D;
 	@:noCompletion private var __glBufferSize:Int = -1;
 	@:noCompletion private var __id:GLBuffer;
+	@:noCompletion private var __instancesPerElement:Int;
 	@:noCompletion private var __memoryUsage:Int;
 	@:noCompletion private var __numVertices:Int;
 	@:noCompletion private var __stride:Int;
@@ -61,9 +62,11 @@ class VertexBuffer3D
 	@:noCompletion private var __usage:Int;
 	@:noCompletion private var __vertexSize:Int;
 
-	@:noCompletion private function new(context3D:Context3D, numVertices:Int, dataPerVertex:Int, bufferUsage:String)
+	// instancesPerElement is 0 in a buffer that is read once for each vertex
+	@:noCompletion private function new(context3D:Context3D, numVertices:Int, dataPerVertex:Int, bufferUsage:String, instancesPerElement:Int = 0)
 	{
 		__context = context3D;
+		__instancesPerElement = instancesPerElement;
 		__numVertices = numVertices;
 		__vertexSize = dataPerVertex;
 

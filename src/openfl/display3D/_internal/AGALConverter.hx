@@ -7,6 +7,7 @@ import openfl.utils._internal.Log;
 import openfl.display3D.Context3DMipFilter;
 import openfl.display3D.Context3DTextureFilter;
 import openfl.display3D.Context3DWrapMode;
+import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
@@ -21,6 +22,9 @@ import lime.graphics.opengl.GL;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class AGALConverter
 {
+	private static inline var HEADER_LENGTH:Int = 7;
+	private static inline var TOKEN_LENGTH:Int = 24;
+
 	private static var limitedProfile:Null<Bool> #if !desktop = true #end;
 
 	public static function prefixFromType(regType:RegisterType, programType:ProgramType):String
@@ -39,6 +43,12 @@ class AGALConverter
 				return "v";
 			case RegisterType.SAMPLER:
 				return "sampler";
+			case RegisterType.INSTANCE_ID:
+				if (programType != ProgramType.VERTEX)
+				{
+					throw new Error("Error #3788: Instance id register can only be read in the vertex shader.", 3788);
+				}
+				return "iid";
 			default:
 				throw new IllegalOperationError("Invalid data!");
 		}
@@ -96,6 +106,13 @@ class AGALConverter
 			var dr = DestRegister.parse(dest, programType);
 			var sr1 = SourceRegister.parse(source1, programType, dr.mask);
 			var sr2 = SourceRegister.parse(source2, programType, dr.mask);
+
+			if (dr.type == RegisterType.INSTANCE_ID)
+			{
+				var token = Std.int((agal.position - HEADER_LENGTH) / TOKEN_LENGTH);
+				throw new Error("Error #3786: AGAL validation failed: Instance id register can not be written to for destination operand at token "
+					+ token + " of " + (programType == ProgramType.VERTEX ? "vertex" : "fragment") + " program.", 3786);
+			}
 
 			// switch on opcode and emit GLSL
 			sb.add("\t");
@@ -778,9 +795,16 @@ class RegisterMap
 
 			// only emit temporary registers based on Boolean passed in
 			// this is so temp registers can be grouped in the main() block
-			if ((tempRegistersOnly && entry.type != RegisterType.TEMPORARY)
+			if ((tempRegistersOnly && entry.type != RegisterType.TEMPORARY && entry.type != RegisterType.INSTANCE_ID)
 				|| (!tempRegistersOnly && entry.type == RegisterType.TEMPORARY))
 			{
+				continue;
+			}
+
+			// The number comes in as one float, and all four components read it
+			if (entry.type == RegisterType.INSTANCE_ID)
+			{
+				sb.add(tempRegistersOnly ? "\tvec4 " + entry.name + " = vec4(iid);\n" : "attribute float iid;\n");
 				continue;
 			}
 
@@ -911,6 +935,7 @@ private class RegisterMapEntry
 	public var OUTPUT = 3;
 	public var VARYING = 4;
 	public var SAMPLER = 5;
+	public var INSTANCE_ID = 7;
 }
 
 private enum RegisterUsage
@@ -1062,6 +1087,8 @@ private class SourceRegister
 		sr.s = ((v >> 24) & 0xFF).low; // swizzle
 		sr.o = ((v >> 16) & 0xFF).low; // indirect offset
 		sr.n = (v & 0xFFFF).low; // number
+		// there is one instance id, whatever its number: the assembler writes that of an offset
+		if ((sr.d == 0 ? sr.type : sr.itype) == RegisterType.INSTANCE_ID) sr.n = 0;
 		sr.sourceMask = sourceMask;
 		return sr;
 	}

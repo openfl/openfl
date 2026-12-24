@@ -54,10 +54,19 @@ import openfl.Vector;
 	public function createRectangleTexture(width:Int, height:Int, format:Context3DTextureFormat, optimizeForRenderToTexture:Bool):RectangleTexture;
 	public function createTexture(width:Int, height:Int, format:Context3DTextureFormat, optimizeForRenderToTexture:Bool, streamingLevels:Int = 0):Texture;
 	public function createVertexBuffer(numVertices:Int, data32PerVertex:Int, ?bufferUsage:Context3DBufferUsage):VertexBuffer3D;
+	#if air
+	@:require(flash17)
+	public function createVertexBufferForInstances(numVertices:Int, data32PerVertex:Int, instancesPerElement:Int,
+		?bufferUsage:Context3DBufferUsage):VertexBuffer3D;
+	#end
 	@:require(flash15) public function createVideoTexture():VideoTexture;
 	public function dispose(recreate:Bool = true):Void;
 	public function drawToBitmapData(destination:BitmapData #if air, srcRect:Rectangle = null, destPoint:Point = null #end):Void;
 	public function drawTriangles(indexBuffer:IndexBuffer3D, firstIndex:Int = 0, numTriangles:Int = -1):Void;
+	#if air
+	@:require(flash17)
+	public function drawTrianglesInstanced(indexBuffer:IndexBuffer3D, numInstances:Int, firstIndex:Int = 0, numTriangles:Int = -1):Void;
+	#end
 	public function present():Void;
 	public function setBlendFactors(sourceFactor:Context3DBlendFactor, destinationFactor:Context3DBlendFactor):Void;
 	public function setColorMask(red:Bool, green:Bool, blue:Bool, alpha:Bool):Void;

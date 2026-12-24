@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <project>
-	<app main="Tests"/>
+	<!-- AIR hides members that are newer than the version of the SWF -->
+	<app main="Tests" swf-version="32"/>
 	<source path="src"/>
 	<haxelib name="utest"/>
 	<haxelib name="openfl" path="../.."/>

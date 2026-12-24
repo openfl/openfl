@@ -13,6 +13,7 @@ import openfl.display3D.Context3DFillMode;
 import openfl.display3D.Context3DStencilAction;
 import openfl.display3D.Context3DTriangleFace;
 import openfl.display3D.Program3D;
+import openfl.display3D.VertexBuffer3D;
 import openfl.display.Shader;
 import openfl.geom.Rectangle;
 #if lime
@@ -73,6 +74,7 @@ class Context3DState
 	private var __rttGLFramebuffer:GLFramebuffer;
 	private var __rttGLRenderbuffer:GLRenderbuffer;
 	private var __rttStencilGLRenderbuffer:GLRenderbuffer;
+	private var __vertexBuffers:Array<VertexBuffer3D>;
 
 	public function new()
 	{
@@ -101,6 +103,7 @@ class Context3DState
 		stencilWriteMask = 0xFF;
 		textures = new Array();
 		__frontFaceGLCCW = true;
+		__vertexBuffers = new Array();
 
 		#if lime
 		__glBlendEquation = GL.FUNC_ADD;

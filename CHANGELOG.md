@@ -37,6 +37,7 @@ Changelog
 - Added `blendShader` to `DisplayObject` and `lineShaderStyle()` to `Graphics`. `BlendMode.SHADER` requires hardware rendering.
 - Added working implementation of `ShaderJob` with `ShaderEvent`, which runs a shader with OpenGL into `BitmapData`, `ByteArray`, or `Vector`.
 - Added `setFillMode()` to `Context3D` to render wireframes.
+- Added instanced drawing with `createVertexBufferForInstances()` and `drawTrianglesInstanced()` to `Context3D`, and support for the `iid` register in AGAL. Requires OpenGL 3.3, OpenGL ES 3.0, or WebGL. `profile` on `Context3D` is now `STANDARD_EXTENDED` if a program requests that profile and instanced drawing is available.
 - Added `pixelDissolve()` and `copyPixelsToByteArray()` to `BitmapData`.
 - Added `JPEGXREncoderOptions`, but `encode()` on `BitmapData` does not support it.
 - Added `HIGH_8X8`, `HIGH_16X16`, and their linear variants to `StageQuality`, `ENHANCED` to `Context3DProfile`, and `D_PAD` to `KeyLocation`. A `switch` over one of these without a `default` case must be updated.
