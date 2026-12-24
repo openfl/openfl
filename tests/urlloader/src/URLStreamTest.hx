@@ -212,6 +212,32 @@ class URLStreamTest extends Test
 		Assert.equals(2029, errorID(function() stream.readByte()));
 		later(function() async.done());
 	}
+
+	@:timeout(5000)
+	public function test_close_with_data(async:Async)
+	{
+		var url = createURL();
+		if (url == null)
+		{
+			async.done();
+			Assert.pass();
+			return;
+		}
+
+		stream.addEventListener(Event.COMPLETE, function(event)
+		{
+			Assert.equals(-2, stream.readByte());
+			Assert.isTrue(stream.bytesAvailable > 0);
+			stream.close();
+			Assert.isFalse(stream.connected);
+			Assert.equals(0, (stream.bytesAvailable : Int));
+			Assert.isNull(stream.readObject());
+			Assert.equals(2029, errorID(function() stream.readByte()));
+			stream.close();
+			async.done();
+		});
+		stream.load(new URLRequest(url));
+	}
 	#end
 
 	@:timeout(5000)
@@ -276,14 +302,11 @@ class URLStreamTest extends Test
 			Assert.equals(2029, errorID(function() stream.readByte()));
 			Assert.equals(2029, errorID(function() stream.close()));
 			#else
-			// What was downloaded stays in OpenFL, as it always has
-			stream.position = 2;
 			stream.close();
 			Assert.isFalse(stream.connected);
-			Assert.equals(length - 2, (stream.bytesAvailable : Int));
-			Assert.equals(0x01020304, stream.readInt());
+			Assert.equals(2029, errorID(function() stream.readByte()));
 			stream.close();
-			Assert.equals(1.5, stream.readFloat());
+			Assert.isNull(stream.readObject());
 			#end
 			async.done();
 		});

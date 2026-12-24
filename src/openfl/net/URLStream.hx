@@ -166,12 +166,10 @@ class URLStream extends EventDispatcher implements IDataInput
 	}
 
 	/**
-		Immediately closes the stream and cancels the download operation.
+		Immediately closes the stream and cancels the download operation. No
+		data can be read from the stream after the `close()` method is called.
 
-		In Flash no data can be read from the stream after the `close()` method
-		is called, and an error is thrown if the stream was not open. Here what
-		was downloaded before stays there to be read, and nothing happens if the
-		stream was not open.
+		Nothing happens if the stream was not open, where Flash throws an error.
 	**/
 	public function close():Void
 	{
@@ -180,7 +178,7 @@ class URLStream extends EventDispatcher implements IDataInput
 		__removeEventListeners();
 		__loader.close();
 		__connected = false;
-		if (__data.length == 0) __data = null;
+		__data = null;
 	}
 
 	/**
