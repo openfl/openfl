@@ -231,10 +231,15 @@ abstract Dictionary<K, V>(IMap<K, V>)
 /**
 	The keys of an ActionScript Dictionary, which can be of every kind at once.
 	An object is a key by its identity, and anything else by its text, so that 1
-	and "1" are the same key.
+	and "1" are the same key. A method is one key for each object, however many
+	times it is read.
 
 	A key that is not an object comes back as the Int or the String it was set
-	with first. In Flash Player it is the Int for "1" too.
+	with first. In Flash Player it is the Int for "1" too, on which a program that
+	uses its own key as a String would fail here.
+
+	A function is not held weakly, unlike in Flash Player: a method that is read
+	for a key is an object that nothing else holds, and would go at once.
 **/
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')
@@ -245,6 +250,9 @@ abstract Dictionary<K, V>(IMap<K, V>)
 {
 	// Haxe's enum values with arguments are the same key when they are equal
 	@:noCompletion private var enums:EnumValueMap<Dynamic, V>;
+	// the functions, and the value of each at the same index
+	@:noCompletion private var functions:Array<Dynamic>;
+	@:noCompletion private var functionValues:Array<V>;
 	// the keys of `texts` that were set as an Int
 	@:noCompletion private var ints:StringMap<Int>;
 	@:noCompletion private var objects:UtilsObjectMap<Dynamic, V>;
@@ -253,6 +261,8 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	public function new(weakKeys:Bool)
 	{
 		enums = new EnumValueMap<Dynamic, V>();
+		functions = [];
+		functionValues = [];
 		ints = new StringMap<Int>();
 		objects = new UtilsObjectMap<Dynamic, V>(weakKeys);
 		texts = new StringMap<V>();
@@ -274,10 +284,28 @@ abstract Dictionary<K, V>(IMap<K, V>)
 		return objects;
 	}
 
+	// Reading a method makes a new closure each time, which a map of objects does not find
+	// again, and on Neko no function can be a key of one. JavaScript keeps the closure
+	@:noCompletion private static inline function isFunction(key:Dynamic):Bool
+	{
+		return #if js false #else Reflect.isFunction(key) #end;
+	}
+
+	@:noCompletion private function indexOfFunction(key:Dynamic):Int
+	{
+		for (i in 0...functions.length)
+		{
+			if (Reflect.compareMethods(functions[i], key)) return i;
+		}
+		return -1;
+	}
+
 	#if haxe4
 	public function clear():Void
 	{
 		enums.clear();
+		functions = [];
+		functionValues = [];
 		ints.clear();
 		objects.clear();
 		texts.clear();
@@ -295,20 +323,28 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	public function exists(key:K):Bool
 	{
 		var text = getText(key);
-		return text != null ? texts.exists(text) : getObjects(key).exists(key);
+		if (text != null) return texts.exists(text);
+		if (isFunction(key)) return indexOfFunction(key) > -1;
+		return getObjects(key).exists(key);
 	}
 
 	#if (haxe5 && haxe != "5.0.0-preview.1")
 	public function size():Int
 	{
-		return texts.size() + enums.size() + objects.size();
+		return texts.size() + enums.size() + functions.length + objects.size();
 	}
 	#end
 
 	public function get(key:K):Null<V>
 	{
 		var text = getText(key);
-		return text != null ? texts.get(text) : getObjects(key).get(key);
+		if (text != null) return texts.get(text);
+		if (isFunction(key))
+		{
+			var index = indexOfFunction(key);
+			return index > -1 ? functionValues[index] : null;
+		}
+		return getObjects(key).get(key);
 	}
 
 	#if haxe4
@@ -326,6 +362,8 @@ abstract Dictionary<K, V>(IMap<K, V>)
 			keys.push(ints.exists(text) ? ints.get(text) : text);
 		for (key in enums.keys())
 			keys.push(key);
+		for (key in functions)
+			keys.push(key);
 		for (key in objects.keys())
 			keys.push(key);
 		return cast keys.iterator();
@@ -338,6 +376,8 @@ abstract Dictionary<K, V>(IMap<K, V>)
 			values.push(value);
 		for (value in enums)
 			values.push(value);
+		for (value in functionValues)
+			values.push(value);
 		for (value in objects)
 			values.push(value);
 		return values.iterator();
@@ -346,21 +386,47 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	public function remove(key:K):Bool
 	{
 		var text = getText(key);
-		if (text == null) return getObjects(key).remove(key);
-		ints.remove(text);
-		return texts.remove(text);
+		if (text != null)
+		{
+			ints.remove(text);
+			return texts.remove(text);
+		}
+		if (isFunction(key))
+		{
+			var index = indexOfFunction(key);
+			if (index == -1) return false;
+			functions.splice(index, 1);
+			functionValues.splice(index, 1);
+			return true;
+		}
+		return getObjects(key).remove(key);
 	}
 
 	public function set(key:K, value:V):Void
 	{
 		var text = getText(key);
-		if (text == null)
+		if (text != null)
+		{
+			if ((key is Int) && !texts.exists(text)) ints.set(text, Std.int(cast key));
+			texts.set(text, value);
+		}
+		else if (isFunction(key))
+		{
+			var index = indexOfFunction(key);
+			if (index > -1)
+			{
+				functionValues[index] = value;
+			}
+			else
+			{
+				functions.push(key);
+				functionValues.push(value);
+			}
+		}
+		else
 		{
 			getObjects(key).set(key, value);
-			return;
 		}
-		if ((key is Int) && !texts.exists(text)) ints.set(text, Std.int(cast key));
-		texts.set(text, value);
 	}
 
 	public function toString():String

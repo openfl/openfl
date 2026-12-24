@@ -296,12 +296,139 @@ class DictionaryTest extends Test
 		Assert.equals(2, anys[second]);
 	}
 
+	// what AIR 32 does: a method is one key each time it is read, for each object
+	public function test_anyKey_methods()
+	{
+		for (weakKeys in [false, true])
+		{
+			var first = new DictionaryTestKey();
+			var second = new DictionaryTestKey();
+			var dictionary = new Dictionary<Dynamic, Int>(weakKeys);
+			dictionary[first.method] = 1;
+			Assert.equals(1, dictionary[first.method]);
+			Assert.isTrue(dictionary.exists(first.method));
+			dictionary[first.method] = 2;
+			Assert.equals(2, dictionary[first.method]);
+			Assert.equals(1, count(dictionary.iterator()));
+
+			Assert.isFalse(dictionary.exists(second.method));
+			Assert.isFalse(dictionary.exists(first.other));
+			Assert.isFalse(dictionary.exists(first));
+			Assert.isFalse(dictionary.remove(second.method));
+			dictionary[second.method] = 3;
+			dictionary[first.other] = 4;
+			dictionary[first] = 5;
+			Assert.equals(2, dictionary[first.method]);
+			Assert.equals(3, dictionary[second.method]);
+			Assert.equals(4, dictionary[first.other]);
+			Assert.equals(5, dictionary[first]);
+			Assert.equals(4, count(dictionary.iterator()));
+
+			Assert.isTrue(dictionary.remove(first.method));
+			Assert.isFalse(dictionary.remove(first.method));
+			Assert.isFalse(dictionary.exists(first.method));
+			Assert.equals(3, dictionary[second.method]);
+			Assert.equals(4, dictionary[first.other]);
+			Assert.equals(5, dictionary[first]);
+			Assert.equals(3, count(dictionary.iterator()));
+			Assert.equals(3, count(dictionary.each()));
+		}
+	}
+
+	public function test_anyKey_methods_of_Object_and_Any()
+	{
+		var key = new DictionaryTestKey();
+		var objects = new Dictionary<Object, Int>();
+		objects[key.method] = 1;
+		objects[key.method] = 2;
+		Assert.equals(2, objects[key.method]);
+		Assert.equals(1, count(objects.iterator()));
+
+		var anys = new Dictionary<Any, Int>();
+		anys[key.method] = 1;
+		anys[key.method] = 2;
+		Assert.equals(2, anys[key.method]);
+		Assert.equals(1, count(anys.iterator()));
+	}
+
+	// what AIR 32 does: a function in the code is another key each time the code makes it
+	public function test_anyKey_functions()
+	{
+		for (weakKeys in [false, true])
+		{
+			var first = createFunction(1);
+			var second = createFunction(2);
+			var third = createFunction(1);
+			var dictionary = new Dictionary<Dynamic, Int>(weakKeys);
+			dictionary[first] = 1;
+			dictionary[second] = 2;
+			dictionary[third] = 3;
+			dictionary[DictionaryTestKey.fixed] = 4;
+			Assert.equals(1, dictionary[first]);
+			Assert.equals(2, dictionary[second]);
+			Assert.equals(3, dictionary[third]);
+			Assert.equals(4, dictionary[DictionaryTestKey.fixed]);
+			Assert.isFalse(dictionary.exists(createFunction(1)));
+			Assert.isFalse(dictionary.exists(DictionaryTestKey.fixedToo));
+			Assert.equals(4, count(dictionary.iterator()));
+
+			Assert.isTrue(dictionary.remove(second));
+			Assert.isFalse(dictionary.exists(second));
+			Assert.equals(1, dictionary[first]);
+			Assert.equals(3, dictionary[third]);
+			Assert.equals(4, dictionary[DictionaryTestKey.fixed]);
+		}
+	}
+
+	private function createFunction(value:Int):Void->Int
+	{
+		return function():Int return value;
+	}
+
+	public function test_anyKey_functions_iteration()
+	{
+		var key = new DictionaryTestKey();
+		var dictionary = new Dictionary<Dynamic, Int>();
+		dictionary[key.method] = 1;
+		dictionary[key.number] = 2;
+		dictionary[key] = 4;
+		dictionary["a"] = 8;
+
+		// what comes back is the method, which can be called and is a key again
+		var found = 0;
+		for (listed in dictionary)
+		{
+			if (Reflect.isFunction(listed) && dictionary[listed] == 2)
+			{
+				found++;
+				Assert.equals(7, Reflect.callMethod(null, listed, []));
+			}
+		}
+		Assert.equals(1, found);
+
+		var sum = 0;
+		for (value in dictionary.each())
+		{
+			sum += value;
+		}
+		Assert.equals(15, sum);
+
+		// a loop may remove what it comes to
+		for (listed in dictionary)
+		{
+			dictionary.remove(listed);
+		}
+		Assert.equals(0, count(dictionary.iterator()));
+		Assert.equals(0, count(dictionary.each()));
+	}
+
 	#if !openfljs
 	// openfljs has its own Dictionary on a Map of JavaScript, for which 1 and "1" are two keys
 	public function test_anyKey_texts()
 	{
 		var dictionary = new Dictionary<Dynamic, String>();
-		var pairs:Array<Array<Dynamic>> = [[1, "1"], [0, "0"], [-1, "-1"], [1.5, "1.5"], [1e21, "1e+21"], [true, "true"], [false, "false"], [null, "null"], [Math.NaN, "NaN"]];
+		var pairs:Array<Array<Dynamic>> = [[1, "1"], [0, "0"], [-1, "-1"], [1.5, "1.5"], [1e21, "1e+21"], [true, "true"], [false, "false"], [null, "null"], [Math.NaN, "NaN"],
+			[Math.POSITIVE_INFINITY, "Infinity"], [-0.0, "0"], [268435456, "268435456"], [4294967295.0, "4294967295"]];
 		for (pair in pairs)
 		{
 			dictionary[pair[0]] = "value";
@@ -430,6 +557,8 @@ class DictionaryTest extends Test
 		dictionary["a"] = 2;
 		dictionary[3] = 3;
 		dictionary[DictionaryTestEnum.Plain] = 4;
+		var key = new DictionaryTestKey();
+		dictionary[key.method] = 7;
 		var map:haxe.Constraints.IMap<Dynamic, Int> = cast dictionary;
 
 		var copied = map.copy();
@@ -437,18 +566,23 @@ class DictionaryTest extends Test
 		Assert.equals(2, copied.get("a"));
 		Assert.equals(3, copied.get(3));
 		Assert.equals(4, copied.get(DictionaryTestEnum.Plain));
+		Assert.equals(7, copied.get(key.method));
 		copied.set("b", 5);
 		Assert.isFalse(map.exists("b"));
+		copied.set(key.method, 8);
+		Assert.equals(7, map.get(key.method));
 
 		copied.clear();
 		Assert.isFalse(copied.keys().hasNext());
 		Assert.isFalse(copied.exists(object));
 		Assert.isFalse(copied.exists(DictionaryTestEnum.Plain));
+		Assert.isFalse(copied.exists(key.method));
+		Assert.isFalse(copied.iterator().hasNext());
 		// a key that was an Int before is what it is set as now
 		copied.set("3", 6);
-		var key:Dynamic = copied.keys().next();
-		Assert.isTrue((key is String));
-		Assert.equals(4, count(dictionary.iterator()));
+		var listed:Dynamic = copied.keys().next();
+		Assert.isTrue((listed is String));
+		Assert.equals(5, count(dictionary.iterator()));
 	}
 	#end
 
@@ -460,6 +594,10 @@ class DictionaryTest extends Test
 		weak[kept] = -1;
 		weak["a"] = -2;
 		weak[3] = -3;
+		// AIR 32 drops a function that nothing else holds. A method is a new closure each time it is read here, so it stays
+		var key = new DictionaryTestKey();
+		weak[key.method] = -4;
+		weak[createFunction(1)] = -5;
 		fillAny(weak);
 		// a second frame, over the stack slots where fillAny() left its last keys
 		fillAny(new Dictionary<Dynamic, Int>());
@@ -470,6 +608,8 @@ class DictionaryTest extends Test
 		Assert.equals(-1, weak[kept]);
 		Assert.equals(-2, weak["a"]);
 		Assert.equals(-3, weak[3]);
+		Assert.equals(-4, weak[key.method]);
+		Assert.isTrue([for (value in weak.each()) value].indexOf(-5) > -1);
 	}
 
 	@:noinline private function fillAny(dictionary:Dictionary<Dynamic, Int>):Void
@@ -518,6 +658,17 @@ private class DictionaryTestKey
 	public function new() {}
 
 	public function method():Void {}
+
+	public function other():Void {}
+
+	public function number():Int
+	{
+		return 7;
+	}
+
+	public static function fixed():Void {}
+
+	public static function fixedToo():Void {}
 }
 
 // A key of any type, as an ActionScript Dictionary takes
