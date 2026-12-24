@@ -712,12 +712,10 @@ class TouchEvent extends Event
 								   is not given.
 		@param samples             The samples that `getSamples()` gives, as
 								   single-precision floats, three for each
-								   sample. All of the ByteArray is read, so its
-								   `position` has to be 0.
+								   sample. They are read from the `position` of
+								   the ByteArray to its end.
 		@param isTouchPointCanceled Indicates whether the touch was canceled by
 								   the device rather than ended by the user.
-
-		@throws EOFError The `position` of the `samples` is not 0.
 	**/
 	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, touchPointID:Int = 0, isPrimaryTouchPoint:Bool = false, localX:Float = 0,
 			localY:Float = 0, sizeX:Float = 0, sizeY:Float = 0, pressure:Float = 0, relatedObject:InteractiveObject = null, ctrlKey:Bool = false,
@@ -747,8 +745,8 @@ class TouchEvent extends Event
 		stageX = Math.NaN;
 		stageY = Math.NaN;
 
-		// The length of a ByteArray that is null is 0
-		__samples = [for (i in 0...Std.int(samples.length / 4)) samples.readFloat()];
+		// Flash reads as many as the whole ByteArray holds, and throws an error if its position is not 0
+		__samples = samples != null ? [for (i in 0...Std.int(samples.bytesAvailable / 4)) samples.readFloat()] : [];
 
 		__updateAfterEventFlag = false;
 	}

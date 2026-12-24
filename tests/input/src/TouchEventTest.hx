@@ -337,10 +337,19 @@ class TouchEventTest extends Test
 		Assert.equals(4, buffer.length);
 		Assert.equals(4, samples.position);
 
-		// as many are read as the whole ByteArray holds, wherever its position is
 		samples = floats(4);
 		samples.position = 4;
+		#if flash
+		// as many are read as the whole ByteArray holds, wherever its position is
 		Assert.raises(function() withSamples(samples), EOFError);
+		#else
+		// OpenFL has never thrown an error, and reads from the position
+		buffer = new ByteArray();
+		buffer.endian = Endian.BIG_ENDIAN;
+		withSamples(samples).getSamples(buffer);
+		Assert.same([1.5, 2.5, 3.5], read(buffer));
+		Assert.equals(16, samples.position);
+		#end
 	}
 
 	#if !flash
