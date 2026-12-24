@@ -85,6 +85,7 @@ class VertexBuffer3D
 	{
 		var gl = __context.gl;
 		gl.deleteBuffer(__id);
+		__glBufferSize = -1;
 
 		__context.__changeMemoryUsage(-__memoryUsage);
 		__memoryUsage = 0;
@@ -113,10 +114,7 @@ class VertexBuffer3D
 	public function uploadFromByteArray(data:ByteArray, byteArrayOffset:Int, startVertex:Int, numVertices:Int):Void
 	{
 		#if lime
-		var offset = byteArrayOffset + startVertex * __stride;
-		var length = numVertices * __vertexSize;
-
-		uploadFromTypedArray(new Float32Array(data, offset, length));
+		__upload(new Float32Array(data, byteArrayOffset, numVertices * __vertexSize), startVertex, numVertices);
 		#end
 	}
 
@@ -164,13 +162,10 @@ class VertexBuffer3D
 	{
 		#if lime
 		if (data == null) return;
-		var gl = __context.gl;
 
 		// TODO: Optimize more
 
-		var start = startVertex * __vertexSize;
 		var count = numVertices * __vertexSize;
-		var length = start + count;
 
 		var existingFloat32Array = __tempFloat32Array;
 
@@ -184,12 +179,12 @@ class VertexBuffer3D
 			}
 		}
 
-		for (i in start...length)
+		for (i in 0...count)
 		{
-			__tempFloat32Array[i - start] = data[i];
+			__tempFloat32Array[i] = data[i];
 		}
 
-		uploadFromTypedArray(__tempFloat32Array);
+		__upload(__tempFloat32Array, startVertex, numVertices);
 		#end
 	}
 
@@ -214,13 +209,10 @@ class VertexBuffer3D
 	{
 		#if lime
 		if (data == null) return;
-		var gl = __context.gl;
 
 		// TODO: Optimize more
 
-		var start = startVertex * __vertexSize;
 		var count = numVertices * __vertexSize;
-		var length = start + count;
 
 		var existingFloat32Array = __tempFloat32Array;
 
@@ -234,12 +226,37 @@ class VertexBuffer3D
 			}
 		}
 
-		for (i in start...length)
+		for (i in 0...count)
 		{
-			__tempFloat32Array[i - start] = data[i];
+			__tempFloat32Array[i] = data[i];
 		}
 
-		uploadFromTypedArray(__tempFloat32Array);
+		__upload(__tempFloat32Array, startVertex, numVertices);
+		#end
+	}
+
+	@:noCompletion private function __upload(data:Float32Array, startVertex:Int, numVertices:Int):Void
+	{
+		#if lime
+		if (startVertex == 0 && numVertices >= __numVertices)
+		{
+			uploadFromTypedArray(data);
+			return;
+		}
+
+		// A part of the buffer, which leaves the other vertices as they are
+		var gl = __context.gl;
+		var size = __numVertices * __stride;
+		__context.__bindGLArrayBuffer(__id);
+
+		if (__glBufferSize < size)
+		{
+			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(__numVertices * __vertexSize), __usage);
+			__glBufferSize = size;
+		}
+
+		// The array may be longer, from an earlier upload
+		gl.bufferSubData(gl.ARRAY_BUFFER, startVertex * __stride, data.subarray(0, numVertices * __vertexSize));
 		#end
 	}
 }
