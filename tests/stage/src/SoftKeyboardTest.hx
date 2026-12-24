@@ -89,6 +89,8 @@ class SoftKeyboardTest extends Test
 
 	private function onEvent(event:Event):Void
 	{
+		// Only what comes before the keyboard can be prevented
+		if (event.type == "softKeyboardActivate" || event.type == "softKeyboardDeactivate") Assert.isFalse(event.cancelable);
 		log.push(cast(event.target, InteractiveObject).name + " " + event.type);
 	}
 
@@ -342,6 +344,10 @@ class SoftKeyboardTest extends Test
 		}
 		b.x = 100;
 		var triggers = [];
+
+		// Nothing there takes the focus
+		stage.__onMouse(MouseEvent.MOUSE_DOWN, 300, 10, 0);
+		Assert.isNull(stage.focus);
 		stage.addEventListener(SoftKeyboardEvent.SOFT_KEYBOARD_ACTIVATING, function(event:SoftKeyboardEvent) triggers.push((event.triggerType : String)));
 
 		stage.__onMouse(MouseEvent.MOUSE_DOWN, 10, 10, 0);
@@ -457,13 +463,30 @@ class SoftKeyboardTest extends Test
 		var other:Window = Type.createEmptyInstance(Window);
 		listen(stage);
 		stage.__onLimeScreenKeyboardShow(other);
-		stage.__onLimeScreenKeyboardHide(other);
 		stage.window = null;
 		stage.__onLimeScreenKeyboardShow(null);
-		stage.__onLimeScreenKeyboardHide(null);
 		stage.__setTextInput(true);
 		Assert.equals("", takeLog());
+
 		stage.window = window;
+		show();
+		takeLog();
+		stage.__onLimeScreenKeyboardHide(other);
+		stage.window = null;
+		stage.__onLimeScreenKeyboardHide(null);
+		Assert.equals("", takeLog());
+		Assert.equals(200.0, stage.softKeyboardRect.y);
+		stage.window = window;
+		hide();
+		Assert.equals("stage softKeyboardDeactivate", takeLog());
+	}
+
+	public function test_hiddenWithoutBeingShown()
+	{
+		useKeyboard();
+		listen(stage);
+		stage.__onLimeScreenKeyboardHide(window);
+		Assert.equals("", takeLog());
 	}
 	#end
 }

@@ -4801,8 +4801,6 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	// Raises the keyboard on the screen for the object, focusing it first, as InteractiveObject.requestSoftKeyboard()
 	@:noCompletion private function __requestSoftKeyboard(object:InteractiveObject, trigger:SoftKeyboardTrigger):Bool
 	{
-		if (!object.needsSoftKeyboard) return false;
-
 		if (__focus != object)
 		{
 			__setFocus(object, NONE, trigger);
@@ -4840,7 +4838,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __supportsSoftKeyboard():Bool
 	{
 		#if (lime >= "8.4.0")
-		return window != null && Window.supportsScreenKeyboard;
+		return Window.supportsScreenKeyboard;
 		#else
 		return false;
 		#end
