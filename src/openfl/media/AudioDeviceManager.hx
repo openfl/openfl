@@ -123,7 +123,7 @@ import lime.media.AudioManager;
 
 	@:noCompletion private static function get_isSupported():Bool
 	{
-		#if (lime >= "8.4.0" && lime_openal)
+		#if ((lime >= "8.4.0") && lime_openal)
 		return true;
 		#else
 		return false;

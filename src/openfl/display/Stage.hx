@@ -2263,7 +2263,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		window.onActivate.add(__onLimeWindowActivate.bind(window));
 		window.onClose.add(__onLimeWindowClose.bind(window), false, -9000);
 		window.onDeactivate.add(__onLimeWindowDeactivate.bind(window));
-		#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
+		#if ((lime >= "8.4.0") && (!flash_doc_gen || air_doc_gen))
 		window.onDragEnter.add(__onLimeDragEnter.bind(window));
 		window.onDragLeave.add(__onLimeDragLeave.bind(window));
 		window.onDragOver.add(__onLimeDragOver.bind(window));
@@ -2297,7 +2297,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__onLimeWindowCreate(window);
 	}
 
-	#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
+	#if ((lime >= "8.4.0") && (!flash_doc_gen || air_doc_gen))
 	@:noCompletion private function __onLimeDragEnter(window:Window, data:DragData, x:Float, y:Float):Void
 	{
 		if (this.window != window) return;
@@ -3738,7 +3738,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		Point.__pool.release(targetPoint);
 		Point.__pool.release(localPoint);
 
-		#if (lime >= "8.4.0" && (!flash_doc_gen || air_doc_gen))
+		#if ((lime >= "8.4.0") && (!flash_doc_gen || air_doc_gen))
 		// A drag that a listener of the event asked for lasts until the button is released, on Windows even within this call
 		NativeDragManager.__begin();
 		#end

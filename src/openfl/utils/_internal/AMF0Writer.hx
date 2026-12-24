@@ -111,7 +111,8 @@ class AMF0Writer extends AMFWriter
 		if (__writeReference(value)) return;
 		output.writeByte(0x0B);
 		__writeDouble(value.getTime());
-		output.writeShort(Math.isNaN(value.getTime()) ? 0 : value.getTimezoneOffset());
+		// the time zone, which changes nothing when it is read, and which Haxe 3 cannot tell
+		output.writeShort(#if haxe4 Math.isNaN(value.getTime()) ? 0 : value.getTimezoneOffset() #else 0 #end);
 	}
 
 	@:noCompletion override private function __writeDictionary(value:IMap<Dynamic, Dynamic>):Void

@@ -168,7 +168,7 @@ class NativeWindow extends EventDispatcher
 
 	@:noCompletion private static function get_supportsTransparency():Bool
 	{
-		#if (lime >= "8.4.0" && (windows || mac))
+		#if ((lime >= "8.4.0") && (windows || mac))
 		return isSupported;
 		#else
 		return false;

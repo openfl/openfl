@@ -531,7 +531,7 @@ class StageWebView extends EventDispatcher
 
 	@:noCompletion private function __releaseFocus():Void
 	{
-		#if (lime >= "8.4.0" && lime_cffi && !android)
+		#if ((lime >= "8.4.0") && lime_cffi && !android)
 		// The keyboard would stay with the page. Lime gives it back after a click on the content of the window, and only then.
 		if (__webView != null) @:privateAccess __webView.__backend.onWindowMouseDown(0, 0, MouseButton.LEFT);
 		#end

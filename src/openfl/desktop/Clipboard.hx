@@ -324,7 +324,7 @@ class Clipboard
 			return format == FILE_PROMISE_LIST_FORMAT ? promises : null;
 		}
 
-		#if (lime >= "8.4.0" && !(js && html5))
+		#if ((lime >= "8.4.0") && !(js && html5))
 		if (__systemClipboard && format == BITMAP_FORMAT && LimeClipboard.hasFormat(LimeClipboardFormat.IMAGE))
 		{
 			// Another application's picture looks like this one's from outside, so it is always read again
