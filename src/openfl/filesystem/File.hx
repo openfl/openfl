@@ -2649,8 +2649,10 @@ class File extends FileReference
 
 	@:noCompletion private function get_isHidden():Bool
 	{
+		// Flash throws an error for a file without a path
+		if (__path == null) return false;
+
 		#if (lime >= "8.4.0")
-		__checkPath();
 		return System.isHidden(__path);
 		#elseif windows
 		return __winGetHiddenAttr();
