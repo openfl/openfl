@@ -405,6 +405,8 @@ class Transform
 
 		// Which projection draws each object below may change
 		__displayObject.__setTransformDirty();
+		// That tells the parents to draw again, and not the stage, which has none, or an object kept as a bitmap
+		__displayObject.__setRenderDirty();
 		return value;
 	}
 

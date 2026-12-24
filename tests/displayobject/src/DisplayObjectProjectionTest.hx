@@ -1194,9 +1194,19 @@ class DisplayObjectProjectionTest extends Test
 			container.__renderDirty = false;
 			container.transform.perspectiveProjection.projectionCenter = new Point(1, 2);
 			Assert.isTrue(container.__renderDirty);
-			container.__transformDirty = false;
-			container.transform.perspectiveProjection = null;
-			Assert.isTrue(container.__transformDirty);
+
+			// What was told already is told again, as the parents, or the stage, may have drawn since
+			for (projection in [null, new PerspectiveProjection()])
+			{
+				container.__transformDirty = false;
+				container.__renderDirty = false;
+				container.transform.perspectiveProjection = projection;
+				Assert.isTrue(container.__transformDirty);
+				Assert.isTrue(container.__renderDirty);
+				container.__renderDirty = false;
+				container.transform.perspectiveProjection = projection;
+				Assert.isTrue(container.__renderDirty);
+			}
 		}
 	}
 	#end
