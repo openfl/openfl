@@ -250,7 +250,7 @@ class EventDispatcher implements IEventDispatcher
 			// affecting the state of the event object that is passed those
 			// remaining original listeners, we need to create a clone that has
 			// its own distinct state.
-			event = event.clone();
+			event = event.__cloneToRedispatch();
 		}
 		event.__dispatching = true;
 

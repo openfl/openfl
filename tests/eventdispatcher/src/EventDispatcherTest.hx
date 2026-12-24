@@ -498,4 +498,51 @@ class EventDispatcherTest extends Test
 		Assert.notNull(event1b);
 		Assert.notNull(event2);
 	}
+
+	public function test_redispatchEventWithoutClone()
+	{
+		var results:Array<String> = [];
+		var target:EventDispatcher = null;
+		function hear(event:Event):Void
+		{
+			var isOwn = #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (event, NumberEvent);
+			results.push(isOwn + " " + (isOwn ? cast(event, NumberEvent).number : -1) + " " + (event.target == target));
+		}
+
+		for (dispatcher in ([new EventDispatcher(), new openfl.display.Sprite()] : Array<EventDispatcher>))
+		{
+			results = [];
+			target = dispatcher;
+			dispatcher.addEventListener("number", hear);
+			var first = new EventDispatcher();
+			first.addEventListener("number", function(event) dispatcher.dispatchEvent(event));
+			first.dispatchEvent(new NumberEvent(3));
+			// A program that casts the event to its class needs it to be one. Flash dispatches a plain Event
+			Assert.equals(#if flash "false -1 true" #else "true 3 true" #end, results.join(","));
+
+			// An event that clones itself is cloned
+			results = [];
+			var event = new NumberEvent(4);
+			event.isCloned = true;
+			first.dispatchEvent(event);
+			Assert.equals("true 104 true", results.join(","));
+		}
+	}
+}
+
+class NumberEvent extends Event
+{
+	public var isCloned:Bool = false;
+	public var number:Int;
+
+	public function new(number:Int)
+	{
+		super("number");
+		this.number = number;
+	}
+
+	override public function clone():Event
+	{
+		return isCloned ? new NumberEvent(number + 100) : super.clone();
+	}
 }
