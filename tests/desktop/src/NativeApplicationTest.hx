@@ -3,8 +3,11 @@ package;
 import openfl.Lib;
 import openfl.desktop.Clipboard;
 import openfl.desktop.ClipboardFormats;
+import openfl.desktop.DockIcon;
+import openfl.desktop.InteractiveIcon;
 import openfl.desktop.NativeApplication;
 import openfl.desktop.SystemIdleMode;
+import openfl.desktop.SystemTrayIcon;
 import openfl.display.InteractiveObject;
 import openfl.display.Sprite;
 import openfl.errors.ArgumentError;
@@ -527,6 +530,30 @@ class NativeApplicationTest extends Test
 		Assert.isNull(application.getDefaultApplication("txt"));
 	}
 	#end
+
+	// AIR throws error 2012 for each of these. OpenFL has always let a program create them, with nothing in them.
+	public function test_newIcons():Void
+	{
+		for (create in [function():InteractiveIcon return new InteractiveIcon(), function() return new DockIcon(), function() return new SystemTrayIcon()])
+		{
+			#if flash
+			try
+			{
+				create();
+				Assert.fail("Nothing was thrown");
+			}
+			catch (error:ArgumentError)
+			{
+				Assert.equals(2012, error.errorID);
+			}
+			#else
+			var icon = create();
+			Assert.isFalse(icon == application.icon);
+			Assert.equals(0, icon.width);
+			Assert.equals(0, icon.height);
+			#end
+		}
+	}
 
 	public function test_eventConstants():Void
 	{

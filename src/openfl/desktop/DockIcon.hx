@@ -48,7 +48,7 @@ class DockIcon extends InteractiveIcon
 	@:noCompletion private var __menuView:NativeMenuView;
 	#end
 
-	private function new()
+	@:noCompletion public function new()
 	{
 		super();
 	}

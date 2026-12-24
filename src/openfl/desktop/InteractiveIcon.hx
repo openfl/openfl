@@ -27,7 +27,7 @@ class InteractiveIcon extends Icon
 	// The one of the bitmaps that is shown
 	@:noCompletion private var __bitmap:BitmapData;
 
-	private function new()
+	@:noCompletion public function new()
 	{
 		super();
 		__bitmaps = [];
