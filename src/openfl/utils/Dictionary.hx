@@ -173,11 +173,17 @@ abstract Dictionary<K, V>(IMap<K, V>)
 		return new EnumValueMap<K, V>();
 	}
 
-	@:to private static function toObjectMap<K:{}, V>(t:IMap<K, V>, weakKeys:Bool):IMap<K, V>
+	#if cpp
+	@:to private static function toObjectOrWeakMap<K:{}, V>(t:IMap<K, V>, weakKeys:Bool):IMap<K, V>
 	{
-		#if cpp
 		if (weakKeys) return new WeakMap<K, V>();
-		#end
+		return new ObjectMap<K, V>();
+	}
+	#end
+
+	// On C++, the one above makes the map, and this lets a Dictionary without weak keys go where an ObjectMap is asked for
+	@:to private static function toObjectMap<K:{}, V>(t:IMap<K, V>, weakKeys:Bool):ObjectMap<K, V>
+	{
 		return new ObjectMap<K, V>();
 	}
 
