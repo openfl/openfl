@@ -166,12 +166,37 @@ class SharedObjectTest extends Test
 		sharedObject.data.a = 1;
 		Assert.isTrue(sharedObject.flush() == FLUSHED);
 		sharedObject.data.a = new SharedObjectExternal();
+		#if flash
 		Assert.raises(function() sharedObject.flush());
 		Assert.raises(function() sharedObject.size);
+		#else
+		// OpenFL has never thrown an error
+		Assert.isTrue(sharedObject.flush() == FLUSHED);
+		Assert.isTrue((sharedObject.size : Int) > 0);
+		#end
 		sharedObject.clear();
 	}
 
 	#if !flash
+	public function test_flush_what_AMF_cannot_hold()
+	{
+		for (encoding in [ObjectEncoding.AMF3, ObjectEncoding.AMF0])
+		{
+			var sharedObject = reopen("so4");
+			sharedObject.clear();
+			sharedObject.objectEncoding = encoding;
+			sharedObject.data.a = haxe.ds.Option.Some("é");
+			sharedObject.data.b = 1;
+			Assert.isTrue(sharedObject.flush() == FLUSHED);
+			Assert.isTrue((sharedObject.size : Int) > 0);
+
+			var data = reopen("so4").data;
+			Assert.isTrue(Type.enumEq(haxe.ds.Option.Some("é"), data.a));
+			Assert.equals(1, data.b);
+			reopen("so4").clear();
+		}
+	}
+
 	private static function toHex(bytes:Bytes):String
 	{
 		return bytes.toHex();
@@ -233,7 +258,9 @@ class SharedObjectTest extends Test
 		sharedObject.data.a = 1;
 		sharedObject.flush();
 		File.saveBytes(pathOf("so3"), bytesOf(hex));
-		Assert.raises(function() reopen("so3"), openfl.errors.EOFError);
+		// Flash throws an error, and OpenFL has never thrown one
+		Assert.notNull(reopen("so3").data);
+		Assert.equals(0, Reflect.fields(reopen("so3").data).length);
 
 		// what is no shared object of this name counts as none
 		File.saveBytes(pathOf("so3"), bytesOf(hex + "00"));
