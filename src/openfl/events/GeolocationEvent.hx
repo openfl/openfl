@@ -1,11 +1,9 @@
 package openfl.events;
 
-#if (!flash && sys && (!flash_doc_gen || air_doc_gen))
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	A Geolocation object dispatches GeolocationEvent objects when it receives
 	updates from the location sensor installed on the device.
-
-	_OpenFL target support:_ Not currently supported, except when targeting AIR.
 
 	@see `openfl.sensors.Geolocation`
 **/
@@ -18,7 +16,7 @@ class GeolocationEvent extends Event
 	/**
 		Defines the value of the `type` property of a `update` event object.
 	**/
-	public static inline var UPDATE:EventType<DeviceRotationEvent> = "update";
+	public static inline var UPDATE:EventType<GeolocationEvent> = "update";
 
 	/**
 		The latitude in degrees. The latitude values have the following range:
@@ -29,7 +27,8 @@ class GeolocationEvent extends Event
 
 	/**
 		The longitude in degrees. The longitude values have the following range:
-		(-180 <= `longitude` < 180). Negative longitude is west and positivelongitude is east.
+		(-180 <= `longitude` < 180). Negative longitude is west and positive
+		longitude is east.
 	**/
 	public var longitude:Float;
 
@@ -95,7 +94,32 @@ class GeolocationEvent extends Event
 
 	public override function clone():GeolocationEvent
 	{
-		return new GeolocationEvent(type, bubbles, cancelable, latitude, longitude, altitude, horizontalAccuracy, verticalAccuracy, speed, heading, timestamp);
+		var event = new GeolocationEvent(type, bubbles, cancelable, latitude, longitude, altitude, horizontalAccuracy, verticalAccuracy, speed, heading,
+			timestamp);
+		event.target = target;
+		event.currentTarget = currentTarget;
+		event.eventPhase = eventPhase;
+		return event;
+	}
+
+	public override function toString():String
+	{
+		return __formatToString("GeolocationEvent", [
+			"type", "bubbles", "cancelable", "latitude", "longitude", "altitude", "horizontalAccuracy", "verticalAccuracy", "speed", "heading", "timestamp"
+		]);
+	}
+
+	@:noCompletion private override function __init():Void
+	{
+		super.__init();
+		latitude = 0;
+		longitude = 0;
+		altitude = 0;
+		horizontalAccuracy = 0;
+		verticalAccuracy = 0;
+		speed = 0;
+		heading = 0;
+		timestamp = 0;
 	}
 }
 #else

@@ -1295,6 +1295,10 @@ class InteractiveObject extends DisplayObject
 		is available, or if the client system does not support virtual
 		keyboards.
 
+		_OpenFL target support:_ The soft keyboard is supported on Android, iOS,
+		and HTML5 in the browsers of phones and tablets, and requires Lime 8.4.
+		Browsers raise it only while they handle a touch or a click.
+
 		**Note:** This method is not supported in AIR applications on
 		iOS.
 
@@ -1304,8 +1308,7 @@ class InteractiveObject extends DisplayObject
 	**/
 	public function requestSoftKeyboard():Bool
 	{
-		openfl.utils._internal.Lib.notImplemented();
-		return false;
+		return needsSoftKeyboard && stage != null && stage.__requestSoftKeyboard(this, CONTENT_TRIGGERED);
 	}
 	#end
 

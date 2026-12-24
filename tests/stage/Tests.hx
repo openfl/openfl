@@ -7,6 +7,7 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new FullScreenEventTest());
+		runner.addCase(new SoftKeyboardTest());
 		runner.addCase(new StageAlignTest());
 		runner.addCase(new StageDisplayStateTest());
 		runner.addCase(new StageHostTest());

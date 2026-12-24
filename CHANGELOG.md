@@ -13,6 +13,8 @@ Changelog
 - Added `openfl.media.StageWebView` and `LocationChangeEvent`. Requires Lime 8.4.
 - Added `openfl.media.Camera` implementation, `attachCamera()` to `Video`, and `attachCamera()` to `VideoTexture`. Requires Lime 8.4.
 - Added `openfl.media.Microphone` implementation, with `SoundCodec`, `MicrophoneEnhancedMode`, and `MicrophoneEnhancedOptions`. Requires Lime 8.4.
+- Added `openfl.sensors.Geolocation` implementation for Android, iOS, macOS, and HTML5. Requires Lime 8.4.
+- Added `requestSoftKeyboard()` and `needsSoftKeyboard` support to `InteractiveObject`, with `SoftKeyboardEvent` and `softKeyboardRect` on `Stage`, for Android, iOS, and HTML5. Requires Lime 8.4.
 - Added video playback on native targets with `NetStream` and `Video`. Requires Lime 8.4.
 - Added `appendBytes()`, `appendBytesAction()`, `info`, `play2()`, and `step()` to `NetStream`.
 - Added `openfl.media.StageVideo` and the `stageVideos` property to `Stage`.

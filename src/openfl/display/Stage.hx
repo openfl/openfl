@@ -26,6 +26,8 @@ import openfl.events.GestureEvent;
 import openfl.events.GesturePhase;
 import openfl.events.KeyboardEvent;
 import openfl.events.MouseEvent;
+import openfl.events.SoftKeyboardEvent;
+import openfl.events.SoftKeyboardTrigger;
 import openfl.events.StageOrientationEvent;
 import openfl.events.StageVideoAvailabilityEvent;
 import openfl.events.TextEvent;
@@ -971,6 +973,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __dragOffsetX:Float;
 	@:noCompletion private var __dragOffsetY:Float;
 	@:noCompletion private var __focus:InteractiveObject;
+	@:noCompletion private var __focusTrigger:SoftKeyboardTrigger;
 	@:noCompletion private var __forceRender:Bool;
 	@:noCompletion private var __fullscreen:Bool;
 	@:noCompletion private var __fullScreenSourceRect:Rectangle;
@@ -997,6 +1000,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __quality:StageQuality;
 	@:noCompletion private var __renderer:DisplayObjectRenderer;
 	@:noCompletion private var __rendering:Bool;
+	// The object that the stage turned text input on for. A TextField does that by itself
+	@:noCompletion private var __softKeyboardObject:InteractiveObject;
+	// The object that was told of the keyboard on the screen, while that is shown
+	@:noCompletion private var __softKeyboardTarget:InteractiveObject;
 	@:noCompletion private static var __contextStage:Stage;
 	@:noCompletion private var __rollOutStack:Array<DisplayObject>;
 	@:noCompletion private var __scaleMode:StageScaleMode;
@@ -1308,7 +1315,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		switch (direction)
 		{
 			case BOTTOM, NONE, TOP:
-				__setFocus(objectToFocus, direction);
+				__setFocus(objectToFocus, direction, CONTENT_TRIGGERED);
 			default:
 				throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
@@ -2291,6 +2298,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		window.onRenderContextRestored.add(__onLimeRenderContextRestored);
 		window.onResize.add(__onLimeWindowResize.bind(window));
 		window.onRestore.add(__onLimeWindowRestore.bind(window));
+		#if (lime >= "8.4.0")
+		window.onScreenKeyboardHide.add(__onLimeScreenKeyboardHide.bind(window));
+		window.onScreenKeyboardShow.add(__onLimeScreenKeyboardShow.bind(window));
+		#end
 		window.onTextEdit.add(__onLimeTextEdit.bind(window));
 		window.onTextInput.add(__onLimeTextInput.bind(window));
 
@@ -2895,6 +2906,58 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 	}
 
+	#if (lime >= "8.4.0")
+	@:noCompletion private function __onLimeScreenKeyboardHide(window:Window):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		var target = __softKeyboardTarget;
+		// The user closed the keyboard, unless the focus went elsewhere before
+		var trigger = target == __focus ? SoftKeyboardTrigger.USER_TRIGGERED : __focusTrigger;
+
+		__softKeyboardTarget = null;
+		softKeyboardRect.setEmpty();
+
+		if (__softKeyboardObject != null)
+		{
+			// So that it can be raised again
+			__softKeyboardObject = null;
+			__setTextInput(false);
+		}
+
+		if (target != null) __dispatchSoftKeyboardEvent(SoftKeyboardEvent.SOFT_KEYBOARD_DEACTIVATE, false, target, trigger);
+	}
+
+	@:noCompletion private function __onLimeScreenKeyboardShow(window:Window):Void
+	{
+		if (this.window == null || this.window != window) return;
+
+		// From the window's points to its pixels, and from those to the stage
+		var rect = window.screenKeyboardRect;
+		var scale = window.scale;
+		var topLeft = new Point(rect.x * scale, rect.y * scale);
+		var bottomRight = new Point(rect.right * scale, rect.bottom * scale);
+		__displayMatrix.__transformInversePoint(topLeft);
+		__displayMatrix.__transformInversePoint(bottomRight);
+		softKeyboardRect.setTo(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y);
+
+		if (__softKeyboardTarget == null)
+		{
+			var target:InteractiveObject = __focus != null ? __focus : this;
+
+			// A TextField has asked for the keyboard already, so that this comes too late to prevent it
+			if (__softKeyboardObject == null)
+			{
+				__dispatchSoftKeyboardEvent(SoftKeyboardEvent.SOFT_KEYBOARD_ACTIVATING, false, target, __focusTrigger);
+			}
+
+			__softKeyboardTarget = target;
+		}
+
+		__dispatchSoftKeyboardEvent(SoftKeyboardEvent.SOFT_KEYBOARD_ACTIVATE, false, __softKeyboardTarget, __focusTrigger);
+	}
+	#end
+
 	@:noCompletion private function __onLimeTextEdit(window:Window, text:String, start:Int, length:Int):Void
 	{
 		// if (this.window == null || this.window != window) return;
@@ -3295,27 +3358,18 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 							if (!focusEvent.isDefaultPrevented())
 							{
-								if (target.__allowMouseFocus())
-								{
-									focus = target;
-								}
-								else
-								{
-									focus = null;
-								}
+								__setFocus(target.__allowMouseFocus() ? target : null, NONE, USER_TRIGGERED);
 							}
+						}
+						else
+						{
+							// The keyboard comes back when the user closed it and touches the object again
+							__requestSoftKeyboard(target, USER_TRIGGERED);
 						}
 					}
 					else
 					{
-						if (target.__allowMouseFocus())
-						{
-							focus = target;
-						}
-						else
-						{
-							focus = null;
-						}
+						__setFocus(target.__allowMouseFocus() ? target : null, NONE, USER_TRIGGERED);
 					}
 
 					__mouseDownLeft = target;
@@ -4697,16 +4751,17 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 	@:noCompletion private function set_focus(value:InteractiveObject):InteractiveObject
 	{
-		return __setFocus(value, NONE);
+		return __setFocus(value, NONE, CONTENT_TRIGGERED);
 	}
 
-	@:noCompletion private function __setFocus(value:InteractiveObject, direction:FocusDirection):InteractiveObject
+	@:noCompletion private function __setFocus(value:InteractiveObject, direction:FocusDirection, trigger:SoftKeyboardTrigger):InteractiveObject
 	{
 		if (value != __focus || (value == null && __cacheFocus != null))
 		{
 			var oldFocus = __focus;
 			__focus = value;
 			__cacheFocus = value;
+			__focusTrigger = trigger;
 
 			if (oldFocus != null)
 			{
@@ -4725,9 +4780,109 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 				stack.reverse();
 				__dispatchStack(event, stack);
 			}
+
+			// A listener may have moved the focus on, which took care of the keyboard
+			if (__focus == value) __updateSoftKeyboard(trigger);
 		}
 
 		return value;
+	}
+
+	@:noCompletion private function __dispatchSoftKeyboardEvent(type:String, cancelable:Bool, target:InteractiveObject, trigger:SoftKeyboardTrigger):Bool
+	{
+		var event = new SoftKeyboardEvent(type, true, cancelable, target, trigger);
+		var stack = new Array<DisplayObject>();
+		target.__getInteractive(stack);
+		stack.reverse();
+		__dispatchStack(event, stack);
+		return !event.isDefaultPrevented();
+	}
+
+	// Raises the keyboard on the screen for the object, focusing it first, as InteractiveObject.requestSoftKeyboard()
+	@:noCompletion private function __requestSoftKeyboard(object:InteractiveObject, trigger:SoftKeyboardTrigger):Bool
+	{
+		if (__focus != object)
+		{
+			__setFocus(object, NONE, trigger);
+		}
+		else if (__softKeyboardObject != object)
+		{
+			__focusTrigger = trigger;
+			__updateSoftKeyboard(trigger);
+		}
+
+		return __softKeyboardObject == object;
+	}
+
+	// Turns text input on or off, which raises or lowers the keyboard on the screen. The system keeps the area, on the
+	// stage, clear of the keyboard
+	@:noCompletion private function __setTextInput(value:Bool, area:Rectangle = null):Void
+	{
+		#if lime
+		if (window == null) return;
+		window.textInputEnabled = value;
+
+		#if (lime >= "8.0.0")
+		if (area != null)
+		{
+			var scale = window.scale;
+			var topLeft = __displayMatrix.transformPoint(area.topLeft);
+			var bottomRight = __displayMatrix.transformPoint(area.bottomRight);
+			window.setTextInputRect(new lime.math.Rectangle(topLeft.x / scale, topLeft.y / scale, (bottomRight.x - topLeft.x) / scale,
+				(bottomRight.y - topLeft.y) / scale));
+		}
+		#end
+		#end
+	}
+
+	@:noCompletion private function __supportsSoftKeyboard():Bool
+	{
+		#if (lime >= "8.4.0")
+		return Window.supportsScreenKeyboard;
+		#else
+		return false;
+		#end
+	}
+
+	// Raises or lowers the keyboard on the screen, as the object with the focus needs it
+	@:noCompletion private function __updateSoftKeyboard(trigger:SoftKeyboardTrigger):Void
+	{
+		if (!__supportsSoftKeyboard()) return;
+
+		var object = __focus;
+		var lastObject = __softKeyboardObject;
+		var isInput = (object is TextField) && cast(object, TextField).type == INPUT;
+
+		__softKeyboardObject = null;
+
+		if (object != null && object.needsSoftKeyboard && !isInput)
+		{
+			var allowed = __dispatchSoftKeyboardEvent(SoftKeyboardEvent.SOFT_KEYBOARD_ACTIVATING, true, object, trigger);
+
+			// A listener may have moved the focus on, which took care of the keyboard
+			if (__focus != object) return;
+
+			if (allowed)
+			{
+				var area = object.softKeyboardInputAreaOfInterest;
+				__softKeyboardObject = object;
+				__setTextInput(true, area != null ? area : object.getBounds(this));
+			}
+		}
+
+		if (__softKeyboardObject == null && !isInput)
+		{
+			// A TextField that had the focus has turned it off already
+			if (lastObject != null) __setTextInput(false);
+		}
+		else if (__softKeyboardTarget != null && __softKeyboardTarget != object)
+		{
+			// The keyboard stays, and is another object's now
+			var lastTarget = __softKeyboardTarget;
+			__softKeyboardTarget = object;
+			__dispatchSoftKeyboardEvent(SoftKeyboardEvent.SOFT_KEYBOARD_DEACTIVATE, false, lastTarget, trigger);
+			if (__softKeyboardTarget == object) __dispatchSoftKeyboardEvent(SoftKeyboardEvent.SOFT_KEYBOARD_ACTIVATE, false, object, trigger);
+		}
 	}
 
 	@:noCompletion private function get_frameRate():Float
