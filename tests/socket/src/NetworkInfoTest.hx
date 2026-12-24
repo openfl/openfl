@@ -35,6 +35,14 @@ class NetworkInfoTest extends Test
 		#end
 	}
 
+	#if !flash
+	// AIR 32 has it too, but Lime's declaration of the class does not
+	public function test_permissionStatus()
+	{
+		Assert.equals("denied", (NetworkInfo.permissionStatus : String));
+	}
+	#end
+
 	public function test_findInterfaces()
 	{
 		var interfaces = NetworkInfo.networkInfo.findInterfaces();

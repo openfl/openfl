@@ -5,6 +5,7 @@ import openfl.Vector;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventType;
+import openfl.permissions.PermissionStatus;
 #if (lime >= "8.4.0")
 import lime.net.IPVersion as LimeIPVersion;
 import lime.net.NetworkInterface as LimeNetworkInterface;
@@ -45,6 +46,15 @@ import lime.net.NetworkInterface as LimeNetworkInterface;
 	**/
 	public static var networkInfo(get, never):NetworkInfo;
 
+	/**
+		Whether the user let the application read what a system keeps back
+		about its networks. `findInterfaces()` does not need it.
+
+		_OpenFL target support:_ When not targeting AIR, no system is asked, and
+		this is always `PermissionStatus.DENIED`, as in AIR on a desktop.
+	**/
+	public static var permissionStatus(get, never):PermissionStatus;
+
 	@:noCompletion private static var __networkInfo:NetworkInfo;
 
 	#if (lime >= "8.4.0")
@@ -65,6 +75,12 @@ import lime.net.NetworkInterface as LimeNetworkInterface;
 				get: function()
 				{
 					return NetworkInfo.get_networkInfo();
+				}
+			},
+			"permissionStatus": {
+				get: function()
+				{
+					return NetworkInfo.get_permissionStatus();
 				}
 			}
 		});
@@ -169,6 +185,11 @@ import lime.net.NetworkInterface as LimeNetworkInterface;
 	{
 		if (__networkInfo == null) __networkInfo = new NetworkInfo();
 		return __networkInfo;
+	}
+
+	@:noCompletion private static function get_permissionStatus():PermissionStatus
+	{
+		return DENIED;
 	}
 }
 #else
