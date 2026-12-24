@@ -191,10 +191,26 @@ class ClipboardDataTest extends Test
 			pasted = clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT);
 			Assert.equals(0, pasted.position);
 
+			#if flash
 			raises(1034, null, function() clipboard.setData(ClipboardFormats.RICH_TEXT_FORMAT, "text"));
+			#end
 			Assert.isTrue(clipboard.hasFormat(ClipboardFormats.RICH_TEXT_FORMAT));
 		});
 	}
+
+	#if !flash
+	public function test_setData_richTextInAString()
+	{
+		// Flash refuses a String. OpenFL takes one, as it always has
+		eachClipboard(function(clipboard)
+		{
+			Assert.isTrue(clipboard.setData(ClipboardFormats.RICH_TEXT_FORMAT, "{\\rtf1 hi}"));
+			Assert.equals("{\\rtf1 hi}", Std.string(clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT)));
+			Assert.isTrue(clipboard.setDataHandler(ClipboardFormats.RICH_TEXT_FORMAT, function():Dynamic return "{\\rtf1 ho}"));
+			Assert.equals("{\\rtf1 ho}", Std.string(clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT)));
+		});
+	}
+	#end
 
 	public function test_setData_bitmap()
 	{
@@ -218,8 +234,29 @@ class ClipboardDataTest extends Test
 			pasted = clipboard.getData(ClipboardFormats.BITMAP_FORMAT);
 			Assert.equals(0x00FF00, pasted.getPixel(0, 0));
 
+			#if flash
 			raises(1034, null, function() clipboard.setData(ClipboardFormats.BITMAP_FORMAT, "text"));
+			#else
+			// OpenFL throws no error, as it never has, and keeps the picture
+			var disposed = new BitmapData(1, 1);
+			disposed.dispose();
+
+			for (wrong in (["text", disposed] : Array<Dynamic>))
+			{
+				Assert.isFalse(clipboard.setData(ClipboardFormats.BITMAP_FORMAT, wrong));
+			}
+
+			pasted = clipboard.getData(ClipboardFormats.BITMAP_FORMAT);
+			Assert.equals(3, pasted.width);
+			#end
 			Assert.isTrue(clipboard.hasFormat(ClipboardFormats.BITMAP_FORMAT));
+
+			#if !flash
+			// A handler that gives something else gives no picture
+			clipboard.clear();
+			clipboard.setDataHandler(ClipboardFormats.BITMAP_FORMAT, function():Dynamic return "text");
+			Assert.isNull(clipboard.getData(ClipboardFormats.BITMAP_FORMAT));
+			#end
 		});
 	}
 
@@ -244,8 +281,16 @@ class ClipboardDataTest extends Test
 			pasted = clipboard.getData(ClipboardFormats.FILE_LIST_FORMAT);
 			Assert.equals(2, pasted.length);
 
+			#if flash
 			raises(1034, null, function() clipboard.setData(ClipboardFormats.FILE_LIST_FORMAT, "text"));
 			raises(0, "Data for file list format must be an array of Files", function() clipboard.setData(ClipboardFormats.FILE_LIST_FORMAT, ["text"]));
+			#else
+			// OpenFL throws no error, as it never has
+			for (wrong in (["text", ["text"], [file, null], {length: 1}] : Array<Dynamic>))
+			{
+				Assert.isFalse(clipboard.setData(ClipboardFormats.FILE_LIST_FORMAT, wrong));
+			}
+			#end
 
 			// An empty list is taken, and changes nothing
 			var none:Array<File> = [];
@@ -741,6 +786,7 @@ class ClipboardDataTest extends Test
 	{
 		eachClipboard(function(clipboard)
 		{
+			#if flash
 			raises(2007, "Error #2007: Parameter format must be non-null.", function() clipboard.setData(null, "a"));
 			raises(2007, "Error #2007: Parameter data must be non-null.", function() clipboard.setData(ClipboardFormats.TEXT_FORMAT, null));
 			raises(2007, "Error #2007: Parameter format must be non-null.", function() clipboard.clearData(null));
@@ -749,6 +795,34 @@ class ClipboardDataTest extends Test
 			raises(2007, "Error #2007: Parameter handler must be non-null.",
 				function() clipboard.setDataHandler(ClipboardFormats.TEXT_FORMAT, null));
 			raises(1009, "Error #1009: Cannot access a property or method of a null object reference.", function() clipboard.getData(null));
+			#else
+			// OpenFL throws no error, as it never has. No data empties a text format, and nothing else changes
+			clipboard.clear();
+			clipboard.setData(ClipboardFormats.TEXT_FORMAT, "a");
+			clipboard.setData(ClipboardFormats.URL_FORMAT, "b");
+			Assert.isFalse(clipboard.setData(null, "a"));
+			clipboard.clearData(null);
+			Assert.isFalse(clipboard.setDataHandler(null, function():Dynamic return "a"));
+			Assert.isFalse(clipboard.setDataHandler(ClipboardFormats.TEXT_FORMAT, null));
+			Assert.isNull(clipboard.getData(null));
+			Assert.isFalse(clipboard.setData(ClipboardFormats.URL_FORMAT, null));
+			Assert.isFalse(clipboard.setData(ClipboardFormats.BITMAP_FORMAT, null));
+			Assert.isFalse(clipboard.setData(ClipboardFormats.FILE_LIST_FORMAT, null));
+			Assert.isFalse(clipboard.setData("com.example.own", null));
+			Assert.equals(2, clipboard.formats.length);
+			Assert.equals("a", clipboard.getData(ClipboardFormats.TEXT_FORMAT));
+			Assert.isTrue(clipboard.setData(ClipboardFormats.TEXT_FORMAT, null));
+			Assert.isFalse(clipboard.hasFormat(ClipboardFormats.TEXT_FORMAT));
+			Assert.isNull(clipboard.getData(ClipboardFormats.TEXT_FORMAT));
+			Assert.isTrue(clipboard.hasFormat(ClipboardFormats.URL_FORMAT));
+
+			for (format in [ClipboardFormats.HTML_FORMAT, ClipboardFormats.RICH_TEXT_FORMAT])
+			{
+				clipboard.setData(format, "a");
+				Assert.isTrue(clipboard.setData(format, null));
+				Assert.isFalse(clipboard.hasFormat(format));
+			}
+			#end
 			Assert.isFalse(clipboard.hasFormat(null));
 		});
 	}

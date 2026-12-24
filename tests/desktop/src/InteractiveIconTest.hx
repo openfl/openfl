@@ -157,17 +157,39 @@ class InteractiveIconTest extends Test
 		if (skip()) return;
 
 		icon().bitmaps = [new BitmapData(16, 16)];
-		raises(2007, "Error #2007: Parameter bitmaps must be non-null.", function() icon().bitmaps = null);
-
 		var disposed = new BitmapData(16, 16);
 		disposed.dispose();
-		for (wrong in ([null, "a", disposed] : Array<Dynamic>))
+		var wrongs:Array<Dynamic> = [null, "a", disposed];
+
+		#if flash
+		raises(2007, "Error #2007: Parameter bitmaps must be non-null.", function() icon().bitmaps = null);
+
+		for (wrong in wrongs)
 		{
 			raises(2005, "Error #2005: Parameter 0 is of the incorrect type. Should be type BitmapData.", function() icon().bitmaps = [wrong]);
 		}
 
 		Assert.equals(1, icon().bitmaps.length);
 		Assert.equals(16, icon().width);
+		#else
+		// OpenFL keeps what it is given, as it always has, and shows an icon if there is one in it
+		icon().bitmaps = null;
+		Assert.isNull(icon().bitmaps);
+		Assert.equals(0, icon().width);
+
+		for (wrong in wrongs)
+		{
+			icon().bitmaps = [wrong];
+			Assert.equals(1, icon().bitmaps.length);
+			Assert.isTrue(icon().bitmaps[0] == wrong);
+			Assert.equals(0, icon().width);
+			Assert.equals(0, icon().height);
+			icon().bitmaps = [wrong, new BitmapData(20, 20), wrong];
+			Assert.equals(3, icon().bitmaps.length);
+			Assert.equals(20, icon().width);
+			Assert.equals(20, icon().height);
+		}
+		#end
 		icon().bitmaps = [];
 	}
 
