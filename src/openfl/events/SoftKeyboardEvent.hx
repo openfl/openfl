@@ -27,7 +27,7 @@ class SoftKeyboardEvent extends Event
 		| `bubbles` | `true` |
 		| `cancelable` | `false`; there is no default behavior to cancel. |
 		| `relatedObject` | A reference to a display list object that is related to the event. |
-		| `triggerType` | `Indicates whether the keyboard event was triggered by an application or user. |
+		| `triggerType` | Indicates whether the keyboard event was triggered by an application or user. |
 	**/
 	public static inline var SOFT_KEYBOARD_ACTIVATE:EventType<SoftKeyboardEvent> = "softKeyboardActivate";
 
@@ -44,9 +44,9 @@ class SoftKeyboardEvent extends Event
 		| `bubbles` | `true` |
 		| `cancelable` | `true` unless the event is dispatched by a StageText object. For StageText objects, the event is not cancellable. |
 		| `relatedObject` | A reference to a display list object that is related to the event. |
-		| `triggerType` | `Indicates whether the keyboard event was triggered by an application or user. |
+		| `triggerType` | Indicates whether the keyboard event was triggered by an application or user. |
 	**/
-	public static inline var SOFT_KEYBOARD_ACTIVATING:EventType<KeyboardEvent> = "softKeyboardActivating";
+	public static inline var SOFT_KEYBOARD_ACTIVATING:EventType<SoftKeyboardEvent> = "softKeyboardActivating";
 
 	/**
 		The `SoftKeyboardEvent.SOFT_KEYBOARD_DEACTIVATE` constant defines the
@@ -60,9 +60,9 @@ class SoftKeyboardEvent extends Event
 		| `bubbles` | `true` |
 		| `cancelable` | `false`; there is no default behavior to cancel. |
 		| `relatedObject` | A reference to a display list object that is related to the event. |
-		| `triggerType` | `Indicates whether the keyboard event was triggered by an application or user. |
+		| `triggerType` | Indicates whether the keyboard event was triggered by an application or user. |
 	**/
-	public static inline var SOFT_KEYBOARD_DEACTIVATE:EventType<KeyboardEvent> = "softKeyboardDectivate";
+	public static inline var SOFT_KEYBOARD_DEACTIVATE:EventType<SoftKeyboardEvent> = "softKeyboardDeactivate";
 
 	/**
 		A reference to a display list object that is related to the event.
