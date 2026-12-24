@@ -130,7 +130,13 @@ import openfl.Vector;
 	**/
 	public function new(name:String)
 	{
-		LocaleChoice.checkNonNull(name, "name");
+		if (name == null)
+		{
+			// Flash throws an error
+			__name = new LocaleName("");
+			lastOperationStatus = ERROR_CODE_UNKNOWN;
+			return;
+		}
 		__name = new LocaleName(name);
 		this.name = __name.name;
 		lastOperationStatus = NO_ERROR;

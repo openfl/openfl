@@ -3,7 +3,6 @@ package openfl.globalization;
 #if !flash
 import openfl.Vector;
 #if !(js && html5)
-import openfl.errors.TypeError;
 import openfl.globalization._internal.CodePoints;
 import openfl.globalization._internal.DateData;
 import openfl.globalization._internal.DatePattern;
@@ -61,6 +60,7 @@ import StringTools;
 	@:noCompletion private var __dateStyle:DateTimeStyle;
 	@:noCompletion private var __locale:LocaleChoice;
 	@:noCompletion private var __pattern:DatePattern;
+	@:noCompletion private var __requestedLocaleIDName:String;
 	@:noCompletion private var __text:DateText;
 	@:noCompletion private var __timeStyle:DateTimeStyle;
 
@@ -78,18 +78,21 @@ import StringTools;
 		`MEDIUM`, which is written as `LONG` is.
 
 		@param requestedLocaleIDName The name of a locale, such as `"en-US"`, or
-			`LocaleID.DEFAULT` for the user's own.
+			`LocaleID.DEFAULT` for the user's own. `null`, for which Flash
+			throws an error, stands for `"en-US"`.
 		@param dateStyle How long the date is.
-		@param timeStyle How long the time is.
-		@throws TypeError If the name is `null`, or a style is `CUSTOM`.
+		@param timeStyle How long the time is. If one of the styles is `CUSTOM`,
+			for which Flash throws an error, both are `LONG` until
+			`setDateTimePattern()` is called.
 	**/
 	public function new(requestedLocaleIDName:String, dateStyle:DateTimeStyle = LONG, timeStyle:DateTimeStyle = LONG)
 	{
-		__locale = new LocaleChoice(requestedLocaleIDName);
+		__locale = new LocaleChoice(requestedLocaleIDName != null ? requestedLocaleIDName : LocaleData.FALLBACK);
+		__requestedLocaleIDName = requestedLocaleIDName != null ? __locale.requestedName : null;
 		if (dateStyle == CUSTOM || timeStyle == CUSTOM)
 		{
-			// AIR says so, whatever it means
-			throw new TypeError("Error #2007: Parameter Constructor Failed must be non-null.", 2007);
+			dateStyle = LONG;
+			timeStyle = LONG;
 		}
 		__text = DateData.getDateText(__locale.actualName);
 		setDateTimeStyles(dateStyle, timeStyle);
@@ -241,13 +244,15 @@ import StringTools;
 
 		`lastOperationStatus` is `PATTERN_SYNTAX_ERROR` if the pattern has
 		another letter or is longer than 255 characters. The pattern stays as it
-		was then.
-
-		@throws TypeError If the pattern is `null`.
+		was then. For `null` it is the same here, and Flash throws an error.
 	**/
 	public function setDateTimePattern(pattern:String):Void
 	{
-		LocaleChoice.checkNonNull(pattern, "pattern");
+		if (pattern == null)
+		{
+			lastOperationStatus = PATTERN_SYNTAX_ERROR;
+			return;
+		}
 		var parsed = new DatePattern(pattern);
 		lastOperationStatus = parsed.status;
 		if (parsed.status == PATTERN_SYNTAX_ERROR) return;
@@ -296,7 +301,7 @@ import StringTools;
 
 	@:noCompletion private function get_requestedLocaleIDName():String
 	{
-		return __locale.requestedName;
+		return __requestedLocaleIDName;
 	}
 }
 #elseif haxe4

@@ -36,7 +36,17 @@ class LocaleIDTest extends Test
 		var locale = new LocaleID("en-US");
 		Assert.equals("en-US", locale.name);
 		Assert.isTrue(locale.lastOperationStatus == LastOperationStatus.NO_ERROR);
+		#if flash
 		assertNullRejected("name", function() new LocaleID(null));
+		#else
+		// OpenFL throws no error, as it never has. There is nothing to know of it
+		locale = new LocaleID(null);
+		Assert.isNull(locale.name);
+		Assert.isTrue(locale.lastOperationStatus == LastOperationStatus.ERROR_CODE_UNKNOWN);
+		Assert.equals("", locale.getLanguage());
+		Assert.equals("", locale.getVariant());
+		Assert.isFalse(locale.isRightToLeft());
+		#end
 	}
 
 	private static var NAMES:Array<String> = [

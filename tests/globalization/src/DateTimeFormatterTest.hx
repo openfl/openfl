@@ -1379,7 +1379,13 @@ class DateTimeFormatterTest extends Test
 	public function test_setDateTimePattern_null()
 	{
 		var formatter = new DateTimeFormatter("en-US", DateTimeStyle.SHORT, DateTimeStyle.SHORT);
+		#if flash
 		assertNullRejected("pattern", function() formatter.setDateTimePattern(null));
+		#else
+		// OpenFL throws no error, as it never has
+		formatter.setDateTimePattern(null);
+		assertStatus(LastOperationStatus.PATTERN_SYNTAX_ERROR, formatter);
+		#end
 		Assert.equals("M/d/yyyy h:mm a", formatter.getDateTimePattern());
 	}
 
@@ -1742,9 +1748,33 @@ class DateTimeFormatterTest extends Test
 
 	public function test_new_custom()
 	{
+		#if flash
 		assertNullRejected("Constructor Failed", function() new DateTimeFormatter("en-US", DateTimeStyle.CUSTOM, DateTimeStyle.SHORT));
 		assertNullRejected("Constructor Failed", function() new DateTimeFormatter("en-US", DateTimeStyle.SHORT, DateTimeStyle.CUSTOM));
 		assertNullRejected("requestedLocaleIDName", function() new DateTimeFormatter(null));
+		#else
+		// OpenFL throws no error, as it never has. A program may ask for a style of its own before it gives
+		// the pattern
+		var usual = new DateTimeFormatter("en-US");
+
+		for (formatter in [
+			new DateTimeFormatter("en-US", DateTimeStyle.CUSTOM, DateTimeStyle.SHORT),
+			new DateTimeFormatter("en-US", DateTimeStyle.SHORT, DateTimeStyle.CUSTOM),
+			new DateTimeFormatter("en-US", DateTimeStyle.CUSTOM, DateTimeStyle.CUSTOM)
+		])
+		{
+			Assert.equals("en-US", formatter.requestedLocaleIDName);
+			Assert.equals(usual.format(first), formatter.format(first));
+			formatter.setDateTimePattern("yyyy");
+			Assert.equals("2013", formatter.format(second));
+			Assert.equals(DateTimeStyle.CUSTOM, formatter.getDateStyle());
+		}
+
+		var formatter = new DateTimeFormatter(null);
+		Assert.isNull(formatter.requestedLocaleIDName);
+		Assert.equals("en-US", formatter.actualLocaleIDName);
+		Assert.equals(usual.format(first), formatter.format(first));
+		#end
 	}
 
 	public function test_new_locale()
