@@ -2,6 +2,7 @@ package;
 
 import openfl.display3D.Context3D;
 import openfl.display3D.Context3DTextureFormat;
+import openfl.Lib;
 import utest.Assert;
 import utest.Test;
 import Stage3DTest;
@@ -496,6 +497,42 @@ class Context3DTest extends Test
 		}
 		#end
 	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_setRenderToTexture_enablesDepthAndStencilOnSameTexture()
+	{
+		#if !flash
+		var stage = Lib.current.stage;
+		var context3D = stage != null ? stage.context3D : null;
+
+		if (context3D != null)
+		{
+			var texture = context3D.createRectangleTexture(64, 64, BGRA, false);
+
+			context3D.setRenderToTexture(texture, false);
+			context3D.clear(0, 0, 0, 0);
+
+			Assert.notNull(@:privateAccess texture.__glFramebuffer);
+			Assert.isNull(@:privateAccess texture.__glDepthRenderbuffer);
+
+			context3D.setRenderToTexture(texture, true);
+			context3D.clear(0, 0, 0, 0);
+
+			Assert.notNull(@:privateAccess texture.__glDepthRenderbuffer);
+			Assert.isTrue(@:privateAccess context3D.__contextState.renderToTextureDepthStencil);
+
+			context3D.setRenderToBackBuffer();
+			texture.dispose();
+		}
+		else
+		{
+			Assert.pass();
+		}
+		#end
+	}
+
 
 	#if !integration
 	@Ignored
