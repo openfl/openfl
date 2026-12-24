@@ -85,7 +85,7 @@ class Utils3DTest extends Test
 		assertTypeError("Error #2007: Parameter uvts must be non-null.", function() Utils3D.projectVectors(matrix, vertices, projected, null));
 
 		var none = new Vector<Float>(), part = Vector.ofArray([1.0, 2, 3, 4]);
-		assertTypeError("Error #2007: Parameter vertices must be non-null.", function() Utils3D.projectVectors(null, null, null, null));
+		assertTypeError("Error #2007: Parameter matrix must be non-null.", function() Utils3D.projectVectors(null, null, null, null));
 
 		#if flash
 		for (vertices in [none, part])
