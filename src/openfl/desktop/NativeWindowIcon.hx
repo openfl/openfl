@@ -6,7 +6,7 @@ package openfl.desktop;
 	gives access to its icon in AIR, so such an object is not of any use there
 	either.
 **/
-class NativeWindowIcon extends Icon
+class NativeWindowIcon extends InteractiveIcon
 {
 	/**
 		Creates a new NativeWindowIcon object, that belongs to no window.
@@ -14,6 +14,7 @@ class NativeWindowIcon extends Icon
 	public function new()
 	{
 		super();
+		__bitmaps = null;
 	}
 }
 #else

@@ -94,6 +94,18 @@ class InteractiveIconTest extends Test
 		Assert.isNull(icon.bitmaps);
 	}
 
+	public function test_NativeWindowIcon()
+	{
+		// AIR 32 ends when a program reads the width or the height of one
+		var icon = new NativeWindowIcon();
+		Assert.isTrue((icon is InteractiveIcon));
+		Assert.isNull(icon.bitmaps);
+		#if !flash
+		Assert.equals(0, icon.width);
+		Assert.equals(0, icon.height);
+		#end
+	}
+
 	public function test_bitmaps_areCopied()
 	{
 		if (skip()) return;
