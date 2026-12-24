@@ -4,6 +4,8 @@ import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.GradientType;
 import openfl.display.Graphics;
+import openfl.display.GraphicsBitmapFill;
+import openfl.display.GraphicsGradientFill;
 import openfl.display.Shape;
 import openfl.display.LineScaleMode;
 import openfl.display.JointStyle;
@@ -486,6 +488,28 @@ class GraphicsTest extends Test
 
 		Assert.notNull(exists);
 	}
+
+	#if !flash
+	public function test_readGraphicsData_withoutMatrix()
+	{
+		var shape = new Shape();
+		shape.graphics.beginBitmapFill(new BitmapData(2, 2));
+		shape.graphics.drawRect(0, 0, 2, 2);
+		shape.graphics.beginGradientFill(GradientType.LINEAR, [0, 0xFFFFFF], [1, 1], [0, 255]);
+		shape.graphics.drawRect(0, 0, 2, 2);
+		var bitmapFill:GraphicsBitmapFill = null;
+		var gradientFill:GraphicsGradientFill = null;
+		for (data in shape.graphics.readGraphicsData())
+		{
+			if ((data is GraphicsBitmapFill)) bitmapFill = cast data;
+			if ((data is GraphicsGradientFill)) gradientFill = cast data;
+		}
+		Assert.notNull(bitmapFill);
+		Assert.isNull(bitmapFill.matrix);
+		Assert.notNull(gradientFill);
+		Assert.isNull(gradientFill.matrix);
+	}
+	#end
 
 	public function test_copyFrom()
 	{
