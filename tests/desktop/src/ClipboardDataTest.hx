@@ -824,8 +824,9 @@ class ClipboardDataTest extends Test
 
 				// What is no text becomes text
 				Assert.isTrue(clipboard.setData(format, 5));
-				Assert.equals("5a", clipboard.getData(format) + "a");
-				Assert.equals(1, (clipboard.getData(format) : String).length);
+				var text:Dynamic = clipboard.getData(format);
+				Assert.isTrue((text is String));
+				Assert.equals("5", text);
 			}
 			#end
 			Assert.isFalse(clipboard.hasFormat(null));
