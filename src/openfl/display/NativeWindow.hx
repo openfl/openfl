@@ -7,7 +7,6 @@ import openfl.desktop.NotificationType;
 import openfl.display.Stage;
 import openfl.display.Window;
 import openfl.errors.ArgumentError;
-import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.TypeError;
 import openfl.events.Event;
@@ -239,13 +238,12 @@ class NativeWindow extends EventDispatcher
 		window.
 
 		The settings defined in the `initOptions` parameter cannot be changed
-		after the window is created. Invalid `initOptions` settings will cause
-		an error to be thrown: a transparent window, and one of the lightweight
-		type, cannot have system chrome. Settings that are valid but not
-		available on the current system will not throw an exception. The window
-		capabilities specific to the current operating system can be detected,
-		if desired, using the static `NativeWindow` members such as
-		`systemMaxSize`.
+		after the window is created. AIR throws an error for a transparent
+		window with system chrome, and here such a window is not transparent.
+		Settings that are valid but not available on the current system will not
+		throw an exception. The window capabilities specific to the current
+		operating system can be detected, if desired, using the static
+		`NativeWindow` members such as `systemMaxSize`.
 
 		The default window size is determined by the operating system, and
 		windows are created in an invisible state. To prevent changes to the
@@ -260,20 +258,8 @@ class NativeWindow extends EventDispatcher
 	{
 		super();
 
-		if (initOptions.systemChrome != NONE)
-		{
-			if (initOptions.transparent)
-			{
-				throw new Error("Illegal window settings.  Transparent windows are only supported when systemChrome is set to \"none\".");
-			}
-			else if (initOptions.type == LIGHTWEIGHT)
-			{
-				throw new Error("Illegal window settings.  Lightweight windows are only supported when systemChrome is set to \"none\".");
-			}
-		}
-
 		__initOptions = initOptions;
-		__type = initOptions.type;
+		if (initOptions.type != null) __type = initOptions.type;
 		if (__initOptions.__window != null)
 		{
 			__window = __initOptions.__window;
@@ -299,7 +285,7 @@ class NativeWindow extends EventDispatcher
 				frameRate: app.window.stage.frameRate,
 				borderless: __initOptions.systemChrome == NONE,
 				#if (lime >= "8.4.0")
-				transparent: __initOptions.transparent,
+				transparent: __initOptions.transparent && __initOptions.systemChrome == NONE,
 				#end
 				context:
 				{
@@ -1041,7 +1027,7 @@ class NativeWindow extends EventDispatcher
 		{
 			throw new IllegalOperationError(ERROR_CLOSED, 3200);
 		}
-		return __initOptions.transparent;
+		return __initOptions.transparent && __initOptions.systemChrome == NONE;
 	}
 
 	#if (lime >= "8.1.0")

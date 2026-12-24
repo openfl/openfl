@@ -238,21 +238,69 @@ class NativeWindowTest extends Test
 			Assert.equals(renderMode, Std.string(options.renderMode));
 		}
 
+		#if flash
 		var message = "Error #2004: One of the parameters is invalid.";
 		raises(2004, message, function() options.renderMode = cast "xx");
 		raises(2004, message, function() options.renderMode = null);
-		raises(2004, message, function() options.systemChrome = #if flash cast #end "xx");
+		raises(2004, message, function() options.systemChrome = cast "xx");
 		raises(2004, message, function() options.systemChrome = null);
-		raises(2004, message, function() options.type = #if flash cast #end "xx");
+		raises(2004, message, function() options.type = cast "xx");
 		raises(2004, message, function() options.type = null);
+		#end
 		Assert.equals("auto", Std.string(options.renderMode));
 		Assert.equals(NativeWindowSystemChrome.STANDARD, options.systemChrome);
 		Assert.equals(NativeWindowType.NORMAL, options.type);
 	}
 
+	#if !flash
+	public function test_initOptions_any():Void
+	{
+		// OpenFL has never thrown an error for a value, and makes the window that it makes without it
+		var options = new NativeWindowInitOptions();
+		for (value in [null, "xx"])
+		{
+			var systemChrome:NativeWindowSystemChrome = value;
+			var type:NativeWindowType = value;
+			options.renderMode = value;
+			options.systemChrome = systemChrome;
+			options.type = type;
+			Assert.equals(value, options.renderMode);
+			Assert.equals(systemChrome, options.systemChrome);
+			Assert.equals(type, options.type);
+			var nativeWindow = new NativeWindow(options);
+			Assert.isFalse(nativeWindow.closed);
+			Assert.isFalse(nativeWindow.transparent);
+			Assert.equals(systemChrome, nativeWindow.systemChrome);
+			if (value == null) Assert.equals(NativeWindowType.NORMAL, nativeWindow.type);
+			nativeWindow.width = 200;
+			nativeWindow.activate();
+			nativeWindow.close();
+		}
+	}
+
+	public function test_new_withOptionsThatDoNotGoTogether_openfl():Void
+	{
+		// Neither has it for these. A window with system chrome is not transparent
+		var options = new NativeWindowInitOptions();
+		options.transparent = true;
+		var nativeWindow = new NativeWindow(options);
+		Assert.isFalse(nativeWindow.transparent);
+		Assert.equals(NativeWindowSystemChrome.STANDARD, nativeWindow.systemChrome);
+		nativeWindow.close();
+
+		options.type = NativeWindowType.LIGHTWEIGHT;
+		nativeWindow = new NativeWindow(options);
+		Assert.isFalse(nativeWindow.transparent);
+		Assert.equals(NativeWindowType.LIGHTWEIGHT, nativeWindow.type);
+		Assert.equals(NativeWindowSystemChrome.STANDARD, nativeWindow.systemChrome);
+		nativeWindow.close();
+	}
+	#end
+
 	public function test_new_withOptionsThatDoNotGoTogether():Void
 	{
 		var options = new NativeWindowInitOptions();
+		#if flash
 		options.transparent = true;
 		raises(0, 'Illegal window settings.  Transparent windows are only supported when systemChrome is set to "none".',
 			function() new NativeWindow(options));
@@ -261,7 +309,9 @@ class NativeWindowTest extends Test
 		options.type = NativeWindowType.LIGHTWEIGHT;
 		raises(0, 'Illegal window settings.  Lightweight windows are only supported when systemChrome is set to "none".',
 			function() new NativeWindow(options));
+		#end
 
+		options.type = NativeWindowType.LIGHTWEIGHT;
 		options.transparent = true;
 		options.systemChrome = NativeWindowSystemChrome.NONE;
 		var nativeWindow = new NativeWindow(options);
