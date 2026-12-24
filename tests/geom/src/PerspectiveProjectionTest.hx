@@ -2,6 +2,7 @@ package;
 
 import openfl.errors.ArgumentError;
 import openfl.errors.TypeError;
+import openfl.geom.Matrix3D;
 import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
 import utest.Assert;
@@ -47,7 +48,6 @@ class PerspectiveProjectionTest extends Test
 
 	public function test_fieldOfView_range()
 	{
-		// More than 0 and less than 180, as AIR 32 gives
 		var projection = new PerspectiveProjection();
 
 		projection.fieldOfView = 0.001;
@@ -55,12 +55,35 @@ class PerspectiveProjectionTest extends Test
 		projection.fieldOfView = 179.999;
 		Assert.equals(179.999, projection.fieldOfView);
 
+		#if flash
+		// More than 0 and less than 180, as AIR 32 gives
 		assertArgumentError(2182, function() projection.fieldOfView = 0);
 		assertArgumentError(2182, function() projection.fieldOfView = 180);
 		assertArgumentError(2182, function() projection.fieldOfView = -10);
 		assertArgumentError(2182, function() projection.fieldOfView = 200);
 		assertArgumentError(2182, function() projection.fieldOfView = Math.NaN);
 		Assert.equals(179.999, projection.fieldOfView);
+		#else
+		// OpenFL keeps any other angle, as it always has
+		projection.fieldOfView = 0;
+		Assert.equals(0.0, projection.fieldOfView);
+		Assert.equals(Math.POSITIVE_INFINITY, projection.focalLength);
+		projection.fieldOfView = 180;
+		Assert.equals(180.0, projection.fieldOfView);
+		Assert.equals(0.0, projection.focalLength);
+		assertRawData([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], projection.toMatrix3D().rawData);
+		projection.fieldOfView = -10;
+		Assert.equals(-10.0, projection.fieldOfView);
+		Assert.floatEquals(-2857.51, projection.focalLength, 0.01);
+		projection.fieldOfView = 200;
+		Assert.equals(200.0, projection.fieldOfView);
+		Assert.floatEquals(-44.08, projection.focalLength, 0.01);
+		projection.fieldOfView = Math.NaN;
+		Assert.isTrue(Math.isNaN(projection.fieldOfView));
+		Assert.isTrue(Math.isNaN(projection.focalLength));
+		projection.fieldOfView = 60;
+		Assert.equals(60.0, projection.fieldOfView);
+		#end
 	}
 
 	public function test_focalLength()
@@ -88,17 +111,31 @@ class PerspectiveProjectionTest extends Test
 
 	public function test_focalLength_range()
 	{
-		// More than 0, and a number, as AIR 32 gives
 		var projection = new PerspectiveProjection();
 
 		projection.focalLength = 0.001;
 		assertFloat32(0.001, projection.focalLength);
 
+		#if flash
+		// More than 0, and a number, as AIR 32 gives
 		assertArgumentError(2186, function() projection.focalLength = 0);
 		assertArgumentError(2186, function() projection.focalLength = -1);
 		assertArgumentError(2186, function() projection.focalLength = Math.NaN);
 		assertArgumentError(2186, function() projection.focalLength = Math.POSITIVE_INFINITY);
 		assertFloat32(0.001, projection.focalLength);
+		#else
+		// OpenFL keeps any other length, as it always has
+		projection.focalLength = 0;
+		Assert.equals(0.0, projection.focalLength);
+		projection.focalLength = -1;
+		Assert.equals(-1.0, projection.focalLength);
+		projection.focalLength = Math.POSITIVE_INFINITY;
+		Assert.equals(Math.POSITIVE_INFINITY, projection.focalLength);
+		projection.focalLength = Math.NaN;
+		Assert.isTrue(Math.isNaN(projection.focalLength));
+		projection.focalLength = 480;
+		Assert.equals(480.0, projection.focalLength);
+		#end
 	}
 
 	public function test_projectionCenter()
@@ -151,6 +188,7 @@ class PerspectiveProjectionTest extends Test
 		var projection = new PerspectiveProjection();
 		projection.projectionCenter = new Point(10, 20);
 
+		#if flash
 		var errorID = 0;
 		try
 		{
@@ -166,6 +204,21 @@ class PerspectiveProjectionTest extends Test
 
 		projection.fieldOfView = 60;
 		assertPoint(10, 20, projection.projectionCenter);
+		#else
+		// OpenFL has no center then, and gives no matrix, as it always has
+		projection.projectionCenter = null;
+		Assert.isNull(projection.projectionCenter);
+		Assert.isNull(projection.toMatrix3D());
+		var output = new Matrix3D();
+		Assert.isNull(projection.toMatrix3DToOutput(output));
+		Assert.equals(1.0, output.rawData[0]);
+
+		projection.fieldOfView = 60;
+		Assert.isNull(projection.projectionCenter);
+		projection.projectionCenter = new Point(30, 40);
+		assertPoint(30, 40, projection.projectionCenter);
+		Assert.notNull(projection.toMatrix3D());
+		#end
 	}
 
 	public function test_toMatrix3D()

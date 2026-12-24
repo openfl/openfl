@@ -727,16 +727,24 @@ class Matrix3D
 			output = new Vector<Vector3D>();
 		}
 
+		var parts:Array<Vector3D> = [];
+
 		for (i in 0...3)
 		{
 			// read only inside the Vector, which throws past its end with openfl_vector_range_errors
-			if (i >= output.length || output[i] == null)
+			var part = i < output.length ? output[i] : null;
+
+			if (part == null)
 			{
-				output[i] = new Vector3D();
+				part = new Vector3D();
+				// A fixed Vector that is too short keeps what it has room for
+				output[i] = part;
 			}
+
+			parts.push(part);
 		}
 
-		__decompose(orientationStyle, output[0], output[1], output[2]);
+		__decompose(orientationStyle, parts[0], parts[1], parts[2]);
 
 		return output;
 	}

@@ -2,7 +2,6 @@ package openfl.geom;
 
 #if !flash
 import openfl.display.DisplayObject;
-import openfl.errors.ArgumentError;
 import openfl.errors.TypeError;
 
 /**
@@ -139,11 +138,12 @@ class Transform
 		the property to `null` gives the display object back a two-dimensional
 		transform, reset to the identity matrix.
 
-		A Matrix3D object belongs to one display object at a time. To give two
-		display objects the same transform, set a clone.
-
-		@throws ArgumentError The matrix is another display object's, or it has no
-							  inverse (its `determinant` is 0).
+		A Matrix3D object belongs to one display object at a time. When it is set
+		on another one, where Flash Player throws an error, it goes on to that one,
+		and the first keeps the transform it was given, in a matrix of its own. A
+		matrix without an inverse (its `determinant` is 0), which Flash Player
+		refuses as well, can be set: an object that it gives no width or height is
+		not drawn.
 	**/
 	public var matrix3D(get, set):Matrix3D;
 
@@ -202,16 +202,12 @@ class Transform
 
 	public function new(displayObject:DisplayObject)
 	{
-		if (displayObject == null)
-		{
-			throw new TypeError("Error #2007: Parameter displayObject must be non-null.", 2007);
-		}
-
 		__colorTransform = new ColorTransform();
 		concatenatedColorTransform = new ColorTransform();
 		pixelBounds = new Rectangle();
 
-		__displayObject = displayObject;
+		// Without an object it is the transform of one of its own, where Flash throws an error
+		__displayObject = displayObject != null ? displayObject : new DisplayObject();
 	}
 
 	/**
@@ -331,6 +327,7 @@ class Transform
 		if (displayObject.__transform3D != null)
 		{
 			displayObject.__syncTransform3D();
+			displayObject.__shareTransform3D(false);
 			return displayObject.__transform3D;
 		}
 
@@ -353,21 +350,25 @@ class Transform
 			return null;
 		}
 
-		// The matrix it has already changes nothing, not even an angle past a full turn
-		if (value == displayObject.__transform3D) return value;
-
-		if (value.__displayObject != null)
+		if (value == displayObject.__transform3D)
 		{
-			throw new ArgumentError("Error #2189: A Matrix3D can not be assigned to more than one DisplayObject.", 2189);
+			// The matrix it has already changes nothing, not even an angle past a full turn
+			displayObject.__syncTransform3D();
+			if (!value.__isInvertible()) displayObject.__decomposeTransform3D(true);
+			displayObject.__shareTransform3D(true);
+			return value;
 		}
 
-		if (!value.__isInvertible())
+		// Flash gives a matrix to one object only, and none that has no inverse. Here the object that had it
+		// goes on with one of its own, so that one matrix can be filled and given to one object after another.
+		if (value.__displayObject != null)
 		{
-			throw new ArgumentError("Error #2188: Invalid raw matrix. Matrix must be invertible.", 2188);
+			value.__displayObject.__giveUpTransform3D();
 		}
 
 		displayObject.__setTransform3D(value);
-		displayObject.__decomposeTransform3D();
+		displayObject.__decomposeTransform3D(true);
+		displayObject.__shareTransform3D(true);
 
 		return value;
 	}

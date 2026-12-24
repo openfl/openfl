@@ -11,6 +11,7 @@ import openfl.display.Tileset;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.geom.ColorTransform;
+import openfl.geom.Matrix3D;
 import openfl.geom.PerspectiveProjection;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
@@ -59,6 +60,83 @@ class DisplayObject3DDrawTest extends Test
 			[0xFFFF00, 4, 51, 37, 120, 4, 51, 35, 69, 36, 119, 4, 105],
 			[0x00FF00, 400, 400, 420, 420, 400, 400, 419, 400, 419, 419, 400, 419]
 		], [[250, 360, 0x800000], [250, 370, 0xFFFFFF], [20, 250, 0x800000], [480, 250, 0x800000]]);
+	}
+
+	public function test_matrixWithoutInverse()
+	{
+		// Flash refuses these. One with no width or no height left is not drawn, and is again once it has
+		// them; one with no depth is a flat square, as it is without the 3D matrix
+		var flat = [for (color in [0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00]) shape(new Sprite(), color, 0, 0)];
+		var scales = [[0.0, 1, 1], [1.0, 0, 1], [0.0, 0, 0], [1.0, 1, 0]];
+		var none = [
+			[0xFF0000],
+			[0x00FF00],
+			[0x0000FF],
+			[0xFFFF00, 200, 200, 300, 300, 200, 200, 299, 200, 299, 299, 200, 299]
+		];
+
+		function build(root:Sprite):Void
+		{
+			for (i in 0...4)
+			{
+				var matrix = new Matrix3D();
+				matrix.appendScale(scales[i][0], scales[i][1], scales[i][2]);
+				matrix.appendTranslation(50 * (i + 1), 50 * (i + 1), 0);
+				flat[i].transform.matrix3D = matrix;
+				root.addChild(flat[i]);
+			}
+		}
+
+		check("noInverse", build, none);
+
+		scales = [for (i in 0...4) [0.4, 0.4, 0.4]];
+		check("noInverse-back", build, [
+			[0xFF0000, 50, 50, 90, 90, 50, 50, 89, 50, 89, 89, 50, 89],
+			[0x00FF00, 100, 100, 140, 140, 100, 100, 139, 100, 139, 139, 100, 139],
+			[0x0000FF, 150, 150, 190, 190, 150, 150, 189, 150, 189, 189, 150, 189],
+			[0xFFFF00, 200, 200, 240, 240, 200, 200, 239, 200, 239, 239, 200, 239]
+		]);
+
+		scales = [[0.0, 1, 1], [1.0, 0, 1], [0.0, 0, 0], [1.0, 1, 0]];
+		check("noInverse-again", build, none);
+	}
+
+	public function test_noPerspective()
+	{
+		// Flash refuses these. An angle or a focal length that has no meaning draws without perspective: the
+		// square at its own size, whatever its z
+		var values:Array<PerspectiveProjection->Void> = [
+			function(projection) projection.fieldOfView = 0,
+			function(projection) projection.fieldOfView = 180,
+			function(projection) projection.fieldOfView = 200,
+			function(projection) projection.fieldOfView = -10,
+			function(projection) projection.fieldOfView = Math.NaN,
+			function(projection) projection.fieldOfView = Math.POSITIVE_INFINITY,
+			function(projection) projection.focalLength = 0,
+			function(projection) projection.focalLength = -1,
+			function(projection) projection.focalLength = Math.NaN,
+			function(projection) projection.focalLength = Math.POSITIVE_INFINITY
+		];
+
+		for (i in 0...values.length)
+		{
+			check("noPerspective" + i, function(root)
+			{
+				var projection = new PerspectiveProjection();
+				projection.projectionCenter = new Point(250, 250);
+				values[i](projection);
+				root.transform.perspectiveProjection = projection;
+				shape(root, 0xFF0000, 50, 60).z = 300;
+				var near = shape(root, 0x0000FF, 200, 210);
+				near.z = -2000;
+				var turned = shape(root, 0x00FF00, 350, 60);
+				turned.rotationY = 60;
+			}, [
+				[0xFF0000, 50, 60, 150, 160, 50, 60, 149, 60, 149, 159, 50, 159],
+				[0x0000FF, 200, 210, 300, 310, 200, 210, 299, 210, 299, 309, 200, 309],
+				[0x00FF00, 350, 60, 400, 160, 350, 60, 399, 60, 399, 159, 350, 159]
+			]);
+		}
 	}
 
 	public function test_softwarePaths()

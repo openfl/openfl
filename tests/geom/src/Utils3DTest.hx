@@ -83,6 +83,31 @@ class Utils3DTest extends Test
 		assertTypeError("Error #2007: Parameter vertices must be non-null.", function() Utils3D.projectVectors(matrix, null, projected, uvts));
 		assertTypeError("Error #2007: Parameter projectedVertices must be non-null.", function() Utils3D.projectVectors(matrix, vertices, null, uvts));
 		assertTypeError("Error #2007: Parameter uvts must be non-null.", function() Utils3D.projectVectors(matrix, vertices, projected, null));
+
+		var none = new Vector<Float>(), part = Vector.ofArray([1.0, 2, 3, 4]);
+		assertTypeError("Error #2007: Parameter vertices must be non-null.", function() Utils3D.projectVectors(null, null, null, null));
+
+		#if flash
+		for (vertices in [none, part])
+		{
+			assertTypeError("Error #2007: Parameter matrix must be non-null.", function() Utils3D.projectVectors(null, vertices, projected, uvts));
+			assertTypeError("Error #2007: Parameter projectedVertices must be non-null.", function() Utils3D.projectVectors(matrix, vertices, null, uvts));
+			assertTypeError("Error #2007: Parameter uvts must be non-null.", function() Utils3D.projectVectors(matrix, vertices, projected, null));
+		}
+		#else
+		// With no vertices, or a number of values that is no multiple of 3, OpenFL needs none of the others, as
+		// it never has
+		for (vertices in [none, part])
+		{
+			projected = new Vector<Float>();
+			uvts = Vector.ofArray([7.0, 8, 9]);
+			Utils3D.projectVectors(null, vertices, projected, uvts);
+			Utils3D.projectVectors(matrix, vertices, null, uvts);
+			Utils3D.projectVectors(matrix, vertices, projected, null);
+			assertValues([], projected);
+			assertValues([7, 8, 9], uvts);
+		}
+		#end
 	}
 
 	public function test_pointTowards()

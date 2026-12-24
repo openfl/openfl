@@ -3,8 +3,6 @@ package openfl.geom;
 #if !flash
 import haxe.io.FPHelper;
 import openfl.display.DisplayObject;
-import openfl.errors.ArgumentError;
-import openfl.errors.TypeError;
 import openfl.utils._internal.Lib;
 
 /**
@@ -63,11 +61,10 @@ class PerspectiveProjection
 		A value close to 180 degrees results in a fisheye lens effect: positions with a z value smaller
 		than 0 are magnified, while positions with a z value larger than 0 are minimized. With a
 		large angle, a display object moving down the z axis appears to change size quickly and moves
-		a great distance. If the field of view is set to 0 or 180, nothing is seen on the screen.
+		a great distance.
 
-		The default value is 55.
-
-		@throws ArgumentError The value is not greater than 0 and less than 180.
+		The default value is 55. A value that is not between 0 and 180 is kept, where Flash throws an
+		error, and one with no focal length above 0 draws without perspective.
 	**/
 	public var fieldOfView(get, set):Float;
 
@@ -76,9 +73,8 @@ class PerspectiveProjection
 		in the z axis. During the perspective transformation, the `focalLength` is calculated dynamically
 		using the angle of the field of view and a width: the width of the content (`loaderInfo.width`),
 		which does not change with the window, for the projection of a display object other than the
-		stage, 500 otherwise. Setting `focalLength` changes `fieldOfView` to match.
-
-		@throws ArgumentError The value is not greater than 0.
+		stage, 500 otherwise. Setting `focalLength` changes `fieldOfView` to match. A value that is not
+		above 0 is kept, where Flash throws an error, and draws without perspective.
 	**/
 	public var focalLength(get, set):Float;
 
@@ -91,9 +87,8 @@ class PerspectiveProjection
 		A new `PerspectiveProjection` has its center at (250, 250); the root's default is the center of the
 		content (`loaderInfo.width` and `loaderInfo.height`), which stays when the window is resized.
 
-		Reading the property returns a copy, and setting it copies the given point.
-
-		@throws TypeError The value is `null`.
+		Reading the property returns a copy, and setting it copies the given point. With `null`, where Flash
+		throws an error, there is no matrix to get, and the default center is drawn with.
 	**/
 	public var projectionCenter(get, set):Point;
 
@@ -144,7 +139,7 @@ class PerspectiveProjection
 
 		The matrix scales x and y by `focalLength` and copies z into w. It does not include `projectionCenter`.
 
-		@return The underlying `Matrix3D` object.
+		@return The underlying `Matrix3D` object, or `null` when `projectionCenter` is `null`.
 	**/
 	public function toMatrix3D():Matrix3D
 	{
@@ -161,10 +156,12 @@ class PerspectiveProjection
 		For example, the `toMatrix3D()` method can be used with the `Utils3D.projectVectors()` method.
 
 		@param output An optional Matrix3D to be set to the underlying Matrix3D, avoiding the creation of a new object.
-		@return The underlying `Matrix3D` object.
+		@return The underlying `Matrix3D` object, or `null` when `projectionCenter` is `null`.
 	**/
 	public function toMatrix3DToOutput(output:Matrix3D):Matrix3D
 	{
+		if (__getSource().__projectionCenter == null) return null;
+
 		if (output == null)
 		{
 			output = new Matrix3D();
@@ -215,7 +212,7 @@ class PerspectiveProjection
 	@:noCompletion private function __copyFrom(projection:PerspectiveProjection):Void
 	{
 		__fieldOfView = projection.__fieldOfView;
-		__projectionCenter.copyFrom(projection.__projectionCenter);
+		__projectionCenter = projection.projectionCenter;
 	}
 
 	// Flash measures the focal length against the width of the content for a display object's projection, but
@@ -236,7 +233,7 @@ class PerspectiveProjection
 	// in the SWF file, so it stays when the window is resized. With no window, 500 by 500.
 	@:noCompletion private static function __getContentSize(size:Point):Void
 	{
-		var loaderInfo = Lib.current.__loaderInfo;
+		var loaderInfo = Lib.current != null ? Lib.current.__loaderInfo : null;
 
 		if (loaderInfo != null && loaderInfo.width > 0 && loaderInfo.height > 0)
 		{
@@ -251,6 +248,8 @@ class PerspectiveProjection
 	// Flash stores the focal length as a 32-bit float
 	@:noCompletion private static function __getFocalLength(fieldOfView:Float, width:Float):Float
 	{
+		// The tangent of the nearest number to a right angle is not infinite
+		if (fieldOfView == 180) return 0;
 		return FPHelper.i32ToFloat(FPHelper.floatToI32((width / 2) / Math.tan(fieldOfView * TO_RADIAN / 2)));
 	}
 
@@ -262,11 +261,6 @@ class PerspectiveProjection
 
 	@:noCompletion private function set_fieldOfView(value:Float):Float
 	{
-		if (!(value > 0 && value < 180))
-		{
-			throw new ArgumentError("Error #2182: Invalid fieldOfView value.  The value must be greater than 0 and less than 180.", 2182);
-		}
-
 		var target = __getTarget();
 		target.__fieldOfView = value;
 		__changed(target);
@@ -280,11 +274,6 @@ class PerspectiveProjection
 
 	@:noCompletion private function set_focalLength(value:Float):Float
 	{
-		if (!(value > 0 && value < Math.POSITIVE_INFINITY))
-		{
-			throw new ArgumentError("Error #2186: Invalid focalLength " + value + ".", 2186);
-		}
-
 		var target = __getTarget();
 		target.__fieldOfView = 2 * Math.atan((__getWidth() / 2) / value) * 180 / Math.PI;
 		__changed(target);
@@ -293,18 +282,14 @@ class PerspectiveProjection
 
 	@:noCompletion private function get_projectionCenter():Point
 	{
-		return __getSource().__projectionCenter.clone();
+		var center = __getSource().__projectionCenter;
+		return center != null ? center.clone() : null;
 	}
 
 	@:noCompletion private function set_projectionCenter(value:Point):Point
 	{
-		if (value == null)
-		{
-			throw new TypeError("Error #2007: Parameter point must be non-null.", 2007);
-		}
-
 		var target = __getTarget();
-		target.__projectionCenter.setTo(value.x, value.y);
+		target.__projectionCenter = value != null ? value.clone() : null;
 		__changed(target);
 		return value;
 	}

@@ -4,6 +4,7 @@ import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.errors.Error;
 import openfl.errors.TypeError;
+import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Matrix3D;
 import openfl.geom.PerspectiveProjection;
@@ -510,8 +511,26 @@ class Transform3DTest extends Test
 
 	public function test_withoutDisplayObject()
 	{
+		#if flash
 		// AIR 32 gives this
 		assertNullError("displayObject", function() new Transform(null));
+		#else
+		// OpenFL makes one, as it always has, and a display object can be given it
+		var transform = new Transform(null);
+		var other = new Transform(null);
+		transform.matrix = new Matrix(1, 0, 0, 1, 5, 6);
+		transform.colorTransform = new ColorTransform(0.5);
+		Assert.equals(5.0, transform.matrix.tx);
+		Assert.isNull(transform.matrix3D);
+		Assert.equals(0.0, other.matrix.tx);
+		Assert.equals(1.0, other.colorTransform.redMultiplier);
+
+		var sprite = new Sprite();
+		sprite.transform = transform;
+		Assert.equals(5.0, sprite.x);
+		Assert.equals(6.0, sprite.y);
+		Assert.equals(0.5, sprite.transform.colorTransform.redMultiplier);
+		#end
 	}
 
 	@:timeout(5000)

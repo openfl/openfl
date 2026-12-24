@@ -212,14 +212,20 @@ class Utils3D
 	**/
 	public static function projectVectors(m:Matrix3D, verts:Vector<Float>, projectedVerts:Vector<Float>, uvts:Vector<Float>):Void
 	{
-		if (m == null)
-		{
-			throw new TypeError("Error #2007: Parameter matrix must be non-null.", 2007);
-		}
-
 		if (verts == null)
 		{
 			throw new TypeError("Error #2007: Parameter vertices must be non-null.", 2007);
+		}
+
+		if ((verts.length == 0 || verts.length % 3 != 0) && (m == null || projectedVerts == null || uvts == null))
+		{
+			// Flash throws an error, but earlier versions looked at the length first and had nothing to do
+			return;
+		}
+
+		if (m == null)
+		{
+			throw new TypeError("Error #2007: Parameter matrix must be non-null.", 2007);
 		}
 
 		if (projectedVerts == null)

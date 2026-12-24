@@ -761,14 +761,17 @@ class DisplayObject3DTest extends Test
 
 	public function test_matrix3DWithoutInverse()
 	{
-		// AIR 32 gives these. A matrix with no inverse is refused, and the object stays as it is
+		// AIR 32 gives these
 		var sprite = new Sprite();
+		#if flash
+		// A matrix with no inverse is refused, and the object stays as it is
 		sprite.rotationX = 380;
 		assertInvalidMatrix(sprite, [0, 0, 0, 0, 0, 2, 0, 0, 1, 2, 2, 0, 0, 0, 0, 1]);
 		assertInvalidMatrix(sprite, [1, 0, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 0, 0, 1]);
 		// In 32-bit floats its determinant is 0
 		assertInvalidMatrix(sprite, [1e-24, 0, 0, 0, 0, 1e-24, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 		Assert.equals(380.0, sprite.rotationX);
+		#end
 
 		// A tiny scale is still a scale
 		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([1e-12, 0, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1]));
@@ -803,6 +806,116 @@ class DisplayObject3DTest extends Test
 		assert3DProperties(0, 0, 0, 1, 1, 1, sprite);
 		Assert.equals(0.0, sprite.transform.matrix3D.rawData[0]);
 	}
+
+	#if !flash
+	public function test_setMatrix3DWithoutInverse()
+	{
+		// Flash refuses these. OpenFL takes them, as it always has: a scale of 0 is one that a program may
+		// grow from, and the properties read what the matrix still says of them
+		var sprite = drawnSquare(0, 0, 0);
+		var point = new Point(30, 40);
+		// hitTestPoint() needs a stage, so this calls what it calls
+		var hits = function(x:Float, y:Float, shape:Bool) return @:privateAccess sprite.__hitTest(x, y, shape, null, false, sprite);
+
+		// Nothing of its width is left
+		sprite.transform.matrix3D = scaled(0, 2, 3, 7, 8, 9);
+		assert3DProperties(0, 0, 0, 0, 2, 3, sprite);
+		Assert.equals(7.0, sprite.x);
+		Assert.equals(8.0, sprite.y);
+		Assert.equals(9.0, sprite.z);
+		Assert.equals(0.0, sprite.width);
+		Assert.isFalse(hits(7, 20, false));
+		Assert.isFalse(hits(7, 20, true));
+		assertPoint(-7, -8, sprite.globalToLocal(point));
+		Assert.isFalse(Math.isNaN(sprite.localToGlobal(point).x));
+		Assert.isFalse(Math.isNaN(sprite.local3DToGlobal(new Vector3D(1, 2, 3)).x));
+		Assert.isNull(sprite.transform.matrix);
+
+		// Nor of its height
+		sprite.transform.matrix3D = scaled(2, 0, 3);
+		assert3DProperties(0, 0, 0, 2, 0, 3, sprite);
+		Assert.equals(0.0, sprite.height);
+		Assert.isFalse(hits(20, 1, false));
+		Assert.isFalse(hits(20, 1, true));
+
+		// Nor of either
+		sprite.transform.matrix3D = scaled(0, 0, 1);
+		assert3DProperties(0, 0, 0, 0, 0, 1, sprite);
+		sprite.transform.matrix3D = scaled(0, 0, 0);
+		assert3DProperties(0, 0, 0, 0, 0, 0, sprite);
+		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([for (i in 0...16) 0.0]));
+		assert3DProperties(0, 0, 0, 0, 0, 0, sprite);
+
+		// It grows back
+		sprite.transform.matrix3D = scaled(0.5, 0.5, 1);
+		assert3DProperties(0, 0, 0, 0.5, 0.5, 1, sprite);
+		Assert.isTrue(hits(20, 20, true));
+		Assert.isFalse(hits(60, 20, true));
+		sprite.transform.matrix3D = scaled(0, 0, 0);
+		sprite.scaleX = 1;
+		sprite.scaleY = 1;
+		sprite.scaleZ = 1;
+		Assert.isTrue(hits(60, 20, true));
+
+		// With no depth it is still drawn, and hit
+		sprite.transform.matrix3D = scaled(1, 1, 0);
+		assert3DProperties(0, 0, 0, 1, 1, 0, sprite);
+		Assert.floatEquals(100, sprite.width, 0.1);
+		Assert.isTrue(hits(60, 20, false));
+		Assert.isTrue(hits(60, 20, true));
+		Assert.isFalse(hits(160, 20, true));
+		var local = sprite.globalToLocal3D(point);
+		Assert.floatEquals(30, local.x, 1e-6);
+		Assert.floatEquals(40, local.y, 1e-6);
+		Assert.floatEquals(0, local.z, 1e-6);
+
+		Lib.current.removeChild(sprite);
+	}
+
+	public function test_setMatrix3DWithoutInverse_angles()
+	{
+		// The angles of the axes that still have a length can be read
+		for (scale in [[0.0, 1, 1], [1.0, 0, 1], [1.0, 1, 0]])
+		{
+			var matrix = new Matrix3D();
+			matrix.appendScale(scale[0], scale[1], scale[2]);
+			matrix.appendRotation(20, Vector3D.X_AXIS);
+			matrix.appendRotation(30, Vector3D.Y_AXIS);
+			matrix.appendRotation(40, Vector3D.Z_AXIS);
+
+			var sprite = new Sprite();
+			sprite.transform.matrix3D = matrix;
+			assert3DProperties(20, 30, 40, scale[0], scale[1], scale[2], sprite);
+
+			// Setting one builds the matrix again from them
+			sprite.scaleX = 2;
+			sprite.scaleY = 2;
+			sprite.scaleZ = 2;
+			assert3DProperties(20, 30, 40, 2, 2, 2, sprite);
+		}
+
+		// One axis alone says only where it points
+		var sprite = new Sprite();
+		sprite.transform.matrix3D = new Matrix3D(Vector.ofArray([0.0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]));
+		Assert.floatEquals(3, sprite.scaleX, 1e-6);
+		Assert.equals(0.0, sprite.scaleY);
+		Assert.equals(0.0, sprite.scaleZ);
+		Assert.floatEquals(90, sprite.rotationZ, 1e-4);
+
+		// Another object's transform with one gives the same
+		var other = new Sprite();
+		other.transform = sprite.transform;
+		Assert.floatEquals(3, other.scaleX, 1e-6);
+		Assert.equals(0.0, other.scaleY);
+
+		// The matrix the object has, set again after a change in place
+		var matrix = new Matrix3D();
+		sprite.transform.matrix3D = matrix;
+		matrix.appendScale(0, 1, 1);
+		sprite.transform.matrix3D = matrix;
+		assert3DProperties(0, 0, 0, 0, 1, 1, sprite);
+	}
+	#end
 
 	public function test_nearlyOneScales()
 	{
@@ -892,6 +1005,109 @@ class DisplayObject3DTest extends Test
 		Assert.equals(1.0, rawData[15]);
 	}
 
+	#if !flash
+	public function test_matrix3DOfSeveralObjects()
+	{
+		// Flash refuses these. OpenFL takes them, as it always has: one matrix can be filled for one object
+		// after another, over and over
+		var list = [new Sprite(), new Sprite(), new Sprite()];
+		var matrix3D = new Matrix3D();
+
+		for (frame in 0...3)
+		{
+			for (i in 0...3)
+			{
+				matrix3D.identity();
+				matrix3D.appendRotation(i * 10, Vector3D.Z_AXIS);
+				matrix3D.appendTranslation(i * 100 + frame, i, frame);
+				list[i].transform.matrix3D = matrix3D;
+				Assert.isTrue(list[i].transform.matrix3D == matrix3D);
+			}
+
+			for (i in 0...3)
+			{
+				Assert.equals(i * 100.0 + frame, list[i].x);
+				Assert.equals(i * 1.0, list[i].y);
+				Assert.equals(frame * 1.0, list[i].z);
+				Assert.floatEquals(i * 10, list[i].rotation, 1e-4);
+			}
+		}
+
+		// Its values set together, and one by one
+		for (i in 0...3)
+		{
+			matrix3D.rawData = Vector.ofArray([1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, i + 5, 0, 0, 1]);
+			list[i].transform.matrix3D = matrix3D;
+		}
+
+		for (i in 0...3) Assert.equals(i + 5.0, list[i].x);
+
+		for (i in 0...3)
+		{
+			matrix3D.rawData[12] = i + 50;
+			list[i].transform.matrix3D = matrix3D;
+		}
+
+		for (i in 0...3) Assert.equals(i + 50.0, list[i].x);
+	}
+
+	public function test_matrix3DOfAnotherObject()
+	{
+		var first = new Sprite();
+		var second = new Sprite();
+		first.transform.matrix3D = scaled(1, 1, 1, 3, 4, 5);
+		second.transform.matrix3D = first.transform.matrix3D;
+
+		for (sprite in [first, second])
+		{
+			Assert.equals(3.0, sprite.x);
+			Assert.equals(4.0, sprite.y);
+			Assert.equals(5.0, sprite.z);
+			assertRawData([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1], sprite.transform.matrix3D);
+		}
+
+		// Then they go their own ways
+		Assert.isFalse(first.transform.matrix3D == second.transform.matrix3D);
+		first.x = 50;
+		Assert.equals(3.0, second.x);
+		second.rotationX = 20;
+		Assert.equals(0.0, first.rotationX);
+		second.transform.matrix3D.appendTranslation(10, 0, 0);
+		Assert.equals(13.0, second.x);
+		Assert.equals(50.0, first.x);
+
+		// The first keeps what it was given and set itself, and the second gets what the program left in the
+		// matrix
+		first = new Sprite();
+		var matrix3D = scaled(1, 1, 1, 3, 4, 5);
+		first.transform.matrix3D = matrix3D;
+		first.x = 100;
+		first.scaleY = 2;
+		second.transform.matrix3D = matrix3D;
+		Assert.equals(100.0, first.x);
+		Assert.equals(2.0, first.scaleY);
+		Assert.equals(3.0, second.x);
+		Assert.equals(1.0, second.scaleY);
+
+		// The same with a width set, which changes the matrix too
+		first = drawnSquare(0, 0, 0);
+		Lib.current.removeChild(first);
+		matrix3D = scaled(1, 1, 1);
+		first.transform.matrix3D = matrix3D;
+		first.width = 50;
+		second.transform.matrix3D = matrix3D;
+		Assert.floatEquals(0.5, first.scaleX, 1e-6);
+		Assert.equals(1.0, second.scaleX);
+
+		// One that is on the stage stays 3D there
+		first = drawnSquare(10, 20, 5);
+		second.transform.matrix3D = first.transform.matrix3D;
+		Assert.isNull(first.transform.matrix);
+		Assert.equals(5.0, first.z);
+		Lib.current.removeChild(first);
+	}
+	#end
+
 	public function test_matrix3DOfOneObject()
 	{
 		// AIR 32 gives these: a Matrix3D belongs to one display object at a time
@@ -901,12 +1117,16 @@ class DisplayObject3DTest extends Test
 		first.transform.matrix3D = matrix3D;
 		first.transform.matrix3D = matrix3D;
 		second.rotationX = 380;
+		#if flash
 		assertTaken(second, matrix3D);
 		Assert.equals(380.0, second.rotationX);
+		#end
 		Assert.isTrue(first.transform.matrix3D == matrix3D);
 
+		#if flash
 		// Also one that Flash made itself
 		assertTaken(first, second.transform.matrix3D);
+		#end
 
 		// A clone is another matrix
 		second.transform.matrix3D = matrix3D.clone();
@@ -1195,6 +1415,11 @@ class DisplayObject3DTest extends Test
 		return sprite;
 	}
 
+	private static function scaled(scaleX:Float, scaleY:Float, scaleZ:Float, x:Float = 0, y:Float = 0, z:Float = 0):Matrix3D
+	{
+		return new Matrix3D(Vector.ofArray([scaleX, 0, 0, 0, 0, scaleY, 0, 0, 0, 0, scaleZ, 0, x, y, z, 1]));
+	}
+
 	private static function assertRebuilt(expected:Array<Float>, change:Sprite->Void, ?pos:haxe.PosInfos):Void
 	{
 		var sprite = new Sprite();
@@ -1203,6 +1428,7 @@ class DisplayObject3DTest extends Test
 		assertRawDataNear(expected, sprite.transform.matrix3D, 2e-6, pos);
 	}
 
+	#if flash
 	private static function assertInvalidMatrix(sprite:Sprite, values:Array<Float>, ?pos:haxe.PosInfos):Void
 	{
 		var before = sprite.transform.matrix3D;
@@ -1242,6 +1468,7 @@ class DisplayObject3DTest extends Test
 		Assert.equals(2189, error.errorID, null, pos);
 		Assert.equals("Error #2189: A Matrix3D can not be assigned to more than one DisplayObject.", error.message, null, pos);
 	}
+	#end
 
 	private static function assert3DProperties(rotationX:Float, rotationY:Float, rotationZ:Float, scaleX:Float, scaleY:Float, scaleZ:Float,
 			sprite:Sprite, ?pos:haxe.PosInfos):Void
