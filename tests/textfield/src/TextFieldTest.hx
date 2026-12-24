@@ -4,6 +4,7 @@ import openfl.text.TextFormatAlign;
 import openfl.text.GridFitType;
 import openfl.events.Event;
 import openfl.errors.RangeError;
+import openfl.text.Font;
 import openfl.text.TextField;
 import openfl.text.TextFieldAutoSize;
 import openfl.text.TextFieldType;
@@ -12,6 +13,9 @@ import openfl.text._internal.TextEngine;
 import openfl.Lib;
 import utest.Assert;
 import utest.Test;
+#if sys
+import sys.FileSystem;
+#end
 
 class TextFieldTest extends Test
 {
@@ -930,6 +934,41 @@ class TextFieldTest extends Test
 		textField.text = "Hello";
 		Assert.equals(width, textField.textWidth);
 	}
+
+	#if sys
+	public function test_advancesFollowFontSize()
+	{
+		// advances are the font's own widths scaled to the size, not widths fitted to whole
+		// pixels, which FreeType's auto-hinter also widens: twice the size, twice the advance
+		var path = "assets/fonts/NotoSans-Regular.ttf";
+		var depth = 0;
+		while (!FileSystem.exists(path) && depth++ < 8)
+		{
+			// OpenFL's own font, from wherever under the repository the suite runs
+			path = "../" + path;
+		}
+		var font = Font.fromFile(path);
+		Assert.notNull(font);
+		Font.registerFont(font);
+
+		var text = "Hamburgefonstiv 0123";
+		var small = new TextField();
+		small.embedFonts = true;
+		small.defaultTextFormat = new TextFormat(font.fontName, 11);
+		small.text = text;
+		var large = new TextField();
+		large.embedFonts = true;
+		large.defaultTextFormat = new TextFormat(font.fontName, 22);
+		large.text = text;
+
+		for (i in 0...text.length)
+		{
+			var advance = small.getCharBoundaries(i).width;
+			Assert.isTrue(advance > 0);
+			Assert.floatEquals(advance * 2, large.getCharBoundaries(i).width, 0.05, "advance of '" + text.charAt(i) + "'");
+		}
+	}
+	#end
 	#end
 
 	#if lime_tools
