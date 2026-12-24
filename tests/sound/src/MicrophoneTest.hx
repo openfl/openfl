@@ -46,6 +46,13 @@ class MicrophoneTest extends Test
 		#end
 	}
 
+	#if air
+	public function test_permissionStatus()
+	{
+		Assert.equals("granted", (Microphone.permissionStatus : String));
+	}
+	#end
+
 	// Without a sound device, AIR sometimes ends when it is asked for microphones and for SoundMixer in one run. The
 	// define keeps this out of the run of all the tests, for which Lime makes an older SWF.
 	#if (!flash || flash32)

@@ -1,10 +1,9 @@
 package flash.events;
 
 #if flash
-#if air
 import openfl.events.EventType;
 
-extern class GeolocationEvent extends Event
+@:require(flash10_1) extern class GeolocationEvent extends Event
 {
 	public static var UPDATE(default, never):EventType<GeolocationEvent>;
 
@@ -51,7 +50,6 @@ extern class GeolocationEvent extends Event
 	private function set_verticalAccuracy(value:Float):Float;
 	#end
 }
-#end
 #else
 typedef GeolocationEvent = openfl.events.GeolocationEvent;
 #end

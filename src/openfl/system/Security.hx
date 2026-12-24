@@ -17,7 +17,7 @@ class Security
 		included in the AIR application resource directory (where the
 		application content is installed).
 	**/
-	public static var APPLICATION:String = "application";
+	public static inline var APPLICATION:String = "application";
 
 	/**
 		The file is a local file and has been trusted by the user, using
