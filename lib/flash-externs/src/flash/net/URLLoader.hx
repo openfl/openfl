@@ -5,8 +5,8 @@ import openfl.events.EventDispatcher;
 
 extern class URLLoader extends EventDispatcher
 {
-	public var bytesLoaded:Int;
-	public var bytesTotal:Int;
+	public var bytesLoaded:UInt;
+	public var bytesTotal:UInt;
 	public var data:Dynamic;
 	public var dataFormat:URLLoaderDataFormat;
 	public function new(request:URLRequest = null);

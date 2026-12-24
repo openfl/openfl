@@ -87,7 +87,7 @@ extern class DisplayObject extends EventDispatcher implements IBitmapDrawable
 	@:flash.property var height(get, set):Float;
 	@:flash.property var loaderInfo(get, never):LoaderInfo;
 	@:flash.property var mask(get, set):DisplayObject;
-	@:flash.property var metaData(get, set):DisplayObject;
+	@:flash.property var metaData(get, set):Dynamic;
 	@:flash.property var mouseX(get, never):Float;
 	@:flash.property var mouseY(get, never):Float;
 	@:flash.property var name(get, set):String;

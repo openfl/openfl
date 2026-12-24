@@ -21,13 +21,13 @@ extern class Matrix3D
 	public function appendScale(xScale:Float, yScale:Float, zScale:Float):Void;
 	public function appendTranslation(x:Float, y:Float, z:Float):Void;
 	public function clone():Matrix3D;
-	@:require(flash11) public function copyColumnFrom(column:Int, vector3D:Vector3D):Void;
-	@:require(flash11) public function copyColumnTo(column:Int, vector3D:Vector3D):Void;
+	@:require(flash11) public function copyColumnFrom(column:UInt, vector3D:Vector3D):Void;
+	@:require(flash11) public function copyColumnTo(column:UInt, vector3D:Vector3D):Void;
 	@:require(flash11) public function copyFrom(other:Matrix3D):Void;
 	@:require(flash11) public function copyRawDataFrom(vector:Vector<Float>, index:UInt = 0, transpose:Bool = false):Void;
 	@:require(flash11) public function copyRawDataTo(vector:Vector<Float>, index:UInt = 0, transpose:Bool = false):Void;
 	@:require(flash11) public function copyRowFrom(row:UInt, vector3D:Vector3D):Void;
-	@:require(flash11) public function copyRowTo(row:Int, vector3D:Vector3D):Void;
+	@:require(flash11) public function copyRowTo(row:UInt, vector3D:Vector3D):Void;
 	@:require(flash11) public function copyToMatrix3D(other:Matrix3D):Void;
 	// public static function create2D (x:Float, y:Float, scale:Float = 1, rotation:Float = 0):Matrix3D;
 	//

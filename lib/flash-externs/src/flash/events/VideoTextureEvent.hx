@@ -17,7 +17,7 @@ extern class VideoTextureEvent extends Event
 	@:flash.property var status(get, never):String;
 	#end
 
-	public function new(type:String, bubbles:Bool = true, cancelable:Bool = true, status:String = null, colorSpace:String = null);
+	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, status:String = null, colorSpace:String = null);
 	public override function clone():VideoTextureEvent;
 
 	#if (haxe_ver >= 4.3)

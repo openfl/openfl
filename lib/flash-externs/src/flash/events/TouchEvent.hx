@@ -25,8 +25,36 @@ extern class TouchEvent extends Event
 
 	#if (haxe_ver < 4.3)
 	public var altKey:Bool;
+	#if air
 	public var commandKey:Bool;
+	#elseif !openfl_doc_gen
+	public var commandKey(get, set):Bool;
+
+	private inline function get_commandKey():Bool
+	{
+		return false;
+	}
+
+	private inline function set_commandKey(value:Bool):Bool
+	{
+		return value;
+	}
+	#end
+	#if air
 	public var controlKey:Bool;
+	#elseif !openfl_doc_gen
+	public var controlKey(get, set):Bool;
+
+	private inline function get_controlKey():Bool
+	{
+		return false;
+	}
+
+	private inline function set_controlKey(value:Bool):Bool
+	{
+		return value;
+	}
+	#end
 	public var ctrlKey:Bool;
 	public var isPrimaryTouchPoint:Bool;
 	public var isRelatedObjectInaccessible:Bool;
@@ -37,8 +65,8 @@ extern class TouchEvent extends Event
 	public var shiftKey:Bool;
 	public var sizeX:Float;
 	public var sizeY:Float;
-	public var stageX:Float;
-	public var stageY:Float;
+	public var stageX(default, never):Float;
+	public var stageY(default, never):Float;
 	public var touchPointID:Int;
 	#if air
 	public var isTouchPointCanceled:Bool;
@@ -47,8 +75,36 @@ extern class TouchEvent extends Event
 	#end
 	#else
 	@:flash.property var altKey(get, set):Bool;
-	@:flash.property var commandKey(get, set):Bool;
-	@:flash.property var controlKey(get, set):Bool;
+	#if air
+	@:flash.property public var commandKey(get, set):Bool;
+	#elseif !openfl_doc_gen
+	@:flash.property public var commandKey(get, set):Bool;
+
+	private inline function get_commandKey():Bool
+	{
+		return false;
+	}
+
+	private inline function set_commandKey(value:Bool):Bool
+	{
+		return value;
+	}
+	#end
+	#if air
+	@:flash.property public var controlKey(get, set):Bool;
+	#elseif !openfl_doc_gen
+	@:flash.property public var controlKey(get, set):Bool;
+
+	private inline function get_controlKey():Bool
+	{
+		return false;
+	}
+
+	private inline function set_controlKey(value:Bool):Bool
+	{
+		return value;
+	}
+	#end
 	@:flash.property var ctrlKey(get, set):Bool;
 	@:flash.property var isPrimaryTouchPoint(get, set):Bool;
 	@:flash.property var isRelatedObjectInaccessible(get, set):Bool;
@@ -59,8 +115,8 @@ extern class TouchEvent extends Event
 	@:flash.property var shiftKey(get, set):Bool;
 	@:flash.property var sizeX(get, set):Float;
 	@:flash.property var sizeY(get, set):Float;
-	@:flash.property var stageX(get, set):Float;
-	@:flash.property var stageY(get, set):Float;
+	@:flash.property var stageX(get, never):Float;
+	@:flash.property var stageY(get, never):Float;
 	@:flash.property var touchPointID(get, set):Int;
 	#if air
 	@:flash.property public var isTouchPointCanceled(get, set):Bool;
@@ -70,8 +126,7 @@ extern class TouchEvent extends Event
 	#end
 	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, touchPointID:Int = 0, isPrimaryTouchPoint:Bool = false, localX:Float = 0,
 		localY:Float = 0, sizeX:Float = 0, sizeY:Float = 0, pressure:Float = 0, relatedObject:InteractiveObject = null, ctrlKey:Bool = false,
-		altKey:Bool = false, shiftKey:Bool = false, commandKey:Bool = false, controlKey:Bool = false, timestamp:Float = 0, touchIntent:String = null,
-		samples:ByteArray = null, isTouchPointCanceled:Bool = false
+		altKey:Bool = false, shiftKey:Bool = false
 		#if air, commandKey:Bool = false, controlKey:Bool = false, ?timestamp:Float, ?touchIntent:TouchEventIntent, ?samples:ByteArray,
 		isTouchPointCanceled:Bool = false #end);
 	public override function clone():TouchEvent;
@@ -83,8 +138,6 @@ extern class TouchEvent extends Event
 
 	#if (haxe_ver >= 4.3)
 	private function get_altKey():Bool;
-	private function get_commandKey():Bool;
-	private function get_controlKey():Bool;
 	private function get_ctrlKey():Bool;
 	private function get_isPrimaryTouchPoint():Bool;
 	private function get_isRelatedObjectInaccessible():Bool;
@@ -99,8 +152,6 @@ extern class TouchEvent extends Event
 	private function get_stageY():Float;
 	private function get_touchPointID():Int;
 	private function set_altKey(value:Bool):Bool;
-	private function set_commandKey(value:Bool):Bool;
-	private function set_controlKey(value:Bool):Bool;
 	private function set_ctrlKey(value:Bool):Bool;
 	private function set_isPrimaryTouchPoint(value:Bool):Bool;
 	private function set_isRelatedObjectInaccessible(value:Bool):Bool;
@@ -111,13 +162,15 @@ extern class TouchEvent extends Event
 	private function set_shiftKey(value:Bool):Bool;
 	private function set_sizeX(value:Float):Float;
 	private function set_sizeY(value:Float):Float;
-	private function set_stageX(value:Float):Float;
-	private function set_stageY(value:Float):Float;
 	private function set_touchPointID(value:Int):Int;
 	#if air
+	private function get_commandKey():Bool;
+	private function get_controlKey():Bool;
 	private function get_isTouchPointCanceled():Bool;
 	private function get_timestamp():Float;
 	private function get_touchIntent():TouchEventIntent;
+	private function set_commandKey(value:Bool):Bool;
+	private function set_controlKey(value:Bool):Bool;
 	private function set_isTouchPointCanceled(value:Bool):Bool;
 	private function set_timestamp(value:Float):Float;
 	private function set_touchIntent(value:TouchEventIntent):TouchEventIntent;

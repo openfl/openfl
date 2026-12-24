@@ -28,9 +28,46 @@ extern class MouseEvent extends Event
 	#if (haxe_ver < 4.3)
 	public var altKey:Bool;
 	public var buttonDown:Bool;
+	#if air
 	public var clickCount(default, never):Int;
+	#elseif !openfl_doc_gen
+	public var clickCount(get, never):Int;
+
+	private inline function get_clickCount():Int
+	{
+		return 0;
+	}
+	#end
+	#if air
 	public var commandKey:Bool;
+	#elseif !openfl_doc_gen
+	public var commandKey(get, set):Bool;
+
+	private inline function get_commandKey():Bool
+	{
+		return false;
+	}
+
+	private inline function set_commandKey(value:Bool):Bool
+	{
+		return value;
+	}
+	#end
+	#if air
 	public var controlKey:Bool;
+	#elseif !openfl_doc_gen
+	public var controlKey(get, set):Bool;
+
+	private inline function get_controlKey():Bool
+	{
+		return false;
+	}
+
+	private inline function set_controlKey(value:Bool):Bool
+	{
+		return value;
+	}
+	#end
 	public var ctrlKey:Bool;
 	public var delta:Int;
 	@:require(flash10) public var isRelatedObjectInaccessible:Bool;
@@ -40,14 +77,51 @@ extern class MouseEvent extends Event
 	@:require(flash11_2) public var movementY:Float;
 	public var relatedObject:InteractiveObject;
 	public var shiftKey:Bool;
-	public var stageX:Float;
-	public var stageY:Float;
+	public var stageX(default, never):Float;
+	public var stageY(default, never):Float;
 	#else
 	@:flash.property var altKey(get, set):Bool;
 	@:flash.property var buttonDown(get, set):Bool;
-	@:flash.property var clickCount(get, never):Int;
-	@:flash.property var commandKey(get, set):Bool;
-	@:flash.property var controlKey(get, set):Bool;
+	#if air
+	@:flash.property public var clickCount(get, never):Int;
+	#elseif !openfl_doc_gen
+	@:flash.property public var clickCount(get, never):Int;
+
+	private inline function get_clickCount():Int
+	{
+		return 0;
+	}
+	#end
+	#if air
+	@:flash.property public var commandKey(get, set):Bool;
+	#elseif !openfl_doc_gen
+	@:flash.property public var commandKey(get, set):Bool;
+
+	private inline function get_commandKey():Bool
+	{
+		return false;
+	}
+
+	private inline function set_commandKey(value:Bool):Bool
+	{
+		return value;
+	}
+	#end
+	#if air
+	@:flash.property public var controlKey(get, set):Bool;
+	#elseif !openfl_doc_gen
+	@:flash.property public var controlKey(get, set):Bool;
+
+	private inline function get_controlKey():Bool
+	{
+		return false;
+	}
+
+	private inline function set_controlKey(value:Bool):Bool
+	{
+		return value;
+	}
+	#end
 	@:flash.property var ctrlKey(get, set):Bool;
 	@:flash.property var delta(get, set):Int;
 	@:flash.property @:require(flash10) var isRelatedObjectInaccessible(get, set):Bool;
@@ -57,21 +131,24 @@ extern class MouseEvent extends Event
 	@:flash.property @:require(flash11_2) var movementY(get, set):Float;
 	@:flash.property var relatedObject(get, set):InteractiveObject;
 	@:flash.property var shiftKey(get, set):Bool;
-	@:flash.property var stageX(get, set):Float;
-	@:flash.property var stageY(get, set):Float;
+	@:flash.property var stageX(get, never):Float;
+	@:flash.property var stageY(get, never):Float;
 	#end
 
 	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, localX:Float = 0, localY:Float = 0, relatedObject:InteractiveObject = null,
-		ctrlKey:Bool = false, altKey:Bool = false, shiftKey:Bool = false, buttonDown:Bool = false, delta:Int = 0, commandKey:Bool = false, clickCount:Int = 0);
+		ctrlKey:Bool = false, altKey:Bool = false, shiftKey:Bool = false, buttonDown:Bool = false, delta:Int = 0 #if air, commandKey:Bool = false,
+		controlKey:Bool = false, clickCount:Int = 0 #end);
 	public override function clone():MouseEvent;
 	public function updateAfterEvent():Void;
 
 	#if (haxe_ver >= 4.3)
 	private function get_altKey():Bool;
 	private function get_buttonDown():Bool;
+	#if air
 	private function get_clickCount():Int;
 	private function get_commandKey():Bool;
 	private function get_controlKey():Bool;
+	#end
 	private function get_ctrlKey():Bool;
 	private function get_delta():Int;
 	private function get_isRelatedObjectInaccessible():Bool;
@@ -85,8 +162,10 @@ extern class MouseEvent extends Event
 	private function get_stageY():Float;
 	private function set_altKey(value:Bool):Bool;
 	private function set_buttonDown(value:Bool):Bool;
+	#if air
 	private function set_commandKey(value:Bool):Bool;
 	private function set_controlKey(value:Bool):Bool;
+	#end
 	private function set_ctrlKey(value:Bool):Bool;
 	private function set_delta(value:Int):Int;
 	private function set_isRelatedObjectInaccessible(value:Bool):Bool;
@@ -96,8 +175,6 @@ extern class MouseEvent extends Event
 	private function set_movementY(value:Float):Float;
 	private function set_relatedObject(value:InteractiveObject):InteractiveObject;
 	private function set_shiftKey(value:Bool):Bool;
-	private function set_stageX(value:Float):Float;
-	private function set_stageY(value:Float):Float;
 	#end
 }
 #else
