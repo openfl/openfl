@@ -1,5 +1,8 @@
 package;
 
+#if !flash
+import lime.utils.UInt8Array;
+#end
 import openfl.display3D.Context3D;
 import openfl.display3D.Context3DTextureFormat;
 import openfl.Lib;
@@ -525,6 +528,43 @@ class Context3DTest extends Test
 
 			context3D.setRenderToBackBuffer();
 			texture.dispose();
+		}
+		else
+		{
+			Assert.pass();
+		}
+		#end
+	}
+	#if flash
+	@Ignored
+	#end
+	public function test_setRenderToTexture_keepsTargetWhenTextureIsCreated()
+	{
+		#if !flash
+		var stage = Lib.current.stage;
+		var context3D = stage != null ? stage.context3D : null;
+
+		if (context3D != null)
+		{
+			var target = context3D.createRectangleTexture(4, 4, BGRA, false);
+
+			context3D.setRenderToTexture(target);
+			context3D.clear(1, 0, 0, 1);
+
+			var other = context3D.createRectangleTexture(4, 4, BGRA, true);
+
+			context3D.clear(0, 1, 0, 1);
+
+			var pixel = new UInt8Array(4);
+			@:privateAccess context3D.__bindGLFramebuffer(target.__glFramebuffer);
+			@:privateAccess context3D.gl.readPixels(0, 0, 1, 1, context3D.gl.RGBA, context3D.gl.UNSIGNED_BYTE, pixel);
+
+			Assert.equals(0, pixel[0]);
+			Assert.equals(255, pixel[1]);
+
+			context3D.setRenderToBackBuffer();
+			other.dispose();
+			target.dispose();
 		}
 		else
 		{

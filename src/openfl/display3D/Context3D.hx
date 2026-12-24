@@ -2535,7 +2535,8 @@ import lime.math.Vector2;
 			if (#if openfl_disable_context_cache true #else __contextState.renderToTexture != __state.renderToTexture
 				|| __contextState.renderToTextureSurfaceSelector != __state.renderToTextureSurfaceSelector
 				|| __contextState.renderToTextureDepthStencil != __state.renderToTextureDepthStencil
-				|| __contextState.renderToTextureAntiAlias != __state.renderToTextureAntiAlias #end)
+				|| __contextState.renderToTextureAntiAlias != __state.renderToTextureAntiAlias
+				|| __contextState.__currentGLFramebuffer != __state.renderToTexture.__glFramebuffer #end)
 			{
 				var framebuffer = __state.renderToTexture.__getGLFramebuffer(__state.renderToTextureDepthStencil, __state.renderToTextureAntiAlias,
 					__state.renderToTextureSurfaceSelector);
