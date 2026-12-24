@@ -821,6 +821,11 @@ class ClipboardDataTest extends Test
 				clipboard.setData(format, "a");
 				Assert.isTrue(clipboard.setData(format, null));
 				Assert.isFalse(clipboard.hasFormat(format));
+
+				// What is no text becomes text
+				Assert.isTrue(clipboard.setData(format, 5));
+				Assert.equals("5a", clipboard.getData(format) + "a");
+				Assert.equals(1, (clipboard.getData(format) : String).length);
 			}
 			#end
 			Assert.isFalse(clipboard.hasFormat(null));

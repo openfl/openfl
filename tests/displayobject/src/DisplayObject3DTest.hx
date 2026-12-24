@@ -1194,6 +1194,17 @@ class DisplayObject3DTest extends Test
 		Assert.equals(3.0, second.x);
 		Assert.equals(1.0, second.scaleY);
 
+		// Given to it again, it has what was in the matrix by then
+		first = new Sprite();
+		matrix3D = scaled(1, 1, 1, 3, 4, 5);
+		first.transform.matrix3D = matrix3D;
+		matrix3D.rawData[12] = 50;
+		first.transform.matrix3D = matrix3D;
+		matrix3D.rawData[12] = 70;
+		second.transform.matrix3D = matrix3D;
+		Assert.equals(50.0, first.x);
+		Assert.equals(70.0, second.x);
+
 		// The same with a width set, which changes the matrix too
 		first = drawnSquare(0, 0, 0);
 		Lib.current.removeChild(first);

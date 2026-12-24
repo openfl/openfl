@@ -285,6 +285,9 @@ class NativeWindowTest extends Test
 		options.transparent = true;
 		var nativeWindow = new NativeWindow(options);
 		Assert.isFalse(nativeWindow.transparent);
+		#if (lime >= "8.4.0")
+		Assert.isFalse(@:privateAccess nativeWindow.__window.__attributes.transparent);
+		#end
 		Assert.equals(NativeWindowSystemChrome.STANDARD, nativeWindow.systemChrome);
 		nativeWindow.close();
 
@@ -316,6 +319,9 @@ class NativeWindowTest extends Test
 		options.systemChrome = NativeWindowSystemChrome.NONE;
 		var nativeWindow = new NativeWindow(options);
 		Assert.isTrue(nativeWindow.transparent);
+		#if (!flash && lime >= "8.4.0")
+		Assert.isTrue(@:privateAccess nativeWindow.__window.__attributes.transparent);
+		#end
 		Assert.equals(NativeWindowType.LIGHTWEIGHT, nativeWindow.type);
 		nativeWindow.close();
 
