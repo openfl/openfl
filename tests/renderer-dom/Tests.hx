@@ -7,6 +7,7 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new DOMElementTest());
+		runner.addCase(new DOMTransform3DTest());
 		Report.create(runner);
 		runner.run();
 	}
