@@ -51,6 +51,7 @@ class GeolocationTest extends Test
 		}
 		Assert.notNull(error);
 		Assert.equals(1508, error.errorID);
+		Assert.equals("Error #1508: The value specified for argument interval is invalid.", error.message);
 
 		geolocation.setRequestedUpdateInterval(0);
 		geolocation.setRequestedUpdateInterval(Math.NaN);
@@ -157,6 +158,8 @@ class GeolocationTest extends Test
 
 	private function onStatus(event:StatusEvent):Void
 	{
+		Assert.isFalse(event.bubbles);
+		Assert.isFalse(event.cancelable);
 		log.push(event.code + " " + event.level + " " + cast(event.target, Geolocation).muted);
 	}
 
@@ -303,11 +306,24 @@ class GeolocationTest extends Test
 		other.addEventListener(GeolocationEvent.UPDATE, onUpdate);
 		other.removeEventListener(GeolocationEvent.UPDATE, onUpdate);
 		Assert.equals("start 4 1000, start 3 1000, start 4 1000", takeLog());
+
+		// The finer one first, and a coarser one after it
+		geolocation.removeEventListener(GeolocationEvent.UPDATE, onUpdate);
+		other.addEventListener(GeolocationEvent.UPDATE, onUpdate);
+		geolocation.addEventListener(GeolocationEvent.UPDATE, onUpdate);
+		Assert.equals("start 3 1000", takeLog());
+
+		// The others hear of the location still when one has gone
+		geolocation.removeEventListener(GeolocationEvent.UPDATE, onUpdate);
+		update(1);
+		Assert.equals("update 1", takeLog());
+		other.removeEventListener(GeolocationEvent.UPDATE, onUpdate);
 		silent.removeEventListener(StatusEvent.STATUS, onStatus);
 	}
 
 	public function test_refusal()
 	{
+		geolocation.setRequestedUpdateInterval(1000);
 		geolocation.addEventListener(GeolocationEvent.UPDATE, onUpdate);
 		geolocation.addEventListener(StatusEvent.STATUS, onStatus);
 		takeLog();
@@ -315,8 +331,6 @@ class GeolocationTest extends Test
 		// The device cannot tell for now
 		@:privateAccess LimeGeolocation.__dispatchError(GeolocationError.POSITION_UNAVAILABLE, null);
 		Assert.isTrue(LimeGeolocation.running);
-		geolocation.setRequestedUpdateInterval(1000);
-		takeLog();
 		geolocation.setRequestedUpdateInterval(1000);
 		Assert.equals("", takeLog());
 
@@ -350,6 +364,8 @@ class GeolocationTest extends Test
 		Assert.equals(1, events.length);
 		Assert.equals(PermissionStatus.DENIED, events[0].status);
 		Assert.equals("permissionStatus", events[0].type);
+		Assert.isFalse(events[0].bubbles);
+		Assert.isFalse(events[0].cancelable);
 		Assert.equals(0, count());
 	}
 	#end

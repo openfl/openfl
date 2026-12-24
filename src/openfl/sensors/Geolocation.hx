@@ -112,7 +112,7 @@ import openfl.Lib;
 	// The objects with a listener that the device's location or permission matters to
 	@:noCompletion private static var __active:Array<Geolocation> = [];
 	@:noCompletion private static var __interval:Null<Int> = null;
-	@:noCompletion private static var __lastMuted:Bool = true;
+	@:noCompletion private static var __lastMuted:Bool;
 	// What the device was asked for last
 	@:noCompletion private static var __startedAccuracy:Null<GeolocationAccuracy> = null;
 	@:noCompletion private static var __startedInterval:Null<Int> = null;
@@ -292,7 +292,7 @@ import openfl.Lib;
 		{
 			__startedAccuracy = accuracy;
 			__startedInterval = __interval;
-			LimeGeolocation.start(__interval == null ? {accuracy: accuracy} : {accuracy: accuracy, interval: __interval});
+			LimeGeolocation.start({accuracy: accuracy, interval: __interval});
 		}
 	}
 

@@ -43,6 +43,17 @@ class GeolocationEventTest extends Test
 		Assert.equals(text, event.clone().toString());
 	}
 
+	#if !flash
+	// As a pool of events does before it gives one out again
+	public function test_init()
+	{
+		var event = new GeolocationEvent("update", true, true, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5);
+		@:privateAccess event.__init();
+		@:privateAccess event.type = "update";
+		Assert.equals(new GeolocationEvent("update").toString(), event.toString());
+	}
+	#end
+
 	// Values out of range are taken
 	public function test_outOfRange()
 	{
