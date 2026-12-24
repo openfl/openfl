@@ -108,16 +108,38 @@ class NetConnectionTest extends Test
 	{
 		var connection = new NetConnection();
 		var ids:Array<Int> = [];
+		var codes:Array<String> = [];
 		connection.addEventListener(NetStatusEvent.NET_STATUS, function(event:NetStatusEvent)
 		{
+			codes.push(event.info.code.split(".").pop());
+			#if !flash
+			// OpenFL has always let null connect here, so a handler that does it each time never ends
+			if (codes.length == 1)
+			#end
 			ids.push(errorID(function() connection.connect(null)));
 			ids.push(errorID(function() connection.connect("")));
+			ids.push(errorID(function() connection.connect("http://localhost/")));
 		});
 		connection.connect(null);
-		Assert.equals("2132,2004", ids.join(","));
+		#if flash
+		Assert.equals("2132,2004,2132", ids.join(","));
+		Assert.equals("Success", codes.join(","));
+		#else
+		// The two events of the second connection come first
+		Assert.equals("2004,2132,2004,2132,0,2004,2132", ids.join(","));
+		Assert.equals("Success,Closed,Success", codes.join(","));
+		#end
 		Assert.isTrue(connection.connected);
+		Assert.equals("null", connection.uri);
+
+		ids = [];
+		codes = [];
+		#if !flash
+		codes.push("no connection in the handler");
+		#end
 		connection.connect(null);
-		Assert.equals("2132,2004,2132,2004,2132,2004", ids.join(","));
+		Assert.equals(#if flash "2132,2004,2132,2132,2004,2132" #else "2004,2132,2004,2132" #end, ids.join(","));
+		Assert.equals("Closed,Success", codes.slice(codes.length - 2).join(","));
 	}
 
 	public function test_client()
