@@ -403,7 +403,7 @@ class DictionaryTest extends Test
 	}
 	#end
 
-	#if (haxe_ver >= 4.0 && !flash)
+	#if ((haxe_ver >= 4.0) && !flash)
 	public function test_anyKey_keyValueIterator()
 	{
 		var object = new DictionaryTestText();
@@ -421,7 +421,7 @@ class DictionaryTest extends Test
 	}
 	#end
 
-	#if (haxe_ver >= 4.0 && !flash && !openfljs)
+	#if ((haxe_ver >= 4.0) && !flash && !openfljs)
 	public function test_anyKey_copy_and_clear()
 	{
 		var object = new DictionaryTestText();

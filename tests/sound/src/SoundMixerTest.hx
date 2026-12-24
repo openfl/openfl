@@ -15,7 +15,7 @@ import openfl.events.SampleDataEvent;
 import openfl.media.AudioPlaybackMode;
 import openfl.media.Sound;
 import openfl.media.SoundChannel;
-#if (lime >= "8.4.0" && !js)
+#if ((lime >= "8.4.0") && !js)
 import lime.media.OpenALAudioContext;
 #end
 #if (lime >= "8.4.0")
@@ -235,7 +235,7 @@ class SoundMixerTest extends Test
 		Assert.same(valuesOf(1, true, 1), valuesOf(9, true, 1));
 	}
 
-	#if (lime >= "8.4.0" && !js)
+	#if ((lime >= "8.4.0") && !js)
 	private function sound(rate:Int, count:Int, left:Int->Int, right:Int->Int):Sound
 	{
 		var bytes = Bytes.alloc(count * 4);
@@ -410,7 +410,7 @@ class SoundMixerTest extends Test
 	}
 	#end
 
-	#if (lime >= "8.4.0" && (js || lime_cffi))
+	#if ((lime >= "8.4.0") && (js || lime_cffi))
 	/**
 		A sound of a second that goes from silence to its loudest, played with
 		the sound off, or not at all where there is no audio device.
@@ -532,7 +532,7 @@ class SoundMixerTest extends Test
 	#end
 }
 
-#if (lime >= "8.4.0" && !js && !flash)
+#if ((lime >= "8.4.0") && !js && !flash)
 private class FakeAudioContext extends OpenALAudioContext
 {
 	public var offset:Int;

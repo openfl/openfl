@@ -131,7 +131,7 @@ class EncryptedLocalStoreTest extends Test
 
 	public function test_isSupported():Void
 	{
-		#if (flash || (lime >= "8.4.0" && (windows || mac)))
+		#if (flash || ((lime >= "8.4.0") && (windows || mac)))
 		Assert.isTrue(EncryptedLocalStore.isSupported);
 		#elseif (lime < "8.4.0")
 		Assert.isFalse(EncryptedLocalStore.isSupported);

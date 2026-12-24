@@ -47,7 +47,7 @@ class VideoTest extends Test
 			}
 			catch (e:Dynamic)
 			{
-				Assert.isTrue(Std.isOfType(e, RangeError));
+				Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (e, RangeError));
 				Assert.equals(2006, (e : Error).errorID);
 			}
 		}

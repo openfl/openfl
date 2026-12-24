@@ -232,7 +232,9 @@ class AMFTest extends Test
 		// the time zone at the end is the machine's
 		Assert.equals("0b40b3880000000000", write(AMF0, date).substr(0, 18));
 		Assert.equals(22, write(AMF0, date).length);
+		#if haxe4
 		Assert.equals(StringTools.hex(date.getTimezoneOffset() & 0xFFFF, 4).toLowerCase(), write(AMF0, date).substr(18));
+		#end
 		Assert.equals("090501080140b38800000000000802", write(AMF3, [date, date]));
 	}
 

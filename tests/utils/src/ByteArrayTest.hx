@@ -179,7 +179,7 @@ class ByteArrayTest extends Test
 		// AIR leaves the position where it was
 		for (endian in [Endian.BIG_ENDIAN, Endian.LITTLE_ENDIAN])
 		{
-			for (length => reads in [
+			var cases = [
 				0 => [
 					function(bytes:ByteArray) bytes.readBoolean(),
 					function(bytes:ByteArray) bytes.readByte(),
@@ -197,8 +197,11 @@ class ByteArrayTest extends Test
 					function(bytes:ByteArray) bytes.readBytes(new ByteArray(), 0, 4)
 				],
 				7 => [function(bytes:ByteArray) bytes.readDouble(), function(bytes:ByteArray) bytes.readInt64()]
-			])
+			];
+
+			for (length in cases.keys())
 			{
+				var reads = cases.get(length);
 				for (i in 0...reads.length)
 				{
 					var name = 'read $i of $length bytes';

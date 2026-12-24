@@ -8,7 +8,7 @@ import openfl.media.AudioDeviceManager;
 import openfl.media.AudioOutputChangeReason;
 import utest.Assert;
 import utest.Test;
-#if (lime >= "8.4.0" && !flash)
+#if ((lime >= "8.4.0") && !flash)
 import lime.media.AudioManager;
 import lime.media.AudioOutputDevice;
 #end
@@ -40,7 +40,7 @@ class AudioDeviceManagerTest extends Test
 		var manager = AudioDeviceManager.audioDeviceManager;
 		Assert.notNull(manager);
 		Assert.isTrue(manager == AudioDeviceManager.audioDeviceManager);
-		#if (flash || (lime >= "8.4.0" && lime_openal))
+		#if (flash || ((lime >= "8.4.0") && lime_openal))
 		Assert.isTrue(AudioDeviceManager.isSupported);
 		#else
 		Assert.isFalse(AudioDeviceManager.isSupported);
@@ -61,7 +61,7 @@ class AudioDeviceManagerTest extends Test
 		Assert.equals(index, AudioDeviceManager.audioDeviceManager.selectedDeviceIndex);
 	}
 
-	#if (lime >= "8.4.0" && lime_openal && !flash)
+	#if ((lime >= "8.4.0") && lime_openal && !flash)
 	/**
 		Which event tells of what is from the AS3 reference: AIR could not be
 		asked without a device.
@@ -109,7 +109,7 @@ class AudioDeviceManagerTest extends Test
 	}
 	#end
 
-	#if (lime >= "8.4.0" && neko)
+	#if ((lime >= "8.4.0") && neko)
 	/**
 		With devices that are not there, put in place of Lime's, which only
 		Neko allows. AIR could not be asked: the rules are the reference's.

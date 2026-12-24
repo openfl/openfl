@@ -470,7 +470,7 @@ class SoundTest extends Test
 	}
 	#end
 
-	#if (lime >= "8.4.0" && !flash)
+	#if ((lime >= "8.4.0") && !flash)
 	private function file(rate:Int, channels:Int, bitsPerSample:Int, count:Int, sample:Int->Int->Int):Sound
 	{
 		var size = bitsPerSample >> 3;
@@ -668,7 +668,7 @@ class SoundTest extends Test
 	}
 	#end
 
-	#if (lime >= "8.4.0" && lime_howlerjs)
+	#if ((lime >= "8.4.0") && lime_howlerjs)
 	// Browsers do not look at the size, but others that read the file do
 	public function test_toWave()
 	{
@@ -689,7 +689,7 @@ class SoundTest extends Test
 	}
 	#end
 
-	#if ((lime >= "8.4.0" && lime_howlerjs) || (lime >= "8.4.0" && lime_cffi && !flash))
+	#if (((lime >= "8.4.0") && lime_howlerjs) || ((lime >= "8.4.0") && lime_cffi && !flash))
 	/**
 		A sound the platform decodes, which the browser gives back at the rate
 		of its audio device.
@@ -764,7 +764,7 @@ class SoundTest extends Test
 	#end
 }
 
-#if (lime >= "8.4.0" && lime_vorbis && !js && !flash)
+#if ((lime >= "8.4.0") && lime_vorbis && !js && !flash)
 private class FakeVorbisFile extends lime.media.vorbis.VorbisFile
 {
 	public override function pcmTotal(bitstream:Int = -1):haxe.Int64

@@ -165,7 +165,7 @@ class StageVideoTest extends Test
 		}
 		catch (e:Dynamic)
 		{
-			Assert.isTrue(Std.isOfType(e, type), Std.string(e), pos);
+			Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (e, type), Std.string(e), pos);
 			Assert.equals(id, (e : Error).errorID, pos);
 		}
 	}
@@ -178,7 +178,7 @@ class StageVideoTest extends Test
 		timer.run = function()
 		{
 			#if !flash
-			#if sys
+			#if (sys && haxe_ver >= 4.2)
 			@:privateAccess sys.thread.Thread.processEvents();
 			#end
 			// Without an application, nothing else makes frames

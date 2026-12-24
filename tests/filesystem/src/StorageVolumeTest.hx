@@ -45,7 +45,7 @@ class StorageVolumeTest extends Test
 		var info = StorageVolumeInfo.storageVolumeInfo;
 		Assert.notNull(info);
 		Assert.equals(info, StorageVolumeInfo.storageVolumeInfo);
-		#if (flash || (lime >= "8.4.0" && !mobile))
+		#if (flash || ((lime >= "8.4.0") && !mobile))
 		Assert.isTrue(StorageVolumeInfo.isSupported);
 		#else
 		Assert.isFalse(StorageVolumeInfo.isSupported);

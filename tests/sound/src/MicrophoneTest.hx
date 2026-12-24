@@ -12,7 +12,7 @@ import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
 import utest.Assert;
 import utest.Test;
-#if (lime >= "8.4.0" && !flash)
+#if ((lime >= "8.4.0") && !flash)
 import haxe.io.Bytes;
 import lime.media.AudioInput;
 import lime.media.AudioInputDevice;
@@ -37,7 +37,7 @@ class MicrophoneTest extends Test
 {
 	public function test_isSupported()
 	{
-		#if (flash || (lime >= "8.4.0" && lime_cffi))
+		#if (flash || ((lime >= "8.4.0") && lime_cffi))
 		Assert.isTrue(Microphone.isSupported);
 		#elseif !(lime >= "8.4.0")
 		Assert.isFalse(Microphone.isSupported);
@@ -206,7 +206,7 @@ class MicrophoneTest extends Test
 	}
 	#end
 
-	#if (lime >= "8.4.0" && !flash)
+	#if ((lime >= "8.4.0") && !flash)
 	private var events:Array<String>;
 
 	private function listen(microphone:Microphone):Void
@@ -783,7 +783,7 @@ class MicrophoneTest extends Test
 	}
 }
 
-#if (lime >= "8.4.0" && sys && !flash)
+#if ((lime >= "8.4.0") && sys && !flash)
 // Has as many samples as a test says, all of them silent
 private class FakeInput extends AudioInput
 {

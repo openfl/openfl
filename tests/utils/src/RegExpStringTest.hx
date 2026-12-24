@@ -179,8 +179,9 @@ class RegExpStringTest extends Test
 			"$$1" => ["x$1y", "x$1y", "x$1y"], "$100" => ["xa00y", "xa00y", "x00y"]
 		];
 		var eleven = new RegExp("(1)(2)(3)(4)(5)(6)(7)(8)(9)(0)(a)");
-		for (replacement => expected in cases)
+		for (replacement in cases.keys())
 		{
+			var expected = cases.get(replacement);
 			Assert.equals(expected[0], replace("xaby", new RegExp("(a)(b)?"), replacement), replacement);
 			Assert.equals(expected[1], replace("xay", new RegExp("(a)(b)?"), replacement), replacement);
 			Assert.equals(expected[2], replace("x1234567890ay", eleven, replacement), replacement);
@@ -205,8 +206,9 @@ class RegExpStringTest extends Test
 			"$1/" => "x1/y", "$1" => "x1y", "$A" => "x$Ay", "$" => "x$y", "$$" => "x$y", "$$$" => "x$$y", "$&$" => "x1234567890a$y",
 			"a$b$1" => "xa$b1y", "$1$2" => "x12y", "$9" => "x9y", "$10$11" => "x0ay", "$0" => "x$0y", "$00" => "x$00y"
 		];
-		for (replacement => expected in cases)
+		for (replacement in cases.keys())
 		{
+			var expected = cases.get(replacement);
 			Assert.equals(expected, replace("x1234567890ay", eleven, replacement), replacement);
 		}
 		var nineteen = new RegExp("(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)(l)(m)(n)(o)(p)(q)(r)(s)");
@@ -333,8 +335,9 @@ class RegExpStringTest extends Test
 			"f0 90 80 80" => "10000", "f0 9f 98" => "f0 9f 98", "f0 9f 98 41" => "f0 9f 98 41", "f0 9f 98 80" => "1f600", "f4 8f bf bf" => "10ffff",
 			"41 c3" => "41 c3", "41 c3 a9 80 42" => "41 e9 80 42", "c3 c3 a9" => "c3 e9", "ff" => "ff", "e9 41 42" => "e9 41 42", "c1 81" => "c1 81"
 		];
-		for (bytes => expected in cases)
+		for (bytes in cases.keys())
 		{
+			var expected = cases.get(bytes);
 			var text = [for (byte in bytes.split(" ")) String.fromCharCode(Std.parseInt("0x" + byte))].join("");
 			var subject = new openfl.utils._internal.RegExpSubject(text);
 			var points = [for (i in 0...subject.length) StringTools.hex(subject.chars[i]).toLowerCase()];

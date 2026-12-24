@@ -43,7 +43,7 @@ class AppendedVideoTest extends Test
 		return buffer.getBytes();
 	}
 
-	private function bytesOf(values:Array<Int>):Bytes
+	private static function bytesOf(values:Array<Int>):Bytes
 	{
 		var result = Bytes.alloc(values.length);
 		for (i in 0...values.length)
@@ -121,8 +121,8 @@ class AppendedVideoTest extends Test
 	}
 
 	// 44100 Hz and two channels
-	private static var CONFIG:Bytes = Bytes.ofHex("1210");
-	private static var OTHER_CONFIG:Bytes = Bytes.ofHex("1190");
+	private static var CONFIG:Bytes = bytesOf([0x12, 0x10]);
+	private static var OTHER_CONFIG:Bytes = bytesOf([0x11, 0x90]);
 
 	// The start and end of the file for a time, and the samples in it
 	private function write(time:Int):String
