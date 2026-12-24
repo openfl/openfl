@@ -931,13 +931,16 @@ class DisplayObject3DTest extends Test
 		sprite.transform.matrix3D = turned;
 		assert3DProperties(120, 30, 40, 1, 1, 0, sprite);
 
-		// and one of which only the edge is seen
-		turned = scaled(1, 1, 0);
-		turned.appendRotation(90, Vector3D.X_AXIS);
-		turned.appendRotation(30, Vector3D.Y_AXIS);
-		turned.appendRotation(40, Vector3D.Z_AXIS);
-		sprite.transform.matrix3D = turned;
-		assert3DProperties(90, 30, 40, 1, 1, 0, sprite);
+		// and ones of which only the edge is seen
+		for (angles in [[90, 37], [0, 90], [180, -90]])
+		{
+			turned = scaled(1, 2, 0);
+			turned.appendRotation(angles[0], Vector3D.X_AXIS);
+			turned.appendRotation(angles[1], Vector3D.Y_AXIS);
+			turned.appendRotation(25, Vector3D.Z_AXIS);
+			sprite.transform.matrix3D = turned;
+			assert3DProperties(angles[0], angles[1], 25, 1, 2, 0, sprite);
+		}
 
 		// Of axes that are skewed, the first one that is left keeps its direction, as in a matrix that has an
 		// inverse
