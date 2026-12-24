@@ -47,8 +47,8 @@ import lime.utils.BytePointer;
 
 	A sampler of an AGAL program reads the texture that `Context3D.setTextureAt()` sets
 	for the number of its register. A program in GLSL, uploaded with `uploadSources()`,
-	has names instead, and each of its samplers gets a number from its name when the
-	sources are uploaded:
+	has names instead. The only sampler of a program reads the texture 0, whatever its name
+	is. Where there are more, each gets a number from its name when the sources are uploaded:
 
 	1. A name that ends in a number from 0 to 15, such as `u_tex1`, gives the sampler that
 	number, whatever else the name is and wherever it is declared. Of samplers with the
@@ -826,6 +826,9 @@ import lime.utils.BytePointer;
 
 			source = declaration.matchedRight();
 		}
+
+		// Up to OpenFL 9.6, every sampler read the texture 0, so programs with one sampler rely on it
+		if (declared.length == 1) return declared;
 
 		var names = new Array<String>();
 		var others = new Array<String>();
