@@ -96,6 +96,13 @@ class CameraTest extends Test
 	}
 	#end
 
+	#if air
+	public function test_permissionStatus()
+	{
+		Assert.equals("granted", (Camera.permissionStatus : String));
+	}
+	#end
+
 	public function test_videoFrame()
 	{
 		Assert.equals("videoFrame", (Event.VIDEO_FRAME : String));
