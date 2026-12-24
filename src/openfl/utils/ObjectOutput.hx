@@ -2,7 +2,6 @@ package openfl.utils;
 
 #if !flash
 import openfl.errors.RangeError;
-import openfl.errors.TypeError;
 import openfl.net.ObjectEncoding;
 import openfl.utils.ByteArray;
 import openfl.utils._internal.AMF3Writer;
@@ -16,8 +15,8 @@ import openfl.utils._internal.AMF3Writer;
 	is written as a reference. Therefore it is always AMF3, whatever
 	`objectEncoding` is set to.
 
-	An ObjectOutput object can be used only until `writeExternal()` returns.
-	A program does not create one.
+	A program does not create one. Once `writeExternal()` has returned, what is
+	written to it goes nowhere, where Flash throws an error.
 **/
 @:access(openfl.utils._internal.AMF3Writer)
 @:noCompletion
@@ -78,7 +77,8 @@ class ObjectOutput implements IDataOutput
 	/**
 		Writes a sequence of bytes from a byte array.
 
-		@param bytes  The byte array.
+		@param bytes  The byte array. Nothing is written of `null`, for which
+					  Flash throws an error.
 		@param offset Where in the byte array the sequence starts.
 		@param length How many bytes it has. With 0, it goes on to the end of
 					  the byte array.
@@ -87,10 +87,12 @@ class ObjectOutput implements IDataOutput
 	public function writeBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
 	{
 		var output = __getOutput();
-		if (bytes == null) throw new TypeError("Error #2007: Parameter bytes must be non-null.", 2007);
+		if (bytes == null || bytes.length == 0) return;
 
 		var available = (bytes.length : Int) - offset;
-		if (offset < 0 || length < 0 || length > available || available < 0)
+		// On Neko a byte array also gives the bytes that it has room for after its end
+		var isOutside = #if neko length == 0 && available < 0 #else length > available || available < 0 #end;
+		if (offset < 0 || length < 0 || isOutside)
 		{
 			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
@@ -135,9 +137,7 @@ class ObjectOutput implements IDataOutput
 	**/
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		var output = __getOutput();
-		__checkText(value);
-		output.writeMultiByte(value, charSet);
+		__getOutput().writeMultiByte(value, charSet);
 	}
 
 	/**
@@ -175,13 +175,14 @@ class ObjectOutput implements IDataOutput
 		Writes the length in bytes of a string, in 16 bits, and the string in
 		UTF-8.
 
-		@param value The string.
+		@param value The string. `null`, for which Flash throws an error, is an
+					 empty one.
 		@throws RangeError The string takes more than 65535 bytes.
 	**/
 	public function writeUTF(value:String):Void
 	{
 		var output = __getOutput();
-		__checkText(value);
+		if (value == null) value = "";
 		if (haxe.io.Bytes.ofString(value).length > 0xFFFF)
 		{
 			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
@@ -192,24 +193,23 @@ class ObjectOutput implements IDataOutput
 	/**
 		Writes a string in UTF-8, without its length.
 
-		@param value The string.
+		@param value The string. `null`, for which Flash throws an error, is an
+					 empty one.
 	**/
 	public function writeUTFBytes(value:String):Void
 	{
-		var output = __getOutput();
-		__checkText(value);
-		output.writeUTFBytes(value);
-	}
-
-	@:noCompletion private static function __checkText(value:String):Void
-	{
-		if (value == null) throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
+		__getOutput().writeUTFBytes(value != null ? value : "");
 	}
 
 	@:noCompletion private function __getOutput():ByteArrayData
 	{
-		// as in Flash Player, after writeExternal() has returned
-		if (__writer == null) throw new TypeError("Error #2007: Parameter output must be non-null.", 2007);
+		if (__writer == null)
+		{
+			// writeExternal() has returned, and Flash throws an error
+			__writer = new AMF3Writer(new ByteArray());
+			__writer.output.endian = BIG_ENDIAN;
+		}
+
 		return __writer.output;
 	}
 
@@ -222,9 +222,8 @@ class ObjectOutput implements IDataOutput
 
 	@:noCompletion private function set_endian(value:Endian):Endian
 	{
-		var output = __getOutput();
-		if (value == null) throw new TypeError("Error #2007: Parameter endian must be non-null.", 2007);
-		return output.endian = value;
+		// Flash throws an error for null, and here it is big endian
+		return __getOutput().endian = value;
 	}
 }
 #else

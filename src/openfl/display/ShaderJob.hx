@@ -4,10 +4,6 @@ package openfl.display;
 import haxe.Timer;
 import openfl.display3D.Context3D;
 import openfl.display._internal.Context3DShaderRunner;
-import openfl.errors.ArgumentError;
-import openfl.errors.IllegalOperationError;
-import openfl.errors.RangeError;
-import openfl.errors.TypeError;
 import openfl.events.EventDispatcher;
 import openfl.events.ShaderEvent;
 import openfl.utils.ByteArray;
@@ -59,9 +55,9 @@ import lime.math.Vector2;
 	_OpenFL target support:_ The shader is GLSL, and it runs on the graphics
 	processor with OpenGL or WebGL, once for each pixel or group of numbers of
 	the result. A window that is drawn in software, and a program without one,
-	cannot run it: `start()` throws an IllegalOperationError there, as it does
-	for a ByteArray or Vector where the graphics processor's textures hold no
-	numbers beyond 0 through 1. In the fragment shader, `openfl_TextureCoordv`
+	cannot run it: `start()` does nothing there, nor does it for a ByteArray or
+	Vector where the graphics processor's textures hold no numbers beyond 0
+	through 1. In the fragment shader, `openfl_TextureCoordv`
 	times `openfl_TextureSize` is the position in the result, in pixels.
 	`gl_FragColor` has four channels, so the result has four numbers for each
 	pixel. An input of numbers has as many channels as its data fills, up to
@@ -222,55 +218,35 @@ class ShaderJob extends EventDispatcher
 		mode. However, the result data is not written to the BitmapData object
 		because it is in a disposed state.
 
+		Where Flash throws an error, `start()` does nothing here: nothing is
+		written to the `target`, no `complete` event is dispatched, and
+		`progress` stays as it was. That is so
+
+		* when the job was started before;
+		* when the `shader` or the `target` is `null`, or the shader has no
+		program;
+		* when the `target` is not a BitmapData, ByteArray, or Vector<Float>
+		instance, when it is a disposed BitmapData, when it is one of the others
+		and `width` or `height` is not above 0, and when it is a fixed Vector of
+		another length than the result's;
+		* when the shader specifies an image input that isn't provided, and when
+		a ByteArray or Vector<Float> instance is used as an input and the
+		`width` and `height` properties aren't specified for the ShaderInput, or
+		the specified values don't match the amount of data in the input object.
+		See the `ShaderInput.input` property for more information;
+		* when there is no OpenGL or WebGL to run the shader, or its source has
+		an error, which the log shows.
+
 		@param waitForCompletion Specifies whether to execute the shader in
 								 the background (`false`, the default) or in
 								 the main program execution (`true`).
-		@throws TypeError     When the `shader` or the `target` property is
-							  `null`.
-		@throws ArgumentError When the `target` property is not a BitmapData,
-							  ByteArray, or Vector<Float> instance, when it is
-							  a disposed BitmapData, or when it is one of the
-							  others and `width` or `height` is not above 0.
-		@throws ArgumentError When the job was started before, or its shader
-							  has no program.
-		@throws ArgumentError When the shader specifies an image input that
-							  isn't provided.
-		@throws ArgumentError When a ByteArray or Vector<Float> instance is
-							  used as an input and the `width` and `height`
-							  properties aren't specified for the ShaderInput,
-							  or the specified values don't match the amount
-							  of data in the input object. See the
-							  `ShaderInput.input` property for more
-							  information.
-		@throws RangeError    When the `target` property is a fixed Vector of
-							  another length than the result's.
-		@throws IllegalOperationError When there is no OpenGL or WebGL to run
-							  the shader.
 		@event complete Dispatched when the operation finishes, if the
 						`start()` method is called with a `waitForCompletion`
 						argument of `false`.
 	**/
 	public function start(waitForCompletion:Bool = false):Void
 	{
-		if (__started)
-		{
-			throw new ArgumentError("Error #2172: The ShaderJob is already running or finished.", 2172);
-		}
-
-		if (shader == null)
-		{
-			throw new TypeError("Error #2007: Parameter shader must be non-null.", 2007);
-		}
-
-		if (target == null)
-		{
-			throw new TypeError("Error #2007: Parameter target must be non-null.", 2007);
-		}
-
-		if (!Context3DShaderRunner.hasProgram(shader))
-		{
-			throw new ArgumentError("Error #2171: The Shader object contains no byte code to execute.", 2171);
-		}
+		if (__started || shader == null || target == null || !Context3DShaderRunner.hasProgram(shader)) return;
 
 		var width = width, height = height;
 		var bitmapData:BitmapData = (target is BitmapData) ? target : null;
@@ -284,31 +260,23 @@ class ShaderJob extends EventDispatcher
 		if ((bitmapData != null && !bitmapData.__isValid)
 			|| (bitmapData == null && Context3DShaderRunner.getNumberCount(target) == -1)
 			|| width <= 0
-			|| height <= 0)
-		{
-			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
-		}
+			|| height <= 0) return;
 
 		var copy = Context3DShaderRunner.copy(shader);
-		Context3DShaderRunner.checkInputs(copy);
+		if (Context3DShaderRunner.getInputError(copy) != null) return;
 
 		if (bitmapData == null && !(target is ByteArrayData))
 		{
 			var vector:Vector<Float> = target;
 
-			if (vector.fixed && vector.length != width * height * 4)
-			{
-				throw new RangeError("Error #1126: Cannot change the length of a fixed Vector.", 1126);
-			}
+			if (vector.fixed && vector.length != width * height * 4) return;
 		}
 
 		var stage = Lib.current.stage;
 		var context = stage != null ? stage.context3D : null;
 
-		if (context == null || (bitmapData == null && !Context3DShaderRunner.supportsNumbers(context)))
-		{
-			throw new IllegalOperationError("Error #2014: Feature is not available at this time.", 2014);
-		}
+		if (context == null || (bitmapData == null && !Context3DShaderRunner.supportsNumbers(context))) return;
+		if (!Context3DShaderRunner.createProgram(context, copy)) return;
 
 		__context = context;
 		__runningHeight = height;
@@ -333,7 +301,8 @@ class ShaderJob extends EventDispatcher
 	{
 		__timer = null;
 		// A lost context took the shader's program and textures with it
-		if (Lib.current.stage.context3D != __context) return;
+		var stage = Lib.current.stage;
+		if (stage == null || stage.context3D != __context) return;
 
 		var target:Dynamic = __runningTarget;
 		__execute();

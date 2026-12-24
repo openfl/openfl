@@ -94,13 +94,10 @@ class AMFWriter
 				{
 					__writeClass(value);
 				}
-				else if ((value is Enum))
-				{
-					throw __invalid();
-				}
 				else
 				{
-					__writeObject(value, "", "", [], Reflect.fields(value), true);
+					// AMF has no kind for an Enum itself, and none of its fields is data
+					__writeObject(value, "", "", [], (value is Enum) ? [] : Reflect.fields(value), true);
 				}
 
 			case TClass(type):
@@ -114,7 +111,7 @@ class AMFWriter
 				}
 
 			default:
-				throw __invalid();
+				__writeUnknown();
 		}
 	}
 
@@ -168,6 +165,14 @@ class AMFWriter
 	@:noCompletion private function __takesName(name:String):Bool
 	{
 		return true;
+	}
+
+	/**
+		Writes a value that AMF has no kind for, such as one of an Enum.
+	**/
+	@:noCompletion private function __writeUnknown():Void
+	{
+		throw __invalid();
 	}
 
 	@:noCompletion private function __writeInstance(value:Dynamic, type:Class<Dynamic>):Void

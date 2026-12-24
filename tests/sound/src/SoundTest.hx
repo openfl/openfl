@@ -1,6 +1,9 @@
 package;
 
 import openfl.errors.Error;
+import openfl.events.Event;
+import openfl.events.IOErrorEvent;
+import openfl.events.ProgressEvent;
 import openfl.media.Sound;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
@@ -143,10 +146,15 @@ class SoundTest extends Test
 		}
 		catch (e:Dynamic)
 		{
-			return cast(e, Error).errorID;
+			var error = cast(e, Error);
+			if (error.errorID == 2084) Assert.equals("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", error.message);
+			if (error.errorID == 2030) Assert.equals("Error #2030: End of file was encountered.", error.message);
+			return error.errorID;
 		}
 		return 0;
 	}
+
+	private var ioErrors:Int = 0;
 
 	private function errorOfCompressed(length:Int, position:Int, bytesLength:Int, shareable:Bool = false):Int
 	{
@@ -157,10 +165,28 @@ class SoundTest extends Test
 		return errorOf(function()
 		{
 			var sound = new Sound();
-			sound.addEventListener("ioError", function(_) {});
+			ioErrors = 0;
+			sound.addEventListener("ioError", function(_) ioErrors++);
 			sound.loadCompressedDataFromByteArray(bytes, bytesLength);
 		});
 	}
+
+	#if !flash
+	/**
+		The sound's length in milliseconds, and -1 if it has none but an `ioError` event.
+	**/
+	private function lengthOfPCM(length:Int, position:Int, samples:Int, format:String = "float", stereo:Bool = true, rate:Float = 44100):Float
+	{
+		var bytes = new ByteArray();
+		bytes.length = length;
+		bytes.position = position;
+		var sound = new Sound();
+		ioErrors = 0;
+		sound.addEventListener("ioError", function(_) ioErrors++);
+		sound.loadPCMFromByteArray(bytes, samples, format, stereo, rate);
+		return ioErrors > 0 ? -1 : sound.length;
+	}
+	#end
 
 	private function errorOfPCM(length:Int, position:Int, samples:Int, format:String = "float", stereo:Bool = true, rate:Float = 44100,
 			shareable:Bool = false):Int
@@ -174,16 +200,34 @@ class SoundTest extends Test
 
 	public function test_loadCompressedDataErrors()
 	{
+		Assert.equals(0, errorOfCompressed(100, 0, 100));
+		// Only what is left counts
+		Assert.equals(0, errorOfCompressed(100, 50, 50));
+		Assert.equals(2084, errorOfCompressed(100, 50, 51));
+		#if flash
 		Assert.equals(2007, errorOf(function() new Sound().loadCompressedDataFromByteArray(null, 0)));
 		Assert.equals(2084, errorOfCompressed(0, 0, 0));
 		Assert.equals(2084, errorOfCompressed(100, 0, 0));
 		Assert.equals(2084, errorOfCompressed(100, 0, -1));
-		Assert.equals(0, errorOfCompressed(100, 0, 100));
 		Assert.equals(2084, errorOfCompressed(100, 0, 101));
-		// Only what is left counts
-		Assert.equals(0, errorOfCompressed(100, 50, 50));
-		Assert.equals(2084, errorOfCompressed(100, 50, 51));
 		Assert.equals(2084, errorOfCompressed(100, 100, 1));
+		#else
+		// OpenFL has never thrown an error for these, and says that there is no sound
+		var sound = new Sound();
+		var errors = 0;
+		sound.addEventListener("ioError", function(_) errors++);
+		sound.loadCompressedDataFromByteArray(null, 0);
+		sound.loadCompressedDataFromByteArray(null, 10);
+		Assert.equals(2, errors);
+
+		for (arguments in [[0, 0, 0], [0, 0, 1], [100, 0, 0], [100, 0, -1], [100, 50, 0], [100, 100, 1], [100, 100, 0]])
+		{
+			Assert.equals(0, errorOfCompressed(arguments[0], arguments[1], arguments[2]), arguments.join(" "));
+			Assert.equals(1, ioErrors, arguments.join(" "));
+		}
+		// From the start, a length that is too large is all there is
+		Assert.equals(0, errorOfCompressed(100, 0, 101));
+		#end
 	}
 
 	#if !flash
@@ -203,21 +247,32 @@ class SoundTest extends Test
 	{
 		// AIR looks at this before the length
 		Assert.equals(3735, errorOfCompressed(100, 0, 100, true));
-		Assert.equals(3735, errorOfCompressed(0, 0, 0, true));
 		Assert.equals(3735, errorOfCompressed(100, 0, 101, true));
+		#if flash
+		Assert.equals(3735, errorOfCompressed(0, 0, 0, true));
 		Assert.equals(3735, errorOfCompressed(100, 0, -1, true));
+		#end
 	}
 
 	public function test_loadPCMErrors()
 	{
-		Assert.equals(2007, errorOf(function() new Sound().loadPCMFromByteArray(null, 0, "x")));
 		Assert.equals(0, errorOfPCM(800, 0, 100));
+		Assert.equals(0, errorOfPCM(800, 0, 100, "float", true, 2));
+		Assert.equals(0, errorOfPCM(800, 0, 200, "short"));
+		Assert.equals(0, errorOfPCM(800, 0, 400, "short", false));
+		Assert.equals(0, errorOfPCM(800, 0, 200, "float", false));
+		Assert.equals(0, errorOfPCM(800, 400, 50));
+		Assert.equals(2030, errorOfPCM(800, 400, 51));
+		Assert.equals(2030, errorOfPCM(800, 400, 100));
+		Assert.equals(2084, errorOfPCM(800, 400, 101));
+
+		#if flash
+		Assert.equals(2007, errorOf(function() new Sound().loadPCMFromByteArray(null, 0, "x")));
 		Assert.equals(2084, errorOfPCM(800, 0, 0));
 		Assert.equals(3767, errorOfPCM(800, 0, -1));
 		Assert.equals(2084, errorOfPCM(800, 0, 100, "float", true, 0));
 		Assert.equals(2084, errorOfPCM(800, 0, -1, "float", true, 0));
 		Assert.equals(2084, errorOfPCM(800, 0, 100, "float", true, 1));
-		Assert.equals(0, errorOfPCM(800, 0, 100, "float", true, 2));
 
 		// The format comes before the length and the rate
 		Assert.equals(2005, errorOfPCM(800, 0, 100, "x"));
@@ -226,26 +281,82 @@ class SoundTest extends Test
 		Assert.equals(2005, errorOfPCM(800, 0, -1, "x"));
 		Assert.equals(2005, errorOfPCM(800, 0, 100, "x", true, 0));
 
-		Assert.equals(0, errorOfPCM(800, 0, 200, "short"));
 		Assert.equals(2084, errorOfPCM(800, 0, 201, "short"));
-		Assert.equals(0, errorOfPCM(800, 0, 400, "short", false));
 		Assert.equals(2084, errorOfPCM(800, 0, 401, "short", false));
 
 		// Bytes enough for 16-bit samples but not for floats are another error
 		Assert.equals(2030, errorOfPCM(800, 0, 101));
 		Assert.equals(2030, errorOfPCM(800, 0, 200));
 		Assert.equals(2084, errorOfPCM(800, 0, 201));
-		Assert.equals(0, errorOfPCM(800, 0, 200, "float", false));
 		Assert.equals(2030, errorOfPCM(800, 0, 201, "float", false));
-		Assert.equals(0, errorOfPCM(800, 400, 50));
-		Assert.equals(2030, errorOfPCM(800, 400, 51));
+		#else
+		// OpenFL has never thrown an error for a ByteArray that is null, and says that there is no sound
+		var sound = new Sound();
+		var errors = 0;
+		sound.addEventListener("ioError", function(_) errors++);
+		sound.loadPCMFromByteArray(null, 0, "x");
+		sound.loadPCMFromByteArray(null, 100);
+		Assert.equals(2, errors);
+		#end
 	}
+
+	#if !flash
+	public function test_loadPCMAnyArguments()
+	{
+		// Flash throws an error for all of these but the first. OpenFL has never thrown one: another format is "short",
+		// and there are as many samples as there is data for
+		var second = 8 * 44100;
+		Assert.floatEquals(1000, lengthOfPCM(second, 0, 44100));
+		Assert.floatEquals(1000, lengthOfPCM(second, 0, 44101));
+		Assert.floatEquals(1000, lengthOfPCM(second, 0, 88200));
+		Assert.floatEquals(1000, lengthOfPCM(second, 0, 1000000));
+		Assert.floatEquals(2000, lengthOfPCM(second, 0, 1000000, "short"));
+		Assert.floatEquals(1000, lengthOfPCM(second, 0, 44100, "x"));
+		Assert.floatEquals(1000, lengthOfPCM(second, 0, 44100, "Float"));
+		Assert.floatEquals(500, lengthOfPCM(second, 0, 22050, "x"));
+
+		for (samples in [0, -1])
+		{
+			Assert.floatEquals(1000, lengthOfPCM(second, 0, samples));
+			Assert.floatEquals(2000, lengthOfPCM(second, 0, samples, "x"));
+			Assert.floatEquals(500, lengthOfPCM(second, second >> 1, samples));
+			Assert.floatEquals(0, lengthOfPCM(second, second, samples));
+			Assert.floatEquals(0, lengthOfPCM(0, 0, samples));
+		}
+		Assert.floatEquals(0, lengthOfPCM(0, 0, 100));
+		for (rate in [0, 1, -1, Math.NaN])
+		{
+			Assert.equals(0, errorOfPCM(800, 0, 100, "float", true, rate), Std.string(rate));
+			Assert.equals(0, errorOfPCM(800, 0, 0, "x", false, rate), Std.string(rate));
+		}
+		Assert.floatEquals(100000, lengthOfPCM(800, 0, 100, "float", true, 1));
+
+		// Such a sound can be played
+		for (samples in [0, 100])
+		{
+			for (rate in [0, 44100])
+			{
+				var bytes = new ByteArray();
+				bytes.length = 800;
+				var sound = new Sound();
+				sound.loadPCMFromByteArray(bytes, samples, "float", true, rate);
+				Assert.equals(0, errorOf(function()
+				{
+					var channel = sound.play();
+					if (channel != null) channel.stop();
+				}));
+			}
+		}
+	}
+	#end
 
 	public function test_loadPCMShareable()
 	{
 		Assert.equals(0, errorOfPCM(800, 0, 100, "float", true, 44100, true));
+		#if flash
 		Assert.equals(2005, errorOfPCM(0, 0, 0, "x", true, 44100, true));
 		Assert.equals(2084, errorOfPCM(0, 0, 0, "float", true, 44100, true));
+		#end
 	}
 
 	public function test_play()
@@ -706,10 +817,57 @@ class SoundTest extends Test
 		checkDecoded(decoded(1), 1, async);
 	}
 
+	public function test_loadCompressedDataEvents()
+	{
+		var wave = waveFile(1, 100);
+		var sound = new Sound();
+		var events = [];
+		sound.addEventListener(Event.OPEN, function(event) events.push(event));
+		sound.addEventListener(ProgressEvent.PROGRESS, function(event) events.push(event));
+		sound.addEventListener(IOErrorEvent.IO_ERROR, function(event) events.push(event));
+
+		// There is a sound in it, and none in a part without a length
+		sound.loadCompressedDataFromByteArray(wave, 0);
+		Assert.equals("ioError", [for (event in events) event.type].join(" "));
+
+		events = [];
+		sound.loadCompressedDataFromByteArray(wave, wave.length);
+		#if js
+		// The browser decodes it later
+		Assert.equals(-1, [for (event in events) event.type].indexOf("ioError"));
+		#else
+		Assert.equals("open progress", [for (event in events) event.type].join(" "));
+		var progress:ProgressEvent = cast events[events.length - 1];
+		Assert.equals(244.0, progress.bytesLoaded);
+		Assert.equals(244.0, progress.bytesTotal);
+		#end
+
+		// The same for samples without a file
+		wave.position = 44;
+		sound.loadPCMFromByteArray(wave, 50, "short", false);
+		var progress:ProgressEvent = cast events[events.length - 1];
+		Assert.equals("progress", progress.type);
+		Assert.equals(100.0, progress.bytesLoaded);
+		Assert.equals(100.0, progress.bytesTotal);
+
+		for (event in events)
+		{
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+		}
+	}
+
 	// A second that rises on the left and falls half as fast on the right
 	private function decoded(channels:Int):Sound
 	{
-		var count = 44100;
+		var wave = waveFile(channels, 44100);
+		var sound = new Sound();
+		sound.loadCompressedDataFromByteArray(wave, wave.length);
+		return sound;
+	}
+
+	private function waveFile(channels:Int, count:Int):ByteArray
+	{
 		var wave = new ByteArray();
 		wave.endian = Endian.LITTLE_ENDIAN;
 		wave.writeUTFBytes("RIFF");
@@ -730,10 +888,7 @@ class SoundTest extends Test
 			if (channels == 2) wave.writeShort(-Std.int(i / 4));
 		}
 		wave.position = 0;
-
-		var sound = new Sound();
-		sound.loadCompressedDataFromByteArray(wave, wave.length);
-		return sound;
+		return wave;
 	}
 
 	private function checkDecoded(sound:Sound, channels:Int, async:Async):Void

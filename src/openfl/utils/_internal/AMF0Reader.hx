@@ -83,7 +83,7 @@ class AMF0Reader extends AMFReader
 
 	/**
 		Reads the names and values of an object that is in the table of objects.
-		An empty name and the marker 9 end them.
+		The marker 9 ends them, after an empty name.
 	**/
 	@:noCompletion private function __readMembers(object:Dynamic):Dynamic
 	{
@@ -98,7 +98,7 @@ class AMF0Reader extends AMFReader
 		{
 			var name = input.readUTF();
 			var marker = input.readUnsignedByte();
-			if (name == "" && marker == 0x09) return;
+			if (marker == 0x09) return;
 			set(name, __readValue(marker));
 		}
 	}
@@ -126,6 +126,8 @@ class AMF0Reader extends AMFReader
 		var length = input.readInt();
 		var array:Array<Dynamic> = [];
 		__objects.push(array);
+		// a length above 2147483647
+		if (length < 0) return array;
 		__checkAvailable(length);
 		for (i in 0...length)
 		{

@@ -2,7 +2,6 @@ package openfl.desktop;
 
 #if !flash
 import openfl.display.BitmapData;
-import openfl.errors.TypeError;
 import openfl.geom.Point;
 import openfl.utils.ByteArray;
 import openfl.utils.Object;
@@ -233,7 +232,6 @@ class Clipboard
 	**/
 	public function clearData(format:ClipboardFormats):Void
 	{
-		__checkParameter(format, "format");
 		__update();
 
 		var item = __getItem(format);
@@ -308,11 +306,6 @@ class Clipboard
 	**/
 	public function getData(format:ClipboardFormats, transferMode:ClipboardTransferMode = null):Object
 	{
-		if (format == null)
-		{
-			throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
-		}
-
 		__update();
 
 		var item = __getItem(format);
@@ -423,7 +416,10 @@ class Clipboard
 				`ClipboardFormats.URL_FORMAT`,
 				`ClipboardFormats.FILE_LIST_FORMAT`,
 				`ClipboardFormats.FILE_PROMISE_LIST_FORMAT`, or
-				`ClipboardFormats.BITMAP_FORMAT`).
+				`ClipboardFormats.BITMAP_FORMAT`). Where Flash throws an error,
+				for a `format` that is `null` and for data that is not of the
+				format's type, it is `false` too. `null` as the data of a text
+				format empties that format.
 		@throws IllegalOperationError The Clipboard object requested is no
 									  longer in scope (which can occur with
 									  clipboards created for drag-and-drop
@@ -437,14 +433,20 @@ class Clipboard
 									  restriction only applies to content
 									  outside of the application security
 									  sandbox.
-		@throws TypeError             `format` or `data` is `null`.
 	**/
 	public function setData(format:ClipboardFormats, data:Object, serializable:Bool = true):Bool
 	{
-		__checkParameter(format, "format");
-		__checkParameter(data, "data");
+		if (format == null) return false;
 
-		if (!ClipboardItem.isSupported(format)) return false;
+		if (data == null)
+		{
+			// Flash throws an error. Here it empties a text format.
+			var isText = format == HTML_FORMAT || format == RICH_TEXT_FORMAT || format == TEXT_FORMAT;
+			if (isText) clearData(format);
+			return isText;
+		}
+
+		if (!ClipboardItem.isSupported(format) || !ClipboardItem.accepts(format, data)) return false;
 
 		var item = new ClipboardItem(format, serializable);
 		if (!item.setData(data)) return true;
@@ -516,7 +518,9 @@ class Clipboard
 		@param handler      The format of the data.
 		@param serializable Specify `true` if the object returned by `handler`
 							can be serialized (and deserialized).
-		@return `true` if the handler was succesfully set; `false` otherwise.
+		@return `true` if the handler was succesfully set; `false` otherwise,
+				and where Flash throws an error, for a `format` or a `handler`
+				that is `null`.
 		@throws IllegalOperationError The Clipboard object requested is no
 									  longer in scope (AIR only).
 		@throws SecurityError         Reading from or writing to the clipboard
@@ -528,26 +532,14 @@ class Clipboard
 									  restriction only applies to content
 									  outside of the application security
 									  sandbox.
-		@throws TypeError             `format` or `handler` is `null`.
 	**/
 	@SuppressWarnings("checkstyle:Dynamic")
 	public function setDataHandler(format:ClipboardFormats, handler:Void->Dynamic, serializable:Bool = true):Bool
 	{
-		__checkParameter(format, "format");
-		__checkParameter(handler, "handler");
-
-		if (!ClipboardItem.isSupported(format)) return false;
+		if (format == null || handler == null || !ClipboardItem.isSupported(format)) return false;
 
 		__setItem(new ClipboardItem(format, serializable, handler));
 		return true;
-	}
-
-	@:noCompletion private static function __checkParameter(value:Dynamic, name:String):Void
-	{
-		if (value == null)
-		{
-			throw new TypeError("Error #2007: Parameter " + name + " must be non-null.", 2007);
-		}
 	}
 
 	#if (lime >= "8.4.0")
@@ -782,6 +774,20 @@ class Clipboard
 		return isStandard(format) || !(StringTools.startsWith(format, "air:") || StringTools.startsWith(format, "flash:"));
 	}
 
+	// Whether `value` can be data in the format. Flash throws an error where it can't be, and for rich text in a
+	// String, which can be here.
+	public static function accepts(format:ClipboardFormats, value:Dynamic):Bool
+	{
+		return switch (format)
+		{
+			case BITMAP_FORMAT: isOfType(value, BitmapData) && @:privateAccess (value : BitmapData).__isValid;
+			#if (lime && sys)
+			case FILE_LIST_FORMAT: isOfType(value, Array) && !Lambda.exists((value : Array<Dynamic>), function(file) return !isOfType(file, File));
+			#end
+			default: true;
+		}
+	}
+
 	// Calls the handler as the data is first read, and only then
 	public function read():Void
 	{
@@ -793,7 +799,7 @@ class Clipboard
 		try
 		{
 			var value = handler();
-			if (value != null) setData(value);
+			if (value != null && accepts(format, value)) setData(value);
 		}
 		catch (error:Dynamic)
 		{
@@ -811,26 +817,17 @@ class Clipboard
 				data = text == "" ? null : text;
 
 			case RICH_TEXT_FORMAT:
-				if (!isOfType(value, ByteArrayData)) throwCoercion(value, "ByteArray");
-				data = copyBytes(value);
+				data = copyRichText(value);
+				if (!isOfType(data, ByteArrayData)) data = Std.string(data);
 
 			case BITMAP_FORMAT:
-				if (!isOfType(value, BitmapData)) throwCoercion(value, "BitmapData");
 				data = copyBitmap(value);
 
 			#if (lime && sys)
 			case FILE_LIST_FORMAT:
-				if (!isOfType(value, Array)) throwCoercion(value, "Array");
-
-				var files:Array<Dynamic> = value;
-
-				for (file in files)
-				{
-					if (!isOfType(file, File)) throw new TypeError("Data for file list format must be an array of Files");
-				}
-
+				var files:Array<File> = value;
 				if (files.length == 0) return false;
-				data = copyFiles(cast files);
+				data = copyFiles(files);
 			#end
 
 			default:
@@ -849,7 +846,7 @@ class Clipboard
 		return switch (format)
 		{
 			case HTML_FORMAT, TEXT_FORMAT, URL_FORMAT: data;
-			case RICH_TEXT_FORMAT: copyBytes(data);
+			case RICH_TEXT_FORMAT: copyRichText(data);
 			case BITMAP_FORMAT: copyBitmap(data);
 			#if (lime && sys)
 			case FILE_LIST_FORMAT: copyFiles(data);
@@ -869,9 +866,10 @@ class Clipboard
 		return #if (haxe_ver >= 4.2) Std.isOfType(value, type) #else Std.is(value, type) #end;
 	}
 
-	private static function throwCoercion(value:Dynamic, type:String):Void
+	private static function copyRichText(value:Dynamic):Dynamic
 	{
-		throw new TypeError("Error #1034: Type Coercion failed: cannot convert " + Std.string(value) + " to " + type + ".", 1034);
+		if (isOfType(value, ByteArrayData)) return copyBytes(value);
+		return value;
 	}
 
 	private static function copyBytes(bytes:ByteArray):ByteArray
@@ -1043,7 +1041,7 @@ class Clipboard
 
 		return switch (format)
 		{
-			case RICH_TEXT_FORMAT:
+			case RICH_TEXT_FORMAT if (isOfType(data, ByteArrayData)):
 				var bytes = copyBytes(data);
 				bytes.readUTFBytes(bytes.length);
 			case BITMAP_FORMAT: (data : BitmapData).image;

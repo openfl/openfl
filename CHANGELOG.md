@@ -80,13 +80,8 @@ Changelog
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
-- Changed default `PerspectiveProjection` values to a `fieldOfView` of `55.0` degrees, like Flash. Reading `fieldOfView` now returns degrees instead of radians, and setting it throws `ArgumentError` when not between `0.0` and `180.0`.
-- Changed `matrix3D` on `Transform` to throw `ArgumentError` when the same `Matrix3D` instance is assigned to a second display object, or when it is not invertible, like Flash. Use `clone()` to share the same values.
-- Changed `NetStream` constructor to throw an exception when its `NetConnection` is `null` or not connected, like Flash. Call `connect(null)` first.
-- Changed `NativeWindow` constructor to throw an exception when `transparent` is `true` or `type` is `LIGHTWEIGHT` and `systemChrome` is not `NONE`, like AIR.
-- Changed `renderMode` on `NativeWindowInitOptions` to default to `AUTO` instead of `null`, and to throw `ArgumentError` when set to an unknown value or `null`, like AIR.
-- Changed `encode()` on `BitmapData` to throw exceptions when parameters are not valid, instead of returning `null`, like Flash.
-- Changed `load()` and `loadBytes()` on `Loader`, and `loadCompressedDataFromByteArray()` and `loadPCMFromByteArray()` on `Sound`, to throw the same exceptions as Flash when parameters are not valid.
+- Changed default `PerspectiveProjection` values to a `fieldOfView` of `55.0` degrees, like Flash. Reading `fieldOfView` now returns degrees instead of radians.
+- Changed `renderMode` on `NativeWindowInitOptions` to default to `AUTO` instead of `null`, like AIR.
 - Changed `MouseEvent`, `KeyboardEvent`, and `TouchEvent` constructors in the Flash externs to omit parameters that are available in AIR only.
 
 9.6.0

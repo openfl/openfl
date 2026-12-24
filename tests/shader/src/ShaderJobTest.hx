@@ -58,18 +58,18 @@ class ShaderJobTest extends Test
 		var shader = TestShaders.make("coord");
 		var bitmapData = new BitmapData(2, 2);
 
-		throws(2007, "TypeError", function() new ShaderJob(null, bitmapData).start(true));
-		throws(2007, "TypeError", function() new ShaderJob(shader, null).start(true));
-		throws(2171, "ArgumentError", function() new ShaderJob(new Shader(), bitmapData).start(true));
-		throws(2004, "ArgumentError", function() new ShaderJob(shader, "a string", 2, 2).start(true));
-		throws(2004, "ArgumentError", function() new ShaderJob(shader, [1.0], 2, 2).start(true));
-		throws(2004, "ArgumentError", function() new ShaderJob(shader, new ByteArray()).start(true));
-		throws(2004, "ArgumentError", function() new ShaderJob(shader, new ByteArray(), 2, 0).start(true));
-		throws(2004, "ArgumentError", function() new ShaderJob(shader, new ByteArray(), 0, 2).start(true));
-		throws(2004, "ArgumentError", function() new ShaderJob(shader, new Vector<Float>(), -2, -2).start(true));
+		refuses(2007, "TypeError", new ShaderJob(null, bitmapData));
+		refuses(2007, "TypeError", new ShaderJob(shader, null));
+		refuses(2171, "ArgumentError", new ShaderJob(new Shader(), bitmapData));
+		refuses(2004, "ArgumentError", new ShaderJob(shader, "a string", 2, 2));
+		refuses(2004, "ArgumentError", new ShaderJob(shader, [1.0], 2, 2));
+		refuses(2004, "ArgumentError", new ShaderJob(shader, new ByteArray()));
+		refuses(2004, "ArgumentError", new ShaderJob(shader, new ByteArray(), 2, 0));
+		refuses(2004, "ArgumentError", new ShaderJob(shader, new ByteArray(), 0, 2));
+		refuses(2004, "ArgumentError", new ShaderJob(shader, new Vector<Float>(), -2, -2));
 
 		bitmapData.dispose();
-		throws(2004, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+		refuses(2004, "ArgumentError", new ShaderJob(shader, bitmapData));
 	}
 
 	public function test_input_errors()
@@ -77,34 +77,34 @@ class ShaderJobTest extends Test
 		var bitmapData = new BitmapData(2, 2);
 		var shader = TestShaders.make("src");
 
-		throws(2164, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+		refuses(2164, "ArgumentError", new ShaderJob(shader, bitmapData));
 
 		shader.data.src.input = Vector.ofArray([1.0, 2, 3, 4]);
-		throws(2166, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+		refuses(2166, "ArgumentError", new ShaderJob(shader, bitmapData));
 
 		shader.data.src.width = 1;
-		throws(2166, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+		refuses(2166, "ArgumentError", new ShaderJob(shader, bitmapData));
 
 		shader.data.src.width = 0;
 		shader.data.src.height = 1;
-		throws(2166, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+		refuses(2166, "ArgumentError", new ShaderJob(shader, bitmapData));
 
 		shader.data.src.width = 5;
-		throws(2165, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+		refuses(2165, "ArgumentError", new ShaderJob(shader, bitmapData));
 
 		shader.data.src.width = 2;
 		shader.data.src.height = 3;
-		throws(2165, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+		refuses(2165, "ArgumentError", new ShaderJob(shader, bitmapData));
 
 		var bytes = new ByteArray();
 		for (i in 0...19) bytes.writeByte(0);
 		shader.data.src.input = bytes;
-		throws(2165, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+		refuses(2165, "ArgumentError", new ShaderJob(shader, bitmapData));
 
 		#if !flash
 		// AIR refuses another object when it is set
 		shader.data.src.input = "a string";
-		throws(2164, "ArgumentError", function() new ShaderJob(shader, bitmapData).start(true));
+		refuses(2164, "ArgumentError", new ShaderJob(shader, bitmapData));
 		#end
 	}
 
@@ -113,9 +113,34 @@ class ShaderJobTest extends Test
 	{
 		if (!hasContext())
 		{
-			throws(2014, "IllegalOperationError", function() new ShaderJob(TestShaders.make("coord"), new BitmapData(2, 2)).start());
+			refuses(2014, "IllegalOperationError", new ShaderJob(TestShaders.make("coord"), new BitmapData(2, 2)));
 		}
 		Assert.pass();
+	}
+
+	// A shader that OpenGL cannot make a program of, which the log shows
+	public function test_source_errors()
+	{
+		var broken = new Shader();
+		broken.glFragmentSource = "void main(void) { gl_FragColor = nothing; }";
+		var apart = new Shader();
+		apart.glVertexSource = "attribute vec4 openfl_Position; varying vec2 a; void main(void) { a = vec2(1.0); gl_Position = openfl_Position; }";
+		apart.glFragmentSource = "varying vec3 a; void main(void) { gl_FragColor = vec4(a, 1.0); }";
+
+		for (shader in [broken, apart])
+		{
+			refuses(0, "", new ShaderJob(shader, new BitmapData(2, 2, true, 0x80FF0000)));
+			refuses(0, "", new ShaderJob(shader, new Vector<Float>(), 1, 1));
+		}
+
+		if (!hasContext()) return;
+
+		// and others run after it
+		@:privateAccess Lib.current.stage.context3D.gl.getError();
+		var bitmapData = new BitmapData(1, 1, true, 0);
+		new ShaderJob(TestShaders.make("coord"), bitmapData).start(true);
+		Assert.equals("ff020200", row(bitmapData, 0));
+		Assert.equals(0, @:privateAccess Lib.current.stage.context3D.gl.getError());
 	}
 	#end
 
@@ -135,11 +160,10 @@ class ShaderJobTest extends Test
 		Assert.equals("ff020200 ff060200 ff0a0200", row(bitmapData, 0));
 		Assert.equals("ff020600 ff060600 ff0a0600", row(bitmapData, 1));
 
-		throws(2172, "ArgumentError", function() job.start(true));
-		throws(2172, "ArgumentError", function() job.start());
+		refuses(2172, "ArgumentError", job);
 		job.cancel();
 		Assert.equals(1, job.progress);
-		throws(2172, "ArgumentError", function() job.start(true));
+		refuses(2172, "ArgumentError", job);
 	}
 
 	public function test_BitmapData_alpha()
@@ -246,7 +270,7 @@ class ShaderJobTest extends Test
 		if (skip()) return;
 
 		// AIR throws this too, and then hangs in the next job
-		throws(1126, "RangeError", function() new ShaderJob(TestShaders.make("coord"), new Vector<Float>(5, true), 1, 1).start(true));
+		refuses(1126, "RangeError", new ShaderJob(TestShaders.make("coord"), new Vector<Float>(5, true), 1, 1));
 
 		var vector = new Vector<Float>(4, true);
 		new ShaderJob(TestShaders.make("coord"), vector, 1, 1).start(true);
@@ -357,7 +381,8 @@ class ShaderJobTest extends Test
 			Assert.isNull(event.vector);
 			Assert.equals(1, job.progress);
 			Assert.equals("ffff0000 ffff0000", row(bitmapData, 0));
-			throws(2172, "ArgumentError", function() job.start());
+			// this event is the only one
+			refuses(2172, "ArgumentError", job);
 			finish(async);
 		});
 
@@ -365,8 +390,7 @@ class ShaderJobTest extends Test
 
 		Assert.equals(0, job.progress);
 		Assert.equals("ffffffff ffffffff", row(bitmapData, 0));
-		throws(2172, "ArgumentError", function() job.start());
-		throws(2172, "ArgumentError", function() job.start(true));
+		refuses(2172, "ArgumentError", job, false);
 
 		// the job runs what it was started with
 		shader.data.color.value = [0, 1, 0, 1];
@@ -432,7 +456,7 @@ class ShaderJobTest extends Test
 		Assert.equals(0, job.progress);
 		job.cancel();
 		Assert.equals(0, job.progress);
-		throws(2172, "ArgumentError", function() job.start());
+		refuses(2172, "ArgumentError", job);
 
 		Lib.setTimeout(function()
 		{
@@ -488,8 +512,8 @@ class ShaderJobTest extends Test
 
 		if (!hasContext())
 		{
-			throws(2014, "IllegalOperationError", function() new ShaderJob(shader, new BitmapData(1, 1)).start(true));
-			throws(2014, "IllegalOperationError", function() new ShaderJob(shader, new Vector<Float>(), 1, 1).start(true));
+			refuses(2014, "IllegalOperationError", new ShaderJob(shader, new BitmapData(1, 1)));
+			refuses(2014, "IllegalOperationError", new ShaderJob(shader, new Vector<Float>(), 1, 1));
 			return;
 		}
 
@@ -497,7 +521,7 @@ class ShaderJobTest extends Test
 		// Where a texture can hold no numbers, bitmaps still work
 		var gl:Dynamic = @:privateAccess Lib.current.stage.context3D.gl;
 		gl.checkFramebufferStatus = function(_) return 0;
-		throws(2014, "IllegalOperationError", function() new ShaderJob(shader, new Vector<Float>(), 1, 1).start(true));
+		refuses(2014, "IllegalOperationError", new ShaderJob(shader, new Vector<Float>(), 1, 1));
 		var bitmapData = new BitmapData(1, 1, true, 0);
 		new ShaderJob(shader, bitmapData).start(true);
 		js.Syntax.delete(gl, "checkFramebufferStatus");
@@ -520,7 +544,7 @@ class ShaderJobTest extends Test
 		var part = new Shader();
 		@:privateAccess part.__glFragmentSource = null;
 		@:privateAccess part.__glVertexSource = "attribute vec4 openfl_Position; void main(void) { gl_Position = openfl_Position; }";
-		throws(2171, "ArgumentError", function() new ShaderJob(part, new BitmapData(1, 1)).start(true));
+		refuses(2171, "ArgumentError", new ShaderJob(part, new BitmapData(1, 1)));
 
 		if (skip()) return;
 
@@ -653,6 +677,48 @@ class ShaderJobTest extends Test
 	{
 		return [for (x in 0...bitmapData.width) StringTools.hex(bitmapData.getPixel32(x, y), 8).toLowerCase()].join(" ");
 	}
+
+	/**
+		AIR throws an error when it starts the job. OpenFL has never thrown one, and does nothing.
+	**/
+	private static function refuses(id:Int, type:String, job:ShaderJob, isOver:Bool = true, ?pos:haxe.PosInfos):Void
+	{
+		#if flash
+		throws(id, type, function() job.start(true), pos);
+		throws(id, type, function() job.start(), pos);
+		#else
+		var target = describe(job.target);
+		var progress = Std.string(job.progress);
+		if (isOver) job.addEventListener(ShaderEvent.COMPLETE, function(_) Assert.fail("complete event", pos));
+
+		for (waitForCompletion in [true, false])
+		{
+			job.start(waitForCompletion);
+			Assert.equals(progress, Std.string(job.progress), null, pos);
+			Assert.equals(target, describe(job.target), null, pos);
+		}
+		#end
+	}
+
+	#if !flash
+	private static function describe(target:Dynamic):String
+	{
+		if ((target is BitmapData))
+		{
+			var bitmapData:BitmapData = target;
+			if (!@:privateAccess bitmapData.__isValid) return "disposed";
+			return [for (y in 0...bitmapData.height) row(bitmapData, y)].join(" ");
+		}
+
+		if ((target is ByteArrayData))
+		{
+			var bytes:ByteArray = target;
+			return bytes.length + " " + bytes.position;
+		}
+
+		return Std.string(target);
+	}
+	#end
 
 	private static function throws(id:Int, type:String, method:Void->Void, ?pos:haxe.PosInfos):Void
 	{

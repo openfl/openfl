@@ -2164,7 +2164,7 @@ import js.html.CanvasRenderingContext2D;
 
 				case BEGIN_BITMAP_FILL:
 					var c = data.readBeginBitmapFill();
-					graphicsData.push(new GraphicsBitmapFill(c.bitmap, c.matrix.clone(), c.repeat, c.smooth));
+					graphicsData.push(new GraphicsBitmapFill(c.bitmap, c.matrix != null ? c.matrix.clone() : null, c.repeat, c.smooth));
 
 				case BEGIN_FILL:
 					var c = data.readBeginFill();
@@ -2172,8 +2172,8 @@ import js.html.CanvasRenderingContext2D;
 
 				case BEGIN_GRADIENT_FILL:
 					var c = data.readBeginGradientFill();
-					graphicsData.push(new GraphicsGradientFill(c.type, c.colors, c.alphas, c.ratios, c.matrix.clone(), c.spreadMethod, c.interpolationMethod,
-						c.focalPointRatio));
+					graphicsData.push(new GraphicsGradientFill(c.type, c.colors, c.alphas, c.ratios, c.matrix != null ? c.matrix.clone() : null,
+						c.spreadMethod, c.interpolationMethod, c.focalPointRatio));
 
 				default:
 					data.skip(type);

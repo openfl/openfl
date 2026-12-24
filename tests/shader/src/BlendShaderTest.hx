@@ -44,6 +44,17 @@ class BlendShaderTest extends Test
 		throws(2164, "ArgumentError", function() shape.blendShader = TestShaders.make("three"));
 		Assert.equals(BlendMode.NORMAL, shape.blendMode);
 
+		var shader = TestShaders.make("src");
+		var graphics = shape.graphics;
+		graphics.lineStyle(2);
+		throws(2164, "ArgumentError", function() graphics.lineShaderStyle(shader),
+			"Error #2164: The Shader input src is missing or an unsupported type.");
+		shader.data.src.input = Vector.ofArray([1.0, 2, 3, 4]);
+		throws(2166, "ArgumentError", function() graphics.lineShaderStyle(shader), "Error #2166: The Shader input src lacks valid dimensions.");
+		shader.data.src.width = 5;
+		shader.data.src.height = 1;
+		throws(2165, "ArgumentError", function() graphics.lineShaderStyle(shader), "Error #2165: The Shader input src does not have enough data.");
+
 		shape.blendShader = TestShaders.make("mix");
 		Assert.equals(BlendMode.SHADER, shape.blendMode);
 		Assert.isFalse(shape.cacheAsBitmap);
@@ -1236,7 +1247,7 @@ class BlendShaderTest extends Test
 		return shader;
 	}
 
-	private static function throws(id:Int, type:String, method:Void->Void, ?pos:haxe.PosInfos):Void
+	private static function throws(id:Int, type:String, method:Void->Void, message:String = null, ?pos:haxe.PosInfos):Void
 	{
 		var error:Error = null;
 
@@ -1253,5 +1264,6 @@ class BlendShaderTest extends Test
 		if (error == null) return;
 		Assert.equals(id, error.errorID, pos);
 		Assert.equals(type, error.name, pos);
+		if (message != null) Assert.equals(message, error.message, null, pos);
 	}
 }

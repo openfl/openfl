@@ -6,6 +6,7 @@ import openfl.display.DisplayObjectContainer;
 import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.display.Stage;
+import openfl.filters.ColorMatrixFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.geom.Matrix3D;
@@ -100,6 +101,53 @@ class DisplayObject3DRenderTest extends Test
 		// (DisplayObject3DDrawTest), and a filtered bitmap the OpenGL renderer has cached is missing from a
 		// later BitmapData.draw(), in 2D too
 		check("cached", buildCached, expected, false, [for (item in expected) if (item[0] != 0x0000FF && item[0] != 0xFFFF00) item]);
+	}
+
+	public function test_projectionAlone()
+	{
+		// A projection that is assigned, changed or removed is drawn in the next frame, though nothing else
+		// has changed: the stage's, and that of a container that is kept as a bitmap for its filter. Without
+		// a window that can be read there is nothing to check.
+		var stage = Lib.current.stage;
+
+		if (stage == null || stage.window == null || stage.context3D == null || stage.stageWidth != 800 || stage.stageHeight != 600)
+		{
+			Assert.pass("No 800 x 600 stage that can be read");
+			return;
+		}
+
+		var scene = background();
+		var stageScene = sprite(stage, 0, 0);
+		shape(stageScene, 0xFF0000, 300, 150).z = 200;
+		var expected = [[0xFF0000, 290, 171, 370, 251, 290, 171, 369, 171, 369, 250, 290, 250]];
+		compare("stage", render(stage), expected);
+
+		stage.transform.perspectiveProjection = projection(100);
+		compare("stage, assigned", renderNext(stage), [[0xFF0000, 282, 188, 345, 251, 282, 188, 344, 188, 344, 250, 282, 250]]);
+		stage.transform.perspectiveProjection.fieldOfView = 30;
+		compare("stage, changed", renderNext(stage), [[0xFF0000, 294, 162, 383, 251, 294, 162, 382, 162, 382, 250, 294, 250]]);
+		stage.transform.perspectiveProjection = null;
+		compare("stage, removed", renderNext(stage), expected);
+
+		var container = sprite(stageScene, 20, 0);
+		// Two white squares, so that the bitmap has room for the blue one wherever it is drawn. The container
+		// itself has no graphics, as those draw the bitmap again in every frame.
+		shape(container, 0xFFFFFF, 0, 0);
+		shape(container, 0xFFFFFF, 500, 400);
+		shape(container, 0x0000FF, 400, 350).z = 200;
+		container.filters = [new ColorMatrixFilter()];
+		expected = [[0x0000FF, 385, 330, 465, 409, 385, 330, 464, 330, 464, 408, 385, 408]];
+		compare("container", renderNext(stage), expected);
+
+		container.transform.perspectiveProjection = projection(100);
+		compare("container, assigned", renderNext(stage), [[0x0000FF, 364, 313, 427, 376, 364, 313, 426, 313, 426, 375, 364, 375]]);
+		container.transform.perspectiveProjection.fieldOfView = 30;
+		compare("container, changed", renderNext(stage), [[0x0000FF, 403, 338, 491, 427, 403, 338, 490, 338, 490, 426, 403, 426]]);
+		container.transform.perspectiveProjection = null;
+		compare("container, removed", renderNext(stage), expected);
+
+		Lib.current.removeChild(scene);
+		stage.removeChild(stageScene);
 	}
 
 	// The scenes, also drawn by AIR from the same code in AS3
@@ -228,11 +276,7 @@ class DisplayObject3DRenderTest extends Test
 			return;
 		}
 
-		var scene = new Sprite();
-		scene.graphics.beginFill(0xFFFFFF);
-		scene.graphics.drawRect(0, 0, 800, 600);
-		scene.graphics.endFill();
-		Lib.current.addChild(scene);
+		var scene = background();
 		var stageScene = new Sprite();
 		stage.addChild(stageScene);
 
@@ -249,6 +293,23 @@ class DisplayObject3DRenderTest extends Test
 
 		Lib.current.removeChild(scene);
 		stage.removeChild(stageScene);
+	}
+
+	// A white picture over everything else
+	private static function background():Sprite
+	{
+		var scene = sprite(Lib.current, 0, 0);
+		scene.graphics.beginFill(0xFFFFFF);
+		scene.graphics.drawRect(0, 0, 800, 600);
+		scene.graphics.endFill();
+		return scene;
+	}
+
+	private static function projection(fieldOfView:Float):PerspectiveProjection
+	{
+		var projection = new PerspectiveProjection();
+		projection.fieldOfView = fieldOfView;
+		return projection;
 	}
 
 	// Measures the picture and compares it with AIR's values (see measure()), a color whose item has its
@@ -294,8 +355,16 @@ class DisplayObject3DRenderTest extends Test
 	public static function render(stage:Stage):lime.graphics.Image
 	{
 		stage.__forceRender = true;
-		stage.__render(stage.window.context);
+		var image = renderNext(stage);
 		stage.__forceRender = false;
+		return image;
+	}
+
+	// The next frame, in which the stage draws only when it was told that something has changed
+	@:access(openfl.display.Stage)
+	private static function renderNext(stage:Stage):lime.graphics.Image
+	{
+		stage.__render(stage.window.context);
 		return stage.window.readPixels();
 	}
 

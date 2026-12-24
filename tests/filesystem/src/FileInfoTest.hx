@@ -122,7 +122,7 @@ class FileInfoTest extends Test
 			{name: "spaceAvailable", read: function(file) return file.spaceAvailable},
 			{name: "isPackage", read: function(file) return file.isPackage},
 			{name: "isSymbolicLink", read: function(file) return file.isSymbolicLink},
-			#if (flash || lime >= "8.4.0")
+			#if flash
 			{name: "isHidden", read: function(file) return file.isHidden},
 			#end
 			{name: "downloaded", read: function(file) return file.downloaded},
@@ -153,6 +153,10 @@ class FileInfoTest extends Test
 			}
 		}
 
+		#if !flash
+		// OpenFL throws no error for this one, as it never has
+		Assert.isFalse(new File().isHidden);
+		#end
 		Assert.isFalse(new File().preventBackup);
 	}
 

@@ -194,13 +194,19 @@ class NetMonitorTest extends Test
 		var heard = 0;
 		listen(monitor, function(_) heard++);
 		var count = monitor.listStreams().length;
+		#if flash
+		// AIR ends when it makes another stream after one of a connection that is not connected
 		Assert.raises(function() new NetStream(null), TypeError);
-		#if !flash
-		// AIR ends when it makes another stream after this
-		Assert.raises(function() new NetStream(new NetConnection()), openfl.errors.ArgumentError);
-		#end
 		Assert.equals(0, heard);
 		Assert.equals(count, monitor.listStreams().length);
+		#else
+		// OpenFL has never thrown an error for these, so they are streams as others are
+		new NetStream(null);
+		Assert.equals(1, heard);
+		new NetStream(new NetConnection());
+		Assert.equals(2, heard);
+		Assert.equals(count + 2, monitor.listStreams().length);
+		#end
 	}
 
 	#if !flash

@@ -658,6 +658,21 @@ class Matrix3DTest extends Test
 		Assert.equals(0.0, position.x + position.y + position.z + position.w);
 		Assert.equals(0.0, rotation.x + rotation.y + rotation.z + rotation.w);
 		Assert.equals(3.0, scale.x + scale.y + scale.z + scale.w);
+
+		// It makes those that are missing, and leaves out what a fixed Vector has no room for
+		var matrix = m3([1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 4, 5, 6, 1]);
+		output = new Vector<Vector3D>(3, true);
+		output[1] = rotation;
+		matrix.decomposeToOutput(Orientation3D.EULER_ANGLES, output);
+		Assert.equals(4.0, output[0].x);
+		Assert.equals(rotation, output[1]);
+		Assert.equals(2.0, output[2].z);
+		#if !openfl_vector_range_errors
+		output = new Vector<Vector3D>(2, true);
+		matrix.decomposeToOutput(Orientation3D.EULER_ANGLES, output);
+		Assert.equals(4.0, output[0].x);
+		Assert.equals(0.0, output[1].x);
+		#end
 		#end
 	}
 

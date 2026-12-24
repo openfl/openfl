@@ -1172,6 +1172,14 @@ class Event
 		return __formatToString("Event", ["type", "bubbles", "cancelable"]);
 	}
 
+	// The clone, if the class of the event makes one of its own kind. Where it has no clone() of its own, Flash dispatches
+	// a plain Event that has none of its members. Here the event itself is dispatched again then.
+	@:noCompletion private function __cloneToRedispatch():Event
+	{
+		var event = clone();
+		return event != null && Type.getClass(event) == Type.getClass(this) ? event : this;
+	}
+
 	@:noCompletion private function __formatToString(className:String, parameters:Array<String>):String
 	{
 		// TODO: Make this a macro function, and handle at compile-time, with rest parameters?

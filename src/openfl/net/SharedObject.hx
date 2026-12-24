@@ -496,7 +496,7 @@ class SharedObject extends EventDispatcher
 			if (storage != null)
 			{
 				storage.removeItem(__localPath + ":" + __name);
-				storage.setItem(__localPath + ":" + __name, __isAMF() ? Base64.encode(encodedData) : encodedData.toString());
+				storage.setItem(__localPath + ":" + __name, encodedData.get(0) == 0 ? Base64.encode(encodedData) : encodedData.toString());
 			}
 			#else
 			var path = __getPath(__localPath, __name);
@@ -767,9 +767,13 @@ class SharedObject extends EventDispatcher
 
 			if (encodedData != null && encodedData.length > 0 && encodedData.get(0) == 0)
 			{
-				// as in Flash Player, a damaged value throws here
-				var data = AMFSharedObject.decode(name, ByteArray.fromBytes(encodedData));
-				if (data != null) sharedObject.data = data;
+				try
+				{
+					var data = AMFSharedObject.decode(name, ByteArray.fromBytes(encodedData));
+					if (data != null) sharedObject.data = data;
+				}
+				// Flash throws the error of a damaged file, and here nothing is read from it
+				catch (e:Dynamic) {}
 			}
 			else if (encodedData != null && encodedData.length > 0)
 			{
@@ -1069,9 +1073,14 @@ class SharedObject extends EventDispatcher
 	{
 		if (__isAMF())
 		{
-			var bytes = AMFSharedObject.encode(__name, objectEncoding, data);
-			// a ByteArray can have room for more than it holds
-			return bytes != null ? (bytes : Bytes).sub(0, bytes.length) : null;
+			try
+			{
+				var bytes = AMFSharedObject.encode(__name, objectEncoding, data);
+				// a ByteArray can have room for more than it holds
+				return bytes != null ? (bytes : Bytes).sub(0, bytes.length) : null;
+			}
+			// Flash throws an error for what AMF cannot hold, and here HXSF holds it
+			catch (e:Dynamic) {}
 		}
 		return Reflect.fields(data).length > 0 ? Bytes.ofString(Serializer.run(data)) : null;
 	}
@@ -1122,11 +1131,7 @@ class SharedObject extends EventDispatcher
 		{
 			encodedData = __encode();
 		}
-		catch (e:Dynamic)
-		{
-			// an object that AMF cannot write is an error in Flash Player as well
-			if (__isAMF()) throw e;
-		}
+		catch (e:Dynamic) {}
 		return encodedData != null ? encodedData.length : 0;
 	}
 }

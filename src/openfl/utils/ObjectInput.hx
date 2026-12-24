@@ -14,8 +14,9 @@ import openfl.utils._internal.AMF3Reader;
 	that the object is a part of. Therefore it is always read as AMF3, whatever
 	`objectEncoding` is set to.
 
-	An ObjectInput object can be used only until `readExternal()` returns. A
-	program does not create one.
+	A program does not create one. Once `readExternal()` has returned, it reads
+	from a copy of the bytes that follow the object, where Flash throws an
+	error.
 **/
 @:access(openfl.utils._internal.AMF3Reader)
 @:noCompletion
@@ -40,6 +41,7 @@ class ObjectInput implements IDataInput
 	**/
 	public var objectEncoding:ObjectEncoding;
 
+	@:noCompletion private var __isClosed:Bool = false;
 	@:noCompletion private var __reader:AMF3Reader;
 
 	#if openfljs
@@ -215,8 +217,18 @@ class ObjectInput implements IDataInput
 
 	@:noCompletion private function __getInput():ByteArrayData
 	{
-		// as in Flash Player, after readExternal() has returned
-		if (__reader == null) throw new TypeError("Error #2007: Parameter input must be non-null.", 2007);
+		if (__isClosed)
+		{
+			// Flash throws an error. What is read from the copy is still there for the reader.
+			__isClosed = false;
+
+			var rest = new ByteArray();
+			rest.writeBytes(__reader.input, __reader.input.position);
+			rest.position = 0;
+			rest.endian = BIG_ENDIAN;
+			__reader = new AMF3Reader(rest);
+		}
+
 		return __reader.input;
 	}
 
@@ -234,9 +246,9 @@ class ObjectInput implements IDataInput
 
 	@:noCompletion private function set_endian(value:Endian):Endian
 	{
-		var input = __getInput();
-		if (value == null) throw new TypeError("Error #2007: Parameter endian must be non-null.", 2007);
-		return input.endian = value;
+		// Flash throws an error for null
+		if (value != null) __getInput().endian = value;
+		return value;
 	}
 }
 #else

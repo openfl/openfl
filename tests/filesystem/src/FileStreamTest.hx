@@ -137,14 +137,21 @@ class FileStreamTest extends Test
 		stream.writeMultiByte("", "windows-1252");
 		stream.writeMultiByte(contents, "utf-8");
 		stream.writeMultiByte(contents, "us-ascii");
+		#if !flash
+		// Flash throws an error for null, which has always been UTF-8 in OpenFL
+		stream.writeMultiByte(contents, null);
+		#end
 		stream.close();
 
 		stream = new FileStream();
 		stream.open(file, READ);
-		Assert.equals(12, stream.bytesAvailable);
+		Assert.equals(#if flash 12 #else 18 #end, stream.bytesAvailable);
 		Assert.equals(contents, stream.readMultiByte(3, "windows-1252"));
 		Assert.equals(contents, stream.readMultiByte(6, "utf-8"));
 		Assert.equals("ae?", stream.readMultiByte(3, "us-ascii"));
+		#if !flash
+		Assert.equals(contents, stream.readMultiByte(6, null));
+		#end
 		stream.position = 1;
 		Assert.equals(0xE9, stream.readUnsignedByte());
 		Assert.equals(0x80, stream.readUnsignedByte());

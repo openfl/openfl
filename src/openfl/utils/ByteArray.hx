@@ -1585,7 +1585,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readMultiByte(length:Int, charSet:String):String
 	{
-		if (charSet == null) throw new TypeError("Error #2007: Parameter charSet must be non-null.", 2007);
+		// Flash throws an error for null
+		if (charSet == null) return readUTFBytes(length);
 		__checkAvailable(length);
 
 		var text = CharacterSet.decode(this, position, length, charSet);
@@ -1701,6 +1702,17 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	}
 
 	public function readUTFBytes(length:Int):String
+	{
+		var text = __readText(length);
+		#if js
+		// As in Flash, the text ends at a zero byte. Other targets have always kept what follows
+		var end = text.indexOf("\x00");
+		if (end != -1) return text.substr(0, end);
+		#end
+		return text;
+	}
+
+	@:noCompletion private function __readText(length:Int):String
 	{
 		__checkAvailable(length);
 		// the position may be past the end
@@ -1887,8 +1899,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		if (value == null) throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
-		if (charSet == null) throw new TypeError("Error #2007: Parameter charSet must be non-null.", 2007);
+		// Flash throws an error for null
+		if (value == null) return;
+		if (charSet == null) return writeUTFBytes(value);
 
 		writeBytes(CharacterSet.encode(value, charSet));
 	}

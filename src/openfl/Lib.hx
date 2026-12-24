@@ -4,7 +4,6 @@ import openfl.utils.Dictionary;
 import haxe.Constraints.Function;
 import haxe.PosInfos;
 import haxe.Timer;
-import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.ReferenceError;
 import openfl.errors.TypeError;
@@ -874,10 +873,10 @@ class Lib
 		start with `_` are taken to be. With `@:rtti` on the class, exactly the
 		public ones are written.
 
-		@param aliasName   The alias, which must not be empty.
+		@param aliasName   The alias. An empty one, which Flash Player refuses, is
+						   none: objects of the class are written without an alias.
 		@param classObject The class.
 		@throws TypeError     A parameter is null.
-		@throws ArgumentError The alias is empty.
 	**/
 	public static function registerClassAlias(aliasName:String, classObject:Class<Dynamic>):Void
 	{
@@ -891,10 +890,6 @@ class Lib
 		if (classObject == null)
 		{
 			throw new TypeError("Error #2007: Parameter classObject must be non-null.", 2007);
-		}
-		if (aliasName == "")
-		{
-			throw new ArgumentError("Error #2085: Parameter aliasName must be non-empty string.", 2085);
 		}
 
 		var previous = __registeredClassAliases.get(aliasName);

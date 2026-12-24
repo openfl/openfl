@@ -417,7 +417,8 @@ class Loader extends DisplayObjectContainer
 		var parent = __getRequestedParent(context);
 		var parameters = __copyParameters(context);
 
-		if (request.url == null)
+		// With a content type, a request without a URL goes on to the loader for it, where Flash refuses it
+		if (request.url == null && (request.contentType == null || request.contentType == ""))
 		{
 			throw new TypeError("Error #2007: Parameter url must be non-null.", 2007);
 		}
@@ -538,10 +539,7 @@ class Loader extends DisplayObjectContainer
 
 					   For more information related to security, see the Flash
 					   Player Developer Center Topic: [Security](http://www.adobe.com/go/devnet_security_en).
-		@throws TypeError             The ByteArray is `null` (#2007).
 		@throws ArgumentError         The ByteArray is `shareable` (#3735).
-		@throws ArgumentError         If the `length` property of the
-									  ByteArray object is not greater than 0.
 		@throws IllegalOperationError If the `checkPolicyFile` or
 									  `securityDomain` property of the
 									  `context` parameter are non-null.
@@ -598,17 +596,10 @@ class Loader extends DisplayObjectContainer
 	{
 		var parameters = __copyParameters(context);
 
-		if (buffer == null)
-		{
-			throw new TypeError("Error #2007: Parameter bytes must be non-null.", 2007);
-		}
-		if (buffer.shareable)
+		// Nothing at all, which Flash refuses, is loaded like any other bytes that are no picture
+		if (buffer != null && buffer.shareable)
 		{
 			throw new ArgumentError("Error #3735: This API cannot accept shared ByteArrays.", 3735);
-		}
-		if (buffer.length == 0)
-		{
-			throw new ArgumentError("Error #2100: The ByteArray parameter in Loader.loadBytes() must have length greater than 0.", 2100);
 		}
 
 		var parent = __getRequestedParent(context);
@@ -952,7 +943,7 @@ class Loader extends DisplayObjectContainer
 		var progressEvent = new ProgressEvent(ProgressEvent.PROGRESS, false, false, bytesLoaded, bytesTotal);
 		#end
 
-		dispatchEvent(progressEvent);
+		contentLoaderInfo.dispatchEvent(progressEvent);
 
 		#if openfl_pool_events
 		ProgressEvent.__pool.release(progressEvent);

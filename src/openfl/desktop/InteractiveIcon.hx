@@ -2,8 +2,6 @@ package openfl.desktop;
 
 #if (!flash && sys && (!flash_doc_gen || air_doc_gen))
 import openfl.display.BitmapData;
-import openfl.errors.ArgumentError;
-import openfl.errors.TypeError;
 
 /**
 	The InteractiveIcon class is the base class for the operating system icons
@@ -65,26 +63,29 @@ class InteractiveIcon extends Icon
 
 	@:noCompletion private override function get_bitmaps():Array<BitmapData>
 	{
-		return [for (bitmap in __bitmaps) bitmap.clone()];
+		return __copy(__bitmaps);
 	}
 
 	@:noCompletion private override function set_bitmaps(value:Array<BitmapData>):Array<BitmapData>
 	{
-		if (value == null) throw new TypeError("Error #2007: Parameter bitmaps must be non-null.", 2007);
-
-		for (bitmap in value)
-		{
-			if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (bitmap, BitmapData) || !bitmap.__isValid)
-			{
-				throw new ArgumentError("Error #2005: Parameter 0 is of the incorrect type. Should be type BitmapData.", 2005);
-			}
-		}
-
-		__bitmaps = [for (bitmap in value) bitmap.clone()];
+		__bitmaps = __copy(value);
 		__bitmap = __getClosest(__getSize());
 		__updateBitmap();
 
 		return value;
+	}
+
+	// Flash throws an error for null, and for a bitmap that is null or disposed. Here they stay as they are, and
+	// show no icon.
+	@:noCompletion private static function __copy(bitmaps:Array<BitmapData>):Array<BitmapData>
+	{
+		if (bitmaps == null) return null;
+		return [for (bitmap in bitmaps) __hasPixels(bitmap) ? bitmap.clone() : bitmap];
+	}
+
+	@:noCompletion private static function __hasPixels(bitmap:BitmapData):Bool
+	{
+		return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (bitmap, BitmapData) && bitmap.__isValid;
 	}
 
 	@:noCompletion private function __getClosest(size:Float):BitmapData
@@ -92,8 +93,12 @@ class InteractiveIcon extends Icon
 		var closest:BitmapData = null;
 		var closestDistance = 0.0;
 
+		if (__bitmaps == null) return null;
+
 		for (bitmap in __bitmaps)
 		{
+			if (!__hasPixels(bitmap)) continue;
+
 			var distance = Math.abs(bitmap.width - size) + Math.abs(bitmap.height - size);
 
 			if (closest == null || distance < closestDistance)

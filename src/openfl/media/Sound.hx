@@ -5,7 +5,6 @@ import haxe.Int64;
 import openfl.errors.ArgumentError;
 import openfl.errors.EOFError;
 import openfl.errors.IOError;
-import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.IOErrorEvent;
@@ -614,18 +613,24 @@ class Sound extends EventDispatcher
 		Load MP3 sound data from a ByteArray object into a Sound object. The data will be read from the current
 		ByteArray position and will leave the ByteArray position at the end of the specified bytes length once
 		finished. If the MP3 sound data contains ID3 data ID3 events will be dispatched during this function call.
-		This function will throw an exception if the ByteArray object does not contain enough data.
+
+		Where there is no data, for a ByteArray that is `null` or has none left or a length that is not above 0, Flash
+		throws an exception, and here an `ioError` event is dispatched.
 
 		@param	bytes
 		@param	bytesLength
-		@throws	TypeError	The ByteArray is `null`.
-		@throws	ArgumentError	The ByteArray is shareable, the length is not above 0 or there are fewer bytes than that.
+		@throws	ArgumentError	The ByteArray is shareable, or there are fewer bytes than the length from a position above 0.
+							Flash throws it for too few bytes from the start too, and here all of them are used.
 	**/
 	public function loadCompressedDataFromByteArray(bytes:ByteArray, bytesLength:Int):Void
 	{
-		if (bytes == null)
+		var available = bytes != null ? (bytes.length : Int) - (bytes.position : Int) : 0;
+
+		// Flash throws an error where there is no data
+		if (bytesLength <= 0 || available <= 0)
 		{
-			throw new TypeError("Error #2007: Parameter byteArray must be non-null.", 2007);
+			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
+			return;
 		}
 
 		if (bytes.shareable)
@@ -633,9 +638,15 @@ class Sound extends EventDispatcher
 			throw new ArgumentError("Error #3735: This API cannot accept shared ByteArrays.", 3735);
 		}
 
-		if (bytesLength <= 0 || bytesLength > (bytes.length : Int) - (bytes.position : Int))
+		if (bytesLength > available)
 		{
-			throw new ArgumentError("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", 2084);
+			if (bytes.position > 0)
+			{
+				throw new ArgumentError("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", 2084);
+			}
+
+			// Flash throws the error here too
+			bytesLength = available;
 		}
 
 		if (bytes.position > 0 || bytes.length > bytesLength)
@@ -762,53 +773,53 @@ class Sound extends EventDispatcher
 		21, the runtime fails silently if the amount of audio data passed in is more than 12000 seconds. This is
 		provided only for backward compatibility.
 
-		This function throws an exception if the ByteArray object does not contain enough data.
+		Flash throws an exception if an argument can't be. Here an `ioError` event is dispatched for a ByteArray that is
+		`null`, a format other than `"float"` is `"short"`, and there are as many samples as there is data for.
 
 		@param	bytes
 		@param	samples
 		@param	format
 		@param	stereo
 		@param	sampleRate
-		@throws	TypeError	The ByteArray is `null`.
-		@throws	ArgumentError	The format is neither `"float"` nor `"short"`, or there are too few samples, a rate below 1
-								or too few bytes.
-		@throws	EOFError	There are bytes enough for 16-bit samples but not for floats.
+		@throws	ArgumentError	There are too few bytes for the samples from a position above 0.
+		@throws	EOFError	There are bytes enough for 16-bit samples but not for floats, from a position above 0.
 	**/
 	public function loadPCMFromByteArray(bytes:ByteArray, samples:Int, format:String = "float", stereo:Bool = true, sampleRate:Float = 44100):Void
 	{
 		if (bytes == null)
 		{
-			throw new TypeError("Error #2007: Parameter byteArray must be non-null.", 2007);
+			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
+			return;
 		}
 
-		if (format != "float" && format != "short")
-		{
-			throw new ArgumentError("Error #2005: Parameter  is of the incorrect type. Should be type .", 2005);
-		}
-
+		// Flash throws an error for a format, a number of samples or a sample rate that can't be. Here another format is
+		// "short", and there are as many samples as there is data for, also where the number is not above 0.
 		var available = (bytes.length : Int) - (bytes.position : Int);
-
-		// Flash first asks for the bytes that 16-bit samples would take, whatever the format is, and gives this for a rate
-		// of 1 Hz too
-		if (samples == 0 || sampleRate <= 1 || samples * (stereo ? 2 : 1) * 2 > available)
-		{
-			throw new ArgumentError("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", 2084);
-		}
-
-		if (samples < 0)
-		{
-			throw new ArgumentError("Error #3767: The argument samples is too big. More than 1800 seconds of audio data is not permitted in a single call of loadPCMFromByteArray.",
-				3767);
-		}
-
 		var bitsPerSample = (format == "float" ? 32 : 16); // "short"
 		var channels = (stereo ? 2 : 1);
-		var bytesLength = Std.int(samples * channels * (bitsPerSample / 8));
+		var bytesPerSample = channels * Std.int(bitsPerSample / 8);
 
-		if (bytesLength > available)
+		if (samples <= 0)
 		{
-			throw new EOFError("Error #2030: End of file was encountered.", 2030);
+			samples = Std.int(available / bytesPerSample);
 		}
+		else if (samples > available / bytesPerSample)
+		{
+			if (bytes.position > 0)
+			{
+				// Flash first asks for the bytes that 16-bit samples would take, whatever the format is
+				if (samples > available / (channels * 2))
+				{
+					throw new ArgumentError("Error #2084: The AMF encoding of the arguments cannot exceed 40K.", 2084);
+				}
+
+				throw new EOFError("Error #2030: End of file was encountered.", 2030);
+			}
+
+			samples = Std.int(available / bytesPerSample);
+		}
+
+		var bytesLength = samples * bytesPerSample;
 
 		#if !js
 		// On JavaScript the array below would take all that a ByteArray has room for
@@ -859,10 +870,10 @@ class Sound extends EventDispatcher
 		#if openfl_pool_events
 		var progressEvent = ProgressEvent.__pool.get();
 		progressEvent.type = ProgressEvent.PROGRESS;
-		progressEvent.bytesLoaded = bytes.length;
-		progressEvent.bytesTotal = bytes.length;
+		progressEvent.bytesLoaded = bytesLength;
+		progressEvent.bytesTotal = bytesLength;
 		#else
-		var progressEvent = new ProgressEvent(ProgressEvent.PROGRESS, false, false, bytes.length, bytes.length);
+		var progressEvent = new ProgressEvent(ProgressEvent.PROGRESS, false, false, bytesLength, bytesLength);
 		#end
 
 		dispatchEvent(progressEvent);

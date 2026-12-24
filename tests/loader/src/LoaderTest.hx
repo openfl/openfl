@@ -15,6 +15,7 @@ import openfl.errors.Error;
 import openfl.events.AsyncErrorEvent;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
+import openfl.events.ProgressEvent;
 import openfl.net.URLRequest;
 import openfl.system.LoaderContext;
 import openfl.utils.ByteArray;
@@ -139,6 +140,45 @@ class LoaderTest extends Test
 		// content that is no image has the properties of a SWF file
 		Assert.isTrue(loader.contentLoaderInfo.swfVersion == 43);
 		Assert.equals(3, (loader.contentLoaderInfo.actionScriptVersion : Int));
+	}
+
+	public function test_progress()
+	{
+		var slow = new SlowLoader();
+		Loader.registerLoader(slow);
+		slow.context = new LoaderContext();
+		var loader = new Loader();
+		var log = [];
+		loader.addEventListener(ProgressEvent.PROGRESS, function(_) Assert.fail("the loader has no such event"));
+		loader.contentLoaderInfo.addEventListener(ProgressEvent.PROGRESS, function(event:ProgressEvent)
+		{
+			Assert.equals(loader.contentLoaderInfo, event.target);
+			log.push(event.bytesLoaded + " of " + event.bytesTotal);
+		});
+		loader.loadBytes(image(), slow.context);
+		slow.promise.progress(3, 10);
+		slow.promise.progress(10, 10);
+		Assert.equals("3 of 10,10 of 10", log.join(","));
+	}
+
+	public function test_load_contentType_without_url()
+	{
+		// Flash refuses a request without a URL. OpenFL hands one that has a content type to the loader for that type,
+		// as it always has
+		var slow = new SlowLoader();
+		Loader.registerLoader(slow);
+		slow.context = new LoaderContext();
+		var request = new URLRequest();
+		request.contentType = "application/x-slow";
+		var loader = new Loader();
+		loader.load(request, slow.context);
+		Assert.equals(request, slow.request);
+		Assert.isNull(loader.contentLoaderInfo.url);
+		slow.promise.complete(new Sprite());
+		Assert.notNull(loader.content);
+
+		request.contentType = "";
+		Assert.equals(2007, idOf(function() loader.load(request, slow.context)));
 	}
 	#end
 
@@ -274,14 +314,19 @@ class LoaderTest extends Test
 		Assert.equals(2196, idOf(function() loader.loadBytes(null, badContext(true, true))));
 		Assert.equals(2196, idOf(function() loader.loadBytes(empty, badContext(true, true))));
 		Assert.equals(2196, idOf(function() loader.loadBytes(good, badContext(true, true))));
+		Assert.equals(2194, idOf(function() loader.loadBytes(good, badContext(true, false))));
+		#if flash
 		Assert.equals(2007, idOf(function() loader.loadBytes(null)));
 		Assert.equals(2007, idOf(function() loader.loadBytes(null, badContext(true, false))));
 		Assert.equals(2100, idOf(function() loader.loadBytes(empty)));
 		Assert.equals(2100, idOf(function() loader.loadBytes(empty, badContext(true, false))));
-		Assert.equals(2194, idOf(function() loader.loadBytes(good, badContext(true, false))));
 		Assert.equals("Error #2007: Parameter bytes must be non-null.", errorOf(function() loader.loadBytes(null)));
 		Assert.equals("Error #2100: The ByteArray parameter in Loader.loadBytes() must have length greater than 0.",
 			errorOf(function() loader.loadBytes(empty)));
+		#else
+		Assert.equals(2194, idOf(function() loader.loadBytes(null, badContext(true, false))));
+		Assert.equals(2194, idOf(function() loader.loadBytes(empty, badContext(true, false))));
+		#end
 
 		#if (!flash || flash11_4)
 		var shareable = new ByteArray();
@@ -293,6 +338,39 @@ class LoaderTest extends Test
 		Assert.equals(3735, idOf(function() loader.loadBytes(shareable, badContext(true, false))));
 		#end
 	}
+
+	#if !flash
+	public function test_loadBytes_nothing(async:Async)
+	{
+		// Flash throws an error for these, and OpenFL has never thrown one. They end as bytes that are no picture do
+		var ended = [];
+		for (bytes in [null, new ByteArray(), bytesOfText("this is no picture")])
+		{
+			var loader = new Loader();
+			var info = loader.contentLoaderInfo;
+			function end(event:Event):Void
+			{
+				ended.push(event.type);
+				if (ended.length == 3)
+				{
+					Assert.equals(ended[2], ended[0]);
+					Assert.equals(ended[2], ended[1]);
+					async.done();
+				}
+			}
+			info.addEventListener(Event.COMPLETE, end);
+			info.addEventListener(IOErrorEvent.IO_ERROR, end);
+			loader.loadBytes(bytes);
+		}
+	}
+
+	private static function bytesOfText(text:String):ByteArray
+	{
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes(text);
+		return bytes;
+	}
+	#end
 
 	public function test_requestedContentParent_throws(async:Async)
 	{
@@ -397,12 +475,16 @@ private class SlowLoader implements IDisplayObjectLoader
 {
 	public var context:LoaderContext;
 	public var promise:Promise<DisplayObject> = new Promise<DisplayObject>();
+	public var request:URLRequest;
 
 	public function new() {}
 
 	public function load(request:URLRequest, context:LoaderContext, contentLoaderInfo:LoaderInfo):Future<DisplayObject>
 	{
-		return null;
+		if (context != this.context) return null;
+
+		this.request = request;
+		return promise.future;
 	}
 
 	public function loadBytes(buffer:ByteArray, context:LoaderContext, contentLoaderInfo:LoaderInfo):Future<DisplayObject>

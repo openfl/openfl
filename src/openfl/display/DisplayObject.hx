@@ -1078,6 +1078,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __transform3D:Matrix3D;
 	// __transform3D's values when last read, to notice changes made through its own methods
 	@:noCompletion private var __transform3DData:Vector<Float>;
+	// Once the program holds __transform3D: the values that the object was given or set itself, and those that
+	// the program last left in the matrix. Both are for when it gives the matrix to another object.
+	@:noCompletion private var __transform3DOwn:Vector<Float>;
+	@:noCompletion private var __transform3DGiven:Vector<Float>;
+	// __transform3D's rawData when __transform3DGiven was taken: identity() and others put a new one in its place
+	@:noCompletion private var __transform3DRawData:Vector<Float>;
 	@:noCompletion private var __transformDirty:Bool;
 	@:noCompletion private var __visible:Bool;
 	@:noCompletion private var __worldAlpha:Float;
@@ -1315,7 +1321,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			// affecting the state of the event object that is passed those
 			// remaining original listeners, we need to create a clone that has
 			// its own distinct state.
-			event = event.clone();
+			event = event.__cloneToRedispatch();
 		}
 		event.__dispatching = true;
 
@@ -1478,16 +1484,16 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			y = renderTransform.__transformInverseY(point.x, point.y);
 		}
 
-		var matrix = __getTransform3DTo(base, true);
+		var matrix = __getPlaneInverse(__getTransform3DTo(base, true));
 
-		if (!matrix.invert())
+		if (matrix == null)
 		{
 			return new Vector3D();
 		}
 
 		// The line of sight runs from the eye, focalLength in front of the projection center, through the
 		// point on the screen; both ends are taken into local space, where the plane is z = 0
-		var eye = matrix.transformVector(new Vector3D(center.x, center.y, -focalLength));
+		var eye = matrix.transformVector(__getEye(center.x, center.y, focalLength, x, y));
 		var screen = matrix.transformVector(new Vector3D(x, y, 0));
 		var deltaZ = screen.z - eye.z;
 
@@ -1625,7 +1631,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		var position = __getTransform3DTo(base, true).transformVector(point3d);
 
 		// The eye is focalLength in front of the projection center, so z = 0 is drawn at its own size
-		var scale = focalLength / (focalLength + position.z);
+		var scale = focalLength == Math.POSITIVE_INFINITY ? 1 : focalLength / (focalLength + position.z);
 		var global = new Point(center.x + (position.x - center.x) * scale, center.y + (position.y - center.y) * scale);
 
 		if (base != null)
@@ -1944,9 +1950,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			x = baseX;
 		}
 
-		var matrix = __renderTransform3D.clone();
+		var matrix = __getPlaneInverse(__renderTransform3D.clone());
 
-		if (!matrix.invert())
+		if (matrix == null)
 		{
 			return null;
 		}
@@ -1954,7 +1960,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		// The line of sight from the eye, focalLength in front of the center, through (x, y, 0), taken into
 		// local space, where the plane is z = 0. Along it, w = 1 + z / focalLength is the fraction t of the
 		// way from the eye to the screen, and the near plane is at t = 0.05.
-		var eye = matrix.transformVector(new Vector3D(centerX, centerY, -focalLength));
+		var eye = matrix.transformVector(__getEye(centerX, centerY, focalLength, x, y));
 		var screen = matrix.transformVector(new Vector3D(x, y, 0));
 		var deltaZ = screen.z - eye.z;
 
@@ -1965,7 +1971,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		var t = -eye.z / deltaZ;
 
-		if (t <= 0.05)
+		if (t <= 0.05 && focalLength != Math.POSITIVE_INFINITY)
 		{
 			return null;
 		}
@@ -1973,6 +1979,22 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		point.x = eye.x + (screen.x - eye.x) * t;
 		point.y = eye.y + (screen.y - eye.y) * t;
 		return point;
+	}
+
+	// Inverts `matrix`, to find points of the plane z = 0 before it. What it does to z makes no difference to
+	// them, so one that only flattens z has an inverse for them too. Null when it draws the plane as a line.
+	@:noCompletion private static function __getPlaneInverse(matrix:Matrix3D):Matrix3D
+	{
+		if (matrix.invert()) return matrix;
+
+		matrix = __getFullFrame(matrix, new Vector3D(1, 1, 0));
+		return matrix.invert() ? matrix : null;
+	}
+
+	// A point on the line of sight through (x, y, 0): the eye, or with no perspective, one straight before it
+	@:noCompletion private static function __getEye(centerX:Float, centerY:Float, focalLength:Float, x:Float, y:Float):Vector3D
+	{
+		return focalLength == Math.POSITIVE_INFINITY ? new Vector3D(x, y, -1) : new Vector3D(centerX, centerY, -focalLength);
 	}
 
 	@:noCompletion private function __getCursor():MouseCursor
@@ -2554,9 +2576,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	}
 
 	// Reads the 3D properties back from the 3D matrix, as Matrix3D.decompose() gives them. A matrix that has
-	// no inverse has no frame to read: the properties go back to their defaults and the matrix stays, as in
-	// Flash.
-	@:noCompletion private function __decomposeTransform3D():Void
+	// no inverse has no frame to read: when it became so in place, the properties go back to their defaults
+	// and the matrix stays, as in Flash. When it was `assigned`, which Flash refuses, they are read as far as
+	// it has them.
+	@:noCompletion private function __decomposeTransform3D(assigned:Bool = false):Void
 	{
 		var rotation = new Vector3D();
 		var scale = new Vector3D(1, 1, 1);
@@ -2564,6 +2587,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		if (__transform3D.__isInvertible())
 		{
 			__transform3D.__decompose(Orientation3D.EULER_ANGLES, new Vector3D(), rotation, scale);
+		}
+		else if (assigned)
+		{
+			__transform3D.__decompose(Orientation3D.EULER_ANGLES, new Vector3D(), rotation, scale);
+			__getFullFrame(__transform3D, scale).__decompose(Orientation3D.EULER_ANGLES, new Vector3D(), rotation, new Vector3D());
 		}
 
 		__rotationX = rotation.x * 180 / Math.PI;
@@ -2575,6 +2603,41 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		__scaleZ = scale.z;
 	}
 
+	// A copy of `matrix` in which each axis that `scale` gives no length stands at a right angle to the others,
+	// so that the angles of those can be read; one next to another such axis is z
+	@:noCompletion private static function __getFullFrame(matrix:Matrix3D, scale:Vector3D):Matrix3D
+	{
+		var result = matrix.clone();
+		var rawData = result.rawData;
+
+		// Sets the column at `to` to the cross product of those at `a` and `b`
+		inline function cross(to:Int, a:Int, b:Int):Void
+		{
+			rawData[to] = rawData[a + 1] * rawData[b + 2] - rawData[a + 2] * rawData[b + 1];
+			rawData[to + 1] = rawData[a + 2] * rawData[b] - rawData[a] * rawData[b + 2];
+			rawData[to + 2] = rawData[a] * rawData[b + 1] - rawData[a + 1] * rawData[b];
+		}
+
+		if (scale.z == 0)
+		{
+			if (scale.x == 0 || scale.y == 0)
+			{
+				rawData[8] = 0;
+				rawData[9] = 0;
+				rawData[10] = 1;
+			}
+			else
+			{
+				cross(8, 0, 4);
+			}
+		}
+
+		if (scale.x == 0 && scale.y != 0) cross(0, 4, 8);
+		if (scale.y == 0 && scale.x != 0) cross(4, 8, 0);
+
+		return result;
+	}
+
 	// Gives back a 2D transform: __transform already holds its x-y part
 	@:noCompletion private function __disable3D():Void
 	{
@@ -2584,6 +2647,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		__transform3D.__displayObject = null;
 		__transform3D = null;
 		__transform3DData = null;
+		__unshareTransform3D();
 		__rotationX = 0;
 		__rotationY = 0;
 		__rotationZ = 0;
@@ -2718,17 +2782,17 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	// The center of the projection that `container` has, in its space, into `center`, and the focal length
 	// it draws with: measured against the content's width for every projection, the stage's own included,
 	// though the stage's focalLength property measures against 500. A null container gives the default
-	// projection of an object that has no stage.
+	// projection of an object that has no stage. An angle or a focal length that Flash refuses gives no
+	// perspective: a focal length of Infinity.
 	@:noCompletion private static function __getProjectionValues(container:DisplayObject, center:Point):Float
 	{
 		PerspectiveProjection.__getContentSize(center);
 		var width = center.x;
-		var fieldOfView = 55.0;
+		var projection = container != null ? container.__perspectiveProjection : null;
 
-		if (container != null && container.__perspectiveProjection != null)
+		if (projection != null && projection.__projectionCenter != null)
 		{
-			center.copyFrom(container.__perspectiveProjection.__projectionCenter);
-			fieldOfView = container.__perspectiveProjection.__fieldOfView;
+			center.copyFrom(projection.__projectionCenter);
 		}
 		else if (container != null && container != container.stage)
 		{
@@ -2740,7 +2804,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			center.setTo(250, 250);
 		}
 
-		return PerspectiveProjection.__getFocalLength(fieldOfView, width);
+		var focalLength = PerspectiveProjection.__getFocalLength(projection != null ? projection.__fieldOfView : 55, width);
+		return focalLength > 0 ? focalLength : Math.POSITIVE_INFINITY;
 	}
 
 	// The scale at which content drawn in 3D is rasterized, as a matrix: the most pixels a unit of `bounds`
@@ -2886,6 +2951,14 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		rawData[11] = 0;
 		rawData[15] = 1;
 
+		if (__transform3DOwn != null)
+		{
+			for (i in 0...16)
+			{
+				if (i < 12 || i == 15) __transform3DOwn[i] = rawData[i];
+			}
+		}
+
 		__saveTransform3D();
 		__flattenTransform3D();
 		__setTransformDirty();
@@ -2893,19 +2966,21 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function __saveTransform3D():Void
 	{
-		var rawData = __transform3D.rawData;
+		__transform3DData = __copyTransform3D(__transform3DData);
+	}
 
-		if (__transform3DData == null)
+	// The 3D matrix's values, into `data` when there is one
+	@:noCompletion private function __copyTransform3D(data:Vector<Float>):Vector<Float>
+	{
+		var rawData = __transform3D.rawData;
+		if (data == null) return rawData.concat();
+
+		for (i in 0...16)
 		{
-			__transform3DData = rawData.concat();
+			data[i] = rawData[i];
 		}
-		else
-		{
-			for (i in 0...16)
-			{
-				__transform3DData[i] = rawData[i];
-			}
-		}
+
+		return data;
 	}
 
 	// Makes `matrix`, which stays linked as in Flash, the object's 3D transform
@@ -2915,6 +2990,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		if (!added) __transform3D.__displayObject = null;
 		matrix.__displayObject = this;
 		__transform3D = matrix;
+		__unshareTransform3D();
 		if (added) __addTransform3DObject();
 
 		__saveTransform3D();
@@ -2926,11 +3002,59 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	{
 		__transform3D.rawData[index] = value;
 		__transform3DData[index] = value;
+		if (__transform3DOwn != null) __transform3DOwn[index] = value;
 	}
 
-	// Takes in changes made to the 3D matrix through its own methods, or to x and y through the 2D
-	// transform, as TextField does
-	@:noCompletion private function __syncTransform3D():Void
+	// The program holds the 3D matrix now, given (`assigned`) or read
+	@:noCompletion private function __shareTransform3D(assigned:Bool):Void
+	{
+		if (assigned || __transform3DOwn == null) __transform3DOwn = __copyTransform3D(__transform3DOwn);
+		__saveGivenTransform3D();
+	}
+
+	@:noCompletion private function __saveGivenTransform3D():Void
+	{
+		__transform3DGiven = __copyTransform3D(__transform3DGiven);
+		__transform3DRawData = __transform3D.rawData;
+	}
+
+	@:noCompletion private function __unshareTransform3D():Void
+	{
+		__transform3DOwn = null;
+		__transform3DGiven = null;
+		__transform3DRawData = null;
+	}
+
+	// The program gives this object's 3D matrix to another one, which Flash refuses. This one goes on with a
+	// matrix of its own, with the values it was given or set itself: what was done to the matrix since is
+	// meant for the other object. The matrix gets back what the program left in it where this object wrote.
+	@:noCompletion private function __giveUpTransform3D():Void
+	{
+		var matrix = __transform3D;
+
+		if (matrix.rawData == __transform3DRawData && !__isTransform3DChanged())
+		{
+			matrix.copyRawDataFrom(__transform3DGiven);
+		}
+
+		var own = new Matrix3D();
+		own.copyRawDataFrom(__transform3DOwn);
+		matrix.__displayObject = null;
+		own.__displayObject = this;
+		__transform3D = own;
+		__unshareTransform3D();
+
+		if (__isTransform3DChanged())
+		{
+			__saveTransform3D();
+			__decomposeTransform3D(true);
+			__flattenTransform3D();
+			__setTransformDirty();
+		}
+	}
+
+	// Whether the 3D matrix has other values than when last read
+	@:noCompletion private function __isTransform3DChanged():Bool
 	{
 		var rawData = __transform3D.rawData;
 		var data = __transform3DData;
@@ -2938,15 +3062,33 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		for (i in 0...16)
 		{
 			// An angle of Infinity fills the matrix with NaN, which is no change
-			if (rawData[i] != data[i] && (rawData[i] == rawData[i] || data[i] == data[i]))
-			{
-				__saveTransform3D();
-				__decomposeTransform3D();
-				__flattenTransform3D();
-				__setTransformDirty();
-				return;
-			}
+			if (rawData[i] != data[i] && (rawData[i] == rawData[i] || data[i] == data[i])) return true;
 		}
+
+		return false;
+	}
+
+	// Takes in changes made to the 3D matrix through its own methods, or to x and y through the 2D
+	// transform, as TextField does
+	@:noCompletion private function __syncTransform3D():Void
+	{
+		var changed = __isTransform3DChanged();
+
+		if (__transform3DGiven != null && (changed || __transform3D.rawData != __transform3DRawData))
+		{
+			__saveGivenTransform3D();
+		}
+
+		if (changed)
+		{
+			__saveTransform3D();
+			__decomposeTransform3D();
+			__flattenTransform3D();
+			__setTransformDirty();
+			return;
+		}
+
+		var rawData = __transform3D.rawData;
 
 		if (rawData[12] != __transform.tx || rawData[13] != __transform.ty)
 		{
@@ -2964,10 +3106,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		var rawData = __transform3D.rawData;
 		var factor = (size > 0 && value == value) ? value / size : 0;
-		rawData[row] *= factor;
-		rawData[row + 4] *= factor;
-		rawData[row + 8] *= factor;
-		__syncTransform3D();
+		__setTransform3DElement(row, rawData[row] * factor);
+		__setTransform3DElement(row + 4, rawData[row + 4] * factor);
+		__setTransform3DElement(row + 8, rawData[row + 8] * factor);
+		__decomposeTransform3D();
+		__flattenTransform3D();
+		__setTransformDirty();
 	}
 
 	@:noCompletion private function __setMask(value:DisplayObject):Void
@@ -3605,7 +3749,22 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			if (source != this)
 			{
 				__setTransform3D(source.__transform3D.clone());
-				__decomposeTransform3D();
+
+				if (__transform3D.__isInvertible())
+				{
+					__decomposeTransform3D();
+				}
+				else
+				{
+					// The other object has what can be known of such a matrix
+					source.__syncTransform3D();
+					__rotationX = source.__rotationX;
+					__rotationY = source.__rotationY;
+					__rotationZ = source.__rotationZ;
+					__scaleX = source.__scaleX;
+					__scaleY = source.__scaleY;
+					__scaleZ = source.__scaleZ;
+				}
 			}
 		}
 		else if (__transform3D == null)
@@ -3683,6 +3842,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:keep @:noCompletion private function set_x(value:Float):Float
 	{
 		if (value != value) value = 0.0; // flash converts NaN to 0.0
+		if (__transform3DGiven != null) __syncTransform3D();
 		if (value != __transform.tx) __setTransformDirty();
 		// Flash writes x into the 3D matrix at once, also into one the code still holds
 		if (__transform3D != null) __setTransform3DElement(12, value);
@@ -3698,6 +3858,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:keep @:noCompletion private function set_y(value:Float):Float
 	{
 		if (value != value) value = 0.0; // flash converts NaN to 0.0
+		if (__transform3DGiven != null) __syncTransform3D();
 		if (value != __transform.ty) __setTransformDirty();
 		if (__transform3D != null) __setTransform3DElement(13, value);
 		return __transform.ty = value;

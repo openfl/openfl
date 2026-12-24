@@ -9,7 +9,6 @@ import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
 import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
-import openfl.errors.RangeError;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -222,16 +221,12 @@ class Video extends DisplayObject
 
 		@param width  The width of the video, in pixels.
 		@param height The height of the video, in pixels.
-
-		@throws RangeError `width` or `height` is negative.
 	**/
 	public function new(width:Int = 320, height:Int = 240):Void
 	{
 		super();
 
 		__drawableType = VIDEO;
-		if (width < 0 || height < 0) throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
-
 		__width = width != 0 ? width : 320;
 		__height = height != 0 ? height : 240;
 

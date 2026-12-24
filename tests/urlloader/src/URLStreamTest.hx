@@ -133,8 +133,17 @@ class URLStreamTest extends Test
 
 	public function test_not_connected()
 	{
+		#if flash
 		Assert.equals(2029, errorID(function() stream.close()));
 		Assert.equals(2029, errorID(function() stream.bytesAvailable));
+		Assert.equals(2029, errorID(function() stream.readObject()));
+		#else
+		// These three have never thrown an error in OpenFL
+		stream.close();
+		Assert.isFalse(stream.connected);
+		Assert.equals(0, (stream.bytesAvailable : Int));
+		Assert.isNull(stream.readObject());
+		#end
 		Assert.equals(2029, errorID(function() stream.readBoolean()));
 		Assert.equals(2029, errorID(function() stream.readByte()));
 		Assert.equals(2029, errorID(function() stream.readBytes(new ByteArray())));
@@ -142,7 +151,6 @@ class URLStreamTest extends Test
 		Assert.equals(2029, errorID(function() stream.readFloat()));
 		Assert.equals(2029, errorID(function() stream.readInt()));
 		Assert.equals(2029, errorID(function() stream.readMultiByte(1, "utf-8")));
-		Assert.equals(2029, errorID(function() stream.readObject()));
 		Assert.equals(2029, errorID(function() stream.readShort()));
 		Assert.equals(2029, errorID(function() stream.readUnsignedByte()));
 		Assert.equals(2029, errorID(function() stream.readUnsignedInt()));
@@ -155,9 +163,82 @@ class URLStreamTest extends Test
 	public function test_load_null()
 	{
 		Assert.raises(function() stream.load(null), TypeError);
+		#if flash
 		Assert.raises(function() stream.load(new URLRequest()), TypeError);
+		#end
 		Assert.isFalse(stream.connected);
 	}
+
+	#if !flash
+	@:timeout(5000)
+	public function test_load_noURL(async:Async)
+	{
+		// Flash throws an error, and OpenFL says that it cannot be loaded, as it always has
+		if (createURL() == null)
+		{
+			async.done();
+			Assert.pass();
+			return;
+		}
+
+		stream.addEventListener(Event.COMPLETE, function(event) Assert.fail("complete"));
+		stream.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent)
+		{
+			Assert.equals(stream, event.target);
+			Assert.equals(0, (stream.bytesAvailable : Int));
+			async.done();
+		});
+		stream.load(new URLRequest());
+	}
+
+	@:timeout(5000)
+	public function test_close_before_data(async:Async)
+	{
+		var url = createURL();
+		if (url == null)
+		{
+			async.done();
+			Assert.pass();
+			return;
+		}
+
+		stream.addEventListener(Event.COMPLETE, function(event) Assert.fail("complete"));
+		stream.addEventListener(IOErrorEvent.IO_ERROR, function(event) Assert.fail("ioError"));
+		stream.load(new URLRequest(url));
+		stream.close();
+		Assert.isFalse(stream.connected);
+		Assert.equals(0, (stream.bytesAvailable : Int));
+		Assert.isNull(stream.readObject());
+		Assert.equals(2029, errorID(function() stream.readByte()));
+		later(function() async.done());
+	}
+
+	@:timeout(5000)
+	public function test_close_with_data(async:Async)
+	{
+		var url = createURL();
+		if (url == null)
+		{
+			async.done();
+			Assert.pass();
+			return;
+		}
+
+		stream.addEventListener(Event.COMPLETE, function(event)
+		{
+			Assert.equals(-2, stream.readByte());
+			Assert.isTrue(stream.bytesAvailable > 0);
+			stream.close();
+			Assert.isFalse(stream.connected);
+			Assert.equals(0, (stream.bytesAvailable : Int));
+			Assert.isNull(stream.readObject());
+			Assert.equals(2029, errorID(function() stream.readByte()));
+			stream.close();
+			async.done();
+		});
+		stream.load(new URLRequest(url));
+	}
+	#end
 
 	@:timeout(5000)
 	public function test_load(async:Async)
@@ -215,10 +296,18 @@ class URLStreamTest extends Test
 			Assert.equals(0, (stream.bytesAvailable : Int));
 			Assert.raises(function() stream.readByte(), EOFError);
 
+			#if flash
 			stream.close();
 			Assert.isFalse(stream.connected);
 			Assert.equals(2029, errorID(function() stream.readByte()));
 			Assert.equals(2029, errorID(function() stream.close()));
+			#else
+			stream.close();
+			Assert.isFalse(stream.connected);
+			Assert.equals(2029, errorID(function() stream.readByte()));
+			stream.close();
+			Assert.isNull(stream.readObject());
+			#end
 			async.done();
 		});
 

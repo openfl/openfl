@@ -319,12 +319,34 @@ class CharacterSetTest extends Test
 		}
 
 		var bytes = bytesOf([0x61]);
+		#if flash
+		Assert.equals(2007, errorID(function() bytes.writeMultiByte(null, "windows-1252")));
 		Assert.equals(2007, errorID(function() bytes.readMultiByte(1, null)));
 		Assert.equals(2007, errorID(function() bytes.writeMultiByte("a", null)));
-		Assert.equals(2007, errorID(function() bytes.writeMultiByte(null, "windows-1252")));
+		#end
 		Assert.equals(1, bytes.length);
 		Assert.equals(0, bytes.position);
 	}
+
+	#if !flash
+	public function test_noName():Void
+	{
+		// Flash throws an error for null. OpenFL takes it for UTF-8, as it always has
+		var bytes = new ByteArray();
+		bytes.writeMultiByte(textOf([0x61, 0xE9]), null);
+		Assert.equals("61 c3 a9", hexOf([for (i in 0...bytes.length) bytes[i]]));
+		bytes.position = 0;
+		Assert.equals("61 e9", hexOf(unitsOf(bytes.readMultiByte(3, null))));
+		Assert.equals(3, bytes.position);
+
+		// and nothing is written of a text that is null
+		bytes.position = 1;
+		bytes.writeMultiByte(null, "windows-1252");
+		bytes.writeMultiByte(null, null);
+		Assert.equals(3, bytes.length);
+		Assert.equals(1, bytes.position);
+	}
+	#end
 
 	public function test_halfCharacters():Void
 	{

@@ -655,17 +655,14 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	/**
 		Reads an object from the socket, encoded in AMF serialized format.
 
-		@return The deserialized object
+		@return The deserialized object, or `null` if the socket is not open,
+				where Flash throws an error.
 		@throws EOFError There is insufficient data available to read.
-		@throws IOError  An I/O error occurred on the socket, or the socket is
-						 not open.
+		@throws IOError  An I/O error occurred on the socket.
 	**/
 	public function readObject():Dynamic
 	{
-		if (__socket == null)
-		{
-			throw new IOError("Operation attempted on invalid socket.");
-		}
+		if (__socket == null) return null;
 
 		__input.objectEncoding = objectEncoding;
 		return __input.readObject();
@@ -926,18 +923,15 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	}
 
 	/**
-		Write an object to the socket in AMF serialized format.
+		Write an object to the socket in AMF serialized format. If the socket is
+		not open, nothing is written, where Flash throws an error.
 
 		@param object The object to be serialized.
-		@throws IOError An I/O error occurred on the socket, or the socket is
-						not open.
+		@throws IOError An I/O error occurred on the socket.
 	**/
 	public function writeObject(object:Dynamic):Void
 	{
-		if (__socket == null)
-		{
-			throw new IOError("Operation attempted on invalid socket.");
-		}
+		if (__socket == null) return;
 
 		__output.objectEncoding = objectEncoding;
 		__output.writeObject(object);
