@@ -177,7 +177,7 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	#if (cpp && !doc_gen)
 	@:to private static function toObjectOrWeakMap<K:{}, V>(t:IMap<K, V>, weakKeys:Bool):IMap<K, V>
 	{
-		if (weakKeys) return new WeakMap<K, V>();
+		if (weakKeys) return cast new UtilsObjectMap<Object, V>(true);
 		return new ObjectMap<K, V>();
 	}
 	#end
@@ -741,10 +741,13 @@ abstract Dictionary<K, V>(IMap<K, V>)
 
 	#if cpp
 	// A function or a value becomes another object each time it is passed as a key, one that
-	// nothing else holds: held weakly, it would go at the next collection
+	// nothing else holds: held weakly, it would go at the next collection. So would a class,
+	// which the garbage collector doesn't mark, as it is never collected
 	@:noCompletion private static inline function __isHeldWeakly(key:Dynamic):Bool
 	{
-		return Reflect.isObject(key) && !#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (key, String);
+		return Reflect.isObject(key)
+			&& !#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (key, String)
+			&& !#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (key, Class);
 	}
 	#end
 
