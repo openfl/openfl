@@ -144,6 +144,28 @@ class GeneratedSoundTest extends Test
 		return atStart;
 	}
 
+	/**
+		AIR gives no channel without a sound device. OpenFL always gave one that
+		is not heard, which programs may rely on.
+	**/
+	public function test_withoutDevice()
+	{
+		output.hasDevice = false;
+		var channel = play(generate(10, 0.1, 0.1), new SoundTransform(0.5, -0.25));
+		Assert.equals("0.5 -0.25", channel.soundTransform.volume + " " + channel.soundTransform.pan);
+		channel.soundTransform = new SoundTransform(0.25, 1);
+		SoundMixer.soundTransform = new SoundTransform(0.5);
+		Assert.equals("0.25 1", channel.soundTransform.volume + " " + channel.soundTransform.pan);
+		update();
+		Assert.equals(0.0, channel.position);
+		channel.stop();
+		update();
+		// Nothing asks for more
+		Assert.equals("0", positions.join(" "));
+		Assert.equals(0, output.starts);
+		Assert.isFalse(output.isDeleted);
+	}
+
 	public function test_volume()
 	{
 		Assert.equals("400 200", heard(new SoundTransform()));
@@ -806,6 +828,7 @@ private class FakeOutput extends OpenALAudioContext
 	public var source:ALSource;
 	public var starts:Int;
 	public var bufferCalls:Int;
+	public var hasDevice:Bool;
 	// The samples of the newest buffer
 	public var written:Array<Int>;
 	// The first sample of each buffer that waits or plays, and of each that is done
@@ -823,6 +846,7 @@ private class FakeOutput extends OpenALAudioContext
 		isDeleted = false;
 		starts = 0;
 		bufferCalls = 0;
+		hasDevice = true;
 		written = [];
 		queue = [];
 		finished = [];
@@ -846,7 +870,7 @@ private class FakeOutput extends OpenALAudioContext
 
 	public override function createSource():ALSource
 	{
-		return source = cast 1;
+		return source = hasDevice ? cast 1 : null;
 	}
 
 	public override function genBuffers(n:Int):Array<ALBuffer>
@@ -856,6 +880,7 @@ private class FakeOutput extends OpenALAudioContext
 
 	public override function sourcef(source:ALSource, param:Int, value:Float):Void
 	{
+		Assert.notNull(source);
 		if (param == AL.GAIN)
 		{
 			// What OpenAL takes
@@ -864,7 +889,10 @@ private class FakeOutput extends OpenALAudioContext
 		}
 	}
 
-	public override function source3f(source:ALSource, param:Int, value1:Float, value2:Float, value3:Float):Void {}
+	public override function source3f(source:ALSource, param:Int, value1:Float, value2:Float, value3:Float):Void
+	{
+		Assert.notNull(source);
+	}
 
 	public override function bufferData(buffer:ALBuffer, format:Int, data:ArrayBufferView, size:Int, freq:Int):Void
 	{
@@ -908,6 +936,7 @@ private class FakeOutput extends OpenALAudioContext
 
 	public override function getSourcei(source:ALSource, param:Int):Dynamic
 	{
+		Assert.notNull(source);
 		return switch (param)
 		{
 			case AL.BUFFERS_PROCESSED: processed;
@@ -919,6 +948,7 @@ private class FakeOutput extends OpenALAudioContext
 
 	public override function sourcePlay(source:ALSource):Void
 	{
+		Assert.notNull(source);
 		Assert.isFalse(isDeleted);
 		isPlaying = true;
 		starts++;

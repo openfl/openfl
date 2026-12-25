@@ -284,6 +284,9 @@ import lime.utils.Int16Array;
 			else
 			{
 				__alSource = alAudioContext.createSource();
+				// There is none without a sound device: nothing is heard then
+				if (__alSource == null) return;
+
 				__updateSampleDataVolume();
 				alAudioContext.source3f(__alSource, AL.POSITION, 0, 0, 0);
 				alAudioContext.sourcef(__alSource, AL.PITCH, 1.0);
