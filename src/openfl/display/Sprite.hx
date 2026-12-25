@@ -108,7 +108,7 @@ class Sprite extends DisplayObjectContainer
 		**Note:** This property does not affect HTML content in an HTMLControl
 		object (in Adobe AIR).
 	**/
-	public var soundTransform:SoundTransform;
+	public var soundTransform(get, set):SoundTransform;
 
 	/**
 		A Boolean value that indicates whether the pointing hand (hand cursor)
