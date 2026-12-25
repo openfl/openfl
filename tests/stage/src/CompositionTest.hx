@@ -30,6 +30,7 @@ import lime._internal.backend.native.NativeWindow as WindowBackend;
 @:access(lime.ui.Window)
 @:access(openfl.display.Stage)
 @:access(openfl.display.Window)
+@:access(openfl.events.UncaughtErrorEvents)
 class CompositionTest extends Test
 {
 	private var a:Sprite;
@@ -328,12 +329,16 @@ class CompositionTest extends Test
 			event.preventDefault();
 			errors.push(event.error);
 		};
-		Lib.current.loaderInfo.uncaughtErrorEvents.addEventListener(openfl.events.UncaughtErrorEvent.UNCAUGHT_ERROR, listener);
+		var uncaughtErrorEvents = Lib.current.loaderInfo.uncaughtErrorEvents;
+		var enabled = uncaughtErrorEvents.__enabled;
+		uncaughtErrorEvents.addEventListener(openfl.events.UncaughtErrorEvent.UNCAUGHT_ERROR, listener);
 		client.onUpdate = function() throw "update";
 		client.onConfirm = function() throw "confirm";
 		edit("n", 1);
 		enter("x");
-		Lib.current.loaderInfo.uncaughtErrorEvents.removeEventListener(openfl.events.UncaughtErrorEvent.UNCAUGHT_ERROR, listener);
+		uncaughtErrorEvents.removeEventListener(openfl.events.UncaughtErrorEvent.UNCAUGHT_ERROR, listener);
+		// Without a listener, the stage of an application would dispatch in another way from now on, also for other tests
+		uncaughtErrorEvents.__enabled = enabled;
 		Assert.same(["update", "confirm"], errors);
 		Assert.equals("a start, update n [0-1] 1 1, confirm x false, a input x", takeLog());
 	}
