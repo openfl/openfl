@@ -68,6 +68,10 @@ Changelog
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
+- Added code completion for the metadata of `Shader`, such as `@:glFragmentSource`, with Haxe 4.3 or newer.
+- Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.
+- Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.
+- Improved performance of `Graphics` by reducing allocations.
 - Fixed `videoCodec` on `NetStream`, which was named `videoCode` by mistake. The old name still works, but is deprecated.
 - Fixed `readMultiByte()` and `writeMultiByte()` on `ByteArray`, `FileStream`, and `Socket` to use the requested character set, instead of always using UTF-8.
 - Fixed exception when `FileStream` writes an empty `ByteArray` or an empty string with `writeMultiByte()` on HashLink target.
@@ -94,6 +98,45 @@ Changelog
 - Fixed text after a tab, or after another character that the font does not have, being drawn too far to the left on native targets.
 - Fixed height of the caret in `TextField`. It is that of the line that it is in, without its leading, instead of that of `defaultTextFormat`.
 - Fixed links to `event:` in `TextField` being opened by the browser too when the DOM renderer is used on HTML5.
+- Fixed `Shader` detecting uniforms and attributes in GLSL comments.
+- Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
+- Fixed `Capabilities.os` starting more than one process on Linux.
+- Fixed `readUTFBytes()` and `readUTF()` on `ByteArray` for characters that were encoded as surrogates, like Flash.
+- Fixed cached bitmaps, `Tilemap`, and `Video` not being drawn after the context of the window is lost.
+- Fixed wrong shader when `draw()` on `BitmapData` is called while the stage is being rendered in hardware.
+- Fixed `draw()` on `BitmapData` with a `Matrix` that scales blurring children with `filters` or `cacheAsBitmap`.
+- Fixed size of the texture that a `ShaderFilter` receives when the filtered object gets larger or smaller.
+- Fixed `Assets` not using a cached `BitmapData` that exists on the GPU only.
+- Fixed `getLocal()` on `SharedObject` creating a second object when the default path is passed in as `localPath`.
+- Fixed `flush()` on `SharedObject` for data with a `ByteArray`.
+- Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
+- Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
+- Fixed `present()` on `Context3D` showing an empty picture when nothing was drawn since the last call.
+- Fixed `applyFilter()` on `BitmapData` filtering the bitmap itself instead of `sourceBitmapData`, and changing more than the result of the filter.
+- Fixed `setPixel32()` and `setVector()` on `BitmapData` keeping the color of pixels that are fully transparent on HTML5 target, like Flash.
+- Fixed smoothed bitmaps fading out at their edges when rendered with Cairo.
+- Fixed the blend mode of an object that is drawn after a cached container.
+- Fixed `filters` and `cacheAsBitmap` of `SimpleButton` having no effect.
+- Fixed cached children staying at their old place when the `scrollRect` of a parent is removed.
+- Fixed the bitmap of an object with filters staying on the page after everything in it is removed, when rendered with the DOM renderer.
+- Fixed `Graphics` triangles with a shader fill ignoring the `alpha` and the color transform of the object, when rendered in hardware.
+- Fixed `beginShaderFill()` on `Graphics` drawing nothing but triangles and quads.
+- Fixed blurs, glows, and shadows of objects drawn with `draw()` on `BitmapData` being uneven when rendered in hardware, and the edge of a shadow being repeated beside it.
+- Fixed `GlowFilter` and `DropShadowFilter` with a color and an `alpha` below `1.0` being too bright when rendered in hardware.
+- Fixed `DropShadowFilter` without a blur drawing the object again instead of its shadow, and `inner` having no effect when it is set after the constructor, when rendered in hardware.
+- Fixed `NaN` as the `rotation`, `scaleX`, `scaleY`, `width`, or `height` of `DisplayObject`, like Flash.
+- Fixed frame script of a `MovieClip` with one frame that was never called.
+- Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
+- Fixed `close()` on `Sound` not stopping a sound that is loading.
+- Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
+- Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
+- Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.
+- Fixed `save()` on `FileReference` not dispatching `Event.OPEN` and `Event.COMPLETE` on native targets, nor `Event.SELECT` and `Event.OPEN` on HTML5 target.
+- Fixed `charCode` of the enter, minus, period, and slash keys of the number pad.
+- Fixed `Stage3D` ignoring `preserveDrawingBuffer` of the window when rendered with the DOM renderer.
+- Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.
+- Fixed touch and gamepad events being dispatched twice in the npm version.
+- Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.

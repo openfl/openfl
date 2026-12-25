@@ -7,6 +7,7 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new BlendShaderTest());
+		runner.addCase(new FilterDrawingTest());
 		runner.addCase(new LineShaderStyleTest());
 		runner.addCase(new ShaderDataTest());
 		runner.addCase(new ShaderInputTest());

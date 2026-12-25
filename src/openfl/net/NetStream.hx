@@ -1717,7 +1717,7 @@ class NetStream extends EventDispatcher
 		{
 			__video.srcObject = cast url;
 		}
-		__video.play();
+		__playVideo();
 		#end
 	}
 
@@ -1961,7 +1961,7 @@ class NetStream extends EventDispatcher
 		#end
 
 		#if (js && html5)
-		if (__video != null && !__isAppending) __video.play();
+		if (__video != null && !__isAppending) __playVideo();
 		#end
 	}
 
@@ -2158,7 +2158,7 @@ class NetStream extends EventDispatcher
 
 		if (__video.paused)
 		{
-			__video.play();
+			__playVideo();
 		}
 		else
 		{
@@ -2217,6 +2217,24 @@ class NetStream extends EventDispatcher
 		if (__connection != null) __connection.dispatchEvent(event);
 		dispatchEvent(event);
 	}
+
+	#if (js && html5)
+	// A pause, a close or another video before this one began makes the browser reject the promise of play(). That
+	// is no error, and would be shown as one that nobody caught. Others, as that the page may not play yet, stay.
+	@:noCompletion private function __playVideo():Void
+	{
+		var promise:Dynamic = __video.play();
+
+		// Old browsers give none
+		if (promise != null && promise.then != null)
+		{
+			promise.then(null, function(error:Dynamic):Void
+			{
+				if (error == null || error.name != "AbortError") throw error;
+			});
+		}
+	}
+	#end
 
 	@:noCompletion private function __playStatus(code:String):Void
 	{

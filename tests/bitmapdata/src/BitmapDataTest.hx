@@ -3,9 +3,19 @@ package;
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BitmapDataChannel;
+import openfl.display.DisplayObject;
+#if !flash
+import openfl.display.Shader;
+#end
 import openfl.display.Shape;
+import openfl.display.SimpleButton;
 import openfl.display.Sprite;
+import openfl.display.Tilemap;
+import openfl.filters.BlurFilter;
+import openfl.filters.ColorMatrixFilter;
+import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
+import openfl.filters.ShaderFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -15,6 +25,7 @@ import utest.Assert;
 import utest.Test;
 
 @:access(openfl.display.BitmapData)
+@:access(openfl.display.DisplayObject)
 class BitmapDataTest extends Test
 {
 	#if flash
@@ -97,6 +108,57 @@ class BitmapDataTest extends Test
 
 		Assert.isTrue(filterRect.width > 100 && filterRect.width <= 115);
 		Assert.isTrue(filterRect.height > 100 && filterRect.height <= 115);
+	}
+
+	public function test_applyFilter_source()
+	{
+		// The source is filtered, not the bitmap that takes the result, and only the filter's result is put into it
+		var source = new BitmapData(8, 4, true, 0xFFFF0000);
+		source.fillRect(new Rectangle(2, 1, 2, 2), 0xFF00FF00);
+		var bitmapData = new BitmapData(8, 4, true, 0xFF111111);
+		var redToBlue = new ColorMatrixFilter([0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0]);
+		bitmapData.applyFilter(source, new Rectangle(2, 1, 3, 2), new Point(4, 0), redToBlue);
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FF0000FF FF0000FF FF00FF00 FF111111", row(bitmapData, 0));
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FF0000FF FF0000FF FF00FF00 FF111111", row(bitmapData, 1));
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FF111111 FF111111 FF111111 FF111111", row(bitmapData, 2));
+		Assert.equals("FFFF0000 FFFF0000 FF00FF00 FF00FF00 FFFF0000 FFFF0000 FFFF0000 FFFF0000", row(source, 1));
+
+		// past the edge of the source there is nothing to filter
+		bitmapData = new BitmapData(4, 1, true, 0xFF111111);
+		bitmapData.applyFilter(source, new Rectangle(-1, 0, 2, 1), new Point(1, 0), redToBlue);
+		Assert.equals("FF00FF00", hex(bitmapData.getPixel32(2, 0)));
+		Assert.equals("FF111111", hex(bitmapData.getPixel32(3, 0)));
+
+		// a shadow lies beside its object
+		source = new BitmapData(4, 3, true, 0xFFFF0000);
+		bitmapData = new BitmapData(12, 9, true, 0xFF111111);
+		bitmapData.applyFilter(source, source.rect, new Point(4, 3), new DropShadowFilter(2, 0, 0x00FF00, 1, 0, 0, 1, 1));
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FFFF0000 FFFF0000 FFFF0000 FFFF0000 FF00FF00 FF00FF00", row(bitmapData, 4).substr(0, 89));
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FF111111", row(bitmapData, 1).substr(0, 44));
+		Assert.equals("FF111111", hex(bitmapData.getPixel32(11, 4)));
+
+		// a blur reaches into what is around the rect, and leaves the rest
+		bitmapData = new BitmapData(20, 19, true, 0xFF111111);
+		bitmapData.applyFilter(source, source.rect, new Point(8, 8), new BlurFilter(4, 4, 1));
+		var middle = bitmapData.getPixel32(9, 9);
+		Assert.isTrue((middle >>> 24) > 0x40 && (middle >>> 24) < 0xFF);
+		Assert.isTrue(((middle >> 16) & 0xFF) >= 0xFE);
+		var beside = bitmapData.getPixel32(7, 9) >>> 24;
+		Assert.isTrue(beside > 0 && beside < 0x80);
+		Assert.equals("FF111111", hex(bitmapData.getPixel32(1, 9)));
+		Assert.equals("FF111111", hex(bitmapData.getPixel32(9, 1)));
+		Assert.equals("FFFF0000", hex(source.getPixel32(0, 0)));
+
+		// so does a part of a bitmap that is filtered in place
+		bitmapData = new BitmapData(20, 19, true, 0xFFFF0000);
+		bitmapData.applyFilter(bitmapData, new Rectangle(8, 8, 4, 3), new Point(8, 8), redToBlue);
+		Assert.equals("FF00FF00", hex(bitmapData.getPixel32(9, 9)));
+		Assert.equals("FFFF0000", hex(bitmapData.getPixel32(7, 9)));
+	}
+
+	private function row(bitmapData:BitmapData, y:Int):String
+	{
+		return [for (x in 0...bitmapData.width) hex(bitmapData.getPixel32(x, y))].join(" ");
 	}
 
 	public function test_clone()
@@ -348,6 +410,78 @@ class BitmapDataTest extends Test
 	#if flash
 	@Ignored
 	#end
+	public function test_drawStencilOnlyForMasks()
+	{
+		#if !flash
+		var sprite = new Sprite();
+		var shape = new Shape();
+		sprite.addChild(shape);
+
+		Assert.isFalse(BitmapData.__requiresRTTDepthStencil(new BitmapData(1, 1)));
+		Assert.isFalse(BitmapData.__requiresRTTDepthStencil(sprite));
+
+		var container = new Sprite();
+		var mask = new Shape();
+		container.addChild(mask);
+		sprite.addChild(container);
+		shape.mask = mask;
+
+		Assert.isTrue(BitmapData.__requiresRTTDepthStencil(sprite));
+		Assert.isFalse(BitmapData.__requiresRTTDepthStencil(container));
+
+		var button = new SimpleButton(new Shape());
+		Assert.isFalse(BitmapData.__requiresRTTDepthStencil(button));
+
+		button.upState = sprite;
+		Assert.isTrue(BitmapData.__requiresRTTDepthStencil(button));
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_drawStencilForScrollRects()
+	{
+		#if !flash
+		// A scissor test clips a scroll rect that lies straight; one that is turned, or in the plane of a 3D
+		// object, takes the stencil. A 3D object's own scroll rect does not clip it
+		var parent = new Sprite();
+		var child = new Sprite();
+		parent.addChild(child);
+		child.scrollRect = new Rectangle(0, 0, 5, 5);
+
+		Assert.isFalse(requiresStencil(parent));
+		child.rotation = 30;
+		Assert.isTrue(requiresStencil(parent));
+		child.rotation = 0;
+		Assert.isFalse(requiresStencil(parent));
+		parent.rotationY = 30;
+		Assert.isTrue(requiresStencil(parent));
+		child.scrollRect = null;
+		parent.scrollRect = new Rectangle(0, 0, 5, 5);
+		Assert.isFalse(requiresStencil(parent));
+
+		// so does the size of a tilemap
+		var tilemapParent = new Sprite();
+		tilemapParent.addChild(new Tilemap(5, 5));
+		Assert.isFalse(requiresStencil(tilemapParent));
+		tilemapParent.rotationY = 30;
+		Assert.isTrue(requiresStencil(tilemapParent));
+		#end
+	}
+
+	#if !flash
+	private function requiresStencil(object:DisplayObject):Bool
+	{
+		// a draw updates its source first
+		object.__update(false, true);
+		return BitmapData.__requiresRTTDepthStencil(object);
+	}
+	#end
+
+	#if flash
+	@Ignored
+	#end
 	public function test_drawFilteredTextFieldWithTextOffset()
 	{
 		#if !flash
@@ -452,6 +586,73 @@ class BitmapDataTest extends Test
 			bitmapData.draw(bar);
 			Assert.equals(hex(0xFF0000FF), hex(bitmapData.getPixel32(30, 5)), "scale " + scale);
 		}
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_shaderFilterCacheSize()
+	{
+		#if !flash
+		// a shader is given the size of its texture, so the texture is as large as what is drawn
+		var parent = new Sprite();
+		var filtered = new Sprite();
+		var child = new Shape();
+		child.graphics.beginFill(0xFF0000);
+		child.graphics.drawRect(0, 0, 10, 10);
+		filtered.addChild(child);
+		filtered.filters = [new ShaderFilter(new Shader())];
+		parent.addChild(filtered);
+
+		var bitmapData = new BitmapData(64, 64, true, 0);
+		bitmapData.draw(parent);
+		Assert.equals(11, filtered.__cacheBitmapData.width);
+
+		// the child of the filtered object grows, then shrinks
+		child.scaleX = child.scaleY = 3;
+		bitmapData.draw(parent);
+		Assert.equals(31, filtered.__cacheBitmapData.width);
+		Assert.equals(31, filtered.__cacheBitmapData.height);
+
+		child.scaleX = child.scaleY = 2;
+		bitmapData.draw(parent);
+		Assert.equals(21, filtered.__cacheBitmapData.width);
+
+		// and the texture is kept while the size is
+		var cache = filtered.__cacheBitmapData;
+		child.alpha = 0.5;
+		bitmapData.draw(parent);
+		Assert.isTrue(filtered.__cacheBitmapData == cache);
+		#end
+	}
+
+	public function test_drawFilteredChildAtTheMatrixScale()
+	{
+		// as in Flash, a filtered object is cached at the scale it is drawn at, not cached and then stretched
+		var square = new Shape();
+		square.graphics.beginFill(0xFF0000);
+		square.graphics.drawRect(0, 0, 10, 10);
+		square.filters = [new GlowFilter(0x0000FF, 0, 2, 2)];
+		var container = new Sprite();
+		container.addChild(square);
+
+		var bitmapData = new BitmapData(64, 64, true, 0);
+		bitmapData.draw(container, new Matrix(4, 0, 0, 4, 8, 8), null, null, null, true);
+
+		Assert.equals(hex(0xFFFF0000), hex(bitmapData.getPixel32(46, 20)));
+		Assert.equals(hex(0xFFFF0000), hex(bitmapData.getPixel32(47, 20)));
+		Assert.equals(hex(0), hex(bitmapData.getPixel32(48, 20)));
+		Assert.equals(hex(0xFFFF0000), hex(bitmapData.getPixel32(20, 47)));
+		Assert.equals(hex(0), hex(bitmapData.getPixel32(20, 48)));
+
+		#if !flash
+		// a scaled stage scales the filters too, so what it shows is cached at the size it has on the stage
+		var renderer = @:privateAccess new openfl.display.DisplayObjectRenderer();
+		@:privateAccess renderer.__worldTransform = new Matrix(2, 0, 0, 2);
+		Assert.isTrue(@:privateAccess renderer.__getCacheBitmapMatrix(square) == square.__renderTransform);
+		@:privateAccess renderer.__cacheBitmapsAtDrawScale = true;
+		Assert.equals(2 * square.__renderTransform.a, @:privateAccess renderer.__getCacheBitmapMatrix(square).a);
+		#end
 	}
 
 	#if neko
@@ -696,6 +897,48 @@ class BitmapDataTest extends Test
 		var exists = bitmapData.setPixels;
 
 		Assert.notNull(exists);
+	}
+
+	public function test_clearPixelsHaveNoColor()
+	{
+		var bitmapData = new BitmapData(2, 1, true, 0xFFFFFFFF);
+		bitmapData.setPixel32(0, 0, 0x00FF0000);
+		Assert.equals(0, bitmapData.getPixel32(0, 0));
+		bitmapData.setVector(bitmapData.rect, openfl.Vector.ofArray(([0x0000FF00, 0xFF0000FF] : Array<UInt>)));
+		Assert.equals(0, bitmapData.getPixel32(0, 0));
+		Assert.equals(0x0000FF, bitmapData.getPixel(1, 0));
+
+		// without transparency the alpha of the color does not count
+		bitmapData = new BitmapData(1, 1, false, 0xFFFFFF);
+		bitmapData.setPixel32(0, 0, 0x00FF0000);
+		Assert.equals(0xFF0000, bitmapData.getPixel(0, 0));
+		bitmapData.setVector(bitmapData.rect, openfl.Vector.ofArray(([0x0000FF00] : Array<UInt>)));
+		Assert.equals(0x00FF00, bitmapData.getPixel(0, 0));
+	}
+
+	public function test_drawSmoothKeepsEdges()
+	{
+		// a smooth bitmap that is scaled is as opaque at its edges as in the middle
+		var red = new BitmapData(4, 4, true, 0xFFFF0000);
+		var bitmap = new Bitmap(red, AUTO, true);
+		bitmap.scaleX = bitmap.scaleY = 10;
+		var holder = new Sprite();
+		holder.addChild(bitmap);
+
+		for (source in 0...2)
+		{
+			var target = new BitmapData(60, 60, true, 0);
+			if (source == 0) target.draw(holder, new Matrix(1, 0, 0, 1, 5, 5), null, null, null, true);
+			else target.draw(red, new Matrix(10, 0, 0, 10, 5, 5), null, null, null, true);
+
+			for (x in [5, 6, 25, 43, 44])
+			{
+				Assert.equals(StringTools.hex(0xFFFF0000, 8), StringTools.hex(target.getPixel32(x, 25), 8), 'source $source, x $x');
+				Assert.equals(StringTools.hex(0xFFFF0000, 8), StringTools.hex(target.getPixel32(25, x), 8), 'source $source, y $x');
+			}
+			Assert.equals(0, target.getPixel32(3, 25));
+			Assert.equals(0, target.getPixel32(46, 25));
+		}
 	}
 
 	public function test_setVector()

@@ -9,10 +9,14 @@ import openfl.display.Sprite;
 import openfl.errors.RangeError;
 import openfl.events.Event;
 import openfl.events.EventPhase;
+import openfl.events.RenderEvent;
 import openfl.geom.Point;
 import utest.Assert;
 import utest.Test;
 
+@:access(openfl.display.DisplayObject)
+@:access(openfl.display.DisplayObjectRenderer)
+@:access(openfl.display.Stage)
 @:access(openfl.events.Event)
 class DisplayObjectContainerTest extends Test
 {
@@ -1942,6 +1946,134 @@ class DisplayObjectContainerTest extends Test
 		Assert.notNull(event2a);
 		Assert.notNull(event2b);
 	}
+
+	#if !flash
+	// Draws the stage as the next frame would, or returns false if it is not drawn with OpenGL
+	private function render():Bool
+	{
+		var stage = Lib.current.stage;
+		if (stage == null || stage.__renderer == null || stage.__renderer.__type != OPENGL) return false;
+
+		stage.__renderDirty = true;
+		stage.__render(stage.window.context);
+		return true;
+	}
+
+	public function test_emptyContainersAreSkipped()
+	{
+		if (Lib.current.stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var outer = new Sprite();
+		var inner = new Sprite();
+		var innermost = new Sprite();
+
+		outer.addChild(inner);
+		inner.addChild(innermost);
+		Lib.current.stage.addChild(outer);
+
+		if (render())
+		{
+			Assert.isTrue(inner.__drawsNothing);
+			Assert.isTrue(outer.__drawsNothing);
+
+			// Something to draw, at the bottom
+			innermost.graphics.beginFill(0xFF0000);
+			innermost.graphics.drawRect(0, 0, 10, 10);
+			render();
+			Assert.isFalse(inner.__drawsNothing);
+			Assert.isFalse(outer.__drawsNothing);
+
+			innermost.graphics.clear();
+			render();
+			Assert.isTrue(outer.__drawsNothing);
+
+			// A child that is not a container
+			var bitmap = new Bitmap(new BitmapData(10, 10));
+			innermost.addChild(bitmap);
+			render();
+			Assert.isFalse(outer.__drawsNothing);
+
+			bitmap.visible = false;
+			render();
+			Assert.isFalse(outer.__drawsNothing);
+
+			innermost.removeChild(bitmap);
+			render();
+			Assert.isTrue(outer.__drawsNothing);
+		}
+
+		Lib.current.stage.removeChild(outer);
+		Assert.pass();
+	}
+
+	public function test_emptyContainerWithRenderListener()
+	{
+		if (Lib.current.stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var outer = new Sprite();
+		var inner = new Sprite();
+		var calls = 0;
+
+		outer.addChild(inner);
+		Lib.current.stage.addChild(outer);
+
+		if (render())
+		{
+			Assert.isTrue(outer.__drawsNothing);
+
+			inner.addEventListener(RenderEvent.RENDER_OPENGL, function(_) calls++);
+			render();
+			render();
+			Assert.equals(2, calls);
+		}
+
+		Lib.current.stage.removeChild(outer);
+		Assert.pass();
+	}
+
+	public function test_emptyContainerFilledWhileHidden()
+	{
+		if (Lib.current.stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var outer = new Sprite();
+		var inner = new Sprite();
+
+		outer.addChild(inner);
+		Lib.current.stage.addChild(outer);
+
+		if (render())
+		{
+			Assert.isTrue(outer.__drawsNothing);
+
+			inner.scaleX = 0;
+			render();
+			inner.addChild(new Bitmap(new BitmapData(10, 10)));
+			render();
+			Assert.isFalse(inner.__drawsNothing);
+			Assert.isFalse(outer.__drawsNothing);
+
+			inner.scaleX = 1;
+			render();
+			Assert.isFalse(inner.__drawsNothing);
+			Assert.isFalse(outer.__drawsNothing);
+		}
+
+		Lib.current.stage.removeChild(outer);
+		Assert.pass();
+	}
+	#end
 }
 
 class SpriteWithCallCounts extends Sprite

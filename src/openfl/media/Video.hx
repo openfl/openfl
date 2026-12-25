@@ -277,7 +277,7 @@ class Video extends DisplayObject
 		#if (js && html5)
 		if (__stream != null && __stream.__video != null && !__stream.__closed && !__stream.__isAppending)
 		{
-			__stream.__video.play();
+			__stream.__playVideo();
 		}
 		#end
 	}
@@ -418,6 +418,13 @@ class Video extends DisplayObject
 		var gl = context.__context.webgl;
 		var internalFormat = gl.RGBA;
 		var format = gl.RGBA;
+
+		// A texture from before a context loss cannot be drawn
+		if (__texture != null && __texture.__context != context)
+		{
+			__texture = null;
+			__textureTime = -1;
+		}
 
 		if ((__stream == null || !__stream.__closed) && element.currentTime != __textureTime)
 		{

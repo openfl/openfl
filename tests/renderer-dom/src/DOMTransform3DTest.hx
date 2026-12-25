@@ -9,8 +9,11 @@ import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
 import openfl.display.DOMRenderer;
 import openfl.display.Shape;
+import openfl.display.SimpleButton;
+import openfl.display.Sprite;
 import openfl.display.Stage;
 import openfl.display.Window;
+import openfl.filters.DropShadowFilter;
 import openfl.geom.Matrix3D;
 import openfl.geom.PerspectiveProjection;
 import openfl.geom.Rectangle;
@@ -129,6 +132,52 @@ class DOMTransform3DTest extends Test
 			place(object, 1, 1, 0);
 			checkBox(10, 20, 40, 40);
 			stage.removeChild(object);
+		}
+	}
+
+	public function test_filtersOfButton():Void
+	{
+		// With filters the button is one element, a bitmap of the state that is shown, and without them the state's
+		var up = objects()[0];
+		var button = new SimpleButton(up, up, up, up);
+		button.x = 10;
+		button.y = 20;
+		stage.addChild(button);
+		checkBox(10, 20, 40, 40);
+
+		for (i in 0...2)
+		{
+			button.filters = [new DropShadowFilter(10, 90, 0, 1, 0, 0)];
+			checkBox(10, 20, 40, 50);
+			button.upState = objects()[1];
+			checkBox(10, 20, 40, 50);
+			button.filters = null;
+			checkBox(10, 20, 40, 40);
+			button.upState = up;
+			checkBox(10, 20, 40, 40);
+		}
+
+		stage.removeChild(button);
+	}
+
+	public function test_filtersOfParent():Void
+	{
+		// Only the parent has an element, and none once there is nothing in it
+		var up = objects()[0];
+		for (object in objects().concat([new SimpleButton(up, up, up, up)]))
+		{
+			var parent = new Sprite();
+			stage.addChild(parent);
+			parent.addChild(object);
+			checkBox(0, 0, 40, 40);
+			parent.filters = [new DropShadowFilter(10, 90, 0, 1, 0, 0)];
+			checkBox(0, 0, 40, 50);
+			parent.removeChild(object);
+			Assert.isNull(getBox());
+			parent.addChild(object);
+			checkBox(0, 0, 40, 50);
+			stage.removeChild(parent);
+			Assert.isNull(getBox());
 		}
 	}
 

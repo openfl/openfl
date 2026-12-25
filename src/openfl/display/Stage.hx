@@ -1281,7 +1281,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (app != null)
 		{
-			app.addModule(this);
+			// the window has added the stage to the application already
 			app.exec();
 		}
 
@@ -2827,6 +2827,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		cpp.vm.tracy.TracyProfiler.frameMark();
 		#end
 
+		#if (hl && hl_profile)
+		hl.Profile.event(0);
+		#end
+
 		return cancelled;
 	}
 
@@ -4155,7 +4159,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 				if (item.hasEventListener(TouchEvent.TOUCH_ROLL_OVER))
 				{
 					touchEvent = TouchEvent.__create(TouchEvent.TOUCH_ROLL_OVER, null, touchX, touchY,
-						touchOverTarget.__globalToLocal(targetPoint, localPoint), cast item);
+						target.__globalToLocal(targetPoint, localPoint), cast item);
 					touchEvent.touchPointID = touchId;
 					touchEvent.isPrimaryTouchPoint = isPrimaryTouchPoint;
 					touchEvent.bubbles = false;

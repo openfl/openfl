@@ -302,7 +302,8 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		var point = new Point(destPoint.x + __offsetX, destPoint.y + __offsetY);
 
 		var finalImage = ImageDataUtil.gaussianBlur(bitmapData.image, sourceBitmapData.image, sourceRect.__toLimeRectangle(), point.__toLimeVector2(),
-			__blurX, __blurY, __quality, __strength);
+			__blurX, __blurY, __quality, __strength #if (lime >= "8.4.0"), null, true #end);
+		// the color transform gives every pixel the filter's color: only the alpha had to be blurred
 		finalImage.colorTransform(finalImage.rect, new ColorTransform(0, 0, 0, __alpha, r, g, b, 0).__toLimeColorMatrix());
 
 		if (finalImage == bitmapData.image) return bitmapData;
@@ -337,11 +338,13 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 				shader.uRadius.value[0] = 0;
 				shader.uRadius.value[1] = blurY * scale;
 			}
-			shader.uColor.value[0] = ((color >> 16) & 0xFF) / 255;
-			shader.uColor.value[1] = ((color >> 8) & 0xFF) / 255;
-			shader.uColor.value[2] = (color & 0xFF) / 255;
 			var finalBlurPass = blurPass == (numBlurPasses - 1);
-			shader.uColor.value[3] = finalBlurPass ? alpha : 1.0;
+			// The passes before the last one only use the alpha. Textures have colors multiplied by their alpha
+			var colorAlpha = finalBlurPass ? alpha : 1.0;
+			shader.uColor.value[0] = ((color >> 16) & 0xFF) / 255 * colorAlpha;
+			shader.uColor.value[1] = ((color >> 8) & 0xFF) / 255 * colorAlpha;
+			shader.uColor.value[2] = (color & 0xFF) / 255 * colorAlpha;
+			shader.uColor.value[3] = colorAlpha;
 			shader.uStrength.value[0] = finalBlurPass ? __strength : 1.0;
 			return shader;
 		}
@@ -398,6 +401,14 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		__bottomExtension = Math.ceil((__offsetY > 0 ? __offsetY : 0) + __blurY);
 		__leftExtension = Math.ceil((__offsetX < 0 ? -__offsetX : 0) + __blurX);
 		__rightExtension = Math.ceil((__offsetX > 0 ? __offsetX : 0) + __blurX);
+		if (__inner)
+		{
+			// This shadow is of what is empty around the object, so there has to be some of it
+			if (__topExtension < 1) __topExtension = 1;
+			if (__bottomExtension < 1) __bottomExtension = 1;
+			if (__leftExtension < 1) __leftExtension = 1;
+			if (__rightExtension < 1) __rightExtension = 1;
+		}
 		__calculateNumShaderPasses();
 	}
 
@@ -405,6 +416,8 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 	{
 		__horizontalPasses = (__blurX <= 0) ? 0 : Math.round(__blurX * (__quality / 4)) + 1;
 		__verticalPasses = (__blurY <= 0) ? 0 : Math.round(__blurY * (__quality / 4)) + 1;
+		// The last of these passes gives the color, the alpha and the strength too, so without a blur there is one
+		if (__horizontalPasses + __verticalPasses == 0) __verticalPasses = 1;
 		__numShaderPasses = __horizontalPasses + __verticalPasses + (__inner ? 2 : 1);
 	}
 
@@ -516,8 +529,13 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_inner(value:Bool):Bool
 	{
-		if (value != __inner) __renderDirty = true;
-		return __inner = value;
+		if (value != __inner)
+		{
+			__inner = value;
+			__renderDirty = true;
+			__updateSize();
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_knockout():Bool
@@ -566,7 +584,9 @@ private class HideShader extends BitmapFilterShader
 		varying vec4 textureCoords;
 
 		void main(void) {
-			gl_FragColor = texture2D(openfl_Texture, textureCoords.zw);
+			// nothing outside of the texture, whose edge would be repeated there
+			vec2 inside = step(vec2(0.0), textureCoords.zw) * step(textureCoords.zw, vec2(1.0));
+			gl_FragColor = texture2D(openfl_Texture, textureCoords.zw) * inside.x * inside.y;
 		}
 	")
 	@:glVertexSource("attribute vec4 openfl_Position;

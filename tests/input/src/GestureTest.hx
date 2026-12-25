@@ -133,6 +133,29 @@ class GestureTest extends Test
 		update();
 	}
 
+	public function test_rollOver()
+	{
+		if (noStage()) return;
+
+		// the first touch comes from nowhere
+		Multitouch.inputMode = MultitouchInputMode.TOUCH_POINT;
+		var events:Array<TouchEvent> = [];
+		var listener = function(event:TouchEvent) events.push(event);
+		sprite.addEventListener(TouchEvent.TOUCH_ROLL_OVER, listener);
+		sprite.addEventListener(TouchEvent.TOUCH_ROLL_OUT, listener);
+
+		touch("start", 1, 60, 50, 1000);
+		Assert.equals(1, events.length);
+		Assert.equals(TouchEvent.TOUCH_ROLL_OVER, events[0].type);
+		Assert.equals(40.0, Math.round(events[0].localX));
+		Assert.equals(40.0, Math.round(events[0].localY));
+		touch("move", 1, 60, 300, 1100);
+		Assert.equals(2, events.length);
+		Assert.equals(TouchEvent.TOUCH_ROLL_OUT, events[1].type);
+		touch("end", 1, 60, 300, 1200);
+		Assert.equals(2, events.length);
+	}
+
 	public function test_pan()
 	{
 		if (noStage()) return;

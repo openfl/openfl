@@ -127,6 +127,7 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display.DisplayObjectShader)
 @:access(openfl.display.Graphics)
 @:access(openfl.display.Shader)
+@:access(openfl.display.SimpleButton)
 @:access(openfl.display.Stage)
 @:access(openfl.filters.BitmapFilter)
 @:access(openfl.geom.ColorTransform)
@@ -362,6 +363,12 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || sourceBitmapData == null || !sourceBitmapData.readable) return;
 
+		if (sourceBitmapData != this || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
+		{
+			__applyFilterTo(sourceBitmapData, sourceRect, destPoint, filter);
+			return;
+		}
+
 		// TODO: Ways to optimize this?
 
 		var needSecondBitmapData = filter.__needSecondBitmapData;
@@ -404,6 +411,37 @@ class BitmapData implements IBitmapDrawable
 
 		image.dirty = true;
 		image.version++;
+	}
+
+	// Filters a copy of a part of the source, and puts what comes out in place of the pixels at destPoint. As in
+	// Flash, the source is not changed, and neither is what lies outside of the filter's result
+	@:noCompletion private function __applyFilterTo(sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point, filter:BitmapFilter):Void
+	{
+		#if lime
+		var x = Math.floor(sourceRect.x);
+		var y = Math.floor(sourceRect.y);
+		var sourceWidth = Math.ceil(sourceRect.right) - x;
+		var sourceHeight = Math.ceil(sourceRect.bottom) - y;
+		if (sourceWidth <= 0 || sourceHeight <= 0) return;
+
+		// what lies around the rect counts for the filter too
+		var left = filter.__leftExtension;
+		var top = filter.__topExtension;
+		var part = new BitmapData(sourceWidth + left + filter.__rightExtension, sourceHeight + top + filter.__bottomExtension, true, 0);
+		if (!part.__isValid) return;
+		part.copyPixels(sourceBitmapData, new Rectangle(x - left, y - top, part.width, part.height), new Point());
+
+		var original = filter.__preserveObject ? part.clone() : null;
+		var result = filter.__applyFilter(new BitmapData(part.width, part.height, true, 0), part, part.rect, new Point());
+
+		// a filter that only has a shader
+		if (result == part) return;
+
+		if (original != null) result.draw(original);
+
+		var changed = result.getColorBoundsRect(0xFF000000, 0, false).union(new Rectangle(left, top, sourceWidth, sourceHeight));
+		copyPixels(result, changed, new Point(destPoint.x - left + changed.x, destPoint.y - top + changed.y));
+		#end
 	}
 
 	/**
@@ -1023,6 +1061,7 @@ class BitmapData implements IBitmapDrawable
 			renderer.__allowSmoothing = smoothing;
 			renderer.__pixelRatio = #if openfl_disable_hdpi 1 #else context3D.__stage.window.scale #end;
 			renderer.__overrideBlendMode = blendMode;
+			renderer.__cacheBitmapsAtDrawScale = true;
 
 			renderer.__worldTransform = transform;
 			renderer.__worldAlpha = 1 / source.__worldAlpha;
@@ -1097,6 +1136,7 @@ class BitmapData implements IBitmapDrawable
 
 			renderer.__allowSmoothing = smoothing;
 			renderer.__overrideBlendMode = blendMode;
+			renderer.__cacheBitmapsAtDrawScale = true;
 
 			renderer.__worldTransform = transform;
 			renderer.__worldAlpha = 1 / source.__worldAlpha;
@@ -3241,6 +3281,8 @@ class BitmapData implements IBitmapDrawable
 	public function setPixel32(x:Int, y:Int, color:Int):Void
 	{
 		if (!readable) return;
+		// a pixel without alpha has no color. The image of a canvas is not premultiplied, and would keep it
+		if (transparent && (color >>> 24) == 0) color = 0;
 		#if lime
 		image.setPixel32(x, y, color, ARGB32);
 		#end
@@ -3293,7 +3335,8 @@ class BitmapData implements IBitmapDrawable
 
 		for (color in inputVector)
 		{
-			byteArray.writeUnsignedInt(color);
+			var argb:Int = color;
+			byteArray.writeUnsignedInt(transparent && (argb >>> 24) == 0 ? 0 : argb);
 		}
 
 		byteArray.position = 0;
@@ -3456,7 +3499,7 @@ class BitmapData implements IBitmapDrawable
 		var cacheRTTAntiAlias = context.__state.renderToTextureAntiAlias;
 		var cacheRTTSurfaceSelector = context.__state.renderToTextureSurfaceSelector;
 
-		context.setRenderToTexture(getTexture(context), true);
+		context.setRenderToTexture(getTexture(context), __requiresRTTDepthStencil(source));
 
 		renderer.__render(source);
 
@@ -3468,6 +3511,43 @@ class BitmapData implements IBitmapDrawable
 		{
 			context.setRenderToBackBuffer();
 		}
+	}
+
+	// The stencil buffer clips masks, and scroll rects the renderer cannot clip with a scissor test
+	@:noCompletion private static function __requiresRTTDepthStencil(source:IBitmapDrawable):Bool
+	{
+		return source != null && source.__drawableType != BITMAP_DATA && __displayObjectRequiresRTTDepthStencil(cast source);
+	}
+
+	@:noCompletion private static function __displayObjectRequiresRTTDepthStencil(displayObject:DisplayObject):Bool
+	{
+		if (displayObject == null) return false;
+		if (displayObject.__mask != null) return true;
+
+		// In 3D, a scroll rect clips in the plane it lies in, and so does the size of a tilemap
+		var in3D = displayObject.__renderTransform3D != null;
+		if (in3D && displayObject.__drawableType == TILEMAP) return true;
+
+		if (displayObject.__hasClippingScrollRect())
+		{
+			var renderTransform = displayObject.__renderTransform;
+			if (in3D || (renderTransform != null && (renderTransform.b != 0 || renderTransform.c != 0))) return true;
+		}
+
+		if (displayObject.__drawableType == SIMPLE_BUTTON)
+		{
+			return __displayObjectRequiresRTTDepthStencil((cast displayObject : SimpleButton).__currentState);
+		}
+
+		var children = displayObject.__children;
+		if (children == null) return false;
+
+		for (child in children)
+		{
+			if (__displayObjectRequiresRTTDepthStencil(child)) return true;
+		}
+
+		return false;
 	}
 
 	@:noCompletion private function __fillRect(rect:Rectangle, color:Int, allowFramebuffer:Bool):Void
