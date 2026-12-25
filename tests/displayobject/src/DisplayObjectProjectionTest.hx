@@ -1221,7 +1221,9 @@ class DisplayObjectProjectionTest extends Test
 		var focalLength = @:privateAccess DisplayObject.__getProjectionValues(null, center);
 		var size = new Point();
 		@:privateAccess PerspectiveProjection.__getContentSize(size);
-		Assert.floatEquals((size.x / 2) / Math.tan(55 / 2 * Math.PI / 180), focalLength, 1e-4);
+		// It is a single number, and a stage without a window may be of any size
+		var expected = (size.x / 2) / Math.tan(55 / 2 * Math.PI / 180);
+		Assert.floatEquals(expected, focalLength, Math.max(1e-4, Math.abs(expected) * 1e-6));
 		Assert.equals(250.0, center.x);
 		Assert.equals(250.0, center.y);
 	}
