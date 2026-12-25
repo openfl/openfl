@@ -52,8 +52,8 @@ class ByteArrayTest extends Test
 
 	public function test_readUTFBytes_zero():Void
 	{
-		// Flash ends the text at a zero byte, and so does JavaScript. Elsewhere OpenFL has always read it whole
-		var whole = #if (flash || js) false #else true #end;
+		// Flash ends the text at a zero byte, and so do JavaScript and HashLink. Elsewhere OpenFL has always read it whole
+		var whole = #if (flash || js || hl) false #else true #end;
 		for (item in [["a\x00b", "a"], ["\x00", ""], ["\x00a", ""], ["ab\x00", "ab"], ["a\x00\x00b", "a"], ["abc", "abc"]])
 		{
 			var expected = whole ? item[0] : item[1];

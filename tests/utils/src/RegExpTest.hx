@@ -324,6 +324,7 @@ class RegExpTest extends Test
 		Assert.equals(emoji, show(new RegExp(emoji).exec("x" + emoji)));
 	}
 
+	#if !hl // whose strings hold none
 	public function test_loneSurrogates()
 	{
 		// Only targets with UTF-16 strings can hold a lone surrogate
@@ -344,6 +345,7 @@ class RegExpTest extends Test
 		// \uD83D names a surrogate: PCRE2 refuses it
 		Assert.isNull(new RegExp("\\uD83D").exec(lone));
 	}
+	#end
 
 	// Named groups, from AIR 32
 

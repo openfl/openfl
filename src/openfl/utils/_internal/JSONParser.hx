@@ -26,8 +26,8 @@ import openfl.utils.JSON;
 
 	@:noCompletion private var __index:Int;
 	@:noCompletion private var __length:Int;
-	// Haxe 3 cannot read !target.utf16
-	#if target.utf16 #else
+	// The strings of JavaScript and C++ are of UTF-16 units, and hold a surrogate that is not one of a pair
+	#if !(js || (cpp && haxe4 && !disable_unicode_strings))
 	// a high surrogate given as an escape, waiting for its low surrogate
 	@:noCompletion private var __surrogate:Int = -1;
 	#end
@@ -419,7 +419,7 @@ import openfl.utils.JSON;
 		else
 		{
 			__addText(buffer, start, __index);
-			#if target.utf16 #else
+			#if !(js || (cpp && haxe4 && !disable_unicode_strings))
 			__flushSurrogate(buffer);
 			#end
 			__value = buffer.toString();
@@ -431,7 +431,7 @@ import openfl.utils.JSON;
 	@:noCompletion private function __addText(buffer:StringBuf, start:Int, end:Int):Void
 	{
 		if (end == start) return;
-		#if target.utf16 #else
+		#if !(js || (cpp && haxe4 && !disable_unicode_strings))
 		__flushSurrogate(buffer);
 		#end
 		buffer.addSub(__text, start, end - start);
@@ -443,10 +443,10 @@ import openfl.utils.JSON;
 	**/
 	@:noCompletion private function __addUnit(buffer:StringBuf, unit:Int):Void
 	{
-		#if target.utf16
+		#if (js || (cpp && haxe4 && !disable_unicode_strings))
 		buffer.addChar(unit);
 		#else
-		// strings hold code points here: a pair of escapes is one character
+		// a pair of escapes is one character here
 		if (unit >= 0xDC00 && unit <= 0xDFFF && __surrogate >= 0)
 		{
 			__addCode(buffer, 0x10000 + ((__surrogate - 0xD800) << 10) + (unit - 0xDC00));
@@ -465,7 +465,7 @@ import openfl.utils.JSON;
 		#end
 	}
 
-	#if target.utf16 #else
+	#if !(js || (cpp && haxe4 && !disable_unicode_strings))
 	@:noCompletion private static function __addCode(buffer:StringBuf, code:Int):Void
 	{
 		#if neko
@@ -492,6 +492,9 @@ import openfl.utils.JSON;
 			buffer.addChar(0x80 | ((code >> 6) & 0x3F));
 			buffer.addChar(0x80 | (code & 0x3F));
 		}
+		#elseif hl
+		// a string of HashLink cannot have half of a pair
+		buffer.addChar(code >= 0xD800 && code < 0xE000 ? 0xFFFD : code);
 		#else
 		buffer.addChar(code);
 		#end

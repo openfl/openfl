@@ -71,6 +71,9 @@ import StringTools;
 			+ String.fromCharCode(0x80 | ((code >> 12) & 0x3F))
 			+ String.fromCharCode(0x80 | ((code >> 6) & 0x3F))
 			+ String.fromCharCode(0x80 | (code & 0x3F));
+		#elseif hl
+		// a string of HashLink cannot have half of a pair
+		return String.fromCharCode(code >= 0xD800 && code < 0xE000 ? 0xFFFD : code);
 		#else
 		if (code < 0x10000) return String.fromCharCode(code);
 		return String.fromCharCode(0xD800 + ((code - 0x10000) >> 10)) + String.fromCharCode(0xDC00 + ((code - 0x10000) & 0x3FF));

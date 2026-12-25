@@ -224,7 +224,7 @@ class CharacterSetTest extends Test
 		];
 		for (hex in texts.keys())
 		{
-			var bytes = [for (i in 0...hex.length >> 1) Std.parseInt("0x" + hex.substr(i * 2, 2))];
+			var bytes:Array<Int> = [for (i in 0...hex.length >> 1) Std.parseInt("0x" + hex.substr(i * 2, 2))];
 			Assert.equals(texts[hex], read(bytes, "utf-8"), hex);
 			// good characters stay as they are before and after
 			var around = [0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80];
@@ -590,11 +590,11 @@ class CharacterSetTest extends Test
 		return hexOf([for (i in 0...bytes.length) bytes[i]], 2);
 	}
 
-	// A text of UTF-16 code units. Strings are UTF-8 on Neko.
+	// A text of UTF-16 code units. Strings are UTF-8 on Neko, and those of HashLink take a pair as one character.
 	private static function textOf(units:Array<Int>):String
 	{
-		#if neko
-		var result = new haxe.Utf8();
+		#if (neko || hl)
+		var result = #if neko new haxe.Utf8() #else new StringBuf() #end;
 		var i = 0;
 		while (i < units.length)
 		{

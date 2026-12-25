@@ -151,7 +151,8 @@ class AMFTest extends Test
 		checkWrites("004202a05f20000000", "054202a05f20000000", 10000000000.0);
 		// a whole number is an integer, whatever type it has
 		checkWrites("004014000000000000", "0405", 5.0);
-		checkWrites("008000000000000000", "058000000000000000", -0.0);
+		// HashLink takes a -0.0 that is written here for 0.0
+		checkWrites("008000000000000000", "058000000000000000", 1 / Math.NEGATIVE_INFINITY);
 	}
 
 	public function test_write_strings()
@@ -372,7 +373,7 @@ class AMFTest extends Test
 	}
 	#end
 
-	#if !neko // where a Date holds no NaN
+	#if !(neko || hl) // where a Date holds no NaN
 	public function test_write_invalid_date()
 	{
 		var date = Date.fromTime(Math.NaN);
@@ -525,7 +526,7 @@ class AMFTest extends Test
 		#end
 	}
 
-	#if (!flash && !cpp) // where an object has no other fields than those of its class
+	#if !(flash || cpp || hl) // where an object has no other fields than those of its class
 	public function test_dynamic_class()
 	{
 		// what a dynamic class of ActionScript gives, which Haxe cannot make in Flash Player
@@ -1055,7 +1056,11 @@ class AMFTest extends Test
 	public function test_read_string_with_zero()
 	{
 		// Flash keeps what follows a zero byte in AMF3, and ends an AMF0 string there. OpenFL does so in JavaScript
-		// only, and keeps it on its other targets
+		// only, and keeps it on its other targets, but for HashLink, whose strings end there
+		#if hl
+		Assert.equals("a", read(AMF3, "0607610062"));
+		Assert.equals("a", read(AMF0, "020003610062"));
+		#else
 		Assert.equals("a\x00b", read(AMF3, "0607610062"));
 		var object:Dynamic = read(AMF3, "0a0b0107610062040501");
 		Assert.equals(5, Reflect.field(object, "a\x00b"));
@@ -1064,6 +1069,7 @@ class AMFTest extends Test
 		bytes.objectEncoding = AMF0;
 		Assert.equals(#if (flash || js) "a" #else "a\x00b" #end, bytes.readObject());
 		Assert.equals(6, (bytes.position : Int));
+		#end
 	}
 
 	public function test_read_objects()

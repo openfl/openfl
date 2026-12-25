@@ -1443,8 +1443,8 @@ class DateTimeFormatterTest extends Test
 		assertNullRejected("dateTime", function() formatter.formatUTC(null));
 	}
 
-	#if !neko
-	// a date of Neko is always one
+	#if !(neko || hl)
+	// a date of Neko and HashLink is always one
 	public function test_format_noDate()
 	{
 		var formatter = new DateTimeFormatter("en-US");
@@ -1474,7 +1474,7 @@ class DateTimeFormatterTest extends Test
 		Assert.equals("2000-02-29 12:00:00 Tue", formatter.formatUTC(Date.fromTime(951825600000.0)));
 	}
 
-	#if !neko
+	#if !(neko || hl)
 	public function test_formatUTC_years()
 	{
 		var formatter = new DateTimeFormatter("en-US", DateTimeStyle.SHORT, DateTimeStyle.SHORT);

@@ -283,7 +283,7 @@ class RegExpStringTest extends Test
 	public function test_codePoints()
 	{
 		// AIR 32: UTF-16 code units, the characters a RegExp reads there, and the UTF-8 bytes they take. A lone surrogate
-		// reads as U+FFFD; Neko's strings hold none, and are given U+FFFD itself.
+		// reads as U+FFFD; the strings of Neko and HashLink hold none, and are given U+FFFD itself.
 		var cases = [
 			{units: [0x7F], points: [0x7F], bytes: 1},
 			{units: [0x80], points: [0x80], bytes: 2},
@@ -307,7 +307,7 @@ class RegExpStringTest extends Test
 			{units: [0xD800, 0xD800, 0xDC00], points: [0xFFFD, 0x10000], bytes: 7},
 			{units: [0xDC00, 0xD800, 0xDC00, 0xDC00], points: [0xFFFD, 0x10000, 0xFFFD], bytes: 10}
 		];
-		var utf16 = "\u{1F600}".length == 2;
+		var utf16 = #if hl false #else "\u{1F600}".length == 2 #end;
 		for (item in cases)
 		{
 			var characters = [for (c in item.points) RegExpCorpusTest.codePoint(c)];

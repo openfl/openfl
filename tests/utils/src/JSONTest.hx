@@ -98,7 +98,7 @@ class JSONTest extends Test
 		Assert.same([null], JSON.parse("[null]"));
 	}
 
-	#if !flash
+	#if !(flash || hl) // HashLink passes nothing but a String for one
 	public function test_parseUndefinedText()
 	{
 		// Flash Player: undefined -> SyntaxError #1132, as null
@@ -293,6 +293,7 @@ class JSONTest extends Test
 		Assert.equals("\u{1F600}x", JSON.parse('"\u{1F600}x"'));
 	}
 
+	#if !hl // whose strings hold none
 	#if target.utf16
 	public function test_parseLoneSurrogates()
 	{
@@ -309,11 +310,13 @@ class JSONTest extends Test
 		Assert.equals(0xDE00, highThenText.charCodeAt(2));
 	}
 	#end
+	#end
 
 	public function test_parseSurrogateEscapes()
 	{
 		// a surrogate escape that is not one of a pair is kept, as one UTF-16
-		// unit where strings are UTF-16 and as its three UTF-8 bytes on Neko
+		// unit where strings are UTF-16 (U+FFFD on HashLink) and as its three
+		// UTF-8 bytes on Neko
 		var unit = #if target.utf16 1 #else 3 #end;
 		Assert.equals(unit, (JSON.parse('"\\ud83d"') : String).length);
 		Assert.equals(unit + 1, (JSON.parse('"\\ud83dx"') : String).length);
@@ -439,9 +442,9 @@ class JSONTest extends Test
 		{
 			keys.push(key);
 			if (key == "g") return JSON.__undefined;
-			if (key == "1" && value == 2) return JSON.__undefined;
+			if (key == "1" && value == (2 : Dynamic)) return JSON.__undefined;
 			if (key == "f") return "notnull";
-			if (value == 20) return 21;
+			if (value == (20 : Dynamic)) return 21;
 			return value;
 		});
 		Assert.equals(15, keys.length);
@@ -670,8 +673,9 @@ class JSONTest extends Test
 	{
 		// Flash Player: the variables and the added properties, in any order;
 		// Haxe classes take new properties on Neko and JavaScript, not on C++
+		// and HashLink
 		var dynamicObject = new DynamicClass("Dynamic", false);
-		#if cpp
+		#if (cpp || hl)
 		Assert.isTrue(['{"prop1":"Dynamic","prop2":false}', '{"prop2":false,"prop1":"Dynamic"}'].indexOf(JSON.stringify(dynamicObject)) >= 0);
 		return;
 		#end
@@ -688,7 +692,7 @@ class JSONTest extends Test
 	public function test_stringifyOrder()
 	{
 		var struct = new Struct();
-		#if cpp
+		#if (cpp || hl)
 		Assert.equals('{"sX":X,"sX":X,"sX":X,"sX":X,"sX":X,"sX":X,"mX":X,"mX":X,"mX":X}', ~/[0-9]/g.replace(JSON.stringify(struct), "X"));
 		#else
 		Reflect.setField(struct, "d1", 0);
@@ -800,6 +804,7 @@ class JSONTest extends Test
 		Assert.equals('{"\\n":2,"a\\"b":1}', sorted(JSON.parse('{"a\\"b":1,"\\n":2}')));
 	}
 
+	#if !hl // whose strings hold none
 	#if target.utf16
 	public function test_stringifyLoneSurrogates()
 	{
@@ -811,6 +816,7 @@ class JSONTest extends Test
 		Assert.equals('"\uFFFD\uFFFD"', JSON.stringify(String.fromCharCode(0xDC00) + String.fromCharCode(0xD800)));
 		Assert.equals('"\uFFFDa"', JSON.stringify(String.fromCharCode(0xD800) + "a"));
 	}
+	#end
 	#end
 
 	public function test_stringifyCycles()
@@ -903,8 +909,8 @@ class JSONTest extends Test
 		{
 			calls.push(key);
 			if (key == "e") return function() {};
-			if (item == 2) return function() {};
-			if (item == 3) return "three";
+			if (item == (2 : Dynamic)) return function() {};
+			if (item == (3 : Dynamic)) return "three";
 			return item;
 		});
 		Assert.equals("", calls[0]);
