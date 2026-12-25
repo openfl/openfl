@@ -126,5 +126,49 @@ class IndexBuffer3DTest extends Test
 		buffer.dispose();
 		Assert.equals(memoryUsage, context3D.totalGPUMemory);
 	}
+
+	// The buffer has its whole size from the first part on, and other parts do not give it a new data store
+	public function test_uploadPartOfANewBuffer()
+	{
+		var stage = Lib.current.stage;
+		var context3D = (stage != null) ? stage.context3D : null;
+
+		if (context3D == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var gl = context3D.gl;
+		var buffer = context3D.createIndexBuffer(4);
+
+		function size():Int
+		{
+			context3D.__bindGLElementArrayBuffer(buffer.__id);
+			return gl.getBufferParameter(gl.ELEMENT_ARRAY_BUFFER, gl.BUFFER_SIZE);
+		}
+
+		buffer.uploadFromArray([1], 2, 1);
+		Assert.equals(8, size());
+		buffer.uploadFromArray([1, 2], 0, 2);
+		Assert.equals(8, size());
+		buffer.uploadFromArray([1, 2, 3, 0], 0, 4);
+		Assert.equals(8, size());
+
+		// A shorter typed array gives it a smaller one, until the next part
+		buffer.uploadFromTypedArray(new lime.utils.UInt16Array([0, 1]));
+		Assert.equals(4, size());
+		buffer.uploadFromArray([1], 3, 1);
+		Assert.equals(8, size());
+
+		// More indices than it was created for give it a larger one. AIR does not take them (error 3669).
+		buffer.uploadFromArray([0, 1, 2, 2, 1, 3], 0, 6);
+		Assert.equals(12, size());
+		buffer.uploadFromArray([1], 3, 1);
+		Assert.equals(12, size());
+		Assert.equals(0, gl.getError());
+
+		buffer.dispose();
+	}
 	#end
 }

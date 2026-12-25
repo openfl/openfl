@@ -86,8 +86,7 @@ import openfl.Vector;
 	public function uploadFromByteArray(data:ByteArray, byteArrayOffset:Int, startOffset:Int, count:Int):Void
 	{
 		#if lime
-		var offset = byteArrayOffset + startOffset * 2;
-		uploadFromTypedArray(new UInt16Array(data.toArrayBuffer(), offset, count));
+		__upload(new UInt16Array(data.toArrayBuffer(), byteArrayOffset, count), startOffset, count);
 		#end
 	}
 
@@ -132,9 +131,9 @@ import openfl.Vector;
 		// TODO: Optimize more
 
 		if (data == null) return;
-		var gl = __context.gl;
+		// An empty array has no buffer on native targets
+		if (count <= 0) return;
 
-		var length = startOffset + count;
 		var existingUInt16Array = __tempUInt16Array;
 
 		if (__tempUInt16Array == null || __tempUInt16Array.length < count)
@@ -147,12 +146,12 @@ import openfl.Vector;
 			}
 		}
 
-		for (i in startOffset...length)
+		for (i in 0...count)
 		{
-			__tempUInt16Array[i - startOffset] = data[i];
+			__tempUInt16Array[i] = data[i];
 		}
 
-		uploadFromTypedArray(__tempUInt16Array);
+		__upload(__tempUInt16Array, startOffset, count);
 		#end
 	}
 
@@ -177,9 +176,9 @@ import openfl.Vector;
 		// TODO: Optimize more
 
 		if (data == null) return;
-		var gl = __context.gl;
+		// An empty array has no buffer on native targets
+		if (count <= 0) return;
 
-		var length = startOffset + count;
 		var existingUInt16Array = __tempUInt16Array;
 
 		if (__tempUInt16Array == null || __tempUInt16Array.length < count)
@@ -192,12 +191,37 @@ import openfl.Vector;
 			}
 		}
 
-		for (i in startOffset...length)
+		for (i in 0...count)
 		{
-			__tempUInt16Array[i - startOffset] = data[i];
+			__tempUInt16Array[i] = data[i];
 		}
 
-		uploadFromTypedArray(__tempUInt16Array);
+		__upload(__tempUInt16Array, startOffset, count);
+		#end
+	}
+
+	@:noCompletion private function __upload(data:UInt16Array, startOffset:Int, count:Int):Void
+	{
+		#if lime
+		if (startOffset == 0 && count >= __numIndices)
+		{
+			uploadFromTypedArray(data);
+			return;
+		}
+
+		// A part of the buffer, which leaves the other indices as they are
+		var gl = __context.gl;
+		var size = __numIndices * 2;
+		__context.__bindGLElementArrayBuffer(__id);
+
+		if (__glBufferSize < size)
+		{
+			gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new UInt16Array(__numIndices), __usage);
+			__glBufferSize = size;
+		}
+
+		// The array may be longer, from an earlier upload
+		gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, startOffset * 2, data.subarray(0, count));
 		#end
 	}
 }

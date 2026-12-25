@@ -3,6 +3,7 @@ package;
 import openfl.Lib;
 import openfl.display.BitmapData;
 import openfl.display3D.Context3D;
+import openfl.display3D.Context3DBufferUsage;
 import openfl.display3D.Context3DProfile;
 import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.Program3D;
@@ -820,6 +821,188 @@ class InstancedDrawingTest extends Test
 		Assert.equals("2,0=FFFFFF", draw());
 		offsets.uploadFromVector(Vector.ofArray([1.0, 0, 1, 0, 1, 0, 1, 0]), 0, 4);
 		Assert.equals("4,0=FFFFFF", draw());
+	}
+
+	// A quad for each of the cells of the first two rows, whose number is also the number of the quad
+	private function setCells():Void
+	{
+		var data:Array<Float> = [];
+		for (i in 0...16)
+		{
+			var x = -1 + (i % 8) * 0.25;
+			var y = 1 - Std.int(i / 8) * 0.25;
+			data = data.concat([x, y, x + 0.25, y, x, y - 0.25, x + 0.25, y - 0.25]);
+		}
+		var vertices = context.createVertexBuffer(64, 2);
+		vertices.uploadFromArray(data, 0, 64);
+		context.setProgram(createProgram("mov op, va0\nmov v0, va0.wwww"));
+		context.setVertexBufferAt(0, vertices, 0, FLOAT_2);
+	}
+
+	private function indicesOf(quads:Array<Int>):Array<UInt>
+	{
+		var indices:Array<UInt> = [];
+		for (i in quads)
+		{
+			indices = indices.concat([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3]);
+		}
+		return indices;
+	}
+
+	private function bytesOf(indices:Array<UInt>, byteOffset:Int):ByteArray
+	{
+		var bytes = new ByteArray();
+		bytes.endian = Endian.LITTLE_ENDIAN;
+		for (i in 0...byteOffset)
+		{
+			bytes.writeByte(5);
+		}
+		for (index in indices)
+		{
+			bytes.writeShort(index);
+		}
+		return bytes;
+	}
+
+	private function uploadIndices(buffer:IndexBuffer3D, method:String, quads:Array<Int>, startOffset:Int, count:Int):Void
+	{
+		var indices = indicesOf(quads);
+		switch (method)
+		{
+			case "vector":
+				buffer.uploadFromVector(Vector.ofArray(indices), startOffset, count);
+			case "array":
+				buffer.uploadFromArray(indices, startOffset, count);
+			default:
+				buffer.uploadFromByteArray(bytesOf(indices, 0), 0, startOffset, count);
+		}
+	}
+
+	// The numbers of the quads that are drawn
+	private function drawnQuads(buffer:IndexBuffer3D):String
+	{
+		context.clear(0, 0, 0, 1);
+		context.drawTriangles(buffer);
+		#if !flash
+		Assert.equals(0, @:privateAccess context.gl.getError());
+		#end
+		return cellNumbers();
+	}
+
+	private function cellNumbers():String
+	{
+		var drawn = cells();
+		if (drawn == "") return "";
+		return [
+			for (cell in drawn.split(" "))
+			{
+				Assert.equals("=FFFFFF", cell.substr(3));
+				Std.parseInt(cell.charAt(0)) + Std.parseInt(cell.charAt(2)) * 8;
+			}
+		].join(" ");
+	}
+
+	public function test_upload_part_ofIndices()
+	{
+		if (skip()) return;
+
+		setCells();
+		var usages:Array<Context3DBufferUsage> = [STATIC_DRAW, DYNAMIC_DRAW];
+
+		for (usage in usages)
+		{
+			for (method in ["vector", "array", "bytes"])
+			{
+				var buffer = context.createIndexBuffer(24, usage);
+
+				function draw(quads:Array<Int>, startOffset:Int, count:Int):String
+				{
+					uploadIndices(buffer, method, quads, startOffset, count);
+					return drawnQuads(buffer);
+				}
+
+				Assert.equals("0 1 2 3", draw([0, 1, 2, 3], 0, 24));
+				Assert.equals("1 2 3 8", draw([8], 0, 6));
+				// The data is read from its start
+				Assert.equals("1 3 8 9", draw([9], 12, 6));
+				Assert.equals("1 8 10 11", draw([10, 11], 12, 12));
+				// Only as much of it as is asked for
+				Assert.equals("4 8 10 11", draw([4, 5], 6, 6));
+				Assert.equals("4 5 10 11", draw([5, 6, 7], 0, 6));
+				Assert.equals("4 5 10 11", draw([8], 0, 0));
+				Assert.equals("4 5 10 11", draw([8], 6, 0));
+				Assert.equals("4 5 10 11", draw([8], 24, 0));
+				Assert.equals("0 1 2 3", draw([0, 1, 2, 3, 4], 0, 24));
+			}
+		}
+	}
+
+	public function test_upload_part_ofIndices_fromByteArray()
+	{
+		if (skip()) return;
+
+		setCells();
+		var buffer = context.createIndexBuffer(24);
+		uploadIndices(buffer, "bytes", [0, 1, 2, 3], 0, 24);
+		// The offset is in bytes, and only of the data
+		buffer.uploadFromByteArray(bytesOf(indicesOf([8]), 4), 4, 6, 6);
+		Assert.equals("0 2 3 8", drawnQuads(buffer));
+		buffer.uploadFromByteArray(bytesOf(indicesOf([8, 9]), 0), 12, 0, 6);
+		Assert.equals("2 3 8 9", drawnQuads(buffer));
+		buffer.uploadFromByteArray(bytesOf(indicesOf([10]), 2), 2, 18, 6);
+		Assert.equals("2 8 9 10", drawnQuads(buffer));
+	}
+
+	public function test_upload_part_ofIndices_first()
+	{
+		if (skip()) return;
+
+		setCells();
+
+		for (method in ["vector", "array", "bytes"])
+		{
+			var buffer = context.createIndexBuffer(24);
+			uploadIndices(buffer, method, [9], 0, 0);
+			uploadIndices(buffer, method, [3], 18, 6);
+			#if !flash
+			// AIR draws nothing before it has every index (error 3601)
+			Assert.equals("3", drawnQuads(buffer));
+			#end
+			uploadIndices(buffer, method, [0], 0, 6);
+			#if !flash
+			Assert.equals("0 3", drawnQuads(buffer));
+			#end
+			uploadIndices(buffer, method, [1, 2], 6, 12);
+			Assert.equals("0 1 2 3", drawnQuads(buffer));
+
+			buffer = context.createIndexBuffer(24);
+			uploadIndices(buffer, method, [0, 1, 2], 0, 18);
+			uploadIndices(buffer, method, [8, 9], 12, 12);
+			Assert.equals("0 1 8 9", drawnQuads(buffer));
+		}
+
+		// Not at the start of a triangle
+		var buffer = context.createIndexBuffer(24);
+		buffer.uploadFromArray(indicesOf([8, 9, 10, 11]).slice(1), 1, 23);
+		buffer.uploadFromArray([32], 0, 1);
+		Assert.equals("8 9 10 11", drawnQuads(buffer));
+	}
+
+	public function test_upload_part_ofIndices_betweenDraws()
+	{
+		if (skip()) return;
+
+		// Each draw has the indices of its own time
+		setCells();
+		var buffer = context.createIndexBuffer(24);
+		buffer.uploadFromArray(indicesOf([0, 1, 2, 3]), 0, 24);
+		context.clear(0, 0, 0, 1);
+		context.drawTriangles(buffer);
+		buffer.uploadFromArray(indicesOf([8]), 6, 6);
+		context.drawTriangles(buffer);
+		buffer.uploadFromArray(indicesOf([9]), 6, 6);
+		context.drawTriangles(buffer);
+		Assert.equals("0 1 2 3 8 9", cellNumbers());
 	}
 
 	public function test_uploadSources()

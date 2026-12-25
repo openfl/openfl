@@ -152,6 +152,7 @@ Changelog
 - Fixed `alpha` on `GlowFilter` and `DropShadowFilter` when there is more than one blur pass.
 - Fixed `totalGPUMemory` on `Context3D` to count the resources of the context only.
 - Fixed uploading a part of a `VertexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startVertex`, like Flash.
+- Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash.
 - Fixed updating `contentsScaleFactor` on `Stage` and the size of `Stage3D` when a window moves to a screen with a different scale.
 - Fixed negative `width` and `height` on `TextField`, which are now ignored.
 - Fixed `textWidth` on `TextField` including indents and margins.
