@@ -1,0 +1,202 @@
+package;
+
+import openfl.display.Shape;
+import openfl.events.EventDispatcher;
+import openfl.text.engine.ContentElement;
+import openfl.text.engine.ElementFormat;
+import openfl.text.engine.FontDescription;
+import openfl.text.engine.GraphicElement;
+import openfl.text.engine.GroupElement;
+import openfl.text.engine.TextBlock;
+import openfl.text.engine.TextElement;
+import openfl.text.engine.TextRotation;
+#if flash
+import flash.text.engine.TextLine;
+import openfl.text.engine.TextLineCreationResult;
+#end
+import utest.Assert;
+
+/**
+	Which lines of a text block an edit of its content makes invalid: those from the line
+	before the one with the character at which the edited element begins.
+**/
+@:access(openfl.text.engine)
+class ContentChangeTest extends EngineTest
+{
+	/** Nothing becomes invalid, and the result of the last line stays. **/
+	private static inline var NOTHING:Int = -2;
+
+	/** Nothing becomes invalid, but the result of the last line is forgotten. **/
+	private static inline var RESULT:Int = -1;
+
+	private var format:ElementFormat = new ElementFormat(new FontDescription("Arial"), 14);
+
+	private var root:GroupElement;
+	private var middle:GroupElement;
+	private var end:GroupElement;
+	private var deep:GroupElement;
+
+	private function text(value:String):TextElement
+	{
+		return new TextElement(value, format);
+	}
+
+	private function make():Void
+	{
+		// 0 to 12, 12 to 24 (12, 18), 24 to 36, 36 to 48 (36, 42 (42, 45)). Each word has a line of its own
+		deep = new GroupElement(list([text("mm "), text("mm ")]));
+		middle = new GroupElement(list([text("mm mm "), text("mm mm ")]));
+		end = new GroupElement(list([text("mm mm "), deep]));
+		root = new GroupElement(list([text("mm mm mm mm "), middle, text("mm mm mm mm "), end]));
+	}
+
+	private function check(expected:Int, edit:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		make();
+		checkBlock(root, 16, expected, edit, pos);
+	}
+
+	private function checkBlock(content:ContentElement, count:Int, expected:Int, edit:Void->Void, pos:haxe.PosInfos):Void
+	{
+		var block = new TextBlock(content);
+		#if flash
+		var lines:Array<TextLine> = [];
+		var line = block.createTextLine(null, 30);
+		while (line != null)
+		{
+			Assert.equals(lines.length * 3, line.textBlockBeginIndex, pos);
+			lines.push(line);
+			line = block.createTextLine(line, 30);
+		}
+		Assert.equals(count, lines.length, pos);
+		edit();
+		var valid = 0;
+		while (valid < lines.length && lines[valid].validity == "valid") valid++;
+		for (i in valid...lines.length) Assert.isTrue(lines[i].validity == "invalid", "line " + i, pos);
+		Assert.equals(expected < 0 ? lines.length : Std.int(Math.max(0, Std.int(expected / 3) - 1)), valid, pos);
+		if (expected == NOTHING) Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE, "result", pos);
+		else
+			Assert.isNull(block.textLineCreationResult, pos);
+		#else
+		block.__changes = [];
+		edit();
+		var first = NOTHING;
+		for (change in block.__changes)
+		{
+			if (first < 0 || (change >= 0 && change < first)) first = change;
+		}
+		Assert.equals(expected, first, pos);
+		#end
+	}
+
+	public function test_properties()
+	{
+		check(NOTHING, function() {});
+		check(0, function() root.elementFormat = format);
+		check(12, function() middle.elementFormat = format);
+		check(18, function() middle.getElementAt(1).elementFormat = format);
+		check(45, function() deep.getElementAt(1).elementFormat = format.clone());
+		check(24, function() root.getElementAt(2).textRotation = TextRotation.ROTATE_0);
+		check(36, function() end.textRotation = TextRotation.ROTATE_90);
+		check(NOTHING, function() middle.eventMirror = new EventDispatcher());
+		check(NOTHING, function() middle.userData = 1);
+		check(NOTHING, function() assertError(openfl.errors.ArgumentError, 2008, function() middle.textRotation = TextRotation.AUTO));
+	}
+
+	public function test_text()
+	{
+		check(0, function() (cast root.getElementAt(0) : TextElement).text = "m");
+		check(12, function() (cast middle.getElementAt(0) : TextElement).text = "mm mm ");
+		check(18, function() (cast middle.getElementAt(1) : TextElement).text = null);
+		check(42, function() (cast deep.getElementAt(0) : TextElement).text = "mm");
+	}
+
+	public function test_replaceText()
+	{
+		// all of them, whatever the element
+		check(0, function() (cast deep.getElementAt(1) : TextElement).replaceText(3, 3, "m"));
+		check(0, function() (cast deep.getElementAt(1) : TextElement).replaceText(0, 1, "m"));
+		check(0, function() (cast deep.getElementAt(1) : TextElement).replaceText(0, 1, null));
+		check(NOTHING, function() (cast root.getElementAt(0) : TextElement).replaceText(0, 0, null));
+		check(NOTHING, function() (cast root.getElementAt(0) : TextElement).replaceText(1, 1, ""));
+		check(NOTHING, function() assertError(openfl.errors.RangeError, 2006, function() (cast root.getElementAt(0) : TextElement).replaceText(0, 13, "")));
+	}
+
+	public function test_graphic()
+	{
+		var graphic:GraphicElement = null;
+		var checkGraphic = function(expected:Int, edit:Void->Void, ?pos:haxe.PosInfos)
+		{
+			graphic = new GraphicElement(null, 1, 1, format);
+			checkBlock(new GroupElement(list([text("mm mm mm mm"), graphic, text("mm ")])), 5, expected, edit, pos);
+		}
+		// the graphic is the last character of the fourth word, and stands with it
+		var place = 11;
+		checkGraphic(place, function() graphic.elementWidth = 1);
+		checkGraphic(place, function() graphic.elementHeight = 2);
+		checkGraphic(NOTHING, function() graphic.graphic = new Shape());
+		checkGraphic(NOTHING, function() graphic.graphic = null);
+	}
+
+	public function test_removal()
+	{
+		// from what comes to stand at the place
+		check(12, function() middle.replaceElements(0, 1, null));
+		check(18, function() middle.replaceElements(1, 2, null));
+		check(12, function() root.replaceElements(1, 3, null));
+		check(42, function() deep.replaceElements(0, 1, null));
+		check(0, function() root.replaceElements(0, 1, null));
+		// nothing does
+		check(RESULT, function() deep.replaceElements(1, 2, null));
+		check(RESULT, function() root.replaceElements(2, 4, null));
+		check(RESULT, function() root.replaceElements(0, 4, null));
+		check(NOTHING, function() middle.replaceElements(1, 1, null));
+		check(NOTHING, function() assertError(openfl.errors.RangeError, 2006, function() middle.replaceElements(1, 3, null)));
+	}
+
+	public function test_replacement()
+	{
+		check(12, function() middle.replaceElements(0, 1, list([text("m")])));
+		check(45, function() deep.replaceElements(1, 2, list([text("m")])));
+		check(0, function() root.replaceElements(0, 4, list([text("m")])));
+		check(12, function() root.replaceElements(1, 2, list([text("m"), text("mm")])));
+	}
+
+	public function test_insertion()
+	{
+		for (index in 0...3)
+		{
+			// only from what follows the group, and from where that stood before
+			check(24, function() middle.replaceElements(index, index, list([text("mm ")])));
+			check(24, function() middle.replaceElements(index, index, list([text("mm mm mm mm ")])));
+			check(RESULT, function() end.replaceElements(index, index, list([text("mm ")])));
+			check(RESULT, function() deep.replaceElements(index, index, list([text("mm ")])));
+			check(RESULT, function() root.replaceElements(index, index, list([text("mm ")])));
+		}
+		check(RESULT, function() root.replaceElements(4, 4, list([text("mm "), text("mm ")])));
+	}
+
+	public function test_setElements()
+	{
+		check(NOTHING, function() middle.setElements(null));
+		check(12, function() middle.setElements(list([])));
+		check(36, function() end.setElements(list([text("m")])));
+	}
+
+	public function test_splitMergeAndGroup()
+	{
+		check(NOTHING, function() middle.splitTextElement(0, 3));
+		check(NOTHING, function() middle.groupElements(0, 2));
+		check(NOTHING, function() middle.groupElements(0, 0));
+		check(NOTHING, function() root.ungroupElements(1));
+		check(42, function() deep.mergeTextElements(0, 2));
+		check(18, function() middle.mergeTextElements(1, 2));
+		check(NOTHING, function() middle.mergeTextElements(1, 1));
+		// in its new place
+		check(12, function()
+		{
+			root.ungroupElements(1);
+			(cast root.getElementAt(1) : TextElement).text = "m";
+		});
+	}
+}
