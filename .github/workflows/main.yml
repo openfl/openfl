@@ -251,6 +251,8 @@ jobs:
           haxelib run openfl setup -alias -y
 
       - name: Run tests on Adobe AIR
+        # an error that nothing catches opens a window in debug mode, which nobody closes here
+        timeout-minutes: 60
         run: |
           haxelib run hxp test -Dtarget=air -Duse-lime-tools -verbose --install-hxp-alias
 

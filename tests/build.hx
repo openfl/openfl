@@ -118,6 +118,11 @@ class Build extends Script
 		{
 			args.push("-verbose");
 		}
+		if (defines.get("target") == "air")
+		{
+			// without it, adl runs with -nodebug, where AIR leaves the texts out of its errors
+			args.push("-debug");
+		}
 		args.push("-nocolor");
 		return args;
 	}
