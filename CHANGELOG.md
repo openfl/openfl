@@ -13,7 +13,8 @@ Changelog
 - Added support for `ANISOTROPIC2X` and higher texture filters in AGAL shaders.
 - Added `startMove()` to `NativeWindow`.
 - Added hardware rendering to additional `NativeWindow` instances, which were always rendered in software before.
-- Added `readMultiByte()` to `ByteArray` on HTML5 target, and to `FileStream` when reading synchronously.
+- Added support for the character set in `readMultiByte()` on `ByteArray` on HTML5 target, for text that isn't valid UTF-8.
+- Added `readMultiByte()` to `FileStream` when reading synchronously.
 - Added `soundTransform` to `Sprite`.
 - Added `browserZoomFactor` and `vsyncEnabled` to `Stage`, and `VsyncStateChangeAvailabilityEvent`.
 - Added `SoftKeyboardEvent` and `SoftKeyboardTrigger`.
@@ -80,10 +81,10 @@ Changelog
 - Fixed `enumerateFonts()` on `Font` skipping some file types and default fonts.
 - Fixed `concat()` on `Vector` with `null` on HTML5 target.
 - Fixed negative `length` on `ByteArray`, which is now ignored.
+- Fixed old bytes in `ByteArray` coming back after `clear()` when it is made longer again.
 - Fixed `os` on `Capabilities` starting a new process on Linux every time that it is read.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_.
 - Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.4.0.
-- Changed `length` on `ByteArray` to fill with zeros when it is made longer. Previously, making it shorter and then longer again restored the old bytes.
 
 9.5.2 (05/13/2026)
 ------------------

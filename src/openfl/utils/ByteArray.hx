@@ -28,7 +28,7 @@ import lime.utils.ArrayBuffer;
 import lime.utils.BytePointer;
 import lime.utils.Bytes as LimeBytes;
 import lime.utils.DataPointer;
-import lime.utils.Int8Array;
+import lime.utils.UInt8Array;
 #end
 
 /**
@@ -578,8 +578,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		Reads a multibyte string of specified length from the byte stream using
 		the specified character set.
 
-		_OpenFL target support:_ Supported by the HTML5, Flash, and AIR targets.
-		Not currently supported by native targets.
+		_OpenFL target support:_ The character set is supported by the Flash and
+		AIR targets, and by the HTML5 target for text that isn't valid UTF-8.
+		Native targets always read UTF-8.
 
 		@param length  The number of bytes from the byte stream to read.
 		@param charSet The string denoting the character set to use to interpret
@@ -962,7 +963,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		Writes a multibyte string to the byte stream using the specified character
 		set.
 
-		_OpenFL target support:_ Not currently supported, except when targeting Flash or AIR.
+		_OpenFL target support:_ The character set is supported by the Flash and
+		AIR targets only. Other targets always write UTF-8.
 
 		@param value   The string value to be written.
 		@param charSet The string denoting the character set to use. Possible
@@ -1101,10 +1103,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		#else
 		if (value >= 0)
 		{
-			// As in Flash, growing fills with zeros: what is allocated past the length may hold old data.
-			var oldLength:Int = this.length;
+			// As in Flash, growing gives back the bytes that were there before the length was made shorter
 			this.__resize(value);
-			if (value > oldLength) this.fill(oldLength, value - oldLength, 0);
 			if (value < this.position) this.position = value;
 
 			#if openfljs
@@ -1242,6 +1242,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function clear():Void
 	{
+		// The bytes do not come back when it grows again, unlike those that a shorter length leaves out
+		__setData(Bytes.alloc(0));
 		__length = 0;
 		position = 0;
 	}
@@ -1446,50 +1448,56 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	public function readMultiByte(length:Int, charSet:String):String
 	{
 		#if (js && lime)
-		if (position + length > __length)
-		{
-			throw new EOFError();
-		}
+		var start = position;
+		var text = readUTFBytes(length);
+
+		// writeMultiByte() writes UTF-8 for every character set, so text that is
+		// UTF-8 is read as such. The character set is for what can't be UTF-8.
 		try
 		{
 			var decoder = new js.html.TextDecoder(charSet, {fatal: true});
-
-			// decode reads the full ArrayBuffer, so if we're starting from a
-			// greater than 0, or we need to read fewer characters than the
-			// total length of the existig buffer, we need to make a copy to
-			// pass to the TextDecoder
-			var arrayBuffer:ArrayBuffer = null;
-			if (position == 0)
+			if (decoder.encoding != "utf-8")
 			{
-				arrayBuffer = (this : Bytes).getData();
-				// the ArrayBuffer may actually be longer than the length of the
-				// ByteArray, so we may still need to make a copy
-				if (arrayBuffer.byteLength > length)
-				{
-					arrayBuffer = arrayBuffer.slice(0, length);
-				}
+				// decode reads the full ArrayBuffer, which may be longer than the text
+				var buffer = (this : Bytes).getData().slice(start, start + length);
+				if (!__isUTF8(buffer, decoder.encoding)) text = decoder.decode(buffer);
 			}
-			else
-			{
-				arrayBuffer = new ArrayBuffer(length);
-				var int8Array = new Int8Array(arrayBuffer);
-				for (i in 0...length)
-				{
-					var byte = this.readByte();
-					int8Array[i] = byte;
-				}
-			}
-			return decoder.decode(arrayBuffer);
 		}
 		catch (e:Dynamic)
 		{
-			// when a charset isn't supported, fall back to UTF
-			return readUTFBytes(length);
+			// the browser doesn't know the character set, or the bytes are not text of it
 		}
+
+		return text;
 		#else
 		return readUTFBytes(length);
 		#end
 	}
+
+	#if (js && lime)
+	@:noCompletion private static function __isUTF8(buffer:ArrayBuffer, encoding:String):Bool
+	{
+		// The zeros in most text of UTF-16 are valid in UTF-8, but not something that text has
+		if (StringTools.startsWith(encoding, "utf-16"))
+		{
+			var bytes = new UInt8Array(buffer);
+			for (i in 0...bytes.length)
+			{
+				if (bytes[i] == 0) return false;
+			}
+		}
+
+		try
+		{
+			new js.html.TextDecoder("utf-8", {fatal: true}).decode(buffer);
+			return true;
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
+	}
+	#end
 
 	public function readObject():Dynamic
 	{
@@ -1749,17 +1757,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		// for JS, while we can use TextDecoder to read many different charsets
-		// in readMultiByte(), the matching TextEncoder supports utf-8 only.
-		if (charSet != "utf-8")
-		{
-			// if the charset isn't recognized, write all question marks
-			for (i in 0...value.length)
-			{
-				writeByte(0x3f);
-			}
-			return;
-		}
+		// always UTF-8, which readMultiByte() can read whatever the character set
 		writeUTFBytes(value);
 	}
 
@@ -1870,9 +1868,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		if (size > __allocated)
 		{
 			var bytes:Bytes = Bytes.alloc(((size + 1) * 3) >> 1);
+			// Zeros in all that is new, as growing further does not come here until it is used up.
 			// Neko's Bytes.alloc already gives zeros, and its fill writes one byte at a time
 			#if (sys && !neko)
-			bytes.fill(__allocated, size - __allocated, 0);
+			bytes.fill(__allocated, bytes.length - __allocated, 0);
 			#end
 
 			if (__allocated > 0)
