@@ -16,7 +16,9 @@ class Tests
 		runner.addCase(new CameraTest());
 		runner.addCase(new NetMonitorTest());
 		runner.addCase(new NetStreamTest());
+		#if (flash || (js && html5) || lime >= "8.4.0")
 		runner.addCase(new StageVideoTest());
+		#end
 		#if (sys && lime >= "8.4.0")
 		runner.addCase(new StreamPlayerTest());
 		#end

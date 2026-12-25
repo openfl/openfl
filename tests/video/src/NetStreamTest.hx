@@ -335,6 +335,7 @@ class NetStreamTest extends Test
 		Assert.equals(0, codes.length);
 	}
 
+	#if (flash || lime >= "8.4.0")
 	public function test_appendBytes_seekPoints():Void
 	{
 		var points:Array<Array<Float>> = [];
@@ -374,7 +375,6 @@ class NetStreamTest extends Test
 		Assert.equals("[[0," + start + "],[0.256,0],[0," + start + "]]", haxe.Json.stringify(points));
 	}
 
-	#if (flash || lime >= "8.4.0")
 	@:timeout(60000)
 	public function test_appendBytes(async:Async):Void
 	{

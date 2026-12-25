@@ -347,7 +347,7 @@ private class FakeOutput extends OpenALAudioContext
 		return Math.round(x * 1000) / 1000 + " " + Math.round(z * 1000) / 1000;
 	}
 
-	public override function isExtensionPresent(extname:String, device:lime.media.openal.ALDevice = null):Bool
+	public override function isExtensionPresent(extname:String #if (lime >= "8.4.0"), device:lime.media.openal.ALDevice = null #end):Bool
 	{
 		return (hasPanning && extname == "AL_SOFTX_source_panning") || (hasLoudGain && extname == "AL_SOFT_gain_clamp_ex");
 	}
@@ -409,6 +409,21 @@ private class FakeSource extends NativeAudioSource
 	public override function dispose():Void
 	{
 		handle = null;
+	}
+
+	public override function getCurrentTime():Int
+	{
+		return 0;
+	}
+
+	public override function getPitch():Float
+	{
+		return 1;
+	}
+
+	public override function getPosition():lime.math.Vector4
+	{
+		return position;
 	}
 
 	public override function getGain():Float

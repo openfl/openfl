@@ -225,13 +225,15 @@ class DisplayObject3DDrawTest extends Test
 		inside.rotationX = 30;
 		bitmapData = new BitmapData(200, 200, false, 0xFFFFFF);
 		bitmapData.draw(scene);
+		// Lime draws the glow without its strength before 8.4
+		var red = #if (lime && lime < "8.4.0") 0xF0 #else 0x80 #end;
 		var blue = 0;
 		for (y in 0...200)
 		{
 			for (x in 0...200)
 			{
 				var pixel = bitmapData.getPixel(x, y);
-				if ((pixel & 0xFF) > 0xC0 && (pixel >> 16) < 0x80) blue++;
+				if ((pixel & 0xFF) > 0xC0 && (pixel >> 16) < red) blue++;
 			}
 		}
 		Assert.isTrue(blue > 50, blue + " pixels of the glow");

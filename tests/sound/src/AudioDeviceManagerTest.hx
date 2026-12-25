@@ -192,7 +192,7 @@ class AudioDeviceManagerTest extends Test
 		Assert.equals("audioOutputChange", event.type);
 		Assert.isFalse(event.bubbles);
 		Assert.isFalse(event.cancelable);
-		Assert.isNull((event.reason : String));
+		Assert.isTrue(event.reason == null);
 		event = new AudioOutputChangeEvent("x", true, true, AudioOutputChangeReason.USER_SELECTION);
 		Assert.isTrue(event.bubbles);
 		Assert.isTrue(event.cancelable);
