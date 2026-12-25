@@ -6,6 +6,7 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		runner.addCase(new FileReferenceListTest());
 		runner.addCase(new URLLoaderDataFormatTest());
 		runner.addCase(new URLLoaderTest());
 		runner.addCase(new URLStreamTest());
