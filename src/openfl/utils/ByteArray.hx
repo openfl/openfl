@@ -129,7 +129,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		The length of the ByteArray object, in bytes.
 
 		If the length is set to a value that is larger than the current length,
-		the right side of the byte array is filled with zeros.
+		the bytes added on the right side are zeros, unless the byte array was
+		longer before. In that case, the bytes that it had there come back, as
+		they do in Flash. Call `clear()` first to get zeros only.
 
 		If the length is set to a value that is smaller than the current
 		length, the byte array is truncated.
