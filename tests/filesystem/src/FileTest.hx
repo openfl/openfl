@@ -377,6 +377,21 @@ class FileTest extends Test
 		});
 		sourceFile.moveToAsync(destFile, false);
 	}
+
+	public function test_nameOfDirectoryWithTrailingSeparator()
+	{
+		var directory = writableDirectory.resolvePath("name-test.d");
+		var path = directory.nativePath;
+		for (separator in ["/", File.separator])
+		{
+			var file = new File(path + separator);
+			Assert.equals("name-test.d", file.name);
+			Assert.equals(path, file.nativePath);
+
+			file.nativePath = path + separator;
+			Assert.equals("name-test.d", file.name);
+		}
+	}
 	#else
 	public function test_test()
 	{
