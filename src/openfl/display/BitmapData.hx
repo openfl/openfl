@@ -2486,6 +2486,10 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable) return false;
 
+		// With a threshold of 0, fully transparent pixels don't hit. Programs pass it for "any pixel that is visible"
+		if (firstAlphaThreshold < 1) firstAlphaThreshold = 1;
+		if (secondAlphaThreshold < 1) secondAlphaThreshold = 1;
+
 		if ((secondObject is Bitmap))
 		{
 			secondObject = cast(secondObject, Bitmap).__bitmapData;

@@ -589,6 +589,29 @@ class BitmapDataTest extends Test
 		Assert.notNull(exists);
 	}
 
+	#if !flash
+	public function test_hitTestWithThreshold()
+	{
+		// 0 stands for any pixel that is visible, as many programs pass it. Flash hits everything then
+		var bitmapData = new BitmapData(20, 20, true, 0);
+		bitmapData.fillRect(new Rectangle(5, 5, 5, 5), 0xFFFF0000);
+		bitmapData.fillRect(new Rectangle(12, 5, 5, 5), 0x80FF0000);
+		var origin = new Point();
+
+		for (threshold in [0, 1, 0x80])
+		{
+			Assert.isFalse(bitmapData.hitTest(origin, threshold, new Point(1, 1)));
+			Assert.isTrue(bitmapData.hitTest(origin, threshold, new Point(6, 6)));
+			Assert.isTrue(bitmapData.hitTest(origin, threshold, new Point(13, 6)));
+			Assert.isFalse(bitmapData.hitTest(origin, threshold, new Rectangle(0, 0, 4, 4)));
+			Assert.isTrue(bitmapData.hitTest(origin, threshold, new Rectangle(0, 0, 8, 8)));
+			Assert.isFalse(bitmapData.hitTest(origin, threshold, bitmapData, new Point(0, 11), threshold));
+			Assert.isTrue(bitmapData.hitTest(origin, threshold, bitmapData, new Point(1, 1), threshold));
+		}
+		Assert.isFalse(bitmapData.hitTest(origin, 0x81, new Point(13, 6)));
+	}
+	#end
+
 	private function hex(value:Int):String
 	{
 		return StringTools.hex(value, 8);
