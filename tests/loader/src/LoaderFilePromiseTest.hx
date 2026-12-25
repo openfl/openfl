@@ -63,6 +63,23 @@ class LoaderFilePromiseTest extends Test
 		return log;
 	}
 
+	#if air
+	// These have to compile. The camera roll gives the first, which cannot be made here, and the second is in a
+	// library of AIR's that a program adds, so neither is called
+	private static function loadMediaPromise(promise:flash.media.MediaPromise):Void
+	{
+		if (!promise.isAsync) new Loader().loadFilePromise(promise);
+	}
+
+	private static function loadURLFilePromise(url:String):Void
+	{
+		var promise = new air.desktop.URLFilePromise();
+		promise.request = new flash.net.URLRequest(url);
+		promise.relativePath = "image.png";
+		new Loader().loadFilePromise(promise);
+	}
+	#end
+
 	public function test_loadFilePromise(async:Async):Void
 	{
 		var bytes = image();
