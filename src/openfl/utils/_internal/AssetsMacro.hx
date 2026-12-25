@@ -135,6 +135,12 @@ class AssetsMacro
 		return fields;
 	}
 
+	// Code completion needs the fields, and not what is in the files. A build does not get the classes that it has typed
+	private static inline function isDisplay():Bool
+	{
+		return Context.defined("display");
+	}
+
 	private static function embedData(metaName:String, encode:Bool = false):Array<Field>
 	{
 		var classType = Context.getLocalClass().get();
@@ -156,7 +162,7 @@ class AssetsMacro
 							{
 								path = Context.resolvePath(filePath);
 							}
-							var bytes = File.getBytes(path);
+							var bytes = isDisplay() ? null : File.getBytes(path);
 							var resourceName = "__ASSET__"
 								+ metaName
 								+ "_"
@@ -167,7 +173,8 @@ class AssetsMacro
 							{
 								var resourceType = "image/png";
 
-								if (bytes.get(0) == 0xFF && bytes.get(1) == 0xD8)
+								if (bytes == null) {}
+								else if (bytes.get(0) == 0xFF && bytes.get(1) == 0xD8)
 								{
 									resourceType = "image/jpg";
 								}
@@ -184,10 +191,13 @@ class AssetsMacro
 									pos: position
 								});
 
-								var base64 = base64Encode(bytes);
-								Context.addResource(resourceName, Bytes.ofString(base64));
+								if (bytes != null)
+								{
+									var base64 = base64Encode(bytes);
+									Context.addResource(resourceName, Bytes.ofString(base64));
+								}
 							}
-							else
+							else if (bytes != null)
 							{
 								Context.addResource(resourceName, bytes);
 							}
@@ -280,15 +290,17 @@ class AssetsMacro
 
 		if (path != null && path != "")
 		{
-			#if html5
-			Sys.command("haxelib", ["run", "openfl", "generate", "-font-hash", sys.FileSystem.fullPath(path)]);
-			path += ".hash";
-			#end
-
-			var bytes = File.getBytes(path);
 			var resourceName = "NME_font_" + (classType.pack.length > 0 ? classType.pack.join("_") + "_" : "") + classType.name;
 
-			Context.addResource(resourceName, bytes);
+			if (!isDisplay())
+			{
+				#if html5
+				Sys.command("haxelib", ["run", "openfl", "generate", "-font-hash", sys.FileSystem.fullPath(path)]);
+				path += ".hash";
+				#end
+
+				Context.addResource(resourceName, File.getBytes(path));
+			}
 
 			var fieldValue = {pos: position, expr: EConst(CString(resourceName))};
 			fields.push({
