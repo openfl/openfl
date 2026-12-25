@@ -1002,17 +1002,20 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	{
 		if (clipRect != null)
 		{
-			var x = Math.ffloor(clipRect.x);
-			var y = Math.ffloor(clipRect.y);
-			var width = clipRect.width > 0 ? Math.fceil(clipRect.right - clipRect.x) : 0;
-			var height = clipRect.height > 0 ? Math.fceil(clipRect.bottom - clipRect.y) : 0;
+			// Every pixel that the rectangle touches, so that clipped neighbors leave no gap between them. The small
+			// amount keeps a rounding error from adding a pixel to an edge that is on a whole one
+			var x = Math.ffloor(clipRect.x + 0.001);
+			var y = Math.ffloor(clipRect.y + 0.001);
+			var width = clipRect.width > 0 ? Math.fceil(clipRect.right - 0.001) - x : 0;
+			var height = clipRect.height > 0 ? Math.fceil(clipRect.bottom - 0.001) - y : 0;
 			#if !openfl_dpi_aware
 			if (__context3D.__backBufferWantsBestResolution)
 			{
-				x = clipRect.x / __pixelRatio;
-				y = clipRect.y / __pixelRatio;
-				width = clipRect.width > 0 ? (clipRect.right - clipRect.x) / __pixelRatio : 0;
-				height = clipRect.height > 0 ? (clipRect.bottom - clipRect.y) / __pixelRatio : 0;
+				// Context3D multiplies by the scale again, and drops the fraction
+				x = (x + 0.01) / __pixelRatio;
+				y = (y + 0.01) / __pixelRatio;
+				width = width > 0 ? (width + 0.01) / __pixelRatio : 0;
+				height = height > 0 ? (height + 0.01) / __pixelRatio : 0;
 			}
 			#end
 
