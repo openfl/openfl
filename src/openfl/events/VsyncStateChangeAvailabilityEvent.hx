@@ -2,11 +2,10 @@ package openfl.events;
 
 #if !flash
 /**
-	The stage dispatches a VsyncStateChangeAvailabilityEvent when changing
-	`Stage.vsyncEnabled` becomes available or unavailable, as in AIR.
-
-	OpenFL never dispatches it (see `Stage.vsyncEnabled`). The class lets code
-	written for AIR compile.
+	The stage dispatches a VsyncStateChangeAvailabilityEvent once, after the
+	first frame that finds a listener for it, to say whether
+	`Stage.vsyncEnabled` can be changed. It is dispatched where it can't be too,
+	with `available` as `false`.
 **/
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')

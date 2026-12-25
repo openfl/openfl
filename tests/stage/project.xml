@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <project>
-	<app main="Tests"/>
+	<!-- AIR has Stage.vsyncEnabled for a SWF of its later versions only -->
+	<app main="Tests" swf-version="32"/>
 	<source path="src"/>
 	<haxelib name="utest"/>
 	<haxelib name="openfl" path="../.."/>

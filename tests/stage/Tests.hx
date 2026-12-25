@@ -17,6 +17,7 @@ class Tests
 		runner.addCase(new StageQualityTest());
 		runner.addCase(new StageScaleModeTest());
 		runner.addCase(new StageTest());
+		runner.addCase(new StageVsyncTest());
 		Report.create(runner);
 		runner.run();
 	}
