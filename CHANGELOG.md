@@ -62,6 +62,7 @@ Changelog
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, and to let `load()` on `URLLoader` end a load that is still in progress.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
+- Added `openfl_max_sound_channels` define to set how many sounds can play at once. The default is still 32, as in Flash.
 - Added `openfl_stage3d_skip_idle` define to skip frames in which neither a `Stage3D` nor the display list has changed, instead of drawing both again.
 - Added code completion for the metadata of `Shader`, such as `@:glFragmentSource`, with Haxe 4.3 or newer.
 - Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.

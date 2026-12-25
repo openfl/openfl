@@ -939,7 +939,9 @@ class Sound extends EventDispatcher
 		@return A SoundChannel object, which you use to control the sound. This
 				method returns `null` if you have no sound card or if
 				you run out of available sound channels. The maximum number of
-				sound channels available at once is 32.
+				sound channels available at once is 32, like in Flash. Set the
+				`openfl_max_sound_channels` define to another number to change
+				that. The device may still have a lower limit of its own.
 
 		@see [Playing sounds](https://books.openfl.org/openfl-developers-guide/working-with-sound/playing-sounds.html)
 	**/

@@ -252,6 +252,26 @@ class SoundMixerTest extends Test
 		return Sound.fromAudioBuffer(buffer);
 	}
 
+	public function test_maximumOfChannels()
+	{
+		var maximum = #if openfl_max_sound_channels Std.parseInt(haxe.macro.Compiler.getDefine("openfl_max_sound_channels")) #else 32 #end;
+		var silence = sound(44100, 200, function(i) return 0, function(i) return 0);
+		var channels = SoundMixer.__soundChannels;
+
+		// All but one of the channels are taken
+		SoundMixer.__soundChannels = [for (i in 0...maximum - 1) null];
+		var last = silence.play();
+		var over = silence.play();
+		if (last != null) last.stop();
+		var again = silence.play();
+		if (again != null) again.stop();
+		SoundMixer.__soundChannels = channels;
+
+		Assert.notNull(last);
+		Assert.isNull(over);
+		Assert.notNull(again);
+	}
+
 	private function wave():{left:Array<Int>, right:Array<Int>}
 	{
 		var output = new ByteArray();

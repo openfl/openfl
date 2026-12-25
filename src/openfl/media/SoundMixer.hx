@@ -1,6 +1,9 @@
 package openfl.media;
 
 #if !flash
+#if openfl_max_sound_channels
+import haxe.macro.Compiler;
+#end
 import openfl.errors.ArgumentError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
@@ -23,7 +26,11 @@ import lime.media.AudioManager;
 @:access(openfl.media.SoundChannel)
 @:final class SoundMixer
 {
+	#if openfl_max_sound_channels
+	@:noCompletion private static var MAX_ACTIVE_CHANNELS:Int = Std.parseInt(Compiler.getDefine("openfl_max_sound_channels"));
+	#else
 	@:noCompletion private static inline var MAX_ACTIVE_CHANNELS:Int = 32;
+	#end
 	// How much of the sound computeSpectrum() looks at, what it writes for each side, and the points of its transform,
 	// which takes what it looks at followed by silence
 	@:noCompletion private static inline var SPECTRUM_SAMPLES:Int = 512;
