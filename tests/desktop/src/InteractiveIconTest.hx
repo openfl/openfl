@@ -171,7 +171,8 @@ class InteractiveIconTest extends Test
 		icon().bitmaps = [new BitmapData(16, 16)];
 		var disposed = new BitmapData(16, 16);
 		disposed.dispose();
-		var wrongs:Array<Dynamic> = [null, "a", disposed];
+		// HashLink lets no String into an array of BitmapData
+		var wrongs:Array<Dynamic> = [null, #if !hl "a", #end disposed];
 
 		#if flash
 		raises(2007, "Error #2007: Parameter bitmaps must be non-null.", function() icon().bitmaps = null);
