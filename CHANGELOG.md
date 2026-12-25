@@ -88,6 +88,7 @@ Changelog
 - Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.
 - Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.
 - Improved performance of `Graphics` by reducing allocations.
+- Improved performance of uploading bitmaps on HTML5 with `openfl_power_of_two` when their size is a power of two already.
 - Improved speed of code completion in projects that embed files with `@:bitmap` and `@:sound`, which were read and encoded for it.
 - Fixed `videoCodec` on `NetStream`, which was named `videoCode` by mistake. The old name still works, but is deprecated.
 - Fixed `close()` on `Loader`, which only logged that it is not implemented. It now ends the load in progress, without more events.

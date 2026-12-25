@@ -491,6 +491,40 @@ class BitmapDataTest extends Test
 	}
 	#end
 
+	#if !(js && html5 && openfl_power_of_two)
+	@Ignored
+	#end
+	public function test_textureWithPowerOfTwo()
+	{
+		#if (js && html5 && openfl_power_of_two)
+		// with this define, textures have sizes that are powers of two, and an image that has one is taken as it is
+		var context = openfl.Lib.current.stage != null ? openfl.Lib.current.stage.context3D : null;
+		if (context == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		for (size in [[64, 32, 64, 32, 0], [65, 32, 128, 32, 1], [64, 33, 64, 64, 1]])
+		{
+			var bitmapData = new BitmapData(size[0], size[1], true, 0xFFFF0000);
+			var image:Dynamic = bitmapData.image;
+			var clone:Dynamic = image.clone;
+			var clones = 0;
+			image.clone = function():Dynamic
+			{
+				clones++;
+				return Reflect.callMethod(image, clone, []);
+			};
+			bitmapData.getTexture(context);
+			Assert.equals(size[4], clones, "clones of " + size);
+			Assert.equals(size[2], @:privateAccess bitmapData.__textureWidth);
+			Assert.equals(size[3], @:privateAccess bitmapData.__textureHeight);
+			Assert.equals(size[0], bitmapData.width);
+		}
+		#end
+	}
+
 	#if flash
 	@Ignored
 	#end
