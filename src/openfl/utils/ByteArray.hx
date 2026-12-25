@@ -1982,6 +1982,24 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		writeBytes(bytes);
 	}
 
+	#if !cpp
+	// Haxe's serializer knows Bytes but not what extends it: it writes the fields one by one, or cannot at all.
+	// On C++ that worked, and files that are written the same way can be read by older versions
+	@:keep @:noCompletion private function hxSerialize(serializer:haxe.Serializer):Void
+	{
+		serializer.serialize(sub(0, __length));
+	}
+
+	@:keep @:noCompletion private function hxUnserialize(unserializer:haxe.Unserializer):Void
+	{
+		__fromBytes(unserializer.unserialize());
+		endian = defaultEndian;
+		objectEncoding = defaultObjectEncoding;
+		position = 0;
+		__shareable = false;
+	}
+	#end
+
 	@:noCompletion private function __fromBytes(bytes:Bytes):Void
 	{
 		__setData(bytes);

@@ -199,6 +199,39 @@ class SharedObjectTest extends Test
 	}
 
 	#if !flash
+	public function test_byteArray()
+	{
+		for (encoding in [ObjectEncoding.HXSF, ObjectEncoding.AMF3])
+		{
+			var sharedObject = reopen("so4");
+			sharedObject.clear();
+			sharedObject.objectEncoding = encoding;
+			var bytes = new ByteArray();
+			for (i in 0...300) bytes.writeByte(i);
+			bytes.endian = LITTLE_ENDIAN;
+			sharedObject.data.bytes = bytes;
+			sharedObject.data.after = 1;
+			Assert.isTrue(sharedObject.flush() == FLUSHED);
+			Assert.isTrue((sharedObject.size : Int) < 1000);
+
+			var data = reopen("so4").data;
+			var copy:ByteArray = data.bytes;
+			Assert.equals(1, data.after);
+			Assert.equals(300, (copy.length : Int));
+			Assert.equals(0, (copy.position : Int));
+			copy.position = 254;
+			Assert.equals(254, copy.readUnsignedByte());
+			Assert.equals(255, copy.readUnsignedByte());
+			Assert.equals(0, copy.readUnsignedByte());
+			// and it can grow as any other
+			copy.position = 300;
+			copy.writeInt(0x01020304);
+			copy.position = 300;
+			Assert.equals(0x01020304, copy.readInt());
+			reopen("so4").clear();
+		}
+	}
+
 	public function test_flush_what_AMF_cannot_hold()
 	{
 		for (encoding in [ObjectEncoding.AMF3, ObjectEncoding.AMF0])
