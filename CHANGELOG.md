@@ -81,6 +81,7 @@ Changelog
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed `BevelFilter` when it is accessed by the macro context.
+- Fixed `BitmapData.fromBytes()` and `BitmapData.loadFromBytes()` crashing with Lime versions before 8.2.3 when the `ByteArray` is empty.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `FileStream` throwing an error on HashLink when writing an empty `ByteArray`.
