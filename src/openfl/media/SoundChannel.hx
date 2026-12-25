@@ -9,6 +9,8 @@ import lime.media.AudioSource;
 #if (js && html5)
 import openfl.events.SampleDataEvent;
 import js.html.audio.AudioProcessingEvent;
+import js.html.audio.ChannelMergerNode;
+import js.html.audio.ChannelSplitterNode;
 import js.html.audio.GainNode;
 import js.html.audio.ScriptProcessorNode;
 import openfl.utils.ByteArray;
@@ -242,8 +244,8 @@ import lime.utils.Int16Array;
 				__processor = webAudioContext.createScriptProcessor(__sampleDataEvent.getBufferSize(), 0, 2);
 
 				// Each side has a volume of its own
-				var splitter = webAudioContext.createChannelSplitter(2);
-				var merger = webAudioContext.createChannelMerger(2);
+				var splitter:ChannelSplitterNode = webAudioContext.createChannelSplitter(2);
+				var merger:ChannelMergerNode = webAudioContext.createChannelMerger(2);
 				__leftGain = webAudioContext.createGain();
 				__rightGain = webAudioContext.createGain();
 				__updateSampleDataVolume();

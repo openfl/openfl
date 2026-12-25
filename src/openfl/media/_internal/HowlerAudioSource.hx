@@ -1,6 +1,8 @@
 package openfl.media._internal;
 
 #if (js && html5 && lime_howlerjs)
+import js.html.audio.ChannelMergerNode;
+import js.html.audio.ChannelSplitterNode;
 import js.html.audio.GainNode;
 import lime._internal.backend.html5.HTML5AudioSource;
 import lime.math.Vector4;
@@ -92,8 +94,8 @@ class HowlerAudioSource extends HTML5AudioSource
 		if (panner == null || panner != sound._panner)
 		{
 			var context = Howler.ctx;
-			var splitter = context.createChannelSplitter(2);
-			var merger = context.createChannelMerger(2);
+			var splitter:ChannelSplitterNode = context.createChannelSplitter(2);
+			var merger:ChannelMergerNode = context.createChannelMerger(2);
 			leftGain = context.createGain();
 			rightGain = context.createGain();
 

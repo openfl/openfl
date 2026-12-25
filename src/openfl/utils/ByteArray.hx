@@ -2175,7 +2175,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	var length(get, set):UInt;
 	var objectEncoding:ObjectEncoding;
 	var position(get, set):UInt;
-	@:require(flash11_4) var shareable(get, set):Bool;
+	var shareable(get, set):Bool;
 	private static function get_defaultObjectEncoding():ObjectEncoding;
 	private function get_bytesAvailable():UInt;
 	private function get_endian():Endian;
@@ -2193,8 +2193,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function new();
 
-	@:noCompletion @:dox(hide) @:require(flash11_4) public function atomicCompareAndSwapIntAt(byteIndex:Int, expectedValue:Int, newValue:Int):Int;
-	@:noCompletion @:dox(hide) @:require(flash11_4) public function atomicCompareAndSwapLength(expectedLength:Int, newLength:Int):Int;
+	@:noCompletion @:dox(hide) #if flash @:require(flash11_4) #end public function atomicCompareAndSwapIntAt(byteIndex:Int, expectedValue:Int, newValue:Int):Int;
+	@:noCompletion @:dox(hide) #if flash @:require(flash11_4) #end public function atomicCompareAndSwapLength(expectedLength:Int, newLength:Int):Int;
 
 	/**
 		Clears the contents of the byte array and resets the `length`
@@ -2475,6 +2475,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		@throws EOFError There is not sufficient data available to read.
 	**/
 	public function readUTFBytes(length:UInt):String;
+	#if !flash
+	@:noCompletion private function __readText(length:Int):String;
+	#end
 
 	/**
 		Reads an unsigned byte from the byte stream.
