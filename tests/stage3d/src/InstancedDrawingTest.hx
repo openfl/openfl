@@ -1303,7 +1303,9 @@ class InstancedDrawingTest extends Test
 				#end
 
 				other.enableErrorChecking = true;
+				Assert.notEquals("Disposed", other.driverInfo);
 				other.dispose(false);
+				Assert.equals("Disposed", other.driverInfo);
 				#if !flash
 				Assert.isFalse(gl.isBuffer(idBuffer));
 				#end

@@ -124,6 +124,7 @@ Changelog
 - Added default fonts to webassembly target.
 - Added `...rest` argument to `push()`, `unshift()`, and `splice()` on `Vector` in npm version.
 - Improved performance of `Vector` iterators, `EventDispatcher`, `Graphics`, `Socket`, and vertex and index buffer uploads by reducing allocations.
+- Improved performance of growing a `ByteArray` on Neko target.
 - Fixed `Event.INVOKE` not being dispatched when a listener was added after the first frame.
 - Fixed `sandboxType` on `Security` to return `APPLICATION` on native targets, and `REMOTE` or `LOCAL_WITH_FILE` on HTML5 target.
 - Fixed `exactSettings` on `Security` to be `true` by default, as documented.
@@ -146,6 +147,7 @@ Changelog
 - Fixed fills and strokes in `Graphics` not closing or not starting at the right position when `moveTo()` is omitted.
 - Fixed extra line drawn by `Graphics` after `drawRect()`, `drawCircle()`, and similar methods with a fill.
 - Fixed draw commands in `Graphics` changing when a `Matrix` or `Vector` parameter is modified and used again.
+- Fixed `readGraphicsData()` on `Graphics` returning the arrays of a gradient instead of copies, and throwing an exception for a bitmap or gradient fill without a matrix.
 - Fixed many issues with `scale9Grid`, including negative scale, hit tests, gradients, `drawTriangles()`, `drawQuads()`, and grids with `x` or `y` that isn't `0.0`.
 - Fixed linear gradients with a skewed matrix, and radial gradients with an elliptical matrix on native targets that use Cairo.
 - Fixed intersecting fills and color transforms when `Graphics` is rendered in hardware.
@@ -154,6 +156,7 @@ Changelog
 - Fixed `draw()` on `BitmapData` for sources that are scaled to `0.0`, sources that are transformed, and `TextField`.
 - Fixed `alpha` on `GlowFilter` and `DropShadowFilter` when there is more than one blur pass.
 - Fixed `totalGPUMemory` on `Context3D` to count the resources of the context only.
+- Fixed `driverInfo` on `Context3D` to be `Disposed` after the context is disposed, like Flash.
 - Fixed updating `contentsScaleFactor` on `Stage` and the size of `Stage3D` when a window moves to a screen with a different scale.
 - Fixed negative `width` and `height` on `TextField`, which are now ignored.
 - Fixed `textWidth` on `TextField` including indents and margins.
