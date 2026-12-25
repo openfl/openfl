@@ -6,6 +6,8 @@ import openfl.text.engine.FontDescription;
 import openfl.text.engine.FontLookup;
 import openfl.text.engine.FontPosture;
 import openfl.text.engine.FontWeight;
+import openfl.text.engine.TextBlock;
+import openfl.text.engine.TextElement;
 import utest.Assert;
 
 /**
@@ -78,6 +80,29 @@ class EmbeddedFontTest extends EngineTest
 		// AIR finds no font here. As in a TextField, OpenFL takes the fonts of the program too
 		assertMetrics(SERIF, "Noto Serif", FontLookup.DEVICE);
 		assertMetrics(MISSING, "", FontLookup.DEVICE);
+	}
+
+	public function test_registeredAgain()
+	{
+		// A font that nothing uses any more is collected. With Lime before 8.4 that crashed
+		var widths = [];
+		for (i in 0...60)
+		{
+			@:privateAccess Font.__registeredFonts = fonts.copy();
+			Font.registerFont(NotoSerif);
+			var format = new ElementFormat(new FontDescription("Noto Serif", FontWeight.NORMAL, FontPosture.NORMAL, FontLookup.EMBEDDED_CFF), 20);
+			var width = new TextBlock(new TextElement("mm mm", format)).createTextLine(null, 1000).textWidth;
+			if (widths.indexOf(width) == -1) widths.push(width);
+			#if neko
+			neko.vm.Gc.run(true);
+			#elseif cpp
+			cpp.vm.Gc.run(true);
+			#elseif hl
+			hl.Gc.major();
+			#end
+		}
+		Assert.equals(1, widths.length);
+		Assert.isTrue(widths[0] > 0);
 	}
 
 	public function test_isFontCompatible()

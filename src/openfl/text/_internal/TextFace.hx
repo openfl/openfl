@@ -9,6 +9,9 @@ import lime.text.Font as LimeFont;
 #end
 #if (lime_cffi && !macro)
 import lime.text.harfbuzz.HBFTFont;
+#if (lime < "8.4.0")
+import lime._internal.backend.native.NativeCFFI;
+#end
 #end
 #if lime_cairo
 import lime.graphics.cairo.CairoFontFace;
@@ -31,6 +34,7 @@ import js.html.CanvasRenderingContext2D;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(lime._internal.backend.native.NativeCFFI)
 @:access(lime.text.Font)
 @:access(openfl.text.Font)
 @:access(openfl.text._internal.TextEngine)
@@ -419,7 +423,7 @@ class TextFace
 		font.__setSize(unitsPerEM);
 		if (__hbFont == null)
 		{
-			__hbFont = new HBFTFont(font);
+			__hbFont = __createHBFont();
 			__hbFont.loadFlags = LOAD_NO_HINTING;
 		}
 		return __hbFont;
@@ -429,9 +433,21 @@ class TextFace
 	private function __getHintedFont(size:Int):HBFTFont
 	{
 		font.__setSize(size);
-		var hbFont = new HBFTFont(font);
+		var hbFont = __createHBFont();
 		hbFont.loadFlags = LOAD_TARGET_MONO;
 		return hbFont;
+	}
+
+	private function __createHBFont():HBFTFont
+	{
+		#if (lime >= "8.4.0")
+		return new HBFTFont(font);
+		#else
+		// Before Lime 8.4 a font frees its face when it is collected, though HarfBuzz still has a
+		// reference to it, and HarfBuzz crashed when it let go of that later. This one takes none:
+		// it is only used by this class, which has the font
+		return NativeCFFI.lime_hb_ft_font_create(font.src);
+		#end
 	}
 
 	// Lime has the metrics in a font's hhea table. Flash takes them from OS/2, and the heights of fields from VDMX
