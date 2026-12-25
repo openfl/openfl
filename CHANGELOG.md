@@ -1,7 +1,7 @@
 Changelog
 =========
 
-9.5.3 (??/??/2026)
+9.5.3 (12/24/2026)
 ------------------
 
 - Fixed a warning that Lime 8.4 may not be compatible with OpenFL.
