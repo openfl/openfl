@@ -22,7 +22,10 @@ class NoWindowTest extends Test
 
 		#if hl
 		// Sys.programPath() is not the program there, but its code
-		var program = lime.system.System.applicationDirectory + lime.app.Application.current.meta.get("file");
+		var directory = lime.system.System.applicationDirectory;
+		// On macOS that is where the files of the program are
+		if (Sys.systemName() == "Mac") directory += "../MacOS/";
+		var program = directory + lime.app.Application.current.meta.get("file");
 		if (Sys.systemName() == "Windows") program += ".exe";
 		#else
 		var program = Sys.programPath();
