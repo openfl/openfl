@@ -44,6 +44,7 @@ import openfl.media.StageVideo;
 import openfl.media.StageVideoAvailability;
 import openfl.media.StageVideoAvailabilityReason;
 import openfl.system.Capabilities;
+import openfl.system.IME;
 import openfl.text.TextField;
 import openfl.ui.GameInput;
 import openfl.ui.Keyboard;
@@ -216,6 +217,7 @@ typedef Element = Dynamic;
 @:access(openfl.events.StageVideoAvailabilityEvent)
 @:access(openfl.events.UncaughtErrorEvents)
 @:access(openfl.media.StageVideo)
+@:access(openfl.system.IME)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Point)
 @:access(openfl.ui.GameInput)
@@ -2960,12 +2962,44 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 	@:noCompletion private function __onLimeTextEdit(window:Window, text:String, start:Int, length:Int):Void
 	{
-		// if (this.window == null || this.window != window) return;
+		if (this.window == null || this.window != window) return;
+
+		if (__uncaughtErrorEvents.__enabled)
+		{
+			try
+			{
+				IME.__updateComposition(this, text, start, length);
+			}
+			catch (e:Dynamic)
+			{
+				__handleError(e);
+			}
+		}
+		else
+		{
+			IME.__updateComposition(this, text, start, length);
+		}
 	}
 
 	@:noCompletion private function __onLimeTextInput(window:Window, text:String):Void
 	{
 		if (this.window == null || this.window != window) return;
+
+		if (__uncaughtErrorEvents.__enabled)
+		{
+			try
+			{
+				IME.__commitComposition(this, text);
+			}
+			catch (e:Dynamic)
+			{
+				__handleError(e);
+			}
+		}
+		else
+		{
+			IME.__commitComposition(this, text);
+		}
 
 		var stack = new Array<DisplayObject>();
 
@@ -3069,6 +3103,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		{
 			this.window = null;
 		}
+
+		if (IME.__stage == this) IME.__endComposition("", false);
 
 		if (__contextStage == this)
 		{
@@ -4821,17 +4857,20 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		#if lime
 		if (window == null) return;
 		window.textInputEnabled = value;
-
-		#if (lime >= "8.0.0")
-		if (area != null)
-		{
-			var scale = window.scale;
-			var topLeft = __displayMatrix.transformPoint(area.topLeft);
-			var bottomRight = __displayMatrix.transformPoint(area.bottomRight);
-			window.setTextInputRect(new lime.math.Rectangle(topLeft.x / scale, topLeft.y / scale, (bottomRight.x - topLeft.x) / scale,
-				(bottomRight.y - topLeft.y) / scale));
-		}
+		if (area != null) __setTextInputArea(area);
 		#end
+	}
+
+	// Sets the area, on the stage, that text is entered in, beside which the window of an IME opens
+	@:noCompletion private function __setTextInputArea(area:Rectangle):Void
+	{
+		#if (lime >= "8.0.0")
+		if (window == null) return;
+		var scale = window.scale;
+		var topLeft = __displayMatrix.transformPoint(area.topLeft);
+		var bottomRight = __displayMatrix.transformPoint(area.bottomRight);
+		window.setTextInputRect(new lime.math.Rectangle(topLeft.x / scale, topLeft.y / scale, (bottomRight.x - topLeft.x) / scale,
+			(bottomRight.y - topLeft.y) / scale));
 		#end
 	}
 
