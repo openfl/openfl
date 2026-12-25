@@ -16,6 +16,7 @@ class Tests
 		runner.addCase(new ShaderParameterTypeTest());
 		runner.addCase(new ShaderPrecisionTest());
 		runner.addCase(new ShaderTest());
+		runner.addCase(new ShadowShaderTest());
 		Report.create(runner);
 		runner.run();
 	}

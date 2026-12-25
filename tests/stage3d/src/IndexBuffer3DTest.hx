@@ -141,6 +141,8 @@ class IndexBuffer3DTest extends Test
 
 		var gl = context3D.gl;
 		var buffer = context3D.createIndexBuffer(4);
+		// One may be left from a question about what this OpenGL does not know
+		gl.getError();
 
 		function size():Int
 		{

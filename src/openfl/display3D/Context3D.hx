@@ -276,6 +276,8 @@ import lime.math.Vector2;
 	@:noCompletion private var __frontBufferTexture:RectangleTexture;
 	// Whether present() was called since the two textures were made
 	@:noCompletion private var __hasFrontBuffer:Bool = false;
+	@:noCompletion private var __inputFormats:Array<Context3DVertexBufferFormat> = [];
+	@:noCompletion private var __inputOffsets:Array<Int> = [];
 	@:noCompletion private var __instancedArrays:Dynamic;
 	@:noCompletion private var __instanceIDBuffer:GLBuffer;
 	@:noCompletion private var __instanceIDCount:Int = 0;
@@ -1390,7 +1392,7 @@ import lime.math.Vector2;
 
 		for (i in 0...buffers.length)
 		{
-			if (buffers[i] != null) __setGLVertexAttribDivisor(i, buffers[i].__instancesPerElement);
+			if (buffers[i] != null) __setInstancesPerElement(i, buffers[i], buffers[i].__instancesPerElement);
 		}
 
 		var instanceIDLocation = __state.program.__instanceIDLocation;
@@ -1406,7 +1408,7 @@ import lime.math.Vector2;
 		// Other draws read every buffer once for each vertex
 		for (i in 0...buffers.length)
 		{
-			if (buffers[i] != null) __setGLVertexAttribDivisor(i, 0);
+			if (buffers[i] != null) __setInstancesPerElement(i, buffers[i], 0);
 		}
 
 		if (instanceIDLocation > -1)
@@ -2183,6 +2185,8 @@ import lime.math.Vector2;
 		if (index < 0) return;
 
 		__contextState.__vertexBuffers[index] = buffer;
+		__inputFormats[index] = format;
+		__inputOffsets[index] = bufferOffset;
 
 		if (buffer == null)
 		{
@@ -3179,6 +3183,15 @@ import lime.math.Vector2;
 		#end
 		var gl2:WebGL2RenderContext = cast gl;
 		gl2.vertexAttribDivisor(index, divisor);
+		#end
+	}
+
+	@:noCompletion private function __setInstancesPerElement(index:Int, buffer:VertexBuffer3D, instancesPerElement:Int):Void
+	{
+		__setGLVertexAttribDivisor(index, instancesPerElement);
+		#if !(js && html5)
+		// macOS reads the input as in the draw before, until it is set again
+		if (buffer.__instancesPerElement > 0) setVertexBufferAt(index, buffer, __inputOffsets[index], __inputFormats[index]);
 		#end
 	}
 

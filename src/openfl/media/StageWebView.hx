@@ -713,8 +713,8 @@ class StageWebView extends EventDispatcher
 
 		if (__hasFailed && url == __location) return;
 
-		// Lime asks about a string too when another one follows it, by the URL that WebView2 makes of it
-		if (__html != null && __isLoading && StringTools.startsWith(url, "data:")) return;
+		// Lime asks about a string too when another one follows it: by the URL that WebView2 makes of it, or as WebKit does
+		if (__html != null && __isLoading && (url == BLANK || StringTools.startsWith(url, "data:"))) return;
 
 		var event = new LocationChangeEvent(LocationChangeEvent.LOCATION_CHANGING, false, true, url);
 		dispatchEvent(event);

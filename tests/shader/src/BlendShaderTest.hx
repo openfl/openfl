@@ -876,6 +876,8 @@ class BlendShaderTest extends Test
 		bitmapData = drawFront(parent);
 		TestDrawing.equalPixels("ff00c800 ffff0000", bitmapData, 9, 6);
 		TestDrawing.equalPixels("ffff0000", bitmapData, 14, 9);
+		// which is not above the object
+		TestDrawing.equalPixels("ff00c800 ff00c800", bitmapData, 14, 0, true);
 		TestDrawing.equalPixels("ffff00ff ffff00ff ffff00ff ffff00ff", bitmapData, 14, 12, true);
 	}
 
