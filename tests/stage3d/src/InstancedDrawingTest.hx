@@ -270,7 +270,7 @@ class InstancedDrawingTest extends Test
 
 		var memory = context.totalGPUMemory;
 		var buffer = context.createVertexBufferForInstances(4, 3, 1);
-		Assert.isTrue(Std.isOfType(buffer, VertexBuffer3D));
+		Assert.isOfType(buffer, VertexBuffer3D);
 		Assert.equals(48, context.totalGPUMemory - memory);
 		buffer.dispose();
 		Assert.equals(0, context.totalGPUMemory - memory);
