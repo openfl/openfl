@@ -100,11 +100,20 @@ class URLStreamTest extends Test
 		#else
 		if (openfl.Lib.application == null && #if flash false #else true #end) return null;
 		var file = openfl.filesystem.File.applicationStorageDirectory.resolvePath("urlstream" + (nextFile++) + ".bin");
+		#if flash
 		var fileStream = new openfl.filesystem.FileStream();
 		fileStream.open(file, openfl.filesystem.FileMode.WRITE);
 		fileStream.writeBytes(createData());
 		fileStream.close();
-		return #if flash file.url #else file.nativePath #end;
+		return file.url;
+		#else
+		var data = createData();
+		sys.FileSystem.createDirectory(file.parent.nativePath);
+		var output = sys.io.File.write(file.nativePath, true);
+		output.writeFullBytes(data, 0, data.length);
+		output.close();
+		return file.nativePath;
+		#end
 		#end
 	}
 

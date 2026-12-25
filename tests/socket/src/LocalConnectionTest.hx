@@ -368,29 +368,36 @@ class LocalConnectionTest extends Test
 		bytes.writeUTF("abc");
 
 		connect(name, {
-			method: function(a:Dynamic, b:Dynamic, c:Dynamic, d:Dynamic, e:Dynamic, f:Dynamic, g:Dynamic, h:Dynamic)
+			method: function(a:Dynamic, b:Dynamic, c:Dynamic, d:Dynamic, e:Dynamic)
 			{
 				Assert.equals(1, a);
 				Assert.equals(1.5, b);
 				Assert.isTrue(c);
 				Assert.equals("text", d);
-				Assert.isNull(e);
-				Assert.same([1, 2], f);
-				Assert.notEquals(list, f);
-				Assert.equals("y", g.x);
-				Assert.equals(5, (cast h : ByteArray).length);
-				Assert.equals("abc", (cast h : ByteArray).readUTF());
+				Assert.equals(2, e);
 				log.push("called");
+			},
+			objects: function(a:Dynamic, b:Dynamic, c:Dynamic, d:Dynamic)
+			{
+				Assert.isNull(a);
+				Assert.same([1, 2], b);
+				Assert.notEquals(list, b);
+				Assert.equals("y", c.x);
+				Assert.equals(5, (cast d : ByteArray).length);
+				Assert.equals("abc", (cast d : ByteArray).readUTF());
+				log.push("called with objects");
 			}
 		});
 
 		var connection = sender(log);
-		connection.send(name, "method", 1, 1.5, true, "text", null, list, {x: "y"}, bytes);
+		// not more than five, which is all that it takes before Haxe 4.2
+		connection.send(name, "method", 1, 1.5, true, "text", 2);
+		connection.send(name, "objects", null, list, {x: "y"}, bytes);
 		// What was sent is what the arguments were then
 		list.push(3);
 		Assert.equals(0, log.length);
 
-		expect(async, log, ["status", "called"]);
+		expect(async, log, ["status", "called", "status", "called with objects"]);
 	}
 
 	@:timeout(5000)

@@ -1,6 +1,6 @@
 package;
 
-#if (sys || air)
+#if ((haxe4 && sys) || air)
 import openfl.errors.IOError;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;

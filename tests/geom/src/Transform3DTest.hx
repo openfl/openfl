@@ -607,7 +607,8 @@ class Transform3DTest extends Test
 	// Of the SWF file, not of the window, as AIR 32 measures it, or 500 with no window
 	private static function contentWidth():Float
 	{
-		return Lib.current.stage != null ? Lib.current.loaderInfo.width : 500;
+		var loaderInfo = Lib.current.stage != null ? Lib.current.loaderInfo : null;
+		return loaderInfo != null && loaderInfo.width > 0 && loaderInfo.height > 0 ? loaderInfo.width : 500;
 	}
 
 	// AIR tells the content's size once it has loaded the file, a frame later

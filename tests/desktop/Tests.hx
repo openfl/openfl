@@ -23,7 +23,7 @@ class Tests
 		#end
 		runner.addCase(new NativeDragEventTest());
 		runner.addCase(new NativeDragManagerTest());
-		#if (!flash && sys)
+		#if (haxe4 && !flash && sys)
 		runner.addCase(new NativeProcessTest());
 		#end
 		runner.addCase(new PrintJobTest());

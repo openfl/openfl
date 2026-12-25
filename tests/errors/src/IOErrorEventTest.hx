@@ -13,7 +13,7 @@ class IOErrorEventTest extends Test
 		Assert.equals("ioError", (IOErrorEvent.IO_ERROR : String));
 		Assert.equals("networkError", (IOErrorEvent.NETWORK_ERROR : String));
 		Assert.equals("verifyError", (IOErrorEvent.VERIFY_ERROR : String));
-		#if (sys || air)
+		#if ((haxe4 && sys) || air)
 		Assert.equals("standardInputIoError", (IOErrorEvent.STANDARD_INPUT_IO_ERROR : String));
 		#end
 	}

@@ -1,6 +1,6 @@
 package;
 
-#if (sys || air)
+#if ((haxe4 && sys) || air)
 import openfl.errors.IllegalOperationError;
 import openfl.events.PermissionEvent;
 import openfl.filesystem.File;

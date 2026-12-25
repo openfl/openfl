@@ -140,7 +140,7 @@ class MessageChannelTest extends Test
 		var copy:Dynamic = channel.receive();
 		Assert.isFalse(copiedInts == ints);
 		Assert.equals("4,5", copiedInts.join(","));
-		Assert.isTrue((copy is WorkerTest.WorkerTestObject));
+		Assert.isTrue(Type.getClass(copy) == WorkerTest.WorkerTestObject);
 		Assert.isFalse(copy == object);
 		Assert.equals("n", copy.name);
 		Assert.isTrue(copy.next == copy);

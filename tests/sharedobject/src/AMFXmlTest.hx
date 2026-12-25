@@ -57,7 +57,8 @@ class AMFXmlTest extends Test
 		for (value in [read(AMF3, "0b093c612f3e"), read(AMF3, "07093c612f3e"), read(AMF0, "0f000000043c612f3e")])
 		{
 			Assert.isTrue((value is Xml));
-			Assert.equals("<a/>", Std.string(value));
+			var xml:Xml = value;
+			Assert.equals("<a/>", xml.toString());
 		}
 	}
 

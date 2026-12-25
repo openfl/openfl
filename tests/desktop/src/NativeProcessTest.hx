@@ -1,6 +1,6 @@
 package;
 
-#if (!flash && sys)
+#if (haxe4 && !flash && sys)
 import haxe.io.BytesOutput;
 import openfl.desktop.NativeProcess;
 import openfl.errors.Error;

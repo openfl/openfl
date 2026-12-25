@@ -1446,10 +1446,14 @@ class StageWebViewTest extends Test
 		}
 
 		var file = directory.resolvePath(title + ".html");
+		#if sys
+		sys.io.File.saveContent(file.nativePath, html);
+		#else
 		var stream = new FileStream();
 		stream.open(file, FileMode.WRITE);
 		stream.writeUTFBytes(html);
 		stream.close();
+		#end
 		return file.url;
 		#else
 		return null;

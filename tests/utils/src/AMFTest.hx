@@ -404,7 +404,7 @@ class AMFTest extends Test
 		var buffer = new StringBuf();
 		buffer.add("a");
 
-		var vector = new Vector<Dynamic>();
+		var vector = new Vector<#if (haxe_ver >= 4.2) Dynamic #else Object #end>();
 		vector.push(haxe.ds.Option.None);
 
 		var enums = new haxe.ds.EnumValueMap<haxe.ds.Option<Int>, Dynamic>();
@@ -454,7 +454,7 @@ class AMFTest extends Test
 		// Flash throws an error for one, and OpenFL wrote it so that reading it was the error. It wrote null for
 		// each of these as a whole, which can be read, so the object is null in them
 		var external = new AMFExternalNameless();
-		var vector = new Vector<Dynamic>();
+		var vector = new Vector<#if (haxe_ver >= 4.2) Dynamic #else Object #end>();
 		vector.push(external);
 		var holder = new AMFHolder();
 		holder.held = external;
@@ -1348,7 +1348,7 @@ class AMFTest extends Test
 		}
 		Assert.equals(3, count);
 		Assert.equals(1, mixed["k"]);
-		#if (!flash && !openfljs)
+		#if (haxe4 && !flash && !openfljs)
 		var map:haxe.Constraints.IMap<Dynamic, Dynamic> = cast mixed;
 		var copied = map.copy();
 		copied.set("n", 1);
