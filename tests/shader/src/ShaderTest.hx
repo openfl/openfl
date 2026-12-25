@@ -21,6 +21,36 @@ class ShaderTest extends Test
 	}
 	#end
 
+	#if !flash
+	public function test_sourceFile()
+	{
+		var shader = new FileShader();
+		// the parameters of both files, and none from a comment
+		Assert.notNull(shader.tint);
+		Assert.notNull(shader.shift);
+		Assert.isFalse(Reflect.hasField(shader.data, "unused"));
+		Assert.isTrue(shader.glFragmentSource.indexOf("vec4(tint, 1.0)") > -1);
+		Assert.isTrue(shader.glVertexSource.indexOf("gl_Position.xy += shift") > -1);
+		// #pragma header and #pragma body as in a source in the class
+		Assert.equals(-1, shader.glFragmentSource.indexOf("#pragma"));
+		Assert.isTrue(shader.glFragmentSource.indexOf("openfl_TextureCoordv") > -1);
+	}
+
+	public function test_sourceFile_parent()
+	{
+		// the source of the class goes before the file of its parent, whose other file is still used
+		var shader = new InlineOverFileShader();
+		Assert.equals(-1, shader.glFragmentSource.indexOf("tint"));
+		Assert.isTrue(shader.glFragmentSource.indexOf("vec4(1.0)") > -1);
+		Assert.isTrue(shader.glVertexSource.indexOf("gl_Position.xy += shift") > -1);
+
+		// and the file of the class before the source of its parent
+		var other = new FileOverInlineShader();
+		Assert.notNull(other.tint);
+		Assert.equals(-1, other.glFragmentSource.indexOf("vec4(1.0)"));
+	}
+	#end
+
 	public function test_new_()
 	{
 		var shader = new Shader();
@@ -233,6 +263,39 @@ private class CommentedShader extends GraphicsShader
 			gl_FragColor *= texture2D(image, openfl_TextureCoordv) * u_time;
 
 		}")
+	public function new()
+	{
+		super();
+	}
+}
+
+private class FileShader extends GraphicsShader
+{
+	// a path from the class path, as in @:bitmap
+	@:glVertexSourceFile("shaders/shift.vert")
+	@:glFragmentSourceFile("shaders/tint.frag")
+	public function new()
+	{
+		super();
+	}
+}
+
+private class InlineOverFileShader extends FileShader
+{
+	@:glFragmentSource("#pragma header
+
+		void main(void) {
+			gl_FragColor = vec4(1.0);
+		}")
+	public function new()
+	{
+		super();
+	}
+}
+
+private class FileOverInlineShader extends InlineOverFileShader
+{
+	@:glFragmentSourceFile("shaders/tint.frag")
 	public function new()
 	{
 		super();

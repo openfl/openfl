@@ -5,6 +5,8 @@ import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import sys.io.File;
+import sys.FileSystem;
 
 using haxe.macro.ExprTools;
 using haxe.macro.Tools;
@@ -30,21 +32,45 @@ class ShaderMacro
 		{
 			var name = type.toLowerCase();
 			__registerShaderMetadata('gl${type}Source', 'The $name shader, instead of that of the parent class');
+			__registerShaderMetadata('gl${type}SourceFile', 'A file with the $name shader, instead of that of the parent class', "Path to the file");
 			__registerShaderMetadata('gl${type}Header', 'Code for the #pragma header of the $name shader, after that of the parent class');
 			__registerShaderMetadata('gl${type}Body', 'Code for the #pragma body of the $name shader, after that of the parent class');
 		}
 	}
 
-	private static function __registerShaderMetadata(name:String, doc:String):Void
+	private static function __registerShaderMetadata(name:String, doc:String, param:String = "GLSL source code"):Void
 	{
 		Compiler.registerCustomMetadata({
 			metadata: ':$name',
 			doc: doc,
-			params: ["GLSL source code"],
+			params: [param],
 			targets: [ClassField]
 		}, "openfl");
 	}
 	#end
+
+	// The path is relative to the working directory or a class path, as in @:bitmap and @:font
+	private static function getFileContent(meta:MetadataEntry):String
+	{
+		var filePath:String = meta.params[0].getValue();
+		var path = filePath;
+
+		try
+		{
+			if (!FileSystem.exists(filePath))
+			{
+				path = Context.resolvePath(filePath);
+			}
+
+			// The compilation server compiles the class again when the file changes
+			Context.registerModuleDependency(Context.getLocalModule(), path);
+			return File.getContent(path);
+		}
+		catch (e:Dynamic)
+		{
+			return Context.error('Cannot read the shader source "$filePath"', meta.pos);
+		}
+	}
 
 	// Only the exact words are replaced, and drivers may ignore others without an error
 	private static function warnAboutPragma(source:String, type:String, pos:Position):Void
@@ -72,9 +98,6 @@ class ShaderMacro
 		var glFragmentSource:String = null;
 		var glVertexSource:String = null;
 
-		var glFragmentSourceFile = null;
-		var glVertexSourceFile = null;
-
 		for (field in fields)
 		{
 			for (meta in field.meta)
@@ -88,10 +111,10 @@ class ShaderMacro
 						glVertexSource = meta.params[0].getValue();
 
 					case "glFragmentSourceFile", ":glFragmentSourceFile":
-						glFragmentSourceFile = meta.params[0].getValue();
+						glFragmentSource = getFileContent(meta);
 
 					case "glVertexSourceFile", ":glVertexSourceFile":
-						glVertexSource = meta.params[0].getValue();
+						glVertexSource = getFileContent(meta);
 
 					case "glFragmentHeader", ":glFragmentHeader":
 						glFragmentHeader = meta.params[0].getValue();
@@ -133,10 +156,10 @@ class ShaderMacro
 							if (glVertexSource == null) glVertexSource = meta.params[0].getValue();
 
 						case "glFragmentSourceFile", ":glFragmentSourceFile":
-							if (glFragmentSourceFile == null) glFragmentSourceFile = meta.params[0].getValue();
+							if (glFragmentSource == null) glFragmentSource = getFileContent(meta);
 
 						case "glVertexSourceFile", ":glVertexSourceFile":
-							if (glVertexSourceFile == null) glVertexSourceFile = meta.params[0].getValue();
+							if (glVertexSource == null) glVertexSource = getFileContent(meta);
 
 						case "glFragmentHeader", ":glFragmentHeader":
 							glFragmentHeader = meta.params[0].getValue() + "\n" + glFragmentHeader;
@@ -156,30 +179,6 @@ class ShaderMacro
 			}
 
 			parent = parent.superClass != null ? parent.superClass.t.get() : null;
-		}
-
-		if (glVertexSourceFile != null)
-		{
-			try
-			{
-				glVertexSource = sys.io.File.getContent(glVertexSourceFile);
-			}
-			catch (e:Dynamic)
-			{
-				Context.fatalError('Cannot load shader from file: ${e}', Context.currentPos());
-			}
-		}
-
-		if (glFragmentSourceFile != null)
-		{
-			try
-			{
-				glFragmentSource = sys.io.File.getContent(glFragmentSourceFile);
-			}
-			catch (e:Dynamic)
-			{
-				Context.fatalError('Cannot load shader from file: ${e}', Context.currentPos());
-			}
 		}
 
 		if (glVertexSource != null || glFragmentSource != null)
