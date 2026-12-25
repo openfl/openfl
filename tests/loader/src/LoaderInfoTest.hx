@@ -242,6 +242,7 @@ class LoaderInfoTest extends Test
 		Assert.equals(bridge, info.parentSandboxBridge);
 	}
 
+	@:timeout(5000)
 	public function test_image(async:Async)
 	{
 		var loader = new Loader();

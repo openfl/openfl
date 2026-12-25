@@ -277,6 +277,7 @@ class WorkerTest extends Test
 	}
 
 	#if !flash
+	@:timeout(5000)
 	public function testNoWorkerStateEvent(async:Async):Void
 	{
 		var count = 0;

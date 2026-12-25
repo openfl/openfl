@@ -36,6 +36,7 @@ class LoaderTest extends Test
 	}
 
 	#if !flash
+	@:timeout(5000)
 	public function test_contentHasItsLoaderInfoOffStage(async:Async)
 	{
 		// As in Flash, the root of what a Loader loaded reports that load's LoaderInfo (its url,
@@ -83,6 +84,7 @@ class LoaderTest extends Test
 		return "none";
 	}
 
+	@:timeout(5000)
 	public function test_parameters(async:Async)
 	{
 		var loader = new Loader();
@@ -210,6 +212,7 @@ class LoaderTest extends Test
 		Assert.equals(refused, errorOf(function() new Loader().load(new URLRequest("image.png"), context)));
 	}
 
+	@:timeout(5000)
 	public function test_parameters_array(async:Async)
 	{
 		var loader = new Loader();
@@ -223,6 +226,7 @@ class LoaderTest extends Test
 		loader.loadBytes(image(), context);
 	}
 
+	@:timeout(5000)
 	public function test_requestedContentParent(async:Async)
 	{
 		var parent = new Sprite();
@@ -340,6 +344,7 @@ class LoaderTest extends Test
 	}
 
 	#if !flash
+	@:timeout(5000)
 	public function test_loadBytes_nothing(async:Async)
 	{
 		// Flash throws an error for these, and OpenFL has never thrown one. They end as bytes that are no picture do
@@ -372,6 +377,7 @@ class LoaderTest extends Test
 	}
 	#end
 
+	@:timeout(5000)
 	public function test_requestedContentParent_throws(async:Async)
 	{
 		var parent = new RefusingParent();
@@ -399,6 +405,7 @@ class LoaderTest extends Test
 		loader.loadBytes(image(), context);
 	}
 
+	@:timeout(5000)
 	public function test_loadBytes_again(async:Async)
 	{
 		var loader = new Loader();

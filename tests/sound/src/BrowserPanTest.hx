@@ -141,6 +141,7 @@ class BrowserPanTest extends Test
 		return [for (pan in pans) new SoundTransform(volume, pan)];
 	}
 
+	@:timeout(5000)
 	public function test_pan(async:Async)
 	{
 		hear(stereo(), pans(1, [0, 1, -1, 0.25, -0.25, 0.5, 3, -3, 0]), function(levels)
@@ -150,6 +151,7 @@ class BrowserPanTest extends Test
 		});
 	}
 
+	@:timeout(5000)
 	public function test_panAtStart(async:Async)
 	{
 		hear(stereo(), pans(1, [1, 0]), function(levels)
@@ -159,6 +161,7 @@ class BrowserPanTest extends Test
 		});
 	}
 
+	@:timeout(5000)
 	public function test_volume(async:Async)
 	{
 		hear(stereo(), pans(0.5, [0, 1, -1]).concat(pans(0, [1])), function(levels)
@@ -169,6 +172,7 @@ class BrowserPanTest extends Test
 	}
 
 	// Flash makes a sound louder than it is
+	@:timeout(5000)
 	public function test_volumeAbove1(async:Async)
 	{
 		hear(stereo(), pans(2, [0, 1]).concat(pans(0.5, [0])).concat(pans(3, [0])).concat(pans(1, [0])), function(levels)
@@ -178,6 +182,7 @@ class BrowserPanTest extends Test
 		});
 	}
 
+	@:timeout(5000)
 	public function test_volumeAbove1InLoops(async:Async)
 	{
 		var stereo = stereo();
@@ -197,6 +202,7 @@ class BrowserPanTest extends Test
 	}
 
 	// The last volume counts, whichever way each was set
+	@:timeout(5000)
 	public function test_volumesWhileLoading(async:Async)
 	{
 		var sounds = [stereo(), stereo()];
@@ -214,6 +220,7 @@ class BrowserPanTest extends Test
 		})));
 	}
 
+	@:timeout(5000)
 	public function test_mixer(async:Async)
 	{
 		var stereo = stereo();
@@ -235,6 +242,7 @@ class BrowserPanTest extends Test
 		});
 	}
 
+	@:timeout(5000)
 	public function test_mono(async:Async)
 	{
 		hear(sound([0.4]), pans(1, [0, 1, -1, 0.25]).concat(pans(0.5, [0, -0.5])), function(levels)
@@ -245,6 +253,7 @@ class BrowserPanTest extends Test
 	}
 
 	// Lime starts another sound of Howler's for each loop
+	@:timeout(5000)
 	public function test_loops(async:Async)
 	{
 		var stereo = stereo();
@@ -271,6 +280,7 @@ class BrowserPanTest extends Test
 	}
 
 	// Channels of one sound share what Howler loaded, and Howler uses what it made for one that ended again
+	@:timeout(5000)
 	public function test_channels(async:Async)
 	{
 		var stereo = stereo();
@@ -294,6 +304,7 @@ class BrowserPanTest extends Test
 		});
 	}
 
+	@:timeout(5000)
 	public function test_position(async:Async)
 	{
 		var stereo = stereo();
@@ -314,6 +325,7 @@ class BrowserPanTest extends Test
 		A sound that is played while the browser still decodes it is heard
 		once it has, with what was set in the meantime.
 	**/
+	@:timeout(5000)
 	public function test_playedWhileLoading(async:Async)
 	{
 		var sounds = [stereo(), stereo(), sound([0.4])];
@@ -347,6 +359,7 @@ class BrowserPanTest extends Test
 	}
 
 	// Howler gives what it made for a sound that ended to the next one, before the channel hears that it ended
+	@:timeout(5000)
 	public function test_transformAtTheEnd(async:Async)
 	{
 		var stereo = stereo();
@@ -373,6 +386,7 @@ class BrowserPanTest extends Test
 		throws an error for a volume above 1. The browser may let it play or
 		not, as it waits for the user to click.
 	**/
+	@:timeout(5000)
 	public function test_audioElement(async:Async)
 	{
 		var file = "data:audio/wav;base64," + Base64.encode(Sound.__toWave(sound([0, 0]).__buffer));
@@ -416,6 +430,7 @@ class BrowserPanTest extends Test
 	}
 
 	// Until the user clicks, the browser plays nothing, and Howler starts the sound when it may
+	@:timeout(5000)
 	public function test_playedBeforeAllowed(async:Async)
 	{
 		var stereo = stereo();

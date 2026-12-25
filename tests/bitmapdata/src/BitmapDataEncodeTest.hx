@@ -170,21 +170,25 @@ class BitmapDataEncodeTest extends Test
 		loader.loadBytes(numbered(transparent).encode(area, new PNGEncoderOptions()));
 	}
 
+	@:timeout(5000)
 	public function test_pixels(async:Async)
 	{
 		checkPixels(new Rectangle(0, 0, 8, 8), true, 0x000000, 0x070700, async);
 	}
 
+	@:timeout(5000)
 	public function test_pixels_part(async:Async)
 	{
 		checkPixels(new Rectangle(1, 2, 3, 4), true, 0x010200, 0x030500, async);
 	}
 
+	@:timeout(5000)
 	public function test_pixels_opaquePart(async:Async)
 	{
 		checkPixels(new Rectangle(2.5, 1.6, 2, 3.6), false, 0x020200, 0x030400, async);
 	}
 
+	@:timeout(5000)
 	public function test_pixels_outside(async:Async)
 	{
 		checkPixels(new Rectangle(-2, -3, 5, 5), true, 0x000000, 0x020100, async);

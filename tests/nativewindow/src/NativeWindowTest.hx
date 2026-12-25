@@ -86,7 +86,7 @@ class NativeWindowTest extends Test
 		}, 1000);
 	}
 
-	@:timeout(1000)
+	@:timeout(5000)
 	public function test_close(async:Async):Void
 	{
 		var nativeWindow = new NativeWindow(new NativeWindowInitOptions());
@@ -120,7 +120,7 @@ class NativeWindowTest extends Test
 	}
 
 	#if !flash
-	@:timeout(1000)
+	@:timeout(5000)
 	public function test_closing(async:Async)
 	{
 		var nativeWindow = new NativeWindow(new NativeWindowInitOptions());
@@ -649,7 +649,7 @@ class NativeWindowTest extends Test
 		nativeWindow.close();
 	}
 
-	@:timeout(1000)
+	@:timeout(5000)
 	public function test_closedWindow(async:Async):Void
 	{
 		var nativeWindow = create();

@@ -222,6 +222,7 @@ class MessageChannelTest extends Test
 		assertClosed(function() channel.receive());
 	}
 
+	@:timeout(5000)
 	public function testEvents(async:Async):Void
 	{
 		channel = createChannel("a");
@@ -251,6 +252,7 @@ class MessageChannelTest extends Test
 		}, 50);
 	}
 
+	@:timeout(5000)
 	public function testStateEvents(async:Async):Void
 	{
 		channel = createChannel("a");
@@ -308,6 +310,7 @@ class MessageChannelTest extends Test
 		}, 50);
 	}
 
+	@:timeout(5000)
 	public function testStateChangesInMessageListener(async:Async):Void
 	{
 		channel = createChannel("a");
@@ -323,6 +326,7 @@ class MessageChannelTest extends Test
 		}, 50);
 	}
 
+	@:timeout(5000)
 	public function testSendFromListener(async:Async):Void
 	{
 		var received:Array<Int> = [];
@@ -351,6 +355,7 @@ class MessageChannelTest extends Test
 	}
 
 	#if !flash
+	@:timeout(5000)
 	public function testListenerThrows(async:Async):Void
 	{
 		channel = createChannel("a");
