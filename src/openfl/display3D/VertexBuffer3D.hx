@@ -169,6 +169,8 @@ class VertexBuffer3D
 		// TODO: Optimize more
 
 		var count = numVertices * __vertexSize;
+		// An empty array has no buffer on native targets
+		if (count <= 0) return;
 
 		var existingFloat32Array = __tempFloat32Array;
 
@@ -216,6 +218,8 @@ class VertexBuffer3D
 		// TODO: Optimize more
 
 		var count = numVertices * __vertexSize;
+		// An empty array has no buffer on native targets
+		if (count <= 0) return;
 
 		var existingFloat32Array = __tempFloat32Array;
 

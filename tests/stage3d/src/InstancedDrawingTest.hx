@@ -823,6 +823,53 @@ class InstancedDrawingTest extends Test
 		Assert.equals("4,0=FFFFFF", draw());
 	}
 
+	public function test_upload_ofNoVertices()
+	{
+		if (skip()) return;
+
+		context.setProgram(createProgram(MOVE_WHITE));
+
+		for (method in ["vector", "array", "bytes"])
+		{
+			function upload(buffer:VertexBuffer3D, data:Array<Float>, startVertex:Int, numVertices:Int):Void
+			{
+				switch (method)
+				{
+					case "vector":
+						buffer.uploadFromVector(Vector.ofArray(data), startVertex, numVertices);
+					case "array":
+						buffer.uploadFromArray(data, startVertex, numVertices);
+					default:
+						var bytes = new ByteArray();
+						bytes.endian = Endian.LITTLE_ENDIAN;
+						for (value in data)
+						{
+							bytes.writeFloat(value);
+						}
+						buffer.uploadFromByteArray(bytes, 0, startVertex, numVertices);
+				}
+			}
+
+			// It changes nothing, also as the first upload
+			var instances = context.createVertexBufferForInstances(2, 2, 1);
+			upload(instances, [0.5, 0], 0, 0);
+			upload(instances, [0.5, 0], 1, 0);
+			upload(instances, [0, 0, 0.25, 0], 0, 2);
+			context.setVertexBufferAt(1, instances, 0, FLOAT_2);
+			Assert.equals("0,0=FFFFFF 1,0=FFFFFF", drawInstanced(2));
+			upload(instances, [0.5, 0], 0, 0);
+			upload(instances, [0.5, 0], 1, 0);
+			Assert.equals("0,0=FFFFFF 1,0=FFFFFF", drawInstanced(2));
+
+			// The least there is to upload
+			instances = context.createVertexBufferForInstances(2, 1, 1);
+			upload(instances, [0, 0.25], 0, 2);
+			upload(instances, [0.5], 0, 1);
+			context.setVertexBufferAt(1, instances, 0, FLOAT_1);
+			Assert.equals("1,0=FFFFFF 2,0=FFFFFF", drawInstanced(2));
+		}
+	}
+
 	// A quad for each of the cells of the first two rows, whose number is also the number of the quad
 	private function setCells():Void
 	{
