@@ -60,6 +60,7 @@ Changelog
 - Added `registerCursor()` and `unregisterCursor()` to `Mouse`, with `MouseCursorData`. Requires Lime 8.4.
 - Added key codes for remote controls and television sets to `Keyboard`, and `KeyboardType`.
 - Added `IME`, `IMEConversionMode`, `IMEEvent`, `System.ime`, and the `openfl.text.ime` package, so that a component may show what the user composes with an input method editor in its own text. On native targets, `Capabilities.hasIME` is now `true`. HTML5 does not support them, because the browser shows the composition itself.
+- Added `TextSnapshot`, and the `textSnapshot` property of `DisplayObjectContainer`, to search the text of `StaticText` children.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.

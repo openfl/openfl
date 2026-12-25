@@ -46,6 +46,7 @@ import openfl.media.StageVideoAvailabilityReason;
 import openfl.system.Capabilities;
 import openfl.system.IME;
 import openfl.text.TextField;
+import openfl.text.TextSnapshot;
 import openfl.ui.GameInput;
 import openfl.ui.Keyboard;
 import openfl.ui.Mouse;
@@ -5135,6 +5136,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private override function get_tabEnabled():Bool
 	{
 		return false;
+	}
+
+	@:noCompletion private override function get_textSnapshot():TextSnapshot
+	{
+		throw new IllegalOperationError("Error #2071: The Stage class does not implement this property or method.", 2071);
 	}
 
 	@:noCompletion private function get_vsyncEnabled():Bool
