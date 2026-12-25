@@ -12,6 +12,11 @@ import haxe.ds.StringMap;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class ShapeCache
 {
+	// How many words are kept, apart from those of the text that was laid out last
+	private static inline var LIMIT:Int = 256;
+
+	private var __count:Int = 0;
+	private var __previous:ShapeCache;
 	private var __shortWordMap:StringMap<StringMap< #if (html5 && js) Array<Float> #else Array<GlyphPosition> #end>>;
 	private var __longWordMap:StringMap<IntMap<CacheMeasurement>>;
 
@@ -33,6 +38,24 @@ class ShapeCache
 		return hash;
 	}
 
+	/**
+		To be called before a text is laid out. Once there are many words, those that neither the last text nor the
+		coming one uses are dropped, or a field whose text keeps changing, such as a clock, would keep every word it
+		has ever shown.
+	**/
+	public function trim():Void
+	{
+		if (__count <= LIMIT) return;
+
+		// cache() takes back what is still used
+		__previous = new ShapeCache();
+		__previous.__shortWordMap = __shortWordMap;
+		__previous.__longWordMap = __longWordMap;
+		__shortWordMap = new StringMap();
+		__longWordMap = new StringMap();
+		__count = 0;
+	}
+
 	public function cache(formatRange:TextFormatRange,
 			getPositions:#if (js && html5) Void->Array<Float>,
 		wordKey:String = null #else TextLayout #end):#if (js && html5) Array<Float> #else Array<GlyphPosition> #end
@@ -45,88 +68,66 @@ class ShapeCache
 		#if (!(js && html5))
 		var wordKey:String = getPositions.text;
 		#end
+
+		var positions = __get(wordKey, formatKey);
+
+		if (positions == null)
+		{
+			if (__previous != null) positions = __previous.__get(wordKey, formatKey);
+			if (positions == null) positions = #if (js && html5) getPositions() #else getPositions.positions #end;
+
+			__set(wordKey, formatKey, positions);
+			__count++;
+		}
+
+		return positions;
+	}
+
+	private function __get(wordKey:String, formatKey:String):#if (js && html5) Array<Float> #else Array<GlyphPosition> #end
+	{
 		if (wordKey.length > 15)
 		{
-			return __cacheLongWord(wordKey, formatKey, getPositions);
+			var formatMap = __longWordMap.get(formatKey);
+			var measurement = formatMap != null ? formatMap.get(hashFunction(wordKey)) : null;
+			return (measurement != null && measurement.exists(wordKey)) ? measurement.get(wordKey) : null;
 		}
-		else
-		{
-			return __cacheShortWord(wordKey, formatKey, getPositions);
-		}
+
+		var formatMap = __shortWordMap.get(formatKey);
+		return formatMap != null ? formatMap.get(wordKey) : null;
 	}
 
-	#if (js && html5)
-	private function __cacheShortWord(wordKey:String, formatKey:String, getPositions:Void->Array<Float>):Array<Float>
-	#else
-	private function __cacheShortWord(wordKey:String, formatKey:String, getPositions:TextLayout):Array<GlyphPosition>
-	#end
+	private function __set(wordKey:String, formatKey:String, positions:#if (js && html5) Array<Float> #else Array<GlyphPosition> #end):Void
 	{
-		if (__shortWordMap.exists(formatKey))
-		{
-			var formatMap = __shortWordMap.get(formatKey);
-			if (formatMap.exists(wordKey))
-			{
-				return formatMap.get(wordKey);
-			}
-			else
-			{
-				var positions = #if (js && html5) getPositions() #else getPositions.positions #end;
-				formatMap.set(wordKey, positions);
-				return positions;
-			}
-		}
-		else
-		{
-			var formatMap = new StringMap();
-			var positions = #if (js && html5) getPositions() #else getPositions.positions #end;
-
-			formatMap.set(wordKey, positions);
-			__shortWordMap.set(formatKey, formatMap);
-			return positions;
-		}
-	}
-
-	#if (js && html5)
-	private function __cacheLongWord(wordKey:String, formatKey:String, getPositions:Void->Array<Float>):Array<Float>
-	#else
-	private function __cacheLongWord(wordKey:String, formatKey:String, getPositions:TextLayout):Array<GlyphPosition>
-	#end
-	{
-		var hash = hashFunction(wordKey);
-		if (__longWordMap.exists(formatKey))
+		if (wordKey.length > 15)
 		{
 			var formatMap = __longWordMap.get(formatKey);
-			if (formatMap.exists(hash))
+			if (formatMap == null)
 			{
-				var measurement = formatMap.get(hash);
-				if (measurement.exists(wordKey))
-				{
-					return measurement.get(wordKey);
-				}
-				else
-				{
-					var positions = #if (js && html5) getPositions() #else getPositions.positions #end;
-					measurement.set(wordKey, positions);
-					return positions;
-				}
+				formatMap = new IntMap();
+				__longWordMap.set(formatKey, formatMap);
+			}
+
+			var hash = hashFunction(wordKey);
+			var measurement = formatMap.get(hash);
+			if (measurement == null)
+			{
+				formatMap.set(hash, new CacheMeasurement(wordKey, positions));
 			}
 			else
 			{
-				var positions = #if (js && html5) getPositions() #else getPositions.positions #end;
-				var measurement = new CacheMeasurement(wordKey, positions);
-				formatMap.set(hash, measurement);
-				return positions;
+				measurement.set(wordKey, positions);
 			}
 		}
 		else
 		{
-			var formatMap = new IntMap();
-			var positions = #if (js && html5) getPositions() #else getPositions.positions #end;
-			var measurement = new CacheMeasurement(wordKey, positions);
-			measurement.hash = hash;
-			formatMap.set(hash, measurement);
-			__longWordMap.set(formatKey, formatMap);
-			return positions;
+			var formatMap = __shortWordMap.get(formatKey);
+			if (formatMap == null)
+			{
+				formatMap = new StringMap();
+				__shortWordMap.set(formatKey, formatMap);
+			}
+
+			formatMap.set(wordKey, positions);
 		}
 	}
 }

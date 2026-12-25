@@ -329,7 +329,16 @@ class DOMTextField
 							{
 								anchorStyle += "color: #" + StringTools.hex(group.format.color & 0xFFFFFF, 6) + "; ";
 							}
-							text += "<a style='" + anchorStyle + "' href='" + group.format.url + "' target='" + group.format.target + "'>";
+
+							if (StringTools.startsWith(group.format.url, "event:"))
+							{
+								// This is no address for the browser: the text field dispatches the event of the link
+								text += "<a style='" + anchorStyle + "cursor: pointer;'>";
+							}
+							else
+							{
+								text += "<a style='" + anchorStyle + "' href='" + group.format.url + "' target='" + group.format.target + "'>";
+							}
 						}
 
 						if (!textField.__isHTML)
