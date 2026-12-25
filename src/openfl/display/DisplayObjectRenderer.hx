@@ -898,8 +898,10 @@ class DisplayObjectRenderer extends EventDispatcher
 						displayObject.__cacheBitmap.__bitmapData = displayObject.__cacheBitmapData;
 					}
 
-					parentRenderer.__blendMode = NORMAL;
-					parentRenderer.__setBlendMode(cacheBlendMode);
+					// The cache renderer has set the blend factors of the context they share, so they are set again,
+					// also when the blend mode is the same as before
+					parentRenderer.__blendMode = null;
+					parentRenderer.__setBlendMode(cacheBlendMode != null ? cacheBlendMode : NORMAL);
 					parentRenderer.__copyShader(childRenderer);
 
 					if (cacheRTT != null)
