@@ -800,7 +800,8 @@ private class OutboundPipe implements IDataOutput
 		{
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
-		output.writeInt16(value);
+		// writeInt16() refuses the values that need more than 15 bits
+		output.writeUInt16(value & 0xFFFF);
 	}
 
 	public function writeUnsignedInt(value:UInt):Void
@@ -831,8 +832,11 @@ private class OutboundPipe implements IDataOutput
 		{
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
-		output.writeInt16(value.length);
-		output.writeString(value);
+		// a string that is too long throws here, before anything is written
+		var bytes = new ByteArray();
+		bytes.endian = endian;
+		bytes.writeUTF(value);
+		output.writeFullBytes(bytes, 0, bytes.length);
 	}
 
 	public function writeUTFBytes(value:String):Void

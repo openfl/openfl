@@ -4,6 +4,7 @@ package;
 import haxe.io.BytesOutput;
 import openfl.desktop.NativeProcess;
 import openfl.errors.Error;
+import openfl.errors.RangeError;
 import openfl.utils.ByteArray;
 import utest.Assert;
 import utest.Test;
@@ -39,6 +40,24 @@ class NativeProcessTest extends Test
 		Assert.equals("0001", output.getBytes().toHex());
 	}
 
+	public function test_standardInput_writeShort():Void
+	{
+		var process = new NativeProcess();
+		Assert.raises(function() process.standardInput.writeShort(1), Error);
+
+		var output = new BytesOutput();
+		@:privateAccess process.__standardInput.output = output;
+		process.standardInput.endian = BIG_ENDIAN;
+		// only the low 16 bits count
+		for (value in [1, 40000, -40000, 70000, -1])
+		{
+			process.standardInput.writeShort(value);
+		}
+		process.standardInput.endian = LITTLE_ENDIAN;
+		process.standardInput.writeShort(40000);
+		Assert.equals("0001" + "9c40" + "63c0" + "1170" + "ffff" + "409c", output.getBytes().toHex());
+	}
+
 	public function test_standardInput_writeBytes():Void
 	{
 		var bytes = new ByteArray();
@@ -69,6 +88,48 @@ class NativeProcessTest extends Test
 		process.standardInput.writeBytes(bytes);
 		process.standardInput.writeBytes(new ByteArray());
 		Assert.equals("01020304", output.getBytes().toHex());
+	}
+
+	public function test_standardInput_writeUTF():Void
+	{
+		var process = new NativeProcess();
+		Assert.raises(function() process.standardInput.writeUTF("a"), Error);
+
+		var output = new BytesOutput();
+		@:privateAccess process.__standardInput.output = output;
+		process.standardInput.endian = BIG_ENDIAN;
+		process.standardInput.writeUTF("a\u00e9b");
+		process.standardInput.writeUTF("");
+		process.standardInput.endian = LITTLE_ENDIAN;
+		process.standardInput.writeUTF("a\u00e9b");
+		Assert.equals("000461c3a962" + "0000" + "040061c3a962", output.getBytes().toHex());
+	}
+
+	public function test_standardInput_writeUTF_longStrings():Void
+	{
+		var process = new NativeProcess();
+		var output = new BytesOutput();
+		@:privateAccess process.__standardInput.output = output;
+		process.standardInput.endian = BIG_ENDIAN;
+		// 65536 bytes are too many, and nothing of them is written
+		Assert.raises(function() process.standardInput.writeUTF(StringTools.rpad("", "a", 65536)), RangeError);
+		Assert.raises(function() process.standardInput.writeUTF([for (i in 0...32768) "\u00e9"].join("")), RangeError);
+		process.standardInput.writeUTF(StringTools.rpad("", "a", 40000));
+		var bytes = output.getBytes();
+		Assert.equals(40002, bytes.length);
+		Assert.equals("9c4061", bytes.sub(0, 3).toHex());
+	}
+
+	public function test_standardInput_writeObject_json():Void
+	{
+		var process = new NativeProcess();
+		var output = new BytesOutput();
+		@:privateAccess process.__standardInput.output = output;
+		process.standardInput.endian = BIG_ENDIAN;
+		process.standardInput.objectEncoding = JSON;
+		process.standardInput.writeObject("a\u00e9b");
+		// the quotes are JSON's
+		Assert.equals("0006" + "2261c3a96222", output.getBytes().toHex());
 	}
 }
 #end
