@@ -1,6 +1,7 @@
 package;
 
 import openfl.events.Event;
+import openfl.events.IOErrorEvent;
 #if (haxe4 && (sys || air))
 import openfl.filesystem.File;
 import openfl.filesystem.FileStream;
@@ -116,6 +117,55 @@ class FileStreamTest extends Test
 		readStream.close();
 
 		Assert.equals(contentsToWrite, contentsRead);
+	}
+
+	public function test_writeNothing()
+	{
+		var file = writableDirectory.resolvePath("write-nothing-test.txt");
+
+		var writeStream = new FileStream();
+		writeStream.open(file, WRITE);
+		writeStream.writeBytes(new ByteArray());
+		writeStream.writeUTFBytes("a");
+		writeStream.writeBytes(new ByteArray());
+		writeStream.writeUTFBytes("");
+		writeStream.writeMultiByte("", "utf-8");
+		writeStream.writeUTFBytes("b");
+		writeStream.close();
+
+		var readStream = new FileStream();
+		readStream.open(file, READ);
+		var contentsRead = readStream.readUTFBytes(readStream.bytesAvailable);
+		readStream.close();
+
+		Assert.equals("ab", contentsRead);
+	}
+
+	@:timeout(2000)
+	public function test_writeNothing_async(async:Async)
+	{
+		var file = writableDirectory.resolvePath("write-nothing-async-test.txt");
+
+		var errors = 0;
+		var writeStream = new FileStream();
+		writeStream.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent):Void
+		{
+			errors++;
+		});
+		writeStream.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			if (async.timedOut)
+			{
+				return;
+			}
+			Assert.equals(0, errors);
+			Assert.isTrue(file.exists);
+			Assert.equals(0, Std.int(file.size));
+			async.done();
+		});
+		writeStream.openAsync(file, WRITE);
+		writeStream.writeBytes(new ByteArray());
+		writeStream.close();
 	}
 
 	public function test_multiByte()

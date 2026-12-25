@@ -461,7 +461,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 							{
 								var maxBytes:Int = Std.int(Math.min(__pageSize, __buffer.length - bytesLoaded));
 
-								__output.writeBytes(__buffer, bytesLoaded, maxBytes);
+								__writeToOutput(__buffer, bytesLoaded, maxBytes);
 								bytesLoaded += maxBytes;
 
 								__file.__fileStatsDirty = true;
@@ -1080,7 +1080,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			length = bytes.length - offset;
 		}
 
-		__output.writeBytes(bytes, offset, length);
+		__writeToOutput(bytes, offset, length);
 
 		__file.__fileStatsDirty = true;
 		__positionDirty = true;
@@ -1206,7 +1206,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		var bytes = new ByteArray();
 		bytes.writeMultiByte(value, charSet);
-		__output.writeBytes(bytes, 0, bytes.length);
+		__writeToOutput(bytes, 0, bytes.length);
 		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
@@ -1511,6 +1511,14 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		{
 			__input.bigEndian = true;
 		}
+	}
+
+	@:noCompletion private function __writeToOutput(bytes:ByteArray, offset:Int, length:Int):Void
+	{
+		// HashLink throws Eof when no bytes are written
+		if (length == 0) return;
+
+		__output.writeBytes(bytes, offset, length);
 	}
 
 	@:noCompletion private function __writeObject(object:Dynamic):Void
