@@ -17,6 +17,9 @@ class Tests
 		runner.addCase(new ShapeCacheTest());
 		#end
 		runner.addCase(new TextFieldAutoSizeTest());
+		#if (js && html5)
+		runner.addCase(new TextFieldDOMTest());
+		#end
 		#if (!flash && lime && ((js && html5) || lime_cairo))
 		runner.addCase(new TextFieldDrawTest());
 		#end
