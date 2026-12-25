@@ -1,5 +1,6 @@
 package;
 
+import openfl.errors.RangeError;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 #if (haxe4 && (sys || air))
@@ -167,6 +168,157 @@ class FileStreamTest extends Test
 		writeStream.writeBytes(new ByteArray());
 		writeStream.close();
 	}
+
+	// the bytes that the tests of the write methods expect are those that AIR 32 writes
+
+	private function readHex(file:File):String
+	{
+		var stream = new FileStream();
+		stream.open(file, READ);
+		var hex = new StringBuf();
+		while (stream.bytesAvailable > 0)
+		{
+			hex.add(StringTools.hex(stream.readUnsignedByte(), 2).toLowerCase());
+		}
+		stream.close();
+		return hex.toString();
+	}
+
+	public function test_writeUTF()
+	{
+		var file = writableDirectory.resolvePath("write-utf-test.bin");
+
+		var stream = new FileStream();
+		stream.open(file, WRITE);
+		stream.writeUTF("a\u00e9b");
+		stream.writeUTF("");
+		stream.writeUTF("\u20ac");
+		stream.endian = LITTLE_ENDIAN;
+		stream.writeUTF("a\u00e9b");
+		Assert.equals(19, Std.int(stream.position));
+		stream.close();
+
+		Assert.equals("000461c3a962" + "0000" + "0003e282ac" + "040061c3a962", readHex(file));
+
+		stream = new FileStream();
+		stream.open(file, READ);
+		Assert.equals("a\u00e9b", stream.readUTF());
+		Assert.equals("", stream.readUTF());
+		Assert.equals("\u20ac", stream.readUTF());
+		stream.endian = LITTLE_ENDIAN;
+		Assert.equals("a\u00e9b", stream.readUTF());
+		stream.close();
+	}
+
+	public function test_writeUTF_longStrings()
+	{
+		var file = writableDirectory.resolvePath("write-utf-long-test.bin");
+
+		// the longest have 65535 bytes, the last one in half as many characters
+		for (text in [
+			StringTools.rpad("", "a", 32768),
+			StringTools.rpad("", "a", 65535),
+			[for (i in 0...32767) "\u00e9"].join("") + "a"
+		])
+		{
+			var stream = new FileStream();
+			stream.open(file, WRITE);
+			stream.writeUTF(text);
+			stream.close();
+
+			stream = new FileStream();
+			stream.open(file, READ);
+			var length:Int = stream.readUnsignedShort();
+			Assert.equals(length, (stream.bytesAvailable : Int));
+			stream.position = 0;
+			Assert.isTrue(stream.readUTF() == text);
+			stream.close();
+		}
+	}
+
+	public function test_writeUTF_tooLong()
+	{
+		var file = writableDirectory.resolvePath("write-utf-too-long-test.bin");
+
+		var stream = new FileStream();
+		stream.open(file, WRITE);
+		Assert.raises(function() stream.writeUTF(StringTools.rpad("", "a", 65536)), RangeError);
+		Assert.raises(function() stream.writeUTF([for (i in 0...32768) "\u00e9"].join("")), RangeError);
+		// nothing of them is written
+		Assert.equals(0, Std.int(stream.position));
+		stream.writeUTF("a");
+		stream.close();
+
+		Assert.equals("000161", readHex(file));
+	}
+
+	@:timeout(2000)
+	public function test_writeUTF_tooLong_async(async:Async)
+	{
+		var file = writableDirectory.resolvePath("write-utf-too-long-async-test.bin");
+
+		var stream = new FileStream();
+		stream.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			if (async.timedOut)
+			{
+				return;
+			}
+			Assert.equals("6162", readHex(file));
+			async.done();
+		});
+		stream.openAsync(file, WRITE);
+		Assert.raises(function() stream.writeUTF(StringTools.rpad("", "a", 65536)), RangeError);
+		stream.writeUTFBytes("ab");
+		stream.close();
+	}
+
+	#if !flash
+	public function test_objects_json()
+	{
+		var file = writableDirectory.resolvePath("objects-json.bin");
+		var long = StringTools.rpad("", "a", 40000);
+
+		var stream = new FileStream();
+		stream.objectEncoding = JSON;
+		stream.open(file, WRITE);
+		stream.writeObject("a\u00e9b");
+		stream.writeObject(long);
+		Assert.raises(function() stream.writeObject(StringTools.rpad("", "a", 65536)), RangeError);
+		stream.writeObject(2);
+		stream.close();
+
+		stream = new FileStream();
+		stream.objectEncoding = JSON;
+		stream.open(file, READ);
+		Assert.equals("a\u00e9b", stream.readObject());
+		Assert.isTrue(stream.readObject() == long);
+		Assert.equals(2, stream.readObject());
+		stream.close();
+	}
+
+	@:timeout(2000)
+	public function test_objects_json_tooLong_async(async:Async)
+	{
+		var file = writableDirectory.resolvePath("objects-json-async.bin");
+
+		var stream = new FileStream();
+		stream.objectEncoding = JSON;
+		stream.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			if (async.timedOut)
+			{
+				return;
+			}
+			Assert.equals("6162", readHex(file));
+			async.done();
+		});
+		stream.openAsync(file, WRITE);
+		Assert.raises(function() stream.writeObject(StringTools.rpad("", "a", 65536)), RangeError);
+		stream.writeUTFBytes("ab");
+		stream.close();
+	}
+	#end
 
 	public function test_multiByte()
 	{

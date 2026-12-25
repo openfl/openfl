@@ -65,6 +65,8 @@ Changelog
 - Fixed `videoCodec` on `NetStream`, which was named `videoCode` by mistake. The old name still works, but is deprecated.
 - Fixed `readMultiByte()` and `writeMultiByte()` on `ByteArray`, `FileStream`, and `Socket` to use the requested character set, instead of always using UTF-8.
 - Fixed exception when `FileStream` writes an empty `ByteArray` or an empty string with `writeMultiByte()` on HashLink target.
+- Fixed `writeUTF()` on `FileStream` to write the length of the string in bytes, instead of in characters, on C++ and HashLink targets, and to accept strings with more than 32767 bytes.
+- Fixed `FileStream` never closing after `openAsync()` when `writeUTF()` or `writeObject()` threw an exception for a string that is too long.
 - Fixed AMF data written by `ByteArray`, `SharedObject`, and `Socket` to match Flash, including references, vectors, dictionaries, and typed objects.
 - Fixed `SharedObject` to write the same files as Flash when `objectEncoding` is `AMF0` or `AMF3`. Files written by older versions may still be read.
 - Fixed `bytesAvailable` on `ByteArray` returning a negative value when `position` is past the end.
