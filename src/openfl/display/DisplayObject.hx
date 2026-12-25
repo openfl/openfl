@@ -1028,6 +1028,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __cacheBitmapData2:BitmapData;
 	@:noCompletion private var __cacheBitmapData3:BitmapData;
 	@:noCompletion private var __cacheBitmapMatrix:Matrix;
+	// The __renderTransform the cache bitmap was placed with
+	@:noCompletion private var __cacheBitmapPlace:Matrix;
 	@:noCompletion private var __cacheBitmapScale3D:Matrix;
 	@:noCompletion private var __cacheBitmapRenderer:DisplayObjectRenderer;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __cairo:#if lime Cairo #else Dynamic #end;

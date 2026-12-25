@@ -666,6 +666,38 @@ class DisplayObjectTest extends Test
 		Assert.isNull(sprite.root);
 	}
 
+	public function test_scrollRectOfParentWithCachedChild()
+	{
+		// A child that is cached as a bitmap follows the scrollRect of its parent, also when that is removed
+		for (filtered in [true, false])
+		{
+			var root = new Sprite();
+			var parent = new Sprite();
+			var child = new Sprite();
+			child.graphics.beginFill(0xFF0000);
+			child.graphics.drawRect(10, 0, 5, 10);
+			if (filtered) child.filters = [new openfl.filters.ColorMatrixFilter()];
+			else child.cacheAsBitmap = true;
+			parent.addChild(child);
+			root.addChild(parent);
+
+			var found = [];
+			for (rect in [null, new Rectangle(8, 0, 30, 10), new Rectangle(4, 0, 30, 10), null])
+			{
+				parent.scrollRect = rect;
+				var bitmapData = new BitmapData(30, 10, true, 0);
+				bitmapData.draw(root);
+				#if !flash
+				// as after a frame on the stage
+				for (object in [root, parent, child]) @:privateAccess object.__renderDirty = false;
+				#end
+				found.push([for (x in 0...30) if (bitmapData.getPixel32(x, 5) == 0xFFFF0000) x].join(" "));
+			}
+
+			Assert.equals("10 11 12 13 14, 2 3 4 5 6, 6 7 8 9 10, 10 11 12 13 14", found.join(", "));
+		}
+	}
+
 	public function test_transformNaN()
 	{
 		// NaN stays in the property, and draws as a rotation of 0 or a scale of 0

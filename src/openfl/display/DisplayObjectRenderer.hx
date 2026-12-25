@@ -478,20 +478,14 @@ class DisplayObjectRenderer extends EventDispatcher
 				needRender = true;
 			}
 
-			// Ensure that cached bitmap is updated after changes to scrollRect
-			if (!needRender)
+			// A scrollRect of this object or of a parent moves it without a change of its __worldTransform, also when
+			// it is removed
+			if (!needRender
+				&& (displayObject.__scrollRect != null
+					|| displayObject.__cacheBitmapPlace == null
+					|| !displayObject.__cacheBitmapPlace.equals(displayObject.__renderTransform)))
 			{
-				var current = displayObject;
-				while (current != null)
-				{
-					if (current.scrollRect != null)
-					{
-						// TODO: do we need to update transform if scroll rects haven't changed?
-						updateTransform = true;
-						break;
-					}
-					current = current.parent;
-				}
+				updateTransform = true;
 			}
 
 			displayObject.__cacheBitmapMatrix.copyFrom(bitmapMatrix);
@@ -640,6 +634,8 @@ class DisplayObjectRenderer extends EventDispatcher
 			if (updateTransform || needRender)
 			{
 				displayObject.__cacheBitmap.__worldTransform.copyFrom(displayObject.__worldTransform);
+				if (displayObject.__cacheBitmapPlace == null) displayObject.__cacheBitmapPlace = new Matrix();
+				displayObject.__cacheBitmapPlace.copyFrom(displayObject.__renderTransform);
 
 				if (bitmapMatrix == displayObject.__renderTransform)
 				{
