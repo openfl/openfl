@@ -23,6 +23,9 @@ import openfl.utils.IDataOutput;
 import sys.io.Process;
 import sys.thread.Mutex;
 import sys.thread.Thread;
+#if hl
+import hl.Gc;
+#end
 
 /**
 	The NativeProcess class provides command line integration and general
@@ -264,7 +267,7 @@ class NativeProcess extends EventDispatcher
 		var standardErrorMutex = new Mutex();
 		__standardError.mutex = standardErrorMutex;
 		__standardError.input = new ByteArray();
-		__standardInput.output = __process.stdin;
+		__standardInput.output = #if hl new HashLinkStdin(__process) #else __process.stdin #end;
 		if (cwdToRestore != null)
 		{
 			Sys.setCwd(cwdToRestore);
@@ -389,7 +392,7 @@ class NativeProcess extends EventDispatcher
 					try
 					{
 						var bytes = Bytes.alloc(32768);
-						var length = __process.stderr.readBytes(bytes, 0, bytes.length);
+						var length = #if hl HashLinkProcess.readStderr(__process, bytes) #else __process.stderr.readBytes(bytes, 0, bytes.length) #end;
 						stderrProgress(bytes, length);
 					}
 					catch (e:Eof)
@@ -424,7 +427,7 @@ class NativeProcess extends EventDispatcher
 					try
 					{
 						var bytes = Bytes.alloc(32768);
-						var length = __process.stdout.readBytes(bytes, 0, bytes.length);
+						var length = #if hl HashLinkProcess.readStdout(__process, bytes) #else __process.stdout.readBytes(bytes, 0, bytes.length) #end;
 						stdoutProgress(bytes, length);
 					}
 					catch (e:Eof)
@@ -444,9 +447,6 @@ class NativeProcess extends EventDispatcher
 				standardOutputMutex.acquire();
 				stdoutDone = true;
 				standardOutputMutex.release();
-				#if hl
-				createStderrThread();
-				#end
 			});
 		}
 		function createExitThread():Void
@@ -466,7 +466,7 @@ class NativeProcess extends EventDispatcher
 				var result = Math.NaN;
 				try
 				{
-					result = __process.exitCode(true);
+					result = #if hl HashLinkProcess.waitForExit(__process) #else __process.exitCode(true) #end;
 				}
 				catch (e:Dynamic)
 				{
@@ -491,15 +491,130 @@ class NativeProcess extends EventDispatcher
 			});
 		}
 		createStdoutThread();
-		#if !hl
-		// for some reason, reading both stdout and stderr on HashLink causes
-		// a freeze. as a workaround, we'll wait until stdout throws EOF before
-		// we try to read stderr.
 		createStderrThread();
-		#end
 		createExitThread();
 	}
 }
+
+#if hl
+// To collect garbage, HashLink stops every thread, and waits for those that are
+// not in a blocking section. sys.io.Process does not enter one while it waits
+// for the other process, so that a thread that allocates memory, or calls
+// System.gc(), would freeze the application until that process does something.
+//
+// Nothing may be allocated in a blocking section, not even an exception, so it
+// has nothing but the call of the native function.
+@:access(sys.io.Process)
+private class HashLinkProcess
+{
+	public static function readStdout(process:Process, bytes:Bytes):Int
+	{
+		var handle = process.p;
+		var data = bytes.getData().bytes;
+		var length = bytes.length;
+		Gc.blocking(true);
+		var result = __readStdout(handle, data, 0, length);
+		Gc.blocking(false);
+		if (result < 0)
+		{
+			throw new Eof();
+		}
+		return result;
+	}
+
+	public static function readStderr(process:Process, bytes:Bytes):Int
+	{
+		var handle = process.p;
+		var data = bytes.getData().bytes;
+		var length = bytes.length;
+		Gc.blocking(true);
+		var result = __readStderr(handle, data, 0, length);
+		Gc.blocking(false);
+		if (result < 0)
+		{
+			throw new Eof();
+		}
+		return result;
+	}
+
+	public static function writeStdin(process:Process, bytes:Bytes, position:Int, length:Int):Int
+	{
+		var handle = process.p;
+		var data = bytes.getData().bytes;
+		Gc.blocking(true);
+		var result = __writeStdin(handle, data, position, length);
+		Gc.blocking(false);
+		if (result < 0)
+		{
+			throw new Eof();
+		}
+		return result;
+	}
+
+	public static function waitForExit(process:Process):Int
+	{
+		var handle = process.p;
+		Gc.blocking(true);
+		var result = __exit(handle, null);
+		Gc.blocking(false);
+		return result;
+	}
+
+	@:hlNative("std", "process_stdout_read")
+	@:noCompletion private static function __readStdout(process:HashLinkProcessHandle, bytes:hl.Bytes, position:Int, length:Int):Int
+	{
+		return 0;
+	}
+
+	@:hlNative("std", "process_stderr_read")
+	@:noCompletion private static function __readStderr(process:HashLinkProcessHandle, bytes:hl.Bytes, position:Int, length:Int):Int
+	{
+		return 0;
+	}
+
+	@:hlNative("std", "process_stdin_write")
+	@:noCompletion private static function __writeStdin(process:HashLinkProcessHandle, bytes:hl.Bytes, position:Int, length:Int):Int
+	{
+		return 0;
+	}
+
+	@:hlNative("std", "process_exit")
+	@:noCompletion private static function __exit(process:HashLinkProcessHandle, running:hl.Ref<Bool>):Int
+	{
+		return 0;
+	}
+}
+
+private typedef HashLinkProcessHandle = hl.Abstract<"hl_process">;
+
+private class HashLinkStdin extends Output
+{
+	@:noCompletion private var __process:Process;
+	@:noCompletion private var __byte:Bytes;
+
+	public function new(process:Process)
+	{
+		__process = process;
+		__byte = Bytes.alloc(1);
+	}
+
+	override public function writeByte(value:Int):Void
+	{
+		__byte.set(0, value);
+		HashLinkProcess.writeStdin(__process, __byte, 0, 1);
+	}
+
+	override public function writeBytes(bytes:Bytes, position:Int, length:Int):Int
+	{
+		return HashLinkProcess.writeStdin(__process, bytes, position, length);
+	}
+
+	override public function close():Void
+	{
+		__process.stdin.close();
+	}
+}
+#end
 
 private class InboundPipe implements IDataInput
 {
