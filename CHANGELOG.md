@@ -62,6 +62,10 @@ Changelog
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
+- Added code completion for the metadata of `Shader`, such as `@:glFragmentSource`, with Haxe 4.3 or newer.
+- Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.
+- Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.
+- Improved performance of `Graphics` by reducing allocations.
 - Fixed `videoCodec` on `NetStream`, which was named `videoCode` by mistake. The old name still works, but is deprecated.
 - Fixed `readMultiByte()` and `writeMultiByte()` on `ByteArray`, `FileStream`, and `Socket` to use the requested character set, instead of always using UTF-8.
 - Fixed AMF data written by `ByteArray`, `SharedObject`, and `Socket` to match Flash, including references, vectors, dictionaries, and typed objects.
@@ -82,6 +86,14 @@ Changelog
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed `Capabilities.os` starting more than one process on Linux.
+- Fixed `readUTFBytes()` and `readUTF()` on `ByteArray` for characters that were encoded as surrogates, like Flash.
+- Fixed cached bitmaps, `Tilemap`, and `Video` not being drawn after the context of the window is lost.
+- Fixed wrong shader when `draw()` on `BitmapData` is called while the stage is being rendered in hardware.
+- Fixed `draw()` on `BitmapData` with a `Matrix` that scales blurring children with `filters` or `cacheAsBitmap`.
+- Fixed size of the texture that a `ShaderFilter` receives when the filtered object gets larger or smaller.
+- Fixed `Assets` not using a cached `BitmapData` that exists on the GPU only.
+- Fixed `getLocal()` on `SharedObject` creating a second object when the default path is passed in as `localPath`.
+- Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
