@@ -2020,7 +2020,7 @@ class ByteArrayTest extends Test
 		byteArray.writeObject(bytesOf([1, 2, 3]));
 		byteArray.position = 0;
 
-		var result:ByteArray = byteArray.readObject();
+		var result:ByteArray = cast byteArray.readObject();
 
 		assertBytes([1, 2, 3], result);
 	}

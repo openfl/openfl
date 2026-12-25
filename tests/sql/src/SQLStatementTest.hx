@@ -1277,7 +1277,7 @@ class SQLStatementTest extends SQLTest
 		bytes.position = 2;
 		__check(connection, "select ? as a", [bytes], "[{a: ByteArray(0100FF)}] 0 0");
 		Assert.equals(2, bytes.position);
-		var result:ByteArray = __query(connection, "select ? as a", [bytes]).data[0].a;
+		var result:ByteArray = cast __query(connection, "select ? as a", [bytes]).data[0].a;
 		Assert.equals(0, result.position);
 	}
 
@@ -1314,7 +1314,7 @@ class SQLStatementTest extends SQLTest
 			var result:ByteArray = row.y;
 			result.objectEncoding = openfl.net.ObjectEncoding.AMF3;
 			// a ByteArray in a column of that type comes back as it is written in AMF 3
-			var copy:ByteArray = result.readObject();
+			var copy:ByteArray = cast result.readObject();
 			Assert.equals(length, copy.length);
 			for (i in [0, 1, length >> 1, length - 1])
 			{

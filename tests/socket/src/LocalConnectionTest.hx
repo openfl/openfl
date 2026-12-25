@@ -378,8 +378,8 @@ class LocalConnectionTest extends Test
 				Assert.same([1, 2], f);
 				Assert.notEquals(list, f);
 				Assert.equals("y", g.x);
-				Assert.equals(5, (h : ByteArray).length);
-				Assert.equals("abc", (h : ByteArray).readUTF());
+				Assert.equals(5, (cast h : ByteArray).length);
+				Assert.equals("abc", (cast h : ByteArray).readUTF());
 				log.push("called");
 			}
 		});

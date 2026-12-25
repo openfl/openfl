@@ -1207,17 +1207,17 @@ class AMFTest extends Test
 
 	public function test_read_byteArray()
 	{
-		var bytes:ByteArray = read(AMF3, "0c07010203");
+		var bytes:ByteArray = cast read(AMF3, "0c07010203");
 		Assert.equals(3, (bytes.length : Int));
 		Assert.equals(0, (bytes.position : Int));
 		Assert.equals("010203", toHex(bytes));
 		Assert.isTrue(bytes.endian == BIG_ENDIAN);
 
-		bytes = read(AMF3, "0c01");
+		bytes = cast read(AMF3, "0c01");
 		Assert.equals(0, (bytes.length : Int));
 		// an empty one does not take what comes after it
 		var array:Array<Dynamic> = read(AMF3, "0905010c010405");
-		Assert.equals(0, ((array[0] : ByteArray).length : Int));
+		Assert.equals(0, ((cast array[0] : ByteArray).length : Int));
 		Assert.equals(5, array[1]);
 	}
 

@@ -113,7 +113,7 @@ class MessageChannelTest extends Test
 		bytes.writeUTFBytes("abc");
 		channel.send(bytes);
 		bytes[0] = 65;
-		var received:ByteArray = channel.receive();
+		var received:ByteArray = cast channel.receive();
 		Assert.isTrue(received == bytes);
 		Assert.equals("Abc", received.toString());
 
