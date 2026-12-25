@@ -4116,7 +4116,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 				if (item.hasEventListener(TouchEvent.TOUCH_ROLL_OVER))
 				{
 					touchEvent = TouchEvent.__create(TouchEvent.TOUCH_ROLL_OVER, null, touchX, touchY,
-						touchOverTarget.__globalToLocal(targetPoint, localPoint), cast item);
+						target.__globalToLocal(targetPoint, localPoint), cast item);
 					touchEvent.touchPointID = touchId;
 					touchEvent.isPrimaryTouchPoint = isPrimaryTouchPoint;
 					touchEvent.bubbles = false;
