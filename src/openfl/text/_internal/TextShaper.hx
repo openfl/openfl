@@ -29,6 +29,11 @@ class TextShaper
 	#if (lime_cffi && !macro)
 	private static var __buffer:HBBuffer;
 	private static var __language:HBLanguage;
+
+	#if (lime < "8.4.0")
+	// The cluster of a character that is not in the text. Those of the text are all below it
+	private static inline var __ADDED:Int = 0x3FFFFFFF;
+	#end
 	#end
 
 	/** The number of a character's glyph in a font, or 0 where it has none. **/
@@ -174,6 +179,12 @@ class TextShaper
 			__buffer.reset();
 		}
 
+		#if (lime < "8.4.0")
+		// Lime crashed on any feature before 8.4, but a zero width non-joiner between two letters
+		// keeps them from being drawn as one glyph
+		var apart = features != null && features.indexOf("liga=0") != -1;
+		#end
+
 		// Characters go in one by one with their index in the text as the cluster, since
 		// the units of a String differ among targets, and their clusters with them
 		var i = begin;
@@ -189,6 +200,10 @@ class TextShaper
 			{
 				__buffer.add(codePoint, i);
 				i++;
+				#if (lime < "8.4.0")
+				// letters that join, as those of Arabic do, are no matter of this feature
+				if (apart && i < end && getScript(codePoint) == 0 && getScript(units[i]) == 0) __buffer.add(0x200C, __ADDED);
+				#end
 			}
 		}
 		__buffer.contentType = HBBufferContentType.UNICODE;
@@ -199,7 +214,6 @@ class TextShaper
 
 		var list:Array<HBFeature> = null;
 		#if (lime >= "8.4.0")
-		// Lime crashed on any feature before
 		if (features != null)
 		{
 			list = [];
@@ -216,6 +230,9 @@ class TextShaper
 		if (info == null || positions == null) return result;
 		for (i in 0...info.length)
 		{
+			#if (lime < "8.4.0")
+			if (info[i].cluster == __ADDED) continue;
+			#end
 			result.push(info[i].codepoint);
 			result.push(info[i].cluster);
 			result.push(positions[i].xAdvance);

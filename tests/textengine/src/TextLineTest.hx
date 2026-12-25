@@ -15,6 +15,7 @@ import openfl.text.engine.FontPosture;
 import openfl.text.engine.FontWeight;
 import openfl.text.engine.GraphicElement;
 import openfl.text.engine.GroupElement;
+import openfl.text.engine.LigatureLevel;
 import openfl.text.engine.LineJustification;
 import openfl.text.engine.SpaceJustifier;
 import openfl.text.engine.TabAlignment;
@@ -114,6 +115,15 @@ class TextLineTest extends EngineTest
 		assertNumbers([25.2, -21.36, 12.7, 27.2], getNumbers(line.getAtomBounds(2)));
 		Assert.isFalse(line.hasTabs);
 		Assert.isFalse(line.hasGraphicElement);
+	}
+
+	public function test_ligatures()
+	{
+		var none = format(), common = format();
+		none.ligatureLevel = LigatureLevel.NONE;
+		common.ligatureLevel = LigatureLevel.COMMON;
+		assertNumbers([0, 11.54, 18.92, 26.3, 32.7, 42.54, 53.24, 58.44, 71.74], getXs(make(new TextElement("office AV", none))));
+		assertNumbers([0, 11.54, 18.22, 24.9, 31.58, 41.42, 52.12, 57.32, 70.62], getXs(make(new TextElement("office AV", common))));
 	}
 
 	public function test_atomIndexes()
