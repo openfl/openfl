@@ -1277,7 +1277,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (app != null)
 		{
-			app.addModule(this);
+			// the window has added the stage to the application already
 			app.exec();
 		}
 
