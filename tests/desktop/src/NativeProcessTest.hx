@@ -26,6 +26,12 @@ class NativeProcessTest extends Test
 		Assert.equals("61e9c3a9e900", output.getBytes().toHex());
 	}
 
+	// StringTools.rpad() takes a second and more for strings as long as these in C++
+	private function repeat(text:String, times:Int):String
+	{
+		return [for (i in 0...times) text].join("");
+	}
+
 	// the bytes that these tests expect are those that a program gets from AIR 32
 
 	public function test_standardInput_writeBoolean():Void
@@ -112,9 +118,9 @@ class NativeProcessTest extends Test
 		@:privateAccess process.__standardInput.output = output;
 		process.standardInput.endian = BIG_ENDIAN;
 		// 65536 bytes are too many, and nothing of them is written
-		Assert.raises(function() process.standardInput.writeUTF(StringTools.rpad("", "a", 65536)), RangeError);
-		Assert.raises(function() process.standardInput.writeUTF([for (i in 0...32768) "\u00e9"].join("")), RangeError);
-		process.standardInput.writeUTF(StringTools.rpad("", "a", 40000));
+		Assert.raises(function() process.standardInput.writeUTF(repeat("a", 65536)), RangeError);
+		Assert.raises(function() process.standardInput.writeUTF(repeat("\u00e9", 32768)), RangeError);
+		process.standardInput.writeUTF(repeat("a", 40000));
 		var bytes = output.getBytes();
 		Assert.equals(40002, bytes.length);
 		Assert.equals("9c4061", bytes.sub(0, 3).toHex());

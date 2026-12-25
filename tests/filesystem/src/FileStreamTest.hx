@@ -169,6 +169,12 @@ class FileStreamTest extends Test
 		writeStream.close();
 	}
 
+	// StringTools.rpad() takes a second and more for strings as long as these in C++
+	private function repeat(text:String, times:Int):String
+	{
+		return [for (i in 0...times) text].join("");
+	}
+
 	// the bytes that the tests of the write methods expect are those that AIR 32 writes
 
 	private function readHex(file:File):String
@@ -216,9 +222,9 @@ class FileStreamTest extends Test
 
 		// the longest have 65535 bytes, the last one in half as many characters
 		for (text in [
-			StringTools.rpad("", "a", 32768),
-			StringTools.rpad("", "a", 65535),
-			[for (i in 0...32767) "\u00e9"].join("") + "a"
+			repeat("a", 32768),
+			repeat("a", 65535),
+			repeat("\u00e9", 32767) + "a"
 		])
 		{
 			var stream = new FileStream();
@@ -242,8 +248,8 @@ class FileStreamTest extends Test
 
 		var stream = new FileStream();
 		stream.open(file, WRITE);
-		Assert.raises(function() stream.writeUTF(StringTools.rpad("", "a", 65536)), RangeError);
-		Assert.raises(function() stream.writeUTF([for (i in 0...32768) "\u00e9"].join("")), RangeError);
+		Assert.raises(function() stream.writeUTF(repeat("a", 65536)), RangeError);
+		Assert.raises(function() stream.writeUTF(repeat("\u00e9", 32768)), RangeError);
 		// nothing of them is written
 		Assert.equals(0, Std.int(stream.position));
 		stream.writeUTF("a");
@@ -268,7 +274,7 @@ class FileStreamTest extends Test
 			async.done();
 		});
 		stream.openAsync(file, WRITE);
-		Assert.raises(function() stream.writeUTF(StringTools.rpad("", "a", 65536)), RangeError);
+		Assert.raises(function() stream.writeUTF(repeat("a", 65536)), RangeError);
 		stream.writeUTFBytes("ab");
 		stream.close();
 	}
@@ -300,14 +306,14 @@ class FileStreamTest extends Test
 	public function test_objects_json()
 	{
 		var file = writableDirectory.resolvePath("objects-json.bin");
-		var long = StringTools.rpad("", "a", 40000);
+		var long = repeat("a", 40000);
 
 		var stream = new FileStream();
 		stream.objectEncoding = JSON;
 		stream.open(file, WRITE);
 		stream.writeObject("a\u00e9b");
 		stream.writeObject(long);
-		Assert.raises(function() stream.writeObject(StringTools.rpad("", "a", 65536)), RangeError);
+		Assert.raises(function() stream.writeObject(repeat("a", 65536)), RangeError);
 		stream.writeObject(2);
 		stream.close();
 
@@ -337,7 +343,7 @@ class FileStreamTest extends Test
 			async.done();
 		});
 		stream.openAsync(file, WRITE);
-		Assert.raises(function() stream.writeObject(StringTools.rpad("", "a", 65536)), RangeError);
+		Assert.raises(function() stream.writeObject(repeat("a", 65536)), RangeError);
 		stream.writeUTFBytes("ab");
 		stream.close();
 	}
