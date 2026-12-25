@@ -2,7 +2,11 @@ package test;
 
 import lime.graphics.opengl.GL;
 import openfl.display.Bitmap;
+import openfl.display.Shape;
 import openfl.display.Sprite;
+import openfl.display.Tile;
+import openfl.display.Tilemap;
+import openfl.display.Tileset;
 import openfl.display3D.textures.RectangleTexture;
 import openfl.display3D.Context3DProgramType;
 import openfl.display3D.IndexBuffer3D;
@@ -26,9 +30,12 @@ class ContextLossTest1 extends FunctionalTest
 	private var bitmapTexture:RectangleTexture;
 	private var bitmapTransform:Matrix3D;
 	private var bitmapVertexBuffer:VertexBuffer3D;
+	private var cachedChild:Bitmap;
+	private var cachedSprite:Sprite;
 	private var contextID = 0;
 	private var direction = 1;
 	private var extension:Dynamic;
+	private var fillShape:Shape;
 	private var frame = 0;
 	private var framesPerReset = 20;
 	private var margin = 100;
@@ -38,6 +45,8 @@ class ContextLossTest1 extends FunctionalTest
 	private var programVertexAttribute:Int;
 	private var projectionTransform:Matrix3D;
 	private var status:TextField;
+	private var tile:Tile;
+	private var tilemap:Tilemap;
 
 	public function new()
 	{
@@ -92,6 +101,32 @@ class ContextLossTest1 extends FunctionalTest
 		content.addChild(bitmap);
 		content.addEventListener(Event.ENTER_FRAME, content_onEnterFrame);
 
+		// Drawn once, so its buffers have to be made again for the new context
+		fillShape = new Shape();
+		fillShape.graphics.beginBitmapFill(bitmapData);
+		fillShape.graphics.drawRect(0, 0, bitmapData.width * 2, bitmapData.height);
+		fillShape.graphics.endFill();
+		fillShape.x = margin;
+		fillShape.y = bitmap.y + bitmap.height + margin;
+		content.addChild(fillShape);
+
+		// Changes every frame, so its cache is drawn again with the new context
+		cachedChild = new Bitmap(bitmapData);
+		cachedSprite = new Sprite();
+		cachedSprite.addChild(cachedChild);
+		cachedSprite.cacheAsBitmap = true;
+		cachedSprite.x = margin;
+		cachedSprite.y = fillShape.y + fillShape.height + margin;
+		content.addChild(cachedSprite);
+
+		// Uploads its buffer every frame, which must not reach another object's
+		tile = new Tile();
+		tilemap = new Tilemap(bitmapData.width * 2, bitmapData.height, new Tileset(bitmapData, [bitmapData.rect]));
+		tilemap.addTile(tile);
+		tilemap.x = margin;
+		tilemap.y = cachedSprite.y + cachedSprite.height + margin;
+		content.addChild(tilemap);
+
 		var textFormat = new TextFormat("_sans", 24, 0xe8c343);
 		status = new TextField();
 		status.selectable = false;
@@ -136,6 +171,9 @@ class ContextLossTest1 extends FunctionalTest
 		}
 
 		content.removeChild(bitmap);
+		content.removeChild(fillShape);
+		content.removeChild(cachedSprite);
+		content.removeChild(tilemap);
 		content.removeChild(status);
 	}
 
@@ -169,6 +207,9 @@ class ContextLossTest1 extends FunctionalTest
 		{
 			direction *= -1;
 		}
+
+		cachedChild.x = bitmap.x - margin;
+		tile.x = (bitmap.x - margin) % bitmap.width;
 
 		if (stage.stage3Ds[0] != null && stage.stage3Ds[0].context3D != null)
 		{

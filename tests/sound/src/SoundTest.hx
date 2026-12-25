@@ -108,6 +108,66 @@ class SoundTest extends Test
 		Assert.notNull(exists);
 	}
 
+	#if (lime && !flash)
+	private function loadMissing(log:Array<String>, onOpen:Sound->Void):Sound
+	{
+		var sound = new Sound();
+		for (type in ["open", "progress", "complete", "ioError"])
+		{
+			sound.addEventListener(type, function(event:Dynamic)
+			{
+				log.push(event.type);
+				if (event.type == "open" && onOpen != null) onOpen(sound);
+			});
+		}
+		sound.load(new openfl.net.URLRequest("missing.ogg"));
+		return sound;
+	}
+
+	public function test_closeInOpenListener()
+	{
+		// No event comes after close(), and the sound can load again
+		var log = [];
+		var sound = loadMissing(log, function(sound)
+		{
+			sound.close();
+			Assert.isFalse(@:privateAccess sound.__urlLoading);
+		});
+		Assert.equals("open", log.join(" "));
+		sound.close();
+		Assert.equals("open", log.join(" "));
+	}
+
+	#if (js && html5)
+	@:timeout(10000)
+	public function test_closeWhileLoading(async:Async)
+	{
+		var log = [];
+		var channels = @:privateAccess openfl.media.SoundMixer.__soundChannels;
+		var before = channels.length;
+		var sound = loadMissing(log, null);
+		sound.play();
+		Assert.equals(before + 1, channels.length);
+		sound.close();
+		Assert.equals(before, channels.length);
+
+		// one that is left alone says when it failed, which the closed one, asked for before it, never does
+		var otherLog = [];
+		var other:Sound = null;
+		other = loadMissing(otherLog, null);
+		other.addEventListener(IOErrorEvent.IO_ERROR, function(_)
+		{
+			haxe.Timer.delay(function()
+			{
+				Assert.equals("open ioError", otherLog.join(" "));
+				Assert.equals("open", log.join(" "));
+				async.done();
+			}, 50);
+		});
+	}
+	#end
+	#end
+
 	public function test_load()
 	{
 		// TODO: Confirm functionality
@@ -922,6 +982,11 @@ class SoundTest extends Test
 #if ((lime >= "8.4.0") && lime_vorbis && !js && !flash)
 private class FakeVorbisFile extends lime.media.vorbis.VorbisFile
 {
+	public override function seekable():Bool
+	{
+		return true;
+	}
+
 	public override function pcmTotal(bitstream:Int = -1):haxe.Int64
 	{
 		return 22050;

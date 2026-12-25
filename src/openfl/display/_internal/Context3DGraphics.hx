@@ -25,6 +25,8 @@ import openfl.display._internal.stats.DrawCallContext;
 @:noDebug
 #end
 @:access(openfl.display3D.Context3D)
+@:access(openfl.display3D.VertexBuffer3D)
+@:access(openfl.display._internal.Context3DBuffer)
 @:access(openfl.display.DisplayObject)
 @:access(openfl.display.Graphics)
 @:access(openfl.display.Shader)
@@ -67,6 +69,7 @@ class Context3DGraphics
 		var tileTransform = Matrix.__pool.get();
 
 		var bitmap:BitmapData = null;
+		var hasShaderFill = false;
 		var bitmapMatrix:Matrix = null;
 
 		var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
@@ -189,15 +192,18 @@ class Context3DGraphics
 					var c = data.readBeginBitmapFill();
 					bitmap = c.bitmap;
 					bitmapMatrix = c.matrix;
+					hasShaderFill = false;
 
 				case BEGIN_GRADIENT_FILL:
 					bitmap = null;
 					bitmapMatrix = null;
+					hasShaderFill = false;
 					data.skip(type);
 
 				case BEGIN_FILL:
 					bitmap = null;
 					bitmapMatrix = null;
+					hasShaderFill = false;
 					data.skip(type);
 
 				case BEGIN_SHADER_FILL:
@@ -206,6 +212,7 @@ class Context3DGraphics
 
 					bitmap = null;
 					bitmapMatrix = null;
+					hasShaderFill = (shaderBuffer != null);
 
 					if (shaderBuffer != null)
 					{
@@ -465,7 +472,7 @@ class Context3DGraphics
 					buildDrawTrianglesBuffer(tempVerticesVector, tempIndicesVector, null, NONE);
 
 				case DRAW_RECT:
-					if (bitmap != null)
+					if (bitmap != null || hasShaderFill)
 					{
 						var c = data.readDrawRect();
 
@@ -492,6 +499,7 @@ class Context3DGraphics
 				case END_FILL:
 					bitmap = null;
 					bitmapMatrix = null;
+					hasShaderFill = false;
 
 				default:
 					data.skip(type);
@@ -808,6 +816,19 @@ class Context3DGraphics
 
 			if (bounds != null && width >= 1 && height >= 1)
 			{
+				// Buffers from before a context loss cannot be drawn or refilled
+				var currentContext = renderer.__context3D;
+
+				if ((graphics.__quadBuffer != null && graphics.__quadBuffer.context3D != currentContext)
+					|| (graphics.__vertexBuffer != null && graphics.__vertexBuffer.__context != currentContext)
+					|| (graphics.__vertexBufferUVT != null && graphics.__vertexBufferUVT.__context != currentContext))
+				{
+					graphics.__quadBuffer = null;
+					graphics.__triangleIndexBuffer = null;
+					graphics.__vertexBuffer = null;
+					graphics.__vertexBufferUVT = null;
+				}
+
 				if (graphics.__hardwareDirty
 					|| (graphics.__quadBuffer == null && graphics.__vertexBuffer == null && graphics.__vertexBufferUVT == null))
 				{
@@ -878,8 +899,8 @@ class Context3DGraphics
 							renderer.__setShaderBuffer(shaderBuffer);
 							renderer.applyMatrix(uMatrix);
 							renderer.applyBitmapData(bitmap, false, repeat);
-							renderer.applyAlpha(1);
-							renderer.applyColorTransform(null);
+							renderer.applyAlpha(graphics.__owner.__worldAlpha);
+							renderer.applyColorTransform(graphics.__owner.__worldColorTransform);
 							renderer.__updateShaderBuffer(shaderBufferOffset);
 						}
 						else if (bitmap != null)
@@ -1019,7 +1040,11 @@ class Context3DGraphics
 							bitmapMatrix = null;
 
 						case DRAW_QUADS:
-							if (bitmap != null || fill != null)
+							if (bitmap == null && shaderBuffer == null && fill == null)
+							{
+								data.skip(type);
+							}
+							else
 							{
 								var c = data.readDrawQuads();
 								var rects = c.rects;
@@ -1151,7 +1176,7 @@ class Context3DGraphics
 						case DRAW_RECT:
 							var c = data.readDrawRect();
 
-							if (bitmap != null)
+							if (bitmap != null || shaderBuffer != null)
 							{
 								renderDrawTriangles(8, 6, 0, NONE);
 							}

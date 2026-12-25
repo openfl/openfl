@@ -984,7 +984,7 @@ import lime.utils.BytePointer;
 		{
 			var message = "Error compiling vertex shader";
 			message += "\n" + gl.getShaderInfoLog(__glVertexShader);
-			message += "\n" + vertexShaderSource;
+			message += "\n" + @:privateAccess Shader.__numberLines(vertexShaderSource);
 			Log.error(message);
 		}
 
@@ -996,7 +996,7 @@ import lime.utils.BytePointer;
 		{
 			var message = "Error compiling fragment shader";
 			message += "\n" + gl.getShaderInfoLog(__glFragmentShader);
-			message += "\n" + fragmentShaderSource;
+			message += "\n" + @:privateAccess Shader.__numberLines(fragmentShaderSource);
 			Log.error(message);
 		}
 

@@ -714,7 +714,8 @@ class SharedObject extends EventDispatcher
 			#end
 		}
 
-		var id = localPath + "/" + name;
+		// the default path and the same path passed in are one shared object, since they are stored in one place
+		var id = (localPath != null ? localPath : #if (js && html5) Browser.window.location.pathname #else "" #end) + "/" + name;
 
 		if (!__sharedObjects.exists(id))
 		{

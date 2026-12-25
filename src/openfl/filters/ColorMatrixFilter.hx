@@ -179,12 +179,12 @@ import lime.math.RGBA;
 		var sourcePixel:RGBA = 0, destPixel:RGBA = 0;
 		var sourceOffset:Int, destOffset:Int;
 
-		for (row in Std.int(sourceRect.y)...Std.int(sourceRect.height))
+		for (row in Std.int(sourceRect.y)...Std.int(sourceRect.bottom))
 		{
-			for (column in Std.int(sourceRect.x)...Std.int(sourceRect.width))
+			for (column in Std.int(sourceRect.x)...Std.int(sourceRect.right))
 			{
 				sourceOffset = (row * sourceStride) + (column * 4);
-				destOffset = ((row + offsetX) * destStride) + ((column + offsetY) * 4);
+				destOffset = ((row + offsetY) * destStride) + ((column + offsetX) * 4);
 
 				sourcePixel.readUInt8(sourceData, sourceOffset, sourceFormat, sourcePremultiplied);
 

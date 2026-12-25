@@ -1028,12 +1028,15 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __cacheBitmapData2:BitmapData;
 	@:noCompletion private var __cacheBitmapData3:BitmapData;
 	@:noCompletion private var __cacheBitmapMatrix:Matrix;
+	// The __renderTransform the cache bitmap was placed with
+	@:noCompletion private var __cacheBitmapPlace:Matrix;
 	@:noCompletion private var __cacheBitmapScale3D:Matrix;
 	@:noCompletion private var __cacheBitmapRenderer:DisplayObjectRenderer;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __cairo:#if lime Cairo #else Dynamic #end;
 	@:noCompletion private var __children:Array<DisplayObject>;
 	@:noCompletion private var __customRenderClear:Bool;
 	@:noCompletion private var __customRenderEvent:RenderEvent;
+	@:noCompletion private var __drawsNothing:Bool;
 	@:noCompletion private var __drawableType:IBitmapDrawableType;
 	@:noCompletion private var __filters:Array<BitmapFilter>;
 	@:noCompletion private var __graphics:Graphics;
@@ -1298,6 +1301,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 					__customRenderEvent.objectColorTransform = new ColorTransform();
 					__customRenderEvent.objectMatrix = new Matrix();
 					__customRenderClear = true;
+					__setRenderDirty();
 				}
 
 			#if (!flash_doc_gen || air_doc_gen)
@@ -3304,6 +3308,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			return value;
 		}
 
+		if (Math.isNaN(value)) return value;
+
 		var rect = Rectangle.__pool.get();
 		var matrix = Matrix.__pool.get();
 		matrix.identity();
@@ -3482,13 +3488,17 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 			__rotation = value;
 			var radians = __rotation * (Math.PI / 180);
+			// as in Flash, NaN is kept, and draws as a rotation of 0 or a scale of 0
+			if (Math.isNaN(radians)) radians = 0;
 			__rotationSine = Math.sin(radians);
 			__rotationCosine = Math.cos(radians);
 
-			__transform.a = __rotationCosine * __scaleX;
-			__transform.b = __rotationSine * __scaleX;
-			__transform.c = -__rotationSine * __scaleY;
-			__transform.d = __rotationCosine * __scaleY;
+			var scaleX = Math.isNaN(__scaleX) ? 0 : __scaleX;
+			var scaleY = Math.isNaN(__scaleY) ? 0 : __scaleY;
+			__transform.a = __rotationCosine * scaleX;
+			__transform.b = __rotationSine * scaleX;
+			__transform.c = -__rotationSine * scaleY;
+			__transform.d = __rotationCosine * scaleY;
 
 			__setTransformDirty();
 		}
@@ -3588,16 +3598,17 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		if (value != __scaleX)
 		{
 			__scaleX = value;
+			var scale = Math.isNaN(value) ? 0 : value;
 
 			if (__rotation == 0)
 			{
-				if (value != __transform.a) __setTransformDirty();
-				__transform.a = value;
+				if (scale != __transform.a) __setTransformDirty();
+				__transform.a = scale;
 			}
 			else
 			{
-				var a = __rotationCosine * value;
-				var b = __rotationSine * value;
+				var a = __rotationCosine * scale;
+				var b = __rotationSine * scale;
 
 				if (__transform.a != a || __transform.b != b)
 				{
@@ -3631,16 +3642,17 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		if (value != __scaleY)
 		{
 			__scaleY = value;
+			var scale = Math.isNaN(value) ? 0 : value;
 
 			if (__rotation == 0)
 			{
-				if (value != __transform.d) __setTransformDirty();
-				__transform.d = value;
+				if (scale != __transform.d) __setTransformDirty();
+				__transform.d = scale;
 			}
 			else
 			{
-				var c = -__rotationSine * value;
-				var d = __rotationCosine * value;
+				var c = -__rotationSine * scale;
+				var d = __rotationCosine * scale;
 
 				if (__transform.d != d || __transform.c != c)
 				{
@@ -3818,6 +3830,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__setSize3D(0, value, get_width());
 			return value;
 		}
+
+		if (Math.isNaN(value)) return value;
 
 		var rect = Rectangle.__pool.get();
 		var matrix = Matrix.__pool.get();

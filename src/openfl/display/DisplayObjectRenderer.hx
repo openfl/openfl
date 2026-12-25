@@ -51,6 +51,8 @@ class DisplayObjectRenderer extends EventDispatcher
 	@:noCompletion private var __cleared:Bool;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __context:#if lime RenderContext #else Dynamic #end;
 	@:noCompletion private var __overrideBlendMode:BlendMode;
+	@:noCompletion private var __cacheBitmapScaledMatrix:Matrix;
+	@:noCompletion private var __cacheBitmapsAtDrawScale:Bool;
 	@:noCompletion private var __pixelRatio:Float;
 	@:noCompletion private var __roundPixels:Bool;
 	@:noCompletion private var __stage:Stage;
@@ -66,6 +68,7 @@ class DisplayObjectRenderer extends EventDispatcher
 		super();
 
 		__allowSmoothing = true;
+		__cacheBitmapsAtDrawScale = false;
 		__pixelRatio = 1;
 		__tempColorTransform = new ColorTransform();
 		__worldAlpha = 1;
@@ -235,10 +238,62 @@ class DisplayObjectRenderer extends EventDispatcher
 		bitmap.__renderProjectionBase = displayObject.__renderProjectionBase;
 	}
 
+	/**
+		The matrix a cache bitmap is made with. As in Flash, `BitmapData.draw()` makes it at the scale of
+		the matrix it is given, beyond the pixel ratio that the cache bitmap already gets, and filters keep
+		their size. A stage scale mode does scale filters, so there the cache bitmap is made at the size it
+		has on the stage, and scaled with it.
+	**/
+	@:noCompletion private function __getCacheBitmapMatrix(displayObject:DisplayObject):Matrix
+	{
+		var renderTransform = displayObject.__renderTransform;
+		if (!__cacheBitmapsAtDrawScale || __worldTransform == null) return renderTransform;
+
+		#if (openfl_disable_hdpi || openfl_disable_hdpi_cacheasbitmap)
+		var pixelRatio = 1.0;
+		#else
+		var pixelRatio = __pixelRatio > 0 ? __pixelRatio : 1.0;
+		#end
+
+		var a = __worldTransform.a / pixelRatio;
+		var b = __worldTransform.b / pixelRatio;
+		var c = __worldTransform.c / pixelRatio;
+		var d = __worldTransform.d / pixelRatio;
+
+		// inside of another cache bitmap this comes from a matrix and its inverse, which leaves rounding errors
+		if (Math.abs(a - 1) < 1e-6 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 && Math.abs(d - 1) < 1e-6) return renderTransform;
+
+		if (__cacheBitmapScaledMatrix == null) __cacheBitmapScaledMatrix = new Matrix();
+		__cacheBitmapScaledMatrix.setTo(renderTransform.a * a + renderTransform.b * c, renderTransform.a * b + renderTransform.b * d,
+			renderTransform.c * a + renderTransform.d * c, renderTransform.c * b + renderTransform.d * d, 0, 0);
+		return __cacheBitmapScaledMatrix;
+	}
+
 	@:noCompletion private function __updateCacheBitmap(displayObject:DisplayObject, force:Bool):Bool
 	{
 		if (displayObject == null) return false;
 		var renderer = this;
+
+		#if lime
+		// A hardware cache belongs to the context it was drawn with. Drop it
+		// after a context loss, so that it is drawn again with the new one.
+		if (renderer.__type == OPENGL
+			&& displayObject.__cacheBitmapRenderer != null
+			&& displayObject.__cacheBitmapRenderer.__type == OPENGL)
+		{
+			var cacheRenderer:OpenGLRenderer = cast displayObject.__cacheBitmapRenderer;
+			var currentRenderer:OpenGLRenderer = cast renderer;
+
+			if (cacheRenderer.__context3D != currentRenderer.__context3D)
+			{
+				displayObject.__cacheBitmap = null;
+				displayObject.__cacheBitmapData = null;
+				displayObject.__cacheBitmapData2 = null;
+				displayObject.__cacheBitmapData3 = null;
+				displayObject.__cacheBitmapRenderer = null;
+			}
+		}
+		#end
 
 		switch (displayObject.__drawableType)
 		{
@@ -267,6 +322,11 @@ class DisplayObjectRenderer extends EventDispatcher
 		if (displayObject.__isCacheBitmapRender) return false;
 		#if openfl_disable_cacheasbitmap
 		return false;
+		#end
+
+		#if !(openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
+		// Nothing is cached and nothing needs to be, as for most objects
+		if (renderer.__type == OPENGL && displayObject.__cacheBitmap == null && !displayObject.cacheAsBitmap) return false;
 		#end
 
 		var colorTransform = ColorTransform.__pool.get();
@@ -349,6 +409,13 @@ class DisplayObjectRenderer extends EventDispatcher
 			var updateTransform = (needRender || !displayObject.__cacheBitmap.__worldTransform.equals(displayObject.__worldTransform));
 			var hasFilters = #if !openfl_disable_filters displayObject.__filters != null #else false #end;
 
+			if (!hasFilters)
+			{
+				// Only filter passes use these, so they go once the filters are removed
+				displayObject.__cacheBitmapData2 = null;
+				displayObject.__cacheBitmapData3 = null;
+			}
+
 			#if !openfl_enable_cacheasbitmap
 			if (renderer.__type == DOM && !hasFilters)
 			{
@@ -356,24 +423,20 @@ class DisplayObjectRenderer extends EventDispatcher
 			}
 			#end
 
-			if (hasFilters && !needRender)
+			var hasShaderFilter = false;
+			if (hasFilters)
 			{
-				var affineChanged:Bool = updateTransform
+				var affineChanged:Bool = !needRender && updateTransform
 					&& __affineChanged(displayObject.__cacheBitmap.__worldTransform, displayObject.__worldTransform);
 
 				for (filter in displayObject.__filters)
 				{
-					if (filter.__renderDirty)
+					if (__isShaderFilter(filter))
 					{
-						needRender = true;
-						break;
+						hasShaderFilter = true;
+						if (affineChanged) needRender = true;
 					}
-					if (affineChanged && __isShaderFilter(filter))
-					{
-						displayObject.__cacheBitmapData = null;
-						needRender = true;
-						break;
-					}
+					if (filter.__renderDirty) needRender = true;
 				}
 			}
 
@@ -382,7 +445,7 @@ class DisplayObjectRenderer extends EventDispatcher
 				displayObject.__cacheBitmapMatrix = new Matrix();
 			}
 
-			var bitmapMatrix = (displayObject.__cacheAsBitmapMatrix != null ? displayObject.__cacheAsBitmapMatrix : displayObject.__renderTransform);
+			var bitmapMatrix = (displayObject.__cacheAsBitmapMatrix != null ? displayObject.__cacheAsBitmapMatrix : __getCacheBitmapMatrix(displayObject));
 
 			// Drawn in 3D, the object is rendered in its own space, at the scale the projection shows it, and
 			// the bitmap is drawn as a plane, as Flash draws a 3D object with filters: they apply in its plane
@@ -415,20 +478,14 @@ class DisplayObjectRenderer extends EventDispatcher
 				needRender = true;
 			}
 
-			// Ensure that cached bitmap is updated after changes to scrollRect
-			if (!needRender)
+			// A scrollRect of this object or of a parent moves it without a change of its __worldTransform, also when
+			// it is removed
+			if (!needRender
+				&& (displayObject.__scrollRect != null
+					|| displayObject.__cacheBitmapPlace == null
+					|| !displayObject.__cacheBitmapPlace.equals(displayObject.__renderTransform)))
 			{
-				var current = displayObject;
-				while (current != null)
-				{
-					if (current.scrollRect != null)
-					{
-						// TODO: do we need to update transform if scroll rects haven't changed?
-						updateTransform = true;
-						break;
-					}
-					current = current.parent;
-				}
+				updateTransform = true;
 			}
 
 			displayObject.__cacheBitmapMatrix.copyFrom(bitmapMatrix);
@@ -458,6 +515,17 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				offsetX = rect.x > 0 ? Math.ceil(rect.x) : Math.floor(rect.x);
 				offsetY = rect.y > 0 ? Math.ceil(rect.y) : Math.floor(rect.y);
+
+				// A shader is given the size of the whole texture, which has to be the size of what is drawn then
+				if (hasShaderFilter
+					&& displayObject.__cacheBitmapData != null
+					&& (filterWidth != displayObject.__cacheBitmapData.width || filterHeight != displayObject.__cacheBitmapData.height))
+				{
+					displayObject.__cacheBitmapData = null;
+					displayObject.__cacheBitmapData2 = null;
+					displayObject.__cacheBitmapData3 = null;
+					needRender = true;
+				}
 
 				if (displayObject.__cacheBitmapData != null)
 				{
@@ -522,6 +590,13 @@ class DisplayObjectRenderer extends EventDispatcher
 						Rectangle.__pool.release(rect);
 					}
 
+					if (renderer.__type == DOM && displayObject.__cacheBitmap != null)
+					{
+						// Its element is on the page still
+						var domRenderer:DOMRenderer = cast renderer;
+						domRenderer.__renderDrawableClear(displayObject.__cacheBitmap);
+					}
+
 					displayObject.__cacheBitmap = null;
 					displayObject.__cacheBitmapData = null;
 					displayObject.__cacheBitmapData2 = null;
@@ -543,16 +618,31 @@ class DisplayObjectRenderer extends EventDispatcher
 			}
 			else
 			{
-				// Should we retain these longer?
+				var currentCacheBitmapData = displayObject.__cacheBitmap.bitmapData;
 
-				displayObject.__cacheBitmapData = displayObject.__cacheBitmap.bitmapData;
-				displayObject.__cacheBitmapData2 = null;
-				displayObject.__cacheBitmapData3 = null;
+				if (currentCacheBitmapData == displayObject.__cacheBitmapData2)
+				{
+					var previousMainBitmapData = displayObject.__cacheBitmapData;
+					displayObject.__cacheBitmapData = currentCacheBitmapData;
+					displayObject.__cacheBitmapData2 = previousMainBitmapData;
+				}
+				else if (currentCacheBitmapData == displayObject.__cacheBitmapData3)
+				{
+					var previousMainBitmapData = displayObject.__cacheBitmapData;
+					displayObject.__cacheBitmapData = currentCacheBitmapData;
+					displayObject.__cacheBitmapData3 = previousMainBitmapData;
+				}
+				else
+				{
+					displayObject.__cacheBitmapData = currentCacheBitmapData;
+				}
 			}
 
 			if (updateTransform || needRender)
 			{
 				displayObject.__cacheBitmap.__worldTransform.copyFrom(displayObject.__worldTransform);
+				if (displayObject.__cacheBitmapPlace == null) displayObject.__cacheBitmapPlace = new Matrix();
+				displayObject.__cacheBitmapPlace.copyFrom(displayObject.__renderTransform);
 
 				if (bitmapMatrix == displayObject.__renderTransform)
 				{
@@ -560,6 +650,19 @@ class DisplayObjectRenderer extends EventDispatcher
 					displayObject.__cacheBitmap.__renderTransform.scale(1 / pixelRatio, 1 / pixelRatio);
 					displayObject.__cacheBitmap.__renderTransform.tx = displayObject.__renderTransform.tx + offsetX;
 					displayObject.__cacheBitmap.__renderTransform.ty = displayObject.__renderTransform.ty + offsetY;
+				}
+				else if (bitmapMatrix == __cacheBitmapScaledMatrix)
+				{
+					// from the cache's pixels back through the matrix it was made with, then to the object's place
+					var inverse = Matrix.__pool.get();
+					inverse.copyFrom(displayObject.__cacheBitmapMatrix);
+					inverse.invert();
+					displayObject.__cacheBitmap.__renderTransform.identity();
+					displayObject.__cacheBitmap.__renderTransform.scale(1 / pixelRatio, 1 / pixelRatio);
+					displayObject.__cacheBitmap.__renderTransform.translate(offsetX, offsetY);
+					displayObject.__cacheBitmap.__renderTransform.concat(inverse);
+					displayObject.__cacheBitmap.__renderTransform.concat(displayObject.__renderTransform);
+					Matrix.__pool.release(inverse);
 				}
 				else
 				{
@@ -630,6 +733,7 @@ class DisplayObjectRenderer extends EventDispatcher
 				if (displayObject.__cacheBitmapColorTransform == null) displayObject.__cacheBitmapColorTransform = new ColorTransform();
 
 				displayObject.__cacheBitmapRenderer.__stage = displayObject.stage;
+				displayObject.__cacheBitmapRenderer.__cacheBitmapsAtDrawScale = renderer.__cacheBitmapsAtDrawScale;
 
 				displayObject.__cacheBitmapRenderer.__allowSmoothing = renderer.__allowSmoothing;
 				displayObject.__cacheBitmapRenderer.__setBlendMode(NORMAL);
@@ -748,6 +852,10 @@ class DisplayObjectRenderer extends EventDispatcher
 							displayObject.__cacheBitmapData3.__setUVRect(context, 0, 0, filterWidth, filterHeight);
 							bitmap3 = displayObject.__cacheBitmapData3;
 						}
+						else
+						{
+							displayObject.__cacheBitmapData3 = null;
+						}
 
 						childRenderer.__setBlendMode(NORMAL);
 						childRenderer.__worldAlpha = 1;
@@ -783,11 +891,20 @@ class DisplayObjectRenderer extends EventDispatcher
 							filter.__renderDirty = false;
 						}
 
-						displayObject.__cacheBitmap.__bitmapData = bitmap;
+						if (displayObject.__cacheBitmapData != bitmap)
+						{
+							cacheBitmap = displayObject.__cacheBitmapData;
+							displayObject.__cacheBitmapData = bitmap;
+							displayObject.__cacheBitmapData2 = cacheBitmap;
+						}
+
+						displayObject.__cacheBitmap.__bitmapData = displayObject.__cacheBitmapData;
 					}
 
-					parentRenderer.__blendMode = NORMAL;
-					parentRenderer.__setBlendMode(cacheBlendMode);
+					// The cache renderer has set the blend factors of the context they share, so they are set again,
+					// also when the blend mode is the same as before
+					parentRenderer.__blendMode = null;
+					parentRenderer.__setBlendMode(cacheBlendMode != null ? cacheBlendMode : NORMAL);
 					parentRenderer.__copyShader(childRenderer);
 
 					if (cacheRTT != null)
@@ -853,6 +970,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						}
 						else
 						{
+							displayObject.__cacheBitmapData2 = null;
 							bitmap2 = bitmap;
 						}
 
@@ -870,6 +988,10 @@ class DisplayObjectRenderer extends EventDispatcher
 								displayObject.__cacheBitmapData3.fillRect(displayObject.__cacheBitmapData3.rect, 0);
 							}
 							bitmap3 = displayObject.__cacheBitmapData3;
+						}
+						else
+						{
+							displayObject.__cacheBitmapData3 = null;
 						}
 
 						if (displayObject.__tempPoint == null) displayObject.__tempPoint = new Point();

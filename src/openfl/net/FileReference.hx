@@ -484,6 +484,7 @@ class FileReference extends EventDispatcher
 	@:noCompletion private var __path:String;
 	@:noCompletion private var __urlLoader:URLLoader;
 	#if (js && html5)
+	@:noCompletion private var __file:js.html.File;
 	@:noCompletion private var __inputControl:InputElement;
 	@:noCompletion private var __pendingDownload:Bool = false;
 	@:noCompletion private var __pendingDefaultFileName:Null<String>;
@@ -601,16 +602,7 @@ class FileReference extends EventDispatcher
 		return true;
 		#end
 		#elseif (js && html5)
-		var filter:String = null;
-		if (typeFilter != null)
-		{
-			var filters:Array<String> = [];
-			for (type in typeFilter)
-			{
-				filters.push(StringTools.replace(StringTools.replace(type.extension, "*.", "."), ";", ","));
-			}
-			filter = filters.join(",");
-		}
+		var filter = __getAcceptFilter(typeFilter);
 		if (filter != null)
 		{
 			__inputControl.setAttribute("accept", filter);
@@ -637,13 +629,7 @@ class FileReference extends EventDispatcher
 				#end
 				return;
 			}
-			var file = __inputControl.files[0];
-			modificationDate = Date.fromTime(file.lastModified);
-			creationDate = modificationDate;
-			size = file.size;
-			type = "." + Path.extension(file.name);
-			name = Path.withoutDirectory(file.name);
-			__path = file.name;
+			__setFile(__inputControl.files[0]);
 
 			#if openfl_pool_events
 			var selectEvent = Event.__pool.get();
@@ -981,7 +967,7 @@ class FileReference extends EventDispatcher
 			openFileDialog_onComplete();
 		}
 		#elseif (js && html5 && lime)
-		var file = __inputControl.files[0];
+		var file = __file != null ? __file : __inputControl.files[0];
 		var reader = new FileReader();
 		reader.onload = function(evt)
 		{
@@ -1383,7 +1369,7 @@ class FileReference extends EventDispatcher
 		}
 		__uploadFileBytes(request, uploadDataFieldName, fileBytes);
 		#elseif (js && html5 && lime)
-		var file = __inputControl.files[0];
+		var file = __file != null ? __file : __inputControl.files[0];
 		var reader = new FileReader();
 		reader.onload = function(evt)
 		{
@@ -1394,10 +1380,37 @@ class FileReference extends EventDispatcher
 		{
 			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
 		}
+		reader.readAsArrayBuffer(file);
 		#else
 		openfl.utils._internal.Lib.notImplemented();
 		#end
 	}
+
+	#if (js && html5)
+	// "*.jpg;*.png" as the accept attribute of an input element has it: ".jpg,.png"
+	@:noCompletion private static function __getAcceptFilter(typeFilter:Array<FileFilter>):String
+	{
+		if (typeFilter == null) return null;
+
+		var filters:Array<String> = [];
+		for (type in typeFilter)
+		{
+			filters.push(StringTools.replace(StringTools.replace(type.extension, "*.", "."), ";", ","));
+		}
+		return filters.join(",");
+	}
+
+	@:noCompletion private function __setFile(file:js.html.File):Void
+	{
+		__file = file;
+		modificationDate = Date.fromTime(file.lastModified);
+		creationDate = modificationDate;
+		size = file.size;
+		type = "." + Path.extension(file.name);
+		name = Path.withoutDirectory(file.name);
+		__path = file.name;
+	}
+	#end
 
 	private function __uploadFileBytes(request:URLRequest, uploadDataFieldName:String, fileBytes:ByteArray):Void
 	{
@@ -1545,23 +1558,16 @@ class FileReference extends EventDispatcher
 	{
 		Timer.delay(function()
 		{
-			#if openfl_pool_events
-			var completeEvent = Event.__pool.get();
-			completeEvent.type = Event.COMPLETE;
-			#else
-			var completeEvent = new Event(Event.COMPLETE);
-			#end
-
-			dispatchEvent(completeEvent);
-
-			#if openfl_pool_events
-			Event.__pool.release(completeEvent);
-			#end
+			__dispatch(Event.SELECT);
+			__dispatch(Event.OPEN);
+			__dispatch(Event.COMPLETE);
 		}, 1);
 	}
 
 	@:noCompletion private function saveFileDialog_onSelect(path:String):Void
 	{
+		var isSaved = false;
+
 		#if (desktop && sys)
 		name = Path.withoutDirectory(path);
 
@@ -1571,24 +1577,37 @@ class FileReference extends EventDispatcher
 
 			__data = null;
 			__path = null;
+			isSaved = true;
 		}
 		else
 		{
+			// A download, which goes on from here
 			__path = path;
 		}
 		#end
 
+		__dispatch(Event.SELECT);
+
+		if (isSaved)
+		{
+			__dispatch(Event.OPEN);
+			__dispatch(Event.COMPLETE);
+		}
+	}
+
+	@:noCompletion private function __dispatch(type:String):Void
+	{
 		#if openfl_pool_events
-		var selectEvent = Event.__pool.get();
-		selectEvent.type = Event.SELECT;
+		var event = Event.__pool.get();
+		event.type = type;
 		#else
-		var selectEvent = new Event(Event.SELECT);
+		var event = new Event(type);
 		#end
 
-		dispatchEvent(selectEvent);
+		dispatchEvent(event);
 
 		#if openfl_pool_events
-		Event.__pool.release(selectEvent);
+		Event.__pool.release(event);
 		#end
 	}
 

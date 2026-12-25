@@ -222,11 +222,6 @@ import openfl.net.FileFilter;
 import openfl.net.FileReference;
 import openfl.events.EventDispatcher;
 import openfl.events.Event;
-#if haxe4
-import js.lib.DataView;
-#else
-import js.html.DataView;
-#end
 
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')
@@ -251,17 +246,9 @@ class FileReferenceList extends EventDispatcher
 		fileInput = js.Browser.document.createElement("input");
 		fileInput.type = "file";
 		fileInput.multiple = true;
-		if (typeFilter != null)
+		var accept = FileReference.__getAcceptFilter(typeFilter);
+		if (accept != null)
 		{
-			var accept:String = "";
-			for (i in 0...typeFilter.length)
-			{
-				if (i > 0)
-				{
-					accept += ",";
-				}
-				accept += typeFilter[i].extension;
-			}
 			fileInput.accept = accept;
 		}
 		fileInput.addEventListener("change", fileInput_onChange);
@@ -288,47 +275,43 @@ class FileReferenceList extends EventDispatcher
 			#end
 			return;
 		}
+
+		// every choice of files is a list of its own
+		var selected = new Array<FileReference>();
+		var pending = files.length;
 		for (i in 0...files.length)
 		{
-			var file = files[i];
 			var fileReference = new FileReference();
-			fileReference.__path = file.name;
-			fileReference.name = file.name;
-			fileReference.size = file.size;
-			fileReference.type = file.type;
-			// Set creationDate and modificationDate properties
-			var lastModified = Date.fromTime(file.lastModified);
-			fileReference.creationDate = lastModified;
-			fileReference.modificationDate = lastModified;
+			fileReference.__setFile(files[i]);
+			selected.push(fileReference);
 
 			var reader = new js.html.FileReader();
 			reader.addEventListener("load", function(readerEvent)
 			{
-				var byteArray = new ByteArray();
-				var dataView = new DataView(readerEvent.target.result);
-				for (i in 0...dataView.byteLength)
-				{
-					byteArray.writeByte(dataView.getUint8(i));
-				}
-				fileReference.data = byteArray;
-				fileList.push(fileReference);
-				if (fileList.length == files.length)
-				{
-					#if openfl_pool_events
-					var selectEvent = Event.__pool.get();
-					selectEvent.type = Event.SELECT;
-					#else
-					var selectEvent = new Event(Event.SELECT);
-					#end
-
-					dispatchEvent(selectEvent);
-
-					#if openfl_pool_events
-					Event.__pool.release(selectEvent);
-					#end
-				}
+				fileReference.data = ByteArray.fromArrayBuffer(readerEvent.target.result);
 			});
-			reader.readAsArrayBuffer(cast file);
+			// also after an error: a file that cannot be read then gives the error in load()
+			reader.addEventListener("loadend", function(_)
+			{
+				pending--;
+				if (pending > 0) return;
+
+				fileList = selected;
+
+				#if openfl_pool_events
+				var selectEvent = Event.__pool.get();
+				selectEvent.type = Event.SELECT;
+				#else
+				var selectEvent = new Event(Event.SELECT);
+				#end
+
+				dispatchEvent(selectEvent);
+
+				#if openfl_pool_events
+				Event.__pool.release(selectEvent);
+				#end
+			});
+			reader.readAsArrayBuffer(cast files[i]);
 		}
 	}
 }
