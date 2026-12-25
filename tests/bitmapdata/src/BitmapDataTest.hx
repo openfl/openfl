@@ -862,6 +862,31 @@ class BitmapDataTest extends Test
 		Assert.equals(0x00FF00, bitmapData.getPixel(0, 0));
 	}
 
+	public function test_drawSmoothKeepsEdges()
+	{
+		// a smooth bitmap that is scaled is as opaque at its edges as in the middle
+		var red = new BitmapData(4, 4, true, 0xFFFF0000);
+		var bitmap = new Bitmap(red, AUTO, true);
+		bitmap.scaleX = bitmap.scaleY = 10;
+		var holder = new Sprite();
+		holder.addChild(bitmap);
+
+		for (source in 0...2)
+		{
+			var target = new BitmapData(60, 60, true, 0);
+			if (source == 0) target.draw(holder, new Matrix(1, 0, 0, 1, 5, 5), null, null, null, true);
+			else target.draw(red, new Matrix(10, 0, 0, 10, 5, 5), null, null, null, true);
+
+			for (x in [5, 6, 25, 43, 44])
+			{
+				Assert.equals(StringTools.hex(0xFFFF0000, 8), StringTools.hex(target.getPixel32(x, 25), 8), 'source $source, x $x');
+				Assert.equals(StringTools.hex(0xFFFF0000, 8), StringTools.hex(target.getPixel32(25, x), 8), 'source $source, y $x');
+			}
+			Assert.equals(0, target.getPixel32(3, 25));
+			Assert.equals(0, target.getPixel32(46, 25));
+		}
+	}
+
 	public function test_setVector()
 	{
 		// TODO: Confirm functionality
