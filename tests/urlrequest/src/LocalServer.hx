@@ -18,9 +18,12 @@ class LocalServer
 	public var body:String;
 	public var headers:Map<String, String> = new Map();
 	public var requests:Array<String> = [];
-	public var url:String = "http://127.0.0.1:1/upload";
+	public var url:String;
 
-	private var original:Dynamic;
+	private static var original:Dynamic;
+	private static var count:Int = 0;
+	private static var servers:Array<LocalServer> = [];
+
 	private var challenge:String;
 	private var login:String;
 	private var status:Int;
@@ -28,9 +31,11 @@ class LocalServer
 
 	public function new()
 	{
+		url = "http://127.0.0.1:" + (++count) + "/upload";
+		servers.push(this);
+		if (servers.length > 1) return;
 		original = js.Syntax.code("window.XMLHttpRequest");
-		var server = this;
-		js.Syntax.code("window.XMLHttpRequest = function() { return {0}(); }", function() return server.createRequest());
+		js.Syntax.code("window.XMLHttpRequest = function() { return {0}(); }", createRequest);
 	}
 
 	public function answer(status:String, text:String):Void
@@ -55,21 +60,24 @@ class LocalServer
 
 	public function close():Void
 	{
-		js.Syntax.code("window.XMLHttpRequest = {0}", original);
+		servers.remove(this);
+		if (servers.length == 0) js.Syntax.code("window.XMLHttpRequest = {0}", original);
 	}
 
-	private function createRequest():Dynamic
+	private static function createRequest():Dynamic
 	{
 		var request:Dynamic = {readyState: 0, status: 0, response: null, responseText: "", responseType: ""};
 		var line = "";
 		var aborted = false;
-		// Others may be left from another test. They are answered, as Lime has a limited number at a time
-		var isOwn = false;
+		var server:LocalServer = null;
 		var sent = new Map<String, String>();
 		request.open = function(method:String, url:String)
 		{
 			line = method + " /" + url.split("/").pop();
-			isOwn = url == this.url;
+			for (other in servers)
+			{
+				if (url == other.url) server = other;
+			}
 		};
 		request.setRequestHeader = function(name:String, value:String) sent.set(name.toLowerCase(), value);
 		request.getAllResponseHeaders = function() return "";
@@ -81,16 +89,18 @@ class LocalServer
 			haxe.Timer.delay(function()
 			{
 				if (aborted) return;
-				if (isOwn)
-				{
-					requests.push(line);
-					headers = sent;
-					body = js.Syntax.code("typeof {0} == 'string' ? {0} : new TextDecoder().decode({0} || new Uint8Array(0))", data);
-				}
 				request.readyState = 4;
-				request.status = isRefused() ? 401 : status;
-				request.response = request.responseType == "arraybuffer" ? js.Syntax.code("new TextEncoder().encode({0}).buffer", text) : text;
-				if (request.responseType != "arraybuffer") request.responseText = text;
+				if (server != null)
+				{
+					server.requests.push(line);
+					server.headers = sent;
+					server.body = js.Syntax.code("typeof {0} == 'string' ? {0} : new TextDecoder().decode({0} || new Uint8Array(0))", data);
+					var text = server.text;
+					request.status = server.isRefused() ? 401 : server.status;
+					request.response = request.responseType == "arraybuffer" ? js.Syntax.code("new TextEncoder().encode({0}).buffer", text) : text;
+					if (request.responseType != "arraybuffer") request.responseText = text;
+				}
+				// Others may be left from another test. They end as if there was no server, as Lime has a limited number at a time
 				if (request.onreadystatechange != null) request.onreadystatechange(null);
 			}, 10);
 		};
