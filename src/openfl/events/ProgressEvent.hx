@@ -85,6 +85,23 @@ class ProgressEvent extends Event
 		| `target` | The NativeProcess object reporting output data. |
 	**/
 	public static inline var STANDARD_ERROR_DATA:EventType<ProgressEvent> = "standardErrorData";
+
+	/**
+		Defines the value of the `type` property of a `standardInputProgress`
+		event object, which a NativeProcess dispatches for each write to its
+		`standardInput`, once the data was sent.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event. |
+		| `bytesLoaded` | The number of bytes that the write sent. |
+		| `bytesTotal` | 0; this property is not used by `standardInputProgress` event objects. |
+		| `target` | The NativeProcess object that the data was sent to. |
+	**/
+	public static inline var STANDARD_INPUT_PROGRESS:EventType<ProgressEvent> = "standardInputProgress";
 	#end
 
 	/**

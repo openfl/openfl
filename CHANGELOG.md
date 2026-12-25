@@ -26,6 +26,7 @@ Changelog
 - Added `startResize()`, `alwaysInFront`, `orderToFront()`, `orderToBack()`, `orderInFrontOf()`, `orderInBackOf()`, `notifyUser()`, and `globalToScreen()` to `NativeWindow`.
 - Added `type` and `NativeWindowRenderMode` support to `NativeWindowInitOptions`.
 - Added `idleThreshold`, `timeSinceLastUserInput`, `systemIdleMode`, `startAtLogin`, `applicationDescriptor`, `publisherID`, and editing commands like `copy()` and `paste()` to `NativeApplication`.
+- Added `STANDARD_INPUT_CLOSE`, `STANDARD_OUTPUT_CLOSE`, and `STANDARD_ERROR_CLOSE` to `Event`, and `STANDARD_INPUT_PROGRESS` to `ProgressEvent`, which `NativeProcess` dispatches.
 - Added `moveToTrash()`, `moveToTrashAsync()`, `isPackage`, `isSymbolicLink`, `spaceAvailable`, and more members to `File`.
 - Added `uploadUnencoded()`, `permissionStatus`, and `requestPermission()` to `FileReference`.
 - Added `StorageVolume`, `StorageVolumeInfo`, and `StorageVolumeChangeEvent` to list drives and detect changes on desktop. Requires Lime 8.4.

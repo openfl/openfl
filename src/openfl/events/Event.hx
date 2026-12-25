@@ -767,6 +767,56 @@ class Event
 	**/
 	public static inline var SOUND_COMPLETE:EventType<Event> = "soundComplete";
 
+	#if (haxe4 && sys)
+	/**
+		The `Event.STANDARD_ERROR_CLOSE` constant defines the value of the
+		`type` property of a `standardErrorClose` event object. It is
+		dispatched by a NativeProcess after the process ended by itself, and
+		before the `exit` event.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The NativeProcess object whose stream was closed. |
+	**/
+	public static inline var STANDARD_ERROR_CLOSE:EventType<Event> = "standardErrorClose";
+
+	/**
+		The `Event.STANDARD_INPUT_CLOSE` constant defines the value of the
+		`type` property of a `standardInputClose` event object. It is
+		dispatched by a NativeProcess when `closeInput()` is called, or else
+		after the process ended, and before the `exit` event.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The NativeProcess object whose stream was closed. |
+	**/
+	public static inline var STANDARD_INPUT_CLOSE:EventType<Event> = "standardInputClose";
+
+	/**
+		The `Event.STANDARD_OUTPUT_CLOSE` constant defines the value of the
+		`type` property of a `standardOutputClose` event object. It is
+		dispatched by a NativeProcess after the process ended by itself, and
+		before the `exit` event.
+		This event has the following properties:
+
+		| Property | Value |
+		| --- | --- |
+		| `bubbles` | `false` |
+		| `cancelable` | `false`; there is no default behavior to cancel. |
+		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
+		| `target` | The NativeProcess object whose stream was closed. |
+	**/
+	public static inline var STANDARD_OUTPUT_CLOSE:EventType<Event> = "standardOutputClose";
+	#end
+
 	/**
 		The `Event.SUSPEND` constant defines the value of the `type` property
 		of a `suspend` event object. It is dispatched by the main application's
