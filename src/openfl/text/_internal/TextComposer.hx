@@ -499,7 +499,7 @@ class TextComposer
 			line.atoms.push(atom);
 			line.levels.push(levels[index]);
 			line.xs.push(x);
-			line.glyphXs.push(x + left + kerning);
+			line.glyphXs.push(x + left + kerning + (line.lefts == null ? 0 : line.lefts[index]));
 
 			line.centers.push(x + center + (left + right) / 2);
 			width += left + right;
@@ -570,6 +570,10 @@ class ComposedLine
 	public var hyphenated:Bool = false;
 
 	public var lastTab:Int;
+
+	/** What each atom has on its left within its width, or `null` for nothing. **/
+	public var lefts:Array<Float>;
+
 	public var letterSpacing:Float = 0;
 
 	/** Whether the text ends this line itself. **/

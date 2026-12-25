@@ -5,6 +5,7 @@ import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.RangeError;
 import openfl.text._internal.TextBreaks;
+import openfl.text._internal.EastAsianComposer;
 import openfl.text._internal.TextComposer;
 import openfl.text._internal.TextFace;
 import openfl.text._internal.TextParagraph;
@@ -490,9 +491,25 @@ import openfl.Vector;
 		return line;
 	}
 
+	@:noCompletion private function __makeComposer():TextComposer
+	{
+		if (!(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (__textJustifier, EastAsianJustifier))) return new TextComposer();
+
+		var justifier:EastAsianJustifier = cast __textJustifier;
+		var composer = new EastAsianComposer();
+		composer.style = switch (justifier.justificationStyle)
+		{
+			case PUSH_OUT_ONLY: EastAsianComposer.PUSH_OUT;
+			case PRIORITIZE_LEAST_ADJUSTMENT: EastAsianComposer.LEAST_ADJUSTMENT;
+			default: EastAsianComposer.PUSH_IN;
+		}
+		composer.trailingSpaces = justifier.composeTrailingIdeographicSpaces;
+		return composer;
+	}
+
 	@:noCompletion private function __getComposer():TextComposer
 	{
-		var composer = new TextComposer();
+		var composer = __makeComposer();
 		composer.hasJustifier = true;
 		composer.justification = switch (__textJustifier.lineJustification)
 		{

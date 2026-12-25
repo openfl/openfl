@@ -1,0 +1,542 @@
+package openfl.text._internal;
+
+#if !flash
+import openfl.text._internal.TextComposer;
+
+/**
+	Makes lines as EastAsianJustifier does in Flash: brackets, commas and full stops
+	give up their empty half at the ends of a line, those within it give way to have one
+	more letter on the line, and what is left goes between the ideographs.
+**/
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
+@SuppressWarnings("checkstyle:FieldDocComment")
+class EastAsianComposer extends TextComposer
+{
+	public static inline var PUSH_OUT:Int = 0;
+	public static inline var PUSH_IN:Int = 1;
+	public static inline var LEAST_ADJUSTMENT:Int = 2;
+
+	// What stands on a line, as far as the space around it goes
+	private static inline var LETTER:Int = 0; // of a script that is no ideograph's, and half as wide
+	private static inline var IDEOGRAPH:Int = 1;
+	private static inline var SMALL_KANA:Int = 2; // and what else may not begin a line, but is as wide as an ideograph
+	private static inline var DIGIT:Int = 3; // as wide as an ideograph, and so are the currencies before and the units after it
+	private static inline var PREFIX:Int = 4;
+	private static inline var POSTFIX:Int = 5;
+	private static inline var DASH:Int = 6;
+	private static inline var EXCLAMATION:Int = 7;
+	private static inline var OPENING:Int = 8;
+	private static inline var CLOSING:Int = 9;
+	private static inline var FULL_STOP:Int = 10;
+	private static inline var COMMA:Int = 11;
+	private static inline var MIDDLE_DOT:Int = 12; // and colons and hyphens, which are in the middle of their square
+	private static inline var WAVE_DASH:Int = 13;
+	private static inline var WIDE_SPACE:Int = 14;
+	private static inline var SPACE:Int = 15;
+
+	/** What to do with a mark that may not start a line and has no room on the one before. **/
+	public var style:Int = PUSH_IN;
+
+	/** Whether wide spaces at the end of a line take part in its width. **/
+	public var trailingSpaces:Bool = false;
+
+	// of the atoms from the first of the line on, as far as they were asked for, or `null` for a line as SpaceJustifier makes it
+	private var __kinds:Array<Int>;
+
+	public function new()
+	{
+		super();
+	}
+
+	private override function __findEnd(line:ComposedLine, fitSomething:Bool):Bool
+	{
+		var paragraph = __paragraph, first = __first, count = paragraph.atomCount;
+
+		__kinds = [];
+		var room = __width + TextComposer.TOLERANCE;
+		var pen = 0.0, lastBreak = -1, atom = first;
+		while (atom < count)
+		{
+			if (paragraph.isMandatoryBreak(atom))
+			{
+				line.endAtom = atom + 1;
+				line.mandatory = true;
+				return true;
+			}
+			if (__isOther(atom))
+			{
+				// the rules for these are SpaceJustifier's
+				__kinds = null;
+				return super.__findEnd(line, fitSomething);
+			}
+
+			pen += __getNaturalWidth(atom);
+			if (!__hangs(atom) && pen - __getEndCut(atom) > room)
+			{
+				if (lastBreak > first)
+				{
+					var longer = __findLonger(atom, lastBreak);
+					line.endAtom = longer != -1 ? longer : lastBreak;
+					line.mandatory = paragraph.isMandatoryBreak(line.endAtom - 1);
+				}
+				else if (atom > first)
+				{
+					var longer = __findLonger(atom, -1);
+					line.endAtom = longer != -1 ? longer : atom;
+					line.emergency = longer == -1;
+					line.mandatory = paragraph.isMandatoryBreak(line.endAtom - 1);
+				}
+				else if (fitSomething)
+				{
+					line.endAtom = atom + 1;
+					line.emergency = atom + 1 < count;
+				}
+				else
+				{
+					return false;
+				}
+				return true;
+			}
+
+			if (atom + 1 < count && __canBreakAfter(atom)) lastBreak = atom + 1;
+			atom++;
+		}
+
+		line.endAtom = count;
+		return true;
+	}
+
+	// Where the line ends if its marks give way for more text than fits, or -1 if they don't
+	private function __findLonger(atom:Int, lastBreak:Int):Int
+	{
+		if (justification == TextComposer.UNJUSTIFIED || style == PUSH_OUT) return -1;
+
+		var count = __paragraph.atomCount, end = atom + 1;
+		while (end < count && !__canBreakAfter(end - 1)) end++;
+		for (i in atom...end) if (__isOther(i)) return -1;
+
+		// only for what is kept together by a mark that may not start a line, or not end one. A space after it is enough for Flash not to
+		if (style == PUSH_IN && !__mayNotBegin(__getKind(end - 1)))
+		{
+			if (__getKind(lastBreak == -1 ? atom : lastBreak) != OPENING) return -1;
+		}
+
+		var stops = 0.0, commas = 0.0, contentEnd = __getContentEnd(end);
+		for (i in __first...contentEnd)
+		{
+			if (i + 1 < contentEnd) stops += __getScriptSpace(i) / 2;
+			// middle dots give way too, but no line gets longer for what they give
+			switch (__getKind(i))
+			{
+				case FULL_STOP: stops += __getShrink(i, contentEnd - 1);
+				case COMMA: commas += __getShrink(i, contentEnd - 1);
+				default:
+			}
+		}
+		var over = __getLineWidth(end) - __width;
+		if (over > stops + commas + TextComposer.TOLERANCE) return -1;
+		if (style == PUSH_IN) return end;
+
+		// Flash compares the part of what the letters may move apart with the part of what the full stops may give.
+		// Commas give only where the letters would have to move further than they may
+		var shorter = lastBreak == -1 ? atom : lastBreak;
+		var most = 0.0, extra = __width - __getLineWidth(shorter);
+		for (i in __first...__getContentEnd(shorter) - 1) most += __getStretch(i);
+		if (extra > most + TextComposer.TOLERANCE) return end;
+		return over <= stops && over * most < extra * stops ? end : -1;
+	}
+
+	// Tabs, soft hyphens and graphics
+	private inline function __isOther(atom:Int):Bool
+	{
+		var kind = __paragraph.atomKinds[atom];
+		return kind == TextParagraph.TAB || kind == TextParagraph.SOFT_HYPHEN || kind == TextParagraph.GRAPHIC;
+	}
+
+	private function __getContentEnd(end:Int):Int
+	{
+		while (end > __first && __hangs(end - 1)) end--;
+		return end;
+	}
+
+	private function __getLineWidth(end:Int):Float
+	{
+		var width = 0.0;
+		end = __getContentEnd(end);
+		for (atom in __first...end) width += __getNaturalWidth(atom);
+		return end == __first ? 0 : width - __getEndCut(end - 1);
+	}
+
+	// Whether an atom at the end of a line stands outside of it
+	private inline function __hangs(atom:Int):Bool
+	{
+		return __paragraph.isWhite(atom) && !(trailingSpaces && __paragraph.units[__paragraph.atomBegins[atom]] == 0x3000);
+	}
+
+	// How wide an atom is on the line, with the space between it and the one before
+	private function __getNaturalWidth(atom:Int):Float
+	{
+		var width = __paragraph.atomWidths[atom] + __getOwnKerning(atom) + __getPadding(atom);
+		if (atom == __first) return width - __getBeginCut(atom);
+		return width + __getTracking(atom - 1, atom) + __getScriptSpace(atom - 1) - __getRightCut(atom - 1) - __getLeftCut(atom);
+	}
+
+	// An opening bracket that begins a line leaves out its empty half
+	private function __getBeginCut(atom:Int):Float
+	{
+		return switch (__getKind(atom))
+		{
+			case OPENING: __getSize(atom) / 2;
+			case MIDDLE_DOT: __getSize(atom) / 4;
+			default: 0;
+		}
+	}
+
+	private function __getEndCut(atom:Int):Float
+	{
+		return switch (__getKind(atom))
+		{
+			case CLOSING, FULL_STOP, COMMA: __getSize(atom) / 2;
+			case MIDDLE_DOT: __getSize(atom) / 4;
+			default: 0;
+		}
+	}
+
+	// Of two marks in a row only one keeps its empty half. This is what the first gives up on its right
+	private function __getRightCut(atom:Int):Float
+	{
+		var next = __getKind(atom + 1);
+		return switch (__getKind(atom))
+		{
+			case CLOSING if (next >= CLOSING): __getSize(atom) / 2;
+			case COMMA if (next >= OPENING): __getSize(atom) / 2;
+			case FULL_STOP if (next >= OPENING && next <= MIDDLE_DOT || next == SPACE): __getSize(atom) / 2;
+			case MIDDLE_DOT if (next == MIDDLE_DOT || next == SPACE): __getSize(atom) / 4;
+			default: 0;
+		}
+	}
+
+	// And this is what the second gives up on its left
+	private function __getLeftCut(atom:Int):Float
+	{
+		var previous = __getKind(atom - 1);
+		return switch (__getKind(atom))
+		{
+			case OPENING:
+				switch (previous)
+				{
+					case OPENING, CLOSING, MIDDLE_DOT, EXCLAMATION, WAVE_DASH, WIDE_SPACE, SPACE: __getSize(atom) / 2;
+					default: 0;
+				}
+			case MIDDLE_DOT if (previous == COMMA || previous == FULL_STOP || previous == SPACE): __getSize(atom) / 4;
+			default: 0;
+		}
+	}
+
+	// A mark of a font whose marks are no wider than they look gets the empty half of its square beside it
+	private function __getPadding(atom:Int):Float
+	{
+		return switch (__getKind(atom))
+		{
+			case OPENING, CLOSING, FULL_STOP, COMMA, MIDDLE_DOT if (__paragraph.atomWidths[atom] < __getSize(atom) * 0.75): __getSize(atom) / 2;
+			default: 0;
+		}
+	}
+
+	private inline function __getSize(atom:Int):Float
+	{
+		return __paragraph.styles[__paragraph.atomStyles[atom]].size;
+	}
+
+	// A quarter of an em stands between an ideograph and a letter of another script
+	private function __getScriptSpace(atom:Int):Float
+	{
+		var kind = __getKind(atom), next = __getKind(atom + 1);
+		if (kind == EXCLAMATION && next == OPENING) return __getSize(atom) / 4;
+		if (next == LETTER)
+		{
+			switch (kind)
+			{
+				case IDEOGRAPH, SMALL_KANA, POSTFIX, EXCLAMATION:
+					return __getSize(atom) / 4;
+				default:
+			}
+		}
+		else if (kind == LETTER)
+		{
+			switch (next)
+			{
+				case IDEOGRAPH, SMALL_KANA, DIGIT, PREFIX, EXCLAMATION:
+					return __getSize(atom + 1) / 4;
+				default:
+			}
+		}
+		return 0;
+	}
+
+	// How much an atom may move away from the next one before all have to
+	private function __getStretch(atom:Int):Float
+	{
+		var kind = __getKind(atom), next = __getKind(atom + 1);
+		var em = __getSize(atom);
+		if (next == SPACE || next == WIDE_SPACE) return kind == SPACE ? em / 2 : 0;
+
+		return switch (kind)
+		{
+			case SPACE: em / 2;
+			case LETTER:
+				switch (next)
+				{
+					case IDEOGRAPH, SMALL_KANA, DIGIT, PREFIX, EXCLAMATION: __getSize(atom + 1) / 4;
+					case POSTFIX: __getSize(atom + 1);
+					default: 0;
+				}
+			case CLOSING, FULL_STOP, COMMA, MIDDLE_DOT: 0;
+			default:
+				switch (next)
+				{
+					case IDEOGRAPH, DIGIT, PREFIX, POSTFIX: em;
+					case DASH: kind == DASH ? 0 : em;
+					case SMALL_KANA: kind == EXCLAMATION || kind == OPENING || kind == WAVE_DASH || kind == WIDE_SPACE ? 0 : em;
+					case CLOSING: kind == IDEOGRAPH ? em : 0;
+					case LETTER:
+						switch (kind)
+						{
+							case DIGIT: em / 2;
+							case IDEOGRAPH, SMALL_KANA, POSTFIX, EXCLAMATION: em / 4;
+							default: 0;
+						}
+					default: 0;
+				}
+		}
+	}
+
+	// Whether the space after an atom may take what is left where there is no other on the line that may
+	private function __isLastResort(atom:Int):Bool
+	{
+		var kind = __getKind(atom), next = __getKind(atom + 1);
+		if (next == SPACE || next == WIDE_SPACE) return next == WIDE_SPACE && kind == FULL_STOP;
+
+		return switch (kind)
+		{
+			case SPACE: false;
+			case MIDDLE_DOT: true;
+			case CLOSING: next < CLOSING || next == MIDDLE_DOT;
+			case FULL_STOP: next < CLOSING || next == WAVE_DASH;
+			case COMMA: next < CLOSING;
+			case OPENING, WAVE_DASH, WIDE_SPACE: next == MIDDLE_DOT;
+			default: next == OPENING || next == MIDDLE_DOT;
+		}
+	}
+
+	// How much a mark may give up within a line that ends with `last`
+	private function __getShrink(atom:Int, last:Int):Float
+	{
+		return switch (__getKind(atom))
+		{
+			// before a bracket this is the half of the bracket
+			case FULL_STOP, COMMA if (atom < last && __getKind(atom + 1) == OPENING): __getSize(atom + 1) / 2;
+			case FULL_STOP, COMMA if (atom < last && __getRightCut(atom) == 0): __getSize(atom) / 2;
+			case MIDDLE_DOT: (atom == __first || __getLeftCut(atom) > 0 ? 0 : __getSize(atom) / 4) + (atom == last || __getRightCut(atom) > 0 ? 0 : __getSize(atom) / 4);
+			default: 0;
+		}
+	}
+
+	private static function __mayNotBegin(kind:Int):Bool
+	{
+		return switch (kind)
+		{
+			case SMALL_KANA, POSTFIX, DASH, EXCLAMATION, CLOSING, FULL_STOP, COMMA, MIDDLE_DOT, WAVE_DASH: true;
+			default: false;
+		}
+	}
+
+	private override function __measure(line:ComposedLine):Void
+	{
+		if (__kinds == null)
+		{
+			super.__measure(line);
+			return;
+		}
+
+		var paragraph = __paragraph, first = __first, end = line.endAtom;
+		var contentEnd = __getContentEnd(end);
+		line.contentEnd = contentEnd;
+		line.lastTab = first - 1;
+
+		var widths = [
+			for (atom in first...end) paragraph.atomWidths[atom] + __getKerning(line, atom, true) + __getKerning(line, atom, false)
+		];
+		var lefts = [for (width in widths) 0.0];
+		line.widths = widths;
+		line.lefts = lefts;
+		if (contentEnd == first) return;
+
+		var natural = 0.0;
+		for (atom in first...contentEnd)
+		{
+			var padding = __getPadding(atom);
+			widths[atom - first] += padding;
+			switch (__getKind(atom))
+			{
+				case OPENING: lefts[atom - first] += padding;
+				case MIDDLE_DOT: lefts[atom - first] += padding / 2;
+				default:
+			}
+			if (atom + 1 < contentEnd)
+			{
+				var index = atom - first, cut = __getLeftCut(atom + 1);
+				__widen(atom, __getScriptSpace(atom), widths, lefts);
+				widths[index] -= __getRightCut(atom);
+				widths[index + 1] -= cut;
+				lefts[index + 1] -= cut;
+				natural += __getTracking(atom, atom + 1);
+			}
+		}
+		var cut = __getBeginCut(first);
+		widths[0] -= cut;
+		lefts[0] -= cut;
+		widths[contentEnd - 1 - first] -= __getEndCut(contentEnd - 1);
+		for (atom in first...contentEnd) natural += widths[atom - first];
+		line.unjustifiedWidth = line.textWidth = natural;
+
+		var isLast = end == paragraph.atomCount;
+		var justified = switch (justification)
+		{
+			case TextComposer.ALL_BUT_LAST: !isLast;
+			case TextComposer.ALL_INCLUDING_LAST: true;
+			case TextComposer.ALL_BUT_MANDATORY_BREAK: !isLast && !line.mandatory;
+			default: false;
+		}
+		var extra = __width - natural;
+		if (justified ? Math.abs(extra) <= TextComposer.TOLERANCE : extra >= -TextComposer.TOLERANCE) return;
+
+		var left = extra > 0 ? __stretch(extra, contentEnd, widths, lefts) : -__squeeze(-extra, contentEnd, widths, lefts);
+		line.textWidth = __width - left;
+	}
+
+	// Puts space between an atom and the next one: on the left of what stands in the middle of its square
+	// or at its end, and of ideographs after letters
+	private function __widen(atom:Int, space:Float, widths:Array<Float>, lefts:Array<Float>):Void
+	{
+		var index = atom - __first, kind = __getKind(atom);
+		var onNext = switch (__getKind(atom + 1))
+		{
+			case MIDDLE_DOT: kind != SPACE;
+			case OPENING: kind != SPACE && kind != CLOSING && kind != EXCLAMATION && kind != MIDDLE_DOT;
+			case IDEOGRAPH, SMALL_KANA, DIGIT: kind == LETTER;
+			default: false;
+		}
+		if (onNext)
+		{
+			widths[index + 1] += space;
+			lefts[index + 1] += space;
+		}
+		else
+		{
+			widths[index] += space;
+		}
+	}
+
+	// Gives the space to the letters as far as they may move apart, then the same part of the rest to them and the full
+	// stops, or to the other marks if there is nothing else. Returns what is left
+	private function __stretch(extra:Float, contentEnd:Int, widths:Array<Float>, lefts:Array<Float>):Float
+	{
+		var most = 0.0, places = [], shared = [], dots = [], last = [];
+		for (atom in __first...contentEnd - 1)
+		{
+			var stretch = __getStretch(atom), kind = __getKind(atom);
+			if (stretch > 0)
+			{
+				most += stretch;
+				places.push(atom);
+			}
+			if (__isLastResort(atom)) (kind == FULL_STOP ? shared : kind == MIDDLE_DOT || __getKind(atom + 1) == MIDDLE_DOT ? dots : last).push(atom);
+			else if (stretch > 0) shared.push(atom);
+		}
+
+		var part = most == 0 ? 0 : Math.min(1, extra / most);
+		for (atom in places) __widen(atom, __getStretch(atom) * part, widths, lefts);
+		extra -= most * part;
+		if (extra <= TextComposer.TOLERANCE) return 0;
+
+		if (shared.length == 0) shared = dots.length > 0 ? dots : last;
+		for (atom in shared) __widen(atom, extra / shared.length, widths, lefts);
+		return shared.length == 0 ? extra : 0;
+	}
+
+	// Takes the space from the full stops and from beside the letters first, then from the middle dots and the commas.
+	// Returns what is left
+	private function __squeeze(extra:Float, contentEnd:Int, widths:Array<Float>, lefts:Array<Float>):Float
+	{
+		for (kind in [FULL_STOP, MIDDLE_DOT, COMMA])
+		{
+			var most = 0.0;
+			for (atom in __first...contentEnd)
+			{
+				if (__getKind(atom) == kind) most += __getShrink(atom, contentEnd - 1);
+				if (kind == FULL_STOP && atom + 1 < contentEnd) most += __getScriptSpace(atom) / 2;
+			}
+			if (most == 0) continue;
+
+			var part = Math.min(1, extra / most);
+			for (atom in __first...contentEnd)
+			{
+				var index = atom - __first;
+				if (kind == FULL_STOP && atom + 1 < contentEnd) __widen(atom, -__getScriptSpace(atom) / 2 * part, widths, lefts);
+				if (__getKind(atom) != kind) continue;
+
+				var shrink = __getShrink(atom, contentEnd - 1) * part;
+				if (kind != MIDDLE_DOT && atom + 1 < contentEnd && __getKind(atom + 1) == OPENING)
+				{
+					widths[index + 1] -= shrink;
+					lefts[index + 1] -= shrink;
+					continue;
+				}
+				widths[index] -= shrink;
+				if (kind == MIDDLE_DOT && atom > __first && __getLeftCut(atom) == 0) lefts[index] -= __getSize(atom) / 4 * part;
+			}
+			extra -= most * part;
+			if (extra <= TextComposer.TOLERANCE) return 0;
+		}
+		return extra;
+	}
+
+	private function __getKind(atom:Int):Int
+	{
+		var index = atom - __first;
+		while (__kinds.length <= index) __kinds.push(__findKind(__first + __kinds.length));
+		return __kinds[index];
+	}
+
+	private function __findKind(atom:Int):Int
+	{
+		var unit = __paragraph.units[__paragraph.atomBegins[atom]];
+		if (__paragraph.atomKinds[atom] == TextParagraph.SPACE || __paragraph.atomKinds[atom] == TextParagraph.LINE_END) return SPACE;
+
+		return switch (unit)
+		{
+			case 0x2018, 0x201C, 0x3008, 0x300A, 0x300C, 0x300E, 0x3010, 0x3014, 0x3016, 0x3018, 0x301A, 0x301D, 0xFF08, 0xFF3B, 0xFF5B, 0xFF5F: OPENING;
+			case 0x2019, 0x201D, 0x3009, 0x300B, 0x300D, 0x300F, 0x3011, 0x3015, 0x3017, 0x3019, 0x301B, 0x301E, 0x301F, 0xFF09, 0xFF3D, 0xFF5D, 0xFF60: CLOSING;
+			case 0x3002, 0xFF0E: FULL_STOP;
+			case 0x3001, 0xFF0C: COMMA;
+			case 0x2010, 0x30FB, 0xFF1A, 0xFF1B: MIDDLE_DOT;
+			case 0xFF01, 0xFF1F: EXCLAMATION;
+			case 0x2014, 0x2015, 0x2025, 0x2026: DASH;
+			case 0x301C: WAVE_DASH;
+			case 0x3000: WIDE_SPACE;
+			case 0xFF04, 0xFFE1, 0xFFE5: PREFIX;
+			case 0x2103, 0xFF05: POSTFIX;
+			case 0x3005, 0x303B, 0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308E, 0x3095, 0x3096, 0x309D, 0x309E,
+				0x30A1, 0x30A3, 0x30A5, 0x30A7, 0x30A9, 0x30C3, 0x30E3, 0x30E5, 0x30E7, 0x30EE, 0x30F5, 0x30F6, 0x30FC, 0x30FD, 0x30FE, 0xFF5E: SMALL_KANA;
+			default:
+				if (unit >= 0xFF10 && unit <= 0xFF19) DIGIT;
+				else if (unit < 0x2100 || unit >= 0x2C00 && unit < 0x2E80 || unit >= 0xFF61 && unit <= 0xFF65) LETTER;
+				else IDEOGRAPH;
+		}
+	}
+}
+#end

@@ -8,6 +8,7 @@ class Tests
 		var runner = new Runner();
 		runner.addCase(new ContentChangeTest());
 		runner.addCase(new ContentElementTest());
+		runner.addCase(new EastAsianJustifierTest());
 		runner.addCase(new ElementFormatTest());
 		#if (!flash && lime_cffi)
 		runner.addCase(new EmbeddedFontTest());
