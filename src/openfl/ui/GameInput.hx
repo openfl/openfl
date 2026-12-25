@@ -273,6 +273,7 @@ import lime.ui.GamepadButton;
 				__deviceList.remove(__devices.get(gamepad));
 				__devices.remove(gamepad);
 			}
+			device.stopCachingSamples();
 
 			numDevices = __deviceList.length;
 

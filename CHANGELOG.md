@@ -63,6 +63,7 @@ Changelog
 - Added `loadFilePromise()` to `Loader`.
 - Added `registerCursor()` and `unregisterCursor()` to `Mouse`, with `MouseCursorData`. Requires Lime 8.4.
 - Added key codes for remote controls and television sets to `Keyboard`, and `KeyboardType`.
+- Added working implementation of `startCachingSamples()`, `getCachedSamples()`, and `stopCachingSamples()` to `GameInputDevice`.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
