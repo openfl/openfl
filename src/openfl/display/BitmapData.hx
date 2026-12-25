@@ -3482,10 +3482,14 @@ class BitmapData implements IBitmapDrawable
 		if (displayObject == null) return false;
 		if (displayObject.__mask != null) return true;
 
-		if (displayObject.__scrollRect != null)
+		// In 3D, a scroll rect clips in the plane it lies in, and so does the size of a tilemap
+		var in3D = displayObject.__renderTransform3D != null;
+		if (in3D && displayObject.__drawableType == TILEMAP) return true;
+
+		if (displayObject.__hasClippingScrollRect())
 		{
 			var renderTransform = displayObject.__renderTransform;
-			if (renderTransform != null && (renderTransform.b != 0 || renderTransform.c != 0)) return true;
+			if (in3D || (renderTransform != null && (renderTransform.b != 0 || renderTransform.c != 0))) return true;
 		}
 
 		if (displayObject.__drawableType == SIMPLE_BUTTON)

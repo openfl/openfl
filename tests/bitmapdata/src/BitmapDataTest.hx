@@ -379,6 +379,48 @@ class BitmapDataTest extends Test
 	#if flash
 	@Ignored
 	#end
+	public function test_drawStencilForScrollRects()
+	{
+		#if !flash
+		// A scissor test clips a scroll rect that lies straight; one that is turned, or in the plane of a 3D
+		// object, takes the stencil. A 3D object's own scroll rect does not clip it
+		var parent = new Sprite();
+		var child = new Sprite();
+		parent.addChild(child);
+		child.scrollRect = new Rectangle(0, 0, 5, 5);
+
+		Assert.isFalse(requiresStencil(parent));
+		child.rotation = 30;
+		Assert.isTrue(requiresStencil(parent));
+		child.rotation = 0;
+		Assert.isFalse(requiresStencil(parent));
+		parent.rotationY = 30;
+		Assert.isTrue(requiresStencil(parent));
+		child.scrollRect = null;
+		parent.scrollRect = new Rectangle(0, 0, 5, 5);
+		Assert.isFalse(requiresStencil(parent));
+
+		// so does the size of a tilemap
+		var tilemapParent = new Sprite();
+		tilemapParent.addChild(new Tilemap(5, 5));
+		Assert.isFalse(requiresStencil(tilemapParent));
+		tilemapParent.rotationY = 30;
+		Assert.isTrue(requiresStencil(tilemapParent));
+		#end
+	}
+
+	#if !flash
+	private function requiresStencil(object:DisplayObject):Bool
+	{
+		// a draw updates its source first
+		object.__update(false, true);
+		return BitmapData.__requiresRTTDepthStencil(object);
+	}
+	#end
+
+	#if flash
+	@Ignored
+	#end
 	public function test_drawFilteredTextFieldWithTextOffset()
 	{
 		#if !flash
