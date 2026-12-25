@@ -98,6 +98,20 @@ class ContentChangeTest extends EngineTest
 		check(42, function() (cast deep.getElementAt(0) : TextElement).text = "mm");
 	}
 
+	public function test_noTextLeft()
+	{
+		// taken off the end of the text, lines stay valid
+		check(RESULT, function() cast(deep.getElementAt(1), TextElement).text = "");
+		check(RESULT, function() cast(deep.getElementAt(1), TextElement).text = null);
+		check(12, function() cast(middle.getElementAt(0), TextElement).text = "");
+		var alone = text("mm mm ");
+		checkBlock(alone, 2, RESULT, function() alone.text = "", null);
+		// but not when replaceText() does it
+		alone = text("mm mm ");
+		checkBlock(alone, 2, 0, function() alone.replaceText(0, 6, ""), null);
+		check(0, function() cast(deep.getElementAt(1), TextElement).replaceText(0, 3, ""));
+	}
+
 	public function test_replaceText()
 	{
 		// all of them, whatever the element

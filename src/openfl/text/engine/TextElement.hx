@@ -92,7 +92,13 @@ import openfl.text.engine._internal.EngineError;
 	@:noCompletion private override function set_text(value:String):String
 	{
 		__text = value;
-		__changed();
+		var block = textBlock;
+		if (block != null)
+		{
+			// lines stay valid where nothing is left at the place of the text or after it, as when a group loses its last elements
+			var begin = textBlockBeginIndex;
+			block.__contentChanged(begin < block.content.__rawLength() ? begin : -1);
+		}
 		return value;
 	}
 }
