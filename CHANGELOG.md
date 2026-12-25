@@ -81,6 +81,7 @@ Changelog
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
+- Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
@@ -163,7 +164,6 @@ Changelog
 - Fixed selection of `TextField` following the mouse after `MouseEvent.MOUSE_UP` propagation is stopped, and getting lost after double-click.
 - Fixed `TextField` without focus scrolling when its text is set.
 - Fixed letters of some fonts being too wide at small sizes in `TextField` with Lime 8.4.
-- Fixed widths of letters in `TextField` when `embedFonts` is `true`. They are no longer rounded to whole pixels, like in Flash.
 - Fixed `enumerateFonts()` on `Font` skipping some file types and default fonts.
 - Fixed `concat()` on `Vector` with `null` on HTML5 target.
 - Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.4.0.
