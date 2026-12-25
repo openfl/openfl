@@ -1048,7 +1048,8 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			return;
 		}
 
-		__output.writeByte(value);
+		// Neko refuses a value that is no byte
+		__output.writeByte(value & 0xFF);
 		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
@@ -1241,8 +1242,15 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		if (__isAsync)
 		{
+			// Written before the mutex is taken: an object that is too long throws,
+			// and the worker would wait for the mutex forever
+			var bytes = new ByteArray();
+			bytes.endian = __buffer.endian;
+			bytes.objectEncoding = __buffer.objectEncoding;
+			bytes.writeObject(object);
+
 			__fileStreamMutex.acquire();
-			__buffer.writeObject(object);
+			__buffer.writeBytes(bytes);
 			isWriting = true;
 			__fileStreamMutex.release();
 
@@ -1279,7 +1287,8 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			return;
 		}
 
-		__output.writeInt16(value);
+		// writeInt16() refuses the values that need more than 15 bits
+		__output.writeUInt16(value & 0xFFFF);
 		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
@@ -1331,18 +1340,23 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	{
 		__checkIfWritable();
 
+		// A string that is too long throws here, before anything is written, and
+		// before the mutex is taken, which the worker would wait for forever
+		var bytes = new ByteArray();
+		bytes.endian = __isAsync ? __buffer.endian : endian;
+		bytes.writeUTF(value);
+
 		if (__isAsync)
 		{
 			__fileStreamMutex.acquire();
-			__buffer.writeUTF(value);
+			__buffer.writeBytes(bytes);
 			isWriting = true;
 			__fileStreamMutex.release();
 
 			return;
 		}
 
-		__output.writeInt16(value.length);
-		__output.writeString(value);
+		__output.writeBytes(bytes, 0, bytes.length);
 		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
