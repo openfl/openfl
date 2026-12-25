@@ -339,7 +339,16 @@ class NativeProcess extends EventDispatcher
 				var dataEvent = new ProgressEvent(type, false, false, bytesLoaded, 0);
 				#end
 
-				dispatchEvent(dataEvent);
+				try
+				{
+					// No lock is held, as a listener may wait for another thread that reads
+					dispatchEvent(dataEvent);
+				}
+				catch (e:Dynamic)
+				{
+					buffer.endDispatching();
+					PipeBuffer.rethrow(e);
+				}
 
 				#if openfl_pool_events
 				ProgressEvent.__pool.release(dataEvent);
@@ -531,21 +540,43 @@ private class PipeBuffer
 		return result;
 	}
 
-	// Gives what is there to read, until endReading()
-	public function startReading():ByteArray
+	// Gives what the function returns, which reads what is there. Any thread may do that.
+	public function read<T>(readInput:ByteArray->T):T
 	{
 		inputMutex.acquire();
 		used = true;
 		keep();
 		// While an event is dispatched, there is what it tells of, and the next event tells of the rest
 		if (!dispatching) takeArrived();
-		return input;
-	}
 
-	public function endReading():Void
-	{
+		var result:T = null;
+		try
+		{
+			result = readInput(input);
+		}
+		catch (e:Dynamic)
+		{
+			// Such as an EOFError. Other threads would wait for ever otherwise.
+			inputMutex.release();
+			rethrow(e);
+		}
 		makeRoom();
 		inputMutex.release();
+		return result;
+	}
+
+	// Throws what was caught, and keeps where it came from
+	public static function rethrow(error:Dynamic):Void
+	{
+		#if cpp
+		cpp.Lib.rethrow(error);
+		#elseif neko
+		neko.Lib.rethrow(error);
+		#elseif hl
+		hl.Api.rethrow(error);
+		#else
+		throw error;
+		#end
 	}
 
 	public function getEndian():Endian
@@ -563,7 +594,7 @@ private class PipeBuffer
 		inputMutex.release();
 	}
 
-	// Gives how many bytes came since the last event
+	// Gives how many bytes came since the last event. No more than these may be read until endDispatching().
 	public function startDispatching():Int
 	{
 		inputMutex.acquire();
@@ -571,13 +602,14 @@ private class PipeBuffer
 		dispatching = true;
 		var result = bytesLoaded;
 		bytesLoaded = 0;
+		inputMutex.release();
 		return result;
 	}
 
 	public function endDispatching():Void
 	{
+		inputMutex.acquire();
 		dispatching = false;
-		makeRoom();
 		inputMutex.release();
 	}
 
@@ -795,11 +827,7 @@ private class InboundPipe implements IDataInput
 
 	private function get_bytesAvailable():Int
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.bytesAvailable;
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.bytesAvailable);
 	}
 
 	public var endian(get, set):Endian;
@@ -819,128 +847,80 @@ private class InboundPipe implements IDataInput
 
 	public function readBoolean():Bool
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readBoolean();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readBoolean());
 	}
 
 	public function readFloat():Float
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readFloat();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readFloat());
 	}
 
 	public function readDouble():Float
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readDouble();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readDouble());
 	}
 
 	public function readByte():Int
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readByte();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readByte());
 	}
 
 	public function readUnsignedByte():UInt
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readUnsignedByte();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readUnsignedByte());
 	}
 
 	public function readShort():Int
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readShort();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readShort());
 	}
 
 	public function readUnsignedShort():UInt
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readUnsignedShort();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readUnsignedShort());
 	}
 
 	public function readInt():Int
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readInt();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readInt());
 	}
 
 	public function readUnsignedInt():UInt
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readUnsignedInt();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readUnsignedInt());
 	}
 
 	public function readBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		input.readBytes(bytes, offset, length);
-		buffer.endReading();
+		getBuffer().read(function(input)
+		{
+			input.readBytes(bytes, offset, length);
+			return true;
+		});
 	}
 
 	public function readUTF():String
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readUTF();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readUTF());
 	}
 
 	public function readUTFBytes(length:Int):String
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readUTFBytes(length);
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readUTFBytes(length));
 	}
 
 	public function readMultiByte(length:Int, charSet:String):String
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		var result = input.readMultiByte(length, charSet);
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input) return input.readMultiByte(length, charSet));
 	}
 
 	public function readObject():Dynamic
 	{
-		var buffer = getBuffer();
-		var input = buffer.startReading();
-		input.objectEncoding = objectEncoding;
-		var result = input.readObject();
-		buffer.endReading();
-		return result;
+		return getBuffer().read(function(input):Dynamic
+		{
+			input.objectEncoding = objectEncoding;
+			return input.readObject();
+		});
 	}
 }
 

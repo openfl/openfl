@@ -19,6 +19,8 @@ import utest.Async;
 import utest.Test;
 #if !flash
 import haxe.io.BytesOutput;
+import sys.thread.Lock;
+import sys.thread.Mutex;
 import sys.thread.Thread;
 #end
 
@@ -459,6 +461,135 @@ class NativeProcessTest extends Test
 
 		Assert.equals("first line,second line", splitLines(standardOutput).join(","));
 		Assert.equals(0, exitCode);
+	}
+
+	public function test_readPastTheEnd_inAThread():Void
+	{
+		// it writes nothing before its input is closed
+		var process = startProgram(Sys.systemName() == "Windows" ? system32("sort.exe") : "/usr/bin/sort", [], false);
+		var output = process.standardOutput;
+		var reads:Array<Void->Void> = [
+			function() output.readBoolean(), function() output.readByte(), function() output.readUnsignedByte(), function() output.readShort(),
+			function() output.readUnsignedShort(), function() output.readInt(), function() output.readUnsignedInt(), function() output.readFloat(),
+			function() output.readDouble(), function() output.readBytes(new ByteArray(), 0, 1), function() output.readUTF(), function() output.readUTFBytes(1),
+			function() output.readMultiByte(1, "us-ascii"), function() output.readObject()
+		];
+		var errors:Array<String> = [];
+		var isFree = true;
+		for (read in reads)
+		{
+			var done = new Lock();
+			Thread.create(function():Void
+			{
+				try
+				{
+					read();
+					errors.push("none");
+				}
+				catch (e:EOFError)
+				{
+					errors.push("EOFError");
+				}
+				catch (e:Dynamic)
+				{
+					errors.push(Std.string(e));
+				}
+				done.release();
+			});
+			isFree = done.wait(10) && isInputFree(process);
+			// all that follow would wait for ever
+			if (!isFree) break;
+		}
+		Assert.equals([for (read in reads) "EOFError"].join(","), errors.join(","));
+		Assert.isTrue(isFree);
+
+		// and so would the next frame, so that no other test could run
+		if (!isFree) @:privateAccess process.__standardOutput.buffer.inputMutex = new Mutex();
+		process.standardInput.writeUTFBytes("line\n");
+		process.closeInput();
+		waitForExit();
+		Assert.equals(0, exitCode);
+	}
+
+	public function test_data_readInAThreadDuringTheEvent():Void
+	{
+		var process = startProgram(Sys.systemName() == "Windows" ? system32("sort.exe") : "/usr/bin/sort", [], false);
+		var isRead = true;
+		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void
+		{
+			var done = new Lock();
+			Thread.create(function():Void
+			{
+				standardOutput += process.standardOutput.readUTFBytes(process.standardOutput.bytesAvailable);
+				done.release();
+			});
+			if (!done.wait(10)) isRead = false;
+		});
+		process.standardInput.writeUTFBytes("second line\nfirst line\n");
+		process.closeInput();
+		waitForExit();
+
+		Assert.isTrue(isRead);
+		Assert.equals("first line,second line", splitLines(standardOutput).join(","));
+		Assert.equals(0, exitCode);
+	}
+
+	public function test_data_listenerThrows():Void
+	{
+		var process = startProgram(Sys.systemName() == "Windows" ? system32("sort.exe") : "/usr/bin/sort", [], false);
+		var error = new EOFError("thrown by the listener");
+		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void
+		{
+			throw error;
+		});
+		process.addEventListener(NativeProcessExitEvent.EXIT, function(event:NativeProcessExitEvent):Void
+		{
+			standardOutput = process.standardOutput.readUTFBytes(process.standardOutput.bytesAvailable);
+		});
+		process.standardInput.writeUTFBytes("second line\nfirst line\n");
+		process.closeInput();
+
+		var caught:Array<EOFError> = [];
+		var states:Array<Bool> = [];
+		var end = Sys.time() + 30;
+		while (exitCode == null && Sys.time() < end)
+		{
+			try
+			{
+				Sys.sleep(0.01);
+				Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+			}
+			catch (e:EOFError)
+			{
+				caught.push(e);
+				states.push(@:privateAccess process.__standardOutput.buffer.dispatching);
+				states.push(isInputFree(process));
+			}
+		}
+
+		Assert.isTrue(caught.length > 0);
+		for (e in caught)
+		{
+			Assert.isTrue(e == error);
+		}
+		Assert.equals([for (e in caught) "false,true"].join(","), states.join(","));
+		Assert.equals("first line,second line", splitLines(standardOutput).join(","));
+		Assert.equals(0, exitCode);
+	}
+
+	// whether another thread than the one that was reading may read
+	private function isInputFree(process:NativeProcess):Bool
+	{
+		var mutex = @:privateAccess process.__standardOutput.buffer.inputMutex;
+		var result = false;
+		var done = new Lock();
+		Thread.create(function():Void
+		{
+			result = mutex.tryAcquire();
+			if (result) mutex.release();
+			done.release();
+		});
+		return done.wait(10) && result;
 	}
 
 	private function waitUntilFull(process:NativeProcess):Void
