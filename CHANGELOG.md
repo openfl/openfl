@@ -76,6 +76,7 @@ Changelog
 - Added `getTextRuns()`, `getRawText()`, `getXMLText()`, `insertXMLText()`, and `useRichTextClipboard` to `TextField`, with `TextRun`.
 - Added `isFontCompatible()`, `getImageReference()`, and `textInteractionMode` to `TextField`, with `TextInteractionMode` and `Event.TEXT_INTERACTION_MODE_CHANGE`. The mode is always `NORMAL`, and there are no images to return yet.
 - Added `display` to `TextFormat`, with `TextFormatDisplay`.
+- Added `openfl.text.engine` package with `TextBlock`, `TextLine`, `TextElement`, `ElementFormat`, `FontDescription`, and related classes, to make single lines of text like the Flash Text Engine, including bidirectional text, justification, and tab stops.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `colorDepth` to `ScreenMode`, and the `mode` and `modes` properties of `Screen` when targeting AIR.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, and to let `load()` on `URLLoader` end a load that is still in progress.

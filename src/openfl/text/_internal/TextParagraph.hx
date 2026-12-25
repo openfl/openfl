@@ -1,0 +1,425 @@
+package openfl.text._internal;
+
+#if !flash
+import openfl.text._internal.TextShaper;
+
+/**
+	Text with its styles, cut into atoms and shaped, from which lines of any
+	width can be made.
+
+	An atom is what a caret can't stand in: a character with its marks, both
+	halves of a surrogate pair, a graphic. Atoms are numbered in the order of the
+	text. Where they stand on a line is only known when the line is made.
+**/
+#if !openfl_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
+@SuppressWarnings("checkstyle:FieldDocComment")
+class TextParagraph
+{
+	public static inline var TEXT:Int = 0;
+
+	/** U+0020, which gives way in a justified line. **/
+	public static inline var SPACE:Int = 1;
+
+	/** Another space that a line can end with. **/
+	public static inline var WHITE:Int = 2;
+
+	public static inline var TAB:Int = 3;
+	public static inline var LINE_END:Int = 4;
+	public static inline var GRAPHIC:Int = 5;
+	public static inline var SOFT_HYPHEN:Int = 6;
+
+	public var length(default, null):Int;
+	public var level(default, null):Int;
+	public var units(default, null):Array<Int>;
+
+	/** Where each style begins, and then where the text ends. **/
+	public var styleBegins(default, null):Array<Int>;
+
+	public var styles(default, null):Array<TextStyle>;
+
+	// One of each to an atom, but atomBegins, which has the end of the last one too
+
+	public var atomCount(default, null):Int = 0;
+	public var atomBegins(default, null):Array<Int> = [];
+
+	/** How far the middle of an atom is from its left edge. **/
+	public var atomCenters(default, null):Array<Float> = [];
+
+	/** How much an atom and the next one of the text are moved apart, which is no part of their widths. **/
+	public var atomKernings(default, null):Array<Float> = [];
+
+	public var atomKinds(default, null):Array<Int> = [];
+	public var atomLevels(default, null):Array<Int> = [];
+	public var atomStyles(default, null):Array<Int> = [];
+
+	/** The width with kerning, but without what a line adds: tracking, tabs and justification. **/
+	public var atomWidths(default, null):Array<Float> = [];
+
+	/** The first of an atom's glyphs, up to that of the next atom. **/
+	public var atomGlyphs(default, null):Array<Int> = [];
+
+	// One of each to a glyph, in pixels from the left edge of its atom, on the baseline
+
+	public var glyphs(default, null):Array<Int> = [];
+	public var glyphFaces(default, null):Array<TextFace> = [];
+	public var glyphXs(default, null):Array<Float> = [];
+	public var glyphYs(default, null):Array<Float> = [];
+
+	/** The text as it shows, which differs from `units` where a style changes the case of its letters. **/
+	public var shownUnits(default, null):Array<Int>;
+
+	/**
+		@param styleBegins Where each of the styles begins, from 0 up.
+		@param level The level of the paragraph: even for left to right.
+	**/
+	public function new(units:Array<Int>, styles:Array<TextStyle>, styleBegins:Array<Int>, level:Int = 0)
+	{
+		this.units = units;
+		this.styles = styles;
+		this.styleBegins = styleBegins.concat([units.length]);
+		this.level = level;
+		length = units.length;
+
+		shownUnits = __applyCases();
+		__makeAtoms();
+		__makeRuns();
+	}
+
+	/** The atom that the character at an index is part of. **/
+	public function getAtomAt(index:Int):Int
+	{
+		var low = 0, high = atomCount - 1;
+		while (low < high)
+		{
+			var middle = (low + high + 1) >> 1;
+			if (atomBegins[middle] <= index) low = middle;
+			else
+				high = middle - 1;
+		}
+		return low;
+	}
+
+	/** How wide the hyphen is that a soft hyphen is drawn as where a line ends with it. **/
+	public function getHyphenWidth(atom:Int):Float
+	{
+		return getAdvance(styles[atomStyles[atom]], 0x2D);
+	}
+
+	/** Whether an atom only shows where something follows it on the line. **/
+	public inline function isWhite(atom:Int):Bool
+	{
+		return atomKinds[atom] == SPACE || atomKinds[atom] == WHITE || atomKinds[atom] == LINE_END;
+	}
+
+	// The text with the letters that its styles show in place of its own
+	private function __applyCases():Array<Int>
+	{
+		var result = units;
+		for (i in 0...styles.length)
+		{
+			if (styles[i].field && !styles[i].graphic)
+			{
+				// a TextField shows a soft hyphen wherever it stands
+				for (j in styleBegins[i]...styleBegins[i + 1])
+				{
+					if (units[j] != 0xAD) continue;
+					if (result == units) result = units.copy();
+					result[j] = 0x2D;
+				}
+			}
+			if (styles[i].letterCase == 0 || styles[i].graphic) continue;
+			if (result == units) result = units.copy();
+			for (j in styleBegins[i]...styleBegins[i + 1]) result[j] = __toCase(units[j], styles[i].letterCase > 0);
+		}
+		return result;
+	}
+
+	private function __makeAtoms():Void
+	{
+		// a line end in the text is one more neutral character to Flash, and does not start the levels again
+		var levels = TextBidi.getLevels(units, 0, length, level);
+		var style = 0, i = 0;
+		while (i < length)
+		{
+			while (i >= styleBegins[style + 1]) style++;
+
+			var styleEnd = styleBegins[style + 1];
+			var codePoint = TextUnicode.getCodePoint(units, i);
+			var kind = TEXT, next = i + (codePoint >= 0x10000 ? 2 : 1);
+
+			if (styles[style].graphic) kind = GRAPHIC;
+			else if (codePoint == 0x20) kind = SPACE;
+			else if (codePoint == 0x09) kind = TAB;
+			else if (codePoint == 0xAD && !styles[style].field) kind = SOFT_HYPHEN;
+			else if (__isLineEnd(codePoint))
+			{
+				kind = LINE_END;
+				if (codePoint == 0x0D && next < styleEnd && units[next] == 0x0A) next++;
+			}
+			else if (TextUnicode.isSpace(codePoint)) kind = WHITE;
+
+			if (kind != LINE_END && kind != TAB && kind != GRAPHIC)
+			{
+				while (next < styleEnd)
+				{
+					var following = TextUnicode.getCodePoint(units, next);
+					if (!TextUnicode.isMark(following)) break;
+					next += following >= 0x10000 ? 2 : 1;
+				}
+			}
+
+			atomBegins.push(i);
+			atomKinds.push(kind);
+			atomKernings.push(0);
+			atomLevels.push(levels[i]);
+			atomStyles.push(style);
+			i = next;
+		}
+		atomCount = atomBegins.length;
+		atomBegins.push(length);
+	}
+
+	/**
+		Whether a line has to end after an atom. In text that breaks anywhere or nowhere a line end
+		is but a space for Flash.
+	**/
+	public function isMandatoryBreak(atom:Int):Bool
+	{
+		if (atomKinds[atom] != LINE_END) return false;
+		var breaks = styles[atomStyles[atom]].breaks;
+		return breaks != TextStyle.BREAK_ANY && breaks != TextStyle.BREAK_NONE;
+	}
+
+	private static inline function __isInvisible(codePoint:Int):Bool
+	{
+		return codePoint == 0xAD || codePoint == 0x200B || codePoint == 0x200E || codePoint == 0x200F || codePoint == 0x2060 || codePoint == 0xFEFF;
+	}
+
+	private static inline function __isLineEnd(unit:Int):Bool
+	{
+		return (unit >= 0x0A && unit <= 0x0D) || unit == 0x85 || unit == 0x2028 || unit == 0x2029;
+	}
+
+	// Finds what can be shaped together: atoms of one style, level, script and font
+	private function __makeRuns():Void
+	{
+		var atom = 0;
+		while (atom < atomCount)
+		{
+			var kind = atomKinds[atom], style = styles[atomStyles[atom]];
+			if (kind == GRAPHIC)
+			{
+				__addEmpty(style.width);
+				atom++;
+				continue;
+			}
+			if (kind == TAB || kind == LINE_END)
+			{
+				// a line end is as wide as a space, but for the vertical tab and the form feed
+				var unit = units[atomBegins[atom]];
+				__addEmpty(kind == TAB || unit == 0x0B || unit == 0x0C ? 0 : getAdvance(style, 0x20));
+				atom++;
+				continue;
+			}
+
+			if (__isInvisible(TextUnicode.getCodePoint(units, atomBegins[atom])) && !(style.field && units[atomBegins[atom]] == 0xAD))
+			{
+				// not shaped, so that nothing kerns with the hyphen or space that the font may have for it
+				__addEmpty(0);
+				atom++;
+				continue;
+			}
+
+			var level = atomLevels[atom], script = -1;
+			var face = __findFace(style.face, atom);
+			var end = atom;
+			do
+			{
+				var codePoint = TextUnicode.getCodePoint(units, atomBegins[end]);
+				if (__isInvisible(codePoint) && !(style.field && codePoint == 0xAD)) break;
+				var next = TextShaper.getScript(codePoint);
+				if (next != -1)
+				{
+					if (script != -1 && next != script) break;
+					script = next;
+				}
+				end++;
+			}
+			while (end < atomCount && __isAlike(styles[atomStyles[end]], style) && atomLevels[end] == level && atomKinds[end] != TAB && atomKinds[end] != LINE_END
+				&& atomKinds[end] != GRAPHIC && __findFace(style.face, end) == face);
+
+			__shapeRun(atom, end, face, style, level & 1 == 1);
+			atom = end;
+		}
+		atomGlyphs.push(glyphs.length);
+	}
+
+	// Whether text of the two styles is shaped as if it were of one
+	private static function __isAlike(a:TextStyle, b:TextStyle):Bool
+	{
+		if (a == b) return true;
+		if (a.graphic || a.face != b.face || a.size != b.size || a.field != b.field) return false;
+		return a.features == b.features || (a.features != null && b.features != null && a.features.join(",") == b.features.join(","));
+	}
+
+	private inline function __addEmpty(width:Float):Void
+	{
+		atomGlyphs.push(glyphs.length);
+		atomWidths.push(width);
+		atomCenters.push(width / 2);
+	}
+
+	private function __findFace(face:TextFace, atom:Int):TextFace
+	{
+		var codePoint = TextUnicode.getCodePoint(units, atomBegins[atom]);
+		// a TextField with embedded fonts takes no letter from another font
+		if (codePoint < 0x80 || (face.embedded && styles[atomStyles[atom]].field)) return face;
+		var fallback = face.getFallback(codePoint);
+		return fallback == null ? face : fallback;
+	}
+
+	private function __shapeRun(firstAtom:Int, endAtom:Int, face:TextFace, style:TextStyle, rightToLeft:Bool):Void
+	{
+		var begin = atomBegins[firstAtom], end = atomBegins[endAtom];
+		var shaped = TextShaper.shape(face, shownUnits, begin, end, rightToLeft, style.features);
+		var count = shaped.glyphs.length;
+		var advances = __getAdvances(shaped, face, style, begin, end, rightToLeft);
+		var scale = style.size / face.unitsPerEM;
+
+		var glyph = 0, atom = firstAtom;
+		while (atom < endAtom)
+		{
+			// the glyphs of this atom, and the atoms after it that have none, being part of a ligature
+			var last = glyph;
+			while (last < count && shaped.clusters[last] < atomBegins[atom + 1]) last++;
+			var after = atom + 1;
+			while (after < endAtom && (last >= count || shaped.clusters[last] >= atomBegins[after + 1])) after++;
+
+			var width = 0.0, kerning = 0.0;
+			for (i in glyph...last)
+			{
+				if (style.field && face.embedded && shaped.glyphs[i] == 0) continue;
+				// a TextField does not kern, and its advances are without it. Wide spaces that a font lacks are other ones made wider
+				var part = style.field || atomKinds[atom] == WHITE ? 0 : shaped.kernings[i] * scale;
+				width += advances[i] - part;
+				kerning += part;
+			}
+			var share = after - atom;
+			if (!style.field) width = toUnits(width);
+
+			atomGlyphs.push(glyphs.length);
+			var pen = rightToLeft ? -width * (share - 1) / share : 0;
+			for (i in glyph...last)
+			{
+				// from the left, which in right to left text is from the last one
+				var g = rightToLeft ? last - 1 - (i - glyph) : i;
+				if (style.field && face.embedded && shaped.glyphs[g] == 0) continue;
+				glyphs.push(shaped.glyphs[g]);
+				glyphFaces.push(face);
+				glyphXs.push(pen + shaped.xOffsets[g] * scale);
+				glyphYs.push(-shaped.yOffsets[g] * scale);
+				pen += advances[g];
+			}
+			for (i in 0...share)
+			{
+				if (i > 0) atomGlyphs.push(glyphs.length);
+				// in a TextField the space that a format adds after a letter is a part of it
+				atomWidths.push(width / share + (style.field ? style.trackingRight : 0));
+				atomCenters.push(width / share / 2);
+				if (i == (rightToLeft ? 0 : share - 1)) __setKerning(rightToLeft ? atom + i - 1 : atom + i, kerning, atom + i);
+			}
+
+			glyph = last;
+			atom = after;
+		}
+	}
+
+	// Kerning is told for the left one of two letters: `atom` is the first of the two in the text
+	private function __setKerning(atom:Int, kerning:Float, left:Int):Void
+	{
+		if (kerning == 0 || atom < 0 || atomKinds[left] == LINE_END) return;
+		atomKernings[atom] = toUnits(kerning / 2) * 2;
+	}
+
+	private function __getAdvances(shaped:TextGlyphs, face:TextFace, style:TextStyle, begin:Int, end:Int, rightToLeft:Bool):Array<Float>
+	{
+		var result = [], size = style.size, perEM = face.unitsPerEM, whole = Math.round(size);
+
+		if (style.field)
+		{
+			if (face.embedded)
+			{
+				for (i in 0...shaped.glyphs.length) result.push(getFieldAdvance(shaped.advances[i] - shaped.kernings[i], perEM, size));
+			}
+			else
+			{
+				for (advance in TextShaper.getHintedAdvances(face, shaped, units, begin, end, rightToLeft, style.features, whole)) result.push(advance);
+			}
+			return result;
+		}
+
+		for (i in 0...shaped.glyphs.length)
+		{
+			var advance = shaped.advances[i];
+			if (!face.embedded && whole > 0)
+			{
+				// Flash gives a font of the system whole pixels at the nearest whole size, in the units of the font, and then kerns
+				var pixels = face.getWholeAdvance(shaped.glyphs[i], advance - shaped.kernings[i], whole);
+				advance = Math.round(pixels * perEM / whole) + shaped.kernings[i];
+			}
+			result.push(advance * size / perEM);
+		}
+		return result;
+	}
+
+	/** The nearest of the 2048ths of a pixel that TextLine counts in. **/
+	public static inline function toUnits(pixels:Float):Float
+	{
+		return Math.fround(pixels * 2048) / 2048;
+	}
+
+	/** The advance of a glyph of an embedded font in a TextField, which has the 20480ths of an em of a SWF and whole twips. **/
+	public static inline function getFieldAdvance(advance:Int, unitsPerEM:Int, size:Float):Float
+	{
+		return Math.floor(Std.int(advance * 20480 / unitsPerEM) * size / 1024 + 0.000001) / 20;
+	}
+
+	// The other case of the letters that have one of the same length, up to the Cyrillic ones. Not all of the
+	// targets have more than ASCII in their String
+	private static function __toCase(unit:Int, isUpper:Bool):Int
+	{
+		if (unit < 0x41 || unit > 0x481) return unit;
+		if (unit < 0x100 || (unit >= 0x391 && unit <= 0x3CB && unit != 0x3C2) || (unit >= 0x410 && unit <= 0x44F))
+		{
+			if (unit == 0xD7 || unit == 0xF7 || unit == 0xDF || unit == 0xB5) return unit;
+			if (unit == 0xFF) return isUpper ? 0x178 : unit;
+			var isUpperCase = (unit <= 0x5A) || (unit >= 0xC0 && unit <= 0xDE) || (unit >= 0x391 && unit <= 0x3AB) || (unit >= 0x410 && unit <= 0x42F);
+			var isLowerCase = (unit >= 0x61 && unit <= 0x7A) || (unit >= 0xE0 && unit < 0x100) || (unit >= 0x3B1 && unit <= 0x3CB) || unit >= 0x430;
+			if (isUpper) return isLowerCase ? unit - 0x20 : unit;
+			return isUpperCase ? unit + 0x20 : unit;
+		}
+		if (unit >= 0x400 && unit <= 0x40F) return isUpper ? unit : unit + 0x50;
+		if (unit >= 0x450 && unit <= 0x45F) return isUpper ? unit - 0x50 : unit;
+		if (unit == 0x178) return isUpper ? unit : 0xFF;
+
+		// pairs of a capital and its small letter: the capitals are even, or odd in two stretches. Dotted and dotless i have no pair here
+		var isOdd = (unit >= 0x139 && unit <= 0x148) || (unit >= 0x179 && unit <= 0x17E);
+		var isPaired = isOdd || (unit >= 0x100 && unit <= 0x177 && (unit < 0x130 || unit > 0x131) && unit != 0x138 && unit != 0x149)
+			|| (unit >= 0x460 && unit <= 0x481);
+		if (!isPaired) return unit;
+		var isCapital = (unit & 1 == 1) == isOdd;
+		if (isUpper) return isCapital ? unit : unit - 1;
+		return isCapital ? unit + 1 : unit;
+	}
+
+	/** The advance of a character by itself. **/
+	public static function getAdvance(style:TextStyle, codePoint:Int):Float
+	{
+		var paragraph = new TextParagraph([codePoint], [style], [0]);
+		return paragraph.atomWidths[0];
+	}
+}
+#end

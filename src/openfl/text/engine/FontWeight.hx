@@ -1,6 +1,6 @@
 package openfl.text.engine;
 
-#if (!flash && sys && (!flash_doc_gen || air_doc_gen))
+#if !flash
 #if !openfljs
 /**
 	The FontWeight class is an enumeration of constant values used with
@@ -33,6 +33,8 @@ package openfl.text.engine;
 
 	@:to private function toString():String
 	{
+		// in HashLink, a switch takes null for the first constant
+		if (this == null) return null;
 		return switch (cast this : FontWeight)
 		{
 			case FontWeight.BOLD: "bold";
@@ -49,7 +51,5 @@ package openfl.text.engine;
 }
 #end
 #else
-#if air
 typedef FontWeight = flash.text.engine.FontWeight;
-#end
 #end

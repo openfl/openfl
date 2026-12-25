@@ -2656,6 +2656,10 @@ class CanvasGraphics
 						var c = data.readDrawTriangles();
 						fillCommands.drawTriangles(c.vertices, c.indices, c.uvtData, c.culling);
 
+					case DRAW_GLYPHS:
+						var c = data.readDrawGlyphs();
+						c.drawing.renderCanvas(context, -bounds.x, -bounds.y);
+
 					case OVERRIDE_BLEND_MODE:
 						var c = data.readOverrideBlendMode();
 						renderer.__setBlendModeContext(context, c.blendMode);

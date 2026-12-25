@@ -147,6 +147,9 @@ class DrawCommandBuffer
 				case MOVE_TO_INTERNAL:
 					var c = data.readMoveToInternal();
 					moveToInternal(c.moveX, c.moveY, c.fillX, c.fillY);
+				case DRAW_GLYPHS:
+					var c = data.readDrawGlyphs();
+					drawGlyphs(c.drawing);
 				case OVERRIDE_MATRIX:
 					var c = data.readOverrideMatrix();
 					overrideMatrix(c.matrix);
@@ -514,6 +517,14 @@ class DrawCommandBuffer
 
 			copyOnWrite &= ~mask;
 		}
+	}
+
+	public function drawGlyphs(drawing:GlyphDrawing):Void
+	{
+		prepareWrite(COW_TYPES | COW_O);
+
+		types.push(DRAW_GLYPHS);
+		o.push(drawing);
 	}
 
 	public function overrideBlendMode(blendMode:BlendMode):Void

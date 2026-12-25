@@ -39,6 +39,9 @@ class Tests
 		runner.addCase(new TextLineMetricsTest());
 		runner.addCase(new TextRunTest());
 		runner.addCase(new TextSnapshotTest());
+		#if !flash
+		runner.addCase(new TextUnicodeTest());
+		#end
 		// runner.addCase(new TextFieldRenderTest());
 		Report.create(runner);
 		runner.run();
