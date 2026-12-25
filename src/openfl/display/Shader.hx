@@ -394,6 +394,7 @@ class Shader
 	@:noCompletion private function __disableGL():Void
 	{
 		var gl = __context.gl;
+		__context.__useVertexBuffers();
 
 		var textureCount = 0;
 
@@ -773,6 +774,7 @@ class Shader
 	@:noCompletion private function __updateGL():Void
 	{
 		var textureCount = 0;
+		__context.__useVertexBuffers();
 
 		for (input in __inputBitmapData)
 		{
@@ -799,6 +801,7 @@ class Shader
 	@:noCompletion private function __updateGLFromBuffer(shaderBuffer:ShaderBuffer, bufferOffset:Int):Void
 	{
 		var textureCount = 0;
+		__context.__useVertexBuffers();
 		var input:ShaderInput<BitmapData>;
 		var inputData:BitmapData;
 		var inputFilter:Context3DTextureFilter;

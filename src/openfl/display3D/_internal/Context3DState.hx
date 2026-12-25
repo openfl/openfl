@@ -7,6 +7,7 @@ import openfl.display3D._internal.GLRenderbuffer;
 import openfl.display3D._internal.GLTexture;
 import openfl.display._internal.SamplerState;
 import openfl.display3D.textures.TextureBase;
+import openfl.display3D.Context3D;
 import openfl.display3D.Context3DBlendFactor;
 import openfl.display3D.Context3DCompareMode;
 import openfl.display3D.Context3DFillMode;
@@ -75,6 +76,7 @@ class Context3DState
 	private var __rttGLRenderbuffer:GLRenderbuffer;
 	private var __rttStencilGLRenderbuffer:GLRenderbuffer;
 	private var __vertexBuffers:Array<VertexBuffer3D>;
+	private var __vertexBuffersContext:Context3D; // the context that has set them last
 
 	public function new()
 	{

@@ -24,6 +24,7 @@ class Tests
 		runner.addCase(new Context3DTextureFormatTest());
 		runner.addCase(new Context3DTriangleFaceTest());
 		runner.addCase(new Context3DVertexBufferFormatTest());
+		runner.addCase(new Context3DVertexBuffersTest());
 		runner.addCase(new Context3DWrapModeTest());
 		runner.addCase(new CubeTextureTest());
 		runner.addCase(new IndexBuffer3DTest());
