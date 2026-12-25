@@ -29,33 +29,41 @@ import openfl.text.Font;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class TextLayout
 {
+	// FreeType's load flags, with the values of freetype.h
 	private static inline var FT_LOAD_DEFAULT:Int = 0;
-	private static inline var FT_LOAD_NO_SCALE:Int = 1;
-	private static inline var FT_LOAD_NO_HINTING:Int = 2;
-	private static inline var FT_LOAD_RENDER:Int = 4;
-	private static inline var FT_LOAD_NO_BITMAP:Int = 8;
-	private static inline var FT_LOAD_VERTICAL_LAYOUT:Int = 16;
-	private static inline var FT_LOAD_FORCE_AUTOHINT:Int = 32;
-	private static inline var FT_LOAD_CROP_BITMAP:Int = 64;
-	private static inline var FT_LOAD_PEDANTIC:Int = 128;
-	private static inline var FT_LOAD_IGNORE_GLOBAL_ADVANCE_WIDTH:Int = 256;
-	private static inline var FT_LOAD_NO_RECURSE:Int = 512;
-	private static inline var FT_LOAD_IGNORE_TRANSFORM:Int = 1024;
-	private static inline var FT_LOAD_MONOCHROME:Int = 2048;
-	private static inline var FT_LOAD_LINEAR_DESIGN:Int = 4096;
-	private static inline var FT_LOAD_NO_AUTOHINT:Int = 8192;
-	private static inline var FT_LOAD_COLOR:Int = 16384;
-	private static inline var FT_LOAD_COMPUTE_METRICS:Int = 32768;
-	private static inline var FT_LOAD_BITMAP_METRICS_ONLY:Int = 65536;
+	private static inline var FT_LOAD_NO_SCALE:Int = 1 << 0;
+	private static inline var FT_LOAD_NO_HINTING:Int = 1 << 1;
+	private static inline var FT_LOAD_RENDER:Int = 1 << 2;
+	private static inline var FT_LOAD_NO_BITMAP:Int = 1 << 3;
+	private static inline var FT_LOAD_VERTICAL_LAYOUT:Int = 1 << 4;
+	private static inline var FT_LOAD_FORCE_AUTOHINT:Int = 1 << 5;
+	private static inline var FT_LOAD_CROP_BITMAP:Int = 1 << 6;
+	private static inline var FT_LOAD_PEDANTIC:Int = 1 << 7;
+	private static inline var FT_LOAD_IGNORE_GLOBAL_ADVANCE_WIDTH:Int = 1 << 9;
+	private static inline var FT_LOAD_NO_RECURSE:Int = 1 << 10;
+	private static inline var FT_LOAD_IGNORE_TRANSFORM:Int = 1 << 11;
+	private static inline var FT_LOAD_MONOCHROME:Int = 1 << 12;
+	private static inline var FT_LOAD_LINEAR_DESIGN:Int = 1 << 13;
+	private static inline var FT_LOAD_NO_AUTOHINT:Int = 1 << 15;
+	private static inline var FT_LOAD_COLOR:Int = 1 << 20;
+	private static inline var FT_LOAD_COMPUTE_METRICS:Int = 1 << 21;
+	private static inline var FT_LOAD_BITMAP_METRICS_ONLY:Int = 1 << 22;
 	// define FT_LOAD_TARGET_( x )   ( (FT_Int32)( (x) & 15 ) << 16 )
 	private static inline var FT_LOAD_TARGET_NORMAL:Int = (0 & 15) << 16; // FT_LOAD_TARGET_( FT_RENDER_MODE_NORMAL )
-	private static inline var FT_LOAD_TARGET_LIGHT:Int = ((((0 & 15) << 16) & 15) << 16); //  FT_LOAD_TARGET_( FT_RENDER_MODE_LIGHT  )
+	private static inline var FT_LOAD_TARGET_LIGHT:Int = (1 & 15) << 16; // FT_LOAD_TARGET_( FT_RENDER_MODE_LIGHT  )
 
 	// private static inline var FT_LOAD_TARGET_MONO    FT_LOAD_TARGET_( FT_RENDER_MODE_MONO   )
 	// private static inline var FT_LOAD_TARGET_LCD     FT_LOAD_TARGET_( FT_RENDER_MODE_LCD    )
 	// private static inline var FT_LOAD_TARGET_LCD_V   FT_LOAD_TARGET_( FT_RENDER_MODE_LCD_V  )
-	public var autoHint:Bool;
+	public var autoHint:Bool = false;
 	public var direction(get, set):TextDirection;
+
+	/**
+		Whether the font is one that the application embeds. Its letters have the widths of the font then. Those of a
+		system font are fitted to whole pixels, as Flash does it.
+	**/
+	public var embedded:Bool = false;
+
 	public var font(default, set):Font;
 	@SuppressWarnings("checkstyle:Dynamic") public var glyphs(get, null):Array< #if lime Glyph #else Dynamic #end>;
 	public var language(get, set):String;
@@ -75,6 +83,7 @@ class TextLayout
 	@SuppressWarnings("checkstyle:Dynamic") private var __hbBuffer:#if lime HBBuffer #else Dynamic #end;
 	@SuppressWarnings("checkstyle:Dynamic") private var __hbFont:#if lime HBFTFont #else Dynamic #end;
 	private var __hbFontSize:Int = -1;
+	private var __hbLoadFlags:Int = -1;
 
 	public function new(text:String = "", font:Font = null, size:Int = 12, direction:TextDirection = LEFT_TO_RIGHT, script:TextScript = COMMON,
 			language:String = "en")
@@ -131,6 +140,20 @@ class TextLayout
 		#end
 	}
 
+	// The flags that FreeType gives advances with, or -1 for those that HarfBuzz sets
+	@:noCompletion private function __getLoadFlags():Int
+	{
+		if (!autoHint) return -1;
+
+		// TODO: Investigate FreeType hinting used in HB. The FT_LOAD_FORCE_AUTOHINT
+		// flag caused glyph spacing inconsistencies on certain fonts. Is it necessary to have
+		// enabled in certain cases?
+
+		// The light target leaves an advance as the font has it. Without that, advances are fitted to whole pixels by the
+		// instructions of the font only: the auto-hinter would widen letters of a font that has none
+		return embedded ? FT_LOAD_TARGET_LIGHT : FT_LOAD_NO_AUTOHINT;
+	}
+
 	@:noCompletion private function __position():Void
 	{
 		positions = [];
@@ -144,23 +167,22 @@ class TextLayout
 				// __buffer.endian = (System.endianness == BIG_ENDIAN ? "bigEndian" : "littleEndian");
 			}
 
-			// if the Font has changed, or the size used when creating the
-			// HBFTFont has changed, we need to create a new HBFTFont
-			if (__font != font || __hbFontSize != size)
+			// if the Font has changed, or the size or the load flags used when
+			// creating the HBFTFont have changed, we need to create a new
+			// HBFTFont, which keeps the advances that it has given
+			var loadFlags = __getLoadFlags();
+
+			if (__font != font || __hbFontSize != size || __hbLoadFlags != loadFlags)
 			{
 				__font = font;
 				// 	hb_font_destroy ((hb_font_t*)mHBFont);
 				@:privateAccess font.__setSize(size);
 				__hbFont = new HBFTFont(font);
 				__hbFontSize = size;
+				__hbLoadFlags = loadFlags;
 
-				if (autoHint)
-				{
-					// TODO: Investigate FreeType hinting used in HB. The FT_LOAD_FORCE_AUTOHINT
-					// flag caused glyph spacing inconsistencies on certain fonts. Is it necessary to have
-					// enabled in certain cases?
-					__hbFont.loadFlags = /*FT_LOAD_FORCE_AUTOHINT |*/ FT_LOAD_TARGET_LIGHT;
-				}
+				// HarfBuzz's own are FT_LOAD_NO_HINTING
+				if (loadFlags != -1) __hbFont.loadFlags = loadFlags;
 			}
 			else
 			{
