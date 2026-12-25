@@ -44,7 +44,8 @@ class ShaderInputTest extends Test
 		for (kind in ["triangles", "quads", "rectangle", "circle"])
 		{
 			var shader = new openfl.display.GraphicsShader();
-			shader.data.bitmap.input = new BitmapData(1, 1, true, 0xFFFFFFFF);
+			// As large as the shape: the canvas of a browser does not repeat the edge of a bitmap
+			shader.data.bitmap.input = new BitmapData(20, 20, true, 0xFFFFFFFF);
 			var shape = new openfl.display.Shape();
 			shape.graphics.beginShaderFill(shader);
 			switch (kind)
