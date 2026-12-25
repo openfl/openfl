@@ -157,10 +157,11 @@ class TextLayout
 
 				if (autoHint)
 				{
-					// TODO: Investigate FreeType hinting used in HB. The FT_LOAD_FORCE_AUTOHINT
-					// flag caused glyph spacing inconsistencies on certain fonts. Is it necessary to have
-					// enabled in certain cases?
-					__hbFont.loadFlags = /*FT_LOAD_FORCE_AUTOHINT |*/ FT_LOAD_TARGET_LIGHT;
+					// The advances that the font's own hints give, which are mostly whole pixels. FreeType's
+					// auto-hinter makes some letters wider, and FreeType 2.14 uses it for more fonts.
+					// FT_LOAD_TARGET_LIGHT gives the advances without hints, but then most text
+					// changes its width, and lines break in other places.
+					__hbFont.loadFlags = FT_LOAD_NO_AUTOHINT;
 				}
 			}
 			else

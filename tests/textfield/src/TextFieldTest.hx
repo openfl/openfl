@@ -15,6 +15,7 @@ import utest.Assert;
 import utest.Test;
 #if sys
 import sys.FileSystem;
+import sys.io.File;
 #end
 
 class TextFieldTest extends Test
@@ -936,10 +937,8 @@ class TextFieldTest extends Test
 	}
 
 	#if sys
-	public function test_advancesFollowFontSize()
+	public function test_lettersAreNotWidenedWithoutHints()
 	{
-		// advances are the font's own widths scaled to the size, not widths fitted to whole
-		// pixels, which FreeType's auto-hinter also widens: twice the size, twice the advance
 		var path = "assets/fonts/NotoSans-Regular.ttf";
 		var depth = 0;
 		while (!FileSystem.exists(path) && depth++ < 8)
@@ -947,25 +946,47 @@ class TextFieldTest extends Test
 			// OpenFL's own font, from wherever under the repository the suite runs
 			path = "../" + path;
 		}
-		var font = Font.fromFile(path);
+
+		// Without the tables "fpgm" and "prep" a font has no hints of its own, and
+		// FreeType 2.14 then uses its auto-hinter, which makes some letters wider
+		var bytes = File.getBytes(path);
+		var renamed = 0;
+		for (i in 0...((bytes.get(4) << 8) | bytes.get(5)))
+		{
+			var offset = 12 + i * 16;
+			var tag = bytes.getString(offset, 4);
+			if (tag == "fpgm" || tag == "prep")
+			{
+				bytes.set(offset + 3, "_".code);
+				renamed++;
+			}
+		}
+		Assert.equals(2, renamed);
+
+		var font = Font.fromBytes(bytes);
 		Assert.notNull(font);
+		font.fontName = "Noto Sans without hints";
 		Font.registerFont(font);
 
-		var text = "Hamburgefonstiv 0123";
-		var small = new TextField();
-		small.embedFonts = true;
-		small.defaultTextFormat = new TextFormat(font.fontName, 11);
-		small.text = text;
-		var large = new TextField();
-		large.embedFonts = true;
-		large.defaultTextFormat = new TextFormat(font.fontName, 22);
-		large.text = text;
-
-		for (i in 0...text.length)
+		var text = "CHATLOGm";
+		for (embedFonts in [true, false])
 		{
-			var advance = small.getCharBoundaries(i).width;
-			Assert.isTrue(advance > 0);
-			Assert.floatEquals(advance * 2, large.getCharBoundaries(i).width, 0.05, "advance of '" + text.charAt(i) + "'");
+			var small = new TextField();
+			small.embedFonts = embedFonts;
+			small.defaultTextFormat = new TextFormat(font.fontName, 11);
+			small.text = text;
+			var large = new TextField();
+			large.embedFonts = embedFonts;
+			large.defaultTextFormat = new TextFormat(font.fontName, 88);
+			large.text = text;
+
+			for (i in 0...text.length)
+			{
+				// no more than rounded to a whole pixel
+				var advance = small.getCharBoundaries(i).width;
+				Assert.isTrue(advance > 0);
+				Assert.floatEquals(large.getCharBoundaries(i).width / 8, advance, 0.6, "advance of '" + text.charAt(i) + "'");
+			}
 		}
 	}
 	#end
