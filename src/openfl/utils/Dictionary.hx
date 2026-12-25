@@ -173,7 +173,8 @@ abstract Dictionary<K, V>(IMap<K, V>)
 		return new EnumValueMap<K, V>();
 	}
 
-	#if cpp
+	// not in the documentation, which joins the targets and needs the same conversions on all of them
+	#if (cpp && !doc_gen)
 	@:to private static function toObjectOrWeakMap<K:{}, V>(t:IMap<K, V>, weakKeys:Bool):IMap<K, V>
 	{
 		if (weakKeys) return new WeakMap<K, V>();
