@@ -245,6 +245,9 @@ import openfl.xml._internal.E4XNode;
 			// Neko has the dates of the C library, which on Windows begin in 1970
 			return null;
 		}
+		// hxcpp 4.3.2 has the same dates, and gives another one instead of an error.
+		// The time zone makes less than a day of difference
+		if (Math.abs(date.getTime() - time) > MILLISECONDS) return null;
 		return Date.fromTime(date.getTime() + milliseconds);
 	}
 

@@ -1214,6 +1214,15 @@ class SQLStatementTest extends SQLTest
 		Assert.equals(long, __query(connection, "select ? as a", [long]).data[0].a);
 	}
 
+	/**
+		hxcpp 4.3.2 has only the years from 1970 to 3000 on Windows, and gives
+		another date for the others.
+	**/
+	private static function hasYear(year:Int):Bool
+	{
+		return new Date(year, 0, 1, 0, 0, 0).getFullYear() == year;
+	}
+
 	public function test_dates():Void
 	{
 		__run(connection, "create table t(d date, t text)");
@@ -1238,13 +1247,13 @@ class SQLStatementTest extends SQLTest
 		Assert.equals("2020-01-01 12:30:15.12", row.t.substr(0, 22));
 		__check(connection, "delete from t", null, "null 1 0");
 		__check(connection, "insert into t(d) values(2440000.5)", null, "null 1 1");
-		__check(connection, "select d from t", null, "[{d: Date(1968-05-24 00:00:00)}] 0 0");
+		__check(connection, "select d from t", null, "[{d: " + (hasYear(1968) ? "Date(1968-05-24 00:00:00)" : "null") + "}] 0 0");
 		__check(connection, "update t set d = 5373483.5", null, "null 1 0");
-		__check(connection, "select d from t", null, "[{d: Date(9999-12-31 00:00:00)}] 0 0");
+		__check(connection, "select d from t", null, "[{d: " + (hasYear(9999) ? "Date(9999-12-31 00:00:00)" : "null") + "}] 0 0");
 		#if !flash
 		__check(connection, "update t set d = 1721059.5", null, "null 1 0");
 		var date:Date = __query(connection, "select d from t").data[0].d;
-		Assert.equals("0 0 1", date.getFullYear() + " " + date.getMonth() + " " + date.getDate());
+		Assert.equals(hasYear(0) ? "0 0 1" : "none", date == null ? "none" : date.getFullYear() + " " + date.getMonth() + " " + date.getDate());
 		#end
 		#else
 		__query(connection, "delete from t");
@@ -1367,9 +1376,10 @@ class SQLStatementTest extends SQLTest
 			{
 				if (row[i + 1] == null) continue;
 				var found = __run(connection, "insert into s values(?)", [values[i]]);
-				if (StringTools.startsWith(found, "SQLError 3132 "))
+				if (StringTools.startsWith(found, "SQLError "))
 				{
-					found = found.substr(14);
+					// nothing was stored, so there is no row to read
+					if (StringTools.startsWith(found, "SQLError 3132 ")) found = found.substr(14);
 				}
 				else
 				{
