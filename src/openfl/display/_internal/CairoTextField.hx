@@ -313,8 +313,14 @@ class CairoTextField
 
 					for (position in group.positions)
 					{
-						if (position == null || position.glyph == 0) continue;
-						glyphs.push(new CairoGlyph(position.glyph, x + position.offset.x + 0.5, y - position.offset.y + 0.5));
+						if (position == null) continue;
+
+						// A character that the font does not have, such as a tab, is not drawn but takes its room
+						if (position.glyph != 0)
+						{
+							glyphs.push(new CairoGlyph(position.glyph, x + position.offset.x + 0.5, y - position.offset.y + 0.5));
+						}
+
 						x += position.advance.x;
 						y -= position.advance.y;
 					}
@@ -419,13 +425,22 @@ class CairoTextField
 
 								selectionStart -= group.startIndex;
 								selectionEnd -= group.startIndex;
-								if (selectionEnd > glyphs.length)
+								if (selectionEnd > group.positions.length)
 								{
-									selectionEnd = glyphs.length;
+									selectionEnd = group.positions.length;
 								}
 
-								for (i in selectionStart...selectionEnd)
-									selectedGylphs.push(glyphs[i]);
+								// Not every position has a glyph
+								var glyphIndex = 0;
+
+								for (i in 0...selectionEnd)
+								{
+									var position = group.positions[i];
+									if (position == null || position.glyph == 0) continue;
+									if (i >= selectionStart) selectedGylphs.push(glyphs[glyphIndex]);
+									glyphIndex++;
+								}
+
 								cairo.showGlyphs(selectedGylphs);
 
 								// TODO: Avoid creating glyph array every time.
