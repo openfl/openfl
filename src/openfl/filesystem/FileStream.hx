@@ -708,7 +708,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		var byteArray = new ByteArray(length);
-		__input.readBytes(byteArray, 0, length);
+		__input.readFullBytes(byteArray, 0, length);
 		byteArray.position = 0;
 		return byteArray.readMultiByte(length, charSet);
 	}

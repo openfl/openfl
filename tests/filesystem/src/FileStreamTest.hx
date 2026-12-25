@@ -188,6 +188,31 @@ class FileStreamTest extends Test
 			readStream.close();
 		}
 	}
+
+	public function test_readMultiBytePastTheEnd()
+	{
+		var file = writableDirectory.resolvePath("read-multi-byte-test.txt");
+		var stream = new FileStream();
+		stream.open(file, WRITE);
+		stream.writeUTFBytes("hello");
+		stream.close();
+
+		stream = new FileStream();
+		stream.open(file, READ);
+		Assert.equals("hello", stream.readMultiByte(5, "utf-8"));
+		stream.position = 0;
+		var thrown = false;
+		try
+		{
+			stream.readMultiByte(9, "utf-8");
+		}
+		catch (e:Dynamic)
+		{
+			thrown = true;
+		}
+		Assert.isTrue(thrown);
+		stream.close();
+	}
 	#else
 	public function test_test()
 	{
