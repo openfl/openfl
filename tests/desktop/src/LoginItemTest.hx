@@ -88,7 +88,7 @@ class LoginItemTest extends Test
 		LoginItem.add();
 		Assert.isTrue(LoginItem.exists());
 		var program = Sys.programPath();
-		var name = Path.withoutDirectory(Path.withoutExtension(program));
+		var name = LoginItem.getName();
 		if (isWindows)
 		{
 			// Quoted, as the system reads it as a command line

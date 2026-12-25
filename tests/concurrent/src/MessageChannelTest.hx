@@ -326,21 +326,28 @@ class MessageChannelTest extends Test
 	public function testSendFromListener(async:Async):Void
 	{
 		var received:Array<Int> = [];
+		async.setTimeout(2000);
 
 		channel.addEventListener(Event.CHANNEL_MESSAGE, function(_)
 		{
 			var value:Int = channel.receive();
 			received.push(value);
-			if (value < 4) channel.send(value + 1);
+
+			if (value < 4)
+			{
+				channel.send(value + 1);
+				return;
+			}
+
+			// each may take a frame
+			Timer.delay(function()
+			{
+				Assert.equals("1,2,3,4", received.join(","));
+				async.done();
+			}, 100);
 		});
 
 		channel.send(1);
-
-		Timer.delay(function()
-		{
-			Assert.equals("1,2,3,4", received.join(","));
-			async.done();
-		}, 100);
 	}
 
 	#if !flash

@@ -638,19 +638,28 @@ class NetConnectionCallTest extends Test
 	}
 	#end
 
-	#if neko // where Lime does not queue a new timer for the main thread first
+	#if neko
 	public function test_calls_of_a_frame_are_sent_once()
 	{
 		connect();
-		var count = haxe.Timer.sRunningTimers.length;
+		var count = countTimers();
 		connection.call("a", respond("A"));
-		Assert.equals(count + 1, haxe.Timer.sRunningTimers.length);
+		Assert.equals(count + 1, countTimers());
 		connection.call("b", respond("B"));
-		Assert.equals(count + 1, haxe.Timer.sRunningTimers.length);
+		Assert.equals(count + 1, countTimers());
 		connection.__gateway.__takeCalls();
 		connection.call("c", respond("C"));
-		Assert.equals(count + 2, haxe.Timer.sRunningTimers.length);
+		Assert.equals(count + 2, countTimers());
 		haxe.Timer.sRunningTimers.splice(count, 2);
+	}
+
+	private static function countTimers():Int
+	{
+		#if (lime_threads && lime >= "8.4.0")
+		// new timers wait in a queue there until the next update
+		lime._internal.backend.native.NativeTimers.take();
+		#end
+		return haxe.Timer.sRunningTimers.length;
 	}
 	#end
 
