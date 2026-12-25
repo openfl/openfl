@@ -20,6 +20,9 @@ class Tests
 		runner.addCase(new TextFormatAlignTest());
 		runner.addCase(new TextFormatTest());
 		runner.addCase(new TextLineMetricsTest());
+		#if !flash
+		runner.addCase(new TextUnicodeTest());
+		#end
 		// runner.addCase(new TextFieldRenderTest());
 		Report.create(runner);
 		runner.run();
