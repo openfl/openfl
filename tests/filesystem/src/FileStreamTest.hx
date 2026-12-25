@@ -273,6 +273,29 @@ class FileStreamTest extends Test
 		stream.close();
 	}
 
+	public function test_writeIntegers()
+	{
+		var file = writableDirectory.resolvePath("write-integers-test.bin");
+
+		var stream = new FileStream();
+		stream.open(file, WRITE);
+		stream.writeBoolean(false);
+		stream.writeBoolean(true);
+		// only the low 8 bits count
+		for (value in [127, 128, 255, 256, 300, -1, -128, -129])
+		{
+			stream.writeByte(value);
+		}
+		// only the low 16 bits count
+		for (value in [32767, 32768, 40000, 65535, 65536, 70000, -1, -32768, -32769, -40000])
+		{
+			stream.writeShort(value);
+		}
+		stream.close();
+
+		Assert.equals("0001" + "7f80ff002cff807f" + "7fff80009c40ffff00001170ffff80007fff63c0", readHex(file));
+	}
+
 	#if !flash
 	public function test_objects_json()
 	{

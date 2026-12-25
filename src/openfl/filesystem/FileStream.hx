@@ -1034,7 +1034,8 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			return;
 		}
 
-		__output.writeByte(value);
+		// Neko refuses a value that is no byte
+		__output.writeByte(value & 0xFF);
 		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
@@ -1274,7 +1275,8 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			return;
 		}
 
-		__output.writeInt16(value);
+		// writeInt16() refuses the values that need more than 15 bits
+		__output.writeUInt16(value & 0xFFFF);
 		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
