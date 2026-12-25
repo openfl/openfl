@@ -1216,11 +1216,19 @@ class SQLStatementTest extends SQLTest
 
 	/**
 		hxcpp 4.3.2 has only the years from 1970 to 3000 on Windows, and gives
-		another date for the others.
+		another date for the others. Neko throws an error for those before 1970
+		there.
 	**/
 	private static function hasYear(year:Int):Bool
 	{
-		return new Date(year, 0, 1, 0, 0, 0).getFullYear() == year;
+		try
+		{
+			return new Date(year, 0, 1, 0, 0, 0).getFullYear() == year;
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
 	}
 
 	public function test_dates():Void
@@ -1237,7 +1245,7 @@ class SQLStatementTest extends SQLTest
 			__check(connection, "select strftime('%Y-%m-%d %H:%M:%S', d) as d from t", null, "[{d: '" + DateTools.format(date, "%Y-%m-%d %H:%M:%S") + "'}] 0 0");
 		}
 		#if !neko
-		// Neko's dates are whole seconds, and begin in 1970
+		// Neko's dates are whole seconds
 		var exact = Date.fromTime(new Date(2020, 0, 1, 12, 30, 15).getTime() + 123);
 		__query(connection, "delete from t");
 		__query(connection, "insert into t values(?, ?)", [exact, exact]);
@@ -1258,7 +1266,8 @@ class SQLStatementTest extends SQLTest
 		#else
 		__query(connection, "delete from t");
 		__check(connection, "insert into t(d) values(2440000.5)", null, "null 1 1");
-		__check(connection, "select d from t", null, "[{d: null}] 0 0");
+		// On Windows they begin in 1970
+		__check(connection, "select d from t", null, "[{d: " + (hasYear(1968) ? "Date(1968-05-24 00:00:00)" : "null") + "}] 0 0");
 		#end
 		#if !flash
 		// AIR makes years after 9999, and takes those before 100 for later ones
