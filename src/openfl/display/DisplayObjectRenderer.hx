@@ -52,6 +52,7 @@ class DisplayObjectRenderer extends EventDispatcher
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __context:#if lime RenderContext #else Dynamic #end;
 	@:noCompletion private var __overrideBlendMode:BlendMode;
 	@:noCompletion private var __cacheBitmapScaledMatrix:Matrix;
+	@:noCompletion private var __cacheBitmapsAtDrawScale:Bool;
 	@:noCompletion private var __pixelRatio:Float;
 	@:noCompletion private var __roundPixels:Bool;
 	@:noCompletion private var __stage:Stage;
@@ -67,6 +68,7 @@ class DisplayObjectRenderer extends EventDispatcher
 		super();
 
 		__allowSmoothing = true;
+		__cacheBitmapsAtDrawScale = false;
 		__pixelRatio = 1;
 		__tempColorTransform = new ColorTransform();
 		__worldAlpha = 1;
@@ -237,14 +239,15 @@ class DisplayObjectRenderer extends EventDispatcher
 	}
 
 	/**
-		The matrix a cache bitmap is made with. As in Flash, it is made at the scale it is shown at: the
-		renderer's own transform can scale what it draws, as the matrix given to `BitmapData.draw()` or a
-		stage scale mode do, beyond the pixel ratio that the cache bitmap already gets.
+		The matrix a cache bitmap is made with. As in Flash, `BitmapData.draw()` makes it at the scale of
+		the matrix it is given, beyond the pixel ratio that the cache bitmap already gets, and filters keep
+		their size. A stage scale mode does scale filters, so there the cache bitmap is made at the size it
+		has on the stage, and scaled with it.
 	**/
 	@:noCompletion private function __getCacheBitmapMatrix(displayObject:DisplayObject):Matrix
 	{
 		var renderTransform = displayObject.__renderTransform;
-		if (__worldTransform == null) return renderTransform;
+		if (!__cacheBitmapsAtDrawScale || __worldTransform == null) return renderTransform;
 
 		#if (openfl_disable_hdpi || openfl_disable_hdpi_cacheasbitmap)
 		var pixelRatio = 1.0;
@@ -257,7 +260,8 @@ class DisplayObjectRenderer extends EventDispatcher
 		var c = __worldTransform.c / pixelRatio;
 		var d = __worldTransform.d / pixelRatio;
 
-		if (a == 1 && b == 0 && c == 0 && d == 1) return renderTransform;
+		// inside of another cache bitmap this comes from a matrix and its inverse, which leaves rounding errors
+		if (Math.abs(a - 1) < 1e-6 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 && Math.abs(d - 1) < 1e-6) return renderTransform;
 
 		if (__cacheBitmapScaledMatrix == null) __cacheBitmapScaledMatrix = new Matrix();
 		__cacheBitmapScaledMatrix.setTo(renderTransform.a * a + renderTransform.b * c, renderTransform.a * b + renderTransform.b * d,
@@ -699,6 +703,7 @@ class DisplayObjectRenderer extends EventDispatcher
 				if (displayObject.__cacheBitmapColorTransform == null) displayObject.__cacheBitmapColorTransform = new ColorTransform();
 
 				displayObject.__cacheBitmapRenderer.__stage = displayObject.stage;
+				displayObject.__cacheBitmapRenderer.__cacheBitmapsAtDrawScale = renderer.__cacheBitmapsAtDrawScale;
 
 				displayObject.__cacheBitmapRenderer.__allowSmoothing = renderer.__allowSmoothing;
 				displayObject.__cacheBitmapRenderer.__setBlendMode(NORMAL);

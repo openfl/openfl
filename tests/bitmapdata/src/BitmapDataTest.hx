@@ -548,6 +548,15 @@ class BitmapDataTest extends Test
 		Assert.equals(hex(0), hex(bitmapData.getPixel32(48, 20)));
 		Assert.equals(hex(0xFFFF0000), hex(bitmapData.getPixel32(20, 47)));
 		Assert.equals(hex(0), hex(bitmapData.getPixel32(20, 48)));
+
+		#if !flash
+		// a scaled stage scales the filters too, so what it shows is cached at the size it has on the stage
+		var renderer = @:privateAccess new openfl.display.DisplayObjectRenderer();
+		@:privateAccess renderer.__worldTransform = new Matrix(2, 0, 0, 2);
+		Assert.isTrue(@:privateAccess renderer.__getCacheBitmapMatrix(square) == square.__renderTransform);
+		@:privateAccess renderer.__cacheBitmapsAtDrawScale = true;
+		Assert.equals(2 * square.__renderTransform.a, @:privateAccess renderer.__getCacheBitmapMatrix(square).a);
+		#end
 	}
 
 	#if neko
