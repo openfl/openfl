@@ -81,6 +81,9 @@ Changelog
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed `BevelFilter` when it is accessed by the macro context.
+- Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
+- Fixed `FileStream` throwing an error on HashLink when writing an empty `ByteArray`.
+- Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
 - Fixed `Capabilities.os` starting more than one process on Linux.
