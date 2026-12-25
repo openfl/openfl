@@ -770,6 +770,22 @@ import openfl.Vector;
 		}
 	}
 
+	// Takes lines that follow each other out of those of their text block. They stay together, and still tell the block
+	@:noCompletion private static function __cutOff(first:TextLine, last:TextLine):Void
+	{
+		if (first.__previousLine != null) first.__previousLine.__nextLine = null;
+		if (last.__nextLine != null) last.__nextLine.__previousLine = null;
+		first.__previousLine = null;
+		last.__nextLine = null;
+		var line = first;
+		while (line != null)
+		{
+			line.__isLinked = false;
+			line.__validity = INVALID;
+			line = line.__nextLine;
+		}
+	}
+
 	// Takes the line out of the lines of its text block, which it still names
 	@:noCompletion private function __unlink():Void
 	{

@@ -320,6 +320,88 @@ class TextBlockTest extends EngineTest
 		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE);
 	}
 
+	/** Lines that are kept for the next text, as programs do which save the work of making new ones. **/
+	public function test_recreateLinesOfAnotherText()
+	{
+		var element = new TextElement("mm mm mm mm ", format), block = new TextBlock(element);
+		var kept = makeLines(block);
+		for (words in [
+			{text: "mm mm ", lines: "0+3v 3+3v"},
+			{text: "mm mm mm mm mm ", lines: "0+3v 3+3v 6+3v 9+3v 12+3v"},
+			{text: "", lines: ""},
+			{text: "m", lines: "0+1v"},
+			{text: null, lines: ""},
+			{text: "mm\nmm ", lines: "0+3v 3+3v"}
+		])
+		{
+			element.text = words.text;
+			var pool = kept.copy(), line:TextLine = null;
+			kept = [];
+			while (true)
+			{
+				var old = pool.shift();
+				var made = old == null ? block.createTextLine(line, 30, 0, true) : block.recreateTextLine(old, line, 30, 0, true);
+				if (made == null) break;
+				if (old != null) Assert.isTrue(made == old);
+				kept.push(made);
+				line = made;
+			}
+			Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE);
+			// without any text, those that were there stay until they are released
+			if (line == null && block.firstLine != null) block.releaseLines(block.firstLine, block.lastLine);
+			assertLines(words.lines, block);
+			for (old in pool) Assert.isTrue(old.validity == "invalid");
+		}
+	}
+
+	/** Which lines a new one takes the place of. **/
+	public function test_linesAfterANewOne()
+	{
+		function check(expected:String, old:Int, previous:Int, ?text:String, ?pos:haxe.PosInfos)
+		{
+			var element = new TextElement("mm mm mm mm mm ", format), block = new TextBlock(element);
+			var lines = makeLines(block);
+			Assert.equals(5, lines.length, pos);
+			if (text != null) element.text = text;
+			var before = previous == -1 ? null : lines[previous];
+			var made = old == -1 ? block.createTextLine(before, 30) : block.recreateTextLine(lines[old], before, 30);
+			Assert.isTrue(made != null, pos);
+			if (old == -1) lines.push(made);
+			var found = [], line = block.firstLine;
+			while (line != null)
+			{
+				found.push(lines.indexOf(line));
+				line = line.nextLine;
+			}
+			Assert.equals(expected, found.join(" "), pos);
+			Assert.isTrue(block.lastLine == lines[found[found.length - 1]], pos);
+			// the others still tell their block, but are no longer right
+			for (i in 0...lines.length)
+			{
+				Assert.isTrue(lines[i].textBlock == block, pos);
+				if (found.indexOf(i) == -1) Assert.isTrue(lines[i].validity == "invalid", pos);
+			}
+		}
+
+		check("5 1 2 3 4", -1, -1);
+		check("0 1 5 3 4", -1, 1);
+		// a line taken from the block: the one after it goes in its stead
+		check("0 2 3 4", 0, -1);
+		check("0 1 3 4", 1, 0);
+		check("0 1 2 4", 2, 1);
+		check("0 1 2 3 4", 4, 3);
+		// or the one whose place it takes
+		check("2 1 3 4", 2, -1);
+		check("0 3 2 4", 3, 0);
+		// or both, if it was before that
+		check("1 0 4", 0, 1);
+		check("0 2 1", 1, 2);
+		// nothing follows the end of the text
+		check("5", -1, -1, "mm ");
+		check("3", 3, -1, "mm ");
+		check("5 1 2 3 4", -1, -1, "mm mm ");
+	}
+
 	public function test_getTextLineAtCharIndex()
 	{
 		Assert.isNull(new TextBlock().getTextLineAtCharIndex(-5));

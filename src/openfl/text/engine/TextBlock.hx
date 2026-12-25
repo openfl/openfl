@@ -452,13 +452,7 @@ import openfl.Vector;
 		var paragraph = __getParagraph();
 		var begin = previousLine == null ? 0 : previousLine.__beginIndex + previousLine.__rawLength;
 
-		var next:TextLine = null;
-		if (line != null && line.__isLinked)
-		{
-			if (line.__owner == this && line.__nextLine != previousLine) next = line.__nextLine;
-			line.__owner.releaseLines(line, line);
-		}
-		else if (line != null) line.__release();
+		if (line != null && line.__isLinked) line.__owner.releaseLines(line, line);
 
 		if (begin >= paragraph.length)
 		{
@@ -475,16 +469,12 @@ import openfl.Vector;
 			return null;
 		}
 
-		if (next != null)
-		{
-			// as AIR 32 does, the line after it goes too, even if it would still be right
-			__link(next.__previousLine, next.__nextLine);
-			next.__unlink();
-		}
-
 		if (line == null) line = TextLine.__create();
 		else
+		{
+			TextLine.__cutOff(line, line);
 			line.__reset();
+		}
 		line.__set(this, composed, width, begin);
 		__insert(line, previousLine);
 		__result = composed.emergency ? EMERGENCY : SUCCESS;
@@ -671,18 +661,35 @@ import openfl.Vector;
 	{
 		var end = line.__beginIndex + line.__rawLength;
 		var old = previousLine == null ? __firstLine : previousLine.__nextLine;
-		while (old != null && old.__beginIndex + old.__rawLength <= end)
+		var begin = 0;
+		if (old != null)
 		{
-			var next = old.__nextLine;
-			old.__unlink();
-			old = next;
+			// AIR 32 does not go by the indexes of the lines, but adds up the lengths of those that are there. So where
+			// one before was taken out, as to make it again, the line after the new one goes too, even if it would still be right
+			var before = __firstLine;
+			while (before != old)
+			{
+				begin += before.__rawLength;
+				before = before.__nextLine;
+			}
+
+			// nothing can follow the line with the end of the text
+			var isLast = end >= __paragraph.length;
+			var first = old, last:TextLine = null;
+			while (old != null && (isLast || begin + old.__rawLength <= end))
+			{
+				begin += old.__rawLength;
+				last = old;
+				old = old.__nextLine;
+			}
+			if (last != null) TextLine.__cutOff(first, last);
 		}
 
 		__link(previousLine, line);
 		__link(line, old);
-		if (old != null && old.__beginIndex < end)
+		if (old != null && begin < end)
 		{
-			old.__rawLength -= end - old.__beginIndex;
+			old.__rawLength -= end - begin;
 			old.__validity = INVALID;
 			old = old.__nextLine;
 			while (old != null)
