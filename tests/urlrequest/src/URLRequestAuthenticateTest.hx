@@ -154,6 +154,46 @@ class URLRequestAuthenticateTest extends Test
 		}, URLLoaderDataFormat.BINARY);
 	}
 
+	// Both loads go on, and each server gets its own login only
+	@:timeout(10000)
+	public function test_login_of_two_loads(async:Async):Void
+	{
+		if (!start(async)) return;
+		server.protect(BASIC, LOGIN);
+		var other = new LocalServer();
+		other.answer("200 OK", "the other answer");
+		// x:y
+		other.protect(BASIC, "Basic eDp5");
+		var otherHost = other.url.split("/")[2];
+		URLRequestDefaults.setLoginCredentialsForHost(host(), "u", "p");
+		URLRequestDefaults.setLoginCredentialsForHost(otherHost, "x", "y");
+
+		var expected = [#if !openfl_flash_strict "complete the answer", #end "complete the other answer"];
+		var log = [];
+		var loader = new URLLoader();
+		var onEnd = function(event:Event)
+		{
+			log.push(event.type + " " + Std.string(loader.data));
+			if (log.length != expected.length) return;
+			haxe.Timer.delay(function()
+			{
+				log.sort(Reflect.compare);
+				Assert.equals(expected.join(","), log.join(","));
+				#if !openfl_flash_strict
+				Assert.equals(LOGIN, server.headers.get("authorization"));
+				#end
+				Assert.equals("Basic eDp5", other.headers.get("authorization"));
+				URLRequestDefaults.setLoginCredentialsForHost(otherHost, null, null);
+				other.close();
+				async.done();
+			}, 100);
+		};
+		loader.addEventListener(Event.COMPLETE, onEnd);
+		loader.addEventListener(IOErrorEvent.IO_ERROR, onEnd);
+		loader.load(new URLRequest(server.url));
+		loader.load(new URLRequest(other.url));
+	}
+
 	@:timeout(10000)
 	public function test_other_challenge(async:Async):Void
 	{
