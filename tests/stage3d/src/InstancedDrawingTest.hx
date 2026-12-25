@@ -94,6 +94,10 @@ class InstancedDrawingTest extends Test
 	public function setup():Void
 	{
 		if (context == null) return;
+		#if !flash
+		// One may be left from before, which is not what a test looks for
+		@:privateAccess context.gl.getError();
+		#end
 		context.enableErrorChecking = false;
 		// OpenFL ignores constants while a GLSL program is set
 		context.setProgram(null);

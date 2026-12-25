@@ -972,12 +972,12 @@ class BlendShaderTest extends Test
 
 	/**
 		Whether OpenGL itself copies a window as the last clear left it. The software renderer of macOS may give
-		the picture from before, as long as nothing is drawn after the clear.
+		the picture from before, as long as nothing is drawn after the clear. This is the first thing that the test
+		does, since it may be right again once the window was drawn on and read.
 	**/
 	@:access(openfl.display3D)
 	private static function copiesClearedWindow():Bool
 	{
-		TestDrawing.drawOnStage(new Sprite(), 40, 20);
 		var stage = Lib.current.stage;
 		var context = stage.context3D;
 		var gl = context.gl;
