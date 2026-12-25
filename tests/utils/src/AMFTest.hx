@@ -568,8 +568,13 @@ class AMFTest extends Test
 	public function test_write_references_amf0_last()
 	{
 		// a reference has 16 bits, and the array is the first object
-		var array:Array<Dynamic> = [for (i in 0...0xFFFF) {}];
-		var last = array[0xFFFE];
+		var array:Array<Dynamic> = [];
+		var last:Dynamic = null;
+		for (i in 0...0xFFFF)
+		{
+			last = {};
+			array.push(last);
+		}
 		array.push(last);
 		Assert.equals("07ffff000009", writeEnd(array, 6));
 		#if !flash
