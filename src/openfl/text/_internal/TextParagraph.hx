@@ -172,6 +172,17 @@ class TextParagraph
 		atomBegins.push(length);
 	}
 
+	/**
+		Whether a line has to end after an atom. In text that breaks anywhere or nowhere a line end
+		is but a space for Flash.
+	**/
+	public function isMandatoryBreak(atom:Int):Bool
+	{
+		if (atomKinds[atom] != LINE_END) return false;
+		var breaks = styles[atomStyles[atom]].breaks;
+		return breaks != TextStyle.BREAK_ANY && breaks != TextStyle.BREAK_NONE;
+	}
+
 	private static inline function __isInvisible(codePoint:Int):Bool
 	{
 		return codePoint == 0xAD || codePoint == 0x200B || codePoint == 0x200E || codePoint == 0x200F || codePoint == 0x2060 || codePoint == 0xFEFF;
@@ -197,8 +208,9 @@ class TextParagraph
 			}
 			if (kind == TAB || kind == LINE_END)
 			{
-				// a line end is as wide as a space, though nothing comes after it
-				__addEmpty(kind == TAB ? 0 : getAdvance(style, 0x20));
+				// a line end is as wide as a space, but for the vertical tab and the form feed
+				var unit = units[atomBegins[atom]];
+				__addEmpty(kind == TAB || unit == 0x0B || unit == 0x0C ? 0 : getAdvance(style, 0x20));
 				atom++;
 				continue;
 			}

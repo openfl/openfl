@@ -187,7 +187,7 @@ class TextComposer
 		while (atom < count)
 		{
 			var kind = paragraph.atomKinds[atom], width = paragraph.atomWidths[atom] + __getOwnKerning(atom);
-			if (kind == TextParagraph.LINE_END)
+			if (paragraph.isMandatoryBreak(atom))
 			{
 				line.endAtom = atom + 1;
 				line.mandatory = true;
