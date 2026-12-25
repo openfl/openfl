@@ -94,10 +94,6 @@ import openfl.Lib;
 	**/
 	public function getDefinition(name:String):Class<Dynamic>
 	{
-		if (parentDomain != null)
-		{
-			return null;
-		}
 		return Lib.getDefinitionByName(name);
 	}
 
@@ -114,10 +110,6 @@ import openfl.Lib;
 	**/
 	public function hasDefinition(name:String):Bool
 	{
-		if (parentDomain != null)
-		{
-			return false;
-		}
 		return Lib.getDefinitionByName(name) != null;
 	}
 }

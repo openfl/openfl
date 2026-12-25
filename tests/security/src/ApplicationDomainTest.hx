@@ -54,9 +54,15 @@ class ApplicationDomainTest extends Test
 		Assert.isFalse(currentDomain.hasDefinition(QNAME_INVALID));
 
 		var childDomain = new ApplicationDomain(currentDomain);
+		#if flash
 		// hasDefinition does not automatically delegate to the parent domain
 		Assert.isFalse(childDomain.hasDefinition(QNAME_SPRITE_NS));
 		Assert.isFalse(childDomain.hasDefinition(QNAME_SPRITE_DOT));
+		#else
+		// all classes of the program are in every domain, also those of content that is loaded into it
+		Assert.isTrue(childDomain.hasDefinition(QNAME_SPRITE_NS));
+		Assert.isTrue(childDomain.hasDefinition(QNAME_SPRITE_DOT));
+		#end
 		Assert.isFalse(childDomain.hasDefinition(QNAME_INVALID));
 	}
 
@@ -75,9 +81,14 @@ class ApplicationDomainTest extends Test
 		#end
 
 		var childDomain = new ApplicationDomain(currentDomain);
+		#if flash
 		// why doesn't flash throw a reference error here?
 		Assert.isNull(childDomain.getDefinition(QNAME_SPRITE_NS));
 		Assert.isNull(childDomain.getDefinition(QNAME_SPRITE_DOT));
+		#else
+		Assert.equals(openfl.display.Sprite, childDomain.getDefinition(QNAME_SPRITE_NS));
+		Assert.equals(openfl.display.Sprite, childDomain.getDefinition(QNAME_SPRITE_DOT));
+		#end
 		Assert.isNull(childDomain.getDefinition(QNAME_INVALID));
 	}
 }
