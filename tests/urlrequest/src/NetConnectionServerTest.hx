@@ -230,6 +230,29 @@ class NetConnectionServerTest extends Test
 		checkEvent(async, "Client.Data.UnderFlow error ");
 	}
 
+	@:timeout(10000)
+	public function test_httpIdleTimeout(async:Async)
+	{
+		if (!start(async)) return;
+		connection.connect(gateway.uri);
+		connection.httpIdleTimeout = 500;
+		gateway.isSilent = true;
+		var time = haxe.Timer.stamp();
+		connection.addEventListener(NetStatusEvent.NET_STATUS, function(_)
+		{
+			time = haxe.Timer.stamp() - time;
+			finish(async, function()
+			{
+				Assert.equals(1, log.length);
+				Assert.isTrue(StringTools.startsWith(log[0], "NetConnection.Call.Failed error HTTP: "), log[0]);
+				Assert.equals(1, gateway.requests.length);
+				// The default is much longer
+				Assert.isTrue(time > 0.3 && time < 5, Std.string(time));
+			});
+		});
+		connection.call("a", respond("A"));
+	}
+
 	@:timeout(15000)
 	public function test_no_server(async:Async)
 	{
@@ -308,6 +331,7 @@ private class Gateway
 {
 	public var body:String;
 	public var contentType:String;
+	public var isSilent:Bool = false;
 	public var requests:Array<String> = [];
 	public var uri:String;
 
@@ -367,6 +391,7 @@ private class Gateway
 			}
 			body = text.toString();
 			requests.push(lines[0]);
+			if (isSilent) return;
 			socket.writeUTFBytes("HTTP/1.1 " + status + "\r\nContent-Type: application/x-amf\r\nContent-Length: " + (hex.length >> 1)
 				+ "\r\nConnection: close\r\n\r\n");
 			for (i in 0...hex.length >> 1)

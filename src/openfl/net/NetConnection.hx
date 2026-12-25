@@ -4,6 +4,7 @@ package openfl.net;
 import haxe.Timer;
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
+import openfl.errors.RangeError;
 import openfl.errors.ReferenceError;
 import openfl.errors.TypeError;
 import openfl.events.AsyncErrorEvent;
@@ -83,6 +84,7 @@ class NetConnection extends EventDispatcher
 	@:noCompletion private var __connected:Bool = false;
 	@:noCompletion private var __connectTimer:Timer;
 	@:noCompletion private var __gateway:RemotingGateway;
+	@:noCompletion private var __httpIdleTimeout:Float = 0;
 	@:noCompletion private var __objectEncoding:ObjectEncoding;
 	@:noCompletion private var __proxyType:String = "none";
 	@:noCompletion private var __statusEventCount:Int = 0;
@@ -98,6 +100,10 @@ class NetConnection extends EventDispatcher
 			},
 			"connected": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_connected (); }")},
 			"connectedProxyType": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_connectedProxyType (); }")},
+			"httpIdleTimeout": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_httpIdleTimeout (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_httpIdleTimeout (v); }")
+			},
 			"objectEncoding": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_objectEncoding (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_objectEncoding (v); }")
@@ -200,6 +206,18 @@ class NetConnection extends EventDispatcher
 	**/
 	// @:noCompletion @:dox(hide) @:require(flash10) public var farNonce (default, null):String;
 	#end
+	#if (!flash_doc_gen || air_doc_gen)
+	/**
+		How long to wait for an answer to `call()` over HTTP, in milliseconds. After
+		that time, the call fails with the `NetConnection.Call.Failed` code. If it is 0,
+		which is the default, a call waits as long as a URLRequest whose `idleTimeout`
+		was not set.
+
+		@throws RangeError If it is set to a negative value.
+	**/
+	public var httpIdleTimeout(get, set):Float;
+	#end
+
 	#if false
 	/**
 		The total number of inbound and outbound peer connections that this
@@ -744,6 +762,20 @@ class NetConnection extends EventDispatcher
 	{
 		__checkConnected();
 		return "none";
+	}
+
+	@:noCompletion private function get_httpIdleTimeout():Float
+	{
+		return __httpIdleTimeout;
+	}
+
+	@:noCompletion private function set_httpIdleTimeout(value:Float):Float
+	{
+		if (value < 0)
+		{
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+		return __httpIdleTimeout = value;
 	}
 
 	@:noCompletion private function get_objectEncoding():ObjectEncoding

@@ -19,6 +19,7 @@ Changelog
 - Added `appendBytes()`, `appendBytesAction()`, `info`, `play2()`, and `step()` to `NetStream`.
 - Added `openfl.media.StageVideo` and the `stageVideos` property to `Stage`.
 - Added `call()`, `client`, `addHeader()`, `objectEncoding`, `uri`, and more members to `NetConnection`, which now calls Flash Remoting gateways over HTTP.
+- Added `httpIdleTimeout` to `NetConnection`.
 - Added `NativeMenu`, `NativeMenuItem`, `ContextMenu`, `ContextMenuItem`, and the `contextMenu` property of `InteractiveObject`. Requires Lime 8.4 to show menus.
 - Added `menu` property to `NativeWindow`, `NativeApplication`, `DockIcon`, and `SystemTrayIcon`. Requires Lime 8.4.
 - Added `openfl.desktop.NativeDragManager` for drag and drop. Requires Lime 8.4.

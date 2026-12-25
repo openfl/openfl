@@ -15,6 +15,9 @@ extern class NetConnection extends EventDispatcher
 	public var connectedProxyType(default, never):String;
 	@:require(flash10) public var farID(default, never):String;
 	@:require(flash10) public var farNonce(default, never):String;
+	#if air
+	public var httpIdleTimeout:Float;
+	#end
 	@:require(flash10) public var maxPeerConnections:UInt;
 	@:require(flash10) public var nearID(default, never):String;
 	@:require(flash10) public var nearNonce(default, never):String;
@@ -31,6 +34,9 @@ extern class NetConnection extends EventDispatcher
 	@:flash.property var connectedProxyType(get, never):String;
 	@:flash.property @:require(flash10) var farID(get, never):String;
 	@:flash.property @:require(flash10) var farNonce(get, never):String;
+	#if air
+	@:flash.property var httpIdleTimeout(get, set):Float;
+	#end
 	@:flash.property @:require(flash10) var maxPeerConnections(get, set):UInt;
 	@:flash.property @:require(flash10) var nearID(get, never):String;
 	@:flash.property @:require(flash10) var nearNonce(get, never):String;
@@ -55,6 +61,9 @@ extern class NetConnection extends EventDispatcher
 	private function get_connectedProxyType():String;
 	private function get_farID():String;
 	private function get_farNonce():String;
+	#if air
+	private function get_httpIdleTimeout():Float;
+	#end
 	private function get_maxPeerConnections():UInt;
 	private function get_nearID():String;
 	private function get_nearNonce():String;
@@ -66,6 +75,9 @@ extern class NetConnection extends EventDispatcher
 	private function get_usingTLS():Bool;
 	private static function set_defaultObjectEncoding(value:ObjectEncoding):ObjectEncoding;
 	private function set_client(value:Dynamic):Dynamic;
+	#if air
+	private function set_httpIdleTimeout(value:Float):Float;
+	#end
 	private function set_maxPeerConnections(value:UInt):UInt;
 	private function set_objectEncoding(value:ObjectEncoding):ObjectEncoding;
 	private function set_proxyType(value:String):String;
