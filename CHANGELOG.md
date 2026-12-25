@@ -53,6 +53,7 @@ Changelog
 - Added `DefinitionError`, `EvalError`, `MemoryError`, `ReferenceError`, `SQLError`, `SyntaxError`, `URIError`, `VerifyError`, and more error types.
 - Added `getErrorMessage()` and `throwError()` to `Error`.
 - Added `extract()` to `Sound`, and `computeSpectrum()`, `audioPlaybackMode`, and `useSpeakerphoneForVoice` to `SoundMixer`.
+- Added static `broadcast()` to `DatagramSocket` for native targets.
 - Added `AudioDeviceManager` and `AudioOutputChangeEvent` for native targets. Requires Lime 8.4.
 - Added `start2()`, `selectPaperSize()`, `printableArea`, and more members to `PrintJob`.
 - Added `parameters` and `requestedContentParent` to `LoaderContext`.
