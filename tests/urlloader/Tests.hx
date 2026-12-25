@@ -7,6 +7,7 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new FileReferenceListTest());
+		runner.addCase(new FileReferenceTest());
 		runner.addCase(new URLLoaderDataFormatTest());
 		runner.addCase(new URLLoaderTest());
 		runner.addCase(new URLStreamTest());

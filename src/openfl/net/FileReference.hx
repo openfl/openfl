@@ -1558,23 +1558,16 @@ class FileReference extends EventDispatcher
 	{
 		Timer.delay(function()
 		{
-			#if openfl_pool_events
-			var completeEvent = Event.__pool.get();
-			completeEvent.type = Event.COMPLETE;
-			#else
-			var completeEvent = new Event(Event.COMPLETE);
-			#end
-
-			dispatchEvent(completeEvent);
-
-			#if openfl_pool_events
-			Event.__pool.release(completeEvent);
-			#end
+			__dispatch(Event.SELECT);
+			__dispatch(Event.OPEN);
+			__dispatch(Event.COMPLETE);
 		}, 1);
 	}
 
 	@:noCompletion private function saveFileDialog_onSelect(path:String):Void
 	{
+		var isSaved = false;
+
 		#if (desktop && sys)
 		name = Path.withoutDirectory(path);
 
@@ -1584,24 +1577,37 @@ class FileReference extends EventDispatcher
 
 			__data = null;
 			__path = null;
+			isSaved = true;
 		}
 		else
 		{
+			// A download, which goes on from here
 			__path = path;
 		}
 		#end
 
+		__dispatch(Event.SELECT);
+
+		if (isSaved)
+		{
+			__dispatch(Event.OPEN);
+			__dispatch(Event.COMPLETE);
+		}
+	}
+
+	@:noCompletion private function __dispatch(type:String):Void
+	{
 		#if openfl_pool_events
-		var selectEvent = Event.__pool.get();
-		selectEvent.type = Event.SELECT;
+		var event = Event.__pool.get();
+		event.type = type;
 		#else
-		var selectEvent = new Event(Event.SELECT);
+		var event = new Event(type);
 		#end
 
-		dispatchEvent(selectEvent);
+		dispatchEvent(event);
 
 		#if openfl_pool_events
-		Event.__pool.release(selectEvent);
+		Event.__pool.release(event);
 		#end
 	}
 
