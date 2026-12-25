@@ -1495,6 +1495,7 @@ class FileReference extends EventDispatcher
 
 		// The request may change after the call, so what it says now is copied
 		var uploadRequest = new URLRequest(request.url);
+		uploadRequest.authenticate = request.authenticate;
 		uploadRequest.contentType = request.contentType;
 		uploadRequest.followRedirects = request.followRedirects;
 		uploadRequest.idleTimeout = request.idleTimeout;

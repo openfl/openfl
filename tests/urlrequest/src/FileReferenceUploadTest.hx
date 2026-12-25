@@ -11,6 +11,7 @@ import openfl.events.PermissionEvent;
 import openfl.events.ProgressEvent;
 import openfl.net.FileReference;
 import openfl.net.URLRequest;
+import openfl.net.URLRequestDefaults;
 import openfl.net.URLRequestHeader;
 import openfl.net.URLRequestMethod;
 import utest.Assert;
@@ -157,6 +158,39 @@ class FileReferenceUploadTest extends Test
 		});
 	}
 
+	#if !flash
+	@:timeout(10000)
+	public function test_uploadUnencoded_login(async:Async):Void
+	{
+		if (!start(async)) return;
+		server.protect("Basic realm=\"r\"", "Basic dTpw");
+		server.answer("200 OK", "");
+		var host = server.url.split("/")[2];
+		URLRequestDefaults.setLoginCredentialsForHost(host, "u", "p");
+		var file = watch(createFile(TEXT));
+		var request = put(server.url);
+		request.authenticate = false;
+		file.addEventListener(IOErrorEvent.IO_ERROR, function(_)
+		{
+			Assert.equals(1, server.requests.length);
+			Assert.isFalse(server.headers.exists("authorization"));
+			log = [];
+			request.authenticate = true;
+			file.uploadUnencoded(request);
+		});
+		file.uploadUnencoded(request);
+
+		wait(function() return has("complete"), async, function()
+		{
+			URLRequestDefaults.setLoginCredentialsForHost(host, null, null);
+			Assert.equals("open,progress 10/10,httpResponseStatus 200,complete", events());
+			// A browser would ask the user, so that it has the login from the start there
+			Assert.equals(#if js 2 #else 3 #end, server.requests.length);
+			Assert.equals(TEXT, server.body);
+		});
+	}
+	#end
+
 	@:timeout(10000)
 	public function test_uploadUnencoded_noAnswer(async:Async):Void
 	{
@@ -257,6 +291,8 @@ class FileReferenceUploadTest extends Test
 			Assert.equals("POST /upload", server.requests[server.requests.length - 1]);
 			Assert.isTrue(server.body.indexOf("name=\"Field\"") > -1);
 			Assert.isTrue(server.body.indexOf(TEXT) > -1);
+			// AIR ends without a new line
+			Assert.isTrue(StringTools.endsWith(StringTools.rtrim(server.body), "--"));
 			Assert.equals("none", errorOf(function() file.uploadUnencoded(put("app:/x"))));
 		});
 	}
