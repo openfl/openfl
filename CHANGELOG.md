@@ -67,27 +67,24 @@ Changelog
 - Fixed AMF data written by `ByteArray`, `SharedObject`, and `Socket` to match Flash, including references, vectors, dictionaries, and typed objects.
 - Fixed `SharedObject` to write the same files as Flash when `objectEncoding` is `AMF0` or `AMF3`. Files written by older versions may still be read.
 - Fixed `bytesAvailable` on `ByteArray` returning a negative value when `position` is past the end.
-- Fixed negative `length` on `ByteArray` being stored as a very large value.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.
 - Fixed the default element of `Vector` to be `null` when its type is `Object`, `Dynamic`, or `Any`.
 - Fixed volume and pan of `SoundChannel` and `SoundMixer` to match Flash. Volumes above `1.0` now make sounds louder.
 - Fixed exception when a `SampleDataEvent.SAMPLE_DATA` listener provides fewer than 2048 samples. The sound ends after playing them, like in Flash.
-- Fixed radial gradients drawn as circles instead of ellipses on HTML5 target.
 - Fixed `Program3D` with multiple GLSL samplers reading the same texture. Each sampler reads the texture with the number in its name. A program with only one sampler still reads texture `0`.
 - Fixed uploading a part of a `VertexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startVertex`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
-- Fixed `Shader` detecting uniforms and attributes in GLSL comments.
-- Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
-- Fixed `Capabilities.os` starting more than one process on Linux.
-- Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
 - Changed default `PerspectiveProjection` values to a `fieldOfView` of `55.0` degrees, like Flash. Reading `fieldOfView` now returns degrees instead of radians.
+- Changed `appendText()` and `htmlText +=` on `TextField` to no longer scroll a field without focus, like Flash. Set `scrollV` to `maxScrollV` to show the text that was added.
+- Changed `hitTest()` on `BitmapData` to include fully transparent pixels when the threshold is `0`, like Flash. Use a threshold of `1` to ignore them.
+- Changed `getDefinition()` and `hasDefinition()` on `ApplicationDomain` to find no classes in a domain that the program creates, like Flash. Use `ApplicationDomain.currentDomain` instead.
 - Changed `renderMode` on `NativeWindowInitOptions` to default to `AUTO` instead of `null`, like AIR.
 - Changed `MouseEvent`, `KeyboardEvent`, and `TouchEvent` constructors in the Flash externs to omit parameters that are available in AIR only.
 
