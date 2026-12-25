@@ -1,0 +1,368 @@
+package;
+
+import openfl.errors.ArgumentError;
+import openfl.errors.RangeError;
+import openfl.errors.TypeError;
+import openfl.text.engine.ElementFormat;
+import openfl.text.engine.FontDescription;
+import openfl.text.engine.GraphicElement;
+import openfl.text.engine.GroupElement;
+import openfl.text.engine.LineJustification;
+import openfl.text.engine.SpaceJustifier;
+import openfl.text.engine.TabAlignment;
+import openfl.text.engine.TabStop;
+import openfl.text.engine.TextBaseline;
+import openfl.text.engine.TextBlock;
+import openfl.text.engine.TextElement;
+import openfl.text.engine.TextLine;
+import openfl.text.engine.TextLineCreationResult;
+import openfl.text.engine.TextRotation;
+import openfl.Vector;
+import utest.Assert;
+
+/**
+	Making, releasing and finding the lines of a text block, as AIR 32 does it.
+**/
+class TextBlockTest extends EngineTest
+{
+	private var format:ElementFormat = new ElementFormat(new FontDescription("Arial"), 14);
+
+	/** Five lines, a word of three characters each. **/
+	private function makeBlock():TextBlock
+	{
+		return new TextBlock(new TextElement("mm mm mm mm mm ", format));
+	}
+
+	private function makeLines(block:TextBlock, width:Float = 30):Array<TextLine>
+	{
+		var lines = [], line = block.createTextLine(null, width);
+		while (line != null)
+		{
+			lines.push(line);
+			line = block.createTextLine(line, width);
+		}
+		return lines;
+	}
+
+	/** The lines from the first on, as begin, length and the first letter of the validity. **/
+	private function assertLines(expected:String, block:TextBlock, ?pos:haxe.PosInfos):Void
+	{
+		var found = [], line = block.firstLine, last:TextLine = null;
+		while (line != null)
+		{
+			Assert.isTrue(line.previousLine == last, "previousLine", pos);
+			found.push(line.textBlockBeginIndex + "+" + line.rawTextLength + Std.string(line.validity).charAt(0));
+			last = line;
+			line = line.nextLine;
+		}
+		Assert.isTrue(block.lastLine == last, "lastLine", pos);
+		Assert.equals(expected, found.join(" "), pos);
+	}
+
+	public function test_defaults()
+	{
+		var block = new TextBlock();
+		Assert.isNull(block.content);
+		Assert.isNull(block.tabStops);
+		Assert.isTrue(block.lineRotation == TextRotation.ROTATE_0);
+		Assert.isTrue(block.baselineZero == TextBaseline.ROMAN);
+		Assert.equals(0, block.bidiLevel);
+		Assert.isTrue(block.applyNonLinearFontScaling);
+		Assert.isNull(block.baselineFontDescription);
+		Assert.equals(12.0, block.baselineFontSize);
+		Assert.isNull(block.firstLine);
+		Assert.isNull(block.lastLine);
+		Assert.isNull(block.firstInvalidLine);
+		Assert.isNull(block.textLineCreationResult);
+		Assert.isTrue(block.userData == null);
+
+		var justifier:SpaceJustifier = cast block.textJustifier;
+		Assert.equals("en", justifier.locale);
+		Assert.isTrue(justifier.lineJustification == LineJustification.UNJUSTIFIED);
+		Assert.isFalse(justifier.letterSpacing);
+	}
+
+	public function test_errorsOfProperties()
+	{
+		var block = new TextBlock(), element = new TextElement("a", format);
+		var group = new GroupElement(list([element]));
+		assertError(ArgumentError, 2004, function() block.content = element);
+		assertError(ArgumentError, 2004, function() block.bidiLevel = -1);
+		assertError(ArgumentError, 2004, function() block.baselineFontSize = -1);
+		assertError(ArgumentError, 2008, function() block.lineRotation = TextRotation.AUTO);
+		assertError(TypeError, 2007, function() block.lineRotation = null);
+		assertError(ArgumentError, 2008, function() block.baselineZero = TextBaseline.USE_DOMINANT_BASELINE);
+		assertError(TypeError, 2007, function() block.baselineZero = null);
+		assertError(TypeError, 2007, function() block.textJustifier = null);
+		var stops = new Vector<TabStop>();
+		stops.push(new TabStop(TabAlignment.START, 50));
+		stops.push(new TabStop(TabAlignment.START, 40));
+		assertError(ArgumentError, 2004, function() block.tabStops = stops);
+		assertError(ArgumentError, 2004, function() new TextBlock(element));
+		block.content = group;
+		Assert.isTrue(element.textBlock == block);
+		block.content = null;
+		Assert.isNull(element.textBlock);
+	}
+
+	public function test_contentOfAnotherBlock()
+	{
+		var block = makeBlock(), content = block.content;
+		makeLines(block);
+		var other = new TextBlock(content);
+		Assert.isTrue(block.content == content);
+		Assert.isTrue(other.content == content);
+		Assert.isTrue(content.textBlock == other);
+		assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
+		makeLines(other);
+		content.elementFormat = format;
+		assertLines("0+3i 3+3i 6+3i 9+3i 12+3i", other);
+		assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
+	}
+
+	public function test_copies()
+	{
+		var block = new TextBlock(), stop = new TabStop(TabAlignment.START, 50);
+		var stops = new Vector<TabStop>();
+		stops.push(stop);
+		block.tabStops = stops;
+		stops.push(new TabStop(TabAlignment.START, 60));
+		Assert.equals(1, block.tabStops.length);
+		Assert.isTrue(block.tabStops[0] == stop);
+		Assert.isFalse(block.tabStops == block.tabStops);
+
+		var justifier = new SpaceJustifier("en", LineJustification.ALL_BUT_LAST);
+		block.textJustifier = justifier;
+		justifier.letterSpacing = true;
+		Assert.isFalse((cast block.textJustifier : SpaceJustifier).letterSpacing);
+		Assert.isTrue(block.textJustifier.lineJustification == LineJustification.ALL_BUT_LAST);
+	}
+
+	public function test_results()
+	{
+		var block = new TextBlock();
+		Assert.isNull(block.createTextLine());
+		Assert.isNull(block.textLineCreationResult);
+
+		block.content = new TextElement();
+		Assert.isNull(block.createTextLine());
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE);
+
+		block = makeBlock();
+		Assert.isNull(block.createTextLine(null, 0));
+		Assert.isNull(block.textLineCreationResult);
+		Assert.isNull(block.createTextLine(null, 5));
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.INSUFFICIENT_WIDTH);
+		Assert.isNull(block.createTextLine(null, Math.NaN));
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.INSUFFICIENT_WIDTH);
+		Assert.equals(1, block.createTextLine(null, 0, 0, true).rawTextLength);
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.EMERGENCY);
+		var line = block.createTextLine();
+		Assert.equals(15, line.rawTextLength);
+		Assert.equals(1000000.0, line.specifiedWidth);
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.SUCCESS);
+		Assert.isNull(block.createTextLine(line));
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE);
+
+		// a graphic alone is no emergency
+		block = new TextBlock(new GraphicElement(null, 50, 10, format));
+		Assert.isNull(block.createTextLine(null, 30));
+		Assert.equals(50.0, block.createTextLine(null, 30, 0, true).textWidth);
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.SUCCESS);
+	}
+
+	public function test_errorsOfCreation()
+	{
+		var block = makeBlock(), lines = makeLines(block);
+		assertError(ArgumentError, 2004, function() block.createTextLine(null, -1));
+		assertError(ArgumentError, 2004, function() block.createTextLine(null, 1000001));
+		assertError(ArgumentError, 2004, function() block.createTextLine(makeLines(makeBlock())[0], 30));
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE);
+		assertError(ArgumentError, 2004, function() block.recreateTextLine(null));
+		assertError(ArgumentError, 2004, function() block.recreateTextLine(lines[0], lines[0]));
+		lines[1].validity = "invalid";
+		assertError(ArgumentError, 2004, function() block.createTextLine(lines[1], 30));
+		lines[1].validity = "static";
+		assertError(ArgumentError, 2004, function() block.createTextLine(lines[1], 30));
+		#if !flash
+		// these end a program in AIR 32, even inside of a try block
+		assertError(ArgumentError, 2005, function() new TextBlock().recreateTextLine(lines[0]));
+		assertError(openfl.errors.Error, 2175, function() new TextBlock(new TextElement("a")).createTextLine());
+		#end
+	}
+
+	public function test_lines()
+	{
+		var block = makeBlock(), lines = makeLines(block);
+		assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
+		Assert.isTrue(block.firstLine == lines[0]);
+		Assert.isNull(block.firstInvalidLine);
+
+		// one that ends where another begins changes none of the others
+		var line = block.createTextLine(null, 30);
+		Assert.isFalse(line == lines[0]);
+		assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
+		Assert.isTrue(lines[0].validity == "invalid");
+		Assert.isNull(lines[0].nextLine);
+		Assert.isTrue(lines[0].textBlock == block);
+
+		// a shorter one leaves what it does not reach
+		line = block.createTextLine(lines[1], 15);
+		Assert.equals(1, line.rawTextLength);
+		assertLines("0+3v 3+3v 6+1v 6+2i 9+3p 12+3p", block);
+		Assert.isTrue(block.firstInvalidLine == lines[2]);
+		assertError(ArgumentError, 2004, function() block.createTextLine(lines[3], 30));
+
+		// a longer one takes others out
+		line = block.createTextLine(line);
+		assertLines("0+3v 3+3v 6+1v 7+8v", block);
+		Assert.isTrue(lines[2].validity == "invalid");
+		Assert.isTrue(lines[4].validity == "invalid");
+	}
+
+	public function test_invalidLines()
+	{
+		var block = makeBlock();
+		for (change in [
+			function() block.content = block.content,
+			function() block.lineRotation = TextRotation.ROTATE_0,
+			function() block.bidiLevel = 0,
+			function() block.tabStops = null,
+			function() block.textJustifier = block.textJustifier
+		])
+		{
+			makeLines(block);
+			assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
+			change();
+			assertLines("0+3i 3+3i 6+3i 9+3i 12+3i", block);
+			Assert.isNull(block.textLineCreationResult);
+			Assert.isTrue(block.firstInvalidLine == block.firstLine);
+			Assert.isTrue(block.firstLine.textBlock == block);
+		}
+
+		makeLines(block);
+		block.baselineZero = TextBaseline.ASCENT;
+		block.baselineFontSize = 20;
+		block.baselineFontDescription = new FontDescription("Arial");
+		block.applyNonLinearFontScaling = false;
+		assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
+	}
+
+	public function test_releaseLines()
+	{
+		var block = makeBlock(), lines = makeLines(block);
+		assertError(TypeError, 2007, function() block.releaseLines(null, lines[0]));
+		assertError(TypeError, 2007, function() block.releaseLines(lines[0], null));
+		assertError(ArgumentError, 2004, function() block.releaseLines(lines[0], makeLines(makeBlock())[0]));
+
+		block.releaseLines(lines[2], lines[1]);
+		assertLines("0+3v 9+3i 12+3i", block);
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE);
+		for (line in [lines[1], lines[2]])
+		{
+			Assert.isNull(line.textBlock);
+			Assert.isNull(line.previousLine);
+			Assert.isNull(line.nextLine);
+			Assert.isTrue(line.validity == "invalid");
+			Assert.equals(3, line.atomCount);
+		}
+		assertError(ArgumentError, 2004, function() block.releaseLines(lines[1], lines[1]));
+		Assert.isTrue(block.getTextLineAtCharIndex(4) == lines[3]);
+
+		block.releaseLines(block.firstLine, block.lastLine);
+		assertLines("", block);
+	}
+
+	public function test_recreateTextLine()
+	{
+		var block = makeBlock(), lines = makeLines(block);
+		var first = lines[0];
+		first.x = 20;
+		first.rotation = 40;
+		first.alpha = 0.5;
+		first.name = "name";
+		first.userData = 1;
+		first.mouseChildren = false;
+		first.addChild(new openfl.display.Sprite());
+		first.addEventListener("test", function(_) {});
+
+		Assert.isTrue(block.recreateTextLine(first, null, 30) == first);
+		Assert.equals(0.0, first.x);
+		Assert.equals(0.0, first.rotation);
+		Assert.equals(1.0, first.alpha);
+		Assert.equals("name", first.name);
+		Assert.isTrue(first.userData == null);
+		Assert.isTrue(first.mouseChildren);
+		Assert.equals(0, first.numChildren);
+		Assert.isFalse(first.hasEventListener("test"));
+		// the line after it is gone too
+		assertLines("0+3v 6+3i 9+3i 12+3i", block);
+
+		// all of the lines, one after another
+		var line:TextLine = null;
+		for (other in lines) line = block.recreateTextLine(other, line, 30);
+		assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
+
+		// one of another block goes from there to here
+		var other = makeBlock(), others = makeLines(other);
+		Assert.isTrue(block.recreateTextLine(others[0], null, 30) == others[0]);
+		Assert.isTrue(others[0].textBlock == block);
+		Assert.isTrue(other.firstLine == others[1]);
+
+		// one for which there is no room, or nothing left, is released
+		Assert.isNull(block.recreateTextLine(lines[4], null, 1));
+		Assert.isNull(lines[4].textBlock);
+		block = makeBlock();
+		lines = makeLines(block);
+		Assert.isNull(block.recreateTextLine(lines[1], lines[4], 30));
+		Assert.isNull(lines[1].textBlock);
+		assertLines("0+3v 6+3i 9+3i 12+3i", block);
+		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE);
+	}
+
+	public function test_getTextLineAtCharIndex()
+	{
+		Assert.isNull(new TextBlock().getTextLineAtCharIndex(-5));
+		var block = makeBlock();
+		Assert.isNull(block.getTextLineAtCharIndex(0));
+		assertError(RangeError, 2006, function() block.getTextLineAtCharIndex(-5));
+		var lines = makeLines(block);
+		Assert.isTrue(block.getTextLineAtCharIndex(0) == lines[0]);
+		Assert.isTrue(block.getTextLineAtCharIndex(2) == lines[0]);
+		Assert.isTrue(block.getTextLineAtCharIndex(3) == lines[1]);
+		Assert.isTrue(block.getTextLineAtCharIndex(14) == lines[4]);
+		assertError(RangeError, 2006, function() block.getTextLineAtCharIndex(-1));
+		assertError(RangeError, 2006, function() block.getTextLineAtCharIndex(15));
+	}
+
+	public function test_boundaries()
+	{
+		var text = "ab cd\u00ADef, e\u0301x ";
+		var block = new TextBlock(new TextElement(text, format));
+		Assert.equals("1 2 3 4 5 6 7 8 9 10 12 12 13 14", [for (i in 0...14) block.findNextAtomBoundary(i)].join(" "));
+		Assert.equals("0 1 2 3 4 5 6 7 8 9 10 10 12", [for (i in 1...14) block.findPreviousAtomBoundary(i)].join(" "));
+		Assert.equals("2 2 3 8 8 8 8 8 9 10 13 13 13 14", [for (i in 0...14) block.findNextWordBoundary(i)].join(" "));
+		Assert.equals("0 0 2 3 3 3 3 3 8 9 10 10 10", [for (i in 1...14) block.findPreviousWordBoundary(i)].join(" "));
+
+		for (index in [-1, 14])
+		{
+			assertError(RangeError, 2006, function() block.findNextAtomBoundary(index));
+			assertError(RangeError, 2006, function() block.findPreviousAtomBoundary(index));
+			assertError(RangeError, 2006, function() block.findNextWordBoundary(index));
+			assertError(RangeError, 2006, function() block.findPreviousWordBoundary(index));
+		}
+		assertError(ArgumentError, 2006, function() block.findPreviousAtomBoundary(0));
+		assertError(ArgumentError, 2006, function() block.findPreviousWordBoundary(0));
+	}
+
+	public function test_dump()
+	{
+		var block = makeBlock();
+		Assert.equals("<?xml version='1.0' encoding='UTF-8'?>\n<block>\n</block>\n", block.dump());
+		block.releaseLineCreationData();
+		assertLines("", block);
+		makeLines(block);
+		block.releaseLineCreationData();
+		assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
+	}
+}

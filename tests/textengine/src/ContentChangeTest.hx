@@ -9,11 +9,9 @@ import openfl.text.engine.GraphicElement;
 import openfl.text.engine.GroupElement;
 import openfl.text.engine.TextBlock;
 import openfl.text.engine.TextElement;
-import openfl.text.engine.TextRotation;
-#if flash
-import flash.text.engine.TextLine;
+import openfl.text.engine.TextLine;
 import openfl.text.engine.TextLineCreationResult;
-#end
+import openfl.text.engine.TextRotation;
 import utest.Assert;
 
 /**
@@ -59,7 +57,6 @@ class ContentChangeTest extends EngineTest
 	private function checkBlock(content:ContentElement, count:Int, expected:Int, edit:Void->Void, pos:haxe.PosInfos):Void
 	{
 		var block = new TextBlock(content);
-		#if flash
 		var lines:Array<TextLine> = [];
 		var line = block.createTextLine(null, 30);
 		while (line != null)
@@ -77,16 +74,6 @@ class ContentChangeTest extends EngineTest
 		if (expected == NOTHING) Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE, "result", pos);
 		else
 			Assert.isNull(block.textLineCreationResult, pos);
-		#else
-		block.__changes = [];
-		edit();
-		var first = NOTHING;
-		for (change in block.__changes)
-		{
-			if (first < 0 || (change >= 0 && change < first)) first = change;
-		}
-		Assert.equals(expected, first, pos);
-		#end
 	}
 
 	public function test_properties()

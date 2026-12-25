@@ -19,7 +19,15 @@ class Tests
 		runner.addCase(new GroupElementTest());
 		runner.addCase(new JustifierTest());
 		runner.addCase(new TabStopTest());
+		runner.addCase(new TextBlockTest());
 		runner.addCase(new TextElementTest());
+		#if (!flash && lime_cairo)
+		runner.addCase(new TextLineDrawTest());
+		#end
+		runner.addCase(new TextLineMirrorRegionTest());
+		#if (!flash && lime_cffi)
+		runner.addCase(new TextLineTest());
+		#end
 		Report.create(runner);
 		runner.run();
 	}
