@@ -897,6 +897,77 @@ class DisplayObjectContainerTest extends Test
 		parentSprite.parent.removeChild(parentSprite);
 	}
 
+	public function test_stoppedEventReachesTheNextTarget()
+	{
+		var parentSprite = new Sprite();
+		var childSprite = new Sprite();
+		var otherSprite = new Sprite();
+		parentSprite.addChild(childSprite);
+		parentSprite.addChild(otherSprite);
+
+		var eventType = "myCustomEvent";
+		var dispatchedToChild = 0;
+		var dispatchedToOther = 0;
+		childSprite.addEventListener(eventType, function(event:Event):Void
+		{
+			dispatchedToChild++;
+			event.stopPropagation();
+		});
+		otherSprite.addEventListener(eventType, function(event:Event):Void
+		{
+			dispatchedToOther++;
+		});
+
+		// the event was stopped at the end of the first dispatch, which says nothing about the next ones
+		var event = new Event(eventType, true, true);
+		childSprite.dispatchEvent(event);
+		childSprite.dispatchEvent(event);
+		otherSprite.dispatchEvent(event);
+
+		Assert.equals(2, dispatchedToChild);
+		Assert.equals(1, dispatchedToOther);
+	}
+
+	public function test_addedToStageReachesChildrenWhenAParentStopsIt()
+	{
+		if (Lib.current == null || Lib.current.stage == null)
+		{
+			Assert.pass("Skipping ADDED_TO_STAGE with stopPropagation()");
+			return;
+		}
+
+		var reached:Array<String> = [];
+		var parentSprite = new Sprite();
+		var childSprite = new Sprite();
+		var grandChildSprite = new Sprite();
+		parentSprite.addChild(childSprite);
+		childSprite.addChild(grandChildSprite);
+
+		for (type in [Event.ADDED_TO_STAGE, Event.REMOVED_FROM_STAGE])
+		{
+			parentSprite.addEventListener(type, function(event:Event):Void
+			{
+				reached.push("parent");
+				event.stopPropagation();
+			});
+			childSprite.addEventListener(type, function(event:Event):Void
+			{
+				reached.push("child");
+			});
+			grandChildSprite.addEventListener(type, function(event:Event):Void
+			{
+				reached.push("grandchild");
+			});
+		}
+
+		Lib.current.addChild(parentSprite);
+		Assert.equals("parent,child,grandchild", reached.join(","));
+
+		reached = [];
+		Lib.current.removeChild(parentSprite);
+		Assert.equals("parent,child,grandchild", reached.join(","));
+	}
+
 	public function test_dispatchEventWithStopPropagationInCapturingPhase()
 	{
 		if (Lib.current == null || Lib.current.stage == null)
