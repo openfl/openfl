@@ -882,6 +882,10 @@ class TextEngine
 
 		if (text == null || text == "") return;
 
+		#if !openfl_disable_text_measurement_cache
+		__shapeCache.trim();
+		#end
+
 		var rangeIndex = -1;
 		var formatRange:TextFormatRange = null;
 		var font:Font = null;

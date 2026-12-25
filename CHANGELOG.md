@@ -92,6 +92,7 @@ Changelog
 - Fixed arrow keys, backspace, and delete in `TextField` splitting characters that are stored as surrogate pairs, such as emoji.
 - Fixed `setSelection()` and `replaceText()` on `TextField` with an index past the end of the text. The end of the text is used instead, like in Flash.
 - Fixed Ctrl+A in `TextField`, or Cmd+A on macOS, which selects all text of any selectable text field now, and not of input fields only.
+- Fixed `TextField` using more and more memory when its text keeps changing.
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
