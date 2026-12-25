@@ -277,7 +277,7 @@ class Video extends DisplayObject
 		#if (js && html5)
 		if (__stream != null && __stream.__video != null && !__stream.__closed && !__stream.__isAppending)
 		{
-			__stream.__video.play();
+			__stream.__playVideo();
 		}
 		#end
 	}

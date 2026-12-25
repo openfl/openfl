@@ -99,6 +99,21 @@ class BrowserVideoTest extends Test
 		return result;
 	}
 
+	public function test_interruptedPlay():Void
+	{
+		var failed:Dynamic->Void = null;
+		element.play = function() return {then: function(_, onError) failed = onError};
+
+		for (play in [function() stream.play("video.mp4"), function() stream.resume(), function() stream.togglePause()])
+		{
+			failed = null;
+			play();
+			// A pause or a close before the video began is no error, and another failure is still shown
+			failed({name: "AbortError"});
+			Assert.raises(function() failed(new js.html.DOMException("", "NotAllowedError")));
+		}
+	}
+
 	public function test_play():Void
 	{
 		stream.soundTransform = new SoundTransform(0.5);
@@ -353,7 +368,7 @@ class BrowserVideoTest extends Test
 		context.createRectangleTexture = function(width:Int, height:Int, format:Dynamic, isTarget:Bool)
 		{
 			log.push("create " + width + " " + height + " " + isTarget);
-			return {__textureID: "own"};
+			return {__textureID: "own", __context: context};
 		};
 		return context;
 	}
@@ -376,6 +391,14 @@ class BrowserVideoTest extends Test
 		element.currentTime = 0.5;
 		Assert.isTrue(texture == video.__getTexture(context));
 		Assert.equals("bind own, image 1 0 2 2 3 video", takeLog());
+
+		// The texture of a context that was lost goes with it
+		var lost = context;
+		context = createContext();
+		Assert.isFalse(texture == video.__getTexture(context));
+		Assert.equals("create 320 180 false, bind own, image 1 0 2 2 3 video", takeLog());
+		video.__texture = cast texture;
+		context = lost;
 
 		video.clear();
 		Assert.isNull(video.__getTexture(context));
