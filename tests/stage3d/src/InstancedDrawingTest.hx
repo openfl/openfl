@@ -222,6 +222,48 @@ class InstancedDrawingTest extends Test
 		#end
 	}
 
+	#if flash
+	@Ignored
+	#end
+	public function test_profile_limits()
+	{
+		#if !flash
+		if (skip()) return;
+
+		// The profile promises the constants of AGAL 3, beside the one that OpenFL adds
+		@:privateAccess
+		{
+			var vertex = context.__maxVertexConstants;
+			var fragment = context.__maxFragmentConstants;
+			Assert.isTrue(vertex > 250);
+			Assert.isTrue(fragment >= 200);
+
+			// Not every version of OpenGL knows these
+			var gl = context.gl;
+			var vectors:Int = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS);
+			if (vectors > 0) Assert.equals(vectors, vertex);
+			vectors = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS);
+			if (vectors > 0) Assert.equals(vectors, fragment);
+			gl.getError();
+
+			function profileWith(vertex:Int, fragment:Int, requested:Context3DProfile):Context3DProfile
+			{
+				context.__maxVertexConstants = vertex;
+				context.__maxFragmentConstants = fragment;
+				context.__setProfile(requested);
+				return context.profile;
+			}
+
+			Assert.isTrue(profileWith(251, 200, STANDARD_EXTENDED) == STANDARD_EXTENDED);
+			Assert.isTrue(profileWith(250, 200, STANDARD_EXTENDED) == STANDARD);
+			Assert.isTrue(profileWith(251, 199, STANDARD_EXTENDED) == STANDARD);
+			Assert.isTrue(profileWith(251, 200, BASELINE) == STANDARD);
+			Assert.isTrue(profileWith(vertex, fragment, STANDARD_EXTENDED) == STANDARD_EXTENDED);
+		}
+		#end
+		Assert.pass();
+	}
+
 	public function test_createVertexBufferForInstances()
 	{
 		if (skip()) return;
@@ -1114,6 +1156,34 @@ class InstancedDrawingTest extends Test
 		}
 		#end
 		Assert.pass();
+	}
+
+	public function test_constants()
+	{
+		if (skip()) return;
+
+		// What AGAL 3 has: 250 constants in a vertex program and 200 in a fragment program
+		var program = context.createProgram();
+		var fragmentProgram = new AGALMiniAssembler().assemble("fragment", "mov ft0, fc0\nadd ft0, ft0, fc199\nmov oc, ft0", 3);
+		context.setProgramConstantsFromArray(VERTEX, 248, [0.25, 0, 0, 0, 0.5, 0, 0, 0]);
+		context.setProgramConstantsFromVector(FRAGMENT, 199, Vector.ofArray([1.0, 0, 0, 1]));
+		context.setProgramConstantsFromArray(FRAGMENT, 0, [0, 0, 1, 0]);
+
+		program.upload(new AGALMiniAssembler().assemble("vertex", "add op, va0, vc249", 3), fragmentProgram);
+		context.setProgram(program);
+		Assert.equals("2,0=FF00FF", drawInstanced(1));
+
+		// The number of a constant from a register. AIR takes offsets up to 127.
+		for (offset in [2, 100, 127])
+		{
+			program = context.createProgram();
+			program.upload(new AGALMiniAssembler().assemble("vertex", "mov vt1, vc1\nadd op, va0, vc[vt1.x+" + offset + "]", 3), fragmentProgram);
+			context.setProgram(program);
+			context.setProgramConstantsFromArray(VERTEX, 1, [248 - offset, 0, 0, 0]);
+			Assert.equals("1,0=FF00FF", drawInstanced(1), "offset " + offset);
+			context.setProgramConstantsFromArray(VERTEX, 1, [249 - offset, 0, 0, 0]);
+			Assert.equals("2,0=FF00FF", drawInstanced(1), "offset " + offset);
+		}
 	}
 
 	public function test_uploadSources()

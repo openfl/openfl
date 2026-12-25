@@ -37,7 +37,7 @@ Changelog
 - Added `blendShader` to `DisplayObject` and `lineShaderStyle()` to `Graphics`. `BlendMode.SHADER` requires hardware rendering.
 - Added working implementation of `ShaderJob` with `ShaderEvent`, which runs a shader with OpenGL into `BitmapData`, `ByteArray`, or `Vector`.
 - Added `setFillMode()` to `Context3D` to render wireframes.
-- Added instanced drawing with `createVertexBufferForInstances()` and `drawTrianglesInstanced()` to `Context3D`, and support for the `iid` register in AGAL. Requires OpenGL 3.3, OpenGL ES 3.0, or WebGL. `profile` on `Context3D` is now `STANDARD_EXTENDED` if a program requests that profile and instanced drawing is available.
+- Added instanced drawing with `createVertexBufferForInstances()` and `drawTrianglesInstanced()` to `Context3D`, and support for the `iid` register in AGAL. Requires OpenGL 3.3, OpenGL ES 3.0, or WebGL. `profile` on `Context3D` is now `STANDARD_EXTENDED` if a program requests that profile, and the GPU supports it.
 - Added `pixelDissolve()` and `copyPixelsToByteArray()` to `BitmapData`.
 - Added `JPEGXREncoderOptions`, but `encode()` on `BitmapData` does not support it.
 - Added `HIGH_8X8`, `HIGH_16X16`, and their linear variants to `StageQuality`, `ENHANCED` to `Context3DProfile`, and `D_PAD` to `KeyLocation`. A `switch` over one of these without a `default` case must be updated.
@@ -78,6 +78,7 @@ Changelog
 - Fixed `Program3D` with multiple GLSL samplers reading the same texture. Each sampler reads the texture with the number in its name. A program with only one sampler still reads texture `0`.
 - Fixed uploading a part of a `VertexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startVertex`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
+- Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed `Capabilities.os` starting more than one process on Linux.

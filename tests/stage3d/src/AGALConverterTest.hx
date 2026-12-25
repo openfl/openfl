@@ -145,6 +145,41 @@ class AGALConverterTest extends Test
 		#end
 	}
 
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_constantArray()
+	{
+		#if !flash
+		function arrays(source:String, version:Int, maxConstants:Int):String
+		{
+			var glsl = AGALConverter.convertToGLSL(new AGALMiniAssembler().assemble("vertex", source, version), null, true, maxConstants);
+			return [for (line in glsl.split("\n")) if (line.indexOf("uniform vec4 vc") == 0 && line.indexOf("[") > -1) line.substring(13, line.length - 1)].join(" ");
+		}
+
+		var one = "mov op, vc[va0.x+4]";
+		Assert.equals("vc4[128]", arrays(one, 1, 1024));
+		Assert.equals("vc4[246]", arrays(one, 2, 1024));
+		Assert.equals("vc4[246]", arrays(one, 3, 1024));
+		Assert.equals("vc127[123]", arrays("mov op, vc[va0.x+127]", 3, 1024));
+		// Beside it is vcPositionScale
+		Assert.equals("vc4[246]", arrays(one, 3, 247));
+		Assert.equals("vc4[246]", arrays(one, 3, 249));
+		Assert.equals("vc4[245]", arrays(one, 3, 246));
+		Assert.equals("vc4[129]", arrays(one, 3, 130));
+		// The size that it always had, also where the number is not known
+		Assert.equals("vc4[128]", arrays(one, 3, 129));
+		Assert.equals("vc4[128]", arrays(one, 3, 64));
+		Assert.equals("vc4[128]", arrays(one, 3, 0));
+
+		// The room is shared, and the other constants come first
+		Assert.equals("vc4[149] vc5[149]", arrays("mov vt0, vc[va0.x+4]\nadd op, vt0, vc[va0.x+5]", 3, 300));
+		Assert.equals("vc4[198]", arrays("mov vt0, vc[va0.x+4]\nadd op, vt0, vc0", 3, 200));
+		Assert.equals("vc4[195]", arrays("m44 vt0, va1, vc0\nadd op, vt0, vc[va0.x+4]", 3, 200));
+		#end
+		Assert.pass();
+	}
+
 	#if !flash
 	private function convertVertex(source:String):String
 	{

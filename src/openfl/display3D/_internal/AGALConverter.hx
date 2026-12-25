@@ -63,7 +63,8 @@ class AGALConverter
 
 	// With 'separateAlphaTextures', samplers flagged "dxt5" also read an optional alpha texture
 	// (for ETC1, which has no alpha channel), from an extra sampler '<name>_alpha'.
-	public static function convertToGLSL(agal:ByteArray, samplerState:Array<SamplerState>, separateAlphaTextures:Bool = true):String
+	// 'maxConstants' is the number of vec4 that the GPU has for the uniforms of the program.
+	public static function convertToGLSL(agal:ByteArray, samplerState:Array<SamplerState>, separateAlphaTextures:Bool = true, maxConstants:Int = 0):String
 	{
 		agal.position = 0;
 		agal.endian = Endian.LITTLE_ENDIAN;
@@ -604,7 +605,7 @@ class AGALConverter
 			glsl.add("#version 120\n");
 		}
 
-		glsl.add(map.toGLSL(false));
+		glsl.add(map.toGLSL(false, version == 1 ? 0 : maxConstants));
 
 		if (programType == ProgramType.VERTEX)
 		{
@@ -773,7 +774,26 @@ class RegisterMap
 		return RegisterUsage.UNUSED;
 	}
 
-	public function toGLSL(tempRegistersOnly:Bool):String
+	// A register can point at any constant from 'first' on. AGAL 1 has 128 of them and later versions 250, which are only
+	// there if they fit beside the other constants and vcPositionScale.
+	private function getArraySize(first:Int, maxConstants:Int):Int
+	{
+		var arrays = 0;
+		var others = 1;
+
+		for (entry in mEntries)
+		{
+			if (entry.type != RegisterType.CONSTANT) continue;
+			if (entry.usage == RegisterUsage.VECTOR_4_ARRAY) arrays++;
+			else others += (entry.usage == RegisterUsage.MATRIX_4_4) ? 4 : 1;
+		}
+
+		var size = Std.int((maxConstants - others) / arrays);
+		if (size <= 128) return 128;
+		return (size > 250 - first) ? 250 - first : size;
+	}
+
+	public function toGLSL(tempRegistersOnly:Bool, maxConstants:Int = 0):String
 	{
 		mEntries.sort(function(a:RegisterMapEntry, b:RegisterMapEntry):Int
 		{
@@ -899,7 +919,7 @@ class RegisterMap
 			}
 			else if (entry.usage == RegisterUsage.VECTOR_4_ARRAY)
 			{
-				sb.add(entry.name + "[128]"); // this is an array of "count" elements.
+				sb.add(entry.name + "[" + getArraySize(entry.number, maxConstants) + "]");
 				sb.add(";\n");
 			}
 			else
