@@ -2612,11 +2612,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (deltaMode == PIXELS)
 		{
-			__onMouseWheel(Std.int(deltaX * window.scale), Std.int(deltaY * window.scale), deltaMode);
+			__onMouseWheel(deltaX * window.scale, deltaY * window.scale, deltaMode);
 		}
 		else
 		{
-			__onMouseWheel(Std.int(deltaX), Std.int(deltaY), deltaMode);
+			__onMouseWheel(deltaX, deltaY, deltaMode);
 		}
 	}
 
@@ -2751,6 +2751,34 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 			if (context3D != null)
 			{
+				#if openfl_stage3d_skip_idle
+				// The Stage3Ds and the display list share one back buffer, so compositing a Stage3D means redrawing the
+				// videos under it and the display list too. Skip all of it when nothing has changed.
+				#if !openfl_disable_display_render
+				var shouldComposite = shouldRender;
+				#else
+				var shouldComposite = true;
+				#end
+
+				for (stage3D in stage3Ds)
+				{
+					if (stage3D.__consumeChanges()) shouldComposite = true;
+				}
+
+				if (shouldComposite)
+				{
+					if (__stageVideoLayer != null && !__stageVideoLayer.isEmpty) __renderer.__render(__stageVideoLayer);
+
+					for (stage3D in stage3Ds)
+					{
+						context3D.__renderStage3D(stage3D);
+					}
+				}
+
+				#if !openfl_disable_display_render
+				if (shouldComposite || context3D.__present) shouldRender = true;
+				#end
+				#else
 				if (__stageVideoLayer != null && !__stageVideoLayer.isEmpty)
 				{
 					#if !openfl_disable_display_render
@@ -2771,6 +2799,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 				#if !openfl_disable_display_render
 				if (context3D.__present) shouldRender = true;
+				#end
 				#end
 			}
 
@@ -3872,6 +3901,18 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		var event = MouseEvent.__create(MouseEvent.MOUSE_WHEEL, 0, 0, __mouseX, __mouseY, target.__globalToLocal(targetPoint, targetPoint), target, delta);
 		event.cancelable = true;
+		// The delta of the event has the unit of the browser, and no fractions. Text scrolls by lines in each case
+		event.__wheelDelta = delta;
+		switch (deltaMode)
+		{
+			case PIXELS:
+				// A step of the wheel is 100 pixels, or 3 lines
+				event.__wheelLines = deltaY * 3 / 100;
+			case PAGES:
+				event.__wheelPages = deltaY;
+			default:
+				event.__wheelLines = deltaY;
+		}
 		__dispatchStack(event, stack);
 		if (event.isDefaultPrevented()) window.onMouseWheel.cancel();
 

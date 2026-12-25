@@ -31,6 +31,7 @@ class Tests
 		runner.addCase(new TextFieldSelectionTest());
 		runner.addCase(new TextFieldTest());
 		runner.addCase(new TextFieldTypeTest());
+		runner.addCase(new TextFieldWheelTest());
 		runner.addCase(new TextFormatAlignTest());
 		runner.addCase(new TextFormatDisplayTest());
 		runner.addCase(new TextFormatTest());

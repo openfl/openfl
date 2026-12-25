@@ -55,6 +55,7 @@ Changelog
 - Added `DefinitionError`, `EvalError`, `MemoryError`, `ReferenceError`, `SQLError`, `SyntaxError`, `URIError`, `VerifyError`, and more error types.
 - Added `getErrorMessage()` and `throwError()` to `Error`.
 - Added `extract()` to `Sound`, and `computeSpectrum()`, `audioPlaybackMode`, and `useSpeakerphoneForVoice` to `SoundMixer`.
+- Added static `broadcast()` to `DatagramSocket` for native targets.
 - Added `AudioDeviceManager` and `AudioOutputChangeEvent` for native targets. Requires Lime 8.4.
 - Added `start2()`, `selectPaperSize()`, `printableArea`, and more members to `PrintJob`.
 - Added `parameters` and `requestedContentParent` to `LoaderContext`.
@@ -69,9 +70,11 @@ Changelog
 - Added `isFontCompatible()`, `getImageReference()`, and `textInteractionMode` to `TextField`, with `TextInteractionMode` and `Event.TEXT_INTERACTION_MODE_CHANGE`. The mode is always `NORMAL`, and there are no images to return yet.
 - Added `display` to `TextFormat`, with `TextFormatDisplay`.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
-- Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
+- Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, and to let `load()` on `URLLoader` end a load that is still in progress.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
 - Added `@:glFragmentSourceFile` and `@:glVertexSourceFile` metadata to `Shader` to read the source code from a file when compiling.
+- Added `openfl_max_sound_channels` define to set how many sounds can play at once. The default is still 32, as in Flash.
+- Added `openfl_stage3d_skip_idle` define to skip frames in which neither a `Stage3D` nor the display list has changed, instead of drawing both again.
 - Added code completion for the metadata of `Shader`, such as `@:glFragmentSource`, with Haxe 4.3 or newer.
 - Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.
 - Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.
@@ -134,6 +137,8 @@ Changelog
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
 - Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
+- Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
+- Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.
 - Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.
 - Fixed `save()` on `FileReference` not dispatching `Event.OPEN` and `Event.COMPLETE` on native targets, nor `Event.SELECT` and `Event.OPEN` on HTML5 target.
 - Fixed `charCode` of the enter, minus, period, and slash keys of the number pad.

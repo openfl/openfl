@@ -510,7 +510,7 @@ class MicrophoneTest extends Test
 	{
 		// As many sounds as can play already do, so that there is nothing to stop
 		var channels = SoundMixer.__soundChannels;
-		SoundMixer.__soundChannels = [for (i in 0...32) null];
+		SoundMixer.__soundChannels = [for (i in 0...SoundMixer.MAX_ACTIVE_CHANNELS) null];
 		var microphone = absent();
 		microphone.setLoopBack(true);
 		SoundMixer.__soundChannels = channels;

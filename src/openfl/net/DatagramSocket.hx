@@ -187,6 +187,78 @@ class DatagramSocket extends EventDispatcher
 	}
 
 	/**
+		Broadcasts a packet on the local network.
+
+		Every socket on the network that is bound to `port` can receive the packet. No DatagramSocket object is needed to
+		send it, and the packet comes from a port that the system chooses.
+
+		@param bytes A ByteArray containing the packet data.
+		@param offset The zero-based offset into the bytes ByteArray object at which the packet begins.
+		@param length The number of bytes in the packet. The default value of 0 causes the entire ByteArray to be sent,
+		starting at the value specified by the offset parameter.
+		@param address The broadcast address. The default is the local network, `255.255.255.255`, which the system sends on
+		one network interface of its choice. Use the broadcast address of a subnet, such as `192.168.1.255`, to choose the
+		network.
+		@param port The port number to broadcast to. A value greater than 0 and less than 65536 is required.
+		@throws ArgumentError If bytes is null, or address is not a well-formed IP address.
+		@throws RangeError This error occurs when port is less than 1 or greater than 65535, if offset is greater than the
+		length of the ByteArray specified in bytes, or if the amount of data specified to be written by offset plus length
+		exceeds the data available.
+		@throws Error If the packet could not be sent, or the platform does not support broadcasting.
+	**/
+	public static function broadcast(bytes:ByteArray, offset:UInt = 0, length:UInt = 0, address:String = "255.255.255.255", port:Int = 0):Void
+	{
+		if (bytes == null)
+		{
+			throw new ArgumentError("Parameter bytes must be non-null.");
+		}
+
+		if (port < 1 || port > 65535)
+		{
+			throw new RangeError("Invalid socket port number specified.");
+		}
+
+		if (offset > bytes.length || length > bytes.length - offset)
+		{
+			throw new RangeError("The supplied index is out of bounds.");
+		}
+
+		if (length == 0)
+		{
+			length = bytes.length - offset;
+		}
+
+		var target = new Address();
+		target.port = port;
+
+		try
+		{
+			target.host = new Host(address).ip;
+		}
+		catch (e:Dynamic)
+		{
+			throw new ArgumentError("One of the parameters is invalid");
+		}
+
+		var udpSocket = new UdpSocket();
+		var sent = -1;
+
+		try
+		{
+			udpSocket.setBroadcast(true);
+			sent = udpSocket.sendTo(cast bytes, offset, length, target);
+		}
+		catch (e:Dynamic) {}
+
+		udpSocket.close();
+
+		if (sent != Std.int(length))
+		{
+			throw new openfl.errors.Error("The packet could not be broadcast.");
+		}
+	}
+
+	/**
 		Closes the socket.
 
 		The socket is disconnected from the remote machine and unbound from the local machine. A closed socket cannot
@@ -284,7 +356,7 @@ class DatagramSocket extends EventDispatcher
 		is sent to the specified address and port and you must supply valid values for address and port. If the bind()
 		method has not been called, the socket is automatically bound to the default local address and port.
 
-		Note: Sending data to a broadcast address is not supported.
+		Note: Sending data to a broadcast address is not supported. Use the `broadcast()` method instead.
 
 		@param bytes A ByteArray containing the packet data.
 		@param offset The zero-based offset into the bytes ByteArray object at which the packet begins.

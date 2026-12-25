@@ -199,6 +199,11 @@ class URLLoader extends EventDispatcher
 		data to the specified URL, you can set the `data` property in
 		the URLRequest object.
 
+		In Flash, a call to this method while another load is in progress ends that
+		load, so that only the last one dispatches events. OpenFL does the same with
+		the `openfl_flash_strict` define. Without it, both loads go on, and each one
+		dispatches its own events.
+
 		**Note:** If a file being loaded contains non-ASCII characters (as
 		found in many non-English languages), it is recommended that you save the
 		file with UTF-8 or UTF-16 encoding as opposed to a non-Unicode format like
@@ -293,6 +298,11 @@ class URLLoader extends EventDispatcher
 	public function load(request:URLRequest):Void
 	{
 		#if (lime && !macro)
+		#if openfl_flash_strict
+		// The loads that are under way go on otherwise, and programs may rely on it
+		close();
+		#end
+
 		#if openfl_pool_events
 		var openEvent = Event.__pool.get();
 		openEvent.type = Event.OPEN;
@@ -312,12 +322,14 @@ class URLLoader extends EventDispatcher
 			__prepareRequest(httpRequest, request);
 
 			httpRequest.load()
-				.onProgress(httpRequest_onProgress)
-				.onError(httpRequest_onError)
+				.onProgress(httpRequest_onProgress.bind(_, _, httpRequest))
+				.onError(httpRequest_onError.bind(_, httpRequest))
 				.onComplete(function(data:ByteArray):Void
 				{
-					__dispatchResponseStatus();
-					__dispatchStatus();
+					if (__isReplaced(httpRequest)) return;
+
+					__dispatchResponseStatus(httpRequest);
+					__dispatchStatus(httpRequest);
 					if (!__acceptData(request)) return;
 
 					this.data = data;
@@ -342,12 +354,14 @@ class URLLoader extends EventDispatcher
 			__prepareRequest(httpRequest, request);
 
 			httpRequest.load()
-				.onProgress(httpRequest_onProgress)
-				.onError(httpRequest_onError)
+				.onProgress(httpRequest_onProgress.bind(_, _, httpRequest))
+				.onError(httpRequest_onError.bind(_, httpRequest))
 				.onComplete(function(data:String):Void
 				{
-					__dispatchResponseStatus();
-					__dispatchStatus();
+					if (__isReplaced(httpRequest)) return;
+
+					__dispatchResponseStatus(httpRequest);
+					__dispatchStatus(httpRequest);
 					if (!__acceptData(request)) return;
 
 					if (dataFormat == VARIABLES)
@@ -389,16 +403,16 @@ class URLLoader extends EventDispatcher
 		return true;
 	}
 
-	@:noCompletion private function __dispatchResponseStatus():Void
+	@:noCompletion private function __dispatchResponseStatus(httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end):Void
 	{
-		var responseStatusEvent = new HTTPStatusEvent(HTTPStatusEvent.HTTP_RESPONSE_STATUS, false, false, __httpRequest.responseStatus);
-		responseStatusEvent.responseURL = __httpRequest.uri;
+		var responseStatusEvent = new HTTPStatusEvent(HTTPStatusEvent.HTTP_RESPONSE_STATUS, false, false, httpRequest.responseStatus);
+		responseStatusEvent.responseURL = httpRequest.uri;
 
 		var headers = new Array<URLRequestHeader>();
 		#if (lime && !display && !macro && !doc_gen)
-		if (__httpRequest.enableResponseHeaders && __httpRequest.responseHeaders != null)
+		if (httpRequest.enableResponseHeaders && httpRequest.responseHeaders != null)
 		{
-			for (header in __httpRequest.responseHeaders)
+			for (header in httpRequest.responseHeaders)
 			{
 				headers.push(new URLRequestHeader(header.name, header.value));
 			}
@@ -408,10 +422,20 @@ class URLLoader extends EventDispatcher
 		dispatchEvent(responseStatusEvent);
 	}
 
-	@:noCompletion private function __dispatchStatus():Void
+	@:noCompletion private function __dispatchStatus(httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end):Void
 	{
-		var statusEvent = new HTTPStatusEvent(HTTPStatusEvent.HTTP_STATUS, false, false, __httpRequest.responseStatus);
+		var statusEvent = new HTTPStatusEvent(HTTPStatusEvent.HTTP_STATUS, false, false, httpRequest.responseStatus);
 		dispatchEvent(statusEvent);
+	}
+
+	// Whether another load has ended this one, as in Flash
+	@:noCompletion private function __isReplaced(httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end):Bool
+	{
+		#if openfl_flash_strict
+		return httpRequest != __httpRequest;
+		#else
+		return false;
+		#end
 	}
 
 	@:noCompletion private function __prepareRequest(httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end,
@@ -470,21 +494,23 @@ class URLLoader extends EventDispatcher
 	}
 
 	// Event Handlers
-	@:noCompletion private function httpRequest_onError(error:Dynamic):Void
+	@:noCompletion private function httpRequest_onError(error:Dynamic, httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end):Void
 	{
-		__dispatchResponseStatus();
-		__dispatchStatus();
+		if (__isReplaced(httpRequest)) return;
+
+		__dispatchResponseStatus(httpRequest);
+		__dispatchStatus(httpRequest);
 
 		#if (lime && !doc_gen)
 		// some targets won't allow us to cast to HTTPRequest<Dynamic>
-		if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (__httpRequest, _HTTPRequest_Bytes))
+		if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (httpRequest, _HTTPRequest_Bytes))
 		{
-			var bytesRequest:_HTTPRequest_Bytes<Bytes> = cast __httpRequest;
+			var bytesRequest:_HTTPRequest_Bytes<Bytes> = cast httpRequest;
 			data = bytesRequest.responseData;
 		}
-		else if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (__httpRequest, _HTTPRequest_String))
+		else if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (httpRequest, _HTTPRequest_String))
 		{
-			var stringRequest:_HTTPRequest_String<String> = cast __httpRequest;
+			var stringRequest:_HTTPRequest_String<String> = cast httpRequest;
 			data = stringRequest.responseData;
 		}
 		#end
@@ -505,8 +531,10 @@ class URLLoader extends EventDispatcher
 		}
 	}
 
-	@:noCompletion private function httpRequest_onProgress(bytesLoaded:Int, bytesTotal:Int):Void
+	@:noCompletion private function httpRequest_onProgress(bytesLoaded:Int, bytesTotal:Int, httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end):Void
 	{
+		if (__isReplaced(httpRequest)) return;
+
 		#if openfl_pool_events
 		var progressEvent = ProgressEvent.__pool.get();
 		progressEvent.type = ProgressEvent.PROGRESS;
