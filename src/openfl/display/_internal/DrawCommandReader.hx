@@ -123,6 +123,9 @@ class DrawCommandReader
 			case MOVE_TO_INTERNAL:
 				fPos += 4; // strokeX, strokeY, fillX, fillY
 
+			case DRAW_GLYPHS:
+				oPos += 1; // drawing
+
 			case OVERRIDE_BLEND_MODE:
 				oPos += 1; // blendMode
 
@@ -312,6 +315,13 @@ class DrawCommandReader
 		advance();
 		prev = MOVE_TO_INTERNAL;
 		return new MoveToInternalView(this);
+	}
+
+	public inline function readDrawGlyphs():DrawGlyphsView
+	{
+		advance();
+		prev = DRAW_GLYPHS;
+		return new DrawGlyphsView(this);
 	}
 
 	public inline function readOverrideBlendMode():OverrideBlendModeView
@@ -1109,6 +1119,21 @@ abstract MoveToInternalView(DrawCommandReader)
 	private inline function get_fillY():Float
 	{
 		return this.float(3);
+	}
+}
+
+abstract DrawGlyphsView(DrawCommandReader)
+{
+	public inline function new(d:DrawCommandReader)
+	{
+		this = d;
+	}
+
+	public var drawing(get, never):GlyphDrawing;
+
+	private inline function get_drawing():GlyphDrawing
+	{
+		return cast this.obj(0);
 	}
 }
 
