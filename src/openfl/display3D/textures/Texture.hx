@@ -317,7 +317,7 @@ import openfl.utils.ByteArray;
 		if (height == 0) height = 1;
 
 		__context.__bindGLTexture2D(__textureID);
-		gl.texImage2D(__textureTarget, miplevel, __internalFormat, width, height, 0, __format, gl.UNSIGNED_BYTE, data);
+		gl.texImage2D(__textureTarget, miplevel, __internalFormat, width, height, 0, __format, gl.UNSIGNED_BYTE, __getPixels(data));
 		__context.__bindGLTexture2D(null);
 		__setLevelMemory(miplevel, width * height * 4);
 	}

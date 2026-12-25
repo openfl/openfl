@@ -1220,7 +1220,7 @@ import lime.math.Vector2;
 			var data = new UInt8Array(backBufferWidth * backBufferHeight * 4);
 			gl.readPixels(0, 0, backBufferWidth, backBufferHeight, __backBufferTexture.__format, gl.UNSIGNED_BYTE, data);
 
-			var image = new Image(new ImageBuffer(data, backBufferWidth, backBufferHeight, 32, BGRA32));
+			var image = new Image(new ImageBuffer(data, backBufferWidth, backBufferHeight, 32, __backBufferTexture.__format == gl.RGBA ? RGBA32 : BGRA32));
 			destination.image.copyPixels(image, sourceRect, destVector);
 
 			if (cacheRenderToTexture != null)
