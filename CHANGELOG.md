@@ -93,7 +93,7 @@ Changelog
 - Fixed size of the texture that a `ShaderFilter` receives when the filtered object gets larger or smaller.
 - Fixed `Assets` not using a cached `BitmapData` that exists on the GPU only.
 - Fixed `getLocal()` on `SharedObject` creating a second object when the default path is passed in as `localPath`.
-- Fixed `flush()` on `SharedObject` for data with a `ByteArray` on HTML5 and Neko.
+- Fixed `flush()` on `SharedObject` for data with a `ByteArray`.
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
 - Fixed `present()` on `Context3D` showing an empty picture when nothing was drawn since the last call.
