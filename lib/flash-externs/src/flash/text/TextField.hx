@@ -104,7 +104,11 @@ extern class TextField extends InteractiveObject
 	public function getLineOffset(lineIndex:Int):Int;
 	public function getLineText(lineIndex:Int):String;
 	public function getParagraphLength(charIndex:Int):Int;
+	public function getRawText():String;
 	public function getTextFormat(beginIndex:Int = -1, endIndex:Int = -1):TextFormat;
+	public function getTextRuns(beginIndex:Int = 0, endIndex:Int = 2147483647):Array<TextRun>;
+	public function getXMLText(beginIndex:Int = 0, endIndex:Int = 2147483647):String;
+	public function insertXMLText(beginIndex:Int, endIndex:Int, richText:String, pasting:Bool = false):Void;
 	@:require(flash10) public static function isFontCompatible(fontName:String, fontStyle:FontStyle):Bool;
 	public function replaceSelectedText(value:String):Void;
 	public function replaceText(beginIndex:Int, endIndex:Int, newText:String):Void;

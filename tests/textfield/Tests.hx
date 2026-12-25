@@ -14,15 +14,20 @@ class Tests
 		runner.addCase(new GridFitTypeTest());
 		runner.addCase(new TextAdvanceTest());
 		runner.addCase(new TextFieldAutoSizeTest());
+		runner.addCase(new TextFieldFontTest());
 		#if !flash
 		runner.addCase(new TextFieldRestrictTest());
 		#end
+		runner.addCase(new TextFieldRichTextTest());
 		runner.addCase(new TextFieldSelectionTest());
 		runner.addCase(new TextFieldTest());
 		runner.addCase(new TextFieldTypeTest());
 		runner.addCase(new TextFormatAlignTest());
+		runner.addCase(new TextFormatDisplayTest());
 		runner.addCase(new TextFormatTest());
+		runner.addCase(new TextInteractionModeTest());
 		runner.addCase(new TextLineMetricsTest());
+		runner.addCase(new TextRunTest());
 		runner.addCase(new TextSnapshotTest());
 		// runner.addCase(new TextFieldRenderTest());
 		Report.create(runner);

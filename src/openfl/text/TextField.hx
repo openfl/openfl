@@ -3,6 +3,7 @@ package openfl.text;
 #if !flash
 import haxe.Timer;
 import openfl.text._internal.HTMLParser;
+import openfl.text._internal.RichText;
 import openfl.text._internal.TextEngine;
 import openfl.text._internal.TextFormatRange;
 import openfl.text._internal.TextLayoutGroup;
@@ -12,6 +13,8 @@ import openfl.display.DisplayObject;
 import openfl.display.Graphics;
 import openfl.display.InteractiveObject;
 import openfl.display.Stage;
+import openfl.errors.ArgumentError;
+import openfl.errors.IllegalOperationError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
 import openfl.events.Event;
@@ -125,6 +128,7 @@ import js.html.DivElement;
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Rectangle)
 @:access(openfl.text._internal.TextEngine)
+@:access(openfl.text.Font)
 @:access(openfl.text.TextFormat)
 class TextField extends InteractiveObject
 {
@@ -663,7 +667,6 @@ class TextField extends InteractiveObject
 	**/
 	public var textHeight(get, never):Float;
 
-	#if false
 	/**
 		The interaction mode property, Default value is
 		TextInteractionMode.NORMAL. On mobile platforms, the normal mode
@@ -671,9 +674,11 @@ class TextField extends InteractiveObject
 		to the selectable mode through the in-built context menu on the text
 		field. On Desktop, the normal mode implies that the text is in
 		scrollable as well as selection mode.
+
+		Outside of Flash Player and AIR, the text field has no such menu, and
+		the mode is always TextInteractionMode.NORMAL.
 	**/
-	// @:require(flash11) var textInteractionMode(default,never) : TextInteractionMode;
-	#end
+	public var textInteractionMode(get, never):TextInteractionMode;
 
 	/**
 		The width of the text in pixels.
@@ -710,7 +715,6 @@ class TextField extends InteractiveObject
 	**/
 	public var type(get, set):TextFieldType;
 
-	#if false
 	/**
 		Specifies whether to copy and paste the text formatting along with the
 		text. When set to `true`, OpenFL copies and pastes formatting
@@ -718,9 +722,11 @@ class TextField extends InteractiveObject
 		text fields. Both the origin and destination text fields for the copy
 		and paste procedure must have `useRichTextClipboard` set to `true`.
 		The default value is `false`.
+
+		The formatting is kept within the application. Other applications get
+		the text without it.
 	**/
-	// var useRichTextClipboard : Bool;
-	#end
+	public var useRichTextClipboard:Bool;
 
 	/**
 		A Boolean value that indicates whether the text field has word wrap. If
@@ -737,6 +743,10 @@ class TextField extends InteractiveObject
 		The `passwordChar` property is ignored in Flash Player and AIR targets.
 	**/
 	public var passwordChar(get, set):String;
+
+	// The rich text last copied, and the text it is of. The clipboard of the system holds only the latter
+	@:noCompletion private static var __copiedRichText:String;
+	@:noCompletion private static var __copiedText:String;
 
 	@:noCompletion private var __alwaysShowSelection:Bool;
 	@:noCompletion private var __wordSelection:Bool;
@@ -756,6 +766,9 @@ class TextField extends InteractiveObject
 	@:noCompletion private var __mouseWheelEnabled:Bool;
 	@:noCompletion private var __offsetX:Float;
 	@:noCompletion private var __offsetY:Float;
+	#if js
+	@:noCompletion private var __pasting:Bool;
+	#end
 	@:noCompletion private var __selectionIndex:Int;
 	// Whether the text field had the focus when the selection was made, and has lost it since
 	@:noCompletion private var __selectionLostFocus:Bool;
@@ -885,6 +898,7 @@ class TextField extends InteractiveObject
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_selectionTextColor (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_selectionTextColor (v); }")
 			},
+			"textInteractionMode": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_textInteractionMode (); }")},
 			"textWidth": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_textWidth (); }")},
 			"thickness": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_thickness (); }"),
@@ -914,6 +928,7 @@ class TextField extends InteractiveObject
 	{
 		super();
 
+		useRichTextClipboard = false;
 
 		__alwaysShowSelection = false;
 		__selectionLostFocus = false;
@@ -980,8 +995,6 @@ class TextField extends InteractiveObject
 
 		__selectionIndex = __caretIndex = __text.length;
 	}
-
-	// function copyRichText() : String;
 
 	/**
 		Returns a rectangle that is the bounding box of the character.
@@ -1084,7 +1097,6 @@ class TextField extends InteractiveObject
 		return __textEngine.lineBreaks[__textEngine.lineBreaks.length - 1] + 1;
 	}
 
-	#if false
 	/**
 		Returns a DisplayObject reference for the given `id`, for an image or
 		SWF file that has been added to an HTML-formatted text field by using
@@ -1093,6 +1105,9 @@ class TextField extends InteractiveObject
 		```html
 		<img src='filename.jpg' id='instanceName' />
 		```
+
+		**Note:** Outside of Flash Player and AIR, a text field does not show
+		the images of `<img>` tags, and this method returns `null`.
 
 		@param id The `id` to match (in the `id` attribute of the `<img>`
 				  tag).
@@ -1105,8 +1120,15 @@ class TextField extends InteractiveObject
 				matching `id` exists, the method returns `null`.
 		@throws TypeError `id` is `null`.
 	**/
-	// function getImageReference(id : String) : openfl.display.DisplayObject;
-	#end
+	public function getImageReference(id:String):DisplayObject
+	{
+		if (id == null)
+		{
+			throw new TypeError("Error #2007: Parameter name must be non-null.", 2007);
+		}
+
+		return null;
+	}
 
 	/**
 		Returns the zero-based index value of the line at the point specified by
@@ -1325,7 +1347,16 @@ class TextField extends InteractiveObject
 		return endIndex - startIndex;
 	}
 
-	// function getRawText() : String;
+	/**
+		Returns the text of the text field with a line feed (`'\n'`) for each line
+		break.
+
+		@return The text, without its formatting.
+	**/
+	public function getRawText():String
+	{
+		return StringTools.replace(__text, "\r", "\n");
+	}
 
 	/**
 		Returns a TextFormat object that contains formatting information for
@@ -1398,36 +1429,178 @@ class TextField extends InteractiveObject
 		return format;
 	}
 
-	#if false
+	/**
+		Lists the runs of a range of the text, each of which is as many characters
+		in a row as have the same formatting.
+
+		@param beginIndex The index of the first character of the range.
+		@param endIndex   The index of the character after the last one.
+		@return A TextRun object for each run, in order. The runs at the ends of
+				the range are cut to it.
+		@throws ArgumentError `beginIndex` is higher than `endIndex` or the length
+							  of the text.
+	**/
+	public function getTextRuns(beginIndex:Int = 0, endIndex:Int = 2147483647):Array<TextRun>
+	{
+		if (beginIndex < 0) beginIndex = 0;
+		if (endIndex > __text.length) endIndex = __text.length;
+
+		if (beginIndex > endIndex)
+		{
+			// What Flash says of indices that it cannot use
+			throw new ArgumentError("Error #2005: Parameter 0 is of the incorrect type. Should be type TextField.", 2005);
+		}
+
+		var runs:Array<TextRun> = [];
+		var run:TextRun = null;
+
+		for (range in __textEngine.textFormatRanges)
+		{
+			var start = range.start > beginIndex ? range.start : beginIndex;
+			var end = range.end < endIndex ? range.end : endIndex;
+			if (start >= end) continue;
+
+			if (run != null && run.endIndex == start && run.textFormat.__equals(range.format))
+			{
+				run.endIndex = end;
+			}
+			else
+			{
+				run = new TextRun(start, end, range.format.clone());
+				runs.push(run);
+			}
+		}
+
+		return runs;
+	}
+
+	/**
+		Returns a range of the text with its formatting, as XML that
+		`insertXMLText()` reads.
+
+		@param beginIndex The index of the first character of the range.
+		@param endIndex   The index of the character after the last one.
+		@return The XML, which has an element for each run that `getTextRuns()`
+				lists.
+		@throws ArgumentError `beginIndex` is higher than `endIndex` or the length
+							  of the text.
+	**/
+	public function getXMLText(beginIndex:Int = 0, endIndex:Int = 2147483647):String
+	{
+		return RichText.stringify(getTextRuns(beginIndex, endIndex), getRawText());
+	}
+
+	/**
+		Replaces a range of the text with text that has its formatting with it,
+		as `getXMLText()` returns it. `restrict` does not limit it.
+
+		@param beginIndex The index of the first character to replace.
+		@param endIndex   The index of the character after the last one to
+						  replace. If it is the same as `beginIndex`, the text is
+						  inserted there.
+		@param richText   The XML.
+		@param pasting    Whether the text is pasted, so that `maxChars` limits
+						  it.
+		@throws ArgumentError         The XML has a value for `align` that is not
+									  one of the TextFormatAlign class.
+		@throws Error                 `richText` is not XML of this kind.
+		@throws IllegalOperationError The text field has a style sheet.
+		@throws RangeError            `beginIndex` is not from 0 to the length of
+									  the text, or `endIndex` is lower than 0.
+	**/
+	public function insertXMLText(beginIndex:Int, endIndex:Int, richText:String, pasting:Bool = false):Void
+	{
+		var runs = RichText.parse(richText);
+
+		if (__styleSheet != null)
+		{
+			throw new IllegalOperationError("Error #2009: This method cannot be used on a text field with a style sheet.", 2009);
+		}
+
+		if (beginIndex < 0 || beginIndex > __text.length || endIndex < 0)
+		{
+			if (runs.length == 0) return;
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+
+		if (endIndex > __text.length) endIndex = __text.length;
+
+		if (endIndex < beginIndex)
+		{
+			var cache = endIndex;
+			endIndex = beginIndex;
+			beginIndex = cache;
+		}
+
+		// The selection stays where it is
+		var selectionIndex = __selectionIndex;
+		var caretIndex = __caretIndex;
+
+		if (runs.length == 0) __replaceText(beginIndex, endIndex, "", false);
+
+		for (run in runs)
+		{
+			var text:UTF8String = run.text;
+
+			if (pasting && maxChars > 0)
+			{
+				var maxLength = maxChars - __text.length + endIndex - beginIndex;
+				text = maxLength > 0 ? text.substring(0, maxLength) : "";
+			}
+
+			__replaceText(beginIndex, endIndex, text, false);
+
+			// The default format may be the one of the text, and is not to change with it
+			for (range in __textEngine.textFormatRanges)
+			{
+				if (range.format == __textFormat) range.format = __textFormat.clone();
+			}
+
+			endIndex = beginIndex + text.length;
+			setTextFormat(run.format, beginIndex, endIndex);
+			beginIndex = endIndex;
+		}
+
+		__selectionIndex = selectionIndex < __text.length ? selectionIndex : __text.length;
+		__caretIndex = caretIndex < __text.length ? caretIndex : __text.length;
+	}
+
 	/**
 		Returns true if an embedded font is available with the specified
-		`fontName` and `fontStyle` where `Font.fontType` is
-		`openfl.text.FontType.EMBEDDED`. Starting with Flash Player 10, two
-		kinds of embedded fonts can appear in a SWF file. Normal embedded
-		fonts are only used with TextField objects. CFF embedded fonts are
-		only used with the openfl.text.engine classes. The two types are
-		distinguished by the `fontType` property of the `Font` class, as
-		returned by the `enumerateFonts()` function.
-		TextField cannot use a font of type `EMBEDDED_CFF`. If `embedFonts` is
-		set to `true` and the only font available at run time with the
-		specified name and style is of type `EMBEDDED_CFF`, Flash Player fails
-		to render the text, as if no embedded font were available with the
-		specified name and style.
+		`fontName` and `fontStyle`, for a text field whose `embedFonts` property
+		is `true`. Outside of Flash Player and AIR, the embedded fonts are those
+		that `Font.registerFont()` was called for, which the fonts among the
+		assets of an application are when it starts.
 
-		If both `EMBEDDED` and `EMBEDDED_CFF` fonts are available with the
-		same name and style, the `EMBEDDED` font is selected and text renders
-		with the `EMBEDDED` font.
+		In Flash Player and AIR, `Font.fontType` of the font has to be
+		`openfl.text.FontType.EMBEDDED`: a TextField cannot use a font of type
+		`EMBEDDED_CFF`, which is for the openfl.text.engine classes.
 
 		@param fontName  The name of the embedded font to check.
 		@param fontStyle Specifies the font style to check. Use
 						 `openfl.text.FontStyle`
 		@return `true` if a compatible embedded font is available, otherwise
 				`false`.
-		@throws ArgumentError The `fontStyle` specified is not a member of
-							  `openfl.text.FontStyle`.
 	**/
-	// @:require(flash10) static function isFontCompatible(fontName : String, fontStyle : String) : Bool;
-	#end
+	public static function isFontCompatible(fontName:String, fontStyle:String):Bool
+	{
+		if (fontName == null) return false;
+
+		fontName = fontName.toLowerCase();
+		fontStyle = fontStyle == null || fontStyle == "" ? "regular" : fontStyle.toLowerCase();
+
+		for (font in Font.__registeredFonts)
+		{
+			if (!font.__embedded) continue;
+			font.__initialize();
+
+			// Where it is not known, as on HTML5, each style goes by a name of its own
+			var style:String = font.fontStyle == null ? FontStyle.REGULAR : font.fontStyle;
+			if (font.fontName != null && font.fontName.toLowerCase() == fontName && style.toLowerCase() == fontStyle) return true;
+		}
+
+		return false;
+	}
 
 	/**
 		Replaces the current selection with the contents of the `value`
@@ -1843,6 +2016,13 @@ class TextField extends InteractiveObject
 	@:noCompletion private function __clampIndex(index:Int):Int
 	{
 		return index < 0 ? 0 : (index > __text.length ? __text.length : index);
+	}
+
+	// Called when the selection is copied to the clipboard as text
+	@:noCompletion private function __copyRichText():Void
+	{
+		__copiedText = useRichTextClipboard ? selectedText : null;
+		__copiedRichText = useRichTextClipboard ? getXMLText(selectionBeginIndex, selectionEndIndex) : null;
 	}
 
 	@:noCompletion private function __disableInput():Void
@@ -2267,6 +2447,30 @@ class TextField extends InteractiveObject
 		// The halves of a surrogate pair
 		return (__text.charCodeAt(index) & 0xFC00) == 0xDC00 && (__text.charCodeAt(index - 1) & 0xFC00) == 0xD800;
 		#end
+	}
+
+	// Puts text from the clipboard in place of the selection, with its formatting if it was copied with that. `text` is
+	// what is left of `clipboardText` for a text field that takes no line breaks
+	@:noCompletion private function __pasteText(text:String, clipboardText:String):Void
+	{
+		inline function normalize(value:String):String
+		{
+			return StringTools.replace(StringTools.replace(value, "\r\n", "\n"), "\r", "\n");
+		}
+
+		if (useRichTextClipboard
+			&& __styleSheet == null
+			&& __copiedText != null
+			&& normalize(__copiedText) == normalize(clipboardText))
+		{
+			var after = __text.length - selectionEndIndex;
+			insertXMLText(selectionBeginIndex, selectionEndIndex, __copiedRichText, true);
+			__selectionIndex = __caretIndex = __text.length - after;
+		}
+		else
+		{
+			__replaceSelectedText(text, true);
+		}
 	}
 
 	@:noCompletion private function __replaceSelectedText(value:String, restrict:Bool = true):Void
@@ -3439,6 +3643,11 @@ class TextField extends InteractiveObject
 		return __textEngine.textHeight;
 	}
 
+	@:noCompletion private function get_textInteractionMode():TextInteractionMode
+	{
+		return NORMAL;
+	}
+
 	@:noCompletion private function get_thickness():Float
 	{
 		return __thickness;
@@ -3758,6 +3967,7 @@ class TextField extends InteractiveObject
 			if (__caretIndex != __selectionIndex && !displayAsPassword)
 			{
 				Clipboard.text = __text.substring(__caretIndex, __selectionIndex);
+				__copyRichText();
 			}
 		}
 		#end
@@ -3839,6 +4049,10 @@ class TextField extends InteractiveObject
 			return modifier.ctrlKey && !modifier.altKey;
 			#end
 		}
+
+		#if js
+		__pasting = false;
+		#end
 
 		switch (key)
 		{
@@ -4045,6 +4259,7 @@ class TextField extends InteractiveObject
 					if (__caretIndex != __selectionIndex && !displayAsPassword)
 					{
 						Clipboard.text = __text.substring(__caretIndex, __selectionIndex);
+						__copyRichText();
 					}
 				}
 				#end
@@ -4056,6 +4271,7 @@ class TextField extends InteractiveObject
 					if (__caretIndex != __selectionIndex && !displayAsPassword)
 					{
 						Clipboard.text = __text.substring(__caretIndex, __selectionIndex);
+						__copyRichText();
 
 						replaceSelectedText("");
 
@@ -4090,7 +4306,7 @@ class TextField extends InteractiveObject
 
 						if (!te.isDefaultPrevented())
 						{
-							__replaceSelectedText(clipboardText, true);
+							__pasteText(clipboardText, clipboardText);
 
 							#if openfl_pool_events
 							var changeEvent = Event.__pool.get();
@@ -4114,6 +4330,10 @@ class TextField extends InteractiveObject
 					__textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end = __text.length;
 				}
 				#end
+			#else
+			case V if (isModifierPressed()):
+				// The browser gives the text of the clipboard as text input
+				__pasting = true;
 			#end
 
 			case A if (selectable):
@@ -4129,7 +4349,17 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function window_onTextInput(value:String):Void
 	{
-		__replaceSelectedText(value, true);
+		#if js
+		if (__pasting)
+		{
+			__pasting = false;
+			__pasteText(value, value);
+		}
+		else
+		#end
+		{
+			__replaceSelectedText(value, true);
+		}
 
 		// TODO: Dispatch change if at max chars?
 		#if openfl_pool_events

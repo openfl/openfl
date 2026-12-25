@@ -259,6 +259,11 @@ class TextFieldSelectionTest extends Test
 		textField.window_onKeyDown(key, cast modifier);
 	}
 
+	private function pressPaste():Void
+	{
+		press(KeyCode.V, #if (mac || ios || tvos) KeyModifier.LEFT_META #else KeyModifier.LEFT_CTRL #end);
+	}
+
 	// The index where a character starts, which is counted in bytes on Neko
 	private function at(before:String):Int
 	{
@@ -370,6 +375,111 @@ class TextFieldSelectionTest extends Test
 	}
 	#end
 	#end
+
+	// What the keys for copy and paste do, without the clipboard of the system
+	private function paste(text:String):Void
+	{
+		textField.__pasteText(text, text);
+	}
+
+	public function test_useRichTextClipboard()
+	{
+		Assert.isFalse(textField.useRichTextClipboard);
+
+		other.useRichTextClipboard = true;
+		other.text = "ab\ncd";
+		other.setTextFormat(new TextFormat(null, 30, 0xFF0000), 1, 4);
+		other.setSelection(1, 4);
+		other.__copyRichText();
+
+		textField.useRichTextClipboard = true;
+		textField.text = "xyz";
+		textField.setSelection(1, 2);
+		paste("b\r\nc");
+		Assert.equals("xb\ncz", textField.getRawText());
+		Assert.equals("[1-4:30]", showRuns(30));
+		assertSelection(4, 4, 4, "");
+		Assert.equals(0xFF0000, textField.getTextFormat(1, 2).color);
+
+		// Text from elsewhere has the format that there is
+		paste("other");
+		Assert.equals("xb\ncotherz", textField.getRawText());
+		textField.text = "xyz";
+		paste("other");
+		Assert.equals("[]", showRuns(30));
+	}
+
+	public function test_useRichTextClipboard_bothFields()
+	{
+		other.setTextFormat(new TextFormat(null, 30), 0, 10);
+		other.setSelection(1, 3);
+
+		// Copied with it, but pasted without
+		other.useRichTextClipboard = true;
+		other.__copyRichText();
+		textField.setSelection(0, 0);
+		paste("12");
+		Assert.equals("120123456789", textField.text);
+		Assert.equals("[]", showRuns(30));
+
+		// Copied without it, which also forgets what was copied before
+		other.useRichTextClipboard = false;
+		other.__copyRichText();
+		textField.useRichTextClipboard = true;
+		paste("12");
+		Assert.equals("12120123456789", textField.text);
+		Assert.equals("[]", showRuns(30));
+	}
+
+	// The formatting comes with all the text, but only as much of it as maxChars allows
+	public function test_useRichTextClipboard_limits()
+	{
+		other.useRichTextClipboard = true;
+		other.setTextFormat(new TextFormat(null, 30), 0, 10);
+		other.setSelection(1, 6);
+		other.__copyRichText();
+		textField.useRichTextClipboard = true;
+		textField.text = "xyz";
+		textField.maxChars = 5;
+		textField.setSelection(1, 1);
+		paste("12345");
+		Assert.equals("x12yz", textField.text);
+		assertSelection(3, 3, 3, "");
+	}
+
+	#if js
+	// The browser gives what is pasted as text input, after the key
+	public function test_useRichTextClipboard_key()
+	{
+		other.useRichTextClipboard = true;
+		other.setTextFormat(new TextFormat(null, 30), 0, 10);
+		other.setSelection(1, 2);
+		other.__copyRichText();
+		textField.useRichTextClipboard = true;
+		textField.setSelection(0, 0);
+
+		textField.window_onTextInput("1");
+		Assert.equals("[]", showRuns(30));
+		pressPaste();
+		textField.window_onTextInput("1");
+		Assert.equals("[1-2:30]", showRuns(30));
+		textField.window_onTextInput("1");
+		pressPaste();
+		press(KeyCode.A);
+		textField.window_onTextInput("1");
+		Assert.equals("11110123456789", textField.text);
+	}
+	#end
+
+	private function showRuns(size:Int):String
+	{
+		var runs = [];
+		for (run in textField.getTextRuns())
+		{
+			if (run.textFormat.size == size) runs.push(run.beginIndex + "-" + run.endIndex + ":" + size);
+		}
+		return "[" + runs.join(" ") + "]";
+	}
 	#end
 }
 

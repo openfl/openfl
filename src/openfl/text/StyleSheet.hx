@@ -230,6 +230,13 @@ class StyleSheet extends EventDispatcher /*implements Dynamic*/
 	{
 		var format = new TextFormat();
 		__applyStyleObject(formatObject, format);
+
+		// A style that leaves it empty has the default
+		if (formatObject != null && formatObject.display != null && formatObject.display != "")
+		{
+			format.display = formatObject.display;
+		}
+
 		return format;
 	}
 
