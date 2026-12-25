@@ -206,9 +206,6 @@ import openfl.text.engine._internal.EngineFont;
 
 	@:noCompletion private static function __checkStyle(fontWeight:FontWeight, fontPosture:FontPosture):Void
 	{
-		// in HashLink, the text of null is that of the first constant
-		if (fontWeight == null) throw EngineError.missing("fontWeight");
-		if (fontPosture == null) throw EngineError.missing("fontPosture");
 		if (fontWeight != FontWeight.BOLD && fontWeight != FontWeight.NORMAL) throw EngineError.constant("fontWeight", fontWeight);
 		if (fontPosture != FontPosture.ITALIC && fontPosture != FontPosture.NORMAL) throw EngineError.constant("fontPosture", fontPosture);
 	}
@@ -258,7 +255,6 @@ import openfl.text.engine._internal.EngineFont;
 	@:noCompletion private function set_fontPosture(value:FontPosture):FontPosture
 	{
 		if (__locked) throw EngineError.locked("FontDescription", 2185);
-		if (value == null) throw EngineError.missing("fontPosture");
 		if (value != FontPosture.ITALIC && value != FontPosture.NORMAL) throw EngineError.constant("fontPosture", value);
 		return __fontPosture = value;
 	}
@@ -271,7 +267,6 @@ import openfl.text.engine._internal.EngineFont;
 	@:noCompletion private function set_fontWeight(value:FontWeight):FontWeight
 	{
 		if (__locked) throw EngineError.locked("FontDescription", 2185);
-		if (value == null) throw EngineError.missing("fontWeight");
 		if (value != FontWeight.BOLD && value != FontWeight.NORMAL) throw EngineError.constant("fontWeight", value);
 		return __fontWeight = value;
 	}
