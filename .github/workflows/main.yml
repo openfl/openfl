@@ -250,11 +250,32 @@ jobs:
           haxelib run lime setup -alias -y
           haxelib run openfl setup -alias -y
 
-      - name: Run tests on Adobe AIR
+      - name: End test programs that hang
         # an error that nothing catches opens a window in debug mode, which nobody closes here
+        run: |
+          $watch = @'
+          while ($true) {
+            foreach ($process in Get-Process adl* -ErrorAction SilentlyContinue) {
+              if ($process.StartTime -lt (Get-Date).AddMinutes(-3)) {
+                Stop-Process $process -Force
+                Add-Content "$Env:RUNNER_TEMP/hung.txt" "$(Get-Date -Format s) ended a test program that ran for 3 minutes"
+              }
+            }
+            Start-Sleep 5
+          }
+          '@
+          $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($watch))
+          Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-EncodedCommand', $encoded
+
+      - name: Run tests on Adobe AIR
         timeout-minutes: 60
         run: |
           haxelib run hxp test -Dtarget=air -Duse-lime-tools -verbose --install-hxp-alias
+
+      - name: Name test programs that hung
+        if: always()
+        run: |
+          if (Test-Path "$Env:RUNNER_TEMP/hung.txt") { Get-Content "$Env:RUNNER_TEMP/hung.txt" }
 
   package-haxelib:
     runs-on: ubuntu-latest
