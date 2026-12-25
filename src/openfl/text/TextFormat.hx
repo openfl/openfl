@@ -1,6 +1,8 @@
 package openfl.text;
 
 #if !flash
+import openfl.errors.TypeError;
+
 /**
 	The TextFormat class represents character formatting information. Use the
 	TextFormat class to create specific text formatting for text fields. You
@@ -100,7 +102,18 @@ class TextFormat
 	**/
 	public var color:Null<Int>;
 
-	// @:noCompletion @:dox(hide) public var display:openfl.text.TextFormatDisplay;
+	/**
+		How an element of the text is displayed: as a block, within the line, or
+		with `"none"`, not at all. `StyleSheet.transform()` sets it from the
+		`display` property of a style.
+
+		**Note:** A text field does not use it. `setTextFormat()` and
+		`defaultTextFormat` do not take it over.
+
+		@default TextFormatDisplay.BLOCK
+		@throws TypeError The value is `null`.
+	**/
+	public var display(default, set):TextFormatDisplay;
 
 	/**
 		The name of the font for text in this text format, as a string. The
@@ -283,6 +296,7 @@ class TextFormat
 		this.rightMargin = rightMargin;
 		this.indent = indent;
 		this.leading = leading;
+		this.display = BLOCK;
 	}
 
 	@SuppressWarnings("checkstyle:FieldDocComment")
@@ -304,10 +318,24 @@ class TextFormat
 
 		newFormat.strikethrough = strikethrough;
 
+		// It is null for a value that is not known, but cannot be set to that
+		newFormat.display = display == null ? "" : display;
+
 		newFormat.__ascent = __ascent;
 		newFormat.__descent = __descent;
 
 		return newFormat;
+	}
+
+	// Whether text looks the same in both formats
+	@:noCompletion private function __equals(format:TextFormat):Bool
+	{
+		return format == this
+			|| (font == format.font && size == format.size && color == format.color && bold == format.bold && italic == format.italic
+				&& underline == format.underline && url == format.url && target == format.target && align == format.align
+				&& leftMargin == format.leftMargin && rightMargin == format.rightMargin && indent == format.indent && leading == format.leading
+				&& blockIndent == format.blockIndent && bullet == format.bullet && kerning == format.kerning && letterSpacing == format.letterSpacing
+				&& strikethrough == format.strikethrough && Std.string(tabStops) == Std.string(format.tabStops));
 	}
 
 	@:noCompletion private function __merge(format:TextFormat):Void
@@ -340,6 +368,17 @@ class TextFormat
 	@:noCompletion private function __toCacheKey():String
 	{
 		return __cacheKey = '$font$size$bold$italic$letterSpacing';
+	}
+
+	@:noCompletion private function set_display(value:TextFormatDisplay):TextFormatDisplay
+	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter display must be non-null.", 2007);
+		}
+
+		// "none" has no constant in Flash either
+		return display = value == BLOCK || value == INLINE || value == "none" ? value : null;
 	}
 
 	@:noCompletion private function set_font(value:String):String

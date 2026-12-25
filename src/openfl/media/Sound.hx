@@ -263,6 +263,7 @@ class Sound extends EventDispatcher
 
 	@:noCompletion private var __extractPosition:Int = 0;
 	@:noCompletion private var __isPCM:Bool = false;
+	@:noCompletion private var __closedLoads:Int = 0;
 	@:noCompletion private var __urlLoading:Bool = false;
 
 	#if lime
@@ -366,6 +367,16 @@ class Sound extends EventDispatcher
 	public function close():Void
 	{
 		#if lime
+		if (__urlLoading)
+		{
+			// What still arrives of the file is not for this sound anymore
+			__closedLoads++;
+			__urlLoading = false;
+			if (__pendingSoundChannel != null) __pendingSoundChannel.stop();
+			__pendingSoundChannel = null;
+			__pendingAudioSource = null;
+		}
+
 		if (__buffer != null)
 		{
 			SoundMixer.__unregisterSoundChannelByBuffer(__buffer);
@@ -577,6 +588,19 @@ class Sound extends EventDispatcher
 		Event.__pool.release(openEvent);
 		#end
 
+		// A listener of the open event may have closed it
+		if (!__urlLoading) return;
+
+		var closedLoads = __closedLoads;
+		var onProgress = function(bytesLoaded:Int, bytesTotal:Int):Void
+		{
+			if (closedLoads == __closedLoads) AudioBuffer_onURLProgress(bytesLoaded, bytesTotal);
+		};
+		var onComplete = function(buffer:AudioBuffer):Void
+		{
+			if (closedLoads == __closedLoads) AudioBuffer_onURLLoad(buffer);
+		};
+
 		#if (js && html5)
 		var defaultLibrary = lime.utils.Assets.getLibrary("default"); // TODO: Improve this
 
@@ -584,26 +608,26 @@ class Sound extends EventDispatcher
 		{
 			var audioBuffer = defaultLibrary.cachedAudioBuffers.get(url);
 			var byteLength = (audioBuffer != null && audioBuffer.data != null) ? audioBuffer.data.byteLength : 0;
-			AudioBuffer_onURLProgress(byteLength, byteLength);
-			AudioBuffer_onURLLoad(audioBuffer);
+			onProgress(byteLength, byteLength);
+			onComplete(audioBuffer);
 		}
 		else
 		{
 			AudioBuffer.loadFromFile(url)
-				.onProgress(AudioBuffer_onURLProgress)
-				.onComplete(AudioBuffer_onURLLoad)
+				.onProgress(onProgress)
+				.onComplete(onComplete)
 				.onError(function(_)
 				{
-					AudioBuffer_onURLLoad(null);
+					onComplete(null);
 				});
 		}
 		#else
 		AudioBuffer.loadFromFile(url)
-			.onProgress(AudioBuffer_onURLProgress)
-			.onComplete(AudioBuffer_onURLLoad)
+			.onProgress(onProgress)
+			.onComplete(onComplete)
 			.onError(function(_)
 			{
-				AudioBuffer_onURLLoad(null);
+				onComplete(null);
 			});
 		#end
 		#end
@@ -1216,6 +1240,9 @@ class Sound extends EventDispatcher
 		#if lime
 		if (__buffer != null)
 		{
+			#if (lime >= "8.4.0")
+			return Std.int(__buffer.duration);
+			#else
 			if (__buffer.data != null)
 			{
 				var samples = (__buffer.data.length * 8.0) / (__buffer.channels * __buffer.bitsPerSample);
@@ -1224,12 +1251,6 @@ class Sound extends EventDispatcher
 			#if (js && html5 && howlerjs)
 			return Std.int(__buffer.src.duration() * 1000);
 			#else
-			#if (lime >= "8.4.0")
-			if (__buffer.__srcSDLSoundDuration > 0)
-			{
-				return __buffer.__srcSDLSoundDuration;
-			}
-			#end
 			if (__buffer.__srcVorbisFile != null)
 			{
 				var samples = Int64.toInt(__buffer.__srcVorbisFile.pcmTotal());
@@ -1239,6 +1260,7 @@ class Sound extends EventDispatcher
 			{
 				return 0;
 			}
+			#end
 			#end
 		}
 		#end

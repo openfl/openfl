@@ -13,11 +13,96 @@ import openfl.display.GraphicsShader;
 
 class ShaderTest extends Test
 {
+	#if !flash
+	public function test_numberedLines()
+	{
+		// for the message about a shader that does not compile
+		Assert.equals("1: void main() {\n2: \n3: }", @:privateAccess Shader.__numberLines("void main() {\r\n\n}"));
+	}
+	#end
+
 	public function test_new_()
 	{
 		var shader = new Shader();
 
 		Assert.equals(ShaderPrecision.FULL, shader.precisionHint);
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_setShaderAfterAnotherRenderer()
+	{
+		#if !flash
+		var stage = openfl.Lib.current.stage;
+		var context = stage != null ? stage.context3D : null;
+		if (context == null)
+		{
+			Assert.isNull(context);
+			return;
+		}
+
+		// two renderers of one context, as when BitmapData.draw() is called while the stage is rendered
+		var renderer = @:privateAccess new openfl.display.OpenGLRenderer(context);
+		var other = @:privateAccess new openfl.display.OpenGLRenderer(context);
+		var shader = new GraphicsShader();
+		renderer.setShader(shader);
+		Assert.isTrue(@:privateAccess context.__contextState.program == shader.program);
+
+		other.setShader(TestShaders.make("constant"));
+		Assert.isFalse(@:privateAccess context.__contextState.program == shader.program);
+
+		renderer.setShader(shader);
+		Assert.isTrue(@:privateAccess context.__contextState.program == shader.program);
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_filterWithoutSources()
+	{
+		#if !flash
+		// A shader without a vertex shader cannot draw, and does not crash the renderer either
+		var shader = new Shader();
+		@:privateAccess shader.__clearUseArray();
+
+		if (TestDrawing.skip()) return;
+
+		shader = new Shader();
+		shader.glFragmentSource = "void main(void) { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }";
+		var sprite = new openfl.display.Sprite();
+		sprite.graphics.beginFill(0xFF0000);
+		sprite.graphics.drawRect(0, 0, 10, 10);
+		sprite.filters = [new openfl.filters.ShaderFilter(shader)];
+		var container = new openfl.display.Sprite();
+		container.addChild(sprite);
+		Assert.notNull(TestDrawing.draw(container, 10, 10));
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_data_ignoresNamesOfGLSL()
+	{
+		#if !flash
+		var shader = new Shader();
+		shader.glVertexSource = "attribute vec4 gl_Vertex;
+			attribute vec4 openfl_Position;
+			uniform mat4 gl_ModelViewMatrix;
+			uniform mat4 openfl_Matrix;
+
+			void main(void) {
+				gl_Position = openfl_Matrix * openfl_Position;
+			}";
+		shader.glFragmentSource = "uniform float amount;
+			void main(void) { gl_FragColor = vec4(amount); }";
+		Assert.isFalse(Reflect.hasField(shader.data, "gl_Vertex"));
+		Assert.isFalse(Reflect.hasField(shader.data, "gl_ModelViewMatrix"));
+		Assert.isTrue(Reflect.hasField(shader.data, "openfl_Position"));
+		Assert.isTrue(Reflect.hasField(shader.data, "amount"));
+		#end
 	}
 
 	@Ignored

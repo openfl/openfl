@@ -70,6 +70,7 @@ class Timeline
 		__currentLabels = [];
 
 		__currentFrame = 1;
+		__isPlaying = false;
 
 		__lastFrameScriptEval = -1;
 		__lastFrameUpdate = -1;
@@ -216,6 +217,11 @@ class Timeline
 			{
 				__currentFrame = nextFrame;
 			}
+		}
+		else if (__totalFrames < 2 && __lastFrameScriptEval == -1)
+		{
+			// a clip of one frame never plays, but the script of that frame runs once
+			__evaluateFrameScripts(__currentFrame);
 		}
 
 		__updateSymbol(__currentFrame);

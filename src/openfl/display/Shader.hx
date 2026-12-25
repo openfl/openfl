@@ -270,6 +270,9 @@ class Shader
 
 	@:noCompletion private function __clearUseArray():Void
 	{
+		// a shader without a vertex and a fragment source has no parameters
+		if (__paramBool == null) return;
+
 		for (parameter in __paramBool)
 		{
 			parameter.__useArray = false;
@@ -316,6 +319,13 @@ class Shader
 	// }
 	// return shader;
 	// }
+	// The driver's messages say the number of a line
+	@:noCompletion private static function __numberLines(source:String):String
+	{
+		var lines = StringTools.replace(source, "\r\n", "\n").split("\n");
+		return [for (i in 0...lines.length) (i + 1) + ": " + lines[i]].join("\n");
+	}
+
 	@:noCompletion private function __createGLShader(source:String, type:Int):GLShader
 	{
 		var gl = __context.gl;
@@ -332,7 +342,7 @@ class Shader
 			var message = (compileStatus == 0) ? "Error" : "Info";
 			message += (type == gl.VERTEX_SHADER) ? " compiling vertex shader" : " compiling fragment shader";
 			message += "\n" + shaderInfoLog;
-			message += "\n" + source;
+			message += "\n" + __numberLines(source);
 			if (compileStatus == 0) Log.error(message);
 			else if (hasInfoLog) Log.debug(message);
 		}
@@ -593,6 +603,8 @@ class Shader
 
 			if (StringTools.startsWith(name, "gl_"))
 			{
+				position = regex.matchedPos();
+				lastMatch = position.pos + position.len;
 				continue;
 			}
 

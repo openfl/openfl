@@ -45,6 +45,7 @@ class Font #if lime extends LimeFont #end
 	@:noCompletion private static var __registeredFonts:Array<Font> = new Array();
 	@:noCompletion private static var __supportedFontFileExtensions:Array<String> = ["ttf", "otf", "ttc", "otc"];
 
+	@:noCompletion private var __embedded:Bool;
 	@:noCompletion private var __initialized:Bool;
 
 	#if openfljs
@@ -62,6 +63,8 @@ class Font #if lime extends LimeFont #end
 		#if lime
 		super(name);
 		#end
+
+		__embedded = false;
 	}
 
 	/**
@@ -307,6 +310,7 @@ class Font #if lime extends LimeFont #end
 
 			}*/
 
+			instance.__embedded = true;
 			__registeredFonts.push(instance);
 			__fontByName[instance.fontName] = instance;
 		}

@@ -44,7 +44,7 @@ import openfl.utils._internal.NullUtils;
 	#if cs
 	@:noCompletion @:op(A == B) private static function equals(a:Context3DFillMode, b:Context3DFillMode):Bool
 	{
-		return NullUtils.valueEquals(a, b, Int);
+		return NullUtils.intEquals(cast a, cast b);
 	}
 	#end
 

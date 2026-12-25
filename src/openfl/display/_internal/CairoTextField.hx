@@ -30,6 +30,10 @@ import lime.graphics.cairo.CairoHintStyle;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class CairoTextField
 {
+	// The selection of a text field without the focus, as Flash shows it with alwaysShowSelection
+	private static inline var INACTIVE_HIGHLIGHT_COLOR:Int = 0xD4D4D4;
+	private static inline var INACTIVE_TEXT_COLOR:Int = 0x000000;
+
 	public static function render(textField:TextField, renderer:CairoRenderer, transform:Matrix):Void
 	{
 		#if lime_cairo
@@ -309,8 +313,14 @@ class CairoTextField
 
 					for (position in group.positions)
 					{
-						if (position == null || position.glyph == 0) continue;
-						glyphs.push(new CairoGlyph(position.glyph, x + position.offset.x + 0.5, y - position.offset.y + 0.5));
+						if (position == null) continue;
+
+						// A character that the font does not have, such as a tab, is not drawn but takes its room
+						if (position.glyph != 0)
+						{
+							glyphs.push(new CairoGlyph(position.glyph, x + position.offset.x + 0.5, y - position.offset.y + 0.5));
+						}
+
 						x += position.advance.x;
 						y -= position.advance.y;
 					}
@@ -348,16 +358,17 @@ class CairoTextField
 									- textField.scrollH
 									- bounds.x,
 									scrollY
-									+ TextEngine.getFormatHeight(textField.defaultTextFormat)
+									+ textEngine.getCaretHeight(group)
 									- 1
 									- bounds.y);
 								cairo.stroke();
 							}
 						}
-						else if ((group.startIndex <= textField.__caretIndex && group.endIndex >= textField.__caretIndex)
-							|| (group.startIndex <= textField.__selectionIndex && group.endIndex >= textField.__selectionIndex)
-							|| (group.startIndex > textField.__caretIndex && group.endIndex < textField.__selectionIndex)
-							|| (group.startIndex > textField.__selectionIndex && group.endIndex < textField.__caretIndex))
+						else if (textField.__showsSelection()
+							&& ((group.startIndex <= textField.__caretIndex && group.endIndex >= textField.__caretIndex)
+								|| (group.startIndex <= textField.__selectionIndex && group.endIndex >= textField.__selectionIndex)
+								|| (group.startIndex > textField.__caretIndex && group.endIndex < textField.__selectionIndex)
+								|| (group.startIndex > textField.__selectionIndex && group.endIndex < textField.__caretIndex)))
 						{
 							var selectionStart = Std.int(Math.min(textField.__selectionIndex, textField.__caretIndex));
 							var selectionEnd = Std.int(Math.max(textField.__selectionIndex, textField.__caretIndex));
@@ -393,7 +404,8 @@ class CairoTextField
 
 							if (start != null && end != null)
 							{
-								var selectionHighlightColor = textField.selectionHighlightColor;
+								var inactive = textField.__showsInactiveSelection();
+								var selectionHighlightColor = inactive ? INACTIVE_HIGHLIGHT_COLOR : textField.selectionHighlightColor;
 								var r = ((selectionHighlightColor & 0xFF0000) >>> 16) / 0xFF;
 								var g = ((selectionHighlightColor & 0x00FF00) >>> 8) / 0xFF;
 								var b = (selectionHighlightColor & 0x0000FF) / 0xFF;
@@ -401,7 +413,7 @@ class CairoTextField
 								cairo.rectangle(scrollX + start.x - bounds.x, start.y + scrollY, end.x - start.x, group.height);
 								cairo.fill();
 
-								var selectionTextColor = textField.selectionTextColor;
+								var selectionTextColor = inactive ? INACTIVE_TEXT_COLOR : textField.selectionTextColor;
 								var r = ((selectionTextColor & 0xFF0000) >>> 16) / 0xFF;
 								var g = ((selectionTextColor & 0x00FF00) >>> 8) / 0xFF;
 								var b = (selectionTextColor & 0x0000FF) / 0xFF;
@@ -413,13 +425,22 @@ class CairoTextField
 
 								selectionStart -= group.startIndex;
 								selectionEnd -= group.startIndex;
-								if (selectionEnd > glyphs.length)
+								if (selectionEnd > group.positions.length)
 								{
-									selectionEnd = glyphs.length;
+									selectionEnd = group.positions.length;
 								}
 
-								for (i in selectionStart...selectionEnd)
-									selectedGylphs.push(glyphs[i]);
+								// Not every position has a glyph
+								var glyphIndex = 0;
+
+								for (i in 0...selectionEnd)
+								{
+									var position = group.positions[i];
+									if (position == null || position.glyph == 0) continue;
+									if (i >= selectionStart) selectedGylphs.push(glyphs[glyphIndex]);
+									glyphIndex++;
+								}
+
 								cairo.showGlyphs(selectedGylphs);
 
 								// TODO: Avoid creating glyph array every time.
@@ -517,7 +538,10 @@ class CairoTextField
 			cairo.newPath();
 			cairo.moveTo(scrollX + 2.5, scrollY + 2.5);
 			cairo.lineWidth = 1;
-			cairo.lineTo(scrollX + 2.5, scrollY + TextEngine.getFormatHeight(textField.defaultTextFormat) - 1);
+			cairo.lineTo(scrollX + 2.5, scrollY
+				+ TextEngine.getFormatHeight(textField.defaultTextFormat)
+				- textField.defaultTextFormat.leading
+				- 1);
 			cairo.stroke();
 			cairo.closePath();
 		}

@@ -16,6 +16,7 @@ class EventTest extends Test
 		// AIR 32's values
 		Assert.equals("browserZoomChange", (Event.BROWSER_ZOOM_CHANGE : String));
 		Assert.equals("suspend", (Event.SUSPEND : String));
+		Assert.equals("textInteractionModeChange", (Event.TEXT_INTERACTION_MODE_CHANGE : String));
 		Assert.equals("videoFrame", (Event.VIDEO_FRAME : String));
 	}
 

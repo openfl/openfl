@@ -154,8 +154,14 @@ import sys.io.Process;
 		Specifies whether the system does (`true`) or does not
 		(`false`) have an input method editor (IME) installed. The
 		server string is `IME`.
+
+		Outside of Flash Player and AIR, this is `true` on the targets that report
+		what a user composes with an IME, whether one is installed or not, and
+		`false` on HTML5, where the browser does not.
+
+		@see `openfl.system.IME`
 	**/
-	public static var hasIME(default, null) = false;
+	public static var hasIME(default, null) = #if (lime && native) true #else false #end;
 
 	/**
 		Specifies whether the system does (`true`) or does not

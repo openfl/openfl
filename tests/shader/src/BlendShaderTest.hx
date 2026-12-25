@@ -258,6 +258,29 @@ class BlendShaderTest extends Test
 		TestDrawing.equalPixels("ffff0000 ffff0000 ff00c800", bitmapData, 15, 14, true);
 	}
 
+	public function test_blendModeAfterCachedParent()
+	{
+		if (TestDrawing.skip()) return;
+
+		// The blend mode in a cached container is not that of what is drawn next
+		var root = new Sprite();
+		var cached = new Sprite();
+		cached.cacheAsBitmap = true;
+		cached.addChild(rectangle(0xFF0000, 0, 0, 20, 20));
+		var added = rectangle(0x0000FF, 10, 0, 20, 20);
+		added.blendMode = ADD;
+		cached.addChild(added);
+		root.addChild(cached);
+		root.addChild(rectangle(0x00FF00, 0, 10, 40, 10));
+
+		var bitmapData = TestDrawing.draw(root, 40, 20);
+		Assert.equals("ffff0000", StringTools.hex(bitmapData.getPixel32(5, 5), 8).toLowerCase());
+		Assert.equals("ffff00ff", StringTools.hex(bitmapData.getPixel32(15, 5), 8).toLowerCase());
+		Assert.equals("ff00ff00", StringTools.hex(bitmapData.getPixel32(5, 15), 8).toLowerCase());
+		Assert.equals("ff00ff00", StringTools.hex(bitmapData.getPixel32(15, 15), 8).toLowerCase());
+		Assert.equals("ff00ff00", StringTools.hex(bitmapData.getPixel32(25, 15), 8).toLowerCase());
+	}
+
 	public function test_children()
 	{
 		if (TestDrawing.skip()) return;
