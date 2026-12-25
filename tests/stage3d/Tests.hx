@@ -24,6 +24,7 @@ class Tests
 		runner.addCase(new Context3DWrapModeTest());
 		runner.addCase(new CubeTextureTest());
 		runner.addCase(new IndexBuffer3DTest());
+		runner.addCase(new OpenGLRendererTest());
 		runner.addCase(new Program3DTest());
 		runner.addCase(new RectangleTextureTest());
 		runner.addCase(new Stage3DTest());

@@ -1011,9 +1011,9 @@ class OpenGLRenderer extends DisplayObjectRenderer
 			#if !openfl_dpi_aware
 			if (__context3D.__backBufferWantsBestResolution)
 			{
-				// Context3D multiplies by the scale again, and drops the fraction
-				x = (x + 0.01) / __pixelRatio;
-				y = (y + 0.01) / __pixelRatio;
+				// Context3D multiplies by the scale again, and drops the fraction, also of what is outside of the window
+				x = (x < 0 ? x - 0.01 : x + 0.01) / __pixelRatio;
+				y = (y < 0 ? y - 0.01 : y + 0.01) / __pixelRatio;
 				width = width > 0 ? (width + 0.01) / __pixelRatio : 0;
 				height = height > 0 ? (height + 0.01) / __pixelRatio : 0;
 			}
