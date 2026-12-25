@@ -6,12 +6,16 @@ import openfl.text.FontStyle;
 import openfl.text.TextField;
 import utest.Assert;
 import utest.Test;
-#if sys
+#if (sys && lime_cffi && !flash)
+import lime.system.System;
+import openfl.text._internal.TextEngine;
 import sys.FileSystem;
 #end
 
 // The expected values are what AIR 32 gives, for fonts of the same names that it had embedded
 #if !flash
+@:access(lime.system.System)
+@:access(openfl.text._internal.TextEngine)
 @:access(openfl.text.Font)
 #end
 class TextFieldFontTest extends Test
@@ -61,13 +65,7 @@ class TextFieldFontTest extends Test
 	// A font of the system, which a text field has found by its file, is not an embedded one
 	public function test_isFontCompatible_system()
 	{
-		var path = "assets/fonts/NotoMono-Regular.ttf";
-		var depth = 0;
-		while (!FileSystem.exists(path) && depth++ < 8)
-		{
-			// OpenFL's own font, from wherever under the repository the suite runs
-			path = "../" + path;
-		}
+		var path = TestFont.find("NotoMono-Regular.ttf");
 
 		var textField = new TextField();
 		textField.defaultTextFormat = new openfl.text.TextFormat(path, 12);
@@ -79,6 +77,27 @@ class TextFieldFontTest extends Test
 		Assert.isFalse(TextField.isFontCompatible(font.fontName, FontStyle.REGULAR));
 		Font.registerFont(font);
 		Assert.isTrue(TextField.isFontCompatible(font.fontName, FontStyle.REGULAR));
+	}
+
+	// The program may have been started from another directory
+	public function test_font_applicationDirectory()
+	{
+		var path = TestFont.find("NotoMono-Regular.ttf");
+
+		var directory = System.applicationDirectory;
+		System.__applicationDirectory = FileSystem.fullPath(path.substr(0, path.length - "fonts/NotoMono-Regular.ttf".length));
+
+		var name = "fonts/NotoMono-Regular.ttf";
+		var font = TextEngine.findFont(name);
+		var count = Font.__registeredFonts.length;
+		Assert.notNull(font);
+		Assert.isTrue(font == TextEngine.findFont(name));
+		Assert.equals(count, Font.__registeredFonts.length);
+		Assert.isNull(TextEngine.findFont("fonts/No Such Font.ttf"));
+
+		System.__applicationDirectory = null;
+		Assert.isNull(TextEngine.findFont("fonts/No Such Font 2.ttf"));
+		System.__applicationDirectory = directory;
 	}
 	#end
 

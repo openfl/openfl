@@ -1,6 +1,7 @@
 package openfl.text._internal;
 
 #if !flash
+import haxe.io.Path;
 import haxe.Timer;
 import openfl.display3D._internal.GLTexture;
 import openfl.utils._internal.Log;
@@ -205,6 +206,7 @@ class TextEngine
 	}
 
 	#if (lime_cffi && !(js && html5))
+	private static var __applicationFonts:Map<String, Font> = new Map();
 	private static var __missingFontFiles:Map<String, Bool> = new Map();
 	#end
 
@@ -235,8 +237,23 @@ class TextEngine
 		// A name that is not a font file stays so: try it once, since each attempt
 		// starts FreeType again, and text using that name is laid out and rendered often
 		if (name != null && __missingFontFiles.exists(name)) return null;
+		if (name != null && __applicationFonts.exists(name)) return __applicationFonts.get(name);
 
 		var font = Font.fromFile(name);
+
+		if (font == null && name != null && !Path.isAbsolute(name))
+		{
+			// A program is not always started from its own directory
+			var directory = System.applicationDirectory;
+
+			if (directory != null && directory != "")
+			{
+				font = Font.fromFile(Path.join([directory, name]));
+
+				// Its own path is another than the name that text formats have
+				if (font != null) __applicationFonts[name] = font;
+			}
+		}
 
 		if (font != null)
 		{
