@@ -1876,6 +1876,7 @@ class DisplayObjectContainerTest extends Test
 		Assert.notNull(event2b);
 	}
 
+	#if !flash
 	// Draws the stage as the next frame would, or returns false if it is not drawn with OpenGL
 	private function render():Bool
 	{
@@ -2001,6 +2002,7 @@ class DisplayObjectContainerTest extends Test
 		Lib.current.stage.removeChild(outer);
 		Assert.pass();
 	}
+	#end
 }
 
 class SpriteWithCallCounts extends Sprite
