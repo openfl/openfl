@@ -4,6 +4,14 @@ import openfl.net.URLLoader;
 import openfl.net.URLLoaderDataFormat;
 import utest.Assert;
 import utest.Test;
+#if !flash
+import openfl.Lib;
+import openfl.events.Event;
+import openfl.events.HTTPStatusEvent;
+import openfl.events.IOErrorEvent;
+import openfl.net.URLRequest;
+import utest.Async;
+#end
 
 class URLLoaderTest extends Test
 {
@@ -46,6 +54,85 @@ class URLLoaderTest extends Test
 
 		Assert.notNull(exists);
 	}
+
+	#if !flash
+	// Loads two URLs at once, and gives what each of the loads dispatched, in the order of the URLs
+	private function loadBoth(first:String, second:String, callback:Array<String>->Void):Void
+	{
+		var loader = new URLLoader();
+		var results:Array<String> = [];
+		var url:String = null;
+		var status = -1;
+		var expected = #if openfl_flash_strict 1 #else 2 #end;
+
+		function finish(event:Event):Void
+		{
+			results.push([url, event.type, event.type == Event.COMPLETE ? loader.data : ""].join(" "));
+			url = null;
+			// Time for an event that should not come
+			if (results.length == expected) haxe.Timer.delay(function()
+			{
+				results.sort(function(a, b) return a < b ? -1 : 1);
+				callback(results);
+			}, 300);
+		}
+
+		loader.addEventListener(HTTPStatusEvent.HTTP_RESPONSE_STATUS, function(event:HTTPStatusEvent) url = event.responseURL);
+		loader.addEventListener(Event.COMPLETE, finish);
+		loader.addEventListener(IOErrorEvent.IO_ERROR, finish);
+		loader.load(new URLRequest(first));
+		loader.load(new URLRequest(second));
+	}
+
+	@:timeout(20000)
+	public function test_load_twice_errors(async:Async):Void
+	{
+		if (Lib.current.stage == null)
+		{
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		loadBoth("missing-1.txt", "missing-2.txt", function(results)
+		{
+			var expected = ["missing-1.txt ioError ", "missing-2.txt ioError "];
+			#if openfl_flash_strict
+			expected.shift();
+			#end
+			Assert.same(expected, results);
+			async.done();
+		});
+	}
+
+	#if sys
+	@:timeout(20000)
+	public function test_load_twice(async:Async):Void
+	{
+		if (Lib.current.stage == null)
+		{
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		sys.io.File.saveContent("load-1.txt", "one");
+		sys.io.File.saveContent("load-2.txt", "two");
+
+		loadBoth("load-1.txt", "load-2.txt", function(results)
+		{
+			var expected = ["load-1.txt complete one", "load-2.txt complete two"];
+			#if openfl_flash_strict
+			expected.shift();
+			#end
+			Assert.same(expected, results);
+			sys.FileSystem.deleteFile("load-1.txt");
+			sys.FileSystem.deleteFile("load-2.txt");
+			async.done();
+		});
+	}
+	#end
+	#end
 
 	public function test_new_()
 	{
