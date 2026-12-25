@@ -423,10 +423,146 @@ class TextFieldTest extends Test
 
 		Assert.equals(1, textField.scrollV);
 
+		#if flash
 		textField.appendText("\nfour");
 
 		Assert.equals(1, textField.scrollV);
+		#end
 	}
+
+	#if !flash
+	public function test_appendedTextIsFollowed()
+	{
+		// A log without focus shows what is appended to it. Flash only does so when the program scrolls
+		var textField = createLog();
+		for (i in 0...20)
+		{
+			textField.appendText("line " + i + "\n");
+			var last = textField.maxScrollV;
+			Assert.equals(last, textField.scrollV);
+		}
+		Assert.isTrue(textField.scrollV > 10);
+
+		// it scrolls back, and goes to the end with the next line
+		textField.scrollV = 3;
+		Assert.equals(3, textField.scrollV);
+		textField.appendText("more\n");
+		var last = textField.maxScrollV;
+		Assert.equals(last, textField.scrollV);
+	}
+
+	public function test_appendedHTMLIsFollowed()
+	{
+		var textField = createLog();
+		for (i in 0...20)
+		{
+			textField.htmlText += "<p>line " + i + "</p>";
+			textField.maxScrollV;
+		}
+		var last = textField.maxScrollV;
+		Assert.isTrue(last > 10);
+		Assert.equals(last, textField.scrollV);
+
+		// another text is not appended
+		textField.scrollV = 3;
+		textField.htmlText = "<p>" + [for (i in 0...20) "other " + i].join("</p><p>") + "</p>";
+		Assert.isTrue(textField.maxScrollV > 10);
+		Assert.equals(3, textField.scrollV);
+	}
+
+	private function createLog():TextField
+	{
+		var textField = new TextField();
+		textField.multiline = true;
+		textField.wordWrap = true;
+		textField.width = 200;
+		textField.height = 60;
+		return textField;
+	}
+
+	@:access(openfl.text.TextField)
+	public function test_textBoundsIncludeIndents()
+	{
+		// textWidth leaves out indents and margins, and what is drawn reaches past them
+		var textField = new TextField();
+		textField.width = 300;
+		textField.multiline = true;
+		textField.defaultTextFormat = new TextFormat("_sans", 12);
+		textField.text = "First line that is longer\nsecond\nx";
+		var textFormat = new TextFormat();
+		textFormat.leftMargin = 20;
+		textFormat.indent = 10;
+		textFormat.blockIndent = 15;
+		textField.setTextFormat(textFormat, 0, 26);
+
+		// the last line begins at the left edge, the first one 45 pixels right of it
+		textField.textWidth;
+		var textEngine = textField.__textEngine;
+		var firstLine = textEngine.layoutGroups[0];
+		Assert.equals(47.0, firstLine.offsetX);
+		Assert.isTrue(textEngine.textBounds.right >= firstLine.offsetX + firstLine.width);
+	}
+
+	public function test_rightMarginWithAutoSize()
+	{
+		for (align in [TextFormatAlign.CENTER, TextFormatAlign.RIGHT])
+		{
+			var textField = new TextField();
+			textField.width = 160;
+			textField.wordWrap = true;
+			textField.multiline = true;
+			textField.autoSize = LEFT;
+			var textFormat = new TextFormat("_sans", 12);
+			textFormat.align = align;
+			textFormat.rightMargin = 20;
+			textField.defaultTextFormat = textFormat;
+			textField.text = "Some text";
+
+			// the margin is no part of the line, which is aligned in the 160 - 20 pixels left of it
+			var metrics = textField.getLineMetrics(0);
+			Assert.isTrue(Math.abs(metrics.width - textField.textWidth) < 1);
+			var expected = align == CENTER ? (140 - metrics.width) / 2 : 140 - metrics.width - 2;
+			Assert.isTrue(Math.abs(metrics.x - expected) < 1);
+
+			var first = textField.getCharBoundaries(0);
+			Assert.isTrue(first == null || Math.abs(first.x - expected) < 2);
+		}
+	}
+
+	#if (lime_cffi && sys)
+	@:access(openfl.text.Font)
+	@:access(openfl.text._internal.TextEngine)
+	public function test_fontFileThatIsMadeLater()
+	{
+		var source:String = null;
+		for (name in ["arial.ttf", "DejaVuSans.ttf", "Arial.ttf"])
+		{
+			var path = lime.system.System.fontsDirectory + "/" + name;
+			if (sys.FileSystem.exists(path)) source = path;
+		}
+		if (source == null)
+		{
+			Assert.pass("No font file to copy");
+			return;
+		}
+
+		var path = "test_font_made_later.ttf";
+		if (sys.FileSystem.exists(path)) sys.FileSystem.deleteFile(path);
+		Assert.isNull(TextEngine.findFont(path));
+		Assert.isNull(TextEngine.findFont(path));
+
+		sys.io.File.copy(source, path);
+		var font = TextEngine.findFont(path);
+		Assert.notNull(font);
+		Font.__registeredFonts.remove(font);
+		try
+		{
+			sys.FileSystem.deleteFile(path);
+		}
+		catch (e:Dynamic) {}
+	}
+	#end
+	#end
 
 	public function test_setScrollVNegative()
 	{

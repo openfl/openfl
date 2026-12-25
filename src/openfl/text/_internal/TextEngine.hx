@@ -105,6 +105,8 @@ class TextEngine
 	// @:noCompletion private var __tileData:Map<Tilesheet, Array<Float>>;
 	// @:noCompletion private var __tileDataLength:Map<Tilesheet, Int>;
 	// @:noCompletion private var __tilesheets:Map<Tilesheet, Bool>;
+	// the width of the text with its indents and left margins, which textWidth leaves out
+	@:noCompletion private var __textWidthWithIndents:Float;
 	private var __useIntAdvances:Null<Bool>;
 	private var __useLetterSpacing:Null<Bool>;
 
@@ -124,6 +126,7 @@ class TextEngine
 
 		bounds = new Rectangle(0, 0, 0, 0);
 		textBounds = new Rectangle(0, 0, 0, 0);
+		__textWidthWithIndents = 0;
 
 		type = TextFieldType.DYNAMIC;
 		autoSize = TextFieldAutoSize.NONE;
@@ -232,9 +235,14 @@ class TextEngine
 		if (name != null && name.indexOf(":/") == -1) name = null;
 		#end
 
-		// A name that is not a font file stays so: try it once, since each attempt
-		// starts FreeType again, and text using that name is laid out and rendered often
-		if (name != null && __missingFontFiles.exists(name)) return null;
+		// Try a name that is not a font file once, since each attempt starts FreeType again, and
+		// text using that name is laid out and rendered often. A file may have been made since
+		if (name != null
+			&& __missingFontFiles.exists(name)
+			&& #if sys (name.indexOf(".") == -1 || !sys.FileSystem.exists(name)) #else true #end)
+		{
+			return null;
+		}
 
 		var font = Font.fromFile(name);
 
@@ -309,7 +317,7 @@ class TextEngine
 		// is already included from a previous calculation
 		var textBoundsX = Math.max(x - 2, 0);
 		var textBoundsY = Math.max(y - 2, 0);
-		var textBoundsWidth = Math.max(Math.min(textWidth + 4, bounds.width - textBoundsX), 0);
+		var textBoundsWidth = Math.max(Math.min(__textWidthWithIndents + 4, bounds.width - textBoundsX), 0);
 		var textBoundsHeight = Math.max(Math.min(textHeight + 4, bounds.height - textBoundsY), 0);
 		textBounds.setTo(textBoundsX, textBoundsY, textBoundsWidth, textBoundsHeight);
 	}
@@ -470,26 +478,31 @@ class TextEngine
 
 		__defaultFonts.set("_typewriter", new DefaultFontSet(typewriter, typewriterBold, typewriterItalic, typewriterBoldItalic));
 		#elseif linux
+		// fontconfig may be missing, as in a small container: there are no default fonts then
+		function findSystemFont(pattern:String):Font
+		{
+			var path:String = null;
+			try
+			{
+				var process = new Process("fc-match", [pattern, "-f%{file}"]);
+				path = process.stdout.readLine();
+				process.close();
+			}
+			catch (e:Dynamic) {}
+			return path != null ? findFont(path) : null;
+		}
+
 		__defaultFonts.set("_sans",
-			new DefaultFontSet(processFontList([new Process("fc-match", ["sans", "-f%{file}"]).stdout.readLine()]),
-				processFontList([new Process("fc-match", ["sans:weight=bold", "-f%{file}"]).stdout.readLine()]),
-				processFontList([new Process("fc-match", ["sans:slant=italic", "-f%{file}"]).stdout.readLine()]), processFontList([
-					new Process("fc-match", ["sans:weight=bold:slant=italic", "-f%{file}"]).stdout.readLine()
-				])));
+			new DefaultFontSet(findSystemFont("sans"), findSystemFont("sans:weight=bold"), findSystemFont("sans:slant=italic"),
+				findSystemFont("sans:weight=bold:slant=italic")));
 
 		__defaultFonts.set("_serif",
-			new DefaultFontSet(processFontList([new Process("fc-match", ["serif", "-f%{file}"]).stdout.readLine()]),
-				processFontList([new Process("fc-match", ["serif:weight=bold", "-f%{file}"]).stdout.readLine()]),
-				processFontList([new Process("fc-match", ["serif:slant=italic", "-f%{file}"]).stdout.readLine()]), processFontList([
-					new Process("fc-match", ["serif:weight=bold:slant=italic", "-f%{file}"]).stdout.readLine()
-				])));
+			new DefaultFontSet(findSystemFont("serif"), findSystemFont("serif:weight=bold"), findSystemFont("serif:slant=italic"),
+				findSystemFont("serif:weight=bold:slant=italic")));
 
 		__defaultFonts.set("_typewriter",
-			new DefaultFontSet(processFontList([new Process("fc-match", ["mono", "-f%{file}"]).stdout.readLine()]),
-				processFontList([new Process("fc-match", ["mono:weight=bold", "-f%{file}"]).stdout.readLine()]),
-				processFontList([new Process("fc-match", ["mono:slant=italic", "-f%{file}"]).stdout.readLine()]), processFontList([
-					new Process("fc-match", ["mono:weight=bold:slant=italic", "-f%{file}"]).stdout.readLine()
-				])));
+			new DefaultFontSet(findSystemFont("mono"), findSystemFont("mono:weight=bold"), findSystemFont("mono:slant=italic"),
+				findSystemFont("mono:weight=bold:slant=italic")));
 		#elseif android
 		__defaultFonts.set("_sans", new DefaultFontSet(findFont(systemFontDirectory + "/DroidSans.ttf")));
 		__defaultFonts.set("_serif", new DefaultFontSet(processFontList([
@@ -618,8 +631,6 @@ class TextEngine
 		#if (js && html5)
 		return findFontVariant(format);
 		#elseif lime_cffi
-		initializeDefaultFonts();
-
 		var instance:Font = null;
 
 		if (format != null && format.font != null)
@@ -634,6 +645,16 @@ class TextEngine
 
 			instance = findFontVariant(format);
 			if (instance != null) return instance;
+
+			// It may be the real name of one of the default fonts. They are looked up only now, as
+			// that takes a while, and a program that has all its fonts doesn't need them
+			if (__defaultFonts == null)
+			{
+				initializeDefaultFonts();
+
+				instance = findFontVariant(format);
+				if (instance != null) return instance;
+			}
 		}
 
 		instance = getDefaultFont("_serif", format.bold, format.italic);
@@ -707,9 +728,11 @@ class TextEngine
 
 		textWidth = 0;
 		textHeight = 0;
+		__textWidthWithIndents = 0;
 		numLines = 1;
 		maxScrollH = 0;
 		var textWidthWithWhitespace = 0.0;
+		var currentLineWidthWithIndents = 0.0;
 		var currentLineWidthWithWhitespace = 0.0;
 
 		var lastIndex = layoutGroups.length - 1;
@@ -729,14 +752,14 @@ class TextEngine
 				lineDescents.push(currentLineDescent);
 				lineLeadings.push(currentLineLeading != null ? currentLineLeading : 0);
 				lineHeights.push(currentLineHeight);
-				lineWidths.push(currentLineWidthWithWhitespace);
+				lineWidths.push(currentLineWidthWithIndents);
 
 				currentLineAscent = 0;
 				currentLineDescent = 0;
 				currentLineLeading = null;
 				currentLineHeight = 0;
 				currentLineWidth = 0;
-				currentLineWidthWithWhitespace = 0;
+				currentLineWidthWithIndents = 0;
 
 				numLines++;
 			}
@@ -767,7 +790,11 @@ class TextEngine
 			{
 				currentLineWidth -= group.format.indent;
 			}
-			currentLineWidthWithWhitespace = group.width + group.offsetX - 2;
+			currentLineWidthWithIndents = group.width + group.offsetX - 2;
+
+			// The right margin makes the field wider. It is no part of the width of the line, which
+			// is aligned in the width that the margin leaves
+			currentLineWidthWithWhitespace = currentLineWidthWithIndents;
 			if (autoSize != NONE && group.format.rightMargin != null)
 			{
 				currentLineWidthWithWhitespace += group.format.rightMargin;
@@ -776,6 +803,10 @@ class TextEngine
 			if (currentLineWidth > textWidth)
 			{
 				textWidth = currentLineWidth;
+			}
+			if (currentLineWidthWithIndents > __textWidthWithIndents)
+			{
+				__textWidthWithIndents = currentLineWidthWithIndents;
 			}
 			if (currentLineWidthWithWhitespace > textWidthWithWhitespace)
 			{
@@ -837,7 +868,7 @@ class TextEngine
 		lineDescents.push(currentLineDescent);
 		lineLeadings.push(currentLineLeading != null ? currentLineLeading : 0);
 		lineHeights.push(currentLineHeight);
-		lineWidths.push(currentLineWidthWithWhitespace);
+		lineWidths.push(currentLineWidthWithIndents);
 
 		if (numLines == 1)
 		{
@@ -1980,6 +2011,7 @@ class TextEngine
 
 			textWidth = 0;
 			textHeight = 0;
+			__textWidthWithIndents = 0;
 			numLines = 1;
 			maxScrollH = 0;
 			maxScrollV = 1;

@@ -745,6 +745,7 @@ class TextField extends InteractiveObject
 	@:noCompletion private var __mouseWheelEnabled:Bool;
 	@:noCompletion private var __offsetX:Float;
 	@:noCompletion private var __offsetY:Float;
+	@:noCompletion private var __scrollToCaret:Bool = false;
 	@:noCompletion private var __selectionIndex:Int;
 	@:noCompletion private var __showCursor:Bool;
 	@:noCompletion private var __styleSheet:StyleSheet;
@@ -958,6 +959,7 @@ class TextField extends InteractiveObject
 		__textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end = __text.length;
 
 		__selectionIndex = __caretIndex = __text.length;
+		__scrollToCaret = true;
 	}
 
 	// function copyRichText() : String;
@@ -1197,11 +1199,12 @@ class TextField extends InteractiveObject
 
 		// TODO: Handle START and END based on language (don't assume LTR)
 
+		var rightMargin = __textFormat.rightMargin != null ? __textFormat.rightMargin : 0;
 		var margin = switch (__textFormat.align)
 		{
 			case LEFT, JUSTIFY, START: 2;
-			case RIGHT, END: (__textEngine.width - lineWidth) - 2;
-			case CENTER: (__textEngine.width - lineWidth) / 2;
+			case RIGHT, END: (__textEngine.width - rightMargin - lineWidth) - 2;
+			case CENTER: (__textEngine.width - rightMargin - lineWidth) / 2;
 		}
 
 		return new TextLineMetrics(margin, lineWidth, lineHeight, ascender, descender, leading);
@@ -2428,9 +2431,13 @@ class TextField extends InteractiveObject
 
 			__layoutDirty = false;
 
-			// Only a focused field follows its caret: setting the text of another one keeps its
-			// scroll, as in Flash, where htmlText puts the caret at the end
-			if (stage != null && stage.focus == this)
+			// Only a focused field follows its caret, or one that text was appended to, such as a log.
+			// Setting the text of another one keeps its scroll, as in Flash, where htmlText puts the
+			// caret at the end
+			var scrollToCaret = __scrollToCaret;
+			__scrollToCaret = false;
+
+			if (scrollToCaret || (stage != null && stage.focus == this))
 			{
 				setSelection(__selectionIndex, __caretIndex);
 			}
@@ -2903,6 +2910,10 @@ class TextField extends InteractiveObject
 			throw error;
 		}
 
+		// Whether the field was laid out with the text that it has, or already follows what is appended
+		var isShown = !__layoutDirty || __scrollToCaret;
+		var previousText:String = __text;
+
 		if (!__isHTML || __text != value)
 		{
 			__dirty = true;
@@ -2955,6 +2966,12 @@ class TextField extends InteractiveObject
 		#else
 		__updateText(value);
 		#end
+
+		// A log that grows by htmlText += follows what is appended, as with appendText()
+		__scrollToCaret = isShown
+			&& previousText.length > 0
+			&& __text.length > previousText.length
+			&& StringTools.startsWith(__text, previousText);
 
 		return value;
 	}
@@ -3240,6 +3257,7 @@ class TextField extends InteractiveObject
 		range.end = utfValue.length;
 
 		__isHTML = false;
+		__scrollToCaret = false;
 
 		__updateText(value);
 
