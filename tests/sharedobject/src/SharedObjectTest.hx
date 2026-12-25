@@ -112,6 +112,25 @@ class SharedObjectTest extends Test
 		Assert.notNull(exists);
 	}
 
+	#if flash
+	@Ignored
+	#end
+	public function test_getLocalDefaultPath()
+	{
+		#if !flash
+		// what was saved without a path is read with the path it was saved under
+		var path = #if (js && html5) js.Browser.window.location.pathname #else "" #end;
+		var sharedObject = SharedObject.getLocal("test");
+		sharedObject.data.score = 5;
+		sharedObject.flush();
+		Assert.isTrue(SharedObject.getLocal("test", path) == sharedObject);
+
+		@:privateAccess SharedObject.__sharedObjects = null;
+		Assert.equals(5, SharedObject.getLocal("test", path).data.score);
+		SharedObject.getLocal("test", path).clear();
+		#end
+	}
+
 	public function test_objectEncoding()
 	{
 		var before = SharedObject.defaultObjectEncoding;
