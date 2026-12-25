@@ -73,11 +73,19 @@ class TextShaper
 		}
 		if (missing) __learn(known, face.__getDesignFont(), units, begin, end, rightToLeft, features, info);
 
+		#if (lime < "8.4.0")
+		// HarfBuzz has kerned it then, as Lime can't tell it not to
+		var kerned = features == null || features.indexOf("kern=0") == -1;
+		#end
+
 		// HarfBuzz gives right to left text from the left
 		i = rightToLeft ? info.length - 5 : 0;
 		while (i >= 0 && i < info.length)
 		{
 			var advance = Math.round(info[i + 2] / 64);
+			#if (lime < "8.4.0")
+			if (!kerned) advance = known.get(info[i]);
+			#end
 			result.glyphs.push(info[i]);
 			result.clusters.push(info[i + 1]);
 			result.advances.push(advance);

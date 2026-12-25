@@ -15,6 +15,7 @@ import openfl.text.engine.FontPosture;
 import openfl.text.engine.FontWeight;
 import openfl.text.engine.GraphicElement;
 import openfl.text.engine.GroupElement;
+import openfl.text.engine.Kerning;
 import openfl.text.engine.LigatureLevel;
 import openfl.text.engine.LineJustification;
 import openfl.text.engine.SpaceJustifier;
@@ -124,6 +125,13 @@ class TextLineTest extends EngineTest
 		common.ligatureLevel = LigatureLevel.COMMON;
 		assertNumbers([0, 11.54, 18.92, 26.3, 32.7, 42.54, 53.24, 58.44, 71.74], getXs(make(new TextElement("office AV", none))));
 		assertNumbers([0, 11.54, 18.22, 24.9, 31.58, 41.42, 52.12, 57.32, 70.62], getXs(make(new TextElement("office AV", common))));
+	}
+
+	public function test_kerning()
+	{
+		var off = format();
+		off.kerning = Kerning.OFF;
+		assertNumbers([14.1, 13.5, 14.1, 12.26, 11.54], getWidths(make(new TextElement("AVATo", off))));
 	}
 
 	public function test_atomIndexes()
