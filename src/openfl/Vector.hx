@@ -731,6 +731,15 @@ abstract Vector<T>(IVector<T>)
 		return new ObjectVector<Any>(length, fixed, cast array, true);
 	}
 
+	#if !haxe4
+	// Object is no Any for Haxe 3
+	@:to #if (!js && !flash) inline #end private static function toUtilsObjectVector(t:IVector<openfl.utils.Object>, length:Int, fixed:Bool,
+			array:Array<openfl.utils.Object>):ObjectVector<openfl.utils.Object>
+	{
+		return new ObjectVector<openfl.utils.Object>(length, fixed, cast array, true);
+	}
+	#end
+
 	@:to #if (!js && !flash) inline #end private static function toBoolVector<T:Bool>(t:IVector<T>, length:Int, fixed:Bool, array:Array<T>):BoolVector
 	{
 		return new BoolVector(length, fixed, cast array);
