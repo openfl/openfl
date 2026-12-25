@@ -20,9 +20,11 @@ import openfl.utils.IDataInput;
 	complete events as the data comes. Problems on the way are given to
 	`reportError()`.
 
-	_OpenFL target support:_ File promises are not supported, except when
-	targeting AIR. The interface is available so that code which implements it
-	compiles; `Clipboard.supportsFilePromise` tells whether it is of use.
+	`Loader.loadFilePromise()` loads the data of a file promise too, on every
+	target.
+
+	_OpenFL target support:_ File promises cannot be dropped or pasted, except
+	when targeting AIR. `Clipboard.supportsFilePromise` tells whether they can.
 **/
 interface IFilePromise
 {

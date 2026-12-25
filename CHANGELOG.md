@@ -58,12 +58,15 @@ Changelog
 - Added `start2()`, `selectPaperSize()`, `printableArea`, and more members to `PrintJob`.
 - Added `parameters` and `requestedContentParent` to `LoaderContext`.
 - Added `actionScriptVersion`, `swfVersion`, `childSandboxBridge`, and `parentSandboxBridge` to `LoaderInfo`.
+- Added `loadFilePromise()` to `Loader`.
 - Added `registerCursor()` and `unregisterCursor()` to `Mouse`, with `MouseCursorData`. Requires Lime 8.4.
 - Added key codes for remote controls and television sets to `Keyboard`, and `KeyboardType`.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
 - Fixed `videoCodec` on `NetStream`, which was named `videoCode` by mistake. The old name still works, but is deprecated.
+- Fixed `close()` on `Loader`, which only logged that it is not implemented. It now ends the load in progress, without more events.
+- Fixed `unload()` on `Loader` doing nothing when the content arrived after an earlier `unload()`.
 - Fixed `readMultiByte()` and `writeMultiByte()` on `ByteArray`, `FileStream`, and `Socket` to use the requested character set, instead of always using UTF-8.
 - Fixed AMF data written by `ByteArray`, `SharedObject`, and `Socket` to match Flash, including references, vectors, dictionaries, and typed objects.
 - Fixed `SharedObject` to write the same files as Flash when `objectEncoding` is `AMF0` or `AMF3`. Files written by older versions may still be read.

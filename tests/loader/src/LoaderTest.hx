@@ -1,5 +1,6 @@
 package;
 
+import haxe.Timer;
 import openfl.display.BitmapData;
 #if !flash
 import openfl.display.IDisplayObjectLoader;
@@ -443,10 +444,178 @@ class LoaderTest extends Test
 		Assert.isTrue(true);
 	}
 
-	public function test_close()
+	// The events of a load, in the order in which they come
+	private static function eventsOf(loader:Loader):Array<String>
 	{
-		Assert.isTrue(true);
+		var log:Array<String> = [];
+		var types:Array<String> = [Event.OPEN, ProgressEvent.PROGRESS, Event.COMPLETE, Event.UNLOAD, IOErrorEvent.IO_ERROR];
+		for (type in types)
+		{
+			loader.contentLoaderInfo.addEventListener(type, function(event:Event) log.push(event.type));
+		}
+		return log;
 	}
+
+	@:timeout(5000)
+	public function test_close(async:Async)
+	{
+		// a picture that is not there: a load that is not closed ends with an error
+		var request = new URLRequest("not-there.png");
+		var closed = new Loader();
+		var closedLog = eventsOf(closed);
+		closed.load(request);
+		closed.close();
+		Assert.isNull(closed.contentLoaderInfo.url);
+		Assert.isNull(closed.contentLoaderInfo.contentType);
+		Assert.isNull(closed.content);
+		Assert.equals(0, closed.numChildren);
+
+		// in its own open event, which AIR dispatches once a file is there: tried with a server, it is the only event then too
+		var opened = new Loader();
+		var openedLog = eventsOf(opened);
+		opened.contentLoaderInfo.addEventListener(Event.OPEN, function(_) opened.close());
+		opened.load(request);
+
+		// closed, then used again: there is nothing to unload
+		var again = new Loader();
+		var againLog = eventsOf(again);
+		again.load(request);
+		again.close();
+		again.loadBytes(image());
+
+		// content from bytes comes all the same
+		var bytes = new Loader();
+		var bytesLog = eventsOf(bytes);
+		bytes.loadBytes(image());
+		#if flash
+		Assert.equals(2029, idOf(bytes.close));
+		#else
+		bytes.close();
+		#end
+
+		#if sys
+		// Run by hxp alone, there is no Application, and Lime loads nothing without one
+		if (lime.app.Application.current == null)
+		{
+			async.done();
+			return;
+		}
+		#end
+
+		var other = new Loader();
+		other.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR, function(_)
+		{
+			Timer.delay(function()
+			{
+				// Flash dispatches the open event later than OpenFL does, which comes from load() itself
+				Assert.equals(#if flash "" #else "open" #end, closedLog.join(","));
+				#if !flash
+				Assert.equals("open", openedLog.join(","));
+				#end
+				Assert.isTrue(againLog.indexOf(Event.COMPLETE) != -1);
+				Assert.equals(-1, againLog.indexOf(Event.UNLOAD));
+				Assert.equals(-1, againLog.indexOf(IOErrorEvent.IO_ERROR));
+				Assert.equals(1, again.numChildren);
+				Assert.isTrue(bytesLog.indexOf(Event.COMPLETE) != -1);
+				Assert.equals(1, bytes.numChildren);
+
+				// with nothing in progress, Flash throws an error and OpenFL, which never did, does nothing
+				#if flash
+				Assert.equals(2029, idOf(closed.close));
+				Assert.equals(2029, idOf(other.close));
+				Assert.equals(2029, idOf(new Loader().close));
+				#else
+				bytes.close();
+				other.close();
+				new Loader().close();
+				Assert.equals(1, bytes.numChildren);
+				#end
+				async.done();
+			}, 100);
+		});
+		other.load(request);
+	}
+
+	#if !flash
+	public function test_close_progress()
+	{
+		var slow = new SlowLoader();
+		Loader.registerLoader(slow);
+		slow.context = new LoaderContext();
+		var request = new URLRequest("image.png");
+		var loader = new Loader();
+		var log = eventsOf(loader);
+		var info = loader.contentLoaderInfo;
+
+		loader.load(request, slow.context);
+		slow.promise.progress(3, 10);
+		Assert.equals("open,progress", log.join(","));
+		loader.close();
+		slow.promise.progress(6, 10);
+		slow.promise.complete(new Sprite());
+		Assert.equals("open,progress", log.join(","));
+		Assert.isNull(loader.content);
+		Assert.isNull(info.content);
+		Assert.isNull(info.url);
+
+		// an error that comes after close()
+		slow.promise = new Promise();
+		loader.load(request, slow.context);
+		loader.close();
+		slow.promise.error("late");
+		Assert.equals("open,progress,open", log.join(","));
+
+		// the load after a closed one is another, and only the last one has events
+		var first = slow.promise = new Promise();
+		loader.load(request, slow.context);
+		loader.close();
+		slow.promise = new Promise();
+		loader.load(request, slow.context);
+		Assert.equals("image.png", info.url);
+		first.progress(1, 2);
+		first.complete(new Sprite());
+		Assert.isNull(loader.content);
+		slow.promise.complete(new Sprite());
+		Assert.notNull(loader.content);
+		Assert.equals("open,progress,open,open,open,complete", log.join(","));
+
+		// too late
+		loader.close();
+		Assert.notNull(loader.content);
+		Assert.equals("image.png", info.url);
+		loader.unload();
+		Assert.isNull(loader.content);
+		Assert.equals("unload", log.pop());
+
+		// an error ends a load too
+		slow.promise = new Promise();
+		loader.load(request, slow.context);
+		slow.promise.error("broken");
+		loader.close();
+		Assert.equals("image.png", info.url);
+	}
+
+	public function test_close_bytes()
+	{
+		// loadBytes() while a load is in progress: close() ends the load alone, and unload() still removes the content
+		var slow = new SlowLoader();
+		Loader.registerLoader(slow);
+		slow.context = new LoaderContext();
+		var loader = new Loader();
+		loader.load(new URLRequest("image.png"), slow.context);
+		var first = slow.promise;
+		slow.promise = new Promise();
+		loader.loadBytes(image(), slow.context);
+		loader.close();
+		first.complete(new Sprite());
+		Assert.isNull(loader.content);
+		slow.promise.complete(new Sprite());
+		Assert.equals(1, loader.numChildren);
+		loader.unload();
+		Assert.equals(0, loader.numChildren);
+		Assert.isNull(loader.content);
+	}
+	#end
 
 	public function test_load()
 	{
