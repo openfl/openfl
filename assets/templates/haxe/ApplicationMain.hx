@@ -103,6 +103,11 @@ class ApplicationMain
 		}
 
 		app.createWindow(attributes);
+		#if ((lime >= "8.4.0") && lime_cffi && sys && !macro)
+		// Lime tells the user why there is no window, and ends the application. Its exec() would do that after the preloader
+		// has used the window
+		if (app.window.id == -1) @:privateAccess app.__failFirstWindow();
+		#end
 		#if (linux && sys)
 		var iconPath = lime.system.System.applicationDirectory + "/icon.png";
 		if (sys.FileSystem.exists(iconPath))

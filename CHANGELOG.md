@@ -75,6 +75,7 @@ Changelog
 - Fixed volume and pan of `SoundChannel` and `SoundMixer` to match Flash. Volumes above `1.0` now make sounds louder.
 - Fixed exception when a `SampleDataEvent.SAMPLE_DATA` listener provides fewer than 2048 samples. The sound ends after playing them, like in Flash.
 - Fixed `play()` on `Sound` throwing an error on HashLink when `SampleDataEvent.SAMPLE_DATA` generates the audio and there is no audio device.
+- Fixed native applications crashing with Lime 8.4 when the system can open no window for them. They end with a message that says why.
 - Fixed radial gradients drawn as circles instead of ellipses on HTML5 target.
 - Fixed `Program3D` with multiple GLSL samplers reading the same texture. Each sampler reads the texture with the number in its name. A program with only one sampler still reads texture `0`.
 - Fixed uploading a part of a `VertexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startVertex`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
