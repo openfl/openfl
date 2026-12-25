@@ -72,7 +72,6 @@ Changelog
 - Fixed `driverInfo` on `Context3D` to be `Disposed` after the context is disposed, like Flash.
 - Fixed `Context3D` ignoring a change of depth and stencil or anti-aliasing when rendering to the same texture again, and rendering to the wrong texture after another one is created for rendering.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
-- Fixed updating `contentsScaleFactor` on `Stage` and the size of `Stage3D` when a window moves to a screen with a different scale.
 - Fixed negative `width` and `height` on `TextField`, which are now ignored.
 - Fixed `textWidth` on `TextField` including indents and margins.
 - Fixed width of `TextField` with `autoSize` ignoring `rightMargin` of its `TextFormat`.
@@ -87,7 +86,15 @@ Changelog
 - Fixed old bytes in `ByteArray` coming back after `clear()` when it is made longer again.
 - Fixed `os` on `Capabilities` starting a new process on Linux every time that it is read.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_.
-- Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.4.0.
+- Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.5.0.
+
+9.5.3 (12/24/2026)
+------------------
+
+- Fixed a warning that Lime 8.4 may not be compatible with OpenFL.
+- Fixed rendering at the wrong size when the scale of a window changes with Lime 8.4, such as when it is moved to a display with a different scale.
+- Fixed `Stage3D` and `Context3D` keeping their old size when the scale of a window changes.
+- Fixed `contentsScaleFactor` on `Stage` not being updated when the scale of a window changes.
 
 9.5.2 (05/13/2026)
 ------------------
