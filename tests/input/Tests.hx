@@ -7,6 +7,7 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new ActivityEventTest());
+		runner.addCase(new GameInputDeviceTest());
 		runner.addCase(new GameInputEventTest());
 		runner.addCase(new GestureEventTest());
 		#if (lime && !flash)

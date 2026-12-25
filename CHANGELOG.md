@@ -59,6 +59,7 @@ Changelog
 - Added `parameters` and `requestedContentParent` to `LoaderContext`.
 - Added `actionScriptVersion`, `swfVersion`, `childSandboxBridge`, and `parentSandboxBridge` to `LoaderInfo`.
 - Added `registerCursor()` and `unregisterCursor()` to `Mouse`, with `MouseCursorData`. Requires Lime 8.4.
+- Added `rumble()` to `GameInputDevice`. Requires Lime 8.3.
 - Added key codes for remote controls and television sets to `Keyboard`, and `KeyboardType`.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
