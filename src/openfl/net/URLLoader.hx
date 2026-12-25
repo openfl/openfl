@@ -433,7 +433,12 @@ class URLLoader extends EventDispatcher
 			}
 			else if ((request.data is Bytes))
 			{
-				__httpRequest.data = request.data;
+				var bytes:Bytes = request.data;
+				#if (js && html5)
+				// Lime sends the whole buffer, and that of a ByteArray may have room behind its end
+				if (bytes.getData().byteLength > bytes.length) bytes = bytes.sub(0, bytes.length);
+				#end
+				__httpRequest.data = bytes;
 			}
 			else
 			{

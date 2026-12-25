@@ -10,6 +10,7 @@ import openfl.net.URLRequest;
 import openfl.net.URLRequestDefaults;
 import openfl.net.URLRequestHeader;
 import openfl.net.URLRequestMethod;
+import openfl.utils.ByteArray;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -95,6 +96,26 @@ class URLRequestAuthenticateTest extends Test
 		// The next load may have another URL
 		request.url = "http://127.0.0.1:1/";
 		request.data = null;
+	}
+
+	@:timeout(10000)
+	public function test_login_bytes(async:Async):Void
+	{
+		if (!start(async)) return;
+		server.protect(BASIC, LOGIN);
+		URLRequestDefaults.setLoginCredentialsForHost(host(), "u", "p");
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes("some ");
+		bytes.writeUTFBytes("bytes");
+		var request = new URLRequest(server.url);
+		request.method = URLRequestMethod.POST;
+		request.data = bytes;
+		load(request, [], function()
+		{
+			// No more than that, though a ByteArray may have room for more
+			Assert.equals("some bytes", server.body);
+			async.done();
+		});
 	}
 
 	@:timeout(10000)
