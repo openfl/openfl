@@ -77,7 +77,7 @@ Changelog
 - Fixed width of `TextField` with `autoSize` ignoring `rightMargin` of its `TextFormat`.
 - Fixed selection of `TextField` following the mouse after `MouseEvent.MOUSE_UP` propagation is stopped, and getting lost after double-click.
 - Fixed `TextField` without focus scrolling when its text is set. It still scrolls to text that is added with `appendText()` or `htmlText +=`.
-- Fixed letters of some fonts being too wide at small sizes in `TextField` with Lime 8.4.
+- Fixed uneven spaces between letters at small sizes in `TextField` on native targets for fonts without hints, such as many pixel fonts. Lines of text in these fonts may be up to 10% narrower or wider.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed `enumerateFonts()` on `Font` skipping some file types and default fonts.
 - Fixed names of default fonts of the system, like "Arial", using the `_serif` font in `TextField` on native targets.
