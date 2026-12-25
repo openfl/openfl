@@ -415,6 +415,8 @@ import js.html.CanvasRenderingContext2D;
 			shaderBuffer.update(cast shader);
 
 			__commands.beginShaderFill(shaderBuffer);
+
+			__visible = true;
 			#end
 		}
 	}

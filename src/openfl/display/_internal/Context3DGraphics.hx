@@ -65,6 +65,7 @@ class Context3DGraphics
 		var tileTransform = Matrix.__pool.get();
 
 		var bitmap:BitmapData = null;
+		var hasShaderFill = false;
 		var bitmapMatrix:Matrix = null;
 
 		var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
@@ -187,15 +188,18 @@ class Context3DGraphics
 					var c = data.readBeginBitmapFill();
 					bitmap = c.bitmap;
 					bitmapMatrix = c.matrix;
+					hasShaderFill = false;
 
 				case BEGIN_GRADIENT_FILL:
 					bitmap = null;
 					bitmapMatrix = null;
+					hasShaderFill = false;
 					data.skip(type);
 
 				case BEGIN_FILL:
 					bitmap = null;
 					bitmapMatrix = null;
+					hasShaderFill = false;
 					data.skip(type);
 
 				case BEGIN_SHADER_FILL:
@@ -204,6 +208,7 @@ class Context3DGraphics
 
 					bitmap = null;
 					bitmapMatrix = null;
+					hasShaderFill = (shaderBuffer != null);
 
 					if (shaderBuffer != null)
 					{
@@ -463,7 +468,7 @@ class Context3DGraphics
 					buildDrawTrianglesBuffer(tempVerticesVector, tempIndicesVector, null, NONE);
 
 				case DRAW_RECT:
-					if (bitmap != null)
+					if (bitmap != null || hasShaderFill)
 					{
 						var c = data.readDrawRect();
 
@@ -490,6 +495,7 @@ class Context3DGraphics
 				case END_FILL:
 					bitmap = null;
 					bitmapMatrix = null;
+					hasShaderFill = false;
 
 				default:
 					data.skip(type);
@@ -1006,7 +1012,11 @@ class Context3DGraphics
 							bitmapMatrix = null;
 
 						case DRAW_QUADS:
-							if (bitmap != null || fill != null)
+							if (bitmap == null && shaderBuffer == null && fill == null)
+							{
+								data.skip(type);
+							}
+							else
 							{
 								var c = data.readDrawQuads();
 								var rects = c.rects;
@@ -1137,7 +1147,7 @@ class Context3DGraphics
 						case DRAW_RECT:
 							var c = data.readDrawRect();
 
-							if (bitmap != null)
+							if (bitmap != null || shaderBuffer != null)
 							{
 								renderDrawTriangles(8, 6, 0, NONE);
 							}
