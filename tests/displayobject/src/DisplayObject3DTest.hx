@@ -1317,7 +1317,12 @@ class DisplayObject3DTest extends Test
 		var leaning = new Bitmap(new BitmapData(100, 100, false, 0));
 		Lib.current.addChild(leaning);
 		leaning.rotationY = 30;
-		leaning.width = leaning.width / 2;
+		Assert.equals(30.0, leaning.rotationY);
+		// AIR 32 gives 65 and then 19
+		var width = leaning.width;
+		Assert.floatEquals(66, width, 2);
+		leaning.width = width / 2;
+		Assert.floatEquals(19, leaning.width, 1);
 		Assert.floatEquals(49.10660535, leaning.rotationY, 1e-4);
 		Assert.floatEquals(0.6614378, leaning.scaleX, 1e-6);
 		Lib.current.removeChild(leaning);

@@ -272,9 +272,19 @@ class StereoPanTest extends Test
 	public function test_play()
 	{
 		AudioManager.context = null;
-		var channel = Sound.fromAudioBuffer(buffer(1)).play(0, 0, new SoundTransform(0.5, 0.6));
-		Assert.floatEquals(0.6, channel.__audioSource.position.x);
-		Assert.floatEquals(-0.8, channel.__audioSource.position.z);
+		for (pan in [0.6, -0.6, 0.28, 0.6])
+		{
+			var channel = Sound.fromAudioBuffer(buffer(1)).play(0, 0, new SoundTransform(0.5, pan));
+			var position = channel.__audioSource.position;
+			var depth = pan == 0.28 ? 0.96 : 0.8;
+			var square = Math.pow(pan, 2);
+			Assert.floatEquals(1 - depth * depth, square, "the square of " + pan);
+			Assert.floatEquals(depth, Math.sqrt(1 - square), "the root for " + pan);
+			var source = @:privateAccess channel.__audioSource.__backend.handle != null ? " with a source" : " without a source";
+			Assert.floatEquals(pan, position.x, "x of " + pan + source);
+			Assert.floatEquals(-depth, position.z, "z of " + pan + source);
+			channel.stop();
+		}
 	}
 
 	public function test_transformAfterTheEnd()
