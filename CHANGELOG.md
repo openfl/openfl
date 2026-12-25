@@ -40,6 +40,7 @@ Changelog
 - Added instanced drawing with `createVertexBufferForInstances()` and `drawTrianglesInstanced()` to `Context3D`, and support for the `iid` register in AGAL. Requires OpenGL 3.3, OpenGL ES 3.0, or WebGL. `profile` on `Context3D` is now `STANDARD_EXTENDED` if a program requests that profile, and the GPU supports it.
 - Added `Context3DIndexBufferFormat` and a `bufferFormat` parameter for `createIndexBuffer()` on `Context3D` to use 32-bit indices, for meshes with more than 65536 vertices.
 - Added `pixelDissolve()` and `copyPixelsToByteArray()` to `BitmapData`.
+- Added `restoreImage()` to `BitmapData` to read the pixels back after `disposeImage()`, or from `BitmapData.fromTexture()`.
 - Added `JPEGXREncoderOptions`, but `encode()` on `BitmapData` does not support it.
 - Added `HIGH_8X8`, `HIGH_16X16`, and their linear variants to `StageQuality`, `ENHANCED` to `Context3DProfile`, and `D_PAD` to `KeyLocation`. A `switch` over one of these without a `default` case must be updated.
 - Added `Collator`, `NumberFormatter`, `CurrencyFormatter`, and `StringTools` to `openfl.globalization`, and support for `DateTimeFormatter` on native targets.

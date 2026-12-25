@@ -1,0 +1,221 @@
+package;
+
+import utest.Assert;
+import utest.Test;
+#if !flash
+import openfl.Lib;
+import openfl.display.BitmapData;
+import openfl.display.Shape;
+import openfl.display3D.Context3D;
+import openfl.geom.Rectangle;
+#end
+
+class BitmapDataRestoreImageTest extends Test
+{
+	#if flash
+	public function test_flash()
+	{
+		Assert.pass();
+	}
+	#else
+	private var context:Context3D;
+
+	// Two rows and three columns, all of them different, with colors that multiplying by the alpha does not change
+	private static var PIXELS:Array<Int> = [0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0x80FFFFFF, 0x00000000, 0xFF123456];
+
+	public function setup():Void
+	{
+		context = Lib.current.stage != null ? Lib.current.stage.context3D : null;
+	}
+
+	private function skip():Bool
+	{
+		if (context != null) return false;
+		Assert.pass();
+		return true;
+	}
+
+	private function create(transparent:Bool = true):BitmapData
+	{
+		var bitmapData = new BitmapData(3, 2, transparent, 0);
+		for (i in 0...6)
+		{
+			bitmapData.setPixel32(i % 3, Std.int(i / 3), PIXELS[i]);
+		}
+		return bitmapData;
+	}
+
+	// Only the texture has the pixels then
+	private function moveToTexture(bitmapData:BitmapData):Void
+	{
+		bitmapData.disposeImage();
+		bitmapData.getTexture(context);
+		Assert.isNull(bitmapData.image);
+		Assert.equals(0, bitmapData.getPixel32(0, 0));
+	}
+
+	private function pixels(bitmapData:BitmapData):String
+	{
+		return [
+			for (y in 0...bitmapData.height)
+				[for (x in 0...bitmapData.width) StringTools.hex(bitmapData.getPixel32(x, y), 8)].join(" ")
+		].join(", ");
+	}
+
+	public function test_imageThatIsStillThere()
+	{
+		// Without a texture, disposeImage() has not freed the image yet
+		var bitmapData = create();
+		bitmapData.disposeImage();
+		Assert.isFalse(bitmapData.readable);
+		bitmapData.restoreImage();
+		Assert.isTrue(bitmapData.readable);
+		Assert.equals("FFFF0000 FF00FF00 FF0000FF, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+
+		// Nothing to do
+		bitmapData.restoreImage();
+		Assert.isTrue(bitmapData.readable);
+		Assert.equals("FFFF0000 FF00FF00 FF0000FF, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+	}
+
+	public function test_afterDispose()
+	{
+		var bitmapData = create();
+		bitmapData.dispose();
+		bitmapData.restoreImage();
+		Assert.isFalse(bitmapData.readable);
+		Assert.isNull(bitmapData.image);
+	}
+
+	public function test_pixels()
+	{
+		if (skip()) return;
+
+		var bitmapData = create();
+		moveToTexture(bitmapData);
+		bitmapData.restoreImage();
+		Assert.isTrue(bitmapData.readable);
+		Assert.equals("FFFF0000 FF00FF00 FF0000FF, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+		Assert.equals(0, @:privateAccess context.gl.getError());
+
+		// and once more
+		moveToTexture(bitmapData);
+		bitmapData.restoreImage();
+		Assert.equals("FFFF0000 FF00FF00 FF0000FF, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+	}
+
+	public function test_opaque()
+	{
+		if (skip()) return;
+
+		var bitmapData = create(false);
+		moveToTexture(bitmapData);
+		bitmapData.restoreImage();
+		Assert.isFalse(bitmapData.image.transparent);
+		bitmapData.setPixel32(0, 0, 0x00102030);
+		Assert.equals("FF102030 FF00FF00 FF0000FF", pixels(bitmapData).split(", ")[0]);
+	}
+
+	public function test_drawnOnTheGPU()
+	{
+		if (skip()) return;
+
+		var bitmapData = create();
+		moveToTexture(bitmapData);
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF8000);
+		shape.graphics.drawRect(1, 1, 1, 1);
+		bitmapData.draw(shape);
+		bitmapData.restoreImage();
+		Assert.equals("FFFF0000 FF00FF00 FF0000FF, 80FFFFFF FFFF8000 FF123456", pixels(bitmapData));
+	}
+
+	public function test_changesAfterwards()
+	{
+		if (skip()) return;
+
+		var bitmapData = create();
+		moveToTexture(bitmapData);
+		bitmapData.restoreImage();
+
+		// The texture gets them
+		bitmapData.setPixel32(0, 0, 0xFFABCDEF);
+		moveToTexture(bitmapData);
+		bitmapData.restoreImage();
+		Assert.equals("FFABCDEF FF00FF00 FF0000FF, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+
+		// and those of fillRect(), which fills a texture that has been rendered to without the image
+		bitmapData.fillRect(new Rectangle(1, 0, 2, 1), 0xFF808080);
+		Assert.equals("FFABCDEF FF808080 FF808080, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+		moveToTexture(bitmapData);
+		bitmapData.restoreImage();
+		Assert.equals("FFABCDEF FF808080 FF808080, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+
+		// also after another change that the texture does not have yet
+		bitmapData.setPixel32(2, 1, 0xFFFFFFFF);
+		bitmapData.fillRect(new Rectangle(0, 0, 1, 2), 0xFF000000);
+		Assert.equals("FF000000 FF808080 FF808080, FF000000 00000000 FFFFFFFF", pixels(bitmapData));
+		moveToTexture(bitmapData);
+		bitmapData.restoreImage();
+		Assert.equals("FF000000 FF808080 FF808080, FF000000 00000000 FFFFFFFF", pixels(bitmapData));
+	}
+
+	public function test_fromTexture()
+	{
+		if (skip()) return;
+
+		var texture = context.createRectangleTexture(3, 2, BGRA, true);
+		texture.uploadFromBitmapData(create());
+		var bitmapData = BitmapData.fromTexture(texture);
+		Assert.isFalse(bitmapData.readable);
+		bitmapData.restoreImage();
+		Assert.isTrue(bitmapData.readable);
+		Assert.equals("FFFF0000 FF00FF00 FF0000FF, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+		texture.dispose();
+	}
+
+	@:access(openfl.display3D.Context3D)
+	@:access(openfl.display3D.textures.TextureBase)
+	public function test_textureThatCannotBeRead()
+	{
+		if (skip()) return;
+
+		// OpenGL does not read an empty texture, as it does not read a compressed one
+		var texture = context.createTexture(4, 4, BGRA, false);
+		var gl = context.gl;
+		context.__bindGLTexture2D(texture.__textureID);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+		context.__bindGLTexture2D(null);
+		var bitmapData = BitmapData.fromTexture(texture);
+		bitmapData.restoreImage();
+		Assert.isFalse(bitmapData.readable);
+		Assert.isNull(bitmapData.image);
+		texture.dispose();
+	}
+
+	public function test_renderTarget()
+	{
+		if (skip()) return;
+
+		// Rendering goes on where it was
+		var target = context.createRectangleTexture(4, 4, BGRA, true);
+		context.setRenderToTexture(target);
+		context.clear(1, 0, 0, 1);
+		var bitmapData = create();
+		moveToTexture(bitmapData);
+		bitmapData.restoreImage();
+		context.clear(0, 1, 0, 1);
+		context.setRenderToBackBuffer();
+		Assert.equals("FFFF0000 FF00FF00 FF0000FF, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+
+		moveToTexture(bitmapData);
+		bitmapData.restoreImage();
+		Assert.equals("FFFF0000 FF00FF00 FF0000FF, 80FFFFFF 00000000 FF123456", pixels(bitmapData));
+
+		var drawn = BitmapData.fromTexture(target);
+		drawn.restoreImage();
+		Assert.equals(0xFF00FF00, drawn.getPixel32(3, 3));
+		target.dispose();
+	}
+	#end
+}

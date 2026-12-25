@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.Context3DShaderRunner;
 import openfl.display._internal.IBitmapDrawableType;
 import openfl.display._internal.PerlinNoise;
 import openfl.display3D._internal.GLFramebuffer;
@@ -892,11 +893,68 @@ class BitmapData implements IBitmapDrawable
 		has been created internally.
 
 		`BitmapData.disposeImage()` will immediately change the value of
-		the `readable` property to `false`.
+		the `readable` property to `false`. Call `restoreImage()` to get the
+		pixels back.
 	**/
 	@:beta public function disposeImage():Void
 	{
 		readable = false;
+	}
+
+	/**
+		Copies the pixels of a hardware-only bitmap image from its hardware texture
+		back to a Lime image buffer, and changes the value of the `readable`
+		property to `true`. This is the reverse of `disposeImage()`, and also works
+		for a bitmap image from `BitmapData.fromTexture()`.
+
+		The copy has what the texture contains now. It does not change if the
+		texture is rendered to later.
+
+		This method waits until the hardware has finished drawing, so avoid calling
+		it on every frame. The colors of pixels that are partly transparent may
+		differ slightly from the original ones, because the texture stores them
+		multiplied by their alpha.
+
+		If the pixels cannot be read, such as when the bitmap image has been
+		disposed or the texture is compressed, `readable` stays `false`.
+
+		This method is not supported by the Flash target.
+
+		@see `BitmapData.readable`
+	**/
+	@:beta public function restoreImage():Void
+	{
+		#if lime
+		if (readable || !__isValid) return;
+
+		// The image is still there until the texture has been created
+		if (image == null)
+		{
+			var context = __texture != null ? __texture.__context : null;
+			if (context == null || context.__stage == null) return;
+
+			var contextStage = context.__stage.__beginContext();
+			var gl = context.gl;
+			context.__bindGLFramebuffer(__texture.__getGLFramebuffer(false, 0, 0));
+
+			if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) == gl.FRAMEBUFFER_COMPLETE)
+			{
+				__dropOtherTextures();
+				image = Context3DShaderRunner.readImage(context, __texture, width, height, transparent);
+				image.transparent = transparent;
+				#if sys
+				image.format = BGRA32;
+				#end
+				// The texture has these pixels already
+				__textureVersion = image.version;
+			}
+
+			Stage.__endContext(contextStage);
+			if (image == null) return;
+		}
+
+		readable = true;
+		#end
 	}
 
 	/**
@@ -1380,6 +1438,16 @@ class BitmapData implements IBitmapDrawable
 	**/
 	public function fillRect(rect:Rectangle, color:Int):Void
 	{
+		#if lime
+		if (rect != null && readable && image != null && __texture != null && __texture.__glFramebuffer != null)
+		{
+			// The texture is filled below, and the image has the same pixels, so it is only uploaded for earlier changes
+			var isUploaded = image.version <= __textureVersion;
+			__fillRect(rect, color, false);
+			if (isUploaded) __textureVersion = image.version;
+		}
+		#end
+
 		__fillRect(rect, color, true);
 	}
 
