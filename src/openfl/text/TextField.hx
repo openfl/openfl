@@ -1197,11 +1197,12 @@ class TextField extends InteractiveObject
 
 		// TODO: Handle START and END based on language (don't assume LTR)
 
+		var rightMargin = __textFormat.rightMargin != null ? __textFormat.rightMargin : 0;
 		var margin = switch (__textFormat.align)
 		{
 			case LEFT, JUSTIFY, START: 2;
-			case RIGHT, END: (__textEngine.width - lineWidth) - 2;
-			case CENTER: (__textEngine.width - lineWidth) / 2;
+			case RIGHT, END: (__textEngine.width - rightMargin - lineWidth) - 2;
+			case CENTER: (__textEngine.width - rightMargin - lineWidth) / 2;
 		}
 
 		return new TextLineMetrics(margin, lineWidth, lineHeight, ascender, descender, leading);

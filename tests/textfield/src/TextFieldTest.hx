@@ -427,6 +427,91 @@ class TextFieldTest extends Test
 		Assert.equals(1, textField.scrollV);
 	}
 
+	#if !flash
+	@:access(openfl.text.TextField)
+	public function test_textBoundsIncludeIndents()
+	{
+		// textWidth leaves out indents and margins, and what is drawn reaches past them
+		var textField = new TextField();
+		textField.width = 300;
+		textField.multiline = true;
+		textField.defaultTextFormat = new TextFormat("_sans", 12);
+		textField.text = "First line that is longer\nsecond\nx";
+		var textFormat = new TextFormat();
+		textFormat.leftMargin = 20;
+		textFormat.indent = 10;
+		textFormat.blockIndent = 15;
+		textField.setTextFormat(textFormat, 0, 26);
+
+		// the last line begins at the left edge, the first one 45 pixels right of it
+		textField.textWidth;
+		var textEngine = textField.__textEngine;
+		var firstLine = textEngine.layoutGroups[0];
+		Assert.equals(47.0, firstLine.offsetX);
+		Assert.isTrue(textEngine.textBounds.right >= firstLine.offsetX + firstLine.width);
+	}
+
+	public function test_rightMarginWithAutoSize()
+	{
+		for (align in [TextFormatAlign.CENTER, TextFormatAlign.RIGHT])
+		{
+			var textField = new TextField();
+			textField.width = 160;
+			textField.wordWrap = true;
+			textField.multiline = true;
+			textField.autoSize = LEFT;
+			var textFormat = new TextFormat("_sans", 12);
+			textFormat.align = align;
+			textFormat.rightMargin = 20;
+			textField.defaultTextFormat = textFormat;
+			textField.text = "Some text";
+
+			// the margin is no part of the line, which is aligned in the 160 - 20 pixels left of it
+			var metrics = textField.getLineMetrics(0);
+			Assert.isTrue(Math.abs(metrics.width - textField.textWidth) < 1);
+			var expected = align == CENTER ? (140 - metrics.width) / 2 : 140 - metrics.width - 2;
+			Assert.isTrue(Math.abs(metrics.x - expected) < 1);
+
+			var first = textField.getCharBoundaries(0);
+			Assert.isTrue(first == null || Math.abs(first.x - expected) < 2);
+		}
+	}
+
+	#if (lime_cffi && sys)
+	@:access(openfl.text.Font)
+	@:access(openfl.text._internal.TextEngine)
+	public function test_fontFileThatIsMadeLater()
+	{
+		var source:String = null;
+		for (name in ["arial.ttf", "DejaVuSans.ttf", "Arial.ttf"])
+		{
+			var path = lime.system.System.fontsDirectory + "/" + name;
+			if (sys.FileSystem.exists(path)) source = path;
+		}
+		if (source == null)
+		{
+			Assert.pass("No font file to copy");
+			return;
+		}
+
+		var path = "test_font_made_later.ttf";
+		if (sys.FileSystem.exists(path)) sys.FileSystem.deleteFile(path);
+		Assert.isNull(TextEngine.findFont(path));
+		Assert.isNull(TextEngine.findFont(path));
+
+		sys.io.File.copy(source, path);
+		var font = TextEngine.findFont(path);
+		Assert.notNull(font);
+		Font.__registeredFonts.remove(font);
+		try
+		{
+			sys.FileSystem.deleteFile(path);
+		}
+		catch (e:Dynamic) {}
+	}
+	#end
+	#end
+
 	public function test_setScrollVNegative()
 	{
 		var textField = new TextField();
