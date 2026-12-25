@@ -348,7 +348,8 @@ import lime.media.AudioManager;
 		{
 			i--;
 			var channel = __soundChannels[i];
-			if (channel.__audioSource.buffer == buffer)
+			// that of a sound that is still loading has none
+			if (channel.__audioSource != null && channel.__audioSource.buffer == buffer)
 			{
 				channel.stop();
 			}

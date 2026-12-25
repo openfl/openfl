@@ -2,6 +2,7 @@ package openfl.display._internal;
 
 #if !flash
 #if lime
+import lime.graphics.cairo.CairoExtend;
 import lime.graphics.cairo.CairoFilter;
 import lime.graphics.cairo.CairoPattern;
 #end
@@ -40,8 +41,17 @@ class CairoBitmapData
 				pattern.filter = CairoFilter.GOOD;
 			}
 
+			// a smooth pattern would fade out at its edges
+			pattern.extend = CairoExtend.PAD;
+
 			cairo.source = pattern;
+
+			cairo.save();
+			cairo.newPath();
+			cairo.rectangle(0, 0, bitmapData.width, bitmapData.height);
+			cairo.clip();
 			cairo.paint();
+			cairo.restore();
 		}
 		#end
 	}

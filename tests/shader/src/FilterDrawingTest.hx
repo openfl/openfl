@@ -1,0 +1,150 @@
+package;
+
+import openfl.display.BitmapData;
+import openfl.display.Shape;
+import openfl.display.SimpleButton;
+import openfl.display.Sprite;
+import openfl.filters.BitmapFilter;
+import openfl.filters.BlurFilter;
+import openfl.filters.DropShadowFilter;
+import openfl.filters.GlowFilter;
+import utest.Assert;
+import utest.Test;
+
+/**
+	What filters give with the renderer that draws them with shaders. AIR blurs with other weights, but as evenly.
+**/
+class FilterDrawingTest extends Test
+{
+	private static function createSquare(x:Int, y:Int, size:Int, color:Int):Shape
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(color);
+		shape.graphics.drawRect(x, y, size, size);
+		return shape;
+	}
+
+	private static function getAlphas(bitmapData:BitmapData, x:Int, from:Int, to:Int):Array<Int>
+	{
+		return [for (y in from...to) bitmapData.getPixel32(x, y) >>> 24];
+	}
+
+	public function test_blurIsEven()
+	{
+		if (TestDrawing.skip()) return;
+
+		// BitmapData.draw() does not smooth unless it is told to, which is not about filters
+		for (blur in [2, 3, 4, 8])
+		{
+			var container = new Sprite();
+			var square = createSquare(20, 20, 8, 0xFF0000);
+			square.filters = [new BlurFilter(blur, blur, 2)];
+			container.addChild(square);
+
+			var alphas = getAlphas(TestDrawing.draw(container, 48, 48), 24, 4, 44);
+			for (i in 0...20)
+			{
+				Assert.isTrue(Math.abs(alphas[i] - alphas[39 - i]) <= 2, "blur " + blur + ": " + alphas.join(" "));
+			}
+			Assert.isTrue(alphas[15] > 0 && alphas[15] < 128, "blur " + blur + ": " + alphas.join(" "));
+		}
+	}
+
+	public function test_shadowEndsAtItsEdge()
+	{
+		if (TestDrawing.skip()) return;
+
+		// Above a shadow that lies lower there is nothing, whichever part of the filter's result is wanted
+		for (kind in ["shadow", "knockout", "hideObject"])
+		{
+			var container = new Sprite();
+			var square = createSquare(20, 20, 8, 0xFF0000);
+			var filter = new DropShadowFilter(16, 90, 0xFF00FF, 1, 4, 4, 2, 3);
+			filter.knockout = (kind == "knockout");
+			filter.hideObject = (kind == "hideObject");
+			square.filters = [filter];
+			container.addChild(square);
+
+			var bitmapData = TestDrawing.draw(container, 48, 60);
+			Assert.equals([for (y in 14...28) 0].join(" "), getAlphas(bitmapData, 18, 14, 28).join(" "), kind);
+			TestDrawing.equalPixels("ffff00ff", bitmapData, 24, 40);
+			TestDrawing.equalPixels(kind == "shadow" ? "ffff0000" : "00000000", bitmapData, 24, 22);
+		}
+	}
+
+	public function test_noBlur()
+	{
+		if (TestDrawing.skip()) return;
+
+		// AIR 32 gives these pixels. What has no blur has its color, alpha and strength still
+		var distance = 6 * Math.sqrt(2) + 0.01;
+		check("00000000 ffff0000 ffff0000 ffff0000 ff0000ff ff0000ff 00000000", new DropShadowFilter(distance, 45, 0x0000FF, 1, 0, 0));
+		check("00000000 ffff0000 ffff0000 ffff0000 7f0000ff 7f0000ff 00000000", new DropShadowFilter(distance, 45, 0x0000FF, 0.5, 0, 0));
+		check("00000000 ffff0000 ffff0000 ffff0000 3f0000ff 3f0000ff 00000000", new DropShadowFilter(distance, 45, 0x0000FF, 0.5, 0, 0, 0.5));
+		check("00000000 ff80007f ff80007f ffff0000 00000000 00000000 00000000",
+			new DropShadowFilter(distance, 45, 0x0000FF, 0.5, 0, 0, 1, 1, true));
+		check("00000000 00000000 00000000 00000000 7f0000ff 7f0000ff 00000000",
+			new DropShadowFilter(distance, 45, 0x0000FF, 0.5, 0, 0, 1, 1, false, true));
+		check("00000000 00000000 00000000 7f0000ff 7f0000ff 7f0000ff 00000000",
+			new DropShadowFilter(distance, 45, 0x0000FF, 0.5, 0, 0, 1, 1, false, false, true));
+		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", new GlowFilter(0x0000FF, 0.5, 0, 0, 1));
+		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", new GlowFilter(0x0000FF, 0.5, 0, 0, 1, 1, true));
+		check("7f0000ff ffff0000 ffff0000 ffff0000", new GlowFilter(0x0000FF, 0.5, 8, 8, 100));
+	}
+
+	public function test_innerSetLater()
+	{
+		if (TestDrawing.skip()) return;
+
+		var shadow = new DropShadowFilter(6 * Math.sqrt(2) + 0.01, 45, 0x0000FF, 0.5, 0, 0);
+		shadow.inner = true;
+		check("00000000 ff80007f ff80007f ffff0000 00000000 00000000 00000000", shadow);
+		shadow.inner = false;
+		check("00000000 ffff0000 ffff0000 ffff0000 7f0000ff 7f0000ff 00000000", shadow);
+
+		var glow = new GlowFilter(0x0000FF, 0.5, 8, 8, 100);
+		glow.inner = true;
+		check("00000000 ff80007f", glow);
+	}
+
+	private static function check(expected:String, filter:BitmapFilter, ?pos:haxe.PosInfos):Void
+	{
+		var container = new Sprite();
+		var square = createSquare(4, 4, 10, 0xFF0000);
+		square.filters = [filter];
+		container.addChild(square);
+		var bitmapData = TestDrawing.draw(container, 40, 40);
+		var places = [3, 5, 9, 12, 16, 19, 21];
+		var pixels = expected.split(" ");
+		for (i in 0...pixels.length)
+		{
+			TestDrawing.equalPixels(pixels[i], bitmapData, places[i], places[i], false, 1.5, pos);
+		}
+	}
+
+	public function test_filtersOfButton()
+	{
+		if (TestDrawing.skip()) return;
+
+		var up = createSquare(0, 0, 10, 0xFF0000);
+		var button = new SimpleButton(up, up, up, up);
+		button.filters = [new DropShadowFilter(6, 45, 0x0000FF, 1, 0, 0)];
+		var container = new Sprite();
+		container.addChild(button);
+
+		var bitmapData = TestDrawing.draw(container, 40, 40);
+		TestDrawing.equalPixels("ffff0000", bitmapData, 5, 5);
+		TestDrawing.equalPixels("ff0000ff", bitmapData, 12, 12);
+		TestDrawing.equalPixels("00000000", bitmapData, 16, 16);
+
+		button.upState = createSquare(0, 0, 10, 0xFFFF00);
+		bitmapData = TestDrawing.draw(container, 40, 40);
+		TestDrawing.equalPixels("ffffff00", bitmapData, 5, 5);
+		TestDrawing.equalPixels("ff0000ff", bitmapData, 12, 12);
+
+		button.filters = null;
+		bitmapData = TestDrawing.draw(container, 40, 40);
+		TestDrawing.equalPixels("ffffff00", bitmapData, 5, 5);
+		TestDrawing.equalPixels("00000000", bitmapData, 12, 12);
+	}
+}

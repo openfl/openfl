@@ -274,6 +274,8 @@ import lime.math.Vector2;
 	@:noCompletion private var __enableErrorChecking:Bool;
 	@:noCompletion private var __fragmentConstants:Float32Array;
 	@:noCompletion private var __frontBufferTexture:RectangleTexture;
+	// Whether present() was called since the two textures were made
+	@:noCompletion private var __hasFrontBuffer:Bool = false;
 	@:noCompletion private var __instancedArrays:Dynamic;
 	@:noCompletion private var __instanceIDBuffer:GLBuffer;
 	@:noCompletion private var __instanceIDCount:Int = 0;
@@ -338,10 +340,8 @@ import lime.math.Vector2;
 			var extension:Dynamic = gl.getExtension("EXT_texture_filter_anisotropic");
 
 			#if (js && html5)
-			if (extension == null
-				|| !Reflect.hasField(extension, "MAX_TEXTURE_MAX_ANISOTROPY_EXT")) extension = gl.getExtension("MOZ_EXT_texture_filter_anisotropic");
-			if (extension == null
-				|| !Reflect.hasField(extension, "MAX_TEXTURE_MAX_ANISOTROPY_EXT")) extension = gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+			if (extension == null) extension = gl.getExtension("MOZ_EXT_texture_filter_anisotropic");
+			if (extension == null) extension = gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
 			#end
 
 			if (extension != null)
@@ -627,6 +627,7 @@ import lime.math.Vector2;
 
 				__backBufferTexture = createRectangleTexture(width, height, BGRA, true);
 				__frontBufferTexture = createRectangleTexture(width, height, BGRA, true);
+				__hasFrontBuffer = false;
 
 				if (__stage3D.__vertexBuffer == null)
 				{
@@ -1426,7 +1427,8 @@ import lime.math.Vector2;
 	{
 		setRenderToBackBuffer();
 
-		if (__stage3D != null && __backBufferTexture != null)
+		// As in Flash, the picture stays when nothing was cleared or drawn since the last present()
+		if (__stage3D != null && __backBufferTexture != null && (__cleared || !__hasFrontBuffer))
 		{
 			if (!__cleared)
 			{
@@ -1438,6 +1440,7 @@ import lime.math.Vector2;
 			var cacheBuffer = __backBufferTexture;
 			__backBufferTexture = __frontBufferTexture;
 			__frontBufferTexture = cacheBuffer;
+			__hasFrontBuffer = true;
 
 			__state.__primaryGLFramebuffer = __backBufferTexture.__getGLFramebuffer(__state.backBufferEnableDepthAndStencil, __backBufferAntiAlias, 0);
 			__cleared = false;
@@ -2533,7 +2536,10 @@ import lime.math.Vector2;
 		if (__state.renderToTexture != null)
 		{
 			if (#if openfl_disable_context_cache true #else __contextState.renderToTexture != __state.renderToTexture
-				|| __contextState.renderToTextureSurfaceSelector != __state.renderToTextureSurfaceSelector #end)
+				|| __contextState.renderToTextureSurfaceSelector != __state.renderToTextureSurfaceSelector
+				|| __contextState.renderToTextureDepthStencil != __state.renderToTextureDepthStencil
+				|| __contextState.renderToTextureAntiAlias != __state.renderToTextureAntiAlias
+				|| __contextState.__currentGLFramebuffer != __state.renderToTexture.__glFramebuffer #end)
 			{
 				var framebuffer = __state.renderToTexture.__getGLFramebuffer(__state.renderToTextureDepthStencil, __state.renderToTextureAntiAlias,
 					__state.renderToTextureSurfaceSelector);

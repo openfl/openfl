@@ -31,6 +31,7 @@ class CairoDisplayObjectContainer
 			}
 
 			displayObjectContainer.__renderDirty = false;
+			displayObjectContainer.__drawsNothing = false;
 		}
 		else
 		{

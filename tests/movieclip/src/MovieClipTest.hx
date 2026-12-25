@@ -56,6 +56,30 @@ class MovieClipTest extends Test
 		Assert.isTrue(exists);
 	}
 
+	#if !flash
+	public function test_frameScriptOfOneFrame()
+	{
+		var scripts = 0;
+		var clip = new MovieClip();
+		clip.attachTimeline(new OneFrameTimeline(function() scripts++));
+		Assert.equals(0, scripts);
+		for (i in 0...3) @:privateAccess clip.__enterFrame(16);
+		Assert.equals(1, scripts);
+		Assert.isFalse(clip.isPlaying);
+		clip.gotoAndStop(1);
+		Assert.equals(2, scripts);
+
+		// without a script, and without a timeline
+		clip = new MovieClip();
+		clip.attachTimeline(new OneFrameTimeline(null));
+		@:privateAccess clip.__enterFrame(16);
+		clip = new MovieClip();
+		clip.addFrameScript(0, function() scripts++);
+		@:privateAccess clip.__enterFrame(16);
+		Assert.equals(2, scripts);
+	}
+	#end
+
 	public function test_framesLoaded()
 	{
 		// TODO: Confirm functionality
@@ -162,3 +186,15 @@ class MovieClipTest extends Test
 		Assert.notNull(exists);
 	}
 }
+
+#if !flash
+private class OneFrameTimeline extends openfl.display.Timeline
+{
+	public function new(script:Void->Void)
+	{
+		super();
+		scenes = [new openfl.display.Scene("", [], 1)];
+		if (script != null) scripts = [new openfl.display.FrameScript(function(_) script(), 1)];
+	}
+}
+#end

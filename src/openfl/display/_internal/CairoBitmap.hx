@@ -5,6 +5,7 @@ import openfl.display.Bitmap;
 import openfl.display.CairoRenderer;
 import openfl.geom.Matrix;
 #if lime
+import lime.graphics.cairo.CairoExtend;
 import lime.graphics.cairo.CairoFilter;
 import lime.graphics.cairo.CairoPattern;
 #end
@@ -50,7 +51,15 @@ class CairoBitmap
 				var pattern = CairoPattern.createForSurface(surface);
 				pattern.filter = (renderer.__allowSmoothing && bitmap.smoothing) ? CairoFilter.GOOD : CairoFilter.NEAREST;
 
+				// a smooth pattern would fade out at its edges
+				pattern.extend = CairoExtend.PAD;
+
 				cairo.source = pattern;
+
+				cairo.save();
+				cairo.newPath();
+				cairo.rectangle(0, 0, bitmap.__bitmapData.width, bitmap.__bitmapData.height);
+				cairo.clip();
 
 				if (alpha == 1)
 				{
@@ -60,6 +69,8 @@ class CairoBitmap
 				{
 					cairo.paintWithAlpha(alpha);
 				}
+
+				cairo.restore();
 			}
 
 			renderer.__popMaskObject(bitmap);

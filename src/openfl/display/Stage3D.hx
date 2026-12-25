@@ -363,7 +363,7 @@ class Stage3D extends EventDispatcher
 					depth: true,
 					premultipliedAlpha: true,
 					stencil: true,
-					preserveDrawingBuffer: false
+					preserveDrawingBuffer: Reflect.hasField(attributes, "preserveDrawingBuffer") ? attributes.preserveDrawingBuffer : false
 				};
 
 				__webgl = cast __canvas.getContextWebGL(options);

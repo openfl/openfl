@@ -367,8 +367,16 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	{
 		__currentShaderBuffer = null;
 
-		// The shader may have been drawn by another window's renderer since, with its context
-		if (__currentShader == shader && (shader == null || shader.__context == __context3D)) return;
+		// The shader may have been drawn by another window's renderer since, with its context, or another
+		// renderer of this context, such as the one BitmapData.draw() makes, may have set its own program
+		if (__currentShader == shader
+			&& (shader == null
+				|| (shader.__context == __context3D
+					&& __context3D.__state.program == shader.program
+					&& __context3D.__contextState.program == shader.program)))
+		{
+			return;
+		}
 
 		if (__currentShader != null)
 		{
@@ -1055,7 +1063,12 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		var shader = __initShader(shader);
 		setShader(shader);
 		applyAlpha(1);
+		// As in AIR 32, the smoothing of BitmapData.draw() and a low stage quality do not change what a filter
+		// gives. A blur that reads halfway between two pixels needs both of them.
+		var allowSmoothing = __allowSmoothing;
+		__allowSmoothing = true;
 		applyBitmapData(source, smooth);
+		__allowSmoothing = allowSmoothing;
 		applyColorTransform(null);
 		applyMatrix(__getMatrix(source.__renderTransform, AUTO));
 		updateShader();

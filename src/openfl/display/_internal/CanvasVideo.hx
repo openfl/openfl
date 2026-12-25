@@ -24,25 +24,17 @@ class CanvasVideo
 		renderer.__pushMaskObject(video);
 
 		context.globalAlpha = alpha;
-		var scrollRect = video.__scrollRect;
 		var smoothing = video.smoothing;
 
-		renderer.setTransform(video.__worldTransform, context);
+		// With the scrollRect of the video and of its parents, which __pushMaskObject() clips to
+		renderer.setTransform(video.__renderTransform, context);
 
 		if (!smoothing)
 		{
 			context.imageSmoothingEnabled = false;
 		}
 
-		if (scrollRect == null)
-		{
-			context.drawImage(element, 0, 0, video.__width, video.__height);
-		}
-		else
-		{
-			context.drawImage(element, scrollRect.x, scrollRect.y, scrollRect.width, scrollRect.height, scrollRect.x, scrollRect.y, scrollRect.width,
-				scrollRect.height);
-		}
+		context.drawImage(element, 0, 0, video.__width, video.__height);
 
 		if (!smoothing)
 		{

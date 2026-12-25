@@ -36,6 +36,31 @@ class ShaderInputTest extends Test
 		return @:privateAccess graphics.__usedShaderBuffers.first().inputs[0];
 	}
 
+	public function test_trianglesHaveTheColorOfTheirOwner()
+	{
+		if (TestDrawing.skip()) return;
+
+		// Triangles that a shader fills are tinted and transparent as other fills are
+		for (kind in ["triangles", "quads", "rectangle", "circle"])
+		{
+			var shader = new openfl.display.GraphicsShader();
+			shader.data.bitmap.input = new BitmapData(1, 1, true, 0xFFFFFFFF);
+			var shape = new openfl.display.Shape();
+			shape.graphics.beginShaderFill(shader);
+			switch (kind)
+			{
+				case "triangles": shape.graphics.drawTriangles(openfl.Vector.ofArray([0.0, 0, 20, 0, 0, 20]));
+				case "quads": shape.graphics.drawQuads(openfl.Vector.ofArray([0.0, 0, 20, 20]));
+				case "circle": shape.graphics.drawCircle(10, 10, 10);
+				default: shape.graphics.drawRect(0, 0, 20, 20);
+			}
+			shape.transform.colorTransform = new openfl.geom.ColorTransform(1, 0, 0, 0.5);
+			var container = new openfl.display.Sprite();
+			container.addChild(shape);
+			Assert.equals("80ff0000", StringTools.hex(TestDrawing.draw(container, 20, 20).getPixel32(5, 5), 8).toLowerCase(), kind);
+		}
+	}
+
 	public function test_updateGL()
 	{
 		if (openfl.Lib.current.stage == null || openfl.Lib.current.stage.context3D == null)

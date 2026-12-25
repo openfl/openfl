@@ -1,6 +1,7 @@
 package openfl.utils._internal;
 
 #if macro
+import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
@@ -16,8 +17,51 @@ class ShaderMacro
 	private static var __suppressWarning:Array<Class<Dynamic>> = [Expr];
 	#end
 
+	#if (haxe_ver >= 4.3)
+	private static var __metadataRegistered:Bool = false;
+
+	// The names an editor offers after @: in a shader class
+	private static function __registerMetadata():Void
+	{
+		if (__metadataRegistered) return;
+		__metadataRegistered = true;
+
+		for (type in ["Vertex", "Fragment"])
+		{
+			var name = type.toLowerCase();
+			__registerShaderMetadata('gl${type}Source', 'The $name shader, instead of that of the parent class');
+			__registerShaderMetadata('gl${type}Header', 'Code for the #pragma header of the $name shader, after that of the parent class');
+			__registerShaderMetadata('gl${type}Body', 'Code for the #pragma body of the $name shader, after that of the parent class');
+		}
+	}
+
+	private static function __registerShaderMetadata(name:String, doc:String):Void
+	{
+		Compiler.registerCustomMetadata({
+			metadata: ':$name',
+			doc: doc,
+			params: ["GLSL source code"],
+			targets: [ClassField]
+		}, "openfl");
+	}
+	#end
+
+	// Only the exact words are replaced, and drivers may ignore others without an error
+	private static function warnAboutPragma(source:String, type:String, pos:Position):Void
+	{
+		var pragma = ~/#[ \t]*pragma[ \t]*(header|body)\b/;
+		if (pragma.match(stripComments(source)))
+		{
+			Context.warning('"${pragma.matched(0)}" in the $type source is not replaced. Did you mean "#pragma ${pragma.matched(1)}"?', pos);
+		}
+	}
+
 	public static function build():Array<Field>
 	{
+		#if (haxe_ver >= 4.3)
+		__registerMetadata();
+		#end
+
 		var fields = Context.getBuildFields();
 
 		var glFragmentHeader = "";
@@ -105,12 +149,14 @@ class ShaderMacro
 			{
 				glFragmentSource = StringTools.replace(glFragmentSource, "#pragma header", glFragmentHeader);
 				glFragmentSource = StringTools.replace(glFragmentSource, "#pragma body", glFragmentBody);
+				warnAboutPragma(glFragmentSource, "fragment", pos);
 			}
 
 			if (glVertexSource != null && glVertexHeader != null && glVertexBody != null)
 			{
 				glVertexSource = StringTools.replace(glVertexSource, "#pragma header", glVertexHeader);
 				glVertexSource = StringTools.replace(glVertexSource, "#pragma body", glVertexBody);
+				warnAboutPragma(glVertexSource, "vertex", pos);
 			}
 
 			var shaderDataFields:Array<Field> = [];
@@ -224,6 +270,8 @@ class ShaderMacro
 
 			if (StringTools.startsWith(name, "gl_"))
 			{
+				position = regex.matchedPos();
+				lastMatch = position.pos + position.len;
 				continue;
 			}
 
