@@ -13,6 +13,14 @@ import openfl.display.GraphicsShader;
 
 class ShaderTest extends Test
 {
+	#if !flash
+	public function test_numberedLines()
+	{
+		// for the message about a shader that does not compile
+		Assert.equals("1: void main() {\n2: \n3: }", @:privateAccess Shader.__numberLines("void main() {\r\n\n}"));
+	}
+	#end
+
 	public function test_new_()
 	{
 		var shader = new Shader();
@@ -41,7 +49,7 @@ class ShaderTest extends Test
 		renderer.setShader(shader);
 		Assert.isTrue(@:privateAccess context.__contextState.program == shader.program);
 
-		other.setShader(new GraphicsShader());
+		other.setShader(TestShaders.make("constant"));
 		Assert.isFalse(@:privateAccess context.__contextState.program == shader.program);
 
 		renderer.setShader(shader);
