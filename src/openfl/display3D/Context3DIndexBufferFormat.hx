@@ -1,24 +1,30 @@
 package openfl.display3D;
 
+#if !flash
 #if !openfljs
 #if cs
 import openfl.utils._internal.NullUtils;
 #end
 
 /**
-	Defines the values to use for specifying the buffer format.
+	Defines the values to use for specifying the size of the indices in an index buffer.
+
+	Flash Player and AIR have 16-bit indices only, so this class is not available on the
+	Flash target.
 **/
 #if (haxe_ver >= 4.0) enum #else @:enum #end abstract Context3DIndexBufferFormat(Null<Int>)
 {
 	/**
-		Indicates the buffer will contain UInt16 values
-
-		This type is the default value for buffers in `Stage3D`.
+		Each index is a 16-bit unsigned integer, up to 65535. This is the default.
 	**/
 	public var UINT16 = 0;
 
 	/**
-		Indicates the buffer will contain UInt32 values
+		Each index is a 32-bit unsigned integer, so that triangles can use more than 65536
+		vertices. Such a buffer takes twice the memory.
+
+		WebGL 1 and OpenGL ES 2 only have it as an extension. Where that is missing,
+		`createIndexBuffer()` throws an error.
 	**/
 	public var UINT32 = 1;
 
@@ -43,14 +49,12 @@ import openfl.utils._internal.NullUtils;
 	}
 
 	#if cs
-	@:noCompletion @:op(A == B) private static function equals(a:Context3DIndexBufferFormat, b:Context3DIndexBufferFormat):Bool
+	@:op(A == B) private static function equals(a:Context3DIndexBufferFormat, b:Context3DIndexBufferFormat):Bool
 	{
-		return NullUtils.valueEquals(a, b, Int);
+		return NullUtils.intEquals(cast a, cast b);
 	}
-	#end
 
-	#if cs
-	@:noCompletion @:op(A != B) private static function notEquals(a:Context3DIndexBufferFormat, b:Context3DIndexBufferFormat):Bool
+	@:op(A != B) private static inline function notEquals(a:Context3DIndexBufferFormat, b:Context3DIndexBufferFormat):Bool
 	{
 		return !equals(a, b);
 	}
@@ -62,4 +66,5 @@ import openfl.utils._internal.NullUtils;
 	public var UINT16 = "uint16";
 	public var UINT32 = "uint32";
 }
+#end
 #end
