@@ -1,7 +1,9 @@
 package;
 
 import haxe.PosInfos;
+import openfl.Vector;
 import openfl.errors.Error;
+import openfl.text.engine.ContentElement;
 import utest.Assert;
 import utest.Test;
 
@@ -27,5 +29,12 @@ class EngineTest extends Test
 			return;
 		}
 		Assert.fail("no error", pos);
+	}
+
+	private function list(elements:Array<ContentElement>):Vector<ContentElement>
+	{
+		var result = new Vector<ContentElement>();
+		for (element in elements) result.push(element);
+		return result;
 	}
 }
