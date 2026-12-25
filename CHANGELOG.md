@@ -122,6 +122,9 @@ Changelog
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
 - Fixed `BevelFilter` when it is accessed by the macro context.
+- Fixed `draw()` on `BitmapData` drawing nothing, or only black, when the source or one of its parents has a color transform with a multiplier of `0`, or an `alpha` of `0`. Neither applies to the source, like in Flash.
+- Fixed `colorTransform` parameter of `draw()` on `BitmapData`, which had no effect when rendered in hardware. When rendered in software, the source is no longer drawn at the wrong position, or without smooth edges when the matrix scales it.
+- Fixed color transform of a `DisplayObject` with a `GlowFilter`, `DropShadowFilter`, or another filter that keeps the object being applied twice when rendered in software.
 - Fixed `BitmapData.fromBytes()` and `BitmapData.loadFromBytes()` crashing with Lime versions before 8.2.3 when the `ByteArray` is empty.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.

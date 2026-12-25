@@ -6,7 +6,10 @@ import utest.Test;
 import openfl.Lib;
 import openfl.display.BitmapData;
 import openfl.display.Shape;
+import openfl.display.Sprite;
 import openfl.display3D.Context3D;
+import openfl.geom.ColorTransform;
+import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 #end
 
@@ -128,6 +131,35 @@ class BitmapDataRestoreImageTest extends Test
 		bitmapData.draw(shape);
 		bitmapData.restoreImage();
 		Assert.equals("FFFF0000 FF00FF00 FF0000FF, 80FFFFFF FFFF8000 FF123456", pixels(bitmapData));
+	}
+
+	public function test_drawnOnTheGPUWithoutTheColorTransformOfTheSource()
+	{
+		if (skip()) return;
+
+		// AIR 32 gives these pixels
+		var parent = new Sprite();
+		parent.transform.colorTransform = new ColorTransform(0, 1, 1, 0.5);
+		var source = new Sprite();
+		source.x = 7;
+		source.transform.colorTransform = new ColorTransform(0, 0, 0, 0, 255);
+		parent.addChild(source);
+		var changed = new Shape();
+		changed.graphics.beginFill(0x4080C0);
+		changed.graphics.drawRect(0, 0, 1, 1);
+		changed.transform.colorTransform = new ColorTransform(0.5, 1, 1, 1);
+		source.addChild(changed);
+		var plain = new Shape();
+		plain.graphics.beginFill(0x4080C0);
+		plain.graphics.drawRect(1, 0, 1, 1);
+		source.addChild(plain);
+
+		var bitmapData = create();
+		moveToTexture(bitmapData);
+		bitmapData.draw(source);
+		bitmapData.draw(source, new Matrix(1, 0, 0, 1, 0, 1), new ColorTransform(1, 0, 1));
+		bitmapData.restoreImage();
+		Assert.equals("FF2080C0 FF4080C0 FF0000FF, FF2000C0 FF4000C0 FF123456", pixels(bitmapData));
 	}
 
 	public function test_changesAfterwards()

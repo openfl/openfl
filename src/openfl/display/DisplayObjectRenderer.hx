@@ -1010,8 +1010,8 @@ class DisplayObjectRenderer extends EventDispatcher
 
 							if (filter.__preserveObject)
 							{
-								lastBitmap.draw(bitmap3, null,
-									displayObject.__objectTransform != null ? displayObject.__objectTransform.__colorTransform : null);
+								// the color transform applies to all of it, filters included, and is applied below
+								lastBitmap.draw(bitmap3);
 							}
 							filter.__renderDirty = false;
 

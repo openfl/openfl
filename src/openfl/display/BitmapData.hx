@@ -1053,6 +1053,7 @@ class BitmapData implements IBitmapDrawable
 
 		source.__update(false, true);
 
+		var hardware = (!readable && Lib.current.stage.context3D != null);
 		var transform = Matrix.__pool.get();
 
 		// a clipping layer of the parent's timeline belongs to the parent, which is not drawn: in Flash
@@ -1071,6 +1072,8 @@ class BitmapData implements IBitmapDrawable
 			// children relative to it, rather than through the inverse of its render transform. That
 			// product does not cancel exactly, and moved anti-aliased edges with the object's position.
 			// The identity keeps what is part of the content: a scrollRect, a text field's text offset.
+			// Its color transform and alpha, and those of its parents, do not apply either.
+			__setColorTransformToDraw(source, hardware ? colorTransform : null);
 			__updateTransformsInOwnSpace(sourceAsDisplayObject);
 			transform.identity();
 		}
@@ -1078,12 +1081,22 @@ class BitmapData implements IBitmapDrawable
 		{
 			transform.copyFrom(source.__renderTransform);
 			transform.invert();
+			if (hardware) __setColorTransformToDraw(source, colorTransform);
 		}
 
 		if (matrix != null)
 		{
 			transform.concat(matrix);
 		}
+
+		#if ((js && html5) || lime_cairo)
+		if (colorTransform != null && !hardware)
+		{
+			// The renderers that draw in software do not color what they draw, so the source is drawn into a
+			// bitmap of its own first, at the scale it will have
+			source = __drawWithColorTransform(source, matrix, colorTransform, clipRect, smoothing, transform);
+		}
+		#end
 
 		var clipMatrix:Matrix = null;
 
@@ -1094,11 +1107,7 @@ class BitmapData implements IBitmapDrawable
 			clipMatrix.invert();
 		}
 
-		var _colorTransform = new ColorTransform();
-		_colorTransform.__copyFrom(source.__worldColorTransform);
-		_colorTransform.__invert();
-
-		if (!readable && Lib.current.stage.context3D != null)
+		if (hardware)
 		{
 			// The texture is drawn with the context it was made in, which another window's
 			// render may have replaced as the current one
@@ -1110,11 +1119,6 @@ class BitmapData implements IBitmapDrawable
 				__textureContext = context3D.__context;
 			}
 
-			if (colorTransform != null)
-			{
-				_colorTransform.__combine(colorTransform);
-			}
-
 			var renderer = new OpenGLRenderer(context3D, this);
 			renderer.__allowSmoothing = smoothing;
 			renderer.__pixelRatio = #if openfl_disable_hdpi 1 #else context3D.__stage.window.scale #end;
@@ -1122,8 +1126,6 @@ class BitmapData implements IBitmapDrawable
 			renderer.__cacheBitmapsAtDrawScale = true;
 
 			renderer.__worldTransform = transform;
-			renderer.__worldAlpha = 1 / source.__worldAlpha;
-			renderer.__worldColorTransform = _colorTransform;
 
 			renderer.__resize(width, height);
 
@@ -1142,47 +1144,13 @@ class BitmapData implements IBitmapDrawable
 
 			__dropOtherTextures();
 			Stage.__endContext(contextStage);
+
+			// A display object is updated below
+			if (sourceAsDisplayObject == null) __setColorTransformToDraw(source, null);
 		}
 		else
 		{
 			#if ((js && html5) || lime_cairo)
-			if (colorTransform != null)
-			{
-				var bounds = Rectangle.__pool.get();
-				var boundsMatrix = Matrix.__pool.get();
-
-				if (source.__drawableType == BITMAP_DATA)
-				{
-					source.__getBounds(bounds, boundsMatrix);
-				}
-				else
-				{
-					// all that is drawn, a stroke past the bounds included
-					(cast source : DisplayObject).__getRenderBounds(bounds, boundsMatrix);
-				}
-
-				var width:Int = Math.ceil(bounds.width);
-				var height:Int = Math.ceil(bounds.height);
-
-				boundsMatrix.tx = -bounds.x;
-				boundsMatrix.ty = -bounds.y;
-
-				var copy = new BitmapData(width, height, true, 0);
-				copy.draw(source, boundsMatrix);
-
-				copy.colorTransform(copy.rect, colorTransform);
-				copy.__renderTransform.identity();
-				copy.__renderTransform.tx = bounds.x;
-				copy.__renderTransform.ty = bounds.y;
-				copy.__renderTransform.concat(source.__renderTransform);
-				copy.__worldAlpha = source.__worldAlpha;
-				copy.__worldColorTransform.__copyFrom(source.__worldColorTransform);
-				source = copy;
-
-				Rectangle.__pool.release(bounds);
-				Matrix.__pool.release(boundsMatrix);
-			}
-
 			#if (js && html5)
 			#if lime
 			ImageCanvasUtil.convertToCanvas(image);
@@ -1197,8 +1165,6 @@ class BitmapData implements IBitmapDrawable
 			renderer.__cacheBitmapsAtDrawScale = true;
 
 			renderer.__worldTransform = transform;
-			renderer.__worldAlpha = 1 / source.__worldAlpha;
-			renderer.__worldColorTransform = _colorTransform;
 
 			if (clipRect != null)
 			{
@@ -1234,6 +1200,76 @@ class BitmapData implements IBitmapDrawable
 		if (sourceAsDisplayObject != null && !wasVisible)
 		{
 			sourceAsDisplayObject.visible = false;
+		}
+	}
+
+	// Gives what `draw()` shows of the source in this bitmap, with its colors changed, and sets `place` to where
+	// that goes. It is no larger than the part of this bitmap that it covers.
+	@:noCompletion private function __drawWithColorTransform(source:IBitmapDrawable, matrix:Matrix, colorTransform:ColorTransform, clipRect:Rectangle,
+			smoothing:Bool, place:Matrix):BitmapData
+	{
+		var bounds = Rectangle.__pool.get();
+		var sourceMatrix = Matrix.__pool.get();
+		sourceMatrix.identity();
+
+		if (source.__drawableType == BITMAP_DATA)
+		{
+			if (matrix != null) sourceMatrix.concat(matrix);
+			source.__getBounds(bounds, sourceMatrix);
+		}
+		else
+		{
+			// all that is drawn, a stroke past the bounds and filters included
+			var displayObject:DisplayObject = cast source;
+			var scrollRect = displayObject.__scrollRect;
+			if (scrollRect != null) sourceMatrix.translate(-scrollRect.x, -scrollRect.y);
+			if (matrix != null) sourceMatrix.concat(matrix);
+			displayObject.__getFilterBounds(bounds, sourceMatrix);
+		}
+
+		// smoothed edges reach a little further
+		var left = Math.max(Math.ffloor(bounds.x) - 1, 0);
+		var top = Math.max(Math.ffloor(bounds.y) - 1, 0);
+		var right = Math.min(Math.fceil(bounds.right) + 1, width);
+		var bottom = Math.min(Math.fceil(bounds.bottom) + 1, height);
+
+		if (clipRect != null)
+		{
+			left = Math.max(left, Math.ffloor(clipRect.x));
+			top = Math.max(top, Math.ffloor(clipRect.y));
+			right = Math.min(right, Math.fceil(clipRect.right));
+			bottom = Math.min(bottom, Math.fceil(clipRect.bottom));
+		}
+
+		sourceMatrix.identity();
+		if (matrix != null) sourceMatrix.copyFrom(matrix);
+		sourceMatrix.translate(-left, -top);
+
+		var copy = new BitmapData(Std.int(Math.max(right - left, 1)), Std.int(Math.max(bottom - top, 1)), true, 0);
+		copy.draw(source, sourceMatrix, null, null, null, smoothing);
+		copy.colorTransform(copy.rect, colorTransform);
+
+		place.identity();
+		place.translate(left, top);
+
+		Rectangle.__pool.release(bounds);
+		Matrix.__pool.release(sourceMatrix);
+
+		return copy;
+	}
+
+	// The alpha multiplier is part of the alpha, as in the display list
+	@:noCompletion private static function __setColorTransformToDraw(source:IBitmapDrawable, colorTransform:ColorTransform):Void
+	{
+		if (colorTransform != null)
+		{
+			source.__worldAlpha = colorTransform.alphaMultiplier;
+			source.__worldColorTransform.__copyFrom(colorTransform);
+		}
+		else
+		{
+			source.__worldAlpha = 1;
+			source.__worldColorTransform.__identity();
 		}
 	}
 
