@@ -90,6 +90,7 @@ class CameraTest extends Test
 	{
 		#if (lime >= "8.4.0")
 		if (Sys.systemName() == "Windows") Assert.isTrue(Camera.isSupported);
+		else Assert.notNull(Camera.isSupported);
 		#else
 		Assert.isFalse(Camera.isSupported);
 		#end

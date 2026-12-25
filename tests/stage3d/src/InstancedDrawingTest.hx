@@ -238,13 +238,13 @@ class InstancedDrawingTest extends Test
 			Assert.isTrue(vertex > 250);
 			Assert.isTrue(fragment >= 200);
 
-			// Not every version of OpenGL knows these
+			// Not every version of OpenGL knows these, and the number is up to chance then
 			var gl = context.gl;
-			var vectors:Int = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS);
-			if (vectors > 0) Assert.equals(vectors, vertex);
-			vectors = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS);
-			if (vectors > 0) Assert.equals(vectors, fragment);
 			gl.getError();
+			var vectors:Int = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS);
+			if (gl.getError() == 0 && vectors > 0) Assert.equals(vectors, vertex);
+			vectors = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS);
+			if (gl.getError() == 0 && vectors > 0) Assert.equals(vectors, fragment);
 
 			function profileWith(vertex:Int, fragment:Int, requested:Context3DProfile):Context3DProfile
 			{

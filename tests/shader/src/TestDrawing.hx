@@ -99,6 +99,10 @@ class TestDrawing
 	{
 		var context = Lib.current.stage.context3D;
 		var texture = context.createRectangleTexture(width, height, BGRA, true);
+		// What a new texture has in it is up to the driver
+		context.setRenderToTexture(texture);
+		context.clear(0, 0, 0, 0);
+		context.setRenderToBackBuffer();
 		var bitmapData = BitmapData.fromTexture(texture);
 
 		if (background != null)
