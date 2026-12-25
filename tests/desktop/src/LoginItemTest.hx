@@ -145,8 +145,9 @@ class LoginItemTest extends Test
 		var locate = function(system:String, home:String, config:String):String
 		{
 			LoginItem.systemName = system;
-			Sys.putEnv("HOME", home);
-			Sys.putEnv("XDG_CONFIG_HOME", config);
+			// null only works since Haxe 4.2
+			Sys.putEnv("HOME", home == null ? "" : home);
+			Sys.putEnv("XDG_CONFIG_HOME", config == null ? "" : config);
 			return LoginItem.getLocation();
 		};
 		var locations = [
