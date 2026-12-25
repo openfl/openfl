@@ -2282,8 +2282,6 @@ class File extends FileReference
 				throw new ArgumentError("One of the parameters is invalid.");
 			}
 
-			__updateFileStats(path);
-
 			if (path.indexOf(#if windows "/" #else "\\" #end) > 0)
 			{
 				path = __formatPath(path);
@@ -2295,6 +2293,8 @@ class File extends FileReference
 			{
 				path = trimmed;
 			}
+
+			__updateFileStats(path);
 		}
 
 		return __path = path;
