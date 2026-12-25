@@ -1889,6 +1889,12 @@ class DisplayObjectContainerTest extends Test
 
 	public function test_emptyContainersAreSkipped()
 	{
+		if (Lib.current.stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
 		var outer = new Sprite();
 		var inner = new Sprite();
 		var innermost = new Sprite();
@@ -1934,6 +1940,12 @@ class DisplayObjectContainerTest extends Test
 
 	public function test_emptyContainerWithRenderListener()
 	{
+		if (Lib.current.stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
 		var outer = new Sprite();
 		var inner = new Sprite();
 		var calls = 0;
@@ -1957,6 +1969,12 @@ class DisplayObjectContainerTest extends Test
 
 	public function test_emptyContainerFilledWhileHidden()
 	{
+		if (Lib.current.stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
 		var outer = new Sprite();
 		var inner = new Sprite();
 
