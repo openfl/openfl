@@ -843,6 +843,9 @@ class Clipboard
 		read();
 		if (data == null) return null;
 
+		// in HashLink, a switch takes null for the first mode
+		if (transferMode == null) transferMode = ORIGINAL_PREFERRED;
+
 		return switch (format)
 		{
 			case HTML_FORMAT, TEXT_FORMAT, URL_FORMAT: data;
@@ -884,7 +887,8 @@ class Clipboard
 	private static function copyBitmap(bitmapData:BitmapData):BitmapData
 	{
 		var copy = new BitmapData(bitmapData.width, bitmapData.height, false, 0);
-		copy.copyPixels(bitmapData, bitmapData.rect, new Point());
+		// Without mergeAlpha, Lime before 8.4 copies the pixels as they are and does not put them over black
+		copy.copyPixels(bitmapData, bitmapData.rect, new Point(), null, null, true);
 		return copy;
 	}
 

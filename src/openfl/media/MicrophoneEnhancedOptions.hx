@@ -96,6 +96,8 @@ package openfl.media;
 
 	@:noCompletion private function set_mode(value:MicrophoneEnhancedMode):MicrophoneEnhancedMode
 	{
+		// in HashLink, a switch takes null for the first mode
+		if (value == null) return __mode;
 		switch (value)
 		{
 			case FULL_DUPLEX, HALF_DUPLEX, HEADSET, OFF, SPEAKER_MUTE:
