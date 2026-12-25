@@ -557,6 +557,31 @@ class BitmapDataTest extends Test
 		filtered.draw(container);
 		Assert.equals(hex(0xFFFF0000), hex(filtered.getPixel32(25, 10)));
 		Assert.equals(hex(0), hex(filtered.getPixel32(5, 10)));
+
+		// also when it is scaled or rotated, by itself or by its parent
+		var transforms = [new Matrix(2, 0, 0, 2), new Matrix(0.5, 0, 0, 3), new Matrix(0, 1, -1, 0, 40, 0), new Matrix(-1, 0, 0, 1, 60, 0), new Matrix(2, 0, 0, 2, 6, 9)];
+		for (transform in transforms)
+		{
+			for (ofParent in [false, true])
+			{
+				container.transform.matrix = ofParent ? transform : new Matrix();
+				textField.transform.matrix = ofParent ? new Matrix() : transform;
+
+				function getBounds(filters:Array<openfl.filters.BitmapFilter>):String
+				{
+					textField.filters = filters;
+					var root = new Sprite();
+					root.addChild(container);
+					var bitmapData = new BitmapData(80, 80, true, 0);
+					bitmapData.draw(root);
+					return bitmapData.getColorBoundsRect(0xFFFF0000, 0xFFFF0000, true).toString();
+				}
+
+				var expected = getBounds([]);
+				Assert.notEquals(new Rectangle().toString(), expected);
+				Assert.equals(expected, getBounds([new GlowFilter(0, 0, 0, 0)]), transform + (ofParent ? " of the parent" : ""));
+			}
+		}
 		#end
 	}
 

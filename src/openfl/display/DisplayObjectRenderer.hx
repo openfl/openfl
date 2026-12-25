@@ -603,16 +603,6 @@ class DisplayObjectRenderer extends EventDispatcher
 					displayObject.__cacheBitmapData3 = null;
 					displayObject.__cacheBitmapRenderer = null;
 
-					if (displayObject.__drawableType == TEXT_FIELD)
-					{
-						var textField:TextField = cast displayObject;
-						if (textField.__cacheBitmap != null)
-						{
-							textField.__cacheBitmap.__renderTransform.tx -= textField.__offsetX * pixelRatio;
-							textField.__cacheBitmap.__renderTransform.ty -= textField.__offsetY * pixelRatio;
-						}
-					}
-
 					return true;
 				}
 			}
@@ -1079,8 +1069,11 @@ class DisplayObjectRenderer extends EventDispatcher
 			var textField:TextField = cast displayObject;
 			if (textField.__cacheBitmap != null)
 			{
-				textField.__cacheBitmap.__renderTransform.tx -= textField.__offsetX;
-				textField.__cacheBitmap.__renderTransform.ty -= textField.__offsetY;
+				// The bitmap has the offset of the text in it, and so has the place of the text field, scaled and
+				// rotated with it
+				var renderTransform = textField.__renderTransform;
+				textField.__cacheBitmap.__renderTransform.tx -= textField.__offsetX * renderTransform.a + textField.__offsetY * renderTransform.c;
+				textField.__cacheBitmap.__renderTransform.ty -= textField.__offsetX * renderTransform.b + textField.__offsetY * renderTransform.d;
 			}
 		}
 
