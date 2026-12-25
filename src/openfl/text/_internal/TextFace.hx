@@ -102,6 +102,7 @@ class TextFace
 	private var __hintedAdvances:Map<Int, Map<Int, Int>> = new Map();
 	private var __italic:Bool;
 	private var __name:String;
+	private var __averageWidth:Int = 0;
 	private var __winAscent:Int = 0;
 	private var __winDescent:Int = 0;
 	#if (lime_cffi && !macro)
@@ -256,6 +257,12 @@ class TextFace
 			return [Math.round(__winAscent * size / unitsPerEM), Math.round(__winDescent * size / unitsPerEM)];
 		}
 		return [Math.round(__fieldAscent * size), Math.round(__fieldDescent * size)];
+	}
+
+	/** How far apart the tab stops of a TextField are with this font of the system: four of its average letters. **/
+	public function getFieldTab(size:Int):Int
+	{
+		return Math.round((__averageWidth > 0 ? __averageWidth / unitsPerEM : 0.44) * size) * 4;
 	}
 
 	/** The ascent, in ems, of a line of a TextField with this embedded font. **/
@@ -497,6 +504,7 @@ class TextFace
 					superscriptOffset = -i16(table, 24) / unitsPerEM;
 					strikethroughThickness = i16(table, 26) / unitsPerEM;
 					strikethroughOffset = -i16(table, 28) / unitsPerEM;
+					__averageWidth = i16(table, 2);
 					__winAscent = u16(table, 74);
 					__winDescent = u16(table, 76);
 
@@ -516,6 +524,8 @@ class TextFace
 					{
 						// the first group for pixels as wide as they are high
 						var x = table.get(6 + r * 4 + 1), start = table.get(6 + r * 4 + 2), end = table.get(6 + r * 4 + 3);
+						// and for the character set of Windows: Windows leaves the others alone
+						if (table.get(6 + r * 4) != 1) continue;
 						if ((x == 0 && start == 0) || (x == 1 && start <= 1 && end >= 1))
 						{
 							__fieldHeights = new Map();

@@ -41,6 +41,9 @@ class TextStyle
 
 	public var face:TextFace;
 
+	/** How far apart the tab stops are where a line has none of its own. **/
+	public var defaultTab:Float = 48;
+
 	/** Whether the text is that of a TextField, whose characters are spaced in twips and whole pixels. **/
 	public var field:Bool = false;
 

@@ -18,8 +18,6 @@ class TextComposer
 	public static inline var ALL_INCLUDING_LAST:Int = 2;
 	public static inline var ALL_BUT_MANDATORY_BREAK:Int = 3;
 
-	private static inline var DEFAULT_TAB:Float = 48;
-
 	// sums of fractions of pixels don't come out exactly
 	private static inline var TOLERANCE:Float = 0.0005;
 
@@ -27,6 +25,14 @@ class TextComposer
 	public var baselineFace:TextFace;
 
 	public var baselineSize:Float = 12;
+
+	/**
+		Whether the line is one of a TextField, which puts as much on each line as goes there, also where it is justified.
+	**/
+	public var field:Bool = false;
+
+	/** What the letters of a line that is justified stand on multiples of, or 0. **/
+	public var grid:Float = 0;
 
 	/** Whether spaces may be given other widths than their font has. **/
 	public var hasJustifier:Bool = false;
@@ -38,6 +44,9 @@ class TextComposer
 	public var maximumSpacing:Float = 1.5;
 	public var minimumSpacing:Float = 0.5;
 	public var optimumSpacing:Float = 1;
+
+	/** How far the start of the line is from where the default tab stops are counted, if that is somewhere else. **/
+	public var defaultTabOffset:Float = Math.NaN;
 
 	/** How far the start of the line is from where tab stops are counted. **/
 	public var tabOffset:Float = 0;
@@ -78,6 +87,7 @@ class TextComposer
 		return switch (breaks)
 		{
 			case TextStyle.BREAK_NONE: false;
+			case TextStyle.BREAK_AUTO if (field): TextBreaks.canBreakFieldBefore(__paragraph.units, __paragraph.atomBegins[atom + 1]);
 			case TextStyle.BREAK_AUTO: TextBreaks.canBreakBefore(__paragraph.units, __paragraph.atomBegins[atom + 1]);
 			default: true;
 		}
@@ -98,8 +108,7 @@ class TextComposer
 
 	private static function __scaleTracking(style:TextStyle, left:Bool):Float
 	{
-		var tracking = left ? style.trackingLeft : style.trackingRight;
-		return style.field ? tracking : __toEmUnits(tracking, style.size);
+		return style.field ? 0 : __toEmUnits(left ? style.trackingLeft : style.trackingRight, style.size);
 	}
 
 	// Flash counts what it adds between letters in 2048ths of their size, whatever the units of the font. Negative ones
@@ -128,7 +137,7 @@ class TextComposer
 		return atom == 0 ? 0 : __paragraph.atomKernings[atom - 1];
 	}
 
-	private function __getNextStop(x:Float):TextTabStop
+	private function __getNextStop(x:Float, atom:Int):TextTabStop
 	{
 		x += tabOffset;
 		if (tabStops != null)
@@ -137,8 +146,14 @@ class TextComposer
 			{
 				if (stop.position > x + TOLERANCE) return new TextTabStop(stop.alignment, stop.position - tabOffset, stop.token);
 			}
+			// a tab after the last stop of a TextField has no width
+			if (field) return new TextTabStop(TextTabStop.START, x - tabOffset);
 		}
-		return new TextTabStop(TextTabStop.START, (Math.floor((x + TOLERANCE) / DEFAULT_TAB) + 1) * DEFAULT_TAB - tabOffset);
+		var tab = __paragraph.styles[__paragraph.atomStyles[atom]].defaultTab;
+		if (tab <= 0) return new TextTabStop(TextTabStop.START, x - tabOffset);
+		var offset = Math.isNaN(defaultTabOffset) ? tabOffset : defaultTabOffset;
+		x += offset - tabOffset;
+		return new TextTabStop(TextTabStop.START, (Math.floor((x + TOLERANCE) / tab) + 1) * tab - offset);
 	}
 
 	// How wide a tab at x is with this much text after it, up to the next tab or the end of the line
@@ -189,6 +204,11 @@ class TextComposer
 			var kind = paragraph.atomKinds[atom], width = paragraph.atomWidths[atom] + __getOwnKerning(atom);
 			if (paragraph.isMandatoryBreak(atom))
 			{
+				if (__isTight(shown) && lastBreak > __first)
+				{
+					line.endAtom = lastBreak;
+					return true;
+				}
 				line.endAtom = atom + 1;
 				line.mandatory = true;
 				return true;
@@ -204,7 +224,7 @@ class TextComposer
 				else
 				{
 					base = x;
-					stop = __getNextStop(x);
+					stop = __getNextStop(x, atom);
 					beforeToken = -1;
 					pen = spaces = 0;
 					// a tab that goes on past the end of the line is the last on it
@@ -266,7 +286,7 @@ class TextComposer
 				{
 					lastBreak = atom + 1;
 					hyphenated = hyphen > 0;
-					if (justified)
+					if (justified && !field)
 					{
 						var change = __getChange(shown + hyphen, shownSpaces);
 						if (change <= bestChange)
@@ -287,8 +307,14 @@ class TextComposer
 			atom++;
 		}
 
-		line.endAtom = count;
+		line.endAtom = __isTight(shown) && lastBreak > __first ? lastBreak : count;
 		return true;
+	}
+
+	// The last word of a TextField's paragraph goes to the next line if it reaches just to the end of this one, if it is not the first
+	private inline function __isTight(end:Float):Bool
+	{
+		return field && end > __width - TOLERANCE;
 	}
 
 	// Gives each atom its width on this line
@@ -317,7 +343,7 @@ class TextComposer
 			x += tracking[atom - first];
 			if (paragraph.atomKinds[atom] == TextParagraph.TAB)
 			{
-				var stop = __getNextStop(x);
+				var stop = __getNextStop(x, atom);
 				var field = 0.0, beforeToken = -1.0;
 				var next = atom + 1;
 				while (next < contentEnd && paragraph.atomKinds[next] != TextParagraph.TAB)
@@ -388,22 +414,29 @@ class TextComposer
 		else
 		{
 			var extra = __width - natural;
+			// the space after the last letter of a TextField's line stands outside of it
+			if (field) extra += paragraph.styles[paragraph.atomStyles[contentEnd - 1]].trackingRight;
 			var gaps = contentEnd - lastTab - 2;
 			var forSpaces = extra;
 			if (spaceCount == 0) forSpaces = 0;
 			else if (letterSpacing && extra > 0) forSpaces = Math.min(extra, spaceWidth * (maximumSpacing - 1));
 			if (forSpaces != 0)
 			{
+				var count = 0, given = 0.0;
 				for (atom in lastTab + 1...contentEnd)
 				{
 					if (otherSpaces ? __isOtherSpace(atom) : paragraph.atomKinds[atom] == TextParagraph.SPACE)
 					{
-						widths[atom - first] += forSpaces / spaceCount;
+						count++;
+						var next = forSpaces * count / spaceCount;
+						if (grid > 0) next = Math.floor(next / grid + TOLERANCE) * grid;
+						widths[atom - first] += next - given;
+						given = next;
 					}
 				}
 			}
 			extra -= forSpaces;
-			if (extra > 0 && gaps > 0)
+			if (extra > 0 && gaps > 0 && !field)
 			{
 				line.letterSpacing = extra / gaps;
 				extra = 0;

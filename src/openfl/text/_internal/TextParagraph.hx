@@ -120,6 +120,16 @@ class TextParagraph
 		var result = units;
 		for (i in 0...styles.length)
 		{
+			if (styles[i].field && !styles[i].graphic)
+			{
+				// a TextField shows a soft hyphen wherever it stands
+				for (j in styleBegins[i]...styleBegins[i + 1])
+				{
+					if (units[j] != 0xAD) continue;
+					if (result == units) result = units.copy();
+					result[j] = 0x2D;
+				}
+			}
 			if (styles[i].letterCase == 0 || styles[i].graphic) continue;
 			if (result == units) result = units.copy();
 			for (j in styleBegins[i]...styleBegins[i + 1]) result[j] = __toCase(units[j], styles[i].letterCase > 0);
@@ -143,7 +153,7 @@ class TextParagraph
 			if (styles[style].graphic) kind = GRAPHIC;
 			else if (codePoint == 0x20) kind = SPACE;
 			else if (codePoint == 0x09) kind = TAB;
-			else if (codePoint == 0xAD) kind = SOFT_HYPHEN;
+			else if (codePoint == 0xAD && !styles[style].field) kind = SOFT_HYPHEN;
 			else if (__isLineEnd(codePoint))
 			{
 				kind = LINE_END;
@@ -215,7 +225,7 @@ class TextParagraph
 				continue;
 			}
 
-			if (__isInvisible(TextUnicode.getCodePoint(units, atomBegins[atom])))
+			if (__isInvisible(TextUnicode.getCodePoint(units, atomBegins[atom])) && !(style.field && units[atomBegins[atom]] == 0xAD))
 			{
 				// not shaped, so that nothing kerns with the hyphen or space that the font may have for it
 				__addEmpty(0);
@@ -229,7 +239,7 @@ class TextParagraph
 			do
 			{
 				var codePoint = TextUnicode.getCodePoint(units, atomBegins[end]);
-				if (__isInvisible(codePoint)) break;
+				if (__isInvisible(codePoint) && !(style.field && codePoint == 0xAD)) break;
 				var next = TextShaper.getScript(codePoint);
 				if (next != -1)
 				{
@@ -265,7 +275,8 @@ class TextParagraph
 	private function __findFace(face:TextFace, atom:Int):TextFace
 	{
 		var codePoint = TextUnicode.getCodePoint(units, atomBegins[atom]);
-		if (codePoint < 0x80) return face;
+		// a TextField with embedded fonts takes no letter from another font
+		if (codePoint < 0x80 || (face.embedded && styles[atomStyles[atom]].field)) return face;
 		var fallback = face.getFallback(codePoint);
 		return fallback == null ? face : fallback;
 	}
@@ -290,6 +301,7 @@ class TextParagraph
 			var width = 0.0, kerning = 0.0;
 			for (i in glyph...last)
 			{
+				if (style.field && face.embedded && shaped.glyphs[i] == 0) continue;
 				// a TextField does not kern, and its advances are without it. Wide spaces that a font lacks are other ones made wider
 				var part = style.field || atomKinds[atom] == WHITE ? 0 : shaped.kernings[i] * scale;
 				width += advances[i] - part;
@@ -304,6 +316,7 @@ class TextParagraph
 			{
 				// from the left, which in right to left text is from the last one
 				var g = rightToLeft ? last - 1 - (i - glyph) : i;
+				if (style.field && face.embedded && shaped.glyphs[g] == 0) continue;
 				glyphs.push(shaped.glyphs[g]);
 				glyphFaces.push(face);
 				glyphXs.push(pen + shaped.xOffsets[g] * scale);
@@ -313,7 +326,8 @@ class TextParagraph
 			for (i in 0...share)
 			{
 				if (i > 0) atomGlyphs.push(glyphs.length);
-				atomWidths.push(width / share);
+				// in a TextField the space that a format adds after a letter is a part of it
+				atomWidths.push(width / share + (style.field ? style.trackingRight : 0));
 				atomCenters.push(width / share / 2);
 				if (i == (rightToLeft ? 0 : share - 1)) __setKerning(rightToLeft ? atom + i - 1 : atom + i, kerning, atom + i);
 			}
