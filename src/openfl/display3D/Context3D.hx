@@ -17,6 +17,7 @@ import openfl.display.Stage3D;
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
+import openfl.errors.RangeError;
 import openfl.errors.TypeError;
 import openfl.events.EventDispatcher;
 import openfl.geom.Matrix3D;
@@ -32,6 +33,7 @@ import lime.graphics.opengl.GL;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
 import lime.graphics.RenderContext;
+import lime.graphics.WebGL2RenderContext;
 import lime.graphics.WebGLRenderContext;
 import lime.math.Rectangle as LimeRectangle;
 import lime.math.Vector2;
@@ -272,6 +274,9 @@ import lime.math.Vector2;
 	@:noCompletion private var __enableErrorChecking:Bool;
 	@:noCompletion private var __fragmentConstants:Float32Array;
 	@:noCompletion private var __frontBufferTexture:RectangleTexture;
+	@:noCompletion private var __instancedArrays:Dynamic;
+	@:noCompletion private var __instanceIDBuffer:GLBuffer;
+	@:noCompletion private var __instanceIDCount:Int = 0;
 	@:noCompletion private var __memoryUsage:Float = 0;
 	@:noCompletion private var __positionScale:Float32Array; // TODO: Better approach?
 	@:noCompletion private var __present:Bool;
@@ -299,6 +304,7 @@ import lime.math.Vector2;
 		#else
 		gl = __context.webgl;
 		#end
+		__instancedArrays = __getInstancedArrays();
 
 		if (__contextState == null) __contextState = new Context3DState();
 		__state = new Context3DState();
@@ -988,6 +994,66 @@ import lime.math.Vector2;
 	}
 
 	/**
+		Creates a VertexBuffer3D object whose data is read once for each instance, or
+		once for each group of instances, instead of once for each vertex.
+
+		Use an instance buffer to give each copy of a mesh that `drawTrianglesInstanced()`
+		draws its own data, such as a position or a color. Upload the data with the
+		methods of the VertexBuffer3D object, and use `setVertexBufferAt()` to assign it
+		to an input of the vertex program, as with other vertex buffers.
+
+		At least one input before the instance buffers must read a buffer that is made
+		with `createVertexBuffer()`.
+
+		A program can check whether `profile` is `Context3DProfile.STANDARD_EXTENDED`
+		after it requested that profile, to know whether instanced drawing is available.
+
+		@param	numVertices	the number of elements to be stored in the buffer. The
+		maximum number of elements in a single buffer is 65535.
+		@param	data32PerVertex	the number of 32-bit(4-byte) data values associated
+		with each element. The maximum number of 32-bit data values per element is 64.
+		@param	instancesPerElement	the number of instances that read the same element,
+		before the next element is read. A value of 1 gives each instance its own element.
+		@param	bufferUsage	the expected buffer usage. Use one of the constants defined
+		in Context3DBufferUsage.
+		@return	A new VertexBuffer3D object
+		@throws	ArgumentError	3670: Buffer Too Big: when `numVertices` is greater than
+		65535 or `data32PerVertex` is greater than 64.
+		@throws	ArgumentError	3671: Buffer Has Zero Size: when `numVertices` is zero or
+		`data32PerVertex` is zero.
+		@throws	Error	2004: when `numVertices` or `data32PerVertex` is less than zero.
+		@throws	Error	3784: when `instancesPerElement` is less than 1.
+		@throws	Error	3787: when the rendering context does not support instanced drawing.
+	**/
+	public function createVertexBufferForInstances(numVertices:Int, data32PerVertex:Int, instancesPerElement:Int,
+			bufferUsage:Context3DBufferUsage = STATIC_DRAW):VertexBuffer3D
+	{
+		__requireInstancing();
+
+		if (numVertices < 0 || data32PerVertex < 0)
+		{
+			throw new Error("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
+		if (instancesPerElement <= 0)
+		{
+			throw new Error("Error #3784: The number of instances per element should be greater than 0.", 3784);
+		}
+
+		if (numVertices > 0xFFFF || data32PerVertex > 64)
+		{
+			throw new ArgumentError("Error #3670: Buffer too big.", 3670);
+		}
+
+		if (numVertices == 0 || data32PerVertex == 0)
+		{
+			throw new ArgumentError("Error #3671: Buffer has zero size.", 3671);
+		}
+
+		return new VertexBuffer3D(this, numVertices, data32PerVertex, bufferUsage, instancesPerElement);
+	}
+
+	/**
 		Creates a VideoTexture object.
 
 		Use a VideoTexture object to obtain video frames as texture from NetStream object
@@ -1052,6 +1118,11 @@ import lime.math.Vector2;
 	public function dispose(recreate:Bool = true):Void
 	{
 		// TODO: Dispose all related buffers
+
+		if (__instanceIDBuffer != null)
+		{
+			gl.deleteBuffer(__instanceIDBuffer);
+		}
 
 		gl = null;
 		__dispose();
@@ -1221,33 +1292,111 @@ import lime.math.Vector2;
 	**/
 	public function drawTriangles(indexBuffer:IndexBuffer3D, firstIndex:Int = 0, numTriangles:Int = -1):Void
 	{
-		#if !openfl_disable_display_render
-		if (__state.renderToTexture == null)
-		{
-			// TODO: Make sure state is correct for this?
-			if (__stage.context3D == this && !__stage.__renderer.__cleared)
-			{
-				__stage.__renderer.__clear();
-			}
-			else if (!__cleared)
-			{
-				// TODO: Throw error if error reporting is enabled?
-				clear(0, 0, 0, 0, 1, 0, Context3DClearMask.COLOR);
-			}
-		}
-
-		__flushGL();
-		#end
-
-		if (__state.program != null)
-		{
-			__state.program.__flush();
-		}
+		__prepareDraw();
 
 		var count = (numTriangles == -1) ? indexBuffer.__numIndices : (numTriangles * 3);
 
 		__bindGLElementArrayBuffer(indexBuffer.__id);
 		gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, firstIndex * 2);
+	}
+
+	/**
+		Render the specified triangles a number of times, using the current buffers and
+		state of this Context3D object.
+
+		Each copy of the triangles is an instance. A vertex program tells the instances
+		apart by the data that it reads from buffers made with
+		`createVertexBufferForInstances()`, or by the number of the instance, which AGAL
+		version 3 programs read from the `iid` register. The numbers start at 0 in each
+		call. This is faster than a call of `drawTriangles()` for each copy.
+
+		Otherwise, this method does the same as `drawTriangles()`, which reads instance
+		buffers once for each vertex, like other vertex buffers.
+
+		When `enableErrorChecking` is `false`, a call whose parameters or buffers do not
+		fit draws nothing.
+
+		@param	indexBuffer	a set of vertex indices referencing the vertices to render.
+		@param	numInstances	the number of instances to render.
+		@param	firstIndex	the index of the first vertex index selected to render.
+		@param	numTriangles	the number of triangles to render for each instance. Each
+		triangle consumes three indices. Pass -1 to draw all triangles in the index
+		buffer.
+		@throws	RangeError	2027: when `numInstances` is less than zero.
+		@throws	Error	3787: when the rendering context does not support instanced drawing.
+		@throws	TypeError	2007: when `indexBuffer` is `null`.
+
+		The following errors are only thrown when the `enableErrorChecking` property is `true`:
+
+		@throws	Error	3600: No Valid Program Set: when no program is set, or it has no
+		shaders.
+		@throws	Error	3602: when `firstIndex` or `numTriangles` is less than zero, or
+		greater than 16777215.
+		@throws	RangeError	3603: Not Enough Indices In This Buffer: when there aren't enough
+		indices in the buffer to define the number of triangles to be drawn.
+		@throws	Error	3608: when an instance buffer has no data, or is disposed.
+		@throws	Error	3785: when an instance buffer does not contain enough elements for
+		the number of instances.
+		@throws	Error	3792: when the first input of an AGAL vertex program that has a
+		buffer reads an instance buffer.
+	**/
+	public function drawTrianglesInstanced(indexBuffer:IndexBuffer3D, numInstances:Int, firstIndex:Int = 0, numTriangles:Int = -1):Void
+	{
+		if (numInstances < 0)
+		{
+			throw new RangeError("Error #2027: Parameter numInstances must be a non-negative number; got " + numInstances + ".", 2027);
+		}
+
+		__requireInstancing();
+
+		if (indexBuffer == null)
+		{
+			throw new TypeError("Error #2007: Parameter indexBuffer must be non-null.", 2007);
+		}
+
+		if (numTriangles == -1)
+		{
+			numTriangles = Std.int(indexBuffer.__numIndices / 3);
+		}
+
+		var error = __checkInstancedDraw(indexBuffer, numInstances, firstIndex, numTriangles);
+
+		if (error != null)
+		{
+			if (__enableErrorChecking) throw error;
+			return;
+		}
+
+		__prepareDraw();
+
+		var buffers = __contextState.__vertexBuffers;
+
+		for (i in 0...buffers.length)
+		{
+			if (buffers[i] != null) __setGLVertexAttribDivisor(i, buffers[i].__instancesPerElement);
+		}
+
+		var instanceIDLocation = __state.program.__instanceIDLocation;
+
+		if (instanceIDLocation > -1)
+		{
+			__enableInstanceID(instanceIDLocation, numInstances);
+		}
+
+		__bindGLElementArrayBuffer(indexBuffer.__id);
+		__drawElementsInstanced(numTriangles * 3, firstIndex * 2, numInstances);
+
+		// Other draws read every buffer once for each vertex
+		for (i in 0...buffers.length)
+		{
+			if (buffers[i] != null) __setGLVertexAttribDivisor(i, 0);
+		}
+
+		if (instanceIDLocation > -1)
+		{
+			__setGLVertexAttribDivisor(instanceIDLocation, 0);
+			gl.disableVertexAttribArray(instanceIDLocation);
+		}
 	}
 
 	/**
@@ -2014,6 +2163,8 @@ import lime.math.Vector2;
 	{
 		if (index < 0) return;
 
+		__contextState.__vertexBuffers[index] = buffer;
+
 		if (buffer == null)
 		{
 			gl.disableVertexAttribArray(index);
@@ -2121,6 +2272,9 @@ import lime.math.Vector2;
 		__renderStage3DProgram = null;
 		__fragmentConstants = null;
 		__frontBufferTexture = null;
+		__instancedArrays = null;
+		__instanceIDBuffer = null;
+		__instanceIDCount = 0;
 		__positionScale = null;
 		__present = false;
 		__quadIndexBuffer = null;
@@ -2130,30 +2284,104 @@ import lime.math.Vector2;
 
 	@:noCompletion private function __drawTriangles(firstIndex:Int = 0, count:Int):Void
 	{
-		#if !openfl_disable_display_render
-		if (__state.renderToTexture == null)
-		{
-			// TODO: Make sure state is correct for this?
-			if (__stage.context3D == this && !__stage.__renderer.__cleared)
-			{
-				__stage.__renderer.__clear();
-			}
-			else if (!__cleared)
-			{
-				// TODO: Throw error if error reporting is enabled?
-				clear(0, 0, 0, 0, 1, 0, Context3DClearMask.COLOR);
-			}
-		}
-
-		__flushGL();
-		#end
-
-		if (__state.program != null)
-		{
-			__state.program.__flush();
-		}
+		__prepareDraw();
 
 		gl.drawArrays(gl.TRIANGLES, firstIndex, count);
+	}
+
+	// The error of an instanced draw whose parameters or buffers do not fit, which must not reach OpenGL: it would read
+	// past the end of a buffer
+	@:noCompletion private function __checkInstancedDraw(indexBuffer:IndexBuffer3D, numInstances:Int, firstIndex:Int, numTriangles:Int):Error
+	{
+		// A program that is disposed while it is set still draws, as in AIR
+		if (__state.program == null || __state.program.__glVertexSource == null)
+		{
+			return new Error("Error #3600: No valid program set.", 3600);
+		}
+
+		if (firstIndex < 0 || firstIndex > 0xFFFFFF || numTriangles < 0 || numTriangles > 0xFFFFFF)
+		{
+			return new Error("Error #3602: Sanity check on parameters failed, " + numTriangles + " triangles and " + firstIndex + " index offset.", 3602);
+		}
+
+		if (firstIndex + numTriangles * 3 > indexBuffer.__numIndices)
+		{
+			return new RangeError("Error #3603: Not enough indices in this buffer. " + numTriangles + " triangles at offset " + firstIndex
+				+ ", but there are only " + indexBuffer.__numIndices + " indices in buffer.", 3603);
+		}
+
+		// The inputs of a GLSL program have no order of their own
+		var isFirst = __state.program.__format == AGAL;
+		var buffers = __contextState.__vertexBuffers;
+
+		for (i in 0...buffers.length)
+		{
+			var buffer = buffers[i];
+			if (buffer == null) continue;
+
+			if (buffer.__instancesPerElement > 0)
+			{
+				if (isFirst)
+				{
+					return new Error("Error #3792: Vertex buffer stream " + i + " for instances is improperly set at first index.", 3792);
+				}
+
+				if (buffer.__glBufferSize == -1)
+				{
+					return new Error("Error #3608: Stream " + i + " is invalid.", 3608);
+				}
+
+				if (numInstances > buffer.__numVertices * 1.0 * buffer.__instancesPerElement)
+				{
+					return new Error("Error #3785: Vertex buffer stream " + i + " does not contain enough elements for number of instances.", 3785);
+				}
+			}
+
+			isFirst = false;
+		}
+
+		return null;
+	}
+
+	@:noCompletion private function __drawElementsInstanced(count:Int, offset:Int, numInstances:Int):Void
+	{
+		#if lime
+		#if (js && html5)
+		if (__instancedArrays != gl)
+		{
+			__instancedArrays.drawElementsInstancedANGLE(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, offset, numInstances);
+			return;
+		}
+		#end
+		var gl2:WebGL2RenderContext = cast gl;
+		gl2.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, offset, numInstances);
+		#end
+	}
+
+	// Gives the vertex program the number of each instance, from a buffer that counts up
+	@:noCompletion private function __enableInstanceID(location:Int, numInstances:Int):Void
+	{
+		#if lime
+		if (__instanceIDCount < numInstances)
+		{
+			__instanceIDCount = Std.int(Math.max(256, numInstances * 2.0));
+
+			var data = new Float32Array(__instanceIDCount);
+			for (i in 0...__instanceIDCount)
+			{
+				data[i] = i;
+			}
+
+			if (__instanceIDBuffer == null) __instanceIDBuffer = gl.createBuffer();
+			__bindGLArrayBuffer(__instanceIDBuffer);
+			gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+		}
+
+		__bindGLArrayBuffer(__instanceIDBuffer);
+		gl.enableVertexAttribArray(location);
+		gl.vertexAttribPointer(location, 1, gl.FLOAT, false, 4, 0);
+		__setGLVertexAttribDivisor(location, 1);
+		#end
 	}
 
 	@:noCompletion private function __flushGL():Void
@@ -2614,6 +2842,25 @@ import lime.math.Vector2;
 		}
 	}
 
+	// The object with the functions for instanced drawing, or null: the context itself, or an extension of WebGL 1
+	@:noCompletion private function __getInstancedArrays():Dynamic
+	{
+		#if !lime
+		return null;
+		#elseif (js && html5)
+		return untyped gl.vertexAttribDivisor != null ? gl : gl.getExtension("ANGLE_instanced_arrays");
+		#else
+		var isOpenGLES = __context.type == OPENGLES;
+		return __hasInstancedArrays(isOpenGLES, Std.parseFloat(__context.version), gl.getSupportedExtensions()) ? gl : null;
+		#end
+	}
+
+	// OpenGL ES 3.0 and OpenGL 3.3 have instanced drawing, and older versions of OpenGL may have it as an extension
+	@:noCompletion private static function __hasInstancedArrays(isOpenGLES:Bool, version:Float, extensions:Array<String>):Bool
+	{
+		return isOpenGLES ? version >= 3 : (version >= 3.3 || extensions.indexOf("ARB_instanced_arrays") > -1);
+	}
+
 	@:noCompletion private function __getGLBlend(blendFactor:Context3DBlendFactor):Int
 	{
 		switch (blendFactor)
@@ -2689,6 +2936,32 @@ import lime.math.Vector2;
 		}
 	}
 
+	@:noCompletion private function __prepareDraw():Void
+	{
+		#if !openfl_disable_display_render
+		if (__state.renderToTexture == null)
+		{
+			// TODO: Make sure state is correct for this?
+			if (__stage.context3D == this && !__stage.__renderer.__cleared)
+			{
+				__stage.__renderer.__clear();
+			}
+			else if (!__cleared)
+			{
+				// TODO: Throw error if error reporting is enabled?
+				clear(0, 0, 0, 0, 1, 0, Context3DClearMask.COLOR);
+			}
+		}
+
+		__flushGL();
+		#end
+
+		if (__state.program != null)
+		{
+			__state.program.__flush();
+		}
+	}
+
 	@:noCompletion private function __renderStage3D(stage3D:Stage3D):Void
 	{
 		// Assume this is the primary Context3D
@@ -2746,6 +3019,14 @@ import lime.math.Vector2;
 		}
 		#end
 		return gl;
+	}
+
+	@:noCompletion private function __requireInstancing():Void
+	{
+		if (__instancedArrays == null)
+		{
+			throw new Error("Error #3787: This call requires a Context3D that is created with the standard extended profile or above.", 3787);
+		}
 	}
 
 	@:noCompletion private function __setGLBlend(enable:Bool):Void
@@ -2844,6 +3125,28 @@ import lime.math.Vector2;
 			}
 			__contextState.__enableGLStencilTest = enable;
 		}
+	}
+
+	@:noCompletion private function __setGLVertexAttribDivisor(index:Int, divisor:Int):Void
+	{
+		#if lime
+		#if (js && html5)
+		if (__instancedArrays != gl)
+		{
+			__instancedArrays.vertexAttribDivisorANGLE(index, divisor);
+			return;
+		}
+		#end
+		var gl2:WebGL2RenderContext = cast gl;
+		gl2.vertexAttribDivisor(index, divisor);
+		#end
+	}
+
+	// The only difference that a requested profile makes is whether a program may expect instanced drawing
+	@:noCompletion private function __setProfile(requested:Context3DProfile):Void
+	{
+		var isExtended = requested == STANDARD_EXTENDED || requested == ENHANCED;
+		profile = (isExtended && __instancedArrays != null) ? STANDARD_EXTENDED : STANDARD;
 	}
 
 	// Get & Set Methods

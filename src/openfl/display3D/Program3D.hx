@@ -64,6 +64,7 @@ import lime.utils.BytePointer;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.display3D._internal.Context3DState)
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display3D.textures.TextureBase)
 @:access(openfl.display.Shader)
@@ -93,6 +94,7 @@ import lime.utils.BytePointer;
 	@:noCompletion private var __glslUniformTypes:Array<ShaderParameterType>;
 	@:noCompletion private var __glVertexShader:GLShader;
 	@:noCompletion private var __glVertexSource:String;
+	@:noCompletion private var __instanceIDLocation:Int = -1;
 	// @:noCompletion private var __memUsage:Int;
 	@:noCompletion private var __samplerStates:Array<SamplerState>;
 
@@ -746,6 +748,15 @@ import lime.utils.BytePointer;
 	{
 		if (__format == AGAL)
 		{
+			if (__instanceIDLocation > -1)
+			{
+				// 0 for every vertex, unless an instanced draw sets its own numbers
+				var gl = __context.gl;
+				gl.disableVertexAttribArray(__instanceIDLocation);
+				gl.vertexAttrib1f(__instanceIDLocation, 0);
+				__context.__contextState.__vertexBuffers[__instanceIDLocation] = null;
+			}
+
 			__agalVertexUniformMap.flush();
 			__agalFragmentUniformMap.flush();
 		}
@@ -991,6 +1002,8 @@ import lime.utils.BytePointer;
 
 		__glProgram = gl.createProgram();
 
+		var hasInstanceID = __format == AGAL && vertexShaderSource.indexOf("attribute float iid;") > -1;
+
 		if (__format == AGAL)
 		{
 			// TODO: AGAL version specific number of attributes?
@@ -1003,6 +1016,18 @@ import lime.utils.BytePointer;
 				if (vertexShaderSource.indexOf(" " + name) != -1)
 				{
 					gl.bindAttribLocation(__glProgram, i, name);
+				}
+			}
+
+			if (hasInstanceID)
+			{
+				// The last location, so that it does not replace a vertex buffer that is set for another program
+				var numLocations:Int = gl.getParameter(gl.MAX_VERTEX_ATTRIBS);
+				var location = numLocations - 1;
+
+				if (vertexShaderSource.indexOf(" va" + location + ";") == -1)
+				{
+					gl.bindAttribLocation(__glProgram, location, "iid");
 				}
 			}
 		}
@@ -1029,6 +1054,8 @@ import lime.utils.BytePointer;
 			message += "\n" + gl.getProgramInfoLog(__glProgram);
 			Log.error(message);
 		}
+
+		__instanceIDLocation = hasInstanceID ? gl.getAttribLocation(__glProgram, "iid") : -1;
 	}
 }
 

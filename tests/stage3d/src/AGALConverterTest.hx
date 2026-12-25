@@ -3,7 +3,9 @@ package;
 #if !flash
 import openfl.display._internal.SamplerState;
 import openfl.display3D._internal.AGALConverter;
+import openfl.errors.Error;
 import openfl.utils.AGALMiniAssembler;
+import openfl.utils.ByteArray;
 #end
 import utest.Assert;
 import utest.Test;
@@ -100,7 +102,69 @@ class AGALConverterTest extends Test
 		#end
 	}
 
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_instanceID()
+	{
+		#if !flash
+		var glsl = convertVertex("mul vt0, iid.x, vc0\nadd vt0, vt0, vc[iid.x+4]\nadd op, va0, vt0\nmov v0, iid.xyzw");
+
+		Assert.equals(2, glsl.split("attribute ").length - 1);
+		Assert.isTrue(glsl.indexOf("attribute float iid;\n") > -1);
+		Assert.isTrue(glsl.indexOf("\tvec4 iid0 = vec4(iid);\n") > glsl.indexOf("void main() {"));
+		Assert.isTrue(glsl.indexOf("vt0 = iid0.xxxx * vc0;") > -1);
+		Assert.isTrue(glsl.indexOf("vc4[ int(iid0.x) +0]") > -1);
+		Assert.isTrue(glsl.indexOf("v0 = iid0;") > -1);
+
+		// other programs have nothing of it
+		Assert.equals(-1, convertVertex("mov op, va0\nmov v0, va0").indexOf("iid"));
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_instanceID_errors()
+	{
+		#if !flash
+		// the assembler refuses these, so the register is written into the byte code
+		var agal = new AGALMiniAssembler().assemble("fragment", "mov ft0, v0\nmov oc, ft0");
+		agal[7 + 24 + 8 + 4] = 7;
+		Assert.equals("Error #3788: Instance id register can only be read in the vertex shader.", errorOf(agal));
+
+		agal = new AGALMiniAssembler().assemble("vertex", "mov op, va0\nmov vt0, va0");
+		agal[7 + 24 + 4 + 3] = 7;
+		Assert.equals("Error #3786: AGAL validation failed: Instance id register can not be written to for destination operand at token 2 of vertex program.",
+			errorOf(agal));
+
+		agal = new AGALMiniAssembler().assemble("fragment", "mov ft0, v0\nmov oc, ft0");
+		agal[7 + 4 + 3] = 7;
+		Assert.equals("Error #3786: AGAL validation failed: Instance id register can not be written to for destination operand at token 1 of fragment program.",
+			errorOf(agal));
+		#end
+	}
+
 	#if !flash
+	private function convertVertex(source:String):String
+	{
+		return AGALConverter.convertToGLSL(new AGALMiniAssembler().assemble("vertex", source, 3), null);
+	}
+
+	private function errorOf(agal:ByteArray):String
+	{
+		try
+		{
+			AGALConverter.convertToGLSL(agal, null);
+		}
+		catch (e:Error)
+		{
+			Assert.equals("Error #" + e.errorID + ":", e.message.substr(0, 12));
+			return e.message;
+		}
+		return null;
+	}
+
 	private function convertFragment(source:String, separateAlphaTextures:Bool, samplerStates:Array<SamplerState> = null):String
 	{
 		var agal = new AGALMiniAssembler().assemble("fragment", source);

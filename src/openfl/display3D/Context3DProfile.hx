@@ -73,6 +73,9 @@ import openfl.utils._internal.NullUtils;
 
 		This profile is enabled on mobile platforms from AIR 17.0 and on Windows and Mac
 		from AIR 18.0.
+
+		In OpenFL, `Context3D.profile` is `STANDARD_EXTENDED` if this profile is requested,
+		and the GPU supports instanced drawing.
 	**/
 	public var STANDARD_EXTENDED = 5;
 
@@ -83,7 +86,7 @@ import openfl.utils._internal.NullUtils;
 		In Adobe AIR, this profile is enabled on mobile platforms from AIR 26.0.
 
 		OpenFL does not support AGAL4. Requesting this profile creates the
-		same context as other profiles, and `Context3D.profile` reports the
+		same context as `STANDARD_EXTENDED`, and `Context3D.profile` reports the
 		profile in use.
 	**/
 	public var ENHANCED = 6;

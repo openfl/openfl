@@ -107,6 +107,7 @@ class Stage3D extends EventDispatcher
 	@:noCompletion private var __contextRequested:Bool;
 	@:noCompletion private var __height:Int;
 	@:noCompletion private var __indexBuffer:IndexBuffer3D;
+	@:noCompletion private var __profile:Context3DProfile;
 	@:noCompletion private var __projectionTransform:Matrix3D;
 	@:noCompletion private var __renderTransform:Matrix3D;
 	@:noCompletion private var __stage:Stage;
@@ -223,6 +224,8 @@ class Stage3D extends EventDispatcher
 	**/
 	public function requestContext3D(context3DRenderMode:Context3DRenderMode = AUTO, profile:Context3DProfile = BASELINE):Void
 	{
+		__profile = profile;
+
 		if (__contextLost)
 		{
 			__contextRequested = true;
@@ -302,7 +305,18 @@ class Stage3D extends EventDispatcher
 	**/
 	public function requestContext3DMatchingProfiles(profiles:Vector<Context3DProfile>):Void
 	{
-		requestContext3D();
+		var requested:Context3DProfile = BASELINE;
+
+		if (profiles != null)
+		{
+			for (profile in profiles)
+			{
+				// The only profiles that make a difference
+				if (profile == STANDARD_EXTENDED || profile == ENHANCED) requested = STANDARD_EXTENDED;
+			}
+		}
+
+		requestContext3D(AUTO, requested);
 	}
 
 	@:noCompletion private function __createContext():Void
@@ -416,6 +430,8 @@ class Stage3D extends EventDispatcher
 		if (__contextRequested)
 		{
 			__contextRequested = false;
+
+			if (context3D != null) context3D.__setProfile(__profile);
 
 			#if openfl_pool_events
 			var context3DCreateEvent = Event.__pool.get();
