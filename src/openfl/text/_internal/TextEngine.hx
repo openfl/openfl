@@ -1027,8 +1027,10 @@ class TextEngine
 				__textLayout.autoHint = autoHint;
 				__textLayout.embedded = embedFonts;
 
+				#if !openfl_disable_text_measurement_cache
 				// What was measured before has other widths
 				__shapeCache = new ShapeCache();
+				#end
 			}
 
 			// __textLayout.direction = RIGHT_TO_LEFT;
