@@ -120,6 +120,33 @@ class NativeProcessTest extends Test
 		Assert.equals(writes.length, log.length);
 	}
 
+	public function test_standardInputProgress_ofAListener():Void
+	{
+		var process = new NativeProcess();
+		@:privateAccess process.__standardInput.output = new BytesOutput();
+		var input = process.standardInput;
+
+		// Without a listener, they are not kept
+		input.writeUTFBytes("1");
+		@:privateAccess process.__dispatchInputProgress();
+
+		log = [];
+		process.addEventListener(ProgressEvent.STANDARD_INPUT_PROGRESS, function(event:ProgressEvent)
+		{
+			log.push(Std.string(event.bytesLoaded));
+			// Told in the next frame, or a program that always writes more would never get there
+			if (log.length < 10) input.writeUTFBytes("12345");
+		});
+		@:privateAccess process.__dispatchInputProgress();
+		Assert.equals("", log.join(","));
+		input.writeUTFBytes("12");
+		input.writeUTFBytes("123");
+		@:privateAccess process.__dispatchInputProgress();
+		Assert.equals("2,3", log.join(","));
+		@:privateAccess process.__dispatchInputProgress();
+		Assert.equals("2,3,5,5", log.join(","));
+	}
+
 	public function test_standardInput_writeMultiByte():Void
 	{
 		var process = new NativeProcess();

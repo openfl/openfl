@@ -175,12 +175,20 @@ class NativeProcess extends EventDispatcher
 	// Data is sent while it is written, which may be in the middle of something else, or in another thread
 	@:noCompletion private function __dispatchInputProgress():Void
 	{
-		var bytesWritten = __standardInput.nextWrite();
-		while (bytesWritten != -1)
+		if (!hasEventListener(ProgressEvent.STANDARD_INPUT_PROGRESS))
 		{
+			__standardInput.forgetWrites();
+			return;
+		}
+
+		// What a listener writes is told in the next frame
+		var count = __standardInput.countWrites();
+		while (count-- > 0)
+		{
+			var bytesWritten = __standardInput.nextWrite();
+			// A listener has closed the stream, which dispatches the others
+			if (bytesWritten == -1) break;
 			dispatchEvent(new ProgressEvent(ProgressEvent.STANDARD_INPUT_PROGRESS, false, false, bytesWritten, 0));
-			// A listener may have closed the stream, which dispatches the others
-			bytesWritten = __standardInput.nextWrite();
 		}
 	}
 
@@ -287,6 +295,7 @@ class NativeProcess extends EventDispatcher
 		__standardError.mutex = standardErrorMutex;
 		__standardError.input = new ByteArray();
 		__standardInput.output = __process.stdin;
+		__standardInput.forgetWrites();
 		if (cwdToRestore != null)
 		{
 			Sys.setCwd(cwdToRestore);
@@ -761,7 +770,7 @@ private class OutboundPipe implements IDataOutput
 	public var output:Output;
 
 	// How many bytes each write sent that no event has told of
-	private var writes:Array<Int> = [];
+	private var writes:List<Int> = new List();
 	private var writesMutex:Mutex = new Mutex();
 
 	/**
@@ -770,15 +779,30 @@ private class OutboundPipe implements IDataOutput
 	public function nextWrite():Int
 	{
 		writesMutex.acquire();
-		var length = writes.length > 0 ? writes.shift() : -1;
+		var length = writes.length > 0 ? writes.pop() : -1;
 		writesMutex.release();
 		return length;
+	}
+
+	public function countWrites():Int
+	{
+		writesMutex.acquire();
+		var count = writes.length;
+		writesMutex.release();
+		return count;
+	}
+
+	public function forgetWrites():Void
+	{
+		writesMutex.acquire();
+		writes.clear();
+		writesMutex.release();
 	}
 
 	private function addWrite(length:Int):Void
 	{
 		writesMutex.acquire();
-		writes.push(length);
+		writes.add(length);
 		writesMutex.release();
 	}
 
