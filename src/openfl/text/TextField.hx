@@ -2841,12 +2841,13 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_embedFonts(value:Bool):Bool
 	{
-		// if (value != __textEngine.embedFonts) {
-		//
-		// __dirty = true;
-		// __layoutDirty = true;
-		//
-		// }
+		if (value != __textEngine.embedFonts)
+		{
+			// The letters of an embedded font have other widths than those of a system font
+			__dirty = true;
+			__layoutDirty = true;
+			__setRenderDirty();
+		}
 
 		return __textEngine.embedFonts = value;
 	}

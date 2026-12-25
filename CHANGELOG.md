@@ -163,6 +163,7 @@ Changelog
 - Fixed selection of `TextField` following the mouse after `MouseEvent.MOUSE_UP` propagation is stopped, and getting lost after double-click.
 - Fixed `TextField` without focus scrolling when its text is set.
 - Fixed letters of some fonts being too wide at small sizes in `TextField` with Lime 8.4.
+- Fixed widths of letters in `TextField` when `embedFonts` is `true`. They are no longer rounded to whole pixels, like in Flash.
 - Fixed `enumerateFonts()` on `Font` skipping some file types and default fonts.
 - Fixed `concat()` on `Vector` with `null` on HTML5 target.
 - Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.4.0.

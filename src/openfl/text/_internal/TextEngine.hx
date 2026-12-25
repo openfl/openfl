@@ -1019,7 +1019,17 @@ class TextEngine
 			}
 
 			__textLayout.letterSpacing = letterSpacing;
-			__textLayout.autoHint = (antiAliasType != ADVANCED || sharpness < 400);
+
+			var autoHint = (antiAliasType != ADVANCED || sharpness < 400);
+
+			if (__textLayout.autoHint != autoHint || __textLayout.embedded != embedFonts)
+			{
+				__textLayout.autoHint = autoHint;
+				__textLayout.embedded = embedFonts;
+
+				// What was measured before has other widths
+				__shapeCache = new ShapeCache();
+			}
 
 			// __textLayout.direction = RIGHT_TO_LEFT;
 			// __textLayout.script = ARABIC;
