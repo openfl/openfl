@@ -317,13 +317,13 @@ class JSONTest extends Test
 		// a surrogate escape that is not one of a pair is kept, as one UTF-16
 		// unit where strings are UTF-16 (U+FFFD on HashLink) and as its three
 		// UTF-8 bytes on Neko
-		var unit = #if (target.utf16 || flash) 1 #else 3 #end;
+		var unit = #if flash 1 #elseif target.utf16 1 #else 3 #end;
 		Assert.equals(unit, (JSON.parse('"\\ud83d"') : String).length);
 		Assert.equals(unit + 1, (JSON.parse('"\\ud83dx"') : String).length);
 		Assert.equals(unit + 1, (JSON.parse('"\\ud83d\\u0041"') : String).length);
 		Assert.equals(unit, (JSON.parse('"\\ude00"') : String).length);
 		Assert.equals(2 * unit, (JSON.parse('"\\ud83d\\ud83d"') : String).length);
-		Assert.equals(unit + #if (target.utf16 || flash) 2 #else 4 #end, (JSON.parse('"\\ud83d\\ud83d\\ude00"') : String).length);
+		Assert.equals(unit + #if flash 2 #elseif target.utf16 2 #else 4 #end, (JSON.parse('"\\ud83d\\ud83d\\ude00"') : String).length);
 		Assert.equals("x" + JSON.parse('"\\ud83d\\ude00"'), JSON.parse('"x\\ud83d\\ude00"'));
 	}
 
