@@ -166,8 +166,7 @@ class ApplicationMain
 			{
 				ApplicationMain.getEntryPoint();
 
-				stage.loaderInfo.dispatchEvent(new openfl.events.Event(openfl.events.Event.INIT));
-				stage.loaderInfo.dispatchEvent(new openfl.events.Event(openfl.events.Event.COMPLETE));
+				@:privateAccess stage.loaderInfo.__start();
 
 				stage.dispatchEvent(new openfl.events.Event(openfl.events.Event.RESIZE, false, false));
 
@@ -187,8 +186,7 @@ class ApplicationMain
 		{
 			ApplicationMain.getEntryPoint();
 
-			stage.loaderInfo.dispatchEvent(new openfl.events.Event(openfl.events.Event.INIT));
-			stage.loaderInfo.dispatchEvent(new openfl.events.Event(openfl.events.Event.COMPLETE));
+			@:privateAccess stage.loaderInfo.__start();
 
 			stage.dispatchEvent(new openfl.events.Event(openfl.events.Event.RESIZE, false, false));
 
