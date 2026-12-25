@@ -11,6 +11,9 @@ class Tests
 
 		var runner = new Runner();
 		runner.addCase(new CapabilitiesTest());
+		#if (haxe4 && !flash && sys)
+		runner.addCase(new NativeProcessTest());
+		#end
 		runner.addCase(new SystemTest());
 		Report.create(runner);
 		runner.run();

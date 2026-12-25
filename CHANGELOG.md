@@ -84,6 +84,10 @@ Changelog
 - Fixed `concat()` on `Vector` with `null` on HTML5 target.
 - Fixed negative `length` on `ByteArray`, which is now ignored.
 - Fixed old bytes in `ByteArray` coming back after `clear()` when it is made longer again.
+- Fixed `writeUTF()` on `FileStream` and on `standardInput` of `NativeProcess` to write the length of the string in bytes, instead of in characters, on C++ and HashLink targets. Up to 65535 bytes may be written now, and a longer string throws a `RangeError`, like in Flash.
+- Fixed `FileStream` never closing after `openAsync()` when `writeUTF()` or `writeObject()` threw an exception for a string that is too long.
+- Fixed exception from `writeShort()` on `FileStream` and on `standardInput` of `NativeProcess` when the value is not between -32768 and 32767, and from `writeByte()` on `FileStream` on Neko target when it is not between 0 and 255.
+- Fixed `writeBoolean()` on `standardInput` of `NativeProcess` always writing `true`, and `writeBytes()` writing nothing when `length` is omitted or `0`.
 - Fixed `os` on `Capabilities` starting a new process on Linux every time that it is read.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_.
 - Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.5.0.
