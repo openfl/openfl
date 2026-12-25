@@ -423,38 +423,20 @@ class DisplayObjectRenderer extends EventDispatcher
 			}
 			#end
 
+			var hasShaderFilter = false;
 			if (hasFilters)
 			{
-				if (!needRender)
-				{
-					var affineChanged:Bool = updateTransform
-						&& __affineChanged(displayObject.__cacheBitmap.__worldTransform, displayObject.__worldTransform);
+				var affineChanged:Bool = !needRender && updateTransform
+					&& __affineChanged(displayObject.__cacheBitmap.__worldTransform, displayObject.__worldTransform);
 
-					for (filter in displayObject.__filters)
-					{
-						if (filter.__renderDirty)
-						{
-							needRender = true;
-							break;
-						}
-						if (affineChanged && __isShaderFilter(filter))
-						{
-							displayObject.__cacheBitmapData = null;
-							needRender = true;
-							break;
-						}
-					}
-				}
-				else
+				for (filter in displayObject.__filters)
 				{
-					for (filter in displayObject.__filters)
+					if (__isShaderFilter(filter))
 					{
-						if (__isShaderFilter(filter))
-						{
-							displayObject.__cacheBitmapData = null;
-							break;
-						}
+						hasShaderFilter = true;
+						if (affineChanged) needRender = true;
 					}
+					if (filter.__renderDirty) needRender = true;
 				}
 			}
 
@@ -539,6 +521,17 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				offsetX = rect.x > 0 ? Math.ceil(rect.x) : Math.floor(rect.x);
 				offsetY = rect.y > 0 ? Math.ceil(rect.y) : Math.floor(rect.y);
+
+				// A shader is given the size of the whole texture, which has to be the size of what is drawn then
+				if (hasShaderFilter
+					&& displayObject.__cacheBitmapData != null
+					&& (filterWidth != displayObject.__cacheBitmapData.width || filterHeight != displayObject.__cacheBitmapData.height))
+				{
+					displayObject.__cacheBitmapData = null;
+					displayObject.__cacheBitmapData2 = null;
+					displayObject.__cacheBitmapData3 = null;
+					needRender = true;
+				}
 
 				if (displayObject.__cacheBitmapData != null)
 				{

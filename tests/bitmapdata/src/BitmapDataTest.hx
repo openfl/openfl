@@ -4,11 +4,15 @@ import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BitmapDataChannel;
 import openfl.display.DisplayObject;
+#if !flash
+import openfl.display.Shader;
+#end
 import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.display.Tilemap;
 import openfl.filters.GlowFilter;
+import openfl.filters.ShaderFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -528,6 +532,44 @@ class BitmapDataTest extends Test
 			bitmapData.draw(bar);
 			Assert.equals(hex(0xFF0000FF), hex(bitmapData.getPixel32(30, 5)), "scale " + scale);
 		}
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_shaderFilterCacheSize()
+	{
+		#if !flash
+		// a shader is given the size of its texture, so the texture is as large as what is drawn
+		var parent = new Sprite();
+		var filtered = new Sprite();
+		var child = new Shape();
+		child.graphics.beginFill(0xFF0000);
+		child.graphics.drawRect(0, 0, 10, 10);
+		filtered.addChild(child);
+		filtered.filters = [new ShaderFilter(new Shader())];
+		parent.addChild(filtered);
+
+		var bitmapData = new BitmapData(64, 64, true, 0);
+		bitmapData.draw(parent);
+		Assert.equals(11, filtered.__cacheBitmapData.width);
+
+		// the child of the filtered object grows, then shrinks
+		child.scaleX = child.scaleY = 3;
+		bitmapData.draw(parent);
+		Assert.equals(31, filtered.__cacheBitmapData.width);
+		Assert.equals(31, filtered.__cacheBitmapData.height);
+
+		child.scaleX = child.scaleY = 2;
+		bitmapData.draw(parent);
+		Assert.equals(21, filtered.__cacheBitmapData.width);
+
+		// and the texture is kept while the size is
+		var cache = filtered.__cacheBitmapData;
+		child.alpha = 0.5;
+		bitmapData.draw(parent);
+		Assert.isTrue(filtered.__cacheBitmapData == cache);
+		#end
 	}
 
 	public function test_drawFilteredChildAtTheMatrixScale()
