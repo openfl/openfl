@@ -3,6 +3,7 @@ package openfl.desktop;
 #if (haxe4 && !flash && sys && (!flash_doc_gen || air_doc_gen))
 import haxe.Json;
 import haxe.Serializer;
+import haxe.Timer;
 import haxe.io.Bytes;
 import haxe.io.Eof;
 import haxe.io.Output;
@@ -10,6 +11,7 @@ import openfl.errors.Error;
 import openfl.errors.IOError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
+import openfl.events.EventType;
 import openfl.events.IEventDispatcher;
 import openfl.events.IOErrorEvent;
 import openfl.events.NativeProcessExitEvent;
@@ -21,6 +23,7 @@ import openfl.utils.Endian;
 import openfl.utils.IDataInput;
 import openfl.utils.IDataOutput;
 import sys.io.Process;
+import sys.thread.Lock;
 import sys.thread.Mutex;
 import sys.thread.Thread;
 #if hl
@@ -71,6 +74,9 @@ class NativeProcess extends EventDispatcher
 		__standardOutput = new InboundPipe();
 		__standardError = new InboundPipe();
 	}
+
+	// How many seconds PipeBuffer.LIMIT bytes wait for somebody to read them, before what a process writes is not kept any more
+	@:noCompletion private static var __unreadTimeout:Float = 5;
 
 	@:noCompletion private var __inputClosed:Bool;
 	@:noCompletion private var __process:Process;
@@ -151,6 +157,17 @@ class NativeProcess extends EventDispatcher
 		return __standardInput;
 	}
 
+	override public function addEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false, priority:Int = 0,
+			useWeakReference:Bool = false):Void
+	{
+		super.addEventListener(type, listener, useCapture, priority, useWeakReference);
+
+		// What comes from now on has a reader
+		var name:String = type;
+		if (name == ProgressEvent.STANDARD_OUTPUT_DATA && __standardOutput.buffer != null) __standardOutput.buffer.keep();
+		if (name == ProgressEvent.STANDARD_ERROR_DATA && __standardError.buffer != null) __standardError.buffer.keep();
+	}
+
 	/**
 		Closes the input stream on this process. Some command line applications
 		wait until the input stream is closed to start some operations. Once the
@@ -206,6 +223,8 @@ class NativeProcess extends EventDispatcher
 			return;
 		}
 		__processKilled = true;
+		__standardOutput.buffer.stopWaiting();
+		__standardError.buffer.stopWaiting();
 		__process.kill();
 	}
 
@@ -291,12 +310,9 @@ class NativeProcess extends EventDispatcher
 		__processKilled = false;
 		__inputClosed = false;
 		__process = new Process(cmd, args, false);
-		var standardOutputMutex = new Mutex();
-		__standardOutput.mutex = standardOutputMutex;
-		__standardOutput.input = new ByteArray();
-		var standardErrorMutex = new Mutex();
-		__standardError.mutex = standardErrorMutex;
-		__standardError.input = new ByteArray();
+		var process = __process;
+		var standardOutput = __standardOutput.buffer = new PipeBuffer();
+		var standardError = __standardError.buffer = new PipeBuffer();
 		__standardInput.output = #if hl new HashLinkStdin(__process) #else __process.stdin #end;
 		__standardInput.forgetWrites();
 		if (cwdToRestore != null)
@@ -304,80 +320,55 @@ class NativeProcess extends EventDispatcher
 			Sys.setCwd(cwdToRestore);
 		}
 
-		var pendingStdoutBytes:Int = 0;
-		var pendingStderrBytes:Int = 0;
-		var pendingStdoutIOError:IOError = null;
-		var pendingStderrIOError:IOError = null;
 		var pendingExitCode:Null<Float> = null;
 		var pendingExitCodeMutex = new Mutex();
+
+		function dispatchData(buffer:PipeBuffer, type:EventType<ProgressEvent>):Void
+		{
+			buffer.dropUnread(hasEventListener(type), __unreadTimeout);
+
+			var bytesLoaded = buffer.startDispatching();
+			if (bytesLoaded > 0)
+			{
+				#if openfl_pool_events
+				var dataEvent = ProgressEvent.__pool.get();
+				dataEvent.type = type;
+				dataEvent.bytesLoaded = bytesLoaded;
+				dataEvent.bytesTotal = 0;
+				#else
+				var dataEvent = new ProgressEvent(type, false, false, bytesLoaded, 0);
+				#end
+
+				dispatchEvent(dataEvent);
+
+				#if openfl_pool_events
+				ProgressEvent.__pool.release(dataEvent);
+				#end
+			}
+			buffer.endDispatching();
+		}
+
+		function dispatchError(buffer:PipeBuffer, type:EventType<IOErrorEvent>):Void
+		{
+			var error = buffer.takeError();
+			if (error != null) dispatchEvent(new IOErrorEvent(type, false, false, error.message, error.errorID));
+		}
+
 		function onEnterFrame(event:Event):Void
 		{
 			__dispatchInputProgress();
 
-			standardOutputMutex.acquire();
-			if (pendingStdoutBytes > 0)
-			{
-				#if openfl_pool_events
-				var stdOutDataEvent = ProgressEvent.__pool.get();
-				stdOutDataEvent.type = ProgressEvent.STANDARD_OUTPUT_DATA;
-				stdOutDataEvent.bytesLoaded = pendingStdoutBytes;
-				stdOutDataEvent.bytesTotal = 0;
-				#else
-				var stdOutDataEvent = new ProgressEvent(ProgressEvent.STANDARD_OUTPUT_DATA, false, false, pendingStdoutBytes, 0);
-				#end
-
-				dispatchEvent(stdOutDataEvent);
-
-				#if openfl_pool_events
-				ProgressEvent.__pool.release(stdOutDataEvent);
-				#end
-
-				pendingStdoutBytes = 0;
-			}
-			standardOutputMutex.release();
-
-			standardErrorMutex.acquire();
-			if (pendingStderrBytes > 0)
-			{
-				#if openfl_pool_events
-				var stdErrDataEvent = ProgressEvent.__pool.get();
-				stdErrDataEvent.type = ProgressEvent.STANDARD_ERROR_DATA;
-				stdErrDataEvent.bytesLoaded = pendingStderrBytes;
-				stdErrDataEvent.bytesTotal = 0;
-				#else
-				var stdErrDataEvent = new ProgressEvent(ProgressEvent.STANDARD_ERROR_DATA, false, false, pendingStderrBytes, 0);
-				#end
-
-				dispatchEvent(stdErrDataEvent);
-
-				#if openfl_pool_events
-				ProgressEvent.__pool.release(stdErrDataEvent);
-				#end
-
-				pendingStderrBytes = 0;
-			}
-			standardErrorMutex.release();
-
-			standardOutputMutex.acquire();
-			if (pendingStdoutIOError != null)
-			{
-				var ioError = pendingStdoutIOError;
-				pendingStdoutIOError = null;
-				dispatchEvent(new IOErrorEvent(IOErrorEvent.STANDARD_OUTPUT_IO_ERROR, false, false, ioError.message, ioError.errorID));
-			}
-			standardOutputMutex.release();
-
-			standardErrorMutex.acquire();
-			if (pendingStderrIOError != null)
-			{
-				var ioError = pendingStderrIOError;
-				pendingStderrIOError = null;
-				dispatchEvent(new IOErrorEvent(IOErrorEvent.STANDARD_ERROR_IO_ERROR, false, false, ioError.message, ioError.errorID));
-			}
-			standardErrorMutex.release();
-
+			// Asked first: when there is one, all that the process has written is there too, and is dispatched before it
 			pendingExitCodeMutex.acquire();
-			if (pendingExitCode != null)
+			var exitCode = pendingExitCode;
+			pendingExitCodeMutex.release();
+
+			dispatchData(standardOutput, ProgressEvent.STANDARD_OUTPUT_DATA);
+			dispatchData(standardError, ProgressEvent.STANDARD_ERROR_DATA);
+			dispatchError(standardOutput, IOErrorEvent.STANDARD_OUTPUT_IO_ERROR);
+			dispatchError(standardError, IOErrorEvent.STANDARD_ERROR_IO_ERROR);
+
+			if (exitCode != null)
 			{
 				cast(event.currentTarget, IEventDispatcher).removeEventListener(Event.ENTER_FRAME, onEnterFrame);
 				if (!__processKilled)
@@ -390,53 +381,27 @@ class NativeProcess extends EventDispatcher
 					__inputClosed = true;
 					dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
 				}
-				dispatchEvent(new NativeProcessExitEvent(NativeProcessExitEvent.EXIT, false, false, pendingExitCode));
+				dispatchEvent(new NativeProcessExitEvent(NativeProcessExitEvent.EXIT, false, false, exitCode));
+
+				// What was not read may still be read by the listeners of these events, one of which may have called start() again
+				if (__standardOutput.buffer == standardOutput) __standardOutput.buffer = null;
+				if (__standardError.buffer == standardError) __standardError.buffer = null;
 			}
-			pendingExitCodeMutex.release();
 		}
 		Lib.current.addEventListener(Event.ENTER_FRAME, onEnterFrame);
 
-		function stdoutProgress(bytes:Bytes, length:Int):Void
-		{
-			standardOutputMutex.acquire();
-			var newStandardOutput = new ByteArray();
-			newStandardOutput.writeBytes(__standardOutput.input, __standardOutput.input.position);
-			newStandardOutput.writeBytes(bytes, 0, length);
-			newStandardOutput.position = 0;
-			__standardOutput.input = newStandardOutput;
-			pendingStdoutBytes += length;
-			standardOutputMutex.release();
-		}
-
-		function stderrProgress(bytes:Bytes, length:Int):Void
-		{
-			standardErrorMutex.acquire();
-			var newStandardError = new ByteArray();
-			newStandardError.writeBytes(__standardError.input, __standardError.input.position);
-			newStandardError.writeBytes(bytes, 0, length);
-			newStandardError.position = 0;
-			__standardError.input = newStandardError;
-			pendingStderrBytes += length;
-			standardErrorMutex.release();
-		}
-
-		var stdoutDone = false;
-		var stderrDone = false;
-		function createStderrThread():Void
+		var readersDone = new Lock();
+		function createReaderThread(buffer:PipeBuffer, read:Bytes->Int):Void
 		{
 			Thread.create(function():Void
 			{
-				while (true)
+				var bytes = Bytes.alloc(PipeBuffer.READ_LENGTH);
+				while (!__processKilled)
 				{
-					if (__processKilled)
-					{
-						break;
-					}
 					try
 					{
-						var bytes = Bytes.alloc(32768);
-						var length = #if hl HashLinkProcess.readStderr(__process, bytes) #else __process.stderr.readBytes(bytes, 0, bytes.length) #end;
-						stderrProgress(bytes, length);
+						// waits until the process writes something
+						buffer.add(bytes, read(bytes));
 					}
 					catch (e:Eof)
 					{
@@ -445,85 +410,32 @@ class NativeProcess extends EventDispatcher
 					}
 					catch (e:Dynamic)
 					{
-						standardErrorMutex.acquire();
-						pendingStderrIOError = new IOError(Std.string(e));
-						standardErrorMutex.release();
+						buffer.setError(new IOError(Std.string(e)));
 						break;
 					}
-					Sys.sleep(1);
+					buffer.waitWhileFull();
 				}
-				standardErrorMutex.acquire();
-				stderrDone = true;
-				standardErrorMutex.release();
-			});
-		}
-		function createStdoutThread():Void
-		{
-			Thread.create(function():Void
-			{
-				while (true)
-				{
-					if (__processKilled)
-					{
-						break;
-					}
-					try
-					{
-						var bytes = Bytes.alloc(32768);
-						var length = #if hl HashLinkProcess.readStdout(__process, bytes) #else __process.stdout.readBytes(bytes, 0, bytes.length) #end;
-						stdoutProgress(bytes, length);
-					}
-					catch (e:Eof)
-					{
-						// this is normal when the process exits
-						break;
-					}
-					catch (e:Dynamic)
-					{
-						standardOutputMutex.acquire();
-						pendingStdoutIOError = new IOError(Std.string(e));
-						standardOutputMutex.release();
-						break;
-					}
-					Sys.sleep(1);
-				}
-				standardOutputMutex.acquire();
-				stdoutDone = true;
-				standardOutputMutex.release();
+				readersDone.release();
 			});
 		}
 		function createExitThread():Void
 		{
 			Thread.create(function():Void
 			{
-				var done = false;
-				while (!done)
-				{
-					Sys.sleep(1);
-					standardOutputMutex.acquire();
-					standardErrorMutex.acquire();
-					done = stdoutDone && stderrDone;
-					standardErrorMutex.release();
-					standardOutputMutex.release();
-				}
+				// both of them
+				readersDone.wait();
+				readersDone.wait();
+
 				var result = Math.NaN;
 				try
 				{
-					result = #if hl HashLinkProcess.waitForExit(__process) #else __process.exitCode(true) #end;
+					result = #if hl HashLinkProcess.waitForExit(process) #else process.exitCode(true) #end;
 				}
 				catch (e:Dynamic)
 				{
 					// may throw "process killed by signal 9"
 				}
-				__process.close();
-
-				standardOutputMutex.acquire();
-				__standardOutput.input = null;
-				standardOutputMutex.release();
-
-				standardErrorMutex.acquire();
-				__standardError.input = null;
-				standardErrorMutex.release();
+				process.close();
 
 				__standardInput.output = null;
 				__process = null;
@@ -533,9 +445,212 @@ class NativeProcess extends EventDispatcher
 				pendingExitCodeMutex.release();
 			});
 		}
-		createStdoutThread();
-		createStderrThread();
+		createReaderThread(standardOutput, function(bytes:Bytes):Int
+		{
+			return #if hl HashLinkProcess.readStdout(process, bytes) #else process.stdout.readBytes(bytes, 0, bytes.length) #end;
+		});
+		createReaderThread(standardError, function(bytes:Bytes):Int
+		{
+			return #if hl HashLinkProcess.readStderr(process, bytes) #else process.stderr.readBytes(bytes, 0, bytes.length) #end;
+		});
 		createExitThread();
+	}
+}
+
+// What a process has written to one of its streams, from when a thread reads it until the program does
+private class PipeBuffer
+{
+	public static inline var READ_LENGTH:Int = 32768;
+
+	// Up to so many bytes that the program has not read, the thread goes on at once. AIR stops at 32768 when there is a
+	// listener, and holds the process up until something is read. That would stop programs that ran before, which wait for
+	// more than that, or listen without ever reading. So the thread goes on here too, but with only one read a second.
+	public static inline var LIMIT:Int = 4194304;
+
+	// What the program reads
+	private var input:ByteArray = new ByteArray();
+	private var inputMutex:Mutex = new Mutex();
+
+	// What came since. The thread waits for no other mutex than this one, which nobody holds for long.
+	private var arrived:ByteArray = new ByteArray();
+	private var arrivedMutex:Mutex = new Mutex();
+
+	private var bytesLoaded:Int = 0;
+	private var bytesUnread:Int = 0;
+	private var dispatching:Bool = false;
+	private var dropping:Bool = false;
+	private var error:IOError;
+	private var full:Bool = false;
+	private var room:Lock = new Lock();
+	private var unwantedSince:Float = -1;
+	private var used:Bool = false;
+
+	public function new() {}
+
+	public function add(bytes:Bytes, length:Int):Void
+	{
+		// nothing, when a process writes nothing
+		if (length <= 0) return;
+
+		arrivedMutex.acquire();
+		if (!dropping)
+		{
+			arrived.writeBytes(bytes, 0, length);
+		}
+		arrivedMutex.release();
+	}
+
+	// For a second at most
+	public function waitWhileFull():Void
+	{
+		arrivedMutex.acquire();
+		full = !dropping && bytesUnread + arrived.length >= LIMIT;
+		var mustWait = full;
+		arrivedMutex.release();
+		if (mustWait) room.wait(1);
+	}
+
+	public function stopWaiting():Void
+	{
+		room.release();
+	}
+
+	public function setError(value:IOError):Void
+	{
+		arrivedMutex.acquire();
+		error = value;
+		arrivedMutex.release();
+	}
+
+	public function takeError():IOError
+	{
+		arrivedMutex.acquire();
+		var result = error;
+		error = null;
+		arrivedMutex.release();
+		return result;
+	}
+
+	// Gives what is there to read, until endReading()
+	public function startReading():ByteArray
+	{
+		inputMutex.acquire();
+		used = true;
+		keep();
+		// While an event is dispatched, there is what it tells of, and the next event tells of the rest
+		if (!dispatching) takeArrived();
+		return input;
+	}
+
+	public function endReading():Void
+	{
+		makeRoom();
+		inputMutex.release();
+	}
+
+	public function getEndian():Endian
+	{
+		inputMutex.acquire();
+		var result = input.endian;
+		inputMutex.release();
+		return result;
+	}
+
+	public function setEndian(value:Endian):Void
+	{
+		inputMutex.acquire();
+		input.endian = value;
+		inputMutex.release();
+	}
+
+	// Gives how many bytes came since the last event
+	public function startDispatching():Int
+	{
+		inputMutex.acquire();
+		takeArrived();
+		dispatching = true;
+		var result = bytesLoaded;
+		bytesLoaded = 0;
+		return result;
+	}
+
+	public function endDispatching():Void
+	{
+		dispatching = false;
+		makeRoom();
+		inputMutex.release();
+	}
+
+	// There is somebody who may read what comes from now on
+	public function keep():Void
+	{
+		arrivedMutex.acquire();
+		dropping = false;
+		arrivedMutex.release();
+	}
+
+	// AIR keeps nothing without a listener. Here, a program may also ask for bytesAvailable now and then, so it is only given
+	// up when there is a lot, and nobody listens, or has ever read or asked, for some time.
+	public function dropUnread(hasListener:Bool, timeout:Float):Void
+	{
+		inputMutex.acquire();
+		arrivedMutex.acquire();
+		if (hasListener || used || !full)
+		{
+			unwantedSince = -1;
+		}
+		else if (unwantedSince == -1)
+		{
+			unwantedSince = Timer.stamp();
+		}
+		else if (Timer.stamp() - unwantedSince >= timeout)
+		{
+			// All of it, and all that comes until there is a reader, who could not know where the rest starts
+			dropping = true;
+			input.clear();
+			arrived.clear();
+			bytesLoaded = 0;
+		}
+		arrivedMutex.release();
+		makeRoom();
+		inputMutex.release();
+	}
+
+	private function takeArrived():Void
+	{
+		arrivedMutex.acquire();
+		if (arrived.length > 0)
+		{
+			bytesLoaded += arrived.length;
+			if (input.position * 2 >= input.length)
+			{
+				// Most of it was read, and is not needed any more
+				var unread = new ByteArray();
+				unread.endian = input.endian;
+				if (input.bytesAvailable > 0) unread.writeBytes(input, input.position);
+				input = unread;
+				input.position = 0;
+			}
+			var position = input.position;
+			input.position = input.length;
+			input.writeBytes(arrived);
+			input.position = position;
+			arrived = new ByteArray();
+		}
+		bytesUnread = input.bytesAvailable;
+		arrivedMutex.release();
+	}
+
+	private function makeRoom():Void
+	{
+		arrivedMutex.acquire();
+		bytesUnread = input.bytesAvailable;
+		if (full && bytesUnread + arrived.length < LIMIT)
+		{
+			full = false;
+			room.release();
+		}
+		arrivedMutex.release();
 	}
 }
 
@@ -663,21 +778,27 @@ private class InboundPipe implements IDataInput
 {
 	public function new() {}
 
-	public var mutex:Mutex;
+	// Null while no process runs
+	public var buffer:PipeBuffer;
 
-	public var input:ByteArray;
+	private function getBuffer():PipeBuffer
+	{
+		var buffer = this.buffer;
+		if (buffer == null)
+		{
+			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+		}
+		return buffer;
+	}
 
 	public var bytesAvailable(get, never):Int;
 
 	private function get_bytesAvailable():Int
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.bytesAvailable;
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
@@ -685,25 +806,12 @@ private class InboundPipe implements IDataInput
 
 	private function get_endian():Endian
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
-		var result = input.endian;
-		mutex.release();
-		return result;
+		return getBuffer().getEndian();
 	}
 
 	private function set_endian(value:Endian):Endian
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
-		input.endian = value;
-		mutex.release();
+		getBuffer().setEndian(value);
 		return value;
 	}
 
@@ -711,169 +819,127 @@ private class InboundPipe implements IDataInput
 
 	public function readBoolean():Bool
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readBoolean();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readFloat():Float
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readFloat();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readDouble():Float
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readDouble();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readByte():Int
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readByte();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readUnsignedByte():UInt
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readUnsignedByte();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readShort():Int
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readShort();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readUnsignedShort():UInt
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readUnsignedShort();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readInt():Int
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readInt();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readUnsignedInt():UInt
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readUnsignedInt();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		input.readBytes(bytes, offset, length);
-		mutex.release();
+		buffer.endReading();
 	}
 
 	public function readUTF():String
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readUTF();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readUTFBytes(length:Int):String
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readUTFBytes(length);
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readMultiByte(length:Int, charSet:String):String
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		var result = input.readMultiByte(length, charSet);
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 
 	public function readObject():Dynamic
 	{
-		if (input == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		mutex.acquire();
+		var buffer = getBuffer();
+		var input = buffer.startReading();
 		input.objectEncoding = objectEncoding;
 		var result = input.readObject();
-		mutex.release();
+		buffer.endReading();
 		return result;
 	}
 }

@@ -106,6 +106,9 @@ Changelog
 - Fixed `SharedObject` to write the same files as Flash when `objectEncoding` is `AMF0` or `AMF3`. Files written by older versions may still be read.
 - Fixed `bytesAvailable` on `ByteArray` returning a negative value when `position` is past the end.
 - Fixed `NativeProcess` freezing the application on HashLink target when garbage is collected while the process writes nothing, or does not read its input. `ProgressEvent.STANDARD_ERROR_DATA` is now dispatched while the process runs, instead of after it closes its standard output.
+- Fixed `NativeProcess` waiting a second after every 32 KB that the process writes, and up to two seconds before `NativeProcessExitEvent.EXIT`. If more than 4 MB have not been read, it still slows down, or discards them if there is no `ProgressEvent.STANDARD_OUTPUT_DATA` or `ProgressEvent.STANDARD_ERROR_DATA` listener, and nothing has ever been read.
+- Fixed `standardOutput` and `standardError` on `NativeProcess` throwing an error in listeners for `NativeProcessExitEvent.EXIT`, and in listeners for the events before it, instead of returning the data that has not been read.
+- Fixed `NativeProcess` never dispatching `NativeProcessExitEvent.EXIT` after an attempt to read more data than available from `standardOutput` or `standardError`.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.

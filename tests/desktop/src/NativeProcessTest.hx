@@ -5,6 +5,7 @@ import openfl.Lib;
 import openfl.Vector;
 import openfl.desktop.NativeProcess;
 import openfl.desktop.NativeProcessStartupInfo;
+import openfl.errors.EOFError;
 import openfl.errors.Error;
 import openfl.errors.RangeError;
 import openfl.events.Event;
@@ -84,6 +85,26 @@ class NativeProcessTest extends Test
 		wait(async, function() Assert.equals("standardInputClose,exit", log.join(",")));
 	}
 
+	@:timeout(20000)
+	public function test_unreadData_untilExit(async:Async):Void
+	{
+		if (!start("hostname", "/bin/ls", async)) return;
+		var unread:Array<Int> = [];
+		var text = "";
+		process.addEventListener(Event.STANDARD_OUTPUT_CLOSE, function(event:Event) unread.push(process.standardOutput.bytesAvailable));
+		process.addEventListener(NativeProcessExitEvent.EXIT, function(event:NativeProcessExitEvent)
+		{
+			unread.push(process.standardOutput.bytesAvailable);
+			text = process.standardOutput.readUTFBytes(process.standardOutput.bytesAvailable);
+			unread.push(process.standardOutput.bytesAvailable);
+		});
+		wait(async, function()
+		{
+			Assert.isTrue(text.length > 0);
+			Assert.equals([text.length, text.length, 0].join(","), unread.join(","));
+		});
+	}
+
 	#if !flash
 	public function test_standardInputProgress():Void
 	{
@@ -156,7 +177,7 @@ class NativeProcessTest extends Test
 	private var standardError:String;
 	private var exitCode:Null<Float>;
 
-	private function startProgram(executable:String, arguments:Array<String>):NativeProcess
+	private function startProgram(executable:String, arguments:Array<String>, readData:Bool = true):NativeProcess
 	{
 		standardOutput = "";
 		standardError = "";
@@ -167,14 +188,17 @@ class NativeProcessTest extends Test
 		info.arguments = Vector.ofArray(arguments);
 
 		var process = new NativeProcess();
-		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void
+		if (readData)
 		{
-			standardOutput += process.standardOutput.readUTFBytes(process.standardOutput.bytesAvailable);
-		});
-		process.addEventListener(ProgressEvent.STANDARD_ERROR_DATA, function(event:ProgressEvent):Void
-		{
-			standardError += process.standardError.readUTFBytes(process.standardError.bytesAvailable);
-		});
+			process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void
+			{
+				standardOutput += process.standardOutput.readUTFBytes(process.standardOutput.bytesAvailable);
+			});
+			process.addEventListener(ProgressEvent.STANDARD_ERROR_DATA, function(event:ProgressEvent):Void
+			{
+				standardError += process.standardError.readUTFBytes(process.standardError.bytesAvailable);
+			});
+		}
 		process.addEventListener(NativeProcessExitEvent.EXIT, function(event:NativeProcessExitEvent):Void
 		{
 			exitCode = event.exitCode;
@@ -184,13 +208,19 @@ class NativeProcessTest extends Test
 	}
 
 	// a process dispatches its events at every frame, and there are none while a test runs
-	private function waitForExit():Void
+	private function waitForExit(?onFrame:Void->Void):Void
+	{
+		waitUntil(function() return exitCode != null, onFrame);
+	}
+
+	private function waitUntil(isDone:Void->Bool, ?onFrame:Void->Void):Void
 	{
 		var end = Sys.time() + 30;
-		while (exitCode == null && Sys.time() < end)
+		while (!isDone() && Sys.time() < end)
 		{
 			Sys.sleep(0.01);
 			Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+			if (onFrame != null) onFrame();
 		}
 	}
 
@@ -257,6 +287,189 @@ class NativeProcessTest extends Test
 		Assert.equals(count, splitLines(standardError).length);
 		Assert.equals(count, splitLines(standardOutput).length);
 		Assert.equals(0, exitCode);
+	}
+
+	// a little more than 4 MB, which is more than a process may write without being read before it is slowed down
+	private static inline var BURST_LINES:Int = 382000;
+
+	private static var burst:String;
+
+	// it writes the burst that many times to its standard output, "done" to its standard error, and at the end what it reads
+	private function startBurst(times:Int, readData:Bool):NativeProcess
+	{
+		if (burst == null) burst = repeat(repeat("0123456789\n", 1000), Std.int(BURST_LINES / 1000));
+		if (Sys.systemName() == "Windows")
+		{
+			return startProgram(system32("WindowsPowerShell\\v1.0\\powershell.exe"), [
+				"-NoProfile",
+				"-Command",
+				"$text = ('0123456789' + [char]10) * " + BURST_LINES + "; for ($i = 0; $i -lt " + times
+				+ "; $i++) { [Console]::Out.Write($text) }; [Console]::Error.Write('done'); [Console]::Out.Write([Console]::In.ReadToEnd())"
+			], readData);
+		}
+		return startProgram("/bin/sh", ["-c", "yes 0123456789 | head -n " + (BURST_LINES * times) + "; printf done >&2; cat"], readData);
+	}
+
+	public function setup():Void
+	{
+		unreadTimeout = @:privateAccess NativeProcess.__unreadTimeout;
+	}
+
+	public function teardown():Void
+	{
+		@:privateAccess NativeProcess.__unreadTimeout = unreadTimeout;
+	}
+
+	private var unreadTimeout:Float;
+
+	public function test_exitByItself_takesNoTime():Void
+	{
+		var start = Sys.time();
+		for (i in 0...6)
+		{
+			startProgram(Sys.systemName() == "Windows" ? system32("hostname.exe") : "/bin/ls", []);
+			waitForExit();
+			Assert.equals(0, exitCode);
+			Assert.isTrue(standardOutput.length > 0);
+		}
+		// all six need less than a second
+		var time = Sys.time() - start;
+		Assert.isTrue(time < 8, "took " + time + " seconds");
+	}
+
+	public function test_burst():Void
+	{
+		var process = startBurst(3, true);
+		process.closeInput();
+		waitForExit();
+
+		Assert.equals(burst.length * 3, standardOutput.length);
+		Assert.isTrue(standardOutput == burst + burst + burst);
+		Assert.equals("done", standardError);
+		Assert.equals(0, exitCode);
+	}
+
+	public function test_burst_polledWithoutListener():Void
+	{
+		var process = startBurst(1, false);
+		process.closeInput();
+		// so much comes between two frames
+		waitUntilFull(process);
+
+		var bytes = new ByteArray();
+		function read():Void
+		{
+			if (exitCode == null && process.standardOutput.bytesAvailable > 0) process.standardOutput.readBytes(bytes, bytes.length);
+		}
+		// the last of it comes in the same frame as the exit
+		process.addEventListener(Event.STANDARD_OUTPUT_CLOSE, function(event:Event):Void read());
+		waitForExit(read);
+
+		Assert.equals(burst.length, bytes.length);
+		Assert.isTrue(bytes.toString() == burst);
+		Assert.equals(0, exitCode);
+	}
+
+	public function test_burst_listenerReadsAtExit():Void
+	{
+		// what has a listener is kept, however long it takes
+		@:privateAccess NativeProcess.__unreadTimeout = 0;
+		var process = startBurst(1, false);
+		var bytesLoaded = 0.0;
+		var text = "";
+		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void
+		{
+			bytesLoaded += event.bytesLoaded;
+		});
+		process.addEventListener(NativeProcessExitEvent.EXIT, function(event:NativeProcessExitEvent):Void
+		{
+			text = process.standardOutput.readUTFBytes(process.standardOutput.bytesAvailable);
+		});
+		process.closeInput();
+		waitForExit();
+
+		Assert.equals(burst.length, bytesLoaded);
+		Assert.equals(burst.length, text.length);
+		Assert.isTrue(text == burst);
+		Assert.equals(0, exitCode);
+	}
+
+	public function test_burst_unread():Void
+	{
+		// without a reader it is not kept, but what comes after there is one is
+		@:privateAccess NativeProcess.__unreadTimeout = 0;
+		var process = startBurst(10, false);
+		process.addEventListener(ProgressEvent.STANDARD_ERROR_DATA, function(event:ProgressEvent):Void
+		{
+			standardError += process.standardError.readUTFBytes(process.standardError.bytesAvailable);
+		});
+		var buffer = @:privateAccess process.__standardOutput.buffer;
+		var length = 0;
+		waitUntil(function() return standardError == "done", function():Void
+		{
+			var unread:Int = @:privateAccess (buffer.input.length + buffer.arrived.length);
+			if (length < unread) length = unread;
+		});
+		Assert.equals("done", standardError);
+		Assert.isTrue(length < burst.length + 100000, "kept " + length + " bytes");
+		Assert.equals(0, @:privateAccess (buffer.input.length + buffer.arrived.length));
+
+		// what is left in the pipe was written before there is a reader
+		Sys.sleep(1);
+		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void
+		{
+			standardOutput += process.standardOutput.readUTFBytes(process.standardOutput.bytesAvailable);
+		});
+		process.standardInput.writeUTFBytes("late");
+		process.closeInput();
+		waitForExit();
+
+		Assert.equals("late", standardOutput);
+		Assert.equals(0, exitCode);
+	}
+
+	public function test_exit_whileUnread():Void
+	{
+		var process = startBurst(10, false);
+		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void {});
+		waitUntilFull(process);
+		process.exit(true);
+		waitForExit();
+		Assert.notNull(exitCode);
+	}
+
+	public function test_readPastTheEnd():Void
+	{
+		// many programs read until there is an error
+		var process = startProgram(Sys.systemName() == "Windows" ? system32("sort.exe") : "/usr/bin/sort", [], false);
+		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void
+		{
+			try
+			{
+				while (true)
+				{
+					standardOutput += String.fromCharCode(process.standardOutput.readByte());
+				}
+			}
+			catch (e:EOFError) {}
+		});
+		process.standardInput.writeUTFBytes("second line\nfirst line\n");
+		process.closeInput();
+		waitForExit();
+
+		Assert.equals("first line,second line", splitLines(standardOutput).join(","));
+		Assert.equals(0, exitCode);
+	}
+
+	private function waitUntilFull(process:NativeProcess):Void
+	{
+		var buffer = @:privateAccess process.__standardOutput.buffer;
+		var end = Sys.time() + 30;
+		while (!@:privateAccess buffer.full && Sys.time() < end)
+		{
+			Sys.sleep(0.01);
+		}
+		Assert.isTrue(@:privateAccess buffer.full);
 	}
 
 	public function test_standardInput_writeMultiByte():Void
