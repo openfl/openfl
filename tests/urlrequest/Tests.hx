@@ -6,6 +6,9 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		#if (!flash || air)
+		runner.addCase(new FileReferenceUploadTest());
+		#end
 		runner.addCase(new HTTPStatusEventTest());
 		#if !flash
 		runner.addCase(new NetConnectionCallTest());

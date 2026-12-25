@@ -3,12 +3,18 @@ package openfl.net;
 #if !flash
 import haxe.io.Path;
 import haxe.Timer;
+import openfl.errors.ArgumentError;
+import openfl.errors.Error;
+import openfl.errors.TypeError;
 import openfl.events.DataEvent;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.HTTPStatusEvent;
 import openfl.events.IOErrorEvent;
+import openfl.events.PermissionEvent;
 import openfl.events.ProgressEvent;
+import openfl.events.SecurityErrorEvent;
+import openfl.permissions.PermissionStatus;
 import openfl.utils.ByteArray;
 #if lime
 import lime.utils.Bytes;
@@ -480,8 +486,21 @@ class FileReference extends EventDispatcher
 	**/
 	public var extension(get, null):String;
 
+	#if (!flash_doc_gen || air_doc_gen)
+	/**
+		Whether the application may use the user's files. Only mobile systems
+		ask the user, so on a desktop this is always `PermissionStatus.GRANTED`.
+
+		_OpenFL target support:_ When not targeting AIR, this is `GRANTED` on
+		every system.
+	**/
+	public static var permissionStatus(get, never):PermissionStatus;
+	#end
+
 	@:noCompletion private var __data:ByteArray;
 	@:noCompletion private var __path:String;
+	// The upload in progress, from the call on, also while its file is read
+	@:noCompletion private var __uploadLoader:URLLoader;
 	@:noCompletion private var __urlLoader:URLLoader;
 	#if (js && html5)
 	@:noCompletion private var __inputControl:InputElement;
@@ -674,6 +693,7 @@ class FileReference extends EventDispatcher
 	**/
 	public function cancel():Void
 	{
+		__uploadLoader = null;
 		if (__urlLoader != null)
 		{
 			__urlLoader.close();
@@ -1365,12 +1385,176 @@ class FileReference extends EventDispatcher
 	**/
 	public function upload(request:URLRequest, uploadDataFieldName:String = "Filedata", testUpload:Bool = false):Void
 	{
-		#if sys
-		if (__path == null || !FileSystem.exists(__path))
+		#if (sys || (js && html5))
+		if (!__hasUploadFile())
 		{
 			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
 			return;
 		}
+		#end
+		var urlLoader = __createUploadLoader();
+		__readUploadBytes(urlLoader, function(fileBytes:ByteArray)
+		{
+			__uploadFileBytes(urlLoader, request, uploadDataFieldName, fileBytes);
+		}, function()
+		{
+			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
+		});
+	}
+
+	#if (!flash_doc_gen || air_doc_gen)
+	/**
+		Asks the user for the permission to use their files, on systems that have
+		such a permission, and dispatches a `permissionStatus` event with the answer.
+
+		_OpenFL target support:_ When not targeting AIR, the event is dispatched at
+		once with `PermissionStatus.GRANTED`, as in AIR on a desktop.
+
+		@event permissionStatus Dispatched with the answer.
+	**/
+	public function requestPermission():Void
+	{
+		dispatchEvent(new PermissionEvent(PermissionEvent.PERMISSION_STATUS, false, false, GRANTED));
+	}
+
+	/**
+		Uploads the file as it is: the body of the request is the bytes of the
+		file and nothing else, where `upload()` sends them as a field of a form.
+
+		The request has to use another method than `URLRequestMethod.GET`, which
+		is the default of a URLRequest. A server for this kind of upload usually
+		expects `URLRequestMethod.PUT`. The `data` of the request is not sent,
+		and a content type only if `contentType` is set.
+
+		The file is the one that the user chose with `browse()`, or the one that
+		a File object names. The method returns before the file is sent. Keep a
+		reference to the object until the upload ends, and use `cancel()` to stop
+		it earlier.
+
+		_OpenFL target support:_ On native targets, a request without a content
+		type is sent as `application/octet-stream`. On HTML5, a relative URL is one
+		of the page's server, and the browser decides whether another server may be
+		used.
+
+		@param request The URLRequest with the URL to upload to, the method, and
+					   the headers.
+		@throws ArgumentError The method of the request is GET.
+		@throws Error         No file was chosen, or another upload of this
+							  object is still in progress.
+		@throws TypeError     The request, its method or its URL is `null`.
+		@event complete           Dispatched when the file was uploaded.
+		@event httpResponseStatus Dispatched when the server answered, with the
+								  headers of the answer.
+		@event httpStatus         Dispatched when the server answered with an
+								  error.
+		@event ioError            Dispatched when the upload failed, also when the
+								  file cannot be read or the URL is not one of
+								  HTTP or HTTPS.
+		@event open               Dispatched when the upload starts.
+		@event progress           Dispatched while the file is sent, and when all
+								  of it was.
+		@event uploadCompleteData Dispatched after `complete`, or after
+								  `httpStatus`, with the text of the server's
+								  answer, if it has any.
+	**/
+	public function uploadUnencoded(request:URLRequest):Void
+	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+		if (request.method == null)
+		{
+			throw new TypeError("Error #2007: Parameter method must be non-null.", 2007);
+		}
+		if (request.method.toUpperCase() == URLRequestMethod.GET)
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+		if (#if (js && html5) !__hasUploadFile() #else __path == null #end)
+		{
+			throw new Error("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+		}
+		if (__uploadLoader != null)
+		{
+			throw new Error("Error #2174: Only one download, upload, load or save operation can be active at a time on each FileReference.", 2174);
+		}
+		if (request.url == null)
+		{
+			throw new TypeError("Error #2007: Parameter url must be non-null.", 2007);
+		}
+
+		// In a browser, a URL without a protocol has the one of the page
+		var isRemote = #if (js && html5) !~/^[a-z][a-z0-9+.\-]*:/i.match(request.url) || #end ~/^https?:/i.match(request.url);
+		if (!isRemote)
+		{
+			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false,
+				"Error #2039: Invalid remote URL protocol. The remote URL protocol must be HTTP or HTTPS. URL: " + request.url, 2039));
+			return;
+		}
+
+		// The request may change after the call, so what it says now is copied
+		var uploadRequest = new URLRequest(request.url);
+		uploadRequest.contentType = request.contentType;
+		uploadRequest.followRedirects = request.followRedirects;
+		uploadRequest.idleTimeout = request.idleTimeout;
+		uploadRequest.manageCookies = request.manageCookies;
+		uploadRequest.method = request.method.toUpperCase();
+		uploadRequest.requestHeaders = request.requestHeaders != null ? request.requestHeaders.copy() : [];
+		uploadRequest.userAgent = request.userAgent;
+		uploadRequest.withCredentials = request.withCredentials;
+		__addDefaultHeader(uploadRequest, "Accept", "text/*");
+		__addDefaultHeader(uploadRequest, "Cache-Control", "no-cache");
+
+		var urlLoader = __createUploadLoader();
+		var fail = function()
+		{
+			__uploadLoader = null;
+			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2038: File I/O Error. URL: " + uploadRequest.url, 2038));
+		};
+		__readUploadBytes(urlLoader, function(fileBytes:ByteArray)
+		{
+			uploadRequest.data = fileBytes;
+			__sendUnencoded(urlLoader, uploadRequest, fileBytes.length, fail);
+		}, fail);
+	}
+	#end
+
+	@:noCompletion private function __addDefaultHeader(request:URLRequest, name:String, value:String):Void
+	{
+		for (header in request.requestHeaders)
+		{
+			if (header.name != null && header.name.toLowerCase() == name.toLowerCase()) return;
+		}
+		request.requestHeaders.push(new URLRequestHeader(name, value));
+	}
+
+	@:noCompletion private function __createUploadLoader():URLLoader
+	{
+		__uploadLoader = new URLLoader();
+		// so that cancel() ends it
+		__urlLoader = __uploadLoader;
+		return __uploadLoader;
+	}
+
+	@:noCompletion private function __hasUploadFile():Bool
+	{
+		#if sys
+		return __path != null && FileSystem.exists(__path) && !FileSystem.isDirectory(__path);
+		#elseif (js && html5)
+		// A file from a FileReferenceList was not chosen with the input, but its data is there
+		return __inputControl.files.length > 0 || data != null;
+		#else
+		return false;
+		#end
+	}
+
+	/**
+		Reads the file for an upload, which `cancel()` may end before it was read.
+	**/
+	@:noCompletion private function __readUploadBytes(urlLoader:URLLoader, onRead:ByteArray->Void, onError:Void->Void):Void
+	{
+		#if sys
 		var fileBytes:ByteArray = null;
 		try
 		{
@@ -1378,28 +1562,102 @@ class FileReference extends EventDispatcher
 		}
 		catch (e:Dynamic)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
+			__uploadLoader = null;
+			onError();
 			return;
 		}
-		__uploadFileBytes(request, uploadDataFieldName, fileBytes);
+		onRead(fileBytes);
 		#elseif (js && html5 && lime)
+		if (__inputControl.files.length == 0 && data != null)
+		{
+			onRead(data);
+			return;
+		}
 		var file = __inputControl.files[0];
 		var reader = new FileReader();
 		reader.onload = function(evt)
 		{
-			var fileBytes = ByteArray.fromArrayBuffer(cast evt.target.result);
-			__uploadFileBytes(request, uploadDataFieldName, fileBytes);
+			if (__uploadLoader != urlLoader) return;
+			onRead(ByteArray.fromArrayBuffer(cast evt.target.result));
 		}
 		reader.onerror = function(evt)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
+			if (__uploadLoader != urlLoader) return;
+			__uploadLoader = null;
+			onError();
 		}
+		reader.readAsArrayBuffer(file);
 		#else
+		__uploadLoader = null;
 		openfl.utils._internal.Lib.notImplemented();
 		#end
 	}
 
-	private function __uploadFileBytes(request:URLRequest, uploadDataFieldName:String, fileBytes:ByteArray):Void
+	/**
+		Sends the bytes of a file and dispatches the events of `uploadUnencoded()`,
+		which are not those of a URLLoader.
+	**/
+	@:noCompletion private function __sendUnencoded(urlLoader:URLLoader, request:URLRequest, size:Int, fail:Void->Void):Void
+	{
+		// Nothing more is dispatched after cancel(), which may be called by any listener
+		var isActive = function():Bool return __uploadLoader == urlLoader;
+		var bytesSent = -1;
+
+		var dispatchAnswer = function()
+		{
+			var answer:String = urlLoader.data;
+			if (answer != null && answer.length > 0)
+			{
+				dispatchEvent(new DataEvent(DataEvent.UPLOAD_COMPLETE_DATA, false, false, answer));
+			}
+		};
+		var onError = function(event:Event)
+		{
+			if (!isActive()) return;
+			dispatchAnswer();
+			if (isActive()) fail();
+		};
+
+		urlLoader.addEventListener(ProgressEvent.PROGRESS, function(event:ProgressEvent)
+		{
+			// The loader counts the bytes of the answer as well
+			var bytesLoaded = Std.int(Math.min(event.bytesLoaded, size));
+			if (!isActive() || bytesLoaded <= bytesSent) return;
+			bytesSent = bytesLoaded;
+			dispatchEvent(new ProgressEvent(ProgressEvent.PROGRESS, false, false, bytesSent, size));
+		});
+		urlLoader.addEventListener(HTTPStatusEvent.HTTP_RESPONSE_STATUS, function(event:HTTPStatusEvent)
+		{
+			// Without a status, there was no answer
+			if (!isActive() || event.status == 0) return;
+			if (bytesSent < size)
+			{
+				bytesSent = size;
+				dispatchEvent(new ProgressEvent(ProgressEvent.PROGRESS, false, false, size, size));
+			}
+			if (isActive()) dispatchEvent(event);
+		});
+		urlLoader.addEventListener(HTTPStatusEvent.HTTP_STATUS, function(event:HTTPStatusEvent)
+		{
+			if (!isActive() || event.status == 0 || (event.status >= 200 && event.status < 300)) return;
+			dispatchEvent(event);
+		});
+		urlLoader.addEventListener(Event.COMPLETE, function(event:Event)
+		{
+			if (!isActive()) return;
+			// A listener may start another upload
+			__uploadLoader = null;
+			dispatchEvent(new Event(Event.COMPLETE));
+			dispatchAnswer();
+		});
+		urlLoader.addEventListener(IOErrorEvent.IO_ERROR, onError);
+		urlLoader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, onError);
+
+		dispatchEvent(new Event(Event.OPEN));
+		if (isActive()) urlLoader.load(request);
+	}
+
+	private function __uploadFileBytes(urlLoader:URLLoader, request:URLRequest, uploadDataFieldName:String, fileBytes:ByteArray):Void
 	{
 		var hasUrlVars = Type.typeof(request.data) == Type.ValueType.TObject;
 		if (hasUrlVars && request.method == URLRequestMethod.GET)
@@ -1454,7 +1712,6 @@ class FileReference extends EventDispatcher
 			new URLRequestHeader("Cache-Control", "no-cache")
 		];
 
-		var urlLoader = new URLLoader();
 		urlLoader.dataFormat = BINARY;
 		urlLoader.addEventListener(Event.OPEN, urlLoader_onOpen);
 		urlLoader.addEventListener(Event.COMPLETE, urlLoader_upload_onComplete);
@@ -1637,6 +1894,9 @@ class FileReference extends EventDispatcher
 
 	@:noCompletion private function urlLoader_upload_onHttpStatus(event:HTTPStatusEvent):Void
 	{
+		// The loader dispatches this at the end, and a listener may start another upload
+		if (__uploadLoader == event.currentTarget) __uploadLoader = null;
+
 		if (event.status == 200)
 		{
 			// httpStatus is not dispatched if upload is successful
@@ -1664,7 +1924,9 @@ class FileReference extends EventDispatcher
 	@:noCompletion private function urlLoader_upload_onComplete(event:Event):Void
 	{
 		var urlLoader:URLLoader = cast event.currentTarget;
-		dispatchEvent(new DataEvent(DataEvent.UPLOAD_COMPLETE_DATA, false, false, urlLoader.data));
+		// The data of the event is text
+		var answer:ByteArray = urlLoader.data;
+		dispatchEvent(new DataEvent(DataEvent.UPLOAD_COMPLETE_DATA, false, false, answer != null ? answer.toString() : ""));
 	}
 
 	@:noCompletion private function urlLoader_onIOError(event:IOErrorEvent):Void
@@ -1719,6 +1981,13 @@ class FileReference extends EventDispatcher
 	{
 		return extension;
 	}
+
+	#if (!flash_doc_gen || air_doc_gen)
+	@:noCompletion private static function get_permissionStatus():PermissionStatus
+	{
+		return GRANTED;
+	}
+	#end
 }
 #else
 typedef FileReference = flash.net.FileReference;

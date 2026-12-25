@@ -27,6 +27,7 @@ Changelog
 - Added `type` and `NativeWindowRenderMode` support to `NativeWindowInitOptions`.
 - Added `idleThreshold`, `timeSinceLastUserInput`, `systemIdleMode`, `startAtLogin`, `applicationDescriptor`, `publisherID`, and editing commands like `copy()` and `paste()` to `NativeApplication`.
 - Added `moveToTrash()`, `moveToTrashAsync()`, `isPackage`, `isSymbolicLink`, `spaceAvailable`, and more members to `File`.
+- Added `uploadUnencoded()`, `permissionStatus`, and `requestPermission()` to `FileReference`.
 - Added `StorageVolume`, `StorageVolumeInfo`, and `StorageVolumeChangeEvent` to list drives and detect changes on desktop. Requires Lime 8.4.
 - Added `NetworkInfo`, `NetworkInterface`, and `InterfaceAddress`. Requires Lime 8.4.
 - Added `NetMonitor` and `NetMonitorEvent`.
@@ -67,6 +68,8 @@ Changelog
 - Fixed `videoCodec` on `NetStream`, which was named `videoCode` by mistake. The old name still works, but is deprecated.
 - Fixed `close()` on `Loader`, which only logged that it is not implemented. It now ends the load in progress, without more events.
 - Fixed `unload()` on `Loader` doing nothing when the content arrived after an earlier `unload()`.
+- Fixed `cancel()` on `FileReference` not stopping an upload, and on `File` throwing an error when nothing is in progress.
+- Fixed `upload()` on `FileReference` never sending the file on HTML5, and the `data` of its `uploadCompleteData` event not being a `String`.
 - Fixed `readMultiByte()` and `writeMultiByte()` on `ByteArray`, `FileStream`, and `Socket` to use the requested character set, instead of always using UTF-8.
 - Fixed AMF data written by `ByteArray`, `SharedObject`, and `Socket` to match Flash, including references, vectors, dictionaries, and typed objects.
 - Fixed `SharedObject` to write the same files as Flash when `objectEncoding` is `AMF0` or `AMF3`. Files written by older versions may still be read.
