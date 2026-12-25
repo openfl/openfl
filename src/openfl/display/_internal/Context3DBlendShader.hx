@@ -252,6 +252,8 @@ class Context3DBlendShader
 		}
 
 		var stageWindow = context.__stage.window;
+		// Without this macOS copies what was there before clear(), if nothing was drawn since
+		gl.flush();
 		context.__bindGLTexture2D(window.__textureID);
 		gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x, Std.int(stageWindow.height * stageWindow.scale) - y - height, width, height);
 		context.__bindGLTexture2D(null);
