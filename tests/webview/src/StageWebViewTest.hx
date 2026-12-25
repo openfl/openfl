@@ -1244,13 +1244,15 @@ class StageWebViewTest extends Test
 				view.__webView.onNavigate.dispatch("about:other");
 				Assert.same(["locationChanging about:other from about:blank"], events);
 				view.__webView.onNavigate.dispatch("data:text/html,a");
+				view.__webView.onNavigate.dispatch("about:blank");
 				Assert.equals(1, events.length);
 			},
 			function()
 			{
 				events = [];
 				view.__webView.onNavigate.dispatch("data:text/html,a");
-				Assert.same(["locationChanging data:text/html,a from about:blank"], events);
+				view.__webView.onNavigate.dispatch("about:blank");
+				Assert.same(["locationChanging data:text/html,a from about:blank", "locationChanging about:blank from about:blank"], events);
 
 				// only what the application asked for, once
 				events = [];
@@ -1328,7 +1330,8 @@ class StageWebViewTest extends Test
 			return;
 		}
 
-		var url = "data:text/html,<title>Data</title>";
+		// macOS takes no URL with characters that have to be encoded
+		var url = "data:text/html,%3Ctitle%3EData%3C/title%3E";
 
 		run(async, [
 			function() view.loadURL(url),
