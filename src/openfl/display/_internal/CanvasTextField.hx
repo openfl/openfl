@@ -281,13 +281,11 @@ class CanvasTextField
 										- textField.scrollH
 										- bounds.x,
 										scrollY
-										+ TextEngine.getFormatHeight(textField.defaultTextFormat)
+										+ textEngine.getCaretHeight(group)
 										- 1
 										- bounds.y);
 									context.stroke();
 									context.closePath();
-
-									// context.fillRect (group.offsetX + advance - textField.scrollH, scrollY + 2, 1, TextEngine.getFormatHeight (textField.defaultTextFormat) - 1);
 								}
 							}
 							else if (textField.__showsSelection()
@@ -416,7 +414,10 @@ class CanvasTextField
 						context.strokeStyle = "#" + StringTools.hex(textField.defaultTextFormat.color & 0xFFFFFF, 6);
 						context.moveTo(scrollX + 2.5, scrollY + 2.5);
 						context.lineWidth = 1;
-						context.lineTo(scrollX + 2.5, scrollY + TextEngine.getFormatHeight(textField.defaultTextFormat) - 1);
+						context.lineTo(scrollX + 2.5, scrollY
+							+ TextEngine.getFormatHeight(textField.defaultTextFormat)
+							- textField.defaultTextFormat.leading
+							- 1);
 						context.stroke();
 						context.closePath();
 					}

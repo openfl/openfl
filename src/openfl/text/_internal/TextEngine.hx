@@ -532,6 +532,17 @@ class TextEngine
 		return fontSet.getFont(bold, italic);
 	}
 
+	/**
+		The height of the caret in the line of a group, which is that of the line without its leading
+	**/
+	public function getCaretHeight(group:TextLayoutGroup):Float
+	{
+		// The empty last line of a field that is not edited has no measurements
+		if (group.lineIndex >= lineAscents.length) return group.ascent + group.descent;
+
+		return lineAscents[group.lineIndex] + lineDescents[group.lineIndex];
+	}
+
 	public static function getFormatHeight(format:TextFormat):Float
 	{
 		var ascent:Float, descent:Float, leading:Int;

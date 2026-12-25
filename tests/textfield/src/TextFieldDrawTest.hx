@@ -2,6 +2,7 @@ package;
 
 #if (!flash && lime && ((js && html5) || lime_cairo))
 import openfl.display.BitmapData;
+import openfl.geom.Rectangle;
 import openfl.text.TextField;
 import openfl.text.TextFieldType;
 import openfl.text.TextFormat;
@@ -36,11 +37,81 @@ class TextFieldDrawTest extends Test
 		return bitmapData;
 	}
 
+	// Where the caret is, which is all that differs between a field that shows it and one that does not
+	private function getCaret(index:Int):Rectangle
+	{
+		textField.setSelection(index, index);
+		textField.__showCursor = false;
+		var without = draw();
+		textField.__showCursor = true;
+		var with = draw();
+		textField.__stopCursorTimer();
+
+		var difference:Dynamic = with.compare(without);
+		if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (difference, BitmapData)) return new Rectangle();
+		return (difference : BitmapData).getColorBoundsRect(0xFFFFFFFF, 0, false);
+	}
+
 	private function createFormat(size:Int, leading:Int = 0):TextFormat
 	{
 		var format = new TextFormat(TestFont.getSans(), size, 0);
 		format.leading = leading;
 		return format;
+	}
+
+	private function getCaretOf(text:String, index:Int, format:TextFormat):Rectangle
+	{
+		textField.defaultTextFormat = format;
+		textField.text = text;
+		return getCaret(index);
+	}
+
+	// In AIR 32 as well, the caret is as high as its line, whatever the format of the field or of the letters beside it
+	public function test_caret_line()
+	{
+		var small = getCaretOf("abc", 1, createFormat(12));
+		var big = getCaretOf("abc", 1, createFormat(30));
+		Assert.isTrue(small.height > 5);
+		Assert.isTrue(big.height > small.height + 10);
+
+		textField.defaultTextFormat = createFormat(12);
+		textField.text = "abc";
+		textField.setTextFormat(createFormat(30));
+		Assert.equals(big.height, getCaret(1).height);
+
+		textField.defaultTextFormat = createFormat(30);
+		textField.text = "abc";
+		textField.setTextFormat(createFormat(12));
+		Assert.equals(small.height, getCaret(1).height);
+
+		textField.defaultTextFormat = createFormat(12);
+		textField.text = "ab\ncde\nfg";
+		textField.setTextFormat(createFormat(30), 4, 5);
+		var first = getCaret(1);
+		var second = getCaret(3);
+		var third = getCaret(8);
+		Assert.equals(small.height, first.height);
+		Assert.equals(small.height, third.height);
+		// The line may start between two pixels
+		Assert.isTrue(Math.abs(big.height - second.height) <= 1, '${second.height} instead of ${big.height}');
+		Assert.isTrue(second.y > first.bottom && third.y > second.bottom);
+	}
+
+	// Leading is no part of the caret, nor is it in AIR 32
+	public function test_caret_leading()
+	{
+		var height = getCaretOf("abc\nde", 1, createFormat(20)).height;
+		var emptyHeight = getCaretOf("", 0, createFormat(20)).height;
+		Assert.equals(height, getCaretOf("abc\nde", 1, createFormat(20, 10)).height);
+		Assert.equals(height, getCaretOf("abc\nde", 1, createFormat(20, -5)).height);
+		Assert.equals(emptyHeight, getCaretOf("", 0, createFormat(20, 10)).height);
+		Assert.isTrue(Math.abs(height - emptyHeight) <= 1);
+	}
+
+	public function test_caret_emptyLine()
+	{
+		var height = getCaretOf("abc", 1, createFormat(20)).height;
+		Assert.isTrue(Math.abs(height - getCaretOf("abc\n", 4, createFormat(20)).height) <= 1);
 	}
 
 	#if (haxe4 && lime_cairo && !(js && html5))

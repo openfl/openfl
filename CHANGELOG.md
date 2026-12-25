@@ -95,6 +95,7 @@ Changelog
 - Fixed `TextField` using more and more memory when its text keeps changing.
 - Fixed fonts with a relative file path in `TextFormat` not being found on native targets when the application is started from another directory.
 - Fixed text after a tab, or after another character that the font does not have, being drawn too far to the left on native targets.
+- Fixed height of the caret in `TextField`. It is that of the line that it is in, without its leading, instead of that of `defaultTextFormat`.
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.

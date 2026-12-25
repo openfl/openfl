@@ -358,7 +358,7 @@ class CairoTextField
 									- textField.scrollH
 									- bounds.x,
 									scrollY
-									+ TextEngine.getFormatHeight(textField.defaultTextFormat)
+									+ textEngine.getCaretHeight(group)
 									- 1
 									- bounds.y);
 								cairo.stroke();
@@ -538,7 +538,10 @@ class CairoTextField
 			cairo.newPath();
 			cairo.moveTo(scrollX + 2.5, scrollY + 2.5);
 			cairo.lineWidth = 1;
-			cairo.lineTo(scrollX + 2.5, scrollY + TextEngine.getFormatHeight(textField.defaultTextFormat) - 1);
+			cairo.lineTo(scrollX + 2.5, scrollY
+				+ TextEngine.getFormatHeight(textField.defaultTextFormat)
+				- textField.defaultTextFormat.leading
+				- 1);
 			cairo.stroke();
 			cairo.closePath();
 		}
