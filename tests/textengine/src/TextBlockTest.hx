@@ -402,6 +402,87 @@ class TextBlockTest extends EngineTest
 		check("5 1 2 3 4", -1, -1, "mm mm ");
 	}
 
+	/** The edges of an atom belong to it, and one between two to the first. A point on the stage counts in whole twips, cut toward zero. **/
+	public function test_getAtomIndexAtPoint_edges()
+	{
+		// a line of whole numbers with any font: atoms from 0 to 30 and from 30 to 50, the second 20 high, and a letter
+		var line = new TextBlock(new GroupElement(list([makeGraphic(30, 20), makeGraphic(20, 20), new TextElement("a", format)]))).createTextLine(null, 100);
+		for (place in [100, -100])
+		{
+			line.x = line.y = place;
+			line.rotation = 0;
+			Assert.equals(0, line.getAtomIndexAtPoint(place, place - 5));
+			Assert.equals(-1, line.getAtomIndexAtPoint(place - 0.06, place - 5));
+			Assert.equals(0, line.getAtomIndexAtPoint(place + 30, place - 5));
+			Assert.equals(1, line.getAtomIndexAtPoint(place + 30.06, place - 5));
+			Assert.equals(place > 0 ? 0 : 1, line.getAtomIndexAtPoint(place + 30.02, place - 5));
+			Assert.equals(1, line.getAtomIndexAtPoint(place + 50, place - 5));
+			Assert.equals(2, line.getAtomIndexAtPoint(place + 50.06, place - 5));
+			Assert.equals(1, line.getAtomIndexAtPoint(place + 40, place - 20));
+			Assert.equals(-1, line.getAtomIndexAtPoint(place + 40, place - 20.06));
+			Assert.equals(place > 0 ? -1 : 1, line.getAtomIndexAtPoint(place + 40, place - 20.02));
+
+			line.rotation = 90;
+			Assert.equals(0, line.getAtomIndexAtPoint(place + 5, place + 30));
+			Assert.equals(1, line.getAtomIndexAtPoint(place + 5, place + 30.06));
+			Assert.equals(1, line.getAtomIndexAtPoint(place + 20, place + 40));
+			Assert.equals(-1, line.getAtomIndexAtPoint(place + 20.06, place + 40));
+		}
+	}
+
+	private function makeGraphic(width:Float, height:Float, ?format:ElementFormat):GraphicElement
+	{
+		return new GraphicElement(new openfl.display.Shape(), width, height, format == null ? this.format : format);
+	}
+
+	/** A graphic's box has its height only where no other graphic follows on the line. **/
+	public function test_getAtomBounds_graphics()
+	{
+		function check(expected:String, sizes:Array<Array<Float>>, width:Float, level:Int, ?tracked:ElementFormat, ?pos:haxe.PosInfos)
+		{
+			var block = new TextBlock(new GroupElement(list([for (size in sizes) makeGraphic(size[0], size[1], tracked)])));
+			block.bidiLevel = level;
+			var found = [];
+			for (line in makeLines(block, width))
+			{
+				found.push([
+					for (i in 0...line.atomCount)
+					{
+						var bounds = line.getAtomBounds(i);
+						Math.round(bounds.x) + ":" + Math.round(bounds.y) + "+" + Math.round(bounds.height);
+					}
+				].join(" "));
+			}
+			Assert.equals(expected, found.join(", "), pos);
+		}
+
+		check("0:-20+20", [[30, 20]], 100, 0);
+		check("0:0+0 30:0+0 50:-15+15", [[30, 20], [20, 10], [10, 15]], 100, 0);
+		check("0:0+0 30:-10+10, 0:-15+15", [[30, 20], [20, 10], [10, 15]], 50, 0);
+		check("0:0+0 10:0+0 30:-20+20", [[30, 20], [20, 10], [10, 15]], 100, 1);
+		// at one place, both have that of the last
+		check("0:-20+20 0:-20+20", [[0, 10], [30, 20]], 100, 0);
+
+		var tracked = format.clone();
+		tracked.trackingLeft = 5;
+		check("0:-20+20", [[30, 20]], 100, 0, tracked);
+		check("0:0+0 30:0+0", [[30, 20], [20, 10]], 100, 0, tracked);
+
+		// with letters, no less than theirs
+		var line = new TextBlock(new GroupElement(list([
+			makeGraphic(30, 50),
+			makeGraphic(20, 50),
+			new TextElement("a", format),
+			makeGraphic(20, 50)
+		]))).createTextLine(null, 200);
+		var tops = [for (i in 0...4) line.getAtomBounds(i).y];
+		Assert.floatEquals(-line.ascent, tops[0]);
+		Assert.equals(-50.0, tops[1]);
+		Assert.floatEquals(-line.ascent, tops[2]);
+		Assert.equals(-50.0, tops[3]);
+		for (i in 0...4) Assert.floatEquals(line.descent, line.getAtomBounds(i).bottom);
+	}
+
 	public function test_getTextLineAtCharIndex()
 	{
 		Assert.isNull(new TextBlock().getTextLineAtCharIndex(-5));

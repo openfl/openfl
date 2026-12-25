@@ -15,6 +15,7 @@ import openfl.text.engine.GroupElement;
 import openfl.text.engine.TextBlock;
 import openfl.text.engine.TextElement;
 import openfl.text.engine.TextLine;
+import openfl.text.engine.TextRotation;
 import openfl.text.engine.TextLineMirrorRegion;
 import utest.Assert;
 
@@ -120,6 +121,33 @@ class TextLineMirrorRegionTest extends EngineTest
 		Assert.equals(1, count(new GraphicElement(new Shape(), 10, 10, format, mirror)));
 		Assert.equals(0, count(new GraphicElement(null, 10, 10, format, mirror)));
 		Assert.equals(1, count(new GraphicElement(new Shape(), 0, 0, format, mirror)));
+	}
+
+	/** In twips: each edge is cut toward zero, and a graphic with another one after it has no height. **/
+	public function test_boundsOfGraphics()
+	{
+		function check(expected:String, rotation:TextRotation, ?pos:haxe.PosInfos)
+		{
+			var mirror = new EventDispatcher();
+			var block = new TextBlock(group([
+				new GraphicElement(new Shape(), 20.07, 10, format, mirror),
+				new GraphicElement(new Shape(), 20.07, 20.07, format, mirror)
+			]));
+			block.lineRotation = rotation;
+			var regions = block.createTextLine().mirrorRegions, found = [];
+			for (i in 0...regions.length)
+			{
+				var bounds = regions[i].bounds;
+				found.push([for (value in [bounds.x, bounds.y, bounds.right, bounds.bottom]) Math.round(value * 20)].join(" "));
+				Assert.floatEquals(Math.round(bounds.x * 20) / 20, bounds.x);
+				Assert.floatEquals(Math.round(bounds.bottom * 20) / 20, bounds.bottom);
+			}
+			Assert.equals(expected, found.join(", "), pos);
+		}
+		check("0 0 401 0, 401 -401 802 0", TextRotation.ROTATE_0);
+		check("0 0 0 401, 0 401 401 802", TextRotation.ROTATE_90);
+		check("-401 0 0 0, -802 0 -401 401", TextRotation.ROTATE_180);
+		check("0 -401 0 0, -401 -802 0 -401", TextRotation.ROTATE_270);
 	}
 
 	public function test_regionsOfLines()

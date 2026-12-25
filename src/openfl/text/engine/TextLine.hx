@@ -314,7 +314,7 @@ import openfl.Vector;
 	**/
 	public function getAtomIndexAtPoint(stageX:Float, stageY:Float):Int
 	{
-		var point = globalToLocal(new Point(Math.isNaN(stageX) ? 0 : stageX, Math.isNaN(stageY) ? 0 : stageY));
+		var point = globalToLocal(new Point(__cutToTwip(stageX), __cutToTwip(stageY)));
 		return __getAtomAt(point.x, point.y);
 	}
 
@@ -448,11 +448,9 @@ import openfl.Vector;
 		return parent.__dispatchEvent(event) && result;
 	}
 
-	// The atom at a point of the line, which counts in whole twips
+	// The atom at a point of the line. The edges belong to it, and one between two atoms to the first
 	@:noCompletion private function __getAtomAt(x:Float, y:Float):Int
 	{
-		x = Math.floor(x * 20 + 0.0001) / 20;
-		y = Math.floor(y * 20 + 0.0001) / 20;
 		var along = x, across = y;
 		switch (__lineRotation)
 		{
@@ -470,7 +468,7 @@ import openfl.Vector;
 		for (i in 0...atomCount)
 		{
 			var bounds = __getTextBounds(i);
-			if (along >= bounds.x && along < bounds.right && across >= bounds.y && across < bounds.bottom) return i;
+			if (along >= bounds.x - 0.0005 && along <= bounds.right + 0.0005 && across >= bounds.y - 0.0005 && across <= bounds.bottom + 0.0005) return i;
 		}
 		return -1;
 	}
@@ -484,15 +482,39 @@ import openfl.Vector;
 	@:noCompletion private function __getTextBounds(place:Int):Rectangle
 	{
 		var top = -ascent, bottom = descent;
-		var paragraph = __composed.paragraph;
-		var style = paragraph.styles[paragraph.atomStyles[__composed.atoms[place]]];
-		if (style.graphic)
+		var graphic = __composed.hasGraphic ? __getGraphicAt(place) : -1;
+		if (graphic != -1)
 		{
+			var paragraph = __composed.paragraph;
+			var style = paragraph.styles[paragraph.atomStyles[__composed.atoms[graphic]]];
 			var y = __composed.getOffset(style) - __baselineY;
 			top = Math.min(top, y - style.height);
 			bottom = Math.max(bottom, y);
 		}
 		return new Rectangle(__composed.xs[place], top, __composed.atomWidths[place], bottom - top);
+	}
+
+	// The place of the graphic that makes the box of an atom higher, or -1. AIR 32 takes the last one that is drawn
+	// from a point of the atom's width, its right edge too, and then only if that point is the left edge. So a graphic
+	// that another one follows has a box no higher than the text, and an atom without a width may have that of its neighbour
+	@:noCompletion private function __getGraphicAt(place:Int):Int
+	{
+		var paragraph = __composed.paragraph, atoms = __composed.atoms, xs = __composed.xs;
+		var kinds = paragraph.atomKinds;
+		if (atomCount == 1) return kinds[atoms[0]] == TextParagraph.GRAPHIC ? 0 : -1;
+
+		var left = xs[place] - 0.0005, right = xs[place] + __composed.atomWidths[place] + 0.0005;
+		var i = place, found = -1;
+		while (i > 0 && xs[i - 1] >= left) i--;
+		while (i < atomCount && xs[i] <= right)
+		{
+			var x = __composed.glyphXs[i];
+			// the first atom has no space on its left, but AIR counts it here
+			var isOff = i == 0 && paragraph.styles[paragraph.atomStyles[atoms[i]]].trackingLeft != 0;
+			if (kinds[atoms[i]] == TextParagraph.GRAPHIC && !isOff && x >= left && x <= right) found = i;
+			i++;
+		}
+		return found != -1 && __composed.glyphXs[found] <= left + 0.001 ? found : -1;
 	}
 
 	@:noCompletion private static function __getTurns(rotation:TextRotation):Int
@@ -735,16 +757,22 @@ import openfl.Vector;
 				bounds = bounds == null ? box : bounds.union(box);
 			}
 			if (bounds == null) bounds = new Rectangle();
-			if (__isGraphic(stretch.element)) bounds = __toTwips(bounds);
+			if (__isGraphic(stretch.element))
+			{
+				var x = __cutToTwip(bounds.x), y = __cutToTwip(bounds.y);
+				bounds = new Rectangle(x, y, __cutToTwip(bounds.right) - x, __cutToTwip(bounds.bottom) - y);
+			}
 
 			if (__mirrorRegions == null) __mirrorRegions = new Vector();
 			for (element in chain) __mirrorRegions.push(TextLineMirrorRegion.__create(this, element, bounds));
 		}
 	}
 
-	@:noCompletion private static inline function __cutToTwip(value:Float):Float
+	// Flash keeps places, and the point it looks for, in whole twips, cut toward zero
+	@:noCompletion private static function __cutToTwip(value:Float):Float
 	{
-		return Std.int(value * 20 + (value < 0 ? -0.0001 : 0.0001)) / 20;
+		if (Math.isNaN(value)) return 0;
+		return (value < 0 ? Math.fceil(value * 20 - 0.0001) : Math.ffloor(value * 20 + 0.0001)) / 20;
 	}
 
 	// The smallest box of whole twips around another one
