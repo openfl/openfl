@@ -175,6 +175,22 @@ class StageTest extends Test
 		Assert.notNull(Lib.current.stage.stageWidth);
 	}
 
+	// The stage gives none, as in AIR 32
+	public function test_textSnapshot()
+	{
+		var stage:Stage = #if flash Lib.current.stage #else Type.createEmptyInstance(Stage) #end;
+		var id = 0;
+		try
+		{
+			stage.textSnapshot;
+		}
+		catch (e:openfl.errors.Error)
+		{
+			id = e.errorID;
+		}
+		Assert.equals(2071, id);
+	}
+
 	public function test_window()
 	{
 		if (openfl.Lib.current == null || openfl.Lib.current.stage == null)

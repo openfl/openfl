@@ -888,7 +888,6 @@ class Event
 	**/
 	public static inline var TEXTURE_READY:EventType<Event> = "textureReady";
 
-	#if false
 	/**
 		The `Event.TEXT_INTERACTION_MODE_CHANGE` constant defines the value of
 		the `type` property of a `interaction mode` event object.
@@ -901,8 +900,7 @@ class Event
 		| `currentTarget` | The object that is actively processing the Event object with an event listener. |
 		| `target` | The TextField object whose interaction mode property is changed. For example on Android, one can change the interaction mode to SELECTION via context menu. The `target` property is not always the object in the display list that registered the event listener. Use the `currentTarget` property to access the object in the display list that is currently processing the event. |
 	**/
-	// @:noCompletion @:dox(hide) @:require(flash11) public static var TEXT_INTERACTION_MODE_CHANGE:String;
-	#end
+	public static inline var TEXT_INTERACTION_MODE_CHANGE:EventType<Event> = "textInteractionModeChange";
 
 	/**
 		The `Event.UNLOAD` constant defines the value of the `type` property

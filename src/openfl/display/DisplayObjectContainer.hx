@@ -8,6 +8,7 @@ import openfl.events.Event;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
+import openfl.text.TextSnapshot;
 import openfl.Vector;
 
 /**
@@ -48,6 +49,7 @@ import openfl.Vector;
 @:access(openfl.geom.Point)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Rectangle)
+@:access(openfl.text.TextSnapshot)
 class DisplayObjectContainer extends InteractiveObject
 {
 	#if (openfl_enable_experimental_update_queue && !dom)
@@ -97,7 +99,17 @@ class DisplayObjectContainer extends InteractiveObject
 	**/
 	public var tabChildren(get, set):Bool;
 
-	// @:noCompletion @:dox(hide) public var textSnapshot (default, never):openfl.text.TextSnapshot;
+	/**
+		Returns a TextSnapshot object with the static text of this
+		DisplayObjectContainer instance, as it is at this time. Each access gives
+		another object.
+
+		@throws IllegalOperationError Calling this property of the Stage object
+									  throws an exception. The Stage object does
+									  not implement this property.
+	**/
+	public var textSnapshot(get, never):TextSnapshot;
+
 	@:noCompletion private var __removedChildren:Vector<DisplayObject>;
 	@:noCompletion private var __tabChildren:Bool;
 
@@ -106,6 +118,9 @@ class DisplayObjectContainer extends InteractiveObject
 	{
 		untyped Object.defineProperty(DisplayObjectContainer.prototype, "numChildren", {
 			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_numChildren (); }")
+		});
+		untyped Object.defineProperty(DisplayObjectContainer.prototype, "textSnapshot", {
+			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_textSnapshot (); }")
 		});
 	}
 	#end
@@ -1094,6 +1109,11 @@ class DisplayObjectContainer extends InteractiveObject
 	@:noCompletion private function get_numChildren():Int
 	{
 		return __children.length;
+	}
+
+	@:noCompletion private function get_textSnapshot():TextSnapshot
+	{
+		return new TextSnapshot(this);
 	}
 
 	@:noCompletion private function get_tabChildren():Bool

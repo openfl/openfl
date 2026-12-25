@@ -66,6 +66,12 @@ Changelog
 - Added `registerCursor()` and `unregisterCursor()` to `Mouse`, with `MouseCursorData`. Requires Lime 8.4.
 - Added key codes for remote controls and television sets to `Keyboard`, and `KeyboardType`.
 - Added working implementation of `startCachingSamples()`, `getCachedSamples()`, and `stopCachingSamples()` to `GameInputDevice`.
+- Added `IME`, `IMEConversionMode`, `IMEEvent`, `System.ime`, and the `openfl.text.ime` package, so that a component may show what the user composes with an input method editor in its own text. On native targets, `Capabilities.hasIME` is now `true`. HTML5 does not support them, because the browser shows the composition itself.
+- Added `TextSnapshot`, and the `textSnapshot` property of `DisplayObjectContainer`, to search the text of `StaticText` children.
+- Added `alwaysShowSelection` and `selectedText` to `TextField`.
+- Added `getTextRuns()`, `getRawText()`, `getXMLText()`, `insertXMLText()`, and `useRichTextClipboard` to `TextField`, with `TextRun`.
+- Added `isFontCompatible()`, `getImageReference()`, and `textInteractionMode` to `TextField`, with `TextInteractionMode` and `Event.TEXT_INTERACTION_MODE_CHANGE`. The mode is always `NORMAL`, and there are no images to return yet.
+- Added `display` to `TextFormat`, with `TextFormatDisplay`.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `colorDepth` to `ScreenMode`, and the `mode` and `modes` properties of `Screen` when targeting AIR.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
@@ -92,6 +98,15 @@ Changelog
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
+- Fixed `TextField` losing its selection when it loses focus. The selection is no longer highlighted then, but it is still there, like in Flash.
+- Fixed arrow keys, backspace, and delete in `TextField` splitting characters that are stored as surrogate pairs, such as emoji.
+- Fixed `setSelection()` and `replaceText()` on `TextField` with an index past the end of the text. The end of the text is used instead, like in Flash.
+- Fixed Ctrl+A in `TextField`, or Cmd+A on macOS, which selects all text of any selectable text field now, and not of input fields only.
+- Fixed `TextField` using more and more memory when its text keeps changing.
+- Fixed fonts with a relative file path in `TextFormat` not being found on native targets when the application is started from another directory.
+- Fixed text after a tab, or after another character that the font does not have, being drawn too far to the left on native targets.
+- Fixed height of the caret in `TextField`. It is that of the line that it is in, without its leading, instead of that of `defaultTextFormat`.
+- Fixed links to `event:` in `TextField` being opened by the browser too when the DOM renderer is used on HTML5.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.

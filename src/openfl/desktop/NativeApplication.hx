@@ -737,12 +737,13 @@ class NativeApplication extends EventDispatcher
 
 		var text:String = clipboard.getData(TEXT_FORMAT);
 		if (text == null) text = "";
+		var clipboardText = text;
 		if (!textField.multiline) text = ~/[\r\n]/g.replace(text, "");
 
 		if (textField.dispatchEvent(new TextEvent(TextEvent.TEXT_INPUT, true, true, text)))
 		{
 			var previousText = textField.text;
-			textField.__replaceSelectedText(text, true);
+			textField.__pasteText(text, clipboardText);
 			if (textField.text != previousText) textField.dispatchEvent(new Event(Event.CHANGE, true));
 		}
 
@@ -776,6 +777,7 @@ class NativeApplication extends EventDispatcher
 		var clipboard = Clipboard.generalClipboard;
 		clipboard.clear();
 		clipboard.setData(TEXT_FORMAT, textField.text.substring(textField.selectionBeginIndex, textField.selectionEndIndex));
+		textField.__copyRichText();
 		return true;
 	}
 

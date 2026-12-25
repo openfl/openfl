@@ -29,6 +29,7 @@ import hl.Gc;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.system.IME)
 @:final class System
 {
 	/**
@@ -42,13 +43,15 @@ import hl.Gc;
 		browser supports it, and is `0` otherwise. On HashLink, this is `0`.
 	**/
 	public static var freeMemory(get, never):Float;
-	#if false
+
 	/**
-		The currently installed system IME. To register for imeComposition
+		The currently installed system IME. To register for `imeComposition`
 		events, call `addEventListener()` on this instance.
+
+		@see `openfl.system.IME`
 	**/
-	// @:noCompletion @:dox(hide) public static var ime (default, null):openfl.system.IME;
-	#end
+	public static var ime(get, never):IME;
+
 	/**
 		The entire amount of memory (in bytes) used by an application. In
 		Adobe AIR, this is the amount of resident private memory for the
@@ -155,6 +158,12 @@ import hl.Gc;
 				get: function()
 				{
 					return System.get_freeMemory();
+				}
+			},
+			"ime": {
+				get: function()
+				{
+					return System.get_ime();
 				}
 			},
 			"privateMemory": {
@@ -354,6 +363,12 @@ import hl.Gc;
 	}
 
 	// Getters & Setters
+	@:noCompletion private static function get_ime():IME
+	{
+		if (IME.__instance == null) IME.__instance = new IME();
+		return IME.__instance;
+	}
+
 	@:noCompletion private static function get_freeMemory():Float
 	{
 		#if neko
