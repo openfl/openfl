@@ -19,7 +19,7 @@ class Tests
 		#end
 		runner.addCase(new FocusEventTest());
 		runner.addCase(new InteractiveObjectTest());
-		#if !(flash || html5)
+		#if (haxe4 && !(flash || html5))
 		runner.addCase(new MacroTest());
 		#end
 		runner.addCase(new MorphShapeTest());

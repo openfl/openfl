@@ -1,6 +1,6 @@
 package;
 
-#if !(flash || html5) // Lime does not compile for macros in HTML5
+#if (haxe4 && !(flash || html5)) // Lime has no macros in HTML5, and starts threads in those of Haxe 3, which have none
 import utest.Assert;
 import utest.Test;
 
