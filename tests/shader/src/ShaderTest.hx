@@ -20,6 +20,35 @@ class ShaderTest extends Test
 		Assert.equals(ShaderPrecision.FULL, shader.precisionHint);
 	}
 
+	#if flash
+	@Ignored
+	#end
+	public function test_setShaderAfterAnotherRenderer()
+	{
+		#if !flash
+		var stage = openfl.Lib.current.stage;
+		var context = stage != null ? stage.context3D : null;
+		if (context == null)
+		{
+			Assert.isNull(context);
+			return;
+		}
+
+		// two renderers of one context, as when BitmapData.draw() is called while the stage is rendered
+		var renderer = @:privateAccess new openfl.display.OpenGLRenderer(context);
+		var other = @:privateAccess new openfl.display.OpenGLRenderer(context);
+		var shader = new GraphicsShader();
+		renderer.setShader(shader);
+		Assert.isTrue(@:privateAccess context.__contextState.program == shader.program);
+
+		other.setShader(new GraphicsShader());
+		Assert.isFalse(@:privateAccess context.__contextState.program == shader.program);
+
+		renderer.setShader(shader);
+		Assert.isTrue(@:privateAccess context.__contextState.program == shader.program);
+		#end
+	}
+
 	@Ignored
 	public function test_byteCode()
 	{
