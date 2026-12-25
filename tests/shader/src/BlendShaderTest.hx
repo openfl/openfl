@@ -949,7 +949,7 @@ class BlendShaderTest extends Test
 	{
 		var gl = TestDrawing.isSupported() ? @:privateAccess Lib.current.stage.context3D.gl : null;
 
-		if (gl == null || gl.getParameter(gl.ALPHA_BITS) == 0)
+		if (gl == null || gl.getParameter(gl.ALPHA_BITS) == 0 || !copiesClearedWindow())
 		{
 			Assert.pass();
 			return;
@@ -968,6 +968,28 @@ class BlendShaderTest extends Test
 		TestDrawing.equalPixels("0 0 0", back, 9, 7);
 		// as the window has it, multiplied by its alpha
 		TestDrawing.equalPixels("0 40400000 40400000", quarter, 9, 7);
+	}
+
+	/**
+		Whether OpenGL itself copies a window as the last clear left it. The software renderer of macOS may give
+		the picture from before, as long as nothing is drawn after the clear.
+	**/
+	@:access(openfl.display3D)
+	private static function copiesClearedWindow():Bool
+	{
+		TestDrawing.drawOnStage(new Sprite(), 40, 20);
+		var stage = Lib.current.stage;
+		var context = stage.context3D;
+		var gl = context.gl;
+		var texture = context.createRectangleTexture(8, 8, BGRA, false);
+		context.setRenderToBackBuffer();
+		context.clear(0, 0, 0, 0);
+		context.__bindGLTexture2D(texture.__textureID);
+		gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, Std.int(stage.window.height * stage.window.scale) - 8, 8, 8);
+		context.__bindGLTexture2D(null);
+		var image = openfl.display._internal.Context3DShaderRunner.readImage(context, texture, 8, 8, true);
+		texture.dispose();
+		return image.getPixel32(4, 4) == 0;
 	}
 
 	public function test_stageAlpha()
