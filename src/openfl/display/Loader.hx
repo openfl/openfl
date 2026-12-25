@@ -836,7 +836,7 @@ class Loader extends DisplayObjectContainer
 		var progressEvent = new ProgressEvent(ProgressEvent.PROGRESS, false, false, bytesLoaded, bytesTotal);
 		#end
 
-		dispatchEvent(progressEvent);
+		contentLoaderInfo.dispatchEvent(progressEvent);
 
 		#if openfl_pool_events
 		ProgressEvent.__pool.release(progressEvent);
