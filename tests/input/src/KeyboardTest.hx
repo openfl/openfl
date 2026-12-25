@@ -25,17 +25,27 @@ class KeyboardTest extends Test
 		// keys that have a Flash key code keep it
 		Assert.equals(Keyboard.A, convert(KeyCode.A));
 		Assert.equals(Keyboard.F15, convert(KeyCode.F15));
+		#end
+	}
 
-		// keys that Flash has no constant for get their Windows virtual-key code, as in desktop AIR
-		Assert.equals(0x7F, convert(KeyCode.F16));
-		Assert.equals(0x87, convert(KeyCode.F24));
-		Assert.equals(0xAF, convert(KeyCode.VOLUME_UP));
-		Assert.equals(0xB3, convert(KeyCode.AUDIO_PLAY));
+	public function test_convertKeyCodeKeepsKeysWithoutFlashValue()
+	{
+		#if (lime && !flash)
+		// programs compare with these numbers, as there are no constants
+		Assert.equals(0x4000010E, convert(KeyCode.APP_CONTROL_BACK));
+		Assert.equals(0x4000010C, convert(KeyCode.APP_CONTROL_SEARCH));
+		Assert.equals(0x40000076, convert(KeyCode.MENU));
+		Assert.equals(0x40000080, convert(KeyCode.VOLUME_UP));
+		Assert.equals(0x40000105, convert(KeyCode.AUDIO_PLAY));
+		Assert.equals(0x4000006B, convert(KeyCode.F16));
+		Assert.equals(0x40000067, convert(KeyCode.NUMPAD_EQUALS));
 
-		// the others give 0 rather than a code past Flash's 0-255 range
-		Assert.equals(0, convert(KeyCode.BRIGHTNESS_DOWN));
-		Assert.equals(0, convert(cast 0x40000200));
-		Assert.equals(0, convert(cast 339));
+		// letters of other alphabets have the code of their character
+		Assert.equals(1092, convert(cast 1092));
+		Assert.equals(339, convert(cast 339));
+		Assert.equals(233, convert(cast 233));
+		#else
+		Assert.pass();
 		#end
 	}
 
