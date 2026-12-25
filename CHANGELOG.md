@@ -174,6 +174,7 @@ Changelog
 - Fixed letters of some fonts being too wide at small sizes in `TextField` with Lime 8.4.
 - Fixed `enumerateFonts()` on `Font` skipping some file types and default fonts.
 - Fixed `concat()` on `Vector` with `null` on HTML5 target.
+- Fixed `DropShadowFilter` leaving a faint stripe of the shadow on the other side of the object with OpenGL.
 - Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.4.0.
 
 9.5.2 (05/13/2026)

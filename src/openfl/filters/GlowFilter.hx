@@ -591,6 +591,9 @@ private class CombineShader extends BitmapFilterShader
 		void main(void) {
 			vec4 src = texture2D(sourceBitmap, textureCoords.xy);
 			vec4 glow = texture2D(openfl_Texture, textureCoords.zw);
+			// Outside of the texture there is nothing, where OpenGL would go on with its edge
+			vec2 inside = step(vec2(0.0), textureCoords.zw) * step(textureCoords.zw, vec2(1.0));
+			glow *= inside.x * inside.y;
 
 			gl_FragColor = src + glow * (1.0 - src.a);
 		}
@@ -669,6 +672,9 @@ private class CombineKnockoutShader extends BitmapFilterShader
 		void main(void) {
 			vec4 src = texture2D(sourceBitmap, textureCoords.xy);
 			vec4 glow = texture2D(openfl_Texture, textureCoords.zw);
+			// Outside of the texture there is nothing, where OpenGL would go on with its edge
+			vec2 inside = step(vec2(0.0), textureCoords.zw) * step(textureCoords.zw, vec2(1.0));
+			glow *= inside.x * inside.y;
 
 			gl_FragColor = glow * (1.0 - src.a);
 		}

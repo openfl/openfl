@@ -566,7 +566,9 @@ private class HideShader extends BitmapFilterShader
 		varying vec4 textureCoords;
 
 		void main(void) {
-			gl_FragColor = texture2D(openfl_Texture, textureCoords.zw);
+			// Outside of the texture there is nothing, where OpenGL would go on with its edge
+			vec2 inside = step(vec2(0.0), textureCoords.zw) * step(textureCoords.zw, vec2(1.0));
+			gl_FragColor = texture2D(openfl_Texture, textureCoords.zw) * inside.x * inside.y;
 		}
 	")
 	@:glVertexSource("attribute vec4 openfl_Position;
