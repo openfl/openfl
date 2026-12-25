@@ -182,7 +182,8 @@ class StageTest extends Test
 		var id = 0;
 		try
 		{
-			stage.textSnapshot;
+			// older versions of Haxe leave out the reading of a property whose value nobody takes
+			Assert.fail("nothing was thrown, but there is " + stage.textSnapshot);
 		}
 		catch (e:openfl.errors.Error)
 		{
