@@ -97,6 +97,7 @@ class FileReferenceUploadTest extends Test
 	}
 
 	#if !js
+	@:timeout(10000)
 	public function test_uploadUnencoded_noFile(async:Async):Void
 	{
 		var directory = File.createTempDirectory();

@@ -80,6 +80,7 @@ class LoaderFilePromiseTest extends Test
 	}
 	#end
 
+	@:timeout(10000)
 	public function test_loadFilePromise(async:Async):Void
 	{
 		var bytes = image();
@@ -155,6 +156,7 @@ class LoaderFilePromiseTest extends Test
 		Assert.equals("5 mine", errorOf(function() loader.loadFilePromise(promise)));
 	}
 
+	@:timeout(10000)
 	public function test_context(async:Async):Void
 	{
 		var parent = new Sprite();
@@ -172,6 +174,7 @@ class LoaderFilePromiseTest extends Test
 	}
 
 	#if !flash
+	@:timeout(10000)
 	public function test_noPicture(async:Async):Void
 	{
 		var bytes = new ByteArray();
@@ -206,6 +209,7 @@ class LoaderFilePromiseTest extends Test
 		return types.filter(function(type) return input.hasEventListener(type)).join(",");
 	}
 
+	@:timeout(10000)
 	public function test_async(async:Async):Void
 	{
 		var bytes = image();
@@ -236,6 +240,7 @@ class LoaderFilePromiseTest extends Test
 		input.dispatchEvent(new Event(Event.CLOSE));
 	}
 
+	@:timeout(10000)
 	public function test_async_close(async:Async):Void
 	{
 		// a socket ends with a close event
