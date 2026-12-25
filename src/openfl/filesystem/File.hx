@@ -546,7 +546,6 @@ class File extends FileReference
 
 	@:noCompletion private var __fileDialog:#if (lime && !macro) FileDialog #else Dynamic #end;
 	@:noCompletion private var __fileWorker:BackgroundWorker;
-	@:noCompletion private var __fileStatsDirty:Bool = false;
 
 	/**
 		The constructor function for the File class.
@@ -2279,6 +2278,8 @@ class File extends FileReference
 		if (path == null)
 		{
 			path = __path;
+			// a File without a path
+			if (path == null) return;
 		}
 
 		if (FileSystem.exists(path))
@@ -2367,10 +2368,7 @@ class File extends FileReference
 
 	@:noCompletion override private function get_creationDate():Date
 	{
-		if (__fileStatsDirty)
-		{
-			__updateFileStats();
-		}
+		__updateFileStats();
 		return creationDate;
 	}
 
@@ -2385,20 +2383,8 @@ class File extends FileReference
 
 	@:noCompletion override private function get_modificationDate():Date
 	{
-		if (__fileStatsDirty)
-		{
-			__updateFileStats();
-		}
+		__updateFileStats();
 		return modificationDate;
-	}
-
-	@:noCompletion override private function get_name():String
-	{
-		if (__fileStatsDirty)
-		{
-			__updateFileStats();
-		}
-		return name;
 	}
 
 	@:noCompletion private static function get_permissionStatus():PermissionStatus
@@ -2422,20 +2408,8 @@ class File extends FileReference
 
 	@:noCompletion override private function get_size():Float
 	{
-		if (__fileStatsDirty)
-		{
-			__updateFileStats();
-		}
+		__updateFileStats();
 		return size;
-	}
-
-	@:noCompletion override private function get_type():String
-	{
-		if (__fileStatsDirty)
-		{
-			__updateFileStats();
-		}
-		return type;
 	}
 
 	@:noCompletion private function get_nativePath():String

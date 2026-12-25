@@ -82,6 +82,7 @@ Changelog
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed `BevelFilter` when it is accessed by the macro context.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
+- Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `FileStream` throwing an error on HashLink when writing an empty `ByteArray`.
 - Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.

@@ -465,7 +465,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 								if (maxBytes != 0) __output.writeBytes(__buffer, bytesLoaded, maxBytes);
 								bytesLoaded += maxBytes;
 
-								__file.__fileStatsDirty = true;
 								__isZeroLength = false;
 
 								__fileStreamWorker.sendProgress(new OutputProgressEvent(OutputProgressEvent.OUTPUT_PROGRESS, false, false,
@@ -975,7 +974,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 		position = pos;
 
-		__file.__fileStatsDirty = true;
 	}
 
 	/**
@@ -1006,7 +1004,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		__output.writeByte(value ? 1 : 0);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1036,7 +1033,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		__output.writeByte(value);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1084,7 +1080,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		// HashLink throws an error for no bytes
 		if (length != 0) __output.writeBytes(bytes, offset, length);
 
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1114,7 +1109,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		__output.writeDouble(value);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1144,7 +1138,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		__output.writeFloat(value);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1174,7 +1167,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		__output.writeInt32(value);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1209,7 +1201,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		var bytes = new ByteArray();
 		bytes.writeMultiByte(value, charSet);
 		if (bytes.length != 0) __output.writeBytes(bytes, 0, bytes.length);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1241,7 +1232,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		__writeObject(object);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1271,7 +1261,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		__output.writeInt16(value);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1301,7 +1290,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		__output.writeInt32(value);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1334,7 +1322,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		__output.writeInt16(value.length);
 		__output.writeString(value);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
@@ -1365,7 +1352,6 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		__output.writeString(value);
-		__file.__fileStatsDirty = true;
 		__positionDirty = true;
 	}
 
