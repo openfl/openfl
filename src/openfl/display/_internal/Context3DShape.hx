@@ -38,7 +38,7 @@ class Context3DShape
 
 			Context3DGraphics.render(graphics, renderer);
 
-			if (graphics.__bitmap != null && graphics.__visible)
+			if (graphics.__bitmap != null && !graphics.__isDrawnInHardware && graphics.__visible)
 			{
 				var context = renderer.__context3D;
 
@@ -105,7 +105,7 @@ class Context3DShape
 
 			Context3DGraphics.renderMask(graphics, renderer);
 
-			if (graphics.__bitmap != null)
+			if (graphics.__bitmap != null && !graphics.__isDrawnInHardware)
 			{
 				var context = renderer.__context3D;
 

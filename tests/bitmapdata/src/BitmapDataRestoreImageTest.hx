@@ -11,6 +11,7 @@ import openfl.display3D.Context3D;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
+import openfl.Vector;
 #end
 
 class BitmapDataRestoreImageTest extends Test
@@ -160,6 +161,64 @@ class BitmapDataRestoreImageTest extends Test
 		bitmapData.draw(source, new Matrix(1, 0, 0, 1, 0, 1), new ColorTransform(1, 0, 1));
 		bitmapData.restoreImage();
 		Assert.equals("FF2080C0 FF4080C0 FF0000FF, FF2000C0 FF4000C0 FF123456", pixels(bitmapData));
+	}
+
+	@:access(openfl.display.Graphics)
+	public function test_trianglesDrawnInBothWays()
+	{
+		if (skip()) return;
+
+		// black on the left, white on the right, and nearer on the left: AIR 32 shows the edge at 81
+		var fill = new BitmapData(64, 64, false, 0xFFFFFF);
+		fill.fillRect(new Rectangle(0, 0, 32, 64), 0x000000);
+		var shape = new Shape();
+		shape.graphics.beginBitmapFill(fill, null, false, false);
+		shape.graphics.drawTriangles(Vector.ofArray([0.0, 0, 100, 0, 0, 100, 100, 100]), Vector.ofArray([0, 1, 2, 1, 3, 2]),
+			Vector.ofArray([0.0, 0, 1, 1, 0, 0.25, 0, 1, 1, 1, 1, 0.25]));
+
+		function draw(inHardware:Bool):BitmapData
+		{
+			var bitmapData = new BitmapData(100, 100, true, 0);
+			if (inHardware) moveToTexture(bitmapData);
+			bitmapData.draw(shape);
+			if (inHardware) bitmapData.restoreImage();
+			return bitmapData;
+		}
+
+		function isBlack(bitmapData:BitmapData, x:Int):Bool
+		{
+			return bitmapData.getPixel32(x, 20) == 0xFF000000;
+		}
+
+		var first = draw(true);
+		Assert.isTrue(isBlack(first, 78));
+		Assert.isFalse(isBlack(first, 84));
+
+		// also after it was drawn in software, where it has no perspective
+		var software = draw(false);
+		Assert.isTrue(isBlack(software, 40));
+		Assert.isFalse(isBlack(software, 90));
+		var image = shape.graphics.__bitmap;
+		for (i in 0...2)
+		{
+			Assert.equals(0, first.compare(draw(true)));
+			Assert.equals(0, software.compare(draw(false)));
+			// which is not done again
+			Assert.equals(image, shape.graphics.__bitmap);
+		}
+
+		// and both draw what it has become
+		shape.graphics.clear();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(0, 0, 100, 100);
+		Assert.equals(0xFFFF0000, draw(true).getPixel32(40, 20));
+		Assert.isNull(shape.graphics.__bitmap);
+		Assert.equals(0xFFFF0000, draw(false).getPixel32(40, 20));
+		Assert.equals(0xFFFF0000, draw(true).getPixel32(40, 20));
+
+		// a circle is always drawn in software
+		shape.graphics.drawCircle(50, 50, 40);
+		Assert.equals(0, draw(false).compare(draw(true)));
 	}
 
 	public function test_changesAfterwards()

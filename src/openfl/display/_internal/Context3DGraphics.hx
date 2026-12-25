@@ -627,6 +627,12 @@ class Context3DGraphics
 			return false;
 		}
 
+		if (graphics.__isCompatible == null) graphics.__isCompatible = hasCompatibleCommands(graphics);
+		return graphics.__isCompatible;
+	}
+
+	private static function hasCompatibleCommands(graphics:Graphics):Bool
+	{
 		var data = renderOrHitTestReader;
 		data.reset();
 		data.buffer = graphics.__commands;
@@ -753,8 +759,10 @@ class Context3DGraphics
 		if (!graphics.__visible || graphics.__commands.length == 0) return;
 
 		// Content drawn in 3D is rasterized and drawn as a plane, as Flash draws it
-		if ((graphics.__bitmap != null && !graphics.__dirty) || graphics.__owner.__renderTransform3D != null || !isCompatible(graphics))
+		if (graphics.__managed || graphics.__owner.__renderTransform3D != null || !isCompatible(graphics))
 		{
+			graphics.__isDrawnInHardware = false;
+
 			// if (graphics.__quadBuffer != null || graphics.__triangleIndexBuffer != null) {
 
 			// TODO: Should this be kept?
@@ -799,7 +807,10 @@ class Context3DGraphics
 		}
 		else
 		{
-			graphics.__bitmap = null;
+			// draw() on a BitmapData may have drawn the same commands in software. It gets its bitmap again the next time,
+			// unless they have changed since.
+			graphics.__isDrawnInHardware = true;
+			if (graphics.__softwareDirty) graphics.__bitmap = null;
 
 			#if (openfl_disable_hdpi || openfl_disable_hdpi_graphics)
 			var pixelRatio = 1;

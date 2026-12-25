@@ -402,7 +402,7 @@ class Context3DBlendShader
 			shape = new Shape();
 			shape.graphics.copyFrom(graphics);
 			// Drawn by the same renderer, so that both have the same edges
-			var commands = new CoverageCommands(graphics.__commands, graphics.__bitmap != null);
+			var commands = new CoverageCommands(graphics.__commands, graphics.__bitmap != null && !graphics.__isDrawnInHardware);
 			shape.graphics.__commands = commands;
 			shape.graphics.__visible = commands.isVisible;
 			graphics.__coverage = shape;

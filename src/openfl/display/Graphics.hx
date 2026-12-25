@@ -75,6 +75,11 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __hitTestRectsY:Float;
 	@:noCompletion private var __hardwareDirty:Bool;
 	@:noCompletion private var __height:Int;
+	// Whether the hardware renderer can draw the commands, null while that is not known
+	@:noCompletion private var __isCompatible:Null<Bool> = null;
+	// Whether the hardware renderer has drawn the commands themselves, and not `__bitmap`, which there may be as
+	// well for `draw()` on a BitmapData that is not in hardware
+	@:noCompletion private var __isDrawnInHardware:Bool = false;
 	@:noCompletion private var __logicalBounds:Rectangle;
 	@:noCompletion private var __logicalStrokePadding:Float;
 	@:noCompletion private var __managed:Bool;
@@ -2414,6 +2419,7 @@ import js.html.CanvasRenderingContext2D;
 			__hardwareDirty = true;
 			__hitTestRectsLength = -1;
 			__coverage = null;
+			__isCompatible = null;
 		}
 
 		return __dirty = value;

@@ -127,6 +127,7 @@ Changelog
 - Fixed `colorTransform` parameter of `draw()` on `BitmapData`, which had no effect when rendered in hardware. When rendered in software, the source is no longer drawn at the wrong position, or without smooth edges when the matrix scales it.
 - Fixed color transform of a `DisplayObject` with a `GlowFilter`, `DropShadowFilter`, or another filter that keeps the object being applied twice when rendered in software.
 - Fixed `BitmapData.fromBytes()` and `BitmapData.loadFromBytes()` crashing with Lime versions before 8.2.3 when the `ByteArray` is empty.
+- Fixed `drawTriangles()`, `drawQuads()`, and `beginShaderFill()` on `Graphics` being rendered in software, without perspective or shader, after `draw()` on `BitmapData` until the graphics change.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
