@@ -2062,11 +2062,13 @@ import lime.ui.KeyCode;
 			case Keyboard.NUMPAD_ADD:
 				return 43;
 			case Keyboard.NUMPAD_ENTER:
-				return 44;
-			case Keyboard.NUMPAD_DECIMAL:
+				return 13;
+			case Keyboard.NUMPAD_SUBTRACT:
 				return 45;
-			case Keyboard.NUMPAD_DIVIDE:
+			case Keyboard.NUMPAD_DECIMAL:
 				return 46;
+			case Keyboard.NUMPAD_DIVIDE:
+				return 47;
 			case Keyboard.DELETE:
 				return 127;
 			case Keyboard.ENTER:

@@ -31,6 +31,21 @@ class KeyboardTest extends Test
 		Assert.notEquals(",", Keyboard.STRING_PAGEUP);
 	}
 
+	#if !flash
+	public function test_charCodesOfNumberPad()
+	{
+		var keys = [
+			Keyboard.NUMPAD_0, Keyboard.NUMPAD_9, Keyboard.NUMPAD_MULTIPLY, Keyboard.NUMPAD_ADD, Keyboard.NUMPAD_SUBTRACT, Keyboard.NUMPAD_DECIMAL,
+			Keyboard.NUMPAD_DIVIDE
+		];
+		for (shift in [false, true])
+		{
+			Assert.equals("09*+-./", [for (key in keys) String.fromCharCode(@:privateAccess Keyboard.__getCharCode(key, shift))].join(""));
+			Assert.equals(13, @:privateAccess Keyboard.__getCharCode(Keyboard.NUMPAD_ENTER, shift));
+		}
+	}
+	#end
+
 	#if (!lime || flash)
 	@Ignored
 	#end
