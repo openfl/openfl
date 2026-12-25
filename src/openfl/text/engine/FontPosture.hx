@@ -33,6 +33,8 @@ package openfl.text.engine;
 
 	@:to private function toString():String
 	{
+		// in HashLink, a switch takes null for the first constant
+		if (this == null) return null;
 		return switch (cast this : FontPosture)
 		{
 			case FontPosture.ITALIC: "italic";
