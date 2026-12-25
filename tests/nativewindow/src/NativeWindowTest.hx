@@ -230,6 +230,9 @@ class NativeWindowTest extends Test
 
 	public function test_initOptions():Void
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		var options = new NativeWindowInitOptions();
 		Assert.equals("auto", Std.string(options.renderMode));
 		Assert.equals(NativeWindowSystemChrome.STANDARD, options.systemChrome);

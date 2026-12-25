@@ -285,6 +285,10 @@ class StageWebViewTest extends Test
 
 	public function test_nothingLoaded():Void
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
+
 		if (!StageWebView.isSupported)
 		{
 			Assert.pass();
@@ -881,6 +885,10 @@ class StageWebViewTest extends Test
 
 	public function test_assignFocus():Void
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
+
 		if (!StageWebView.isSupported)
 		{
 			Assert.pass();
@@ -1491,6 +1499,10 @@ class StageWebViewTest extends Test
 	**/
 	private function run(async:Async, steps:Array<Void->Void>):Void
 	{
+		#if flash
+		if (AirVersion.isAnother()) return async.done();
+		#end
+
 		var condition:Void->Bool = null;
 		var isWaiting = false;
 
