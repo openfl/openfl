@@ -11,6 +11,9 @@ import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.display.Tilemap;
+import openfl.filters.BlurFilter;
+import openfl.filters.ColorMatrixFilter;
+import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.filters.ShaderFilter;
 import openfl.geom.ColorTransform;
@@ -105,6 +108,57 @@ class BitmapDataTest extends Test
 
 		Assert.isTrue(filterRect.width > 100 && filterRect.width <= 115);
 		Assert.isTrue(filterRect.height > 100 && filterRect.height <= 115);
+	}
+
+	public function test_applyFilter_source()
+	{
+		// The source is filtered, not the bitmap that takes the result, and only the filter's result is put into it
+		var source = new BitmapData(8, 4, true, 0xFFFF0000);
+		source.fillRect(new Rectangle(2, 1, 2, 2), 0xFF00FF00);
+		var bitmapData = new BitmapData(8, 4, true, 0xFF111111);
+		var redToBlue = new ColorMatrixFilter([0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0]);
+		bitmapData.applyFilter(source, new Rectangle(2, 1, 3, 2), new Point(4, 0), redToBlue);
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FF0000FF FF0000FF FF00FF00 FF111111", row(bitmapData, 0));
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FF0000FF FF0000FF FF00FF00 FF111111", row(bitmapData, 1));
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FF111111 FF111111 FF111111 FF111111", row(bitmapData, 2));
+		Assert.equals("FFFF0000 FFFF0000 FF00FF00 FF00FF00 FFFF0000 FFFF0000 FFFF0000 FFFF0000", row(source, 1));
+
+		// past the edge of the source there is nothing to filter
+		bitmapData = new BitmapData(4, 1, true, 0xFF111111);
+		bitmapData.applyFilter(source, new Rectangle(-1, 0, 2, 1), new Point(1, 0), redToBlue);
+		Assert.equals("FF00FF00", hex(bitmapData.getPixel32(2, 0)));
+		Assert.equals("FF111111", hex(bitmapData.getPixel32(3, 0)));
+
+		// a shadow lies beside its object
+		source = new BitmapData(4, 3, true, 0xFFFF0000);
+		bitmapData = new BitmapData(12, 9, true, 0xFF111111);
+		bitmapData.applyFilter(source, source.rect, new Point(4, 3), new DropShadowFilter(2, 0, 0x00FF00, 1, 0, 0, 1, 1));
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FFFF0000 FFFF0000 FFFF0000 FFFF0000 FF00FF00 FF00FF00", row(bitmapData, 4).substr(0, 89));
+		Assert.equals("FF111111 FF111111 FF111111 FF111111 FF111111", row(bitmapData, 1).substr(0, 44));
+		Assert.equals("FF111111", hex(bitmapData.getPixel32(11, 4)));
+
+		// a blur reaches into what is around the rect, and leaves the rest
+		bitmapData = new BitmapData(20, 19, true, 0xFF111111);
+		bitmapData.applyFilter(source, source.rect, new Point(8, 8), new BlurFilter(4, 4, 1));
+		var middle = bitmapData.getPixel32(9, 9);
+		Assert.isTrue((middle >>> 24) > 0x40 && (middle >>> 24) < 0xFF);
+		Assert.isTrue(((middle >> 16) & 0xFF) >= 0xFE);
+		var beside = bitmapData.getPixel32(7, 9) >>> 24;
+		Assert.isTrue(beside > 0 && beside < 0x80);
+		Assert.equals("FF111111", hex(bitmapData.getPixel32(1, 9)));
+		Assert.equals("FF111111", hex(bitmapData.getPixel32(9, 1)));
+		Assert.equals("FFFF0000", hex(source.getPixel32(0, 0)));
+
+		// so does a part of a bitmap that is filtered in place
+		bitmapData = new BitmapData(20, 19, true, 0xFFFF0000);
+		bitmapData.applyFilter(bitmapData, new Rectangle(8, 8, 4, 3), new Point(8, 8), redToBlue);
+		Assert.equals("FF00FF00", hex(bitmapData.getPixel32(9, 9)));
+		Assert.equals("FFFF0000", hex(bitmapData.getPixel32(7, 9)));
+	}
+
+	private function row(bitmapData:BitmapData, y:Int):String
+	{
+		return [for (x in 0...bitmapData.width) hex(bitmapData.getPixel32(x, y))].join(" ");
 	}
 
 	public function test_clone()

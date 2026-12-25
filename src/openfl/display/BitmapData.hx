@@ -363,6 +363,12 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || sourceBitmapData == null || !sourceBitmapData.readable) return;
 
+		if (sourceBitmapData != this || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
+		{
+			__applyFilterTo(sourceBitmapData, sourceRect, destPoint, filter);
+			return;
+		}
+
 		// TODO: Ways to optimize this?
 
 		var needSecondBitmapData = filter.__needSecondBitmapData;
@@ -405,6 +411,37 @@ class BitmapData implements IBitmapDrawable
 
 		image.dirty = true;
 		image.version++;
+	}
+
+	// Filters a copy of a part of the source, and puts what comes out in place of the pixels at destPoint. As in
+	// Flash, the source is not changed, and neither is what lies outside of the filter's result
+	@:noCompletion private function __applyFilterTo(sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point, filter:BitmapFilter):Void
+	{
+		#if lime
+		var x = Math.floor(sourceRect.x);
+		var y = Math.floor(sourceRect.y);
+		var sourceWidth = Math.ceil(sourceRect.right) - x;
+		var sourceHeight = Math.ceil(sourceRect.bottom) - y;
+		if (sourceWidth <= 0 || sourceHeight <= 0) return;
+
+		// what lies around the rect counts for the filter too
+		var left = filter.__leftExtension;
+		var top = filter.__topExtension;
+		var part = new BitmapData(sourceWidth + left + filter.__rightExtension, sourceHeight + top + filter.__bottomExtension, true, 0);
+		if (!part.__isValid) return;
+		part.copyPixels(sourceBitmapData, new Rectangle(x - left, y - top, part.width, part.height), new Point());
+
+		var original = filter.__preserveObject ? part.clone() : null;
+		var result = filter.__applyFilter(new BitmapData(part.width, part.height, true, 0), part, part.rect, new Point());
+
+		// a filter that only has a shader
+		if (result == part) return;
+
+		if (original != null) result.draw(original);
+
+		var changed = result.getColorBoundsRect(0xFF000000, 0, false).union(new Rectangle(left, top, sourceWidth, sourceHeight));
+		copyPixels(result, changed, new Point(destPoint.x - left + changed.x, destPoint.y - top + changed.y));
+		#end
 	}
 
 	/**
