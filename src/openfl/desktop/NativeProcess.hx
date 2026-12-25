@@ -755,7 +755,7 @@ private class OutboundPipe implements IDataOutput
 		{
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
-		output.writeByte(1);
+		output.writeByte(value ? 1 : 0);
 	}
 
 	public function writeByte(value:Int):Void
@@ -817,6 +817,10 @@ private class OutboundPipe implements IDataOutput
 		if (output == null)
 		{
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+		}
+		if (length == 0)
+		{
+			length = bytes.length - offset;
 		}
 		output.writeBytes(bytes, offset, length);
 	}
