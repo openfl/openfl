@@ -333,4 +333,36 @@ class LoaderInfoTest extends Test
 		// Assert.notNull (exists);
 		#end
 	}
+
+	#if !flash
+	@:access(openfl.display.LoaderInfo)
+	public function test_completeOfTheMainLoaderInfo()
+	{
+		var events:Array<String> = [];
+		var info = LoaderInfo.create(null);
+		var preloader = function(event:Event) events.push("preloader " + event.type);
+		info.addEventListener(Event.COMPLETE, preloader);
+
+		// the assets are loaded
+		info.__complete();
+		Assert.equals("preloader complete", events.join(","));
+
+		// the main class was created
+		events = [];
+		info.addEventListener(Event.INIT, function(event:Event) events.push("main " + event.type));
+		info.addEventListener(Event.COMPLETE, function(event:Event) events.push("main " + event.type));
+		info.__start();
+		Assert.equals("main init,main complete", events.join(","));
+
+		// the listener of the preloader is still there
+		Assert.isTrue(info.hasEventListener(Event.COMPLETE));
+		events = [];
+		info.dispatchEvent(new Event(Event.COMPLETE));
+		Assert.isTrue(events.indexOf("preloader complete") != -1);
+		info.removeEventListener(Event.COMPLETE, preloader);
+		events = [];
+		info.dispatchEvent(new Event(Event.COMPLETE));
+		Assert.equals("main complete", events.join(","));
+	}
+	#end
 }
