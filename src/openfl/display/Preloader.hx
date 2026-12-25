@@ -161,9 +161,11 @@ class Preloader
 
 	public function getBackgroundColor():Int
 	{
-		var attributes = Lib.current.stage.window.context.attributes;
+		var context = Lib.current.stage.window.context;
+		// Lime 8.4 gives none for a window that the system did not open
+		var attributes = context != null ? context.attributes : null;
 
-		if (Reflect.hasField(attributes, "background") && attributes.background != null)
+		if (attributes != null && Reflect.hasField(attributes, "background") && attributes.background != null)
 		{
 			return attributes.background;
 		}
