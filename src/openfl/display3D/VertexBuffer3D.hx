@@ -117,7 +117,8 @@ class VertexBuffer3D
 	public function uploadFromByteArray(data:ByteArray, byteArrayOffset:Int, startVertex:Int, numVertices:Int):Void
 	{
 		#if lime
-		__upload(new Float32Array(data, byteArrayOffset, numVertices * __vertexSize), startVertex, numVertices);
+		var start = __getDataStart(startVertex, numVertices);
+		__upload(new Float32Array(data, byteArrayOffset + start * __stride, numVertices * __vertexSize), startVertex - start, numVertices);
 		#end
 	}
 
@@ -184,12 +185,15 @@ class VertexBuffer3D
 			}
 		}
 
+		var start = __getDataStart(startVertex, numVertices);
+		var offset = start * __vertexSize;
+
 		for (i in 0...count)
 		{
-			__tempFloat32Array[i] = data[i];
+			__tempFloat32Array[i] = data[offset + i];
 		}
 
-		__upload(__tempFloat32Array, startVertex, numVertices);
+		__upload(__tempFloat32Array, startVertex - start, numVertices);
 		#end
 	}
 
@@ -233,13 +237,23 @@ class VertexBuffer3D
 			}
 		}
 
+		var start = __getDataStart(startVertex, numVertices);
+		var offset = start * __vertexSize;
+
 		for (i in 0...count)
 		{
-			__tempFloat32Array[i] = data[i];
+			__tempFloat32Array[i] = data[offset + i];
 		}
 
-		__upload(__tempFloat32Array, startVertex, numVertices);
+		__upload(__tempFloat32Array, startVertex - start, numVertices);
 		#end
+	}
+
+	// A part that goes past the end of the buffer, which AIR refuses with error 3669, is a slice of the data that starts
+	// there, and goes to the start of the buffer. Programs share an array between smaller buffers that way.
+	@:noCompletion private inline function __getDataStart(startVertex:Int, numVertices:Int):Int
+	{
+		return (startVertex + numVertices > __numVertices) ? startVertex : 0;
 	}
 
 	@:noCompletion private function __upload(data:Float32Array, startVertex:Int, numVertices:Int):Void

@@ -76,6 +76,8 @@ Changelog
 - Fixed exception when a `SampleDataEvent.SAMPLE_DATA` listener provides fewer than 2048 samples. The sound ends after playing them, like in Flash.
 - Fixed radial gradients drawn as circles instead of ellipses on HTML5 target.
 - Fixed `Program3D` with multiple GLSL samplers reading the same texture. Each sampler reads the texture with the number in its name. A program with only one sampler still reads texture `0`.
+- Fixed uploading a part of a `VertexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startVertex`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
+- Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed `Capabilities.os` starting more than one process on Linux.
@@ -151,8 +153,6 @@ Changelog
 - Fixed `draw()` on `BitmapData` for sources that are scaled to `0.0`, sources that are transformed, and `TextField`.
 - Fixed `alpha` on `GlowFilter` and `DropShadowFilter` when there is more than one blur pass.
 - Fixed `totalGPUMemory` on `Context3D` to count the resources of the context only.
-- Fixed uploading a part of a `VertexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startVertex`, like Flash.
-- Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash.
 - Fixed updating `contentsScaleFactor` on `Stage` and the size of `Stage3D` when a window moves to a screen with a different scale.
 - Fixed negative `width` and `height` on `TextField`, which are now ignored.
 - Fixed `textWidth` on `TextField` including indents and margins.

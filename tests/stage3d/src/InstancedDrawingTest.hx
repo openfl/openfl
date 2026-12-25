@@ -1052,6 +1052,70 @@ class InstancedDrawingTest extends Test
 		Assert.equals("0 1 2 3 8 9", cellNumbers());
 	}
 
+	#if flash
+	@Ignored
+	#end
+	public function test_upload_slices()
+	{
+		// AIR refuses a part that goes past the end of the buffer (error 3669). OpenFL takes the slice of the data that
+		// starts there, so that an array can be shared by smaller buffers.
+		#if !flash
+		if (skip()) return;
+
+		setCells();
+
+		for (method in ["vector", "array", "bytes"])
+		{
+			var slice = context.createIndexBuffer(12);
+			uploadIndices(slice, method, [0, 1, 2, 3, 8, 9], 12, 12);
+			Assert.equals("2 3", drawnQuads(slice));
+			uploadIndices(slice, method, [0, 1, 2, 3, 8, 9], 24, 12);
+			Assert.equals("8 9", drawnQuads(slice));
+			// The part need not start past the end
+			uploadIndices(slice, method, [0, 1, 2, 3, 8, 9], 6, 12);
+			Assert.equals("1 2", drawnQuads(slice));
+			uploadIndices(slice, method, [0, 1, 2, 3, 8, 9], 18, 6);
+			Assert.equals("2 3", drawnQuads(slice));
+			// One that ends with the buffer is a part of it
+			uploadIndices(slice, method, [10], 6, 6);
+			Assert.equals("3 10", drawnQuads(slice));
+			Assert.equals(0, @:privateAccess context.gl.getError());
+		}
+
+		context.setProgram(createProgram(MOVE_WHITE));
+		var offsets:Array<Float> = [0, 0, 0.25, 0, 0.5, 0, 0.75, 0, 0, -0.25, 0.25, -0.25];
+		var bytes = new ByteArray();
+		bytes.endian = Endian.LITTLE_ENDIAN;
+		bytes.writeFloat(9);
+		for (value in offsets)
+		{
+			bytes.writeFloat(value);
+		}
+
+		for (method in 0...3)
+		{
+			var slice = context.createVertexBufferForInstances(2, 2, 1);
+
+			function draw(startVertex:Int, numVertices:Int):String
+			{
+				if (method == 0) slice.uploadFromVector(Vector.ofArray(offsets), startVertex, numVertices);
+				else if (method == 1) slice.uploadFromArray(offsets, startVertex, numVertices);
+				else
+					slice.uploadFromByteArray(bytes, 4, startVertex, numVertices);
+				context.setVertexBufferAt(1, slice, 0, FLOAT_2);
+				return drawInstanced(2);
+			}
+
+			Assert.equals("2,0=FFFFFF 3,0=FFFFFF", draw(2, 2));
+			Assert.equals("0,1=FFFFFF 1,1=FFFFFF", draw(4, 2));
+			Assert.equals("1,0=FFFFFF 2,0=FFFFFF", draw(1, 2));
+			Assert.equals("2,0=FFFFFF 3,0=FFFFFF", draw(3, 1));
+			Assert.equals("0,0=FFFFFF 3,0=FFFFFF", draw(1, 1));
+		}
+		#end
+		Assert.pass();
+	}
+
 	public function test_uploadSources()
 	{
 		if (skip()) return;
