@@ -50,6 +50,7 @@ class CairoGraphics
 	private static var fillPattern:CairoPattern;
 	private static var bitmapFill:BitmapData;
 	private static var bitmapFillMatrix:Matrix;
+	private static var bitmapFillMatrixCopy:Matrix = new Matrix();
 	private static var fillScale9Bounds:Scale9GridBounds;
 	private static var graphics:Graphics;
 	private static var hasFill:Bool;
@@ -57,12 +58,17 @@ class CairoGraphics
 	private static var hitTestBitmap:BitmapData;
 	private static var hitTestCairo:Cairo;
 	private static var hitTesting:Bool;
+	private static var hitTestX:Float;
+	private static var hitTestY:Float;
+	// whether a part of the stroke that is finished, and no longer in the path, was hit
+	private static var hitTestStroke:Bool;
 	private static var inversePendingMatrix:Matrix;
 	private static var pendingMatrix:Matrix;
 	private static var strokeCommands:DrawCommandBuffer = new DrawCommandBuffer();
 	private static var strokePattern:CairoPattern;
 	private static var bitmapStroke:BitmapData;
 	private static var bitmapStrokeMatrix:Matrix;
+	private static var bitmapStrokeMatrixCopy:Matrix = new Matrix();
 	private static var strokeScale9Bounds:Scale9GridBounds;
 	private static var tempMatrix3 = new Matrix3();
 	private static var worldAlpha:Float;
@@ -118,7 +124,14 @@ class CairoGraphics
 		}
 
 		cairo.source = strokePattern;
-		if (!hitTesting) cairo.strokePreserve();
+		if (!hitTesting)
+		{
+			cairo.strokePreserve();
+		}
+		else if (cairo.inStroke(hitTestX, hitTestY))
+		{
+			hitTestStroke = true;
+		}
 
 		if (strokeBefore)
 		{
@@ -126,6 +139,14 @@ class CairoGraphics
 		}
 
 		cairo.newPath();
+	}
+
+	// A DrawCommandReader gives the matrices of all commands in one object, which the next command changes
+	private static function copyMatrix(matrix:Matrix, copy:Matrix):Matrix
+	{
+		if (matrix == null) return null;
+		copy.copyFrom(matrix);
+		return copy;
 	}
 
 	private static function createImagePattern(bitmapFill:BitmapData, bitmapRepeat:Bool, smooth:Bool):CairoPattern
@@ -743,6 +764,10 @@ class CairoGraphics
 			cairo = hitTestCairo;
 			cairo.identityMatrix();
 
+			hitTestX = x;
+			hitTestY = y;
+			hitTestStroke = false;
+
 			fillCommands.clear();
 			strokeCommands.clear();
 
@@ -786,7 +811,7 @@ class CairoGraphics
 					case LINE_STYLE:
 						endStroke();
 
-						if (hasStroke && cairo.inStroke(x, y))
+						if (hitTestStroke || (hasStroke && cairo.inStroke(x, y)))
 						{
 							data.destroy();
 							CairoGraphics.graphics = null;
@@ -818,7 +843,7 @@ class CairoGraphics
 
 						endStroke();
 
-						if (hasStroke && cairo.inStroke(x, y))
+						if (hitTestStroke || (hasStroke && cairo.inStroke(x, y)))
 						{
 							data.destroy();
 							CairoGraphics.graphics = null;
@@ -841,7 +866,7 @@ class CairoGraphics
 
 						endStroke();
 
-						if (hasStroke && cairo.inStroke(x, y))
+						if (hitTestStroke || (hasStroke && cairo.inStroke(x, y)))
 						{
 							data.destroy();
 							CairoGraphics.graphics = null;
@@ -925,7 +950,7 @@ class CairoGraphics
 				endStroke();
 			}
 
-			if (hasStroke && cairo.inStroke(x, y))
+			if (hitTestStroke || (hasStroke && cairo.inStroke(x, y)))
 			{
 				hitTest = true;
 			}
@@ -1208,7 +1233,7 @@ class CairoGraphics
 					}
 					else
 					{
-						// if (positionX != c.x || positionY != c.y)
+						if (positionX != c.x || positionY != c.y)
 						{
 							// flash doesn't draw the line if the previous
 							// position is equal to the new position
@@ -1413,7 +1438,7 @@ class CairoGraphics
 					{
 						strokePattern = createImagePattern(c.bitmap, c.repeat, c.smooth);
 						bitmapStroke = c.bitmap;
-						bitmapStrokeMatrix = c.matrix;
+						bitmapStrokeMatrix = copyMatrix(c.matrix, bitmapStrokeMatrixCopy);
 					}
 					else
 					{
@@ -1445,7 +1470,7 @@ class CairoGraphics
 					{
 						fillPattern = createImagePattern(c.bitmap, c.repeat, c.smooth);
 						bitmapFill = c.bitmap;
-						bitmapFillMatrix = c.matrix;
+						bitmapFillMatrix = copyMatrix(c.matrix, bitmapFillMatrixCopy);
 					}
 					else
 					{
@@ -2013,11 +2038,12 @@ class CairoGraphics
 						inverseScaleX = 1.0 / scaleX;
 						inverseScaleY = 1.0 / scaleY;
 
-						var remX = fillScale9Bounds.unscaledMinX % bitmapFill.width;
-						var remY = fillScale9Bounds.unscaledMinY % bitmapFill.height;
+						// the scale9 bounds start at the bounds of the graphics, and the bitmap at 0, 0
+						var remX = (fillScale9Bounds.unscaledMinX + bounds.x) % bitmapFill.width;
+						var remY = (fillScale9Bounds.unscaledMinY + bounds.y) % bitmapFill.height;
 
-						var adjustedRemX = (fillScale9Bounds.scale9MinX % (bitmapFill.width * scaleX)) / scaleX;
-						var adjustedRemY = (fillScale9Bounds.scale9MinY % (bitmapFill.height * scaleY)) / scaleY;
+						var adjustedRemX = ((fillScale9Bounds.scale9MinX + bounds.x) % (bitmapFill.width * scaleX)) / scaleX;
+						var adjustedRemY = ((fillScale9Bounds.scale9MinY + bounds.y) % (bitmapFill.height * scaleY)) / scaleY;
 
 						var translateX = adjustedRemX - remX;
 						var translateY = adjustedRemY - remY;

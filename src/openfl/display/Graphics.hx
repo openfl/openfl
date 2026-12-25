@@ -1948,8 +1948,9 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private function __inflateLogicalBounds(minX:Float, minY:Float, maxX:Float, maxY:Float, stroked:Bool = true):Void
 	{
 		var padding = stroked ? __logicalStrokePadding : 0;
-		__inflateLogicalPoint((minX < maxX ? minX : maxX) - padding, (minY < maxY ? minY : maxY) - padding);
-		__inflateLogicalPoint((minX < maxX ? maxX : minX) + padding, (minY < maxY ? maxY : minY) + padding);
+		// a size that is NaN counts for nothing, as in __inflateBounds()
+		__inflateLogicalPoint((maxX < minX ? maxX : minX) - padding, (maxY < minY ? maxY : minY) - padding);
+		__inflateLogicalPoint((maxX > minX ? maxX : minX) + padding, (maxY > minY ? maxY : minY) + padding);
 	}
 
 	@:noCompletion private function __inflateLogicalPoint(x:Float, y:Float):Void

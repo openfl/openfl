@@ -52,12 +52,18 @@ class CanvasGraphics
 	private static var hasFill:Bool;
 	private static var hasStroke:Bool;
 	private static var hitTesting:Bool;
+	private static var hitTestX:Float;
+	private static var hitTestY:Float;
+	// whether a part of the stroke that is finished, and no longer in the path, was hit
+	private static var hitTestStroke:Bool;
 	private static var inversePendingMatrix:Matrix;
 	private static var pendingMatrix:Matrix;
+	private static var pendingMatrixCopy:Matrix = new Matrix();
 	private static var strokeCommands:DrawCommandBuffer = new DrawCommandBuffer();
 	private static var strokePattern:#if (js && html5) CanvasPattern #else Dynamic #end;
 	private static var bitmapStroke:BitmapData;
 	private static var bitmapStrokeMatrix:Matrix;
+	private static var bitmapStrokeMatrixCopy:Matrix = new Matrix();
 	private static var strokeScale9Bounds:Scale9GridBounds;
 	@SuppressWarnings("checkstyle:Dynamic") private static var windingRule:#if (js && html5) CanvasWindingRule #else Dynamic #end;
 	private static var worldAlpha:Float;
@@ -74,6 +80,14 @@ class CanvasGraphics
 		hitTestContext = Browser.supported ? hitTestCanvas.getContext("2d") : null;
 	}
 	#end
+
+	// A DrawCommandReader gives the matrices of all commands in one object, which the next command changes
+	private static function copyMatrix(matrix:Matrix, copy:Matrix):Matrix
+	{
+		if (matrix == null) return null;
+		copy.copyFrom(matrix);
+		return copy;
+	}
 
 	private static function closePath(strokeBefore:Bool = false):Void
 	{
@@ -127,7 +141,14 @@ class CanvasGraphics
 			}
 		}
 
-		context.stroke();
+		if (!hitTesting)
+		{
+			context.stroke();
+		}
+		else if ((context : Dynamic).isPointInStroke(hitTestX, hitTestY))
+		{
+			hitTestStroke = true;
+		}
 
 		if (strokeBefore)
 		{
@@ -885,6 +906,10 @@ class CanvasGraphics
 			x = px;
 			y = py;
 
+			hitTestX = x;
+			hitTestY = y;
+			hitTestStroke = false;
+
 			var cacheCanvas = graphics.__canvas;
 			var cacheContext = graphics.__context;
 			graphics.__canvas = hitTestCanvas;
@@ -934,7 +959,7 @@ class CanvasGraphics
 					case LINE_STYLE:
 						endStroke();
 
-						if (hasStroke && (context : Dynamic).isPointInStroke(x, y))
+						if (hitTestStroke || (hasStroke && (context : Dynamic).isPointInStroke(x, y)))
 						{
 							data.destroy();
 							graphics.__canvas = cacheCanvas;
@@ -970,7 +995,7 @@ class CanvasGraphics
 
 						endStroke();
 
-						if (hasStroke && (context : Dynamic).isPointInStroke(x, y))
+						if (hitTestStroke || (hasStroke && (context : Dynamic).isPointInStroke(x, y)))
 						{
 							data.destroy();
 							graphics.__canvas = cacheCanvas;
@@ -996,7 +1021,7 @@ class CanvasGraphics
 
 						endStroke();
 
-						if (hasStroke && (context : Dynamic).isPointInStroke(x, y))
+						if (hitTestStroke || (hasStroke && (context : Dynamic).isPointInStroke(x, y)))
 						{
 							data.destroy();
 							graphics.__canvas = cacheCanvas;
@@ -1080,7 +1105,7 @@ class CanvasGraphics
 				endStroke();
 			}
 
-			if (hasStroke && (context : Dynamic).isPointInStroke(x, y))
+			if (hitTestStroke || (hasStroke && (context : Dynamic).isPointInStroke(x, y)))
 			{
 				hitTest = true;
 			}
@@ -1563,7 +1588,7 @@ class CanvasGraphics
 						strokePattern = createBitmapFill(c.bitmap, c.repeat, c.smooth);
 						context.strokeStyle = strokePattern;
 						bitmapStroke = c.bitmap;
-						bitmapStrokeMatrix = c.matrix;
+						bitmapStrokeMatrix = copyMatrix(c.matrix, bitmapStrokeMatrixCopy);
 					}
 					else
 					{
@@ -1618,8 +1643,8 @@ class CanvasGraphics
 
 					if (c.matrix != null)
 					{
-						pendingMatrix = c.matrix;
-						inversePendingMatrix = c.matrix.clone();
+						pendingMatrix = copyMatrix(c.matrix, pendingMatrixCopy);
+						inversePendingMatrix = pendingMatrix.clone();
 						inversePendingMatrix.invert();
 					}
 					else
@@ -2195,11 +2220,12 @@ class CanvasGraphics
 							inverseScaleX = 1.0 / scaleX;
 							inverseScaleY = 1.0 / scaleY;
 
-							var remX = fillScale9Bounds.unscaledMinX % bitmapFill.width;
-							var remY = fillScale9Bounds.unscaledMinY % bitmapFill.height;
+							// the scale9 bounds start at the bounds of the graphics, and the bitmap at 0, 0
+							var remX = (fillScale9Bounds.unscaledMinX + bounds.x) % bitmapFill.width;
+							var remY = (fillScale9Bounds.unscaledMinY + bounds.y) % bitmapFill.height;
 
-							var adjustedRemX = (fillScale9Bounds.scale9MinX % (bitmapFill.width * scaleX)) / scaleX;
-							var adjustedRemY = (fillScale9Bounds.scale9MinY % (bitmapFill.height * scaleY)) / scaleY;
+							var adjustedRemX = ((fillScale9Bounds.scale9MinX + bounds.x) % (bitmapFill.width * scaleX)) / scaleX;
+							var adjustedRemY = ((fillScale9Bounds.scale9MinY + bounds.y) % (bitmapFill.height * scaleY)) / scaleY;
 
 							var translateX = adjustedRemX - remX;
 							var translateY = adjustedRemY - remY;
