@@ -1313,19 +1313,24 @@ class DisplayObject3DTest extends Test
 		Assert.floatEquals(0.25, sprite.scaleY, 1e-6);
 		Assert.floatEquals(0.5, sprite.scaleX, 1e-6);
 
-		// A Bitmap is no different
+		// A Bitmap is no different. Its right side leans toward the eye, so the eye stays where it is for content of
+		// any size: some versions of Lime give a window that could not be opened a size by chance
+		var container = new Sprite();
+		container.transform.perspectiveProjection = new PerspectiveProjection();
+		container.transform.perspectiveProjection.focalLength = 480;
+		Lib.current.addChild(container);
 		var leaning = new Bitmap(new BitmapData(100, 100, false, 0));
-		Lib.current.addChild(leaning);
+		container.addChild(leaning);
 		leaning.rotationY = 30;
 		Assert.equals(30.0, leaning.rotationY);
-		// AIR 32 gives 65 and then 19
+		// AIR 32 gives 68 and then 20
 		var width = leaning.width;
-		Assert.floatEquals(66, width, 2);
+		Assert.floatEquals(68, width, 1);
 		leaning.width = width / 2;
-		Assert.floatEquals(19, leaning.width, 1);
+		Assert.floatEquals(20, leaning.width, 1);
 		Assert.floatEquals(49.10660535, leaning.rotationY, 1e-4);
 		Assert.floatEquals(0.6614378, leaning.scaleX, 1e-6);
-		Lib.current.removeChild(leaning);
+		Lib.current.removeChild(container);
 
 		for (rotationX in [0.0, 30.0])
 		{
