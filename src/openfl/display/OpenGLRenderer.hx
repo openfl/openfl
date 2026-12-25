@@ -1063,7 +1063,12 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		var shader = __initShader(shader);
 		setShader(shader);
 		applyAlpha(1);
+		// As in AIR 32, the smoothing of BitmapData.draw() and a low stage quality do not change what a filter
+		// gives. A blur that reads halfway between two pixels needs both of them.
+		var allowSmoothing = __allowSmoothing;
+		__allowSmoothing = true;
 		applyBitmapData(source, smooth);
+		__allowSmoothing = allowSmoothing;
 		applyColorTransform(null);
 		applyMatrix(__getMatrix(source.__renderTransform, AUTO));
 		updateShader();
