@@ -54,6 +54,9 @@ class URLStreamTest extends Test
 		timer.start();
 	}
 
+	// Older versions of Haxe leave out the reading of a property whose value nobody takes
+	private static function read(value:Dynamic):Void {}
+
 	private function errorID(call:Void->Void):Int
 	{
 		try
@@ -100,11 +103,20 @@ class URLStreamTest extends Test
 		#else
 		if (openfl.Lib.application == null && #if flash false #else true #end) return null;
 		var file = openfl.filesystem.File.applicationStorageDirectory.resolvePath("urlstream" + (nextFile++) + ".bin");
+		#if flash
 		var fileStream = new openfl.filesystem.FileStream();
 		fileStream.open(file, openfl.filesystem.FileMode.WRITE);
 		fileStream.writeBytes(createData());
 		fileStream.close();
-		return #if flash file.url #else file.nativePath #end;
+		return file.url;
+		#else
+		var data = createData();
+		sys.FileSystem.createDirectory(file.parent.nativePath);
+		var output = sys.io.File.write(file.nativePath, true);
+		output.writeFullBytes(data, 0, data.length);
+		output.close();
+		return file.nativePath;
+		#end
 		#end
 	}
 
@@ -135,7 +147,7 @@ class URLStreamTest extends Test
 	{
 		#if flash
 		Assert.equals(2029, errorID(function() stream.close()));
-		Assert.equals(2029, errorID(function() stream.bytesAvailable));
+		Assert.equals(2029, errorID(function() read(stream.bytesAvailable)));
 		Assert.equals(2029, errorID(function() stream.readObject()));
 		#else
 		// These three have never thrown an error in OpenFL

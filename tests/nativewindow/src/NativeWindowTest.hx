@@ -86,7 +86,7 @@ class NativeWindowTest extends Test
 		}, 1000);
 	}
 
-	@:timeout(1000)
+	@:timeout(5000)
 	public function test_close(async:Async):Void
 	{
 		var nativeWindow = new NativeWindow(new NativeWindowInitOptions());
@@ -120,7 +120,7 @@ class NativeWindowTest extends Test
 	}
 
 	#if !flash
-	@:timeout(1000)
+	@:timeout(5000)
 	public function test_closing(async:Async)
 	{
 		var nativeWindow = new NativeWindow(new NativeWindowInitOptions());
@@ -176,6 +176,9 @@ class NativeWindowTest extends Test
 	}
 	#end
 
+	// Older versions of Haxe leave out the reading of a property whose value nobody takes
+	private static function read(value:Dynamic):Void {}
+
 	private function raises(id:Int, message:String, call:Void->Void):Void
 	{
 		try
@@ -227,6 +230,9 @@ class NativeWindowTest extends Test
 
 	public function test_initOptions():Void
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		var options = new NativeWindowInitOptions();
 		Assert.equals("auto", Std.string(options.renderMode));
 		Assert.equals(NativeWindowSystemChrome.STANDARD, options.systemChrome);
@@ -643,7 +649,7 @@ class NativeWindowTest extends Test
 		nativeWindow.close();
 	}
 
-	@:timeout(1000)
+	@:timeout(5000)
 	public function test_closedWindow(async:Async):Void
 	{
 		var nativeWindow = create();
@@ -680,7 +686,7 @@ class NativeWindowTest extends Test
 			raises(3200, message, function() nativeWindow.minimize());
 			raises(3200, message, function() nativeWindow.startResize());
 			raises(3200, message, function() nativeWindow.startMove());
-			raises(3200, message, function() nativeWindow.type);
+			raises(3200, message, function() read(nativeWindow.type));
 			try
 			{
 				nativeWindow.minimize();

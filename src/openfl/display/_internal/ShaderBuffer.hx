@@ -7,7 +7,7 @@ import openfl.display3D.Context3DMipFilter;
 import openfl.display3D.Context3DTextureFilter;
 import openfl.display3D.Context3DWrapMode;
 import openfl.display.BitmapData;
-import openfl.display.GraphicsShader;
+import openfl.display.Shader;
 import openfl.display.ShaderInput;
 import openfl.display.ShaderParameter;
 
@@ -50,7 +50,7 @@ class ShaderBuffer
 	public var paramRefs_Float:Array<ShaderParameter<Float>>;
 	public var paramRefs_Int:Array<ShaderParameter<Int>>;
 	public var paramTypes:Array<Int>;
-	public var shader:GraphicsShader;
+	public var shader:Shader;
 
 	public function new()
 	{
@@ -104,7 +104,7 @@ class ShaderBuffer
 		overrideBoolCount = 0;
 	}
 
-	public function update(shader:GraphicsShader):Void
+	public function update(shader:Shader):Void
 	{
 		#if lime
 		inputCount = 0;

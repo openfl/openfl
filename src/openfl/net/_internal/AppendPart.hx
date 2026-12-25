@@ -3,7 +3,7 @@ package openfl.net._internal;
 #if (!flash && lime >= "8.4.0")
 import haxe.io.Bytes;
 import lime.media.VideoSource;
-#if sys
+#if (sys && (!flash_doc_gen || air_doc_gen))
 import openfl.filesystem.File;
 #end
 
@@ -44,7 +44,7 @@ class AppendPart
 			return;
 		}
 
-		#if sys
+		#if (sys && (!flash_doc_gen || air_doc_gen))
 		// Lime opens a file without holding up the application, and cannot seek in a video from memory
 		__path = File.createTempFile().nativePath;
 		__deleteFile();
@@ -65,12 +65,12 @@ class AppendPart
 		if (source == null) return;
 
 		source.dispose();
-		#if sys
+		#if (sys && (!flash_doc_gen || air_doc_gen))
 		__deleteFile();
 		#end
 	}
 
-	#if sys
+	#if (sys && (!flash_doc_gen || air_doc_gen))
 	private function __deleteFile():Void
 	{
 		try
@@ -103,7 +103,7 @@ class AppendPart
 	private function source_onError(_):Void
 	{
 		hasFailed = true;
-		#if sys
+		#if (sys && (!flash_doc_gen || air_doc_gen))
 		__deleteFile();
 		#end
 	}

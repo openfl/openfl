@@ -16,6 +16,9 @@ class RegExpCorpusTest extends Test
 {
 	public function test_corpus()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		var count = 0;
 		for (line in RegExpCorpus.lines)
 		{

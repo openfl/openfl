@@ -103,7 +103,9 @@ class XMLByteArrayTest extends Test
 	{
 		Assert.equals(1096, readErrorID(AMF3, "07073c613e"));
 		Assert.equals(1096, readErrorID(AMF0, "0f000000033c613e"));
+		#if !hl // whose strings lose the characters after a byte that is not UTF-8
 		Assert.equals(1090, readErrorID(AMF3, "071d3c6120623d2231223eff3c2f6106"));
+		#end
 		// in an array too, the error is that of the whole value
 		Assert.equals(1096, readErrorID(AMF3, "09050107073c613e0401"));
 		// "<>", which is what a document without nodes is written as

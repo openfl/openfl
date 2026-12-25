@@ -1,6 +1,6 @@
 package openfl.data._internal;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	One execution of a statement: what it gave, and where its next rows are.
 **/

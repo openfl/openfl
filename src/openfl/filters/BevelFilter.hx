@@ -367,7 +367,9 @@ import lime._internal.graphics.ImageDataUtil;
 			value = value > 255 ? 255 : value;
 			value = value < 1 ? 1 : value;
 			__strength = value;
+			#if !macro
 			__bevelShader.uStrength.value[0] = __strength;
+			#end
 			__renderDirty = true;
 		}
 		return value;
@@ -382,6 +384,7 @@ import lime._internal.graphics.ImageDataUtil;
 	{
 		if (value != __type)
 		{
+			#if !macro
 			switch (value)
 			{
 				case "inner":
@@ -392,6 +395,7 @@ import lime._internal.graphics.ImageDataUtil;
 					__bevelShader.uBevelType.value[0] = 2.0;
 					value = "full";
 			}
+			#end
 			__type = value;
 			__renderDirty = true;
 		}
@@ -411,19 +415,24 @@ import lime._internal.graphics.ImageDataUtil;
 			__renderDirty = true;
 		}
 
+		#if !macro
 		__bevelShader.uKnockout.value[0] = value;
+		#end
 		return value;
 	}
 
 	@:noCompletion private function __updateTransform():Void
 	{
+		#if !macro
 		var rad:Float = __angle * Math.PI / 180;
 		__bevelShader.uTransformX.value[0] = (__distance * Math.cos(rad));
 		__bevelShader.uTransformY.value[0] = (__distance * Math.sin(rad));
+		#end
 	}
 
 	@:noCompletion private function __updateColors():Void
 	{
+		#if !macro
 		var r:UInt = (__highlightColor >> 16) & 0xFF;
 		var g:UInt = (__highlightColor >> 8) & 0xFF;
 		var b:UInt = __highlightColor & 0xFF;
@@ -439,6 +448,7 @@ import lime._internal.graphics.ImageDataUtil;
 		__bevelShader.uShadowColor.value[1] = (g / 255) * __shadowAlpha;
 		__bevelShader.uShadowColor.value[2] = (b / 255) * __shadowAlpha;
 		__bevelShader.uShadowColor.value[3] = __shadowAlpha;
+		#end
 	}
 
 	@:noCompletion private function __updateSize():Void

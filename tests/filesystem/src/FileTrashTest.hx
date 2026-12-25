@@ -1,12 +1,13 @@
 package;
 
-#if (sys || air)
+#if ((haxe4 && sys) || air)
 import openfl.errors.IOError;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.filesystem.File;
 import openfl.filesystem.FileMode;
 import openfl.filesystem.FileStream;
+import openfl.system.Capabilities;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -95,8 +96,8 @@ class FileTrashTest extends Test
 
 	public function test_openFile():Void
 	{
-		// Windows does not move a file that is open. Other systems do
-		if (#if sys Sys.systemName() != "Windows" #else false #end)
+		// Windows does not move a file that is open. Other systems do, and so does AIR 51
+		if (#if sys Sys.systemName() != "Windows" #else !StringTools.startsWith(Capabilities.version, "WIN 32,") #end)
 		{
 			Assert.pass();
 			return;

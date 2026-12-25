@@ -793,18 +793,23 @@ class SQLStatementTest extends SQLTest
 
 	#if !flash
 	/**
-		What only newer versions of SQLite than AIR's take.
+		What only newer versions of SQLite than AIR's take. The ones that come
+		with older versions of Neko and hxcpp do not take all of it.
 	**/
 	public function test_newer_statements():Void
 	{
+		var version = Std.string(__query(connection, "select sqlite_version() as v").data[0].v).split(".");
+		var minor = Std.parseInt(version[1]);
+		var hasUpsert = version[0] != "3" || minor >= 24;
+		var returning = function(column:String) return version[0] != "3" || minor >= 35 ? " returning " + column : "";
 		__checkAll([
 			["create table t(a integer primary key, d date, s string)", "null 0 0"],
 			["insert into t values(1, '2020-01-02', 5), (2, '2020-01-03', 6)", "null 2 2"],
 			["select a, d, s, typeof(d) as t from t", "[{a: 1, d: Date(2020-01-02 00:00:00), s: '5', t: 'real'}, {a: 2, d: Date(2020-01-03 00:00:00), s: '6', t: 'real'}] 0 0"],
-			["insert into t values(1, '2020-01-04', 7) on conflict(a) do update set s = 'again'", "null 1 2"],
-			["insert into t(a, d) values(3, '2020-01-04') returning (a)", "null 1 3"],
-			["insert into t(a, s) select 1, 'x' where 1 on conflict(a) do update set s = 'selected'", "null 1 3"],
-			["insert into t(a, s) select 4, 'x' returning a", "null 1 4"],
+			hasUpsert ? ["insert into t values(1, '2020-01-04', 7) on conflict(a) do update set s = 'again'", "null 1 2"] : ["update t set s = 'again' where a = 1", "null 1 0"],
+			["insert into t(a, d) values(3, '2020-01-04')" + returning("(a)"), "null 1 3"],
+			hasUpsert ? ["insert into t(a, s) select 1, 'x' where 1 on conflict(a) do update set s = 'selected'", "null 1 3"] : ["update t set s = 'selected' where a = 1", "null 1 0"],
+			["insert into t(a, s) select 4, 'x'" + returning("a"), "null 1 4"],
 			["select a, s, typeof(d) as t from t", "[{a: 1, s: 'selected', t: 'real'}, {a: 2, s: '6', t: 'real'}, {a: 3, s: null, t: 'real'}, {a: 4, s: 'x', t: 'null'}] 0 0"],
 			["update t set (d, s) = ('2020-01-05', 9) where a = 4", "null 1 0"], ["select s from t where a = 4", "[{s: '9'}] 0 0"],
 			["with c as (select 1 as b, 2 as update_) select b from c", "[{b: 1}] 0 0"],
@@ -824,11 +829,12 @@ class SQLStatementTest extends SQLTest
 				["with c as (select 1 as b) select c.b, B + 1 from c", "[{B + 1: 2, " + (style == SQLColumnNameStyle.LONG ? "c_b" : "c_b") + ": 1}] 0 0"]
 			]);
 		}
+		var ignoring = hasUpsert ? "insert into k select 1, 5 where 1 on conflict(a) do nothing" : "insert or ignore into k select 1, 5 where 1";
 		__checkAll([
 			["create table k(a integer primary key, d date)", "null 0 0"],
-			["insert into k select 1, 5 where 1 on conflict(a) do nothing", "null 1 1"],
-			["insert into k select 1, 5 where 1 on conflict(a) do nothing", "null 0 1"],
-			["insert into k select 2, 5 returning a", "null 1 2"]
+			[ignoring, "null 1 1"],
+			[ignoring, "null 0 1"],
+			["insert into k select 2, 5" + returning("a"), "null 1 2"]
 		]);
 	}
 
@@ -869,6 +875,12 @@ class SQLStatementTest extends SQLTest
 		Assert.isTrue((row.c is Int));
 		Assert.isFalse((row.d is Int));
 		Assert.isFalse((row.e is Int));
+		Assert.isTrue(row.d == 2147483648.0);
+		Assert.isTrue(row.e == -2147483649.0);
+		// Read as text and as a date, whole numbers keep all their digits too
+		__run(connection, "create table w(s string, d date)");
+		__run(connection, "insert into w values(5000000000, 5000000000)");
+		Assert.equals("[{d: 5000000000, s: '5000000000'}] 0 0", __run(connection, "select cast(s as integer) || '' as s, cast(d as integer) + 0 as d from w"));
 		#if !flash
 		// Without a real number beside them, for which hxcpp would keep the whole row as Float
 		row = __query(connection, "select 1 as a, 2147483647 as b, -2147483648 as c").data[0];
@@ -1202,6 +1214,23 @@ class SQLStatementTest extends SQLTest
 		Assert.equals(long, __query(connection, "select ? as a", [long]).data[0].a);
 	}
 
+	/**
+		hxcpp 4.3.2 has only the years from 1970 to 3000 on Windows, and gives
+		another date for the others. Neko throws an error for those before 1970
+		there.
+	**/
+	private static function hasYear(year:Int):Bool
+	{
+		try
+		{
+			return new Date(year, 0, 1, 0, 0, 0).getFullYear() == year;
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
+	}
+
 	public function test_dates():Void
 	{
 		__run(connection, "create table t(d date, t text)");
@@ -1216,7 +1245,7 @@ class SQLStatementTest extends SQLTest
 			__check(connection, "select strftime('%Y-%m-%d %H:%M:%S', d) as d from t", null, "[{d: '" + DateTools.format(date, "%Y-%m-%d %H:%M:%S") + "'}] 0 0");
 		}
 		#if !neko
-		// Neko's dates are whole seconds, and begin in 1970
+		// Neko's dates are whole seconds
 		var exact = Date.fromTime(new Date(2020, 0, 1, 12, 30, 15).getTime() + 123);
 		__query(connection, "delete from t");
 		__query(connection, "insert into t values(?, ?)", [exact, exact]);
@@ -1226,18 +1255,19 @@ class SQLStatementTest extends SQLTest
 		Assert.equals("2020-01-01 12:30:15.12", row.t.substr(0, 22));
 		__check(connection, "delete from t", null, "null 1 0");
 		__check(connection, "insert into t(d) values(2440000.5)", null, "null 1 1");
-		__check(connection, "select d from t", null, "[{d: Date(1968-05-24 00:00:00)}] 0 0");
+		__check(connection, "select d from t", null, "[{d: " + (hasYear(1968) ? "Date(1968-05-24 00:00:00)" : "null") + "}] 0 0");
 		__check(connection, "update t set d = 5373483.5", null, "null 1 0");
-		__check(connection, "select d from t", null, "[{d: Date(9999-12-31 00:00:00)}] 0 0");
+		__check(connection, "select d from t", null, "[{d: " + (hasYear(9999) ? "Date(9999-12-31 00:00:00)" : "null") + "}] 0 0");
 		#if !flash
 		__check(connection, "update t set d = 1721059.5", null, "null 1 0");
 		var date:Date = __query(connection, "select d from t").data[0].d;
-		Assert.equals("0 0 1", date.getFullYear() + " " + date.getMonth() + " " + date.getDate());
+		Assert.equals(hasYear(0) ? "0 0 1" : "none", date == null ? "none" : date.getFullYear() + " " + date.getMonth() + " " + date.getDate());
 		#end
 		#else
 		__query(connection, "delete from t");
 		__check(connection, "insert into t(d) values(2440000.5)", null, "null 1 1");
-		__check(connection, "select d from t", null, "[{d: null}] 0 0");
+		// On Windows they begin in 1970
+		__check(connection, "select d from t", null, "[{d: " + (hasYear(1968) ? "Date(1968-05-24 00:00:00)" : "null") + "}] 0 0");
 		#end
 		#if !flash
 		// AIR makes years after 9999, and takes those before 100 for later ones
@@ -1277,7 +1307,7 @@ class SQLStatementTest extends SQLTest
 		bytes.position = 2;
 		__check(connection, "select ? as a", [bytes], "[{a: ByteArray(0100FF)}] 0 0");
 		Assert.equals(2, bytes.position);
-		var result:ByteArray = __query(connection, "select ? as a", [bytes]).data[0].a;
+		var result:ByteArray = cast __query(connection, "select ? as a", [bytes]).data[0].a;
 		Assert.equals(0, result.position);
 	}
 
@@ -1314,7 +1344,7 @@ class SQLStatementTest extends SQLTest
 			var result:ByteArray = row.y;
 			result.objectEncoding = openfl.net.ObjectEncoding.AMF3;
 			// a ByteArray in a column of that type comes back as it is written in AMF 3
-			var copy:ByteArray = result.readObject();
+			var copy:ByteArray = cast result.readObject();
 			Assert.equals(length, copy.length);
 			for (i in [0, 1, length >> 1, length - 1])
 			{
@@ -1355,9 +1385,10 @@ class SQLStatementTest extends SQLTest
 			{
 				if (row[i + 1] == null) continue;
 				var found = __run(connection, "insert into s values(?)", [values[i]]);
-				if (StringTools.startsWith(found, "SQLError 3132 "))
+				if (StringTools.startsWith(found, "SQLError "))
 				{
-					found = found.substr(14);
+					// nothing was stored, so there is no row to read
+					if (StringTools.startsWith(found, "SQLError 3132 ")) found = found.substr(14);
 				}
 				else
 				{

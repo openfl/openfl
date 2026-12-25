@@ -183,6 +183,9 @@ class LoaderInfoTest extends Test
 	private static inline var NOT_LOADED = "Error #2099: The loading object is not sufficiently loaded to provide this information.";
 	private static inline var NOT_SWF = "Error #2098: The loading object is not a .swf file, you cannot request SWF properties from it.";
 
+	// Older versions of Haxe leave out the reading of a property whose value nobody takes
+	private static function read(value:Dynamic):Void {}
+
 	private static function assertError(type:Class<Dynamic>, id:Int, message:String, f:Void->Void, ?pos:haxe.PosInfos):Void
 	{
 		try
@@ -224,8 +227,8 @@ class LoaderInfoTest extends Test
 	public function test_empty()
 	{
 		var info = new Loader().contentLoaderInfo;
-		assertError(Error, 2099, NOT_LOADED, function() info.swfVersion);
-		assertError(Error, 2099, NOT_LOADED, function() info.actionScriptVersion);
+		assertError(Error, 2099, NOT_LOADED, function() read(info.swfVersion));
+		assertError(Error, 2099, NOT_LOADED, function() read(info.actionScriptVersion));
 		Assert.isTrue(info.isURLInaccessible);
 		Assert.isNull(info.childSandboxBridge);
 		Assert.isNull(info.parentSandboxBridge);
@@ -239,14 +242,15 @@ class LoaderInfoTest extends Test
 		Assert.equals(bridge, info.parentSandboxBridge);
 	}
 
+	@:timeout(5000)
 	public function test_image(async:Async)
 	{
 		var loader = new Loader();
 		var info = loader.contentLoaderInfo;
 		info.addEventListener(Event.COMPLETE, function(_)
 		{
-			assertError(Error, 2098, NOT_SWF, function() info.swfVersion);
-			assertError(Error, 2098, NOT_SWF, function() info.actionScriptVersion);
+			assertError(Error, 2098, NOT_SWF, function() read(info.swfVersion));
+			assertError(Error, 2098, NOT_SWF, function() read(info.actionScriptVersion));
 			Assert.isFalse(info.isURLInaccessible);
 			Assert.equals(4, info.width);
 			Assert.equals(3, info.height);
@@ -263,8 +267,8 @@ class LoaderInfoTest extends Test
 			Assert.isNull(info.childSandboxBridge);
 			Assert.equals(parent, info.parentSandboxBridge);
 			Assert.isTrue(info.isURLInaccessible);
-			assertError(Error, 2099, NOT_LOADED, function() info.swfVersion);
-			assertError(Error, 2099, NOT_LOADED, function() info.actionScriptVersion);
+			assertError(Error, 2099, NOT_LOADED, function() read(info.swfVersion));
+			assertError(Error, 2099, NOT_LOADED, function() read(info.actionScriptVersion));
 			async.done();
 		});
 		loader.loadBytes(image());

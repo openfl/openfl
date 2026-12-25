@@ -48,6 +48,18 @@ class BitmapDataTest extends Test
 		#end
 	}
 
+	#if !(flash || html5)
+	public function test_fromBytes_nothing()
+	{
+		for (bytes in [null, new ByteArray()])
+		{
+			var bitmapData = BitmapData.fromBytes(bytes);
+			Assert.equals(0, bitmapData.width);
+			Assert.equals(0, bitmapData.height);
+		}
+	}
+	#end
+
 	#if (!js || !html5)
 	@Ignored
 	#end

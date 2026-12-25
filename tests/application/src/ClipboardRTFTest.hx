@@ -42,7 +42,7 @@ class ClipboardRTFTest extends Test
 
 			Assert.equals(textFormatData, clipboard.getData(ClipboardFormats.TEXT_FORMAT));
 
-			var pasted:ByteArray = clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT);
+			var pasted:ByteArray = cast clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT);
 			richTextFormatData.position = 0;
 
 			Assert.equals(richTextFormatData.readUTFBytes(richTextFormatData.length), pasted.readUTFBytes(pasted.length));

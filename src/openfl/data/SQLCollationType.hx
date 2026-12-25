@@ -1,6 +1,6 @@
 package openfl.data;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	The SQLCollationType class defines the constants for the values of the
 	`defaultCollationType` property of a SQLColumnSchema object and of the

@@ -392,6 +392,41 @@ class FileTest extends Test
 			Assert.equals("name-test.d", file.name);
 		}
 	}
+
+	public function test_size_and_dates_of_a_file_that_changes():Void
+	{
+		var file = writableDirectory.resolvePath("changes.txt");
+		var same = writableDirectory.resolvePath("changes.txt");
+		var moved = writableDirectory.resolvePath("moved.txt");
+		#if !flash
+		// AIR throws an error for a file that is not there
+		Assert.isTrue(file.size == 0);
+		Assert.isNull(file.modificationDate);
+		Assert.isNull(file.creationDate);
+		#end
+
+		for (text in ["hello", "hello world"])
+		{
+			var stream = new FileStream();
+			stream.open(same, WRITE);
+			stream.writeUTFBytes(text);
+			stream.close();
+			Assert.isTrue(file.size == text.length);
+			Assert.notNull(file.modificationDate);
+			Assert.notNull(file.creationDate);
+		}
+
+		same.moveTo(moved);
+		Assert.isTrue(moved.size == 11);
+		Assert.equals("moved.txt", moved.name);
+		Assert.equals("txt", moved.extension);
+		#if !flash
+		Assert.isTrue(file.size == 0);
+		Assert.isNull(file.modificationDate);
+		Assert.isNull(new File().modificationDate);
+		#end
+		moved.deleteFile();
+	}
 	#else
 	public function test_test()
 	{

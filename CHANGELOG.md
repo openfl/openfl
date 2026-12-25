@@ -91,10 +91,17 @@ Changelog
 - Fixed the default element of `Vector` to be `null` when its type is `Object`, `Dynamic`, or `Any`.
 - Fixed volume and pan of `SoundChannel` and `SoundMixer` to match Flash. Volumes above `1.0` now make sounds louder.
 - Fixed exception when a `SampleDataEvent.SAMPLE_DATA` listener provides fewer than 2048 samples. The sound ends after playing them, like in Flash.
+- Fixed `play()` on `Sound` throwing an error on HashLink when `SampleDataEvent.SAMPLE_DATA` generates the audio and there is no audio device.
+- Fixed native applications crashing with Lime 8.4 when the system can open no window for them. They end with a message that says why.
 - Fixed `Program3D` with multiple GLSL samplers reading the same texture. Each sampler reads the texture with the number in its name. A program with only one sampler still reads texture `0`.
 - Fixed uploading a part of a `VertexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startVertex`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
+- Fixed `BevelFilter` when it is accessed by the macro context.
+- Fixed `BitmapData.fromBytes()` and `BitmapData.loadFromBytes()` crashing with Lime versions before 8.2.3 when the `ByteArray` is empty.
+- Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
+- Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
+- Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
 - Fixed `TextField` losing its selection when it loses focus. The selection is no longer highlighted then, but it is still there, like in Flash.
 - Fixed arrow keys, backspace, and delete in `TextField` splitting characters that are stored as surrogate pairs, such as emoji.

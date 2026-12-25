@@ -97,12 +97,21 @@ class NetStreamTest extends Test
 	private function createFile():String
 	{
 		directory = File.createTempDirectory();
+		directory.createDirectory();
 		var file = directory.resolvePath(#if flash "video.flv" #else "video.mp4" #end);
+		#if flash
 		var output = new FileStream();
 		output.open(file, FileMode.WRITE);
 		output.writeBytes(SampleVideo.file());
 		output.close();
-		return #if flash file.url #else file.nativePath #end;
+		return file.url;
+		#else
+		var video = SampleVideo.file();
+		var output = sys.io.File.write(file.nativePath, true);
+		output.writeFullBytes(video, 0, video.length);
+		output.close();
+		return file.nativePath;
+		#end
 	}
 	#end
 
@@ -335,6 +344,7 @@ class NetStreamTest extends Test
 		Assert.equals(0, codes.length);
 	}
 
+	#if (flash || lime >= "8.4.0")
 	public function test_appendBytes_seekPoints():Void
 	{
 		var points:Array<Array<Float>> = [];
@@ -374,7 +384,6 @@ class NetStreamTest extends Test
 		Assert.equals("[[0," + start + "],[0.256,0],[0," + start + "]]", haxe.Json.stringify(points));
 	}
 
-	#if (flash || lime >= "8.4.0")
 	@:timeout(60000)
 	public function test_appendBytes(async:Async):Void
 	{

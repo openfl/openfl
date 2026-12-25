@@ -113,7 +113,7 @@ class MessageChannelTest extends Test
 		bytes.writeUTFBytes("abc");
 		channel.send(bytes);
 		bytes[0] = 65;
-		var received:ByteArray = channel.receive();
+		var received:ByteArray = cast channel.receive();
 		Assert.isTrue(received == bytes);
 		Assert.equals("Abc", received.toString());
 
@@ -140,7 +140,7 @@ class MessageChannelTest extends Test
 		var copy:Dynamic = channel.receive();
 		Assert.isFalse(copiedInts == ints);
 		Assert.equals("4,5", copiedInts.join(","));
-		Assert.isTrue((copy is WorkerTest.WorkerTestObject));
+		Assert.isTrue(Type.getClass(copy) == WorkerTest.WorkerTestObject);
 		Assert.isFalse(copy == object);
 		Assert.equals("n", copy.name);
 		Assert.isTrue(copy.next == copy);
@@ -222,6 +222,7 @@ class MessageChannelTest extends Test
 		assertClosed(function() channel.receive());
 	}
 
+	@:timeout(5000)
 	public function testEvents(async:Async):Void
 	{
 		channel = createChannel("a");
@@ -251,6 +252,7 @@ class MessageChannelTest extends Test
 		}, 50);
 	}
 
+	@:timeout(5000)
 	public function testStateEvents(async:Async):Void
 	{
 		channel = createChannel("a");
@@ -308,6 +310,7 @@ class MessageChannelTest extends Test
 		}, 50);
 	}
 
+	@:timeout(5000)
 	public function testStateChangesInMessageListener(async:Async):Void
 	{
 		channel = createChannel("a");
@@ -323,27 +326,36 @@ class MessageChannelTest extends Test
 		}, 50);
 	}
 
+	@:timeout(5000)
 	public function testSendFromListener(async:Async):Void
 	{
 		var received:Array<Int> = [];
+		async.setTimeout(2000);
 
 		channel.addEventListener(Event.CHANNEL_MESSAGE, function(_)
 		{
 			var value:Int = channel.receive();
 			received.push(value);
-			if (value < 4) channel.send(value + 1);
+
+			if (value < 4)
+			{
+				channel.send(value + 1);
+				return;
+			}
+
+			// each may take a frame
+			Timer.delay(function()
+			{
+				Assert.equals("1,2,3,4", received.join(","));
+				async.done();
+			}, 100);
 		});
 
 		channel.send(1);
-
-		Timer.delay(function()
-		{
-			Assert.equals("1,2,3,4", received.join(","));
-			async.done();
-		}, 100);
 	}
 
 	#if !flash
+	@:timeout(5000)
 	public function testListenerThrows(async:Async):Void
 	{
 		channel = createChannel("a");

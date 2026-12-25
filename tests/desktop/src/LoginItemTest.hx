@@ -88,7 +88,7 @@ class LoginItemTest extends Test
 		LoginItem.add();
 		Assert.isTrue(LoginItem.exists());
 		var program = Sys.programPath();
-		var name = Path.withoutDirectory(Path.withoutExtension(program));
+		var name = LoginItem.getName();
 		if (isWindows)
 		{
 			// Quoted, as the system reads it as a command line
@@ -145,8 +145,9 @@ class LoginItemTest extends Test
 		var locate = function(system:String, home:String, config:String):String
 		{
 			LoginItem.systemName = system;
-			Sys.putEnv("HOME", home);
-			Sys.putEnv("XDG_CONFIG_HOME", config);
+			// null only works since Haxe 4.2
+			Sys.putEnv("HOME", home == null ? "" : home);
+			Sys.putEnv("XDG_CONFIG_HOME", config == null ? "" : config);
 			return LoginItem.getLocation();
 		};
 		var locations = [

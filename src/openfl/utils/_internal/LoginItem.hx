@@ -86,7 +86,7 @@ class LoginItem
 		if (systemName == "Windows") return "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 		var home = Sys.getEnv("HOME");
-		if (home == null) return null;
+		if (home == null || home == "") return null;
 		if (systemName == "Mac") return home + "/Library/LaunchAgents";
 
 		var config = Sys.getEnv("XDG_CONFIG_HOME");

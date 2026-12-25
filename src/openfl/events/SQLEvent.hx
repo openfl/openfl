@@ -1,6 +1,6 @@
 package openfl.events;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	A SQLConnection or SQLStatement object dispatches a SQLEvent object when one
 	of its operations succeeded. With a connection opened by

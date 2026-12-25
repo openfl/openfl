@@ -46,6 +46,8 @@ class GestureTest extends Test
 		log = [];
 		touches = new Map();
 		stage = Lib.current == null ? null : Lib.current.stage;
+		// Lime has a window also when the system gave it none, whose sizes can be anything then
+		if (stage != null && !(isSize(stage.window.width) && isSize(stage.window.height) && isSize(stage.window.scale))) stage = null;
 		if (stage == null) return;
 
 		sprite = new Sprite();
@@ -80,6 +82,11 @@ class GestureTest extends Test
 		var result = log.join(", ");
 		log = [];
 		return result;
+	}
+
+	private static function isSize(value:Float):Bool
+	{
+		return value >= 1 && value < 100000;
 	}
 
 	private function noStage():Bool

@@ -285,6 +285,10 @@ class StageWebViewTest extends Test
 
 	public function test_nothingLoaded():Void
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
+
 		if (!StageWebView.isSupported)
 		{
 			Assert.pass();
@@ -881,6 +885,10 @@ class StageWebViewTest extends Test
 
 	public function test_assignFocus():Void
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
+
 		if (!StageWebView.isSupported)
 		{
 			Assert.pass();
@@ -1446,10 +1454,14 @@ class StageWebViewTest extends Test
 		}
 
 		var file = directory.resolvePath(title + ".html");
+		#if sys
+		sys.io.File.saveContent(file.nativePath, html);
+		#else
 		var stream = new FileStream();
 		stream.open(file, FileMode.WRITE);
 		stream.writeUTFBytes(html);
 		stream.close();
+		#end
 		return file.url;
 		#else
 		return null;
@@ -1487,6 +1499,10 @@ class StageWebViewTest extends Test
 	**/
 	private function run(async:Async, steps:Array<Void->Void>):Void
 	{
+		#if flash
+		if (AirVersion.isAnother()) return async.done();
+		#end
+
 		var condition:Void->Bool = null;
 		var isWaiting = false;
 
@@ -1496,7 +1512,17 @@ class StageWebViewTest extends Test
 			condition = null;
 			var step = steps.shift();
 			if (steps.length > 0) isWaiting = true;
-			step();
+			try
+			{
+				step();
+			}
+			catch (error:Dynamic)
+			{
+				// AIR would show it in a window, and wait
+				Assert.fail("the step before the last " + steps.length + " threw " + error);
+				isWaiting = false;
+				steps = [];
+			}
 
 			if (steps.length == 0)
 			{

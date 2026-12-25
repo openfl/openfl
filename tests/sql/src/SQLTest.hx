@@ -105,7 +105,7 @@ class SQLTest extends Test
 		if (isOfType(value, Date)) return "Date(" + DateTools.format(value, "%Y-%m-%d %H:%M:%S") + ")";
 		if (isOfType(value, ByteArrayData))
 		{
-			var bytes:ByteArray = value;
+			var bytes:ByteArray = cast value;
 			var digits = "";
 			for (i in 0...bytes.length)
 			{

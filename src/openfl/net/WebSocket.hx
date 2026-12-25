@@ -181,7 +181,9 @@ class WebSocket extends Socket
 	@:noCompletion private function __attach(webSocket:LimeWebSocket):Void
 	{
 		__webSocket = webSocket;
+		#if !macro // whose sys.net.Socket is another
 		__socket = #if sys new WebSocketHandle(webSocket) #else webSocket #end;
+		#end
 		__connected = webSocket.connected;
 		__output = new ByteArray();
 		__output.endian = __endian;
@@ -284,7 +286,7 @@ class WebSocket extends Socket
 	}
 }
 
-#if (sys && lime >= "8.4.0")
+#if (sys && !macro && lime >= "8.4.0")
 /**
 	What a WebSocket object has where a Socket object has a socket of Haxe's: it
 	opens none of its own.

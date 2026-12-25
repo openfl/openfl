@@ -65,7 +65,7 @@ class ServerSocketTest extends Test
 		var clientConnected = false;
 		serverSocket = new ServerSocket();
 		Assert.isFalse(serverSocket.bound);
-		#if air
+		#if (air || hl) // where nothing connects to 0.0.0.0 on Windows
 		serverSocket.bind(0, "127.0.0.1");
 		#else
 		serverSocket.bind();
@@ -115,7 +115,7 @@ class ServerSocketTest extends Test
 	{
 		serverSocket = new ServerSocket();
 		Assert.isFalse(serverSocket.bound);
-		#if air
+		#if (air || hl) // where nothing connects to 0.0.0.0 on Windows
 		serverSocket.bind(0, "127.0.0.1");
 		#else
 		serverSocket.bind();
@@ -160,7 +160,7 @@ class ServerSocketTest extends Test
 	public function test_sendMultiByteToClient(async:Async):Void
 	{
 		serverSocket = new ServerSocket();
-		#if air
+		#if (air || hl) // where nothing connects to 0.0.0.0 on Windows
 		serverSocket.bind(0, "127.0.0.1");
 		#else
 		serverSocket.bind();
@@ -197,7 +197,7 @@ class ServerSocketTest extends Test
 	{
 		serverSocket = new ServerSocket();
 		Assert.isFalse(serverSocket.bound);
-		#if air
+		#if (air || hl) // where nothing connects to 0.0.0.0 on Windows
 		serverSocket.bind(0, "127.0.0.1");
 		#else
 		serverSocket.bind();

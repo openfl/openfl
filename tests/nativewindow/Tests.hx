@@ -15,6 +15,10 @@ class Tests
 		runner.addCase(new NativeDragWindowTest());
 		#end
 		runner.addCase(new NativeWindowTest());
+		#if flash
+		// so that it can be seen which test AIR ended in, if there is no report
+		runner.onTestStart.add(function(handler) trace(handler.fixture.method));
+		#end
 		Report.create(runner);
 		runner.run();
 		#else

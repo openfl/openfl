@@ -1,6 +1,6 @@
 package openfl.data._internal;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 import openfl.errors.Error;
 import openfl.errors.SQLError;
 

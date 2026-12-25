@@ -141,7 +141,8 @@ class RegExp
 			__program = other.__program;
 			return;
 		}
-		__source = pattern == null ? "" : Std.string(pattern);
+		// Std.string() ends a string at a NUL in HashLink
+		__source = pattern == null ? "" : (pattern is String) ? pattern : Std.string(pattern);
 		var text:String = flags == null ? null : Std.string(flags);
 		var flagStart = 0;
 		var slashes = 0;
@@ -472,6 +473,10 @@ class RegExp
 
 	@:noCompletion private static function __compile(source:String, options:Int):RegExpProgram
 	{
+		#if hl
+		// the keys of a map end at a NUL in HashLink, where two patterns would be one
+		if (source.indexOf(String.fromCharCode(0)) != -1) return RegExpCompiler.compile(source, options);
+		#end
 		var key = options + "/" + source;
 		if (__cache.exists(key)) return __cache.get(key);
 		if (__cacheSize == 64)

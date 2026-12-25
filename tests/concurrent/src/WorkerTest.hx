@@ -180,7 +180,7 @@ class WorkerTest extends Test
 		bytes[0] = 65;
 
 		// On the same worker, whether it is shareable or not
-		var shared:ByteArray = worker.getSharedProperty("test");
+		var shared:ByteArray = cast worker.getSharedProperty("test");
 		Assert.isTrue(shared == bytes);
 		Assert.equals("Aello", shared.toString());
 		Assert.equals(2, shared.position);
@@ -277,6 +277,7 @@ class WorkerTest extends Test
 	}
 
 	#if !flash
+	@:timeout(5000)
 	public function testNoWorkerStateEvent(async:Async):Void
 	{
 		var count = 0;

@@ -46,12 +46,36 @@ class Build extends Script
 		}
 		else
 		{
-			var i = 0;
-			for (test in tests)
+			runGroups(tests, ["run", "hxp"].concat(getHxpArgs()));
+		}
+	}
+
+	/**
+		Runs every group, also after one that failed, and names those that failed at the end.
+	**/
+	private function runGroups(tests:Array<String>, args:Array<String>):Void
+	{
+		var cwd = Sys.getCwd();
+		var failed = [];
+		var i = 0;
+		for (test in tests)
+		{
+			Log.println('\nRUNNING TEST GROUP: $test (${++i}/${tests.length})\n');
+			try
 			{
-				Log.println('\nRUNNING TEST GROUP: $test (${++i}/${tests.length})\n');
-				System.runCommand(test, "haxelib", ["run", "hxp"].concat(getHxpArgs()));
+				System.runCommand(test, "haxelib", args, false);
 			}
+			catch (e:Dynamic)
+			{
+				Log.println(Std.string(e));
+				failed.push(test);
+			}
+			Sys.setCwd(cwd);
+		}
+
+		if (failed.length > 0)
+		{
+			Log.error("Test groups that failed: " + failed.join(", "));
 		}
 	}
 
@@ -94,12 +118,7 @@ class Build extends Script
 		}
 		else
 		{
-			var i = 0;
-			for (test in tests)
-			{
-				Log.println('\nRUNNING TEST GROUP: $test (${++i}/${tests.length})\n');
-				System.runCommand(test, "haxelib", ["run", "lime"].concat(getLimeToolsArgs()));
-			}
+			runGroups(tests, ["run", "lime"].concat(getLimeToolsArgs()));
 		}
 	}
 
@@ -117,6 +136,11 @@ class Build extends Script
 		if (Log.verbose)
 		{
 			args.push("-verbose");
+		}
+		if (defines.get("target") == "air")
+		{
+			// without it, adl runs with -nodebug, where AIR leaves the texts out of its errors
+			args.push("-debug");
 		}
 		args.push("-nocolor");
 		return args;

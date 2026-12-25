@@ -26,6 +26,7 @@ class ProxyTest extends Test
 		}
 	}
 
+	#if (!flash || haxe4) // Haxe 3 calls these methods as if they were what the proxy stands for
 	public function test_errors()
 	{
 		var proxy = new Proxy();
@@ -50,6 +51,7 @@ class ProxyTest extends Test
 			Assert.isFalse(proxy.isAttribute(name));
 		}
 	}
+	#end
 
 	#if !flash
 	@:access(openfl.utils.QName)

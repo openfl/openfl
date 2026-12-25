@@ -63,7 +63,7 @@ class SystemTrayIcon extends InteractiveIcon
 	/**
 		The permitted length of the system tray icon tooltip.
 	**/
-	public static final MAX_TIP_LENGTH:Int = 63;
+	public static #if haxe4 final #else var #end MAX_TIP_LENGTH:Int = 63;
 
 	#if (lime >= "8.4.0")
 	@:noCompletion private var __menuView:NativeMenuView;

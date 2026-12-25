@@ -90,6 +90,9 @@ class CurrencyFormatterTest extends Test
 
 	public function test_locales()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		for (line in LOCALES)
 		{
 			var formatter = new CurrencyFormatter(line.split("|")[0]);

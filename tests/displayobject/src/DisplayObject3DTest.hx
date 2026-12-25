@@ -474,8 +474,9 @@ class DisplayObject3DTest extends Test
 			// The root's measures against the content's width, which AIR 32 takes from the SWF file, not from the
 			// window, and is centered in the content
 			var root = Lib.current;
-			var width = root.loaderInfo.width;
-			var height = root.loaderInfo.height;
+			var size = contentSize();
+			var width = size.x;
+			var height = size.y;
 			projection = root.transform.perspectiveProjection;
 			Assert.notNull(projection);
 			Assert.equals(55.0, projection.fieldOfView);
@@ -677,9 +678,9 @@ class DisplayObject3DTest extends Test
 			root.x = 0;
 			root.removeChild(child);
 
-			var loaderInfo = root.stage != null ? root.loaderInfo : null;
-			var width:Float = loaderInfo != null ? loaderInfo.width : 500;
-			var height:Float = loaderInfo != null ? loaderInfo.height : 500;
+			var size = contentSize();
+			var width = size.x;
+			var height = size.y;
 
 			// The root has a projection of its own, centered in the content, or at (250, 250) with no window
 			var projection = root.transform.perspectiveProjection;
@@ -1312,14 +1313,24 @@ class DisplayObject3DTest extends Test
 		Assert.floatEquals(0.25, sprite.scaleY, 1e-6);
 		Assert.floatEquals(0.5, sprite.scaleX, 1e-6);
 
-		// A Bitmap is no different
+		// A Bitmap is no different. Its right side leans toward the eye, so the eye stays where it is for content of
+		// any size: some versions of Lime give a window that could not be opened a size by chance
+		var container = new Sprite();
+		container.transform.perspectiveProjection = new PerspectiveProjection();
+		container.transform.perspectiveProjection.focalLength = 480;
+		Lib.current.addChild(container);
 		var leaning = new Bitmap(new BitmapData(100, 100, false, 0));
-		Lib.current.addChild(leaning);
+		container.addChild(leaning);
 		leaning.rotationY = 30;
-		leaning.width = leaning.width / 2;
+		Assert.equals(30.0, leaning.rotationY);
+		// AIR 32 gives 68 and then 20
+		var width = leaning.width;
+		Assert.floatEquals(68, width, 1);
+		leaning.width = width / 2;
+		Assert.floatEquals(20, leaning.width, 1);
 		Assert.floatEquals(49.10660535, leaning.rotationY, 1e-4);
 		Assert.floatEquals(0.6614378, leaning.scaleX, 1e-6);
-		Lib.current.removeChild(leaning);
+		Lib.current.removeChild(container);
 
 		for (rotationX in [0.0, 30.0])
 		{
@@ -1616,6 +1627,14 @@ class DisplayObject3DTest extends Test
 		Assert.floatEquals(scaleX, sprite.scaleX, 1e-6, "scaleX", pos);
 		Assert.floatEquals(scaleY, sprite.scaleY, 1e-6, "scaleY", pos);
 		Assert.floatEquals(scaleZ, sprite.scaleZ, 1e-6, "scaleZ", pos);
+	}
+
+	// Without a window, or with one that could not be opened and has no size, 500 by 500
+	public static function contentSize():Point
+	{
+		var loaderInfo = Lib.current.stage != null ? Lib.current.loaderInfo : null;
+		var hasSize = loaderInfo != null && loaderInfo.width > 0 && loaderInfo.height > 0;
+		return hasSize ? new Point(loaderInfo.width, loaderInfo.height) : new Point(500, 500);
 	}
 
 	private static function focalLength(fieldOfView:Float, width:Float):Float

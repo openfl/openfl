@@ -1,6 +1,6 @@
 package openfl.errors;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	The SQLErrorOperation class defines the constants for the values of the
 	`operation` property of a SQLError object: the call that failed.

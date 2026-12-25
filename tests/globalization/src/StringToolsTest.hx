@@ -146,6 +146,8 @@ class StringToolsTest extends Test
 			text += String.fromCharCode(byte);
 		}
 		return text;
+		#elseif hl
+		return String.fromCharCode(code);
 		#else
 		return String.fromCharCode(0xD800 + ((code - 0x10000) >> 10)) + String.fromCharCode(0xDC00 + ((code - 0x10000) & 0x3FF));
 		#end

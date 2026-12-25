@@ -941,8 +941,8 @@ class StreamPlayerTest extends Test
 		// All that is due comes in the same frame, and only onMetaData describes the video
 		var calls = [];
 		stream.client = {
-			onMetaData: function(value) calls.push("data " + value.duration),
-			onCuePoint: function(value) calls.push("cue " + value.duration)
+			onMetaData: function(value:Dynamic) calls.push("data " + value.duration),
+			onCuePoint: function(value:Dynamic) calls.push("cue " + value.duration)
 		};
 		var player = createAppendPlayer(50);
 		player.__data.__scripts = [

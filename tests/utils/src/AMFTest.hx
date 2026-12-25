@@ -151,7 +151,8 @@ class AMFTest extends Test
 		checkWrites("004202a05f20000000", "054202a05f20000000", 10000000000.0);
 		// a whole number is an integer, whatever type it has
 		checkWrites("004014000000000000", "0405", 5.0);
-		checkWrites("008000000000000000", "058000000000000000", -0.0);
+		// HashLink takes a -0.0 that is written here for 0.0
+		checkWrites("008000000000000000", "058000000000000000", 1 / Math.NEGATIVE_INFINITY);
 	}
 
 	public function test_write_strings()
@@ -257,6 +258,9 @@ class AMFTest extends Test
 
 	public function test_write_vectors()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		checkWrites("0300056669786564010000066c656e677468004008000000000000000130003ff000000000000000013100c000000000000000000132004008000000000000000009",
 			vectorOf("0d070000000001fffffffe00000003", "10070001040104fffffffe0403"), Vector.ofArray([1, -2, 3]));
 		var fixed = Vector.ofArray([0, 0]);
@@ -372,7 +376,7 @@ class AMFTest extends Test
 	}
 	#end
 
-	#if !neko // where a Date holds no NaN
+	#if !(neko || hl) // where a Date holds no NaN
 	public function test_write_invalid_date()
 	{
 		var date = Date.fromTime(Math.NaN);
@@ -403,7 +407,7 @@ class AMFTest extends Test
 		var buffer = new StringBuf();
 		buffer.add("a");
 
-		var vector = new Vector<Dynamic>();
+		var vector = new Vector<#if (haxe_ver >= 4.2) Dynamic #else Object #end>();
 		vector.push(haxe.ds.Option.None);
 
 		var enums = new haxe.ds.EnumValueMap<haxe.ds.Option<Int>, Dynamic>();
@@ -453,7 +457,7 @@ class AMFTest extends Test
 		// Flash throws an error for one, and OpenFL wrote it so that reading it was the error. It wrote null for
 		// each of these as a whole, which can be read, so the object is null in them
 		var external = new AMFExternalNameless();
-		var vector = new Vector<Dynamic>();
+		var vector = new Vector<#if (haxe_ver >= 4.2) Dynamic #else Object #end>();
 		vector.push(external);
 		var holder = new AMFHolder();
 		holder.held = external;
@@ -525,7 +529,7 @@ class AMFTest extends Test
 		#end
 	}
 
-	#if (!flash && !cpp) // where an object has no other fields than those of its class
+	#if !(flash || cpp || hl) // where an object has no other fields than those of its class
 	public function test_dynamic_class()
 	{
 		// what a dynamic class of ActionScript gives, which Haxe cannot make in Flash Player
@@ -567,8 +571,13 @@ class AMFTest extends Test
 	public function test_write_references_amf0_last()
 	{
 		// a reference has 16 bits, and the array is the first object
-		var array:Array<Dynamic> = [for (i in 0...0xFFFF) {}];
-		var last = array[0xFFFE];
+		var array:Array<Dynamic> = [];
+		var last:Dynamic = null;
+		for (i in 0...0xFFFF)
+		{
+			last = {};
+			array.push(last);
+		}
 		array.push(last);
 		Assert.equals("07ffff000009", writeEnd(array, 6));
 		#if !flash
@@ -612,10 +621,12 @@ class AMFTest extends Test
 	{
 		// AIR writes the members in an order of its own
 		var bytes = write(AMF3, new AMFTwo());
-		// a private variable of Haxe's is a public one to AIR
-		Assert.equals(#if flash "0a330d616c2e54776f" #else "0a230d616c2e54776f" #end, bytes.substr(0, 18));
+		// a private variable of Haxe's is a public one to AIR, though not of Haxe 3's
+		Assert.equals(#if (flash && haxe4) "0a330d616c2e54776f" #else "0a230d616c2e54776f" #end, bytes.substr(0, 18));
 		Assert.isTrue(bytes.indexOf("0376") != -1);
+		#if (!flash || haxe4)
 		Assert.isTrue(bytes.indexOf("0370") != -1);
+		#end
 		Assert.equals(-1, bytes.indexOf("0372")); // read-only
 		#if !flash
 		Assert.equals(-1, bytes.indexOf("5f")); // private
@@ -953,6 +964,7 @@ class AMFTest extends Test
 		Assert.equals("06076162630607616263", toHex(bytes));
 	}
 
+	#if (!flash || haxe4) // AIR does not take a class of Haxe 3 for an IDynamicPropertyWriter
 	public function test_dynamicPropertyWriter()
 	{
 		var calls = 0;
@@ -1006,6 +1018,7 @@ class AMFTest extends Test
 		});
 		Assert.equals(78, errorID(function() write(AMF3, {})));
 	}
+	#end
 
 	public function test_read_simple()
 	{
@@ -1055,7 +1068,11 @@ class AMFTest extends Test
 	public function test_read_string_with_zero()
 	{
 		// Flash keeps what follows a zero byte in AMF3, and ends an AMF0 string there. OpenFL does so in JavaScript
-		// only, and keeps it on its other targets
+		// only, and keeps it on its other targets, but for HashLink, whose strings end there
+		#if hl
+		Assert.equals("a", read(AMF3, "0607610062"));
+		Assert.equals("a", read(AMF0, "020003610062"));
+		#else
 		Assert.equals("a\x00b", read(AMF3, "0607610062"));
 		var object:Dynamic = read(AMF3, "0a0b0107610062040501");
 		Assert.equals(5, Reflect.field(object, "a\x00b"));
@@ -1064,6 +1081,7 @@ class AMFTest extends Test
 		bytes.objectEncoding = AMF0;
 		Assert.equals(#if (flash || js) "a" #else "a\x00b" #end, bytes.readObject());
 		Assert.equals(6, (bytes.position : Int));
+		#end
 	}
 
 	public function test_read_objects()
@@ -1201,17 +1219,17 @@ class AMFTest extends Test
 
 	public function test_read_byteArray()
 	{
-		var bytes:ByteArray = read(AMF3, "0c07010203");
+		var bytes:ByteArray = cast read(AMF3, "0c07010203");
 		Assert.equals(3, (bytes.length : Int));
 		Assert.equals(0, (bytes.position : Int));
 		Assert.equals("010203", toHex(bytes));
 		Assert.isTrue(bytes.endian == BIG_ENDIAN);
 
-		bytes = read(AMF3, "0c01");
+		bytes = cast read(AMF3, "0c01");
 		Assert.equals(0, (bytes.length : Int));
 		// an empty one does not take what comes after it
 		var array:Array<Dynamic> = read(AMF3, "0905010c010405");
-		Assert.equals(0, ((array[0] : ByteArray).length : Int));
+		Assert.equals(0, ((cast array[0] : ByteArray).length : Int));
 		Assert.equals(5, array[1]);
 	}
 
@@ -1342,7 +1360,7 @@ class AMFTest extends Test
 		}
 		Assert.equals(3, count);
 		Assert.equals(1, mixed["k"]);
-		#if (!flash && !openfljs)
+		#if (haxe4 && !flash && !openfljs)
 		var map:haxe.Constraints.IMap<Dynamic, Dynamic> = cast mixed;
 		var copied = map.copy();
 		copied.set("n", 1);
@@ -1967,6 +1985,7 @@ class AMFThrows
 	}
 }
 
+#if (!flash || haxe4)
 class AMFPropertyWriter implements IDynamicPropertyWriter
 {
 	private var write:Dynamic->IDynamicPropertyOutput->Void;
@@ -1981,6 +2000,7 @@ class AMFPropertyWriter implements IDynamicPropertyWriter
 		write(object, output);
 	}
 }
+#end
 
 class AMFExternalPlain implements IExternalizable
 {

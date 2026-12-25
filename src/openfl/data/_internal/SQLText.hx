@@ -1,6 +1,6 @@
 package openfl.data._internal;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 
 /**
 	The first statement of a SQL text, cut into tokens: what kind it is, its

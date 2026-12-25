@@ -1,6 +1,6 @@
 package openfl.data._internal;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 #if (cpp || neko)
 #if haxe4
 import sys.thread.Deque;

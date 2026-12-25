@@ -63,7 +63,11 @@ class GeolocationTest extends Test
 	public function test_notSupported()
 	{
 		#if sys
-		if (Sys.systemName() == "Mac") return;
+		if (Sys.systemName() == "Mac")
+		{
+			Assert.pass();
+			return;
+		}
 		#end
 		#if (!flash && lime >= "8.4.0")
 		teardown();

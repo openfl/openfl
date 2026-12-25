@@ -77,7 +77,7 @@ class VectorTest extends Test
 		objects.length = 8;
 		Assert.isNull(objects[7]);
 
-		var dynamics = new Vector<Dynamic>(7);
+		var dynamics = new Vector<#if (haxe_ver >= 4.2) Dynamic #else Object #end>(7);
 		Assert.isTrue(dynamics[0] == null);
 		var anys = new Vector<Any>(7);
 		Assert.isTrue(anys[0] == null);

@@ -19,6 +19,8 @@ import openfl.net.Responder;
 import openfl.utils.ByteArray;
 #if (cpp || neko || air)
 import openfl.filesystem.File;
+#end
+#if air
 import openfl.filesystem.FileMode;
 import openfl.filesystem.FileStream;
 #end
@@ -450,25 +452,30 @@ class SQLConnectionTest extends SQLTest
 		__check(connection, "select 1 as a", null, "[{a: 1}] 0 0");
 	}
 
+	private static function __writeFile(file:File, text:String):Void
+	{
+		#if sys
+		sys.io.File.saveContent(file.nativePath, text);
+		#else
+		var stream = new FileStream();
+		stream.open(file, FileMode.WRITE);
+		stream.writeUTFBytes(text);
+		stream.close();
+		#end
+	}
+
 	public function test_open_file_that_is_no_database():Void
 	{
 		__openFolder();
 		var file = folder.resolvePath("junk.db");
-		var stream = new FileStream();
-		stream.open(file, FileMode.WRITE);
-		for (i in 0...300)
-		{
-			stream.writeUTFBytes("not a database ");
-		}
-		stream.close();
+		__writeFile(file, [for (i in 0...300) "not a database "].join(""));
 		Assert.equals("SQLError 3138 -1  []", __getError(function() connection.open(file)));
 		Assert.isFalse(connection.connected);
 		Assert.isTrue(file.size == 4500);
 
 		// an empty file is a new database
 		file = folder.resolvePath("empty.db");
-		stream.open(file, FileMode.WRITE);
-		stream.close();
+		__writeFile(file, "");
 		connection.open(file, SQLMode.UPDATE, false, 4096);
 		Assert.equals(4096, connection.pageSize);
 		__check(connection, "create table t(a)", null, "null 0 0");
@@ -504,9 +511,7 @@ class SQLConnectionTest extends SQLTest
 		key.length = 16;
 		connection.close();
 		var empty = folder.resolvePath("empty.db");
-		var stream = new FileStream();
-		stream.open(empty, FileMode.WRITE);
-		stream.close();
+		__writeFile(empty, "");
 		for (existing in [file, empty])
 		{
 			Assert.equals("SQLError 3125 1011 An encryption key cannot be specified when the database is not encrypted. []",

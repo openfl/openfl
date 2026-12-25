@@ -68,8 +68,8 @@ class NativeDragEventTest extends Test
 		Assert.isFalse(event.commandKey);
 		Assert.isFalse(event.buttonDown);
 		Assert.equals('[NativeDragEvent type="nativeDragDrop" bubbles=false cancelable=true localX=NaN localY=NaN stageX=NaN stageY=NaN relatedObject=null clipboard=null allowedActions=null dropAction=null controlKey=false altKey=false shiftKey=false commandKey=false]',
-			// As Neko writes it on Windows
-			StringTools.replace(event.toString(), "-nan(ind)", "NaN"));
+			// As Neko writes it on Windows and on Linux
+			StringTools.replace(StringTools.replace(event.toString(), "-nan(ind)", "NaN"), "-nan", "NaN"));
 	}
 
 	public function test_new_andClone()

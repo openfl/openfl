@@ -20,6 +20,9 @@ import utest.Test;
 **/
 class NetConnectionTest extends Test
 {
+	// Older versions of Haxe leave out the reading of a property whose value nobody takes
+	private static function read(value:Dynamic):Void {}
+
 	private function errorID(call:Void->Void):Int
 	{
 		try
@@ -41,10 +44,10 @@ class NetConnectionTest extends Test
 		Assert.equals(ObjectEncoding.AMF3, connection.objectEncoding);
 		Assert.equals("none", connection.proxyType);
 		Assert.isNull(connection.uri);
-		Assert.equals(2126, errorID(function() connection.protocol));
-		Assert.equals(2126, errorID(function() connection.connectedProxyType));
-		Assert.equals(2126, errorID(function() connection.usingTLS));
-		Assert.raises(function() connection.protocol, ArgumentError);
+		Assert.equals(2126, errorID(function() read(connection.protocol)));
+		Assert.equals(2126, errorID(function() read(connection.connectedProxyType)));
+		Assert.equals(2126, errorID(function() read(connection.usingTLS)));
+		Assert.raises(function() read(connection.protocol), ArgumentError);
 	}
 
 	public function test_connect()
@@ -76,7 +79,7 @@ class NetConnectionTest extends Test
 		Assert.equals("NetConnection.Connect.Closed status false", events.join(","));
 		Assert.isFalse(connection.connected);
 		Assert.isNull(connection.uri);
-		Assert.equals(2126, errorID(function() connection.protocol));
+		Assert.equals(2126, errorID(function() read(connection.protocol)));
 
 		events = [];
 		connection.close();

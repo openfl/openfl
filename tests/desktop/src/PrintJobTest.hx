@@ -118,8 +118,10 @@ class PrintJobTest extends Test
 		var height = job.pageHeight;
 		job.orientation = null;
 		Assert.isNull(job.orientation);
+		#if !hl // where it takes nothing else
 		job.orientation = cast "sideways";
 		Assert.equals("sideways", cast job.orientation);
+		#end
 		Assert.equals(width, job.pageWidth);
 		Assert.equals(height, job.pageHeight);
 		job.orientation = PrintJobOrientation.LANDSCAPE;

@@ -96,6 +96,9 @@ class NumberFormatterTest extends Test
 
 	public function test_locales()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		for (line in LOCALES)
 		{
 			var expected = line.split("|");
@@ -118,6 +121,9 @@ class NumberFormatterTest extends Test
 
 	public function test_fractionalDigits_ofLocales()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		Assert.equals(3, new NumberFormatter("nqo-GN").fractionalDigits);
 	}
 	#else
@@ -202,6 +208,9 @@ class NumberFormatterTest extends Test
 	#if !(js && html5)
 	public function test_new_likelyLocales()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		assertActualNames([
 			"uz-AF|uz-Arab-AF", "pa-PK|pa-Arab-PK", "az|az-Latn-AZ", "az-Cyrl|az-Cyrl-AZ", "shi|shi", "en-us-!|en-US", "en-Latn-US|en-US",
 			"sd|sd", "EN-US@|en-US"

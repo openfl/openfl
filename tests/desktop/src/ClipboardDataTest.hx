@@ -179,16 +179,18 @@ class ClipboardDataTest extends Test
 		eachClipboard(function(clipboard)
 		{
 			var richText = bytes("{\\rtf1 hi}");
-			Assert.isTrue(clipboard.setData(ClipboardFormats.RICH_TEXT_FORMAT, richText));
+			// Haxe 3 would make haxe.io.Bytes of it
+			var data = #if (flash && !haxe4) (richText : ByteArrayData) #else richText #end;
+			Assert.isTrue(clipboard.setData(ClipboardFormats.RICH_TEXT_FORMAT, data));
 			richText.position = 0;
 			richText.writeUTFBytes("changed");
 
-			var pasted:ByteArray = clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT);
+			var pasted:ByteArray = cast clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT);
 			Assert.equals(10, pasted.length);
 			Assert.equals(0, pasted.position);
 			Assert.equals("{\\rtf1 hi}", pasted.readUTFBytes(10));
 
-			pasted = clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT);
+			pasted = cast clipboard.getData(ClipboardFormats.RICH_TEXT_FORMAT);
 			Assert.equals(0, pasted.position);
 
 			#if flash
@@ -415,7 +417,7 @@ class ClipboardDataTest extends Test
 		Assert.equals(date.getTime(), dateClone.getTime());
 
 		var bytes = bytes("abc");
-		var bytesClone:ByteArray = clone(bytes);
+		var bytesClone:ByteArray = cast clone(bytes);
 		Assert.equals(3, bytes.position);
 		Assert.equals(0, bytesClone.position);
 		Assert.equals("abc", bytesClone.readUTFBytes(3));

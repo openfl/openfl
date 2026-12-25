@@ -443,7 +443,12 @@ class URLLoader extends EventDispatcher
 	{
 		#if lime
 		__httpRequest = httpRequest;
+		#if hl
+		// HashLink cannot cast the error Lime has for null, so this gives the one for a file that is not there
+		__httpRequest.uri = request.url != null ? request.url : "";
+		#else
 		__httpRequest.uri = request.url;
+		#end
 		__httpRequest.method = request.method;
 
 		if (request.data != null)

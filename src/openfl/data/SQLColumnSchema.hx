@@ -1,6 +1,6 @@
 package openfl.data;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	A SQLColumnSchema object describes one column of a table or view, in the
 	`columns` property of a SQLTableSchema or SQLViewSchema object.

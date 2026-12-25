@@ -1072,10 +1072,10 @@ class DisplayObjectProjectionTest extends Test
 		object.z = 100;
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
-			var loaderInfo = root.stage != null ? root.loaderInfo : null;
-			var width:Float = loaderInfo != null ? loaderInfo.width : 500;
+			var size = DisplayObject3DTest.contentSize();
+			var width = size.x;
 			var centerX = width / 2;
-			var centerY = (loaderInfo != null ? loaderInfo.height : 500) / 2;
+			var centerY = size.y / 2;
 			var focalLength = (width / 2) / Math.tan(55 / 2 * Math.PI / 180);
 			var scale = focalLength / (focalLength + 100);
 			assertPoint(centerX + (100 - centerX) * scale, centerY + (50 - centerY) * scale, object.local3DToGlobal(new Vector3D(0, 0, 0)),
@@ -1221,7 +1221,9 @@ class DisplayObjectProjectionTest extends Test
 		var focalLength = @:privateAccess DisplayObject.__getProjectionValues(null, center);
 		var size = new Point();
 		@:privateAccess PerspectiveProjection.__getContentSize(size);
-		Assert.floatEquals((size.x / 2) / Math.tan(55 / 2 * Math.PI / 180), focalLength, 1e-4);
+		// It is a single number, and a stage without a window may be of any size
+		var expected = (size.x / 2) / Math.tan(55 / 2 * Math.PI / 180);
+		Assert.floatEquals(expected, focalLength, Math.max(1e-4, Math.abs(expected) * 1e-6));
 		Assert.equals(250.0, center.x);
 		Assert.equals(250.0, center.y);
 	}
@@ -1296,7 +1298,7 @@ class DisplayObjectProjectionTest extends Test
 
 		DisplayObject3DTest.whenDrawn(async, function()
 		{
-			var width = Lib.current.loaderInfo.width;
+			var width = DisplayObject3DTest.contentSize().x;
 			var focalLength = (width / 2) / Math.tan(55 / 2 * Math.PI / 180);
 			var scale = focalLength / (focalLength + 200);
 			assertPoint(250 + 70 * scale, 250 - 100 * scale, object.local3DToGlobal(new Vector3D(0, 0, 0)), #if flash 0.2 #else 1e-3 #end);
