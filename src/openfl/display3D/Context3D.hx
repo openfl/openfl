@@ -790,6 +790,8 @@ import lime.math.Vector2;
 		@param	bufferUsage	the expected buffer usage. Use one of the constants defined
 		in Context3DBufferUsage. The hardware driver can do appropriate optimization
 		when you set it correctly. This parameter is only available after Flash 12/AIR 4.
+		@param	bufferFormat	the size of each index. Use one of the constants defined in
+		Context3DIndexBufferFormat. This parameter is not available on the Flash target.
 		@return	A new IndexBuffer3D object
 		@throws	Error	Object Disposed: if this Context3D object has been disposed by a
 		calling `dispose()` or because the underlying rendering hardware has been lost.
@@ -798,10 +800,19 @@ import lime.math.Vector2;
 		@throws	Error	3768: The Stage3D API may not be used during background execution.
 		@throws	ArgumentError	Buffer Too Big: when `numIndices` is greater than or equal
 		to 0xf0000.
+		@throws	Error	when `bufferFormat` is `Context3DIndexBufferFormat.UINT32`, and the
+		rendering context does not support 32-bit indices.
 	**/
-	public function createIndexBuffer(numIndices:Int, bufferUsage:Context3DBufferUsage = STATIC_DRAW):IndexBuffer3D
+	public function createIndexBuffer(numIndices:Int, bufferUsage:Context3DBufferUsage = STATIC_DRAW,
+			bufferFormat:Context3DIndexBufferFormat = UINT16):IndexBuffer3D
 	{
-		return new IndexBuffer3D(this, numIndices, bufferUsage);
+		// With 16 bits instead, the triangles would use other vertices
+		if (bufferFormat == UINT32 && !__getUInt32Indices())
+		{
+			throw new Error("The rendering context does not support 32-bit indices.");
+		}
+
+		return new IndexBuffer3D(this, numIndices, bufferUsage, bufferFormat);
 	}
 
 	/**
@@ -1303,7 +1314,7 @@ import lime.math.Vector2;
 		var count = (numTriangles == -1) ? indexBuffer.__numIndices : (numTriangles * 3);
 
 		__bindGLElementArrayBuffer(indexBuffer.__id);
-		gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, firstIndex * 2);
+		gl.drawElements(gl.TRIANGLES, count, indexBuffer.__glType, firstIndex * indexBuffer.__bytesPerIndex);
 	}
 
 	/**
@@ -1390,7 +1401,7 @@ import lime.math.Vector2;
 		}
 
 		__bindGLElementArrayBuffer(indexBuffer.__id);
-		__drawElementsInstanced(numTriangles * 3, firstIndex * 2, numInstances);
+		__drawElementsInstanced(numTriangles * 3, indexBuffer.__glType, firstIndex * indexBuffer.__bytesPerIndex, numInstances);
 
 		// Other draws read every buffer once for each vertex
 		for (i in 0...buffers.length)
@@ -2351,18 +2362,18 @@ import lime.math.Vector2;
 		return null;
 	}
 
-	@:noCompletion private function __drawElementsInstanced(count:Int, offset:Int, numInstances:Int):Void
+	@:noCompletion private function __drawElementsInstanced(count:Int, type:Int, offset:Int, numInstances:Int):Void
 	{
 		#if lime
 		#if (js && html5)
 		if (__instancedArrays != gl)
 		{
-			__instancedArrays.drawElementsInstancedANGLE(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, offset, numInstances);
+			__instancedArrays.drawElementsInstancedANGLE(gl.TRIANGLES, count, type, offset, numInstances);
 			return;
 		}
 		#end
 		var gl2:WebGL2RenderContext = cast gl;
-		gl2.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, offset, numInstances);
+		gl2.drawElementsInstanced(gl.TRIANGLES, count, type, offset, numInstances);
 		#end
 	}
 
@@ -2870,6 +2881,24 @@ import lime.math.Vector2;
 	@:noCompletion private static function __hasInstancedArrays(isOpenGLES:Bool, version:Float, extensions:Array<String>):Bool
 	{
 		return isOpenGLES ? version >= 3 : (version >= 3.3 || extensions.indexOf("ARB_instanced_arrays") > -1);
+	}
+
+	// Asking WebGL 1 for the extension is also what turns it on
+	@:noCompletion private function __getUInt32Indices():Bool
+	{
+		#if !lime
+		return false;
+		#elseif (js && html5)
+		return untyped gl.drawElementsInstanced != null || gl.getExtension("OES_element_index_uint") != null;
+		#else
+		return __hasUInt32Indices(__context.type == OPENGLES, Std.parseFloat(__context.version), gl.getSupportedExtensions());
+		#end
+	}
+
+	// Every version of OpenGL has 32-bit indices, and OpenGL ES since 3.0, or before as an extension
+	@:noCompletion private static function __hasUInt32Indices(isOpenGLES:Bool, version:Float, extensions:Array<String>):Bool
+	{
+		return !isOpenGLES || version >= 3 || extensions.indexOf("OES_element_index_uint") > -1;
 	}
 
 	@:noCompletion private function __getGLBlend(blendFactor:Context3DBlendFactor):Int

@@ -1113,6 +1113,112 @@ class InstancedDrawingTest extends Test
 		Assert.equals("8 9 10 11", drawnQuads(buffer));
 	}
 
+	#if !flash
+	public function test_hasUInt32Indices()
+	{
+		function has(isOpenGLES:Bool, version:Float, ?extension:String):Bool
+		{
+			return @:privateAccess Context3D.__hasUInt32Indices(isOpenGLES, version, extension == null ? [] : ["ARB_sync", extension]);
+		}
+
+		Assert.isTrue(has(false, 2.1));
+		Assert.isTrue(has(false, 4.6));
+		Assert.isFalse(has(true, 2));
+		Assert.isFalse(has(true, 2, "OES_packed_depth_stencil"));
+		Assert.isTrue(has(true, 2, "OES_element_index_uint"));
+		Assert.isTrue(has(true, 3));
+	}
+
+	public function test_indexBufferFormat()
+	{
+		if (skip()) return;
+
+		if (!@:privateAccess context.__getUInt32Indices())
+		{
+			var memoryUsage = context.totalGPUMemory;
+			Assert.raises(function() context.createIndexBuffer(6, STATIC_DRAW, UINT32), openfl.errors.Error);
+			Assert.equals(memoryUsage, context.totalGPUMemory);
+			Assert.notNull(context.createIndexBuffer(6, STATIC_DRAW, UINT16));
+			return;
+		}
+
+		// Quads 0 to 7 are in the first row, and quads 16384 to 16391, whose vertices start at 65536, in the third
+		setCells();
+		var vertices = context.createVertexBuffer(65536 + 32, 2);
+		for (row in 0...2)
+		{
+			var data:Array<Float> = [];
+			for (i in 0...8)
+			{
+				var x = -1 + i * 0.25;
+				var y = 1 - row * 0.5;
+				data = data.concat([x, y, x + 0.25, y, x, y - 0.25, x + 0.25, y - 0.25]);
+			}
+			vertices.uploadFromArray(data, row * 65536, 32);
+		}
+		context.setVertexBufferAt(0, vertices, 0, FLOAT_2);
+
+		for (method in ["vector", "array", "bytes"])
+		{
+			var memoryUsage = context.totalGPUMemory;
+			var buffer = context.createIndexBuffer(24, STATIC_DRAW, UINT32);
+			Assert.equals(memoryUsage + 96, context.totalGPUMemory);
+
+			function draw(quads:Array<Int>, startOffset:Int, count:Int):String
+			{
+				if (method == "bytes")
+				{
+					// The offset is in bytes, and need not be a multiple of four
+					var bytes = new ByteArray();
+					bytes.endian = Endian.LITTLE_ENDIAN;
+					bytes.writeShort(5);
+					for (index in indicesOf(quads))
+					{
+						bytes.writeUnsignedInt(index);
+					}
+					buffer.uploadFromByteArray(bytes, 2, startOffset, count);
+				}
+				else
+				{
+					uploadIndices(buffer, method, quads, startOffset, count);
+				}
+				return drawnQuads(buffer);
+			}
+
+			Assert.equals("7", draw([7], 18, 6));
+			Assert.equals("0 1 16 17", draw([0, 1, 16384, 16385], 0, 24));
+			Assert.equals("0 1 17 18", draw([16386], 12, 6));
+			Assert.equals("1 17 18 23", draw([16391], 0, 6));
+
+			// From the second quad on
+			context.clear(0, 0, 0, 1);
+			context.drawTriangles(buffer, 6, 4);
+			Assert.equals("1 18", cellNumbers());
+
+			if (@:privateAccess context.__instancedArrays != null)
+			{
+				context.clear(0, 0, 0, 1);
+				context.drawTrianglesInstanced(buffer, 1, 12, 4);
+				Assert.equals("17 18", cellNumbers());
+			}
+
+			buffer.dispose();
+			Assert.equals(memoryUsage, context.totalGPUMemory);
+		}
+
+		#if lime
+		var buffer = context.createIndexBuffer(6, STATIC_DRAW, UINT32);
+		buffer.uploadFromTypedArray(new lime.utils.UInt32Array([for (index in indicesOf([16387])) index]));
+		Assert.equals("19", drawnQuads(buffer));
+		#end
+
+		// The default has the low 16 bits of each index, like Flash
+		var short = context.createIndexBuffer(6);
+		short.uploadFromArray(indicesOf([16387]), 0, 6);
+		Assert.equals("3", drawnQuads(short));
+	}
+	#end
+
 	public function test_upload_part_ofIndices_betweenDraws()
 	{
 		if (skip()) return;

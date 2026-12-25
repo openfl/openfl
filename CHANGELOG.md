@@ -38,7 +38,9 @@ Changelog
 - Added working implementation of `ShaderJob` with `ShaderEvent`, which runs a shader with OpenGL into `BitmapData`, `ByteArray`, or `Vector`.
 - Added `setFillMode()` to `Context3D` to render wireframes.
 - Added instanced drawing with `createVertexBufferForInstances()` and `drawTrianglesInstanced()` to `Context3D`, and support for the `iid` register in AGAL. Requires OpenGL 3.3, OpenGL ES 3.0, or WebGL. `profile` on `Context3D` is now `STANDARD_EXTENDED` if a program requests that profile, and the GPU supports it.
+- Added `Context3DIndexBufferFormat` and a `bufferFormat` parameter for `createIndexBuffer()` on `Context3D` to use 32-bit indices, for meshes with more than 65536 vertices.
 - Added `pixelDissolve()` and `copyPixelsToByteArray()` to `BitmapData`.
+- Added `restoreImage()` to `BitmapData` to read the pixels back after `disposeImage()`, or from `BitmapData.fromTexture()`.
 - Added `JPEGXREncoderOptions`, but `encode()` on `BitmapData` does not support it.
 - Added `HIGH_8X8`, `HIGH_16X16`, and their linear variants to `StageQuality`, `ENHANCED` to `Context3DProfile`, and `D_PAD` to `KeyLocation`. A `switch` over one of these without a `default` case must be updated.
 - Added `Collator`, `NumberFormatter`, `CurrencyFormatter`, and `StringTools` to `openfl.globalization`, and support for `DateTimeFormatter` on native targets.
@@ -58,6 +60,7 @@ Changelog
 - Added `parameters` and `requestedContentParent` to `LoaderContext`.
 - Added `actionScriptVersion`, `swfVersion`, `childSandboxBridge`, and `parentSandboxBridge` to `LoaderInfo`.
 - Added `registerCursor()` and `unregisterCursor()` to `Mouse`, with `MouseCursorData`. Requires Lime 8.4.
+- Added `rumble()` to `GameInputDevice`. Requires Lime 8.3.
 - Added key codes for remote controls and television sets to `Keyboard`, and `KeyboardType`.
 - Added `IME`, `IMEConversionMode`, `IMEEvent`, `System.ime`, and the `openfl.text.ime` package, so that a component may show what the user composes with an input method editor in its own text. On native targets, `Capabilities.hasIME` is now `true`. HTML5 does not support them, because the browser shows the composition itself.
 - Added `TextSnapshot`, and the `textSnapshot` property of `DisplayObjectContainer`, to search the text of `StaticText` children.
@@ -68,6 +71,7 @@ Changelog
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
+- Added `@:glFragmentSourceFile` and `@:glVertexSourceFile` metadata to `Shader` to read the source code from a file when compiling.
 - Added code completion for the metadata of `Shader`, such as `@:glFragmentSource`, with Haxe 4.3 or newer.
 - Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.
 - Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.

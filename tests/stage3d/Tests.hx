@@ -12,6 +12,7 @@ class Tests
 		runner.addCase(new Context3DClearMaskTest());
 		runner.addCase(new Context3DCompareModeTest());
 		runner.addCase(new Context3DFillModeTest());
+		runner.addCase(new Context3DIndexBufferFormatTest());
 		runner.addCase(new Context3DMipFilterTest());
 		runner.addCase(new Context3DProfileTest());
 		runner.addCase(new Context3DProgramTypeTest());

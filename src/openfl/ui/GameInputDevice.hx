@@ -110,6 +110,36 @@ import lime.ui.Gamepad;
 	}
 
 	/**
+		Makes the device rumble. A new call replaces a rumble that is still running.
+
+		Nothing happens when the device or the platform does not support it. This method
+		requires Lime 8.3 or newer, and is not available on the Flash target.
+
+		@param	lowFrequencyRumble	The strength of the low frequency (strong) motor, from
+		0 to 1.
+		@param	highFrequencyRumble	The strength of the high frequency (weak) motor, from 0
+		to 1. It is ignored by devices that have one motor only.
+		@param	duration	How long to rumble, in milliseconds. A value of 0 stops the device.
+		Some platforms limit how long this can be.
+	**/
+	public function rumble(lowFrequencyRumble:Float, highFrequencyRumble:Float, duration:Int):Void
+	{
+		#if (lime >= "8.3.0")
+		if (__gamepad == null) return;
+
+		if (duration <= 0)
+		{
+			// SDL would go on without end
+			__gamepad.rumble(0, 0, 0);
+			return;
+		}
+
+		// Browsers refuse other values
+		__gamepad.rumble(Math.max(0, Math.min(1, lowFrequencyRumble)), Math.max(0, Math.min(1, highFrequencyRumble)), duration);
+		#end
+	}
+
+	/**
 		Requests this device to start keeping a cache of sampled values.
 		@param	numSamples
 		@param	controls
