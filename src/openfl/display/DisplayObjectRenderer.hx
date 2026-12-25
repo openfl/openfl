@@ -651,7 +651,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					displayObject.__cacheBitmap.__renderTransform.tx = displayObject.__renderTransform.tx + offsetX;
 					displayObject.__cacheBitmap.__renderTransform.ty = displayObject.__renderTransform.ty + offsetY;
 				}
-				else if (bitmapMatrix == __cacheBitmapScaledMatrix)
+				else
 				{
 					// from the cache's pixels back through the matrix it was made with, then to the object's place
 					var inverse = Matrix.__pool.get();
@@ -663,16 +663,6 @@ class DisplayObjectRenderer extends EventDispatcher
 					displayObject.__cacheBitmap.__renderTransform.concat(inverse);
 					displayObject.__cacheBitmap.__renderTransform.concat(displayObject.__renderTransform);
 					Matrix.__pool.release(inverse);
-				}
-				else
-				{
-					displayObject.__cacheBitmap.__renderTransform.copyFrom(displayObject.__cacheBitmapMatrix);
-					displayObject.__cacheBitmap.__renderTransform.invert();
-					displayObject.__cacheBitmap.__renderTransform.concat(displayObject.__renderTransform);
-					displayObject.__cacheBitmap.__renderTransform.a *= 1 / pixelRatio;
-					displayObject.__cacheBitmap.__renderTransform.d *= 1 / pixelRatio;
-					displayObject.__cacheBitmap.__renderTransform.tx += offsetX;
-					displayObject.__cacheBitmap.__renderTransform.ty += offsetY;
 				}
 			}
 

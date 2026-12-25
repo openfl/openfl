@@ -494,6 +494,44 @@ class BitmapDataTest extends Test
 	#if flash
 	@Ignored
 	#end
+	public function test_drawWithCacheAsBitmapMatrix()
+	{
+		// cacheAsBitmapMatrix is how the bitmap is made, and not where it is drawn. AIR 32 gives the same for each.
+		#if !flash
+		for (matrix in [null, new Matrix(), new Matrix(2, 0, 0, 2), new Matrix(1, 0, 0, 1, 7, 3), new Matrix(0, 1, -1, 0), new Matrix(0.5, 0, 0, 2)])
+		{
+			var root = new Sprite();
+			var holder = new Sprite();
+			holder.x = 10;
+			holder.y = 20;
+			holder.scaleX = holder.scaleY = 0.25;
+			root.addChild(holder);
+			var shape = new Shape();
+			shape.graphics.beginFill(0xFF0000);
+			shape.graphics.drawRect(100, 40, 80, 80);
+			shape.x = 20;
+			shape.y = 8;
+			shape.cacheAsBitmap = true;
+			shape.cacheAsBitmapMatrix = matrix;
+			holder.addChild(shape);
+
+			// where it is made, and when it moves after that
+			for (moved in [0, 4])
+			{
+				holder.x = 10 + moved;
+				var bitmapData = new BitmapData(100, 100, true, 0);
+				bitmapData.draw(root);
+				Assert.equals(new Rectangle(40 + moved, 32, 20, 20).toString(), bitmapData.getColorBoundsRect(0xFF000000, 0, false).toString(),
+					matrix + ", moved by " + moved);
+				Assert.equals(hex(0xFFFF0000), hex(bitmapData.getPixel32(50 + moved, 42)));
+			}
+		}
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
 	public function test_drawFilteredTextFieldWithTextOffset()
 	{
 		#if !flash
