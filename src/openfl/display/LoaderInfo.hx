@@ -443,6 +443,7 @@ class LoaderInfo extends EventDispatcher
 	@:noCompletion private var __childSandboxBridge:Dynamic;
 	@:noCompletion private var __requests:Array<URLLoader>;
 	@:noCompletion private var __completed:Bool;
+	@:noCompletion private var __completeListeners:Array<Dynamic>;
 	@:noCompletion private var __parentSandboxBridge:Dynamic;
 
 	#if openfljs
@@ -540,6 +541,9 @@ class LoaderInfo extends EventDispatcher
 	{
 		if (!__completed)
 		{
+			var listeners = __eventMap != null ? __eventMap.get(Event.COMPLETE) : null;
+			__completeListeners = listeners != null ? [for (listener in listeners) listener] : null;
+
 			if (bytesLoaded < bytesTotal)
 			{
 				bytesLoaded = bytesTotal;
@@ -560,6 +564,44 @@ class LoaderInfo extends EventDispatcher
 			#if openfl_pool_events
 			Event.__pool.release(completeEvent);
 			#end
+		}
+	}
+
+	/**
+		Dispatches `Event.INIT` and `Event.COMPLETE` for the listeners that the main class
+		added, as it is created after the assets are loaded. The listeners that got
+		`Event.COMPLETE` from `__complete()`, as those of a preloader, don't get it again.
+	**/
+	@:noCompletion private function __start():Void
+	{
+		dispatchEvent(new Event(Event.INIT));
+
+		var listeners = __eventMap != null ? __eventMap.get(Event.COMPLETE) : null;
+		if (listeners == null) return;
+
+		var notified = [
+			for (listener in listeners)
+				if (__completeListeners != null && __completeListeners.indexOf(listener) != -1) listener
+		];
+		__completeListeners = null;
+
+		var callbacks:Array<Dynamic->Void> = [];
+		for (listener in notified)
+		{
+			var callback = listener.callback;
+			#if (js && html5)
+			if (listener.weakRefCallback != null) callback = listener.weakRefCallback.deref();
+			#end
+			callbacks.push(callback);
+			if (callback != null) removeEventListener(Event.COMPLETE, callback, listener.useCapture);
+		}
+
+		dispatchEvent(new Event(Event.COMPLETE));
+
+		for (i in 0...notified.length)
+		{
+			if (callbacks[i] == null) continue;
+			addEventListener(Event.COMPLETE, callbacks[i], notified[i].useCapture, notified[i].priority, notified[i].useWeakReference);
 		}
 	}
 

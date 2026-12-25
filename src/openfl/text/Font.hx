@@ -80,9 +80,9 @@ class Font #if lime extends LimeFont #end
 	public static function enumerateFonts(enumerateDeviceFonts:Bool = false):Array<Font>
 	{
 		#if (lime && native)
-		TextEngine.initializeDefaultFonts();
 		if (enumerateDeviceFonts)
 		{
+			TextEngine.initializeDefaultFonts();
 			var _allFonts = __registeredFonts.copy();
 			if (sys.FileSystem.exists(lime.system.System.fontsDirectory))
 			{

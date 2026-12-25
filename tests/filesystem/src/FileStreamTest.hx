@@ -1,6 +1,7 @@
 package;
 
 import openfl.events.Event;
+import openfl.events.IOErrorEvent;
 #if (haxe4 && (sys || air))
 import openfl.filesystem.File;
 import openfl.filesystem.FileStream;
@@ -118,6 +119,55 @@ class FileStreamTest extends Test
 		Assert.equals(contentsToWrite, contentsRead);
 	}
 
+	public function test_writeNothing()
+	{
+		var file = writableDirectory.resolvePath("write-nothing-test.txt");
+
+		var writeStream = new FileStream();
+		writeStream.open(file, WRITE);
+		writeStream.writeBytes(new ByteArray());
+		writeStream.writeUTFBytes("a");
+		writeStream.writeBytes(new ByteArray());
+		writeStream.writeUTFBytes("");
+		writeStream.writeMultiByte("", "utf-8");
+		writeStream.writeUTFBytes("b");
+		writeStream.close();
+
+		var readStream = new FileStream();
+		readStream.open(file, READ);
+		var contentsRead = readStream.readUTFBytes(readStream.bytesAvailable);
+		readStream.close();
+
+		Assert.equals("ab", contentsRead);
+	}
+
+	@:timeout(2000)
+	public function test_writeNothing_async(async:Async)
+	{
+		var file = writableDirectory.resolvePath("write-nothing-async-test.txt");
+
+		var errors = 0;
+		var writeStream = new FileStream();
+		writeStream.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent):Void
+		{
+			errors++;
+		});
+		writeStream.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			if (async.timedOut)
+			{
+				return;
+			}
+			Assert.equals(0, errors);
+			Assert.isTrue(file.exists);
+			Assert.equals(0, Std.int(file.size));
+			async.done();
+		});
+		writeStream.openAsync(file, WRITE);
+		writeStream.writeBytes(new ByteArray());
+		writeStream.close();
+	}
+
 	public function test_multiByte()
 	{
 		var file = writableDirectory.resolvePath("multi-byte.txt");
@@ -187,6 +237,31 @@ class FileStreamTest extends Test
 			Assert.equals(2, readStream.readInt());
 			readStream.close();
 		}
+	}
+
+	public function test_readMultiBytePastTheEnd()
+	{
+		var file = writableDirectory.resolvePath("read-multi-byte-test.txt");
+		var stream = new FileStream();
+		stream.open(file, WRITE);
+		stream.writeUTFBytes("hello");
+		stream.close();
+
+		stream = new FileStream();
+		stream.open(file, READ);
+		Assert.equals("hello", stream.readMultiByte(5, "utf-8"));
+		stream.position = 0;
+		var thrown = false;
+		try
+		{
+			stream.readMultiByte(9, "utf-8");
+		}
+		catch (e:Dynamic)
+		{
+			thrown = true;
+		}
+		Assert.isTrue(thrown);
+		stream.close();
 	}
 	#else
 	public function test_test()
