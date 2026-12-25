@@ -2,6 +2,7 @@ package;
 
 import openfl.events.Event;
 #if (haxe4 && (sys || air))
+import openfl.events.IOErrorEvent;
 import openfl.filesystem.File;
 import openfl.filesystem.FileStream;
 import openfl.net.ObjectEncoding;
@@ -116,6 +117,41 @@ class FileStreamTest extends Test
 		readStream.close();
 
 		Assert.equals(contentsToWrite, contentsRead);
+	}
+
+	public function test_writeNothing()
+	{
+		var file = writableDirectory.resolvePath("write-test.txt");
+		var stream = new FileStream();
+		stream.open(file, WRITE);
+		stream.writeBytes(new ByteArray());
+		stream.writeUTFBytes("");
+		stream.writeMultiByte("", "iso-8859-1");
+		stream.writeUTFBytes("ab");
+		stream.writeBytes(new ByteArray());
+		stream.close();
+		Assert.equals(2, file.size);
+	}
+
+	@:timeout(5000)
+	public function test_writeNothing_async(async:Async)
+	{
+		var file = writableDirectory.resolvePath("write-test.txt");
+		var stream = new FileStream();
+		stream.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent):Void
+		{
+			Assert.fail(event.text);
+		});
+		stream.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			if (async.timedOut) return;
+			Assert.isTrue(file.exists);
+			Assert.equals(0, file.size);
+			async.done();
+		});
+		stream.openAsync(file, WRITE);
+		stream.writeBytes(new ByteArray());
+		stream.close();
 	}
 
 	public function test_multiByte()
