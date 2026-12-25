@@ -2688,6 +2688,9 @@ class BitmapData implements IBitmapDrawable
 	public static function loadFromBytes(bytes:ByteArray, rawAlpha:ByteArray = null):Future<BitmapData>
 	{
 		#if lime
+		// Lime before 8.2.3 can crash when there are no bytes to read
+		if (bytes != null && bytes.length == 0) bytes = null;
+
 		return Image.loadFromBytes(bytes).then(function(image)
 		{
 			var bitmapData = BitmapData.fromImage(image);
@@ -3551,7 +3554,8 @@ class BitmapData implements IBitmapDrawable
 	@:noCompletion private inline function __fromBytes(bytes:ByteArray, rawAlpha:ByteArray = null):Void
 	{
 		#if lime
-		var image = Image.fromBytes(bytes);
+		// as in loadFromBytes()
+		var image = Image.fromBytes(bytes != null && bytes.length > 0 ? bytes : null);
 		__fromImage(image);
 
 		if (rawAlpha != null)
