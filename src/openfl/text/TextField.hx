@@ -4037,17 +4037,32 @@ class TextField extends InteractiveObject
 	}
 
 	#if lime
+	@:noCompletion private static function __isShortcutModifier(modifier:KeyModifier):Bool
+	{
+		#if (mac || ios || tvos)
+		return modifier.metaKey;
+		#elseif js
+		return modifier.metaKey || modifier.ctrlKey;
+		#else
+		return modifier.ctrlKey && !modifier.altKey;
+		#end
+	}
+
+	// What a key does in a field that has the focus and is not edited, once the event of the key was dispatched and
+	// nothing prevented it. The keys of an input field go to window_onKeyDown()
+	@:noCompletion private function __onStageKeyDown(keyCode:Int, modifier:KeyModifier):Void
+	{
+		if (keyCode == Keyboard.A && selectable && type != INPUT && __isShortcutModifier(modifier))
+		{
+			setSelection(0, __text.length);
+		}
+	}
+
 	@:noCompletion private function window_onKeyDown(key:KeyCode, modifier:KeyModifier):Void
 	{
 		inline function isModifierPressed()
 		{
-			#if (mac || ios || tvos)
-			return modifier.metaKey;
-			#elseif js
-			return modifier.metaKey || modifier.ctrlKey;
-			#else
-			return modifier.ctrlKey && !modifier.altKey;
-			#end
+			return __isShortcutModifier(modifier);
 		}
 
 		#if js

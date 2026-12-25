@@ -3,22 +3,18 @@ package;
 import openfl.display.BitmapData;
 import openfl.display.Stage;
 import openfl.events.Event;
+import openfl.events.KeyboardEvent;
 import openfl.events.TextEvent;
 import openfl.text.TextField;
 import openfl.text.TextFieldType;
 import openfl.text.TextFormat;
+import openfl.ui.Keyboard;
 import openfl.Lib;
 import utest.Assert;
 import utest.Test;
 #if (!flash && lime)
 import lime.ui.KeyCode;
 import lime.ui.KeyModifier;
-import openfl.display.Window;
-#if (js && html5)
-import lime._internal.backend.html5.HTML5Window as WindowBackend;
-#else
-import lime._internal.backend.native.NativeWindow as WindowBackend;
-#end
 #end
 
 /**
@@ -26,9 +22,7 @@ import lime._internal.backend.native.NativeWindow as WindowBackend;
 	What keys do was asked of it with keys that were posted to its window.
 **/
 #if (!flash && lime)
-@:access(lime.ui.Window)
 @:access(openfl.display.Stage)
-@:access(openfl.display.Window)
 @:access(openfl.text.TextField)
 #end
 class TextFieldSelectionTest extends Test
@@ -42,15 +36,7 @@ class TextFieldSelectionTest extends Test
 		#if flash
 		stage = Lib.current.stage;
 		#elseif lime
-		var window:Window = Type.createEmptyInstance(Window);
-		window.__backend = Type.createEmptyInstance(SilentWindow);
-		window.__scale = 1;
-		window.__width = 400;
-		window.__height = 300;
-		window.onTextInput = new lime.app.Event<String->Void>();
-		window.onKeyDown = new lime.app.Event<KeyCode->KeyModifier->Void>();
-		stage = new Stage(window);
-		window.stage = stage;
+		stage = TestStage.create();
 		#end
 
 		textField = createField();
@@ -64,8 +50,7 @@ class TextFieldSelectionTest extends Test
 		stage.removeChild(textField);
 		stage.removeChild(other);
 		#if !flash
-		// A stage takes it when no other has, and the tests of an application's stage look for one there
-		if (Lib.current.parent == stage) stage.removeChild(Lib.current);
+		TestStage.dispose(stage);
 		#end
 	}
 
@@ -74,7 +59,7 @@ class TextFieldSelectionTest extends Test
 		var textField = new TextField();
 		textField.type = TextFieldType.INPUT;
 		textField.multiline = true;
-		textField.defaultTextFormat = new TextFormat("_sans", 20);
+		textField.defaultTextFormat = new TextFormat(TestFont.getSans(), 20);
 		textField.text = "0123456789";
 		if (stage != null) stage.addChild(textField);
 		return textField;
@@ -259,9 +244,67 @@ class TextFieldSelectionTest extends Test
 		textField.window_onKeyDown(key, cast modifier);
 	}
 
+	private function pressSelectAll(modifier:Int = -1):Void
+	{
+		if (modifier == -1) modifier = #if (mac || ios || tvos) KeyModifier.LEFT_META #else KeyModifier.LEFT_CTRL #end;
+		stage.__onLimeKeyDown(stage.window, KeyCode.A, cast modifier);
+	}
+
 	private function pressPaste():Void
 	{
 		press(KeyCode.V, #if (mac || ios || tvos) KeyModifier.LEFT_META #else KeyModifier.LEFT_CTRL #end);
+	}
+
+	public function test_keys_selectAll()
+	{
+		textField.type = TextFieldType.DYNAMIC;
+		stage.focus = textField;
+		textField.setSelection(2, 3);
+
+		pressSelectAll(0);
+		assertSelection(2, 3, 3, "2");
+
+		pressSelectAll();
+		assertSelection(0, 10, 10, "0123456789");
+
+		textField.setSelection(2, 3);
+		textField.displayAsPassword = true;
+		pressSelectAll();
+		assertSelection(0, 10, 10, "0123456789");
+		textField.displayAsPassword = false;
+
+		textField.setSelection(2, 3);
+		textField.selectable = false;
+		pressSelectAll();
+		assertSelection(2, 3, 3, "2");
+		textField.selectable = true;
+
+		// Another field has the focus
+		stage.focus = other;
+		pressSelectAll();
+		assertSelection(2, 3, 3, "2");
+	}
+
+	// What the key does comes after all listeners of its event, and an event that a program dispatches does nothing
+	public function test_keys_selectAll_prevented()
+	{
+		textField.type = TextFieldType.DYNAMIC;
+		stage.focus = textField;
+		textField.setSelection(2, 3);
+		textField.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN, true, true, 1, Keyboard.A, 0, true));
+		assertSelection(2, 3, 3, "2");
+
+		var prevent = function(event:KeyboardEvent)
+		{
+			event.preventDefault();
+		};
+		stage.addEventListener(KeyboardEvent.KEY_DOWN, prevent);
+		pressSelectAll();
+		assertSelection(2, 3, 3, "2");
+
+		stage.removeEventListener(KeyboardEvent.KEY_DOWN, prevent);
+		pressSelectAll();
+		assertSelection(0, 10, 10, "0123456789");
 	}
 
 	// The index where a character starts, which is counted in bytes on Neko
@@ -482,18 +525,3 @@ class TextFieldSelectionTest extends Test
 	}
 	#end
 }
-
-#if (!flash && lime)
-private class SilentWindow extends WindowBackend
-{
-	public override function setTextInputEnabled(value:Bool):Bool
-	{
-		return value;
-	}
-
-	public override function setTextInputRect(value:lime.math.Rectangle):lime.math.Rectangle
-	{
-		return value;
-	}
-}
-#end

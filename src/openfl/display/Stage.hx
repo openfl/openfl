@@ -219,6 +219,7 @@ typedef Element = Dynamic;
 @:access(openfl.events.UncaughtErrorEvents)
 @:access(openfl.media.StageVideo)
 @:access(openfl.system.IME)
+@:access(openfl.text.TextField)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Point)
 @:access(openfl.ui.GameInput)
@@ -2030,6 +2031,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			}
 			else
 			{
+				if (type == KeyboardEvent.KEY_DOWN && (__focus is TextField))
+				{
+					cast(__focus, TextField).__onStageKeyDown(keyCode, modifier);
+				}
+
 				if (type == KeyboardEvent.KEY_DOWN && keyCode == Keyboard.TAB)
 				{
 					var tabStack = new Array<InteractiveObject>();
