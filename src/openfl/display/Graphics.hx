@@ -409,7 +409,7 @@ import js.html.CanvasRenderingContext2D;
 			#if lime
 			var shaderBuffer = __shaderBufferPool.get();
 			__usedShaderBuffers.add(shaderBuffer);
-			shaderBuffer.update(cast shader);
+			shaderBuffer.update(shader);
 
 			__commands.beginShaderFill(shaderBuffer);
 			#end
