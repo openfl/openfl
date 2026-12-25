@@ -96,6 +96,7 @@ import lime.net.HTTPRequestHeader;
 #end
 @:access(openfl.events.Event)
 @:access(openfl.net.URLRequest)
+@:access(openfl.net.URLRequestDefaults)
 class URLLoader extends EventDispatcher
 {
 	/**
@@ -154,6 +155,8 @@ class URLLoader extends EventDispatcher
 	public var dataFormat:URLLoaderDataFormat;
 
 	@:noCompletion private var __httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end; // TODO: Better (non-private) solution
+	// What the server gets if it asks for a login, or null if there is nothing to give, or it was given
+	@:noCompletion private var __login:String;
 
 	/**
 		Creates a URLLoader object.
@@ -310,70 +313,26 @@ class URLLoader extends EventDispatcher
 		{
 			var httpRequest = new HTTPRequest<ByteArray>();
 			__prepareRequest(httpRequest, request);
-
-			httpRequest.load()
-				.onProgress(httpRequest_onProgress)
-				.onError(httpRequest_onError)
-				.onComplete(function(data:ByteArray):Void
-				{
-					__dispatchResponseStatus();
-					__dispatchStatus();
-					if (!__acceptData(request)) return;
-
-					this.data = data;
-
-					#if openfl_pool_events
-					var completeEvent = Event.__pool.get();
-					completeEvent.type = Event.COMPLETE;
-					#else
-					var completeEvent = new Event(Event.COMPLETE);
-					#end
-
-					dispatchEvent(completeEvent);
-
-					#if openfl_pool_events
-					Event.__pool.release(completeEvent);
-					#end
-				});
+			__sendBytes(httpRequest, request);
 		}
 		else
 		{
 			var httpRequest = new HTTPRequest<String>();
 			__prepareRequest(httpRequest, request);
-
-			httpRequest.load()
-				.onProgress(httpRequest_onProgress)
-				.onError(httpRequest_onError)
-				.onComplete(function(data:String):Void
-				{
-					__dispatchResponseStatus();
-					__dispatchStatus();
-					if (!__acceptData(request)) return;
-
-					if (dataFormat == VARIABLES)
-					{
-						this.data = new URLVariables(data);
-					}
-					else
-					{
-						this.data = data;
-					}
-
-					#if openfl_pool_events
-					var completeEvent = Event.__pool.get();
-					completeEvent.type = Event.COMPLETE;
-					#else
-					var completeEvent = new Event(Event.COMPLETE);
-					#end
-
-					dispatchEvent(completeEvent);
-
-					#if openfl_pool_events
-					Event.__pool.release(completeEvent);
-					#end
-				});
+			__sendString(httpRequest, request);
 		}
 		#end
+	}
+
+	/**
+		Whether the server asks for a login that `URLRequestDefaults` has, and that it
+		did not get yet.
+	**/
+	@:noCompletion private function __acceptChallenge():Bool
+	{
+		return __login != null
+			&& __httpRequest.responseStatus == 401
+			&& URLRequestDefaults.__acceptChallenge(__httpRequest.uri, __getResponseHeaders());
 	}
 
 	@:noCompletion private function __acceptData(request:URLRequest):Bool
@@ -389,11 +348,57 @@ class URLLoader extends EventDispatcher
 		return true;
 	}
 
+	/**
+		Makes another request the same as the one before, with the login. The URLRequest
+		is not asked again, as the application may have changed it for another load.
+	**/
+	@:noCompletion private function __repeatRequest(httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end):Void
+	{
+		#if lime
+		httpRequest.contentType = __httpRequest.contentType;
+		httpRequest.data = __httpRequest.data;
+		httpRequest.enableResponseHeaders = __httpRequest.enableResponseHeaders;
+		httpRequest.followRedirects = __httpRequest.followRedirects;
+		httpRequest.formData = __httpRequest.formData;
+		httpRequest.headers = __httpRequest.headers;
+		#if (lime >= "8.0.0")
+		httpRequest.manageCookies = __httpRequest.manageCookies;
+		#end
+		httpRequest.method = __httpRequest.method;
+		httpRequest.timeout = __httpRequest.timeout;
+		httpRequest.uri = __httpRequest.uri;
+		httpRequest.userAgent = __httpRequest.userAgent;
+		httpRequest.withCredentials = __httpRequest.withCredentials;
+		__httpRequest = httpRequest;
+		__addLogin();
+		#end
+	}
+
+	@:noCompletion private function __addLogin():Void
+	{
+		#if lime
+		__httpRequest.headers.push(new HTTPRequestHeader("Authorization", __login));
+		__login = null;
+		#end
+	}
+
 	@:noCompletion private function __dispatchResponseStatus():Void
 	{
 		var responseStatusEvent = new HTTPStatusEvent(HTTPStatusEvent.HTTP_RESPONSE_STATUS, false, false, __httpRequest.responseStatus);
 		responseStatusEvent.responseURL = __httpRequest.uri;
 
+		responseStatusEvent.responseHeaders = __getResponseHeaders();
+		dispatchEvent(responseStatusEvent);
+	}
+
+	@:noCompletion private function __dispatchStatus():Void
+	{
+		var statusEvent = new HTTPStatusEvent(HTTPStatusEvent.HTTP_STATUS, false, false, __httpRequest.responseStatus);
+		dispatchEvent(statusEvent);
+	}
+
+	@:noCompletion private function __getResponseHeaders():Array<URLRequestHeader>
+	{
 		var headers = new Array<URLRequestHeader>();
 		#if (lime && !display && !macro && !doc_gen)
 		if (__httpRequest.enableResponseHeaders && __httpRequest.responseHeaders != null)
@@ -404,14 +409,7 @@ class URLLoader extends EventDispatcher
 			}
 		}
 		#end
-		responseStatusEvent.responseHeaders = headers;
-		dispatchEvent(responseStatusEvent);
-	}
-
-	@:noCompletion private function __dispatchStatus():Void
-	{
-		var statusEvent = new HTTPStatusEvent(HTTPStatusEvent.HTTP_STATUS, false, false, __httpRequest.responseStatus);
-		dispatchEvent(statusEvent);
+		return headers;
 	}
 
 	@:noCompletion private function __prepareRequest(httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end,
@@ -453,6 +451,9 @@ class URLLoader extends EventDispatcher
 			}
 		}
 
+		__login = URLRequestDefaults.__getLogin(request);
+		if (__login != null && URLRequestDefaults.__expectsLogin(request.url)) __addLogin();
+
 		__httpRequest.followRedirects = request.followRedirects;
 		__httpRequest.timeout = Std.int(request.idleTimeout);
 		#if (lime >= "8.0.0")
@@ -468,6 +469,95 @@ class URLLoader extends EventDispatcher
 		__httpRequest.enableResponseHeaders = true;
 		#end
 	}
+
+	#if (lime && !macro)
+	@:noCompletion private function __sendBytes(httpRequest:HTTPRequest<ByteArray>, request:URLRequest):Void
+	{
+		httpRequest.load()
+			.onProgress(httpRequest_onProgress)
+			.onError(function(error:Dynamic):Void
+			{
+				if (__acceptChallenge())
+				{
+					var nextRequest = new HTTPRequest<ByteArray>();
+					__repeatRequest(nextRequest);
+					__sendBytes(nextRequest, request);
+				}
+				else
+				{
+					httpRequest_onError(error);
+				}
+			})
+			.onComplete(function(data:ByteArray):Void
+			{
+				__dispatchResponseStatus();
+				__dispatchStatus();
+				if (!__acceptData(request)) return;
+
+				this.data = data;
+
+				#if openfl_pool_events
+				var completeEvent = Event.__pool.get();
+				completeEvent.type = Event.COMPLETE;
+				#else
+				var completeEvent = new Event(Event.COMPLETE);
+				#end
+
+				dispatchEvent(completeEvent);
+
+				#if openfl_pool_events
+				Event.__pool.release(completeEvent);
+				#end
+			});
+	}
+
+	@:noCompletion private function __sendString(httpRequest:HTTPRequest<String>, request:URLRequest):Void
+	{
+		httpRequest.load()
+			.onProgress(httpRequest_onProgress)
+			.onError(function(error:Dynamic):Void
+			{
+				if (__acceptChallenge())
+				{
+					var nextRequest = new HTTPRequest<String>();
+					__repeatRequest(nextRequest);
+					__sendString(nextRequest, request);
+				}
+				else
+				{
+					httpRequest_onError(error);
+				}
+			})
+			.onComplete(function(data:String):Void
+			{
+				__dispatchResponseStatus();
+				__dispatchStatus();
+				if (!__acceptData(request)) return;
+
+				if (dataFormat == VARIABLES)
+				{
+					this.data = new URLVariables(data);
+				}
+				else
+				{
+					this.data = data;
+				}
+
+				#if openfl_pool_events
+				var completeEvent = Event.__pool.get();
+				completeEvent.type = Event.COMPLETE;
+				#else
+				var completeEvent = new Event(Event.COMPLETE);
+				#end
+
+				dispatchEvent(completeEvent);
+
+				#if openfl_pool_events
+				Event.__pool.release(completeEvent);
+				#end
+			});
+	}
+	#end
 
 	// Event Handlers
 	@:noCompletion private function httpRequest_onError(error:Dynamic):Void

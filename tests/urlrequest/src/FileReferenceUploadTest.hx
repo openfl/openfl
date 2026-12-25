@@ -17,12 +17,9 @@ import utest.Assert;
 import utest.Async;
 import utest.Test;
 #if !js
-import openfl.events.ServerSocketConnectEvent;
 import openfl.filesystem.File;
 import openfl.filesystem.FileMode;
 import openfl.filesystem.FileStream;
-import openfl.net.ServerSocket;
-import openfl.net.Socket;
 #end
 
 /**
@@ -40,7 +37,7 @@ class FileReferenceUploadTest extends Test
 	private var files:Array<File> = [];
 	#end
 	private var log:Array<String>;
-	private var server:UploadServer;
+	private var server:LocalServer;
 
 	public function setup():Void
 	{
@@ -333,7 +330,7 @@ class FileReferenceUploadTest extends Test
 			return false;
 		}
 		#end
-		server = new UploadServer();
+		server = new LocalServer();
 		return true;
 	}
 
@@ -384,129 +381,3 @@ class FileReferenceUploadTest extends Test
 		return file;
 	}
 }
-
-#if js
-private class UploadServer
-{
-	public var body:String;
-	public var headers:Map<String, String> = new Map();
-	public var requests:Array<String> = [];
-	public var url:String = "http://127.0.0.1:1/upload";
-
-	private var original:Dynamic;
-	private var status:Int;
-	private var text:String;
-
-	public function new()
-	{
-		original = js.Syntax.code("window.XMLHttpRequest");
-		var server = this;
-		js.Syntax.code("window.XMLHttpRequest = function() { return {0}(); }", function() return server.createRequest());
-	}
-
-	public function answer(status:String, text:String):Void
-	{
-		this.status = Std.parseInt(status);
-		this.text = text;
-	}
-
-	public function close():Void
-	{
-		js.Syntax.code("window.XMLHttpRequest = {0}", original);
-	}
-
-	private function createRequest():Dynamic
-	{
-		var request:Dynamic = {readyState: 0, status: 0, response: null, responseText: "", responseType: ""};
-		var line = "";
-		var aborted = false;
-		var sent = new Map<String, String>();
-		request.open = function(method:String, url:String) line = method + " /" + url.split("/").pop();
-		request.setRequestHeader = function(name:String, value:String) sent.set(name.toLowerCase(), value);
-		request.getAllResponseHeaders = function() return "";
-		request.getResponseHeader = function(name:String) return null;
-		request.addEventListener = function() {};
-		request.abort = function() aborted = true;
-		request.send = function(data:Dynamic)
-		{
-			haxe.Timer.delay(function()
-			{
-				if (aborted) return;
-				requests.push(line);
-				headers = sent;
-				body = js.Syntax.code("new TextDecoder().decode({0})", data);
-				request.readyState = 4;
-				request.status = status;
-				request.response = request.responseType == "arraybuffer" ? js.Syntax.code("new TextEncoder().encode({0}).buffer", text) : text;
-				if (request.responseType != "arraybuffer") request.responseText = text;
-				if (request.onreadystatechange != null) request.onreadystatechange(null);
-			}, 10);
-		};
-		return request;
-	}
-}
-#else
-private class UploadServer
-{
-	public var body:String;
-	public var headers:Map<String, String> = new Map();
-	public var requests:Array<String> = [];
-	public var url:String;
-
-	private var server:ServerSocket;
-	private var sockets:Array<Socket> = [];
-	private var status:String;
-	private var text:String;
-
-	public function new()
-	{
-		server = new ServerSocket();
-		server.bind(0, "127.0.0.1");
-		server.addEventListener(ServerSocketConnectEvent.CONNECT, function(event:ServerSocketConnectEvent) accept(event.socket));
-		server.listen();
-		url = "http://127.0.0.1:" + server.localPort + "/upload";
-	}
-
-	public function answer(status:String, text:String):Void
-	{
-		this.status = status;
-		this.text = text;
-	}
-
-	public function close():Void
-	{
-		server.close();
-	}
-
-	private function accept(socket:Socket):Void
-	{
-		// AIR frees a socket that nothing holds
-		sockets.push(socket);
-		var input = "";
-		socket.addEventListener(ProgressEvent.SOCKET_DATA, function(event:Event)
-		{
-			while ((socket.bytesAvailable : Int) > 0)
-			{
-				input += String.fromCharCode(socket.readUnsignedByte());
-			}
-			var end = input.indexOf("\r\n\r\n");
-			if (end == -1) return;
-			var lines = input.substr(0, end).split("\r\n");
-			var received = new Map<String, String>();
-			for (line in lines.slice(1))
-			{
-				var colon = line.indexOf(":");
-				received.set(line.substr(0, colon).toLowerCase(), StringTools.trim(line.substr(colon + 1)));
-			}
-			if (input.length < end + 4 + Std.parseInt(received.get("content-length"))) return;
-
-			body = input.substr(end + 4);
-			headers = received;
-			requests.push(lines[0].split(" ").slice(0, 2).join(" "));
-			socket.writeUTFBytes("HTTP/1.1 " + status + "\r\nContent-Length: " + text.length + "\r\nConnection: close\r\n\r\n" + text);
-			socket.flush();
-			socket.close();
-		});
-	}
-}
-#end

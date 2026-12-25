@@ -29,6 +29,7 @@ Changelog
 - Added `STANDARD_INPUT_CLOSE`, `STANDARD_OUTPUT_CLOSE`, and `STANDARD_ERROR_CLOSE` to `Event`, and `STANDARD_INPUT_PROGRESS` to `ProgressEvent`, which `NativeProcess` dispatches.
 - Added `moveToTrash()`, `moveToTrashAsync()`, `isPackage`, `isSymbolicLink`, `spaceAvailable`, and more members to `File`.
 - Added `uploadUnencoded()`, `permissionStatus`, and `requestPermission()` to `FileReference`.
+- Added `authenticate` to `URLRequest` and `URLRequestDefaults`, and `setLoginCredentialsForHost()` to `URLRequestDefaults`, for basic authentication.
 - Added `StorageVolume`, `StorageVolumeInfo`, and `StorageVolumeChangeEvent` to list drives and detect changes on desktop. Requires Lime 8.4.
 - Added `NetworkInfo`, `NetworkInterface`, and `InterfaceAddress`. Requires Lime 8.4.
 - Added `NetMonitor` and `NetMonitorEvent`.
