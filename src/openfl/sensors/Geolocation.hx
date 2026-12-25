@@ -67,33 +67,33 @@ import openfl.Lib;
 	/**
 		The best level of accuracy available.
 	**/
-	public static final LOCATION_ACCURACY_BEST:String = "locationAccuracyBest";
+	public static #if haxe4 final #else var #end LOCATION_ACCURACY_BEST:String = "locationAccuracyBest";
 
 	/**
 		The highest possible accuracy that uses additional sensor data to
 		facilitate navigation apps.
 	**/
-	public static final LOCATION_ACCURACY_BEST_FOR_NAVIGATION:String = "locationAccuracyBestForNavigation";
+	public static #if haxe4 final #else var #end LOCATION_ACCURACY_BEST_FOR_NAVIGATION:String = "locationAccuracyBestForNavigation";
 
 	/**
 		Accurate to within one hundred meters.
 	**/
-	public static final LOCATION_ACCURACY_HUNDRED_METERS:String = "locationAccuracyHundredMeters";
+	public static #if haxe4 final #else var #end LOCATION_ACCURACY_HUNDRED_METERS:String = "locationAccuracyHundredMeters";
 
 	/**
 		Accurate to the nearest kilometer.
 	**/
-	public static final LOCATION_ACCURACY_KILOMETER:String = "locationAccuracyKilometer";
+	public static #if haxe4 final #else var #end LOCATION_ACCURACY_KILOMETER:String = "locationAccuracyKilometer";
 
 	/**
 		Accurate to within ten meters of the desired target.
 	**/
-	public static final LOCATION_ACCURACY_NEAREST_TEN_METERS:String = "locationAccuracyNearestTenMeters";
+	public static #if haxe4 final #else var #end LOCATION_ACCURACY_NEAREST_TEN_METERS:String = "locationAccuracyNearestTenMeters";
 
 	/**
 		Accurate to the nearest three kilometers.
 	**/
-	public static final LOCATION_ACCURACY_THREE_KILOMETERS:String = "locationAccuracyThreeKilometers";
+	public static #if haxe4 final #else var #end LOCATION_ACCURACY_THREE_KILOMETERS:String = "locationAccuracyThreeKilometers";
 
 	/**
 		Whether a location sensor is available on the device (`true`);
