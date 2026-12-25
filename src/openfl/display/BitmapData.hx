@@ -3244,6 +3244,8 @@ class BitmapData implements IBitmapDrawable
 	public function setPixel32(x:Int, y:Int, color:Int):Void
 	{
 		if (!readable) return;
+		// a pixel without alpha has no color. The image of a canvas is not premultiplied, and would keep it
+		if (transparent && (color >>> 24) == 0) color = 0;
 		#if lime
 		image.setPixel32(x, y, color, ARGB32);
 		#end
@@ -3296,7 +3298,8 @@ class BitmapData implements IBitmapDrawable
 
 		for (color in inputVector)
 		{
-			byteArray.writeUnsignedInt(color);
+			var argb:Int = color;
+			byteArray.writeUnsignedInt(transparent && (argb >>> 24) == 0 ? 0 : argb);
 		}
 
 		byteArray.position = 0;

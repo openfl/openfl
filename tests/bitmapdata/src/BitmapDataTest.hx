@@ -845,6 +845,23 @@ class BitmapDataTest extends Test
 		Assert.notNull(exists);
 	}
 
+	public function test_clearPixelsHaveNoColor()
+	{
+		var bitmapData = new BitmapData(2, 1, true, 0xFFFFFFFF);
+		bitmapData.setPixel32(0, 0, 0x00FF0000);
+		Assert.equals(0, bitmapData.getPixel32(0, 0));
+		bitmapData.setVector(bitmapData.rect, openfl.Vector.ofArray(([0x0000FF00, 0xFF0000FF] : Array<UInt>)));
+		Assert.equals(0, bitmapData.getPixel32(0, 0));
+		Assert.equals(0x0000FF, bitmapData.getPixel(1, 0));
+
+		// without transparency the alpha of the color does not count
+		bitmapData = new BitmapData(1, 1, false, 0xFFFFFF);
+		bitmapData.setPixel32(0, 0, 0x00FF0000);
+		Assert.equals(0xFF0000, bitmapData.getPixel(0, 0));
+		bitmapData.setVector(bitmapData.rect, openfl.Vector.ofArray(([0x0000FF00] : Array<UInt>)));
+		Assert.equals(0x00FF00, bitmapData.getPixel(0, 0));
+	}
+
 	public function test_setVector()
 	{
 		// TODO: Confirm functionality
