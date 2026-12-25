@@ -1,6 +1,6 @@
 package openfl.events;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	A SQLConnection object dispatches a SQLUpdateEvent object for each row that a
 	SQL statement on the connection adds, changes or removes, a trigger's changes

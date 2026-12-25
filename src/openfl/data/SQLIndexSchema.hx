@@ -1,6 +1,6 @@
 package openfl.data;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	A SQLIndexSchema object describes one index of a database, as
 	`SQLConnection.loadSchema()` read it.

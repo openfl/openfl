@@ -1,6 +1,6 @@
 package openfl.data;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 import openfl.data._internal.SQLCursor;
 import openfl.data._internal.SQLDatabase;
 import openfl.data._internal.SQLFailure;

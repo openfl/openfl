@@ -1,6 +1,6 @@
 package openfl.data;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	A SQLResult object holds what a SQL statement gave: the rows of a `SELECT`
 	statement, or what an `INSERT`, `UPDATE` or `DELETE` statement changed. It is

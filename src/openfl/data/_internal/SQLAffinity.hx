@@ -1,6 +1,6 @@
 package openfl.data._internal;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	What the declared type of a column means. AIR's SQLite knows types that
 	the usual one does not, such as `Boolean`, `Date` and `XML`: it converts what

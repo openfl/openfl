@@ -1,6 +1,6 @@
 package openfl.data;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	The SQLColumnNameStyle class defines the constants for the values of the
 	`SQLConnection.columnNameStyle` property. They say how the columns of a

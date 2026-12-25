@@ -157,11 +157,13 @@ import lime.media.VideoFrame;
 	**/
 	public var name(default, null):String;
 
+	#if (!flash_doc_gen || air_doc_gen)
 	/**
 		Where the camera is on the device: one of the values of the
 		CameraPosition class.
 	**/
 	public var position(default, null):CameraPosition = CameraPosition.UNKNOWN;
+	#end
 
 	/**
 		The quality of the compression for a media server, from 1 to 100, or 0
@@ -242,12 +244,14 @@ import lime.media.VideoFrame;
 		camera.__device = device;
 		camera.index = index;
 		camera.name = device.name;
+		#if (!flash_doc_gen || air_doc_gen)
 		camera.position = switch (device.position)
 		{
 			case BACK: CameraPosition.BACK;
 			case FRONT: CameraPosition.FRONT;
 			default: CameraPosition.UNKNOWN;
 		}
+		#end
 		return camera;
 		#else
 		return null;

@@ -1,6 +1,6 @@
 package openfl.data;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	The SQLTransactionLockType class defines the constants for the values of the
 	`option` parameter of the `SQLConnection.begin()` method: when the database

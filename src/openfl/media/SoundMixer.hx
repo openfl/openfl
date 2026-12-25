@@ -30,6 +30,7 @@ import lime.media.AudioManager;
 	@:noCompletion private static inline var SPECTRUM_VALUES:Int = 256;
 	@:noCompletion private static inline var SPECTRUM_POINTS:Int = 2048;
 
+	#if (!flash_doc_gen || air_doc_gen)
 	/**
 		How the application's sound plays beside that of other applications,
 		and whether the silent switch of the device silences it. The values
@@ -45,6 +46,7 @@ import lime.media.AudioManager;
 		@throws TypeError     The value is `null`.
 	**/
 	public static var audioPlaybackMode(get, set):AudioPlaybackMode;
+	#end
 
 	/**
 		The number of seconds to preload an embedded streaming sound into a
@@ -77,14 +79,18 @@ import lime.media.AudioManager;
 	**/
 	public static var soundTransform(get, set):SoundTransform;
 
+	#if (!flash_doc_gen || air_doc_gen)
 	/**
 		Whether sound in the `AudioPlaybackMode.VOICE` mode plays through the
 		speakerphone of a mobile device instead of its earpiece. OpenFL keeps
 		the value, but always leaves the choice to the device.
 	**/
 	public static var useSpeakerphoneForVoice:Bool = false;
+	#end
 
+	#if (!flash_doc_gen || air_doc_gen)
 	@:noCompletion private static var __audioPlaybackMode:AudioPlaybackMode = AudioPlaybackMode.MEDIA;
+	#end
 	@:noCompletion private static var __cosines:Array<Float>;
 	@:noCompletion private static var __soundChannels:Array<SoundChannel> = new Array();
 	@:noCompletion private static var __soundTransform:SoundTransform = #if (mute || mute_sound) new SoundTransform(0) #else new SoundTransform() #end;
@@ -313,6 +319,7 @@ import lime.media.AudioManager;
 	}
 
 	// Get & Set Methods
+	#if (!flash_doc_gen || air_doc_gen)
 	@:noCompletion private static function get_audioPlaybackMode():AudioPlaybackMode
 	{
 		return __audioPlaybackMode;
@@ -334,6 +341,7 @@ import lime.media.AudioManager;
 		#end
 		return __audioPlaybackMode = value;
 	}
+	#end
 
 	@:noCompletion private static function get_soundTransform():SoundTransform
 	{

@@ -5,7 +5,7 @@ import openfl.display.BitmapData;
 import openfl.geom.Point;
 import openfl.utils.ByteArray;
 import openfl.utils.Object;
-#if (lime && sys)
+#if (lime && sys && (!flash_doc_gen || air_doc_gen))
 import openfl.filesystem.File;
 #end
 #if lime
@@ -767,7 +767,7 @@ class Clipboard
 
 	public static function isSupported(format:ClipboardFormats):Bool
 	{
-		#if !(lime && sys)
+		#if !(lime && sys && (!flash_doc_gen || air_doc_gen))
 		if (format == FILE_LIST_FORMAT) return false;
 		#end
 
@@ -781,7 +781,7 @@ class Clipboard
 		return switch (format)
 		{
 			case BITMAP_FORMAT: isOfType(value, BitmapData) && @:privateAccess (value : BitmapData).__isValid;
-			#if (lime && sys)
+			#if (lime && sys && (!flash_doc_gen || air_doc_gen))
 			case FILE_LIST_FORMAT: isOfType(value, Array) && !Lambda.exists((value : Array<Dynamic>), function(file) return !isOfType(file, File));
 			#end
 			default: true;
@@ -823,7 +823,7 @@ class Clipboard
 			case BITMAP_FORMAT:
 				data = copyBitmap(value);
 
-			#if (lime && sys)
+			#if (lime && sys && (!flash_doc_gen || air_doc_gen))
 			case FILE_LIST_FORMAT:
 				var files:Array<File> = value;
 				if (files.length == 0) return false;
@@ -848,7 +848,7 @@ class Clipboard
 			case HTML_FORMAT, TEXT_FORMAT, URL_FORMAT: data;
 			case RICH_TEXT_FORMAT: copyRichText(data);
 			case BITMAP_FORMAT: copyBitmap(data);
-			#if (lime && sys)
+			#if (lime && sys && (!flash_doc_gen || air_doc_gen))
 			case FILE_LIST_FORMAT: copyFiles(data);
 			#end
 			default:
@@ -888,7 +888,7 @@ class Clipboard
 		return copy;
 	}
 
-	#if (lime && sys)
+	#if (lime && sys && (!flash_doc_gen || air_doc_gen))
 	private static function copyFiles(files:Array<File>):Array<File>
 	{
 		return [for (file in files) new File(file.nativePath)];
@@ -1010,7 +1010,7 @@ class Clipboard
 			case BITMAP_FORMAT:
 				return BitmapData.fromImage((data : Image));
 
-			#if (lime && sys)
+			#if (lime && sys && (!flash_doc_gen || air_doc_gen))
 			case FILE_LIST_FORMAT:
 				var paths:Array<String> = data;
 				return [for (path in paths) new File(path)];
@@ -1045,7 +1045,7 @@ class Clipboard
 				var bytes = copyBytes(data);
 				bytes.readUTFBytes(bytes.length);
 			case BITMAP_FORMAT: (data : BitmapData).image;
-			#if (lime && sys)
+			#if (lime && sys && (!flash_doc_gen || air_doc_gen))
 			case FILE_LIST_FORMAT: [for (file in (data : Array<File>)) file.nativePath];
 			#end
 			default: data;

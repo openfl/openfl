@@ -1,6 +1,6 @@
 package openfl.errors;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	A SQLError object says what went wrong in an operation of a SQLConnection or
 	SQLStatement object. With a connection opened by `SQLConnection.open()` the

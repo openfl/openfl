@@ -1,6 +1,6 @@
 package openfl.data;
 
-#if !flash
+#if (!flash && (!flash_doc_gen || air_doc_gen))
 /**
 	The SQLSchema class is the base class of the descriptions of the tables,
 	views, indices and triggers of a database, which `SQLConnection.loadSchema()`
