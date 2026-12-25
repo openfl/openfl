@@ -35,6 +35,7 @@ Changelog
 - Added default fonts to webassembly target.
 - Added `...rest` argument to `push()`, `unshift()`, and `splice()` on `Vector` in npm version.
 - Improved performance of `Vector` iterators, `EventDispatcher`, `Graphics`, `Socket`, and vertex and index buffer uploads by reducing allocations.
+- Improved performance of growing a `ByteArray` on Neko target.
 - Fixed `Event.INVOKE` not being dispatched when a listener was added after the first frame.
 - Fixed `sandboxType` on `Security` to return `APPLICATION` on native targets, and `REMOTE` or `LOCAL_WITH_FILE` on HTML5 target.
 - Fixed `exactSettings` on `Security` to be `true` by default, as documented.
@@ -57,6 +58,7 @@ Changelog
 - Fixed fills and strokes in `Graphics` not closing or not starting at the right position when `moveTo()` is omitted.
 - Fixed extra line drawn by `Graphics` after `drawRect()`, `drawCircle()`, and similar methods with a fill.
 - Fixed draw commands in `Graphics` changing when a `Matrix` or `Vector` parameter is modified and used again.
+- Fixed `readGraphicsData()` on `Graphics` returning the arrays of a gradient instead of copies, and throwing an exception for a bitmap or gradient fill without a matrix.
 - Fixed many issues with `scale9Grid`, including negative scale, hit tests, gradients, `drawTriangles()`, `drawQuads()`, and grids with `x` or `y` that isn't `0.0`.
 - Fixed linear gradients with a skewed matrix, and radial gradient fills with an elliptical matrix. On HTML5 target, strokes with a radial gradient are still circular.
 - Fixed intersecting fills and color transforms when `Graphics` is rendered in hardware.
@@ -65,6 +67,7 @@ Changelog
 - Fixed `draw()` on `BitmapData` for sources that are scaled to `0.0`, sources that are transformed, and `TextField`.
 - Fixed `alpha` on `GlowFilter` and `DropShadowFilter` when there is more than one blur pass.
 - Fixed `totalGPUMemory` on `Context3D` to count the resources of the context only.
+- Fixed `driverInfo` on `Context3D` to be `Disposed` after the context is disposed, like Flash.
 - Fixed `Context3D` ignoring a change of depth and stencil or anti-aliasing when rendering to the same texture again, and rendering to the wrong texture after another one is created for rendering.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed updating `contentsScaleFactor` on `Stage` and the size of `Stage3D` when a window moves to a screen with a different scale.
@@ -72,9 +75,11 @@ Changelog
 - Fixed `textWidth` on `TextField` including indents and margins.
 - Fixed selection of `TextField` following the mouse after `MouseEvent.MOUSE_UP` propagation is stopped, and getting lost after double-click.
 - Fixed `TextField` without focus scrolling when its text is set.
+- Fixed letters of some fonts being too wide at small sizes in `TextField` with Lime 8.4.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed `enumerateFonts()` on `Font` skipping some file types and default fonts.
 - Fixed `concat()` on `Vector` with `null` on HTML5 target.
+- Fixed negative `length` on `ByteArray`, which is now ignored.
 - Fixed `os` on `Capabilities` starting a new process on Linux every time that it is read.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_.
 - Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.4.0.
