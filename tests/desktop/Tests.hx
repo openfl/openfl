@@ -23,7 +23,7 @@ class Tests
 		#end
 		runner.addCase(new NativeDragEventTest());
 		runner.addCase(new NativeDragManagerTest());
-		#if (haxe4 && !flash && sys)
+		#if (air || (haxe4 && !flash && sys))
 		runner.addCase(new NativeProcessTest());
 		#end
 		runner.addCase(new PrintJobTest());
@@ -31,6 +31,7 @@ class Tests
 		runner.addCase(new RemoteNotifierTest());
 		#end
 		#if (sys || air)
+		runner.addCase(new ScreenModeTest());
 		runner.addCase(new ScreenMouseEventTest());
 		#end
 		runner.addCase(new StageFocusTest());

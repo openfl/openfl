@@ -5,6 +5,7 @@ import js.html.File;
 import openfl.net.FileFilter;
 import openfl.net.FileReference;
 import openfl.net.FileReferenceList;
+import openfl.net.URLLoader;
 import openfl.net.URLRequest;
 import openfl.events.Event;
 import openfl.utils.ByteArray;
@@ -106,7 +107,7 @@ private class UploadedFile extends FileReference
 		this.callback = callback;
 	}
 
-	private override function __uploadFileBytes(request:URLRequest, uploadDataFieldName:String, fileBytes:ByteArray):Void
+	private override function __uploadFileBytes(urlLoader:URLLoader, request:URLRequest, uploadDataFieldName:String, fileBytes:ByteArray):Void
 	{
 		callback(fileBytes.toString());
 	}

@@ -116,6 +116,8 @@ class RemotingGateway
 		request.method = URLRequestMethod.POST;
 		request.contentType = "application/x-amf";
 		request.data = data;
+		var idleTimeout = __connection.__httpIdleTimeout;
+		if (idleTimeout > 0) request.idleTimeout = Math.min(idleTimeout, 0x7FFFFFFF);
 
 		var status = 0;
 		var loader = new URLLoader();

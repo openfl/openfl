@@ -2,11 +2,13 @@ package;
 
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
+import openfl.errors.RangeError;
 import openfl.errors.ReferenceError;
 import openfl.errors.TypeError;
 import openfl.events.EventDispatcher;
 import openfl.events.NetStatusEvent;
 import openfl.net.NetConnection;
+import openfl.net.URLRequestDefaults;
 import openfl.net.NetStreamAppendBytesAction;
 import openfl.net.NetStreamInfo;
 import openfl.net.NetStreamPlayOptions;
@@ -49,6 +51,25 @@ class NetConnectionTest extends Test
 		Assert.equals(2126, errorID(function() read(connection.usingTLS)));
 		Assert.raises(function() read(connection.protocol), ArgumentError);
 	}
+
+	#if (!flash || air)
+	public function test_httpIdleTimeout()
+	{
+		var idleTimeout = URLRequestDefaults.idleTimeout;
+		URLRequestDefaults.idleTimeout = 1234;
+		var connection = new NetConnection();
+		URLRequestDefaults.idleTimeout = idleTimeout;
+		Assert.equals(0.0, connection.httpIdleTimeout);
+		for (value in [5000, 0, 1.5])
+		{
+			connection.httpIdleTimeout = value;
+			Assert.equals(value, connection.httpIdleTimeout);
+		}
+		Assert.equals(2006, errorID(function() connection.httpIdleTimeout = -1));
+		Assert.raises(function() connection.httpIdleTimeout = -1, RangeError);
+		Assert.equals(1.5, connection.httpIdleTimeout);
+	}
+	#end
 
 	public function test_connect()
 	{

@@ -4,14 +4,19 @@ package openfl.display;
 import openfl.display._internal.AssetManifestLoader;
 import openfl.display._internal.BitmapDataLoader;
 import openfl.display._internal.ScriptLoader;
+#if (!flash_doc_gen || air_doc_gen)
+import openfl.desktop.IFilePromise;
+#end
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.TypeError;
 import openfl.events.AsyncErrorEvent;
 import openfl.events.Event;
+import openfl.events.IEventDispatcher;
 import openfl.events.IOErrorEvent;
 import openfl.events.ProgressEvent;
+import openfl.events.SecurityErrorEvent;
 import openfl.events.UncaughtErrorEvents;
 import openfl.net.URLRequest;
 import openfl.system.LoaderContext;
@@ -147,7 +152,11 @@ class Loader extends DisplayObjectContainer
 	**/
 	public var uncaughtErrorEvents(default, null):UncaughtErrorEvents;
 
+	// How often close() has ended what was in progress, so that a load knows whether that was itself
+	@:noCompletion private var __closeCount:Int = 0;
 	@:noCompletion private var __library:AssetLibrary;
+	// The loads in progress that close() can end
+	@:noCompletion private var __loadCount:Int = 0;
 	@:noCompletion private var __unloaded:Bool;
 
 	@:noCompletion private static function __init__()
@@ -239,17 +248,29 @@ class Loader extends DisplayObjectContainer
 		return null;
 	}
 
-	#if !openfl_strict
 	/**
 		Cancels a `load()` method operation that is currently in
 		progress for the Loader instance.
 
+		No more events are dispatched for that operation, and the Loader has no
+		content. A load that is complete is not changed, and content that was
+		given to `loadBytes()` is still displayed. If nothing is being loaded,
+		calling this method has no effect, where Adobe AIR throws an error.
+
 	**/
 	public function close():Void
 	{
-		openfl.utils._internal.Lib.notImplemented();
+		if (__loadCount == 0) return;
+
+		__closeCount++;
+		__loadCount = 0;
+
+		contentLoaderInfo.__closeRequests();
+		contentLoaderInfo.url = null;
+		contentLoaderInfo.contentType = null;
+		// There is no content that a later load would have to unload
+		__unloaded = true;
 	}
-	#end
 
 	/**
 		Loads a SWF, JPEG, progressive JPEG, unanimated GIF, or PNG file into an
@@ -425,8 +446,13 @@ class Loader extends DisplayObjectContainer
 
 		__makeWay(parameters);
 
+		var closeCount = __closeCount;
+		__loadCount++;
+
 		var openEvent:Event = new Event(Event.OPEN);
 		contentLoaderInfo.dispatchEvent(openEvent);
+
+		if (closeCount != __closeCount) return;
 
 		contentLoaderInfo.loaderURL = Lib.current.loaderInfo.url;
 		contentLoaderInfo.url = request.url;
@@ -499,11 +525,20 @@ class Loader extends DisplayObjectContainer
 
 		if (future != null)
 		{
-			future.onComplete(function(content) Loader_onComplete(content, parent));
-			future.onProgress(Loader_onProgress);
-			future.onError(Loader_onError);
+			future.onComplete(function(content)
+			{
+				if (__endLoad(closeCount)) Loader_onComplete(content, parent);
+			});
+			future.onProgress(function(bytesLoaded, bytesTotal)
+			{
+				if (closeCount == __closeCount) Loader_onProgress(bytesLoaded, bytesTotal);
+			});
+			future.onError(function(error)
+			{
+				if (__endLoad(closeCount)) Loader_onError(error);
+			});
 		}
-		else
+		else if (__endLoad(closeCount))
 		{
 			__dispatchError("No DisplayObject loader found");
 		}
@@ -606,7 +641,149 @@ class Loader extends DisplayObjectContainer
 
 		__makeWay(parameters);
 		__unloaded = false;
+		__loadBytes(buffer, context, parent);
+	}
 
+	#if (!flash_doc_gen || air_doc_gen)
+	/**
+		Loads from the data of a file promise.
+
+		The `open()` method of the promise is called, and its data is read. If
+		the `isAsync` property of the promise is `false`, all of the data is read
+		during the call. Otherwise, the object that `open()` returned must
+		dispatch `progress` or `socketData` events when there is data to read, and
+		a `complete` or `close` event at the end of the data. What has been loaded
+		can be used after the `complete` event, as with `loadBytes()`.
+
+		The `close()` and `reportError()` methods of the promise are not called.
+		Errors are dispatched by the `contentLoaderInfo` object.
+
+		_OpenFL target support:_ When targeting AIR on Windows, a promise that is
+		asynchronous throws an error.
+
+		@param promise The promise whose data is to be loaded. It can be any
+					   of the file formats supported by the Loader class.
+		@param context A LoaderContext object, as with `loadBytes()`.
+		@throws ArgumentError         The `promise` parameter is `null` (#2007).
+		@throws IllegalOperationError If the `requestedContentParent`
+									  property of the `context`
+									  parameter is a `Loader`.
+		@throws IllegalOperationError If the `LoaderContext.parameters`
+									  parameter is set to non-null and has some
+									  values which are not Strings.
+		@event complete      Dispatched by the `contentLoaderInfo`
+							 object when the operation is complete.
+		@event ioError       Dispatched by the `contentLoaderInfo`
+							 object when the promise has no data, or data that
+							 cannot be loaded.
+		@event open          Dispatched by the `contentLoaderInfo`
+							 object when the operation starts.
+		@event progress      Dispatched by the `contentLoaderInfo`
+							 object as data is read. The total number of bytes
+							 is 0 until all of the data was read.
+		@event securityError Dispatched by the `contentLoaderInfo`
+							 object when the object that `open()` returned
+							 dispatches this event.
+	**/
+	public function loadFilePromise(promise:IFilePromise, context:LoaderContext = null):Void
+	{
+		if (promise == null)
+		{
+			throw new ArgumentError("Error #2007: Parameter promise must be non-null.", 2007);
+		}
+
+		var parameters = __copyParameters(context);
+		var parent = __getRequestedParent(context);
+
+		__makeWay(parameters);
+
+		var closeCount = __closeCount;
+		__loadCount++;
+		contentLoaderInfo.dispatchEvent(new Event(Event.OPEN));
+
+		if (closeCount != __closeCount) return;
+
+		__unloaded = false;
+
+		var isAsync = promise.isAsync;
+		if (!isAsync) __endLoad(closeCount);
+
+		var input = promise.open();
+
+		if (input == null)
+		{
+			if (isAsync) __endLoad(closeCount);
+			__dispatchError(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2032: Stream Error.", 2032));
+			return;
+		}
+
+		var bytes = new ByteArray();
+
+		function read():Void
+		{
+			if (input.bytesAvailable > 0) input.readBytes(bytes, bytes.length);
+			Loader_onProgress(bytes.length, 0);
+		}
+
+		function finish():Void
+		{
+			Loader_onProgress(bytes.length, bytes.length);
+			bytes.position = 0;
+			__loadBytes(bytes, context, parent);
+		}
+
+		if (!isAsync)
+		{
+			read();
+			finish();
+			return;
+		}
+
+		var dispatcher:IEventDispatcher = cast input;
+		var onProgress:ProgressEvent->Void = null;
+		var onComplete:Event->Void = null;
+		var onError:Event->Void = null;
+
+		function removeListeners():Void
+		{
+			dispatcher.removeEventListener(ProgressEvent.PROGRESS, onProgress);
+			dispatcher.removeEventListener(ProgressEvent.SOCKET_DATA, onProgress);
+			dispatcher.removeEventListener(Event.COMPLETE, onComplete);
+			dispatcher.removeEventListener(Event.CLOSE, onComplete);
+			dispatcher.removeEventListener(IOErrorEvent.IO_ERROR, onError);
+			dispatcher.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, onError);
+		}
+
+		onProgress = function(_)
+		{
+			if (closeCount == __closeCount) read();
+			else
+				removeListeners();
+		};
+		onComplete = function(_)
+		{
+			removeListeners();
+			if (!__endLoad(closeCount)) return;
+			if (input.bytesAvailable > 0) read();
+			finish();
+		};
+		onError = function(event)
+		{
+			removeListeners();
+			if (__endLoad(closeCount)) __dispatchError(event);
+		};
+
+		dispatcher.addEventListener(ProgressEvent.PROGRESS, onProgress);
+		dispatcher.addEventListener(ProgressEvent.SOCKET_DATA, onProgress);
+		dispatcher.addEventListener(Event.COMPLETE, onComplete);
+		dispatcher.addEventListener(Event.CLOSE, onComplete);
+		dispatcher.addEventListener(IOErrorEvent.IO_ERROR, onError);
+		dispatcher.addEventListener(SecurityErrorEvent.SECURITY_ERROR, onError);
+	}
+	#end
+
+	@:noCompletion private function __loadBytes(buffer:ByteArray, context:LoaderContext, parent:DisplayObjectContainer):Void
+	{
 		var future:Future<DisplayObject> = null;
 		var i = __registeredLoaders.length;
 		var loader:IDisplayObjectLoader = null;
@@ -814,6 +991,16 @@ class Loader extends DisplayObjectContainer
 		}
 	}
 
+	// Whether a load that ends here was still in progress. `closeCount` is what it was when the load began.
+	@:noCompletion private function __endLoad(closeCount:Int):Bool
+	{
+		if (closeCount != __closeCount) return false;
+
+		__loadCount--;
+		if (__loadCount == 0) contentLoaderInfo.__requests = null;
+		return true;
+	}
+
 	@:noCompletion private function __getRequestedParent(context:LoaderContext):DisplayObjectContainer
 	{
 		var parent = context != null ? context.requestedContentParent : null;
@@ -896,6 +1083,8 @@ class Loader extends DisplayObjectContainer
 		}
 
 		this.content = content;
+		// close() or unload() can have been called while this content was on its way
+		__unloaded = false;
 		contentLoaderInfo.content = content;
 		content.__loaderInfo = contentLoaderInfo;
 

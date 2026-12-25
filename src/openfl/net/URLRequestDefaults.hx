@@ -1,6 +1,9 @@
 package openfl.net;
 
 #if !flash
+import haxe.crypto.Base64;
+import haxe.io.Bytes;
+
 /**
 	The URLRequestDefaults class includes static properties that you can set to define
 	default values for the properties of the URLRequest class. It also includes a static
@@ -30,7 +33,13 @@ package openfl.net;
 #end
 class URLRequestDefaults
 {
-	// public static var authenticate:Bool;
+	/**
+		The default setting for the `authenticate` property of URLRequest objects. Setting
+		the `authenticate` property in a URLRequest object overrides this default setting.
+
+		The default value is `true`.
+	**/
+	public static var authenticate:Bool = true;
 
 	/**
 		The default setting for the `cacheResponse` property of URLRequest
@@ -114,10 +123,114 @@ class URLRequestDefaults
 	**/
 	public static var userAgent:String;
 
-	// public static function setLoginCredentialsForHost (hostname:String, user:String, password:String):Dynamic {
-	// 	openfl.utils._internal.Lib.notImplemented ();
-	// 	return null;
-	// }
+	// The hosts that have asked for a login get one with the first request from then on
+	@:noCompletion private static var __challengers:Map<String, Bool> = new Map();
+	@:noCompletion private static var __credentials:Map<String, String> = new Map();
+
+	/**
+		Sets the user name and the password to give to a host that asks for them, for
+		requests whose `authenticate` property is `true`. The last ones that were set
+		for a host are used.
+
+		_OpenFL target support:_ When not targeting AIR, basic authentication is
+		supported, and digest authentication is not. The user is not asked for a name and
+		a password. On HTML5, a web browser would ask the user before the application
+		knows that the host wants a login, so the name and the password are sent with
+		every request to the host. A host other than the page's needs to allow the
+		`Authorization` header.
+
+		@param hostname The name of the host, with a port if the URL has one that is not
+						the default of its protocol, such as `"example.com:8080"`.
+		@param user     The default user name, or `null` to give none to this host any
+						more.
+		@param password The default password.
+	**/
+	public static function setLoginCredentialsForHost(hostname:String, user:String, password:String):Dynamic
+	{
+		if (hostname == null) return null;
+
+		var host = hostname.toLowerCase();
+		if (user == null)
+		{
+			__credentials.remove(host);
+		}
+		else
+		{
+			__credentials.set(host, "Basic " + Base64.encode(Bytes.ofString(user + ":" + (password != null ? password : ""))));
+		}
+		return null;
+	}
+
+	/**
+		Whether the login is sent before the host asks for it.
+	**/
+	@:noCompletion private static function __expectsLogin(url:String):Bool
+	{
+		#if (js && html5)
+		return true;
+		#else
+		return __challengers.exists(__getHost(url));
+		#end
+	}
+
+	/**
+		The value of the `Authorization` header for a request, or `null` if it gets none.
+	**/
+	@:noCompletion private static function __getLogin(request:URLRequest):String
+	{
+		if (!request.authenticate || __hasAuthorization(request)) return null;
+
+		var host = __getHost(request.url);
+		return host != null ? __credentials.get(host) : null;
+	}
+
+	/**
+		Whether an answer with status 401 asks for a login that can be given. If so, the
+		next requests to the host have it from the start.
+	**/
+	@:noCompletion private static function __acceptChallenge(url:String, responseHeaders:Array<URLRequestHeader>):Bool
+	{
+		for (header in responseHeaders)
+		{
+			// One header may offer several schemes
+			if (header.name.toLowerCase() == "www-authenticate" && ~/(^|,)\s*basic(\s|,|$)/i.match(header.value))
+			{
+				__challengers.set(__getHost(url), true);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@:noCompletion private static function __getHost(url:String):String
+	{
+		if (url == null) return null;
+
+		var pattern = ~/^\s*(https?):\/\/([^\/?#]*@)?([^\/?#]*)/i;
+		if (!pattern.match(url))
+		{
+			#if (js && html5)
+			// A URL without a protocol is relative to the page
+			if (!~/^\s*([a-z][a-z0-9+.\-]*:|\/\/)/i.match(url) && js.Browser.location.host != "") return js.Browser.location.host;
+			#end
+			return null;
+		}
+		var host = pattern.matched(3).toLowerCase();
+		var defaultPort = pattern.matched(1).toLowerCase() == "https" ? ":443" : ":80";
+		return StringTools.endsWith(host, defaultPort) ? host.substr(0, host.length - defaultPort.length) : host;
+	}
+
+	@:noCompletion private static function __hasAuthorization(request:URLRequest):Bool
+	{
+		if (request.requestHeaders != null)
+		{
+			for (header in request.requestHeaders)
+			{
+				if (header.name != null && header.name.toLowerCase() == "authorization") return true;
+			}
+		}
+		return false;
+	}
 }
 #else
 typedef URLRequestDefaults = flash.net.URLRequestDefaults;

@@ -10,7 +10,6 @@ import openfl.errors.Error;
 import openfl.errors.IOError;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
-import openfl.events.PermissionEvent;
 import openfl.net.FileFilter;
 import openfl.events.FileListEvent;
 import openfl.net.FileReference;
@@ -852,6 +851,11 @@ class File extends FileReference
 	**/
 	override public function cancel():Void
 	{
+		// an upload or a download, whose end is told by no event
+		super.cancel();
+
+		if (__fileWorker == null) return;
+
 		__fileWorker.cancel();
 
 		#if openfl_pool_events
@@ -1871,20 +1875,6 @@ class File extends FileReference
 		});
 
 		__fileWorker.run();
-	}
-
-	/**
-		Asks the user for the permission to use their files, on systems that have
-		such a permission, and dispatches a `permissionStatus` event with the answer.
-
-		_OpenFL target support:_ When not targeting AIR, the event is dispatched at
-		once with `PermissionStatus.GRANTED`, as in AIR on a desktop.
-
-		@event permissionStatus Dispatched with the answer.
-	**/
-	public function requestPermission():Void
-	{
-		dispatchEvent(new PermissionEvent(PermissionEvent.PERMISSION_STATUS, false, false, GRANTED));
 	}
 
 	/**

@@ -19,6 +19,7 @@ Changelog
 - Added `appendBytes()`, `appendBytesAction()`, `info`, `play2()`, and `step()` to `NetStream`.
 - Added `openfl.media.StageVideo` and the `stageVideos` property to `Stage`.
 - Added `call()`, `client`, `addHeader()`, `objectEncoding`, `uri`, and more members to `NetConnection`, which now calls Flash Remoting gateways over HTTP.
+- Added `httpIdleTimeout` to `NetConnection`.
 - Added `NativeMenu`, `NativeMenuItem`, `ContextMenu`, `ContextMenuItem`, and the `contextMenu` property of `InteractiveObject`. Requires Lime 8.4 to show menus.
 - Added `menu` property to `NativeWindow`, `NativeApplication`, `DockIcon`, and `SystemTrayIcon`. Requires Lime 8.4.
 - Added `openfl.desktop.NativeDragManager` for drag and drop. Requires Lime 8.4.
@@ -26,7 +27,10 @@ Changelog
 - Added `startResize()`, `alwaysInFront`, `orderToFront()`, `orderToBack()`, `orderInFrontOf()`, `orderInBackOf()`, `notifyUser()`, and `globalToScreen()` to `NativeWindow`.
 - Added `type` and `NativeWindowRenderMode` support to `NativeWindowInitOptions`.
 - Added `idleThreshold`, `timeSinceLastUserInput`, `systemIdleMode`, `startAtLogin`, `applicationDescriptor`, `publisherID`, and editing commands like `copy()` and `paste()` to `NativeApplication`.
+- Added `STANDARD_INPUT_CLOSE`, `STANDARD_OUTPUT_CLOSE`, and `STANDARD_ERROR_CLOSE` to `Event`, and `STANDARD_INPUT_PROGRESS` to `ProgressEvent`, which `NativeProcess` dispatches.
 - Added `moveToTrash()`, `moveToTrashAsync()`, `isPackage`, `isSymbolicLink`, `spaceAvailable`, and more members to `File`.
+- Added `uploadUnencoded()`, `permissionStatus`, and `requestPermission()` to `FileReference`.
+- Added `authenticate` to `URLRequest` and `URLRequestDefaults`, and `setLoginCredentialsForHost()` to `URLRequestDefaults`, for basic authentication.
 - Added `StorageVolume`, `StorageVolumeInfo`, and `StorageVolumeChangeEvent` to list drives and detect changes on desktop. Requires Lime 8.4.
 - Added `NetworkInfo`, `NetworkInterface`, and `InterfaceAddress`. Requires Lime 8.4.
 - Added `NetMonitor` and `NetMonitorEvent`.
@@ -37,6 +41,7 @@ Changelog
 - Added `blendShader` to `DisplayObject` and `lineShaderStyle()` to `Graphics`. `BlendMode.SHADER` requires hardware rendering.
 - Added working implementation of `ShaderJob` with `ShaderEvent`, which runs a shader with OpenGL into `BitmapData`, `ByteArray`, or `Vector`.
 - Added `setFillMode()` to `Context3D` to render wireframes.
+- Added `uploadFromBitmapDataAsync()` and `uploadFromByteArrayAsync()` to `Texture` and `RectangleTexture`.
 - Added instanced drawing with `createVertexBufferForInstances()` and `drawTrianglesInstanced()` to `Context3D`, and support for the `iid` register in AGAL. Requires OpenGL 3.3, OpenGL ES 3.0, or WebGL. `profile` on `Context3D` is now `STANDARD_EXTENDED` if a program requests that profile, and the GPU supports it.
 - Added `Context3DIndexBufferFormat` and a `bufferFormat` parameter for `createIndexBuffer()` on `Context3D` to use 32-bit indices, for meshes with more than 65536 vertices.
 - Added `pixelDissolve()` and `copyPixelsToByteArray()` to `BitmapData`.
@@ -60,9 +65,11 @@ Changelog
 - Added `start2()`, `selectPaperSize()`, `printableArea`, and more members to `PrintJob`.
 - Added `parameters` and `requestedContentParent` to `LoaderContext`.
 - Added `actionScriptVersion`, `swfVersion`, `childSandboxBridge`, and `parentSandboxBridge` to `LoaderInfo`.
+- Added `loadFilePromise()` to `Loader`.
 - Added `registerCursor()` and `unregisterCursor()` to `Mouse`, with `MouseCursorData`. Requires Lime 8.4.
 - Added `rumble()` to `GameInputDevice`. Requires Lime 8.3.
 - Added key codes for remote controls and television sets to `Keyboard`, and `KeyboardType`.
+- Added working implementation of `startCachingSamples()`, `getCachedSamples()`, and `stopCachingSamples()` to `GameInputDevice`.
 - Added `IME`, `IMEConversionMode`, `IMEEvent`, `System.ime`, and the `openfl.text.ime` package, so that a component may show what the user composes with an input method editor in its own text. On native targets, `Capabilities.hasIME` is now `true`. HTML5 does not support them, because the browser shows the composition itself.
 - Added `TextSnapshot`, and the `textSnapshot` property of `DisplayObjectContainer`, to search the text of `StaticText` children.
 - Added `alwaysShowSelection` and `selectedText` to `TextField`.
@@ -70,6 +77,7 @@ Changelog
 - Added `isFontCompatible()`, `getImageReference()`, and `textInteractionMode` to `TextField`, with `TextInteractionMode` and `Event.TEXT_INTERACTION_MODE_CHANGE`. The mode is always `NORMAL`, and there are no images to return yet.
 - Added `display` to `TextFormat`, with `TextFormatDisplay`.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
+- Added `colorDepth` to `ScreenMode`, and the `mode` and `modes` properties of `Screen` when targeting AIR.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, and to let `load()` on `URLLoader` end a load that is still in progress.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
 - Added `@:glFragmentSourceFile` and `@:glVertexSourceFile` metadata to `Shader` to read the source code from a file when compiling.
@@ -80,6 +88,11 @@ Changelog
 - Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.
 - Improved performance of `Graphics` by reducing allocations.
 - Fixed `videoCodec` on `NetStream`, which was named `videoCode` by mistake. The old name still works, but is deprecated.
+- Fixed `close()` on `Loader`, which only logged that it is not implemented. It now ends the load in progress, without more events.
+- Fixed `unload()` on `Loader` doing nothing when the content arrived after an earlier `unload()`.
+- Fixed `cancel()` on `FileReference` not stopping an upload, and on `File` throwing an error when nothing is in progress.
+- Fixed `upload()` on `FileReference` never sending the file on HTML5, and the `data` of its `uploadCompleteData` event not being a `String`.
+- Fixed zeros sent after the end of a `ByteArray` in the `data` of a `URLRequest` on HTML5.
 - Fixed `readMultiByte()` and `writeMultiByte()` on `ByteArray`, `FileStream`, and `Socket` to use the requested character set, instead of always using UTF-8.
 - Fixed exception when `FileStream` writes an empty `ByteArray` or an empty string with `writeMultiByte()` on HashLink target.
 - Fixed AMF data written by `ByteArray`, `SharedObject`, and `Socket` to match Flash, including references, vectors, dictionaries, and typed objects.

@@ -46,6 +46,7 @@ class ScriptLoader implements IDisplayObjectLoader
 			{
 				promise.progress(Std.int(event.bytesLoaded), Std.int(event.bytesTotal));
 			});
+			@:privateAccess contentLoaderInfo.__addRequest(loader);
 			loader.load(request);
 
 			return promise.future;

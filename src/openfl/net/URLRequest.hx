@@ -54,6 +54,17 @@ import openfl.errors.TypeError;
 @:final class URLRequest
 {
 	/**
+		Specifies whether a server that asks for a login gets the user name and
+		the password that `URLRequestDefaults.setLoginCredentialsForHost()` has
+		set for it. If `false`, or if there are none, the request ends with the
+		HTTP status 401.
+
+		The default value is initialized from the
+		`URLRequestDefaults.authenticate` property.
+	**/
+	public var authenticate:Bool;
+
+	/**
 		Specifies whether successful response data should be cached for this
 		request. In Adobe AIR, `true` uses the operating system's HTTP cache.
 
@@ -435,6 +446,7 @@ import openfl.errors.TypeError;
 			#end
 		}
 
+		authenticate = URLRequestDefaults.authenticate;
 		manageCookies = URLRequestDefaults.manageCookies;
 		method = URLRequestMethod.GET;
 		requestHeaders = [];

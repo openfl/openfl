@@ -7,9 +7,16 @@ import openfl.display3D._internal.GLTexture;
 import openfl.display3D._internal.ATFGPUFormat;
 import openfl.display._internal.SamplerState;
 import openfl.display.BitmapData;
-import openfl.events.EventDispatcher;
 import openfl.errors.Error;
+import openfl.errors.RangeError;
+import openfl.errors.TypeError;
+import openfl.events.ErrorEvent;
+import openfl.events.Event;
+import openfl.events.EventDispatcher;
+import openfl.geom.Point;
+import openfl.utils.ByteArray;
 import openfl.utils._internal.Log;
+import haxe.Timer;
 #if lime
 import lime._internal.graphics.ImageCanvasUtil;
 import lime.graphics.Image;
@@ -421,6 +428,60 @@ class TextureBase extends EventDispatcher
 		}
 
 		return false;
+	}
+
+	// OpenGL takes the pixels during the call, in the order of the calls. Only the event comes later, once the program had the
+	// chance to listen for it
+	@:noCompletion private function __uploadFromBitmapDataAsync(source:BitmapData, upload:BitmapData->Void):Void
+	{
+		if (source == null)
+		{
+			throw new TypeError("Error #2007: Parameter source must be non-null.", 2007);
+		}
+
+		// Nothing tells that the texture was disposed, as in Flash
+		if (__textureID == null) return;
+
+		var event:Event = null;
+
+		if (!source.__isValid)
+		{
+			event = new ErrorEvent(ErrorEvent.ERROR, false, false, "Error #2015: Invalid BitmapData.", 2015);
+		}
+		else
+		{
+			if (source.width != __width || source.height != __height)
+			{
+				var copy = new BitmapData(__width, __height, true, 0);
+				copy.copyPixels(source, source.rect, new Point());
+				source = copy;
+			}
+
+			upload(source);
+			event = new Event(Event.TEXTURE_READY);
+		}
+
+		Timer.delay(function() dispatchEvent(event), 1);
+	}
+
+	@:noCompletion private function __uploadFromByteArrayAsync(data:ByteArray, byteArrayOffset:UInt, upload:Void->Void):Void
+	{
+		if (data == null)
+		{
+			throw new TypeError("Error #2007: Parameter data must be non-null.", 2007);
+		}
+
+		var size = __width * __height * 4;
+
+		if (data.length < size || byteArrayOffset > data.length - size)
+		{
+			throw new RangeError("Error #3669: Bad input size.", 3669);
+		}
+
+		if (__textureID == null) return;
+
+		upload();
+		Timer.delay(function() dispatchEvent(new Event(Event.TEXTURE_READY)), 1);
 	}
 
 	#if lime

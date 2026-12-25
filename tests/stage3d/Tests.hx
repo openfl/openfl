@@ -7,6 +7,7 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new AGALConverterTest());
+		runner.addCase(new AsyncTextureUploadTest());
 		runner.addCase(new Context3DBlendFactorTest());
 		runner.addCase(new Context3DBufferUsageTest());
 		runner.addCase(new Context3DClearMaskTest());

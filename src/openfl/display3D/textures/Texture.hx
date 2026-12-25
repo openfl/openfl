@@ -8,6 +8,7 @@ import openfl.utils._internal.UInt8Array;
 import openfl.display3D._internal.ATFReader;
 import openfl.display._internal.SamplerState;
 import openfl.display.BitmapData;
+import openfl.errors.Error;
 import openfl.events.Event;
 import openfl.utils.ByteArray;
 
@@ -195,6 +196,34 @@ import openfl.utils.ByteArray;
 	}
 
 	/**
+		Uploads a texture from a BitmapData object, and dispatches `Event.TEXTURE_READY`
+		when it is ready to be drawn.
+
+		The pixels are taken during the call, so the BitmapData object can be changed or
+		disposed right after it. If `source` was disposed before the call, an `error` event
+		is dispatched instead of `textureReady`. An image that is larger than the texture is
+		cut off at the right and at the bottom, and one that is smaller leaves the rest of the
+		texture empty.
+
+		@param	source	a bitmap.
+		@param	miplevel	the mip level to be loaded. Only level zero, the full-resolution
+		image, can be uploaded asynchronously.
+		@throws	TypeError	Null Pointer Error: when `source` is `null`.
+		@throws	Error	3791: when `miplevel` is not zero.
+		@event	textureReady	Dispatched when the upload is complete.
+		@event	error	Dispatched when `source` is not a valid bitmap.
+	**/
+	public function uploadFromBitmapDataAsync(source:BitmapData, miplevel:UInt = 0):Void
+	{
+		if (miplevel != 0)
+		{
+			throw new Error("Error #3791: Asynchronous upload is available for miplevel 0 only.", 3791);
+		}
+
+		__uploadFromBitmapDataAsync(source, function(source) uploadFromBitmapData(source));
+	}
+
+	/**
 		Uploads a texture from a ByteArray.
 
 		@param	data	a byte array that is contains enough bytes in the textures
@@ -231,6 +260,37 @@ import openfl.utils.ByteArray;
 
 		uploadFromTypedArray(new UInt8Array(data.toArrayBuffer(), byteArrayOffset), miplevel);
 		#end
+	}
+
+	/**
+		Uploads a texture from a ByteArray, and dispatches `Event.TEXTURE_READY` when it is
+		ready to be drawn.
+
+		The bytes are taken during the call, so the ByteArray object can be changed or cleared
+		right after it.
+
+		@param	data	a byte array that contains enough bytes in the texture's internal
+		format to fill the texture, one byte for each of the four components of a texel. The
+		ByteArray object must use the little endian format.
+		@param	byteArrayOffset	the position in the byte array object at which to start
+		reading the texture data.
+		@param	miplevel	the mip level to be loaded. Only level zero, the full-resolution
+		image, can be uploaded asynchronously.
+		@throws	TypeError	Null Pointer Error: when `data` is `null`.
+		@throws	RangeError	Bad Input Size: if the number of bytes available from
+		`byteArrayOffset` to the end of the data byte array is less than the amount of data
+		required for the texture.
+		@throws	Error	3791: when `miplevel` is not zero.
+		@event	textureReady	Dispatched when the upload is complete.
+	**/
+	public function uploadFromByteArrayAsync(data:ByteArray, byteArrayOffset:UInt, miplevel:UInt = 0):Void
+	{
+		if (miplevel != 0)
+		{
+			throw new Error("Error #3791: Asynchronous upload is available for miplevel 0 only.", 3791);
+		}
+
+		__uploadFromByteArrayAsync(data, byteArrayOffset, function() uploadFromByteArray(data, byteArrayOffset));
 	}
 
 	/**

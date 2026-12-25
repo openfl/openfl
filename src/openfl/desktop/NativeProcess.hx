@@ -69,6 +69,7 @@ class NativeProcess extends EventDispatcher
 		__standardError = new InboundPipe();
 	}
 
+	@:noCompletion private var __inputClosed:Bool;
 	@:noCompletion private var __process:Process;
 	@:noCompletion private var __processKilled:Bool;
 
@@ -152,6 +153,9 @@ class NativeProcess extends EventDispatcher
 		wait until the input stream is closed to start some operations. Once the
 		stream is closed it cannot be re-opened until the process exits and is
 		started again.
+
+		@event standardInputClose Dispatched during the call, unless the stream
+								  is closed already.
 	**/
 	public function closeInput():Void
 	{
@@ -160,7 +164,32 @@ class NativeProcess extends EventDispatcher
 			// no error or anything. simply return.
 			return;
 		}
+		if (__inputClosed) return;
+		__inputClosed = true;
 		__process.stdin.close();
+		// All of it was sent before the stream was closed
+		__dispatchInputProgress();
+		dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
+	}
+
+	// Data is sent while it is written, which may be in the middle of something else, or in another thread
+	@:noCompletion private function __dispatchInputProgress():Void
+	{
+		if (!hasEventListener(ProgressEvent.STANDARD_INPUT_PROGRESS))
+		{
+			__standardInput.forgetWrites();
+			return;
+		}
+
+		// What a listener writes is told in the next frame
+		var count = __standardInput.countWrites();
+		while (count-- > 0)
+		{
+			var bytesWritten = __standardInput.nextWrite();
+			// A listener has closed the stream, which dispatches the others
+			if (bytesWritten == -1) break;
+			dispatchEvent(new ProgressEvent(ProgressEvent.STANDARD_INPUT_PROGRESS, false, false, bytesWritten, 0));
+		}
 	}
 
 	/**
@@ -257,6 +286,7 @@ class NativeProcess extends EventDispatcher
 			Sys.setCwd(info.workingDirectory.nativePath);
 		}
 		__processKilled = false;
+		__inputClosed = false;
 		__process = new Process(cmd, args, false);
 		var standardOutputMutex = new Mutex();
 		__standardOutput.mutex = standardOutputMutex;
@@ -265,6 +295,7 @@ class NativeProcess extends EventDispatcher
 		__standardError.mutex = standardErrorMutex;
 		__standardError.input = new ByteArray();
 		__standardInput.output = __process.stdin;
+		__standardInput.forgetWrites();
 		if (cwdToRestore != null)
 		{
 			Sys.setCwd(cwdToRestore);
@@ -278,6 +309,8 @@ class NativeProcess extends EventDispatcher
 		var pendingExitCodeMutex = new Mutex();
 		function onEnterFrame(event:Event):Void
 		{
+			__dispatchInputProgress();
+
 			standardOutputMutex.acquire();
 			if (pendingStdoutBytes > 0)
 			{
@@ -344,6 +377,16 @@ class NativeProcess extends EventDispatcher
 			if (pendingExitCode != null)
 			{
 				cast(event.currentTarget, IEventDispatcher).removeEventListener(Event.ENTER_FRAME, onEnterFrame);
+				if (!__processKilled)
+				{
+					dispatchEvent(new Event(Event.STANDARD_OUTPUT_CLOSE));
+					dispatchEvent(new Event(Event.STANDARD_ERROR_CLOSE));
+				}
+				if (!__inputClosed)
+				{
+					__inputClosed = true;
+					dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
+				}
 				dispatchEvent(new NativeProcessExitEvent(NativeProcessExitEvent.EXIT, false, false, pendingExitCode));
 			}
 			pendingExitCodeMutex.release();
@@ -726,6 +769,43 @@ private class OutboundPipe implements IDataOutput
 
 	public var output:Output;
 
+	// How many bytes each write sent that no event has told of
+	private var writes:List<Int> = new List();
+	private var writesMutex:Mutex = new Mutex();
+
+	/**
+		Takes the length of the oldest write, or -1 if there is none.
+	**/
+	public function nextWrite():Int
+	{
+		writesMutex.acquire();
+		var length = writes.length > 0 ? writes.pop() : -1;
+		writesMutex.release();
+		return length;
+	}
+
+	public function countWrites():Int
+	{
+		writesMutex.acquire();
+		var count = writes.length;
+		writesMutex.release();
+		return count;
+	}
+
+	public function forgetWrites():Void
+	{
+		writesMutex.acquire();
+		writes.clear();
+		writesMutex.release();
+	}
+
+	private function addWrite(length:Int):Void
+	{
+		writesMutex.acquire();
+		writes.add(length);
+		writesMutex.release();
+	}
+
 	public var endian(get, set):Endian;
 
 	private function get_endian():Endian
@@ -756,6 +836,7 @@ private class OutboundPipe implements IDataOutput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeByte(1);
+		addWrite(1);
 	}
 
 	public function writeByte(value:Int):Void
@@ -765,6 +846,7 @@ private class OutboundPipe implements IDataOutput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeByte(value);
+		addWrite(1);
 	}
 
 	public function writeDouble(value:Float):Void
@@ -774,6 +856,7 @@ private class OutboundPipe implements IDataOutput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeDouble(value);
+		addWrite(8);
 	}
 
 	public function writeFloat(value:Float):Void
@@ -783,6 +866,7 @@ private class OutboundPipe implements IDataOutput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeFloat(value);
+		addWrite(4);
 	}
 
 	public function writeInt(value:Int):Void
@@ -792,6 +876,7 @@ private class OutboundPipe implements IDataOutput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeInt32(value);
+		addWrite(4);
 	}
 
 	public function writeShort(value:Int):Void
@@ -801,6 +886,7 @@ private class OutboundPipe implements IDataOutput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeInt16(value);
+		addWrite(2);
 	}
 
 	public function writeUnsignedInt(value:UInt):Void
@@ -810,6 +896,7 @@ private class OutboundPipe implements IDataOutput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeInt32(value);
+		addWrite(4);
 	}
 
 	public function writeBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
@@ -819,6 +906,7 @@ private class OutboundPipe implements IDataOutput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeBytes(bytes, offset, length);
+		addWrite(length);
 	}
 
 	public function writeUTF(value:String):Void
@@ -829,6 +917,7 @@ private class OutboundPipe implements IDataOutput
 		}
 		output.writeInt16(value.length);
 		output.writeString(value);
+		addWrite(2 + Bytes.ofString(value).length);
 	}
 
 	public function writeUTFBytes(value:String):Void
@@ -838,6 +927,7 @@ private class OutboundPipe implements IDataOutput
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeString(value);
+		addWrite(Bytes.ofString(value).length);
 	}
 
 	public function writeMultiByte(value:String, charSet:String):Void
@@ -849,6 +939,7 @@ private class OutboundPipe implements IDataOutput
 		var bytes = new ByteArray();
 		bytes.writeMultiByte(value, charSet);
 		output.writeBytes(bytes, 0, bytes.length);
+		addWrite(bytes.length);
 	}
 
 	public function writeObject(object:Dynamic):Void
@@ -862,6 +953,7 @@ private class OutboundPipe implements IDataOutput
 			case AMF0, AMF3:
 				var bytes = AMFWriter.encode(objectEncoding, object);
 				output.writeBytes(bytes, 0, bytes.length);
+				addWrite(bytes.length);
 
 			case HXSF:
 				var value = Serializer.run(object);

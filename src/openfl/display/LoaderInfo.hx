@@ -9,6 +9,7 @@ import openfl.events.EventDispatcher;
 import openfl.events.Event;
 import openfl.events.ProgressEvent;
 import openfl.events.UncaughtErrorEvents;
+import openfl.net.URLLoader;
 import openfl.system.ApplicationDomain;
 import openfl.utils.ByteArray;
 #if (js && html5)
@@ -440,6 +441,7 @@ class LoaderInfo extends EventDispatcher
 	public var width(default, null):Int = -1;
 
 	@:noCompletion private var __childSandboxBridge:Dynamic;
+	@:noCompletion private var __requests:Array<URLLoader>;
 	@:noCompletion private var __completed:Bool;
 	@:noCompletion private var __completeListeners:Array<Dynamic>;
 	@:noCompletion private var __parentSandboxBridge:Dynamic;
@@ -462,6 +464,25 @@ class LoaderInfo extends EventDispatcher
 		});
 	}
 	#end
+
+	// Keeps what gets the data of a load, so that `Loader.close()` can end the transfer itself too
+	@:noCompletion private function __addRequest(request:URLLoader):Void
+	{
+		if (__requests == null) __requests = [];
+		__requests.push(request);
+	}
+
+	@:noCompletion private function __closeRequests():Void
+	{
+		if (__requests == null) return;
+
+		for (request in __requests)
+		{
+			request.close();
+		}
+
+		__requests = null;
+	}
 
 	@:noCompletion private function new()
 	{
