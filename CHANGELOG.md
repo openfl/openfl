@@ -94,6 +94,21 @@ Changelog
 - Fixed `Assets` not using a cached `BitmapData` that exists on the GPU only.
 - Fixed `getLocal()` on `SharedObject` creating a second object when the default path is passed in as `localPath`.
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
+- Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
+- Fixed `applyFilter()` on `BitmapData` filtering the bitmap itself instead of `sourceBitmapData`, and changing more than the result of the filter.
+- Fixed `setPixel32()` and `setVector()` on `BitmapData` keeping the color of pixels that are fully transparent on HTML5 target, like Flash.
+- Fixed smoothed bitmaps fading out at their edges when rendered with Cairo.
+- Fixed the blend mode of an object that is drawn after a cached container.
+- Fixed `Graphics` triangles with a shader fill ignoring the `alpha` and the color transform of the object, when rendered in hardware.
+- Fixed `NaN` as the `rotation`, `scaleX`, `scaleY`, `width`, or `height` of `DisplayObject`, like Flash.
+- Fixed frame script of a `MovieClip` with one frame that was never called.
+- Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
+- Fixed `close()` on `Sound` not stopping a sound that is loading.
+- Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
+- Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.
+- Fixed `Stage3D` ignoring `preserveDrawingBuffer` of the window when rendered with the DOM renderer.
+- Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.
+- Fixed touch and gamepad events being dispatched twice in the npm version.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
