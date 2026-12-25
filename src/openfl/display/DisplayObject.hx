@@ -1559,6 +1559,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		var capturingResult = true;
 		if (parent != null)
 		{
+			// The event may have been stopped earlier, when it was dispatched to another object or before.
+			// Only a listener that stops it now, while capturing, keeps it from the target.
+			var wasCanceled = event.__isCanceled;
+			event.__isCanceled = false;
+
 			event.eventPhase = CAPTURING_PHASE;
 
 			if (parent == stage)
@@ -1590,6 +1595,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			{
 				return capturingResult;
 			}
+
+			event.__isCanceled = wasCanceled;
 		}
 
 		event.eventPhase = AT_TARGET;
