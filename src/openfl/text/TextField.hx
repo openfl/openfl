@@ -131,17 +131,22 @@ class TextField extends InteractiveObject
 	@:noCompletion private static var __defaultTextFormat:TextFormat;
 	@:noCompletion private static var __missingFontWarning:Map<String, Bool> = new Map();
 
-	#if false
 	/**
 		When set to `true` and the text field is not in focus, OpenFL
 		highlights the selection in the text field in gray. When set to
 		`false` and the text field is not in focus, OpenFL does not
 		highlight the selection in the text field.
 
+		**Note:** Outside of Flash Player and AIR, a selection that
+		`setSelection()` makes while the text field is not in focus is
+		highlighted either way: in gray when this property is `true`, and in
+		`selectionHighlightColor` when it is `false`.
+
 		@default false
+
+		@see [Selecting and manipulating text](https://books.openfl.org/openfl-developers-guide/using-the-textfield-class/selecting-and-manipulating-text.html)
 	**/
-	// var alwaysShowSelection : Bool;
-	#end
+	public var alwaysShowSelection(get, set):Bool;
 
 	/**
 		The type of anti-aliasing used for this text field. Use
@@ -549,7 +554,12 @@ class TextField extends InteractiveObject
 	**/
 	public var selectable(get, set):Bool;
 
-	// var selectedText(default,never) : String;
+	/**
+		The text that is selected, or an empty string if none is.
+
+		@see [Selecting and manipulating text](https://books.openfl.org/openfl-developers-guide/using-the-textfield-class/selecting-and-manipulating-text.html)
+	**/
+	public var selectedText(get, never):String;
 
 	/**
 		The zero-based character index value of the first character in the current
@@ -728,6 +738,7 @@ class TextField extends InteractiveObject
 	**/
 	public var passwordChar(get, set):String;
 
+	@:noCompletion private var __alwaysShowSelection:Bool;
 	@:noCompletion private var __wordSelection:Bool;
 	@:noCompletion private var __lineSelection:Bool;
 	@:noCompletion private var __specialSelectionInitialIndex:Int;
@@ -746,6 +757,8 @@ class TextField extends InteractiveObject
 	@:noCompletion private var __offsetX:Float;
 	@:noCompletion private var __offsetY:Float;
 	@:noCompletion private var __selectionIndex:Int;
+	// Whether the text field had the focus when the selection was made, and has lost it since
+	@:noCompletion private var __selectionLostFocus:Bool;
 	@:noCompletion private var __showCursor:Bool;
 	@:noCompletion private var __styleSheet:StyleSheet;
 	@:noCompletion private var __text:UTF8String;
@@ -763,6 +776,10 @@ class TextField extends InteractiveObject
 	@:noCompletion private static function __init__()
 	{
 		untyped Object.defineProperties(TextField.prototype, {
+			"alwaysShowSelection": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_alwaysShowSelection (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_alwaysShowSelection (v); }")
+			},
 			"antiAliasType": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_antiAliasType (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_antiAliasType (v); }")
@@ -844,6 +861,7 @@ class TextField extends InteractiveObject
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_selectable (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_selectable (v); }")
 			},
+			"selectedText": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_selectedText (); }")},
 			"selectionBeginIndex": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_selectionBeginIndex (); }")},
 			"selectionEndIndex": {get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_selectionEndIndex (); }")},
 			"sharpness": {
@@ -896,6 +914,9 @@ class TextField extends InteractiveObject
 	{
 		super();
 
+
+		__alwaysShowSelection = false;
+		__selectionLostFocus = false;
 		__wordSelection = false;
 		__drawableType = TEXT_FIELD;
 		__caretIndex = 0;
@@ -1082,6 +1103,7 @@ class TextField extends InteractiveObject
 				child of that Loader object. For media embedded in the SWF
 				file, it is the loaded object. If no `<img>` tag with the
 				matching `id` exists, the method returns `null`.
+		@throws TypeError `id` is `null`.
 	**/
 	// function getImageReference(id : String) : openfl.display.DisplayObject;
 	#end
@@ -1466,8 +1488,16 @@ class TextField extends InteractiveObject
 	**/
 	public function setSelection(beginIndex:Int, endIndex:Int):Void
 	{
+		// -1 for both takes the selection and the caret away
+		if (beginIndex >= 0 || endIndex >= 0)
+		{
+			beginIndex = __clampIndex(beginIndex);
+			endIndex = __clampIndex(endIndex);
+		}
+
 		__selectionIndex = beginIndex;
 		__caretIndex = endIndex;
+		__selectionLostFocus = false;
 
 		__updateScrollV();
 		__updateScrollH();
@@ -1480,6 +1510,11 @@ class TextField extends InteractiveObject
 			// currently accepting input, __startCursorTimer() marks it dirty
 			// to show selection
 			__startCursorTimer();
+		}
+		else if (__alwaysShowSelection)
+		{
+			__dirty = true;
+			__setRenderDirty();
 		}
 	}
 
@@ -1773,7 +1808,7 @@ class TextField extends InteractiveObject
 	{
 		if (__caretIndex < __text.length)
 		{
-			__caretIndex++;
+			__caretIndex = __getNextCharacter(__caretIndex);
 		}
 	}
 
@@ -1791,7 +1826,7 @@ class TextField extends InteractiveObject
 	{
 		if (__caretIndex > 0)
 		{
-			__caretIndex--;
+			__caretIndex = __getPreviousCharacter(__caretIndex);
 		}
 	}
 
@@ -1803,6 +1838,11 @@ class TextField extends InteractiveObject
 		{
 			__caretIndex = __getCharIndexOnDifferentLine(caretIndex, lineIndex - 1);
 		}
+	}
+
+	@:noCompletion private function __clampIndex(index:Int):Int
+	{
+		return index < 0 ? 0 : (index > __text.length ? __text.length : index);
 	}
 
 	@:noCompletion private function __disableInput():Void
@@ -2148,6 +2188,28 @@ class TextField extends InteractiveObject
 		return position;
 	}
 
+	@:noCompletion private function __getNextCharacter(index:Int):Int
+	{
+		do
+		{
+			index++;
+		}
+		while (__isWithinCharacter(index));
+
+		return index;
+	}
+
+	@:noCompletion private function __getPreviousCharacter(index:Int):Int
+	{
+		do
+		{
+			index--;
+		}
+		while (__isWithinCharacter(index));
+
+		return index;
+	}
+
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
@@ -2193,6 +2255,20 @@ class TextField extends InteractiveObject
 		return false;
 	}
 
+	// Whether the unit of the text at the index goes with the one before it
+	@:noCompletion private function __isWithinCharacter(index:Int):Bool
+	{
+		if (index <= 0 || index >= __text.length) return false;
+
+		#if (haxe4 && neko)
+		// The bytes of UTF-8
+		return (__text.charCodeAt(index) & 0xC0) == 0x80;
+		#else
+		// The halves of a surrogate pair
+		return (__text.charCodeAt(index) & 0xFC00) == 0xDC00 && (__text.charCodeAt(index - 1) & 0xFC00) == 0xD800;
+		#end
+	}
+
 	@:noCompletion private function __replaceSelectedText(value:String, restrict:Bool = true):Void
 	{
 		if (value == null) value = "";
@@ -2218,7 +2294,8 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function __replaceText(beginIndex:Int, endIndex:Int, newText:String, restrict:Bool):Void
 	{
-		if (endIndex < beginIndex || beginIndex < 0 || endIndex > __text.length || newText == null) return;
+		if (endIndex > __text.length) endIndex = __text.length;
+		if (endIndex < beginIndex || beginIndex < 0 || newText == null) return;
 
 		if (restrict)
 		{
@@ -2344,6 +2421,18 @@ class TextField extends InteractiveObject
 		__dirty = true;
 		__layoutDirty = true;
 		__setRenderDirty();
+	}
+
+	// Whether the selection is highlighted in gray, as that of a text field without the focus
+	@:noCompletion private function __showsInactiveSelection():Bool
+	{
+		return __alwaysShowSelection && (stage == null || stage.focus != this);
+	}
+
+	// Whether the selection is highlighted. One that was made without the focus is, though not in Flash
+	@:noCompletion private function __showsSelection():Bool
+	{
+		return __alwaysShowSelection || !__selectionLostFocus;
 	}
 
 	@:noCompletion private function __startCursorTimer():Void
@@ -2690,6 +2779,22 @@ class TextField extends InteractiveObject
 	}
 
 	// Getters & Setters
+	@:noCompletion private function get_alwaysShowSelection():Bool
+	{
+		return __alwaysShowSelection;
+	}
+
+	@:noCompletion private function set_alwaysShowSelection(value:Bool):Bool
+	{
+		if (value != __alwaysShowSelection)
+		{
+			__dirty = true;
+			__setRenderDirty();
+		}
+
+		return __alwaysShowSelection = value;
+	}
+
 	@:noCompletion private function get_antiAliasType():AntiAliasType
 	{
 		return __textEngine.antiAliasType;
@@ -2828,7 +2933,13 @@ class TextField extends InteractiveObject
 			__setRenderDirty();
 
 			__displayAsPassword = value;
+
+			// The text stays the same, and so does its selection
+			var selectionIndex = __selectionIndex;
+			var caretIndex = __caretIndex;
 			__updateText(__text);
+			__selectionIndex = selectionIndex;
+			__caretIndex = caretIndex;
 		}
 
 		return value;
@@ -3143,6 +3254,11 @@ class TextField extends InteractiveObject
 		}
 
 		return __textEngine.selectable = value;
+	}
+
+	@:noCompletion private function get_selectedText():String
+	{
+		return __text.substring(__clampIndex(__selectionIndex), __clampIndex(__caretIndex));
 	}
 
 	@:noCompletion private function get_selectionBeginIndex():Int
@@ -3600,6 +3716,14 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function this_onFocusIn(event:FocusEvent):Void
 	{
+		if (stage != null && stage.focus == this && __selectionIndex != __caretIndex && (__selectionLostFocus || __alwaysShowSelection))
+		{
+			// The selection is highlighted again, or no longer in gray
+			__selectionLostFocus = false;
+			__dirty = true;
+			__setRenderDirty();
+		}
+
 		if (type == INPUT && stage != null && stage.focus == this)
 		{
 			__startTextInput();
@@ -3620,7 +3744,7 @@ class TextField extends InteractiveObject
 
 		if (__selectionIndex != __caretIndex)
 		{
-			__selectionIndex = __caretIndex;
+			__selectionLostFocus = true;
 			__dirty = true;
 			__setRenderDirty();
 		}
@@ -3753,7 +3877,7 @@ class TextField extends InteractiveObject
 			case BACKSPACE:
 				if (__selectionIndex == __caretIndex && __caretIndex > 0)
 				{
-					__selectionIndex = __caretIndex - 1;
+					__selectionIndex = __getPreviousCharacter(__caretIndex);
 				}
 
 				if (__selectionIndex != __caretIndex)
@@ -3784,7 +3908,7 @@ class TextField extends InteractiveObject
 			case DELETE:
 				if (__selectionIndex == __caretIndex && __caretIndex < __text.length)
 				{
-					__selectionIndex = __caretIndex + 1;
+					__selectionIndex = __getNextCharacter(__caretIndex);
 				}
 
 				if (__selectionIndex != __caretIndex)

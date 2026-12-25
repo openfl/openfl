@@ -61,6 +61,7 @@ Changelog
 - Added key codes for remote controls and television sets to `Keyboard`, and `KeyboardType`.
 - Added `IME`, `IMEConversionMode`, `IMEEvent`, `System.ime`, and the `openfl.text.ime` package, so that a component may show what the user composes with an input method editor in its own text. On native targets, `Capabilities.hasIME` is now `true`. HTML5 does not support them, because the browser shows the composition itself.
 - Added `TextSnapshot`, and the `textSnapshot` property of `DisplayObjectContainer`, to search the text of `StaticText` children.
+- Added `alwaysShowSelection` and `selectedText` to `TextField`.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
@@ -84,6 +85,9 @@ Changelog
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
+- Fixed `TextField` losing its selection when it loses focus. The selection is no longer highlighted then, but it is still there, like in Flash.
+- Fixed arrow keys, backspace, and delete in `TextField` splitting characters that are stored as surrogate pairs, such as emoji.
+- Fixed `setSelection()` and `replaceText()` on `TextField` with an index past the end of the text. The end of the text is used instead, like in Flash.
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.

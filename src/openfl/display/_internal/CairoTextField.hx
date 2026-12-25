@@ -30,6 +30,10 @@ import lime.graphics.cairo.CairoHintStyle;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class CairoTextField
 {
+	// The selection of a text field without the focus, as Flash shows it with alwaysShowSelection
+	private static inline var INACTIVE_HIGHLIGHT_COLOR:Int = 0xD4D4D4;
+	private static inline var INACTIVE_TEXT_COLOR:Int = 0x000000;
+
 	public static function render(textField:TextField, renderer:CairoRenderer, transform:Matrix):Void
 	{
 		#if lime_cairo
@@ -354,10 +358,11 @@ class CairoTextField
 								cairo.stroke();
 							}
 						}
-						else if ((group.startIndex <= textField.__caretIndex && group.endIndex >= textField.__caretIndex)
-							|| (group.startIndex <= textField.__selectionIndex && group.endIndex >= textField.__selectionIndex)
-							|| (group.startIndex > textField.__caretIndex && group.endIndex < textField.__selectionIndex)
-							|| (group.startIndex > textField.__selectionIndex && group.endIndex < textField.__caretIndex))
+						else if (textField.__showsSelection()
+							&& ((group.startIndex <= textField.__caretIndex && group.endIndex >= textField.__caretIndex)
+								|| (group.startIndex <= textField.__selectionIndex && group.endIndex >= textField.__selectionIndex)
+								|| (group.startIndex > textField.__caretIndex && group.endIndex < textField.__selectionIndex)
+								|| (group.startIndex > textField.__selectionIndex && group.endIndex < textField.__caretIndex)))
 						{
 							var selectionStart = Std.int(Math.min(textField.__selectionIndex, textField.__caretIndex));
 							var selectionEnd = Std.int(Math.max(textField.__selectionIndex, textField.__caretIndex));
@@ -393,7 +398,8 @@ class CairoTextField
 
 							if (start != null && end != null)
 							{
-								var selectionHighlightColor = textField.selectionHighlightColor;
+								var inactive = textField.__showsInactiveSelection();
+								var selectionHighlightColor = inactive ? INACTIVE_HIGHLIGHT_COLOR : textField.selectionHighlightColor;
 								var r = ((selectionHighlightColor & 0xFF0000) >>> 16) / 0xFF;
 								var g = ((selectionHighlightColor & 0x00FF00) >>> 8) / 0xFF;
 								var b = (selectionHighlightColor & 0x0000FF) / 0xFF;
@@ -401,7 +407,7 @@ class CairoTextField
 								cairo.rectangle(scrollX + start.x - bounds.x, start.y + scrollY, end.x - start.x, group.height);
 								cairo.fill();
 
-								var selectionTextColor = textField.selectionTextColor;
+								var selectionTextColor = inactive ? INACTIVE_TEXT_COLOR : textField.selectionTextColor;
 								var r = ((selectionTextColor & 0xFF0000) >>> 16) / 0xFF;
 								var g = ((selectionTextColor & 0x00FF00) >>> 8) / 0xFF;
 								var b = (selectionTextColor & 0x0000FF) / 0xFF;

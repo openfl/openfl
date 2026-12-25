@@ -17,6 +17,7 @@ class Tests
 		#if !flash
 		runner.addCase(new TextFieldRestrictTest());
 		#end
+		runner.addCase(new TextFieldSelectionTest());
 		runner.addCase(new TextFieldTest());
 		runner.addCase(new TextFieldTypeTest());
 		runner.addCase(new TextFormatAlignTest());
