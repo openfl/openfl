@@ -68,12 +68,16 @@ class EngineConstantsTest extends EngineTest
 	{
 		assertValue("italic", FontPosture.ITALIC);
 		assertValue("normal", FontPosture.NORMAL);
+		var none:FontPosture = null;
+		assertValue(null, none);
 	}
 
 	public function test_FontWeight()
 	{
 		assertValue("bold", FontWeight.BOLD);
 		assertValue("normal", FontWeight.NORMAL);
+		var none:FontWeight = null;
+		assertValue(null, none);
 	}
 
 	public function test_JustificationStyle()
