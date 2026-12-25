@@ -590,6 +590,13 @@ class DisplayObjectRenderer extends EventDispatcher
 						Rectangle.__pool.release(rect);
 					}
 
+					if (renderer.__type == DOM && displayObject.__cacheBitmap != null)
+					{
+						// Its element is on the page still
+						var domRenderer:DOMRenderer = cast renderer;
+						domRenderer.__renderDrawableClear(displayObject.__cacheBitmap);
+					}
+
 					displayObject.__cacheBitmap = null;
 					displayObject.__cacheBitmapData = null;
 					displayObject.__cacheBitmapData2 = null;
