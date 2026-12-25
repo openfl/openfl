@@ -11,6 +11,7 @@ class Tests
 		runner.addCase(new FontTest());
 		runner.addCase(new FontTypeTest());
 		runner.addCase(new GridFitTypeTest());
+		runner.addCase(new TextAdvanceTest());
 		runner.addCase(new TextFieldAutoSizeTest());
 		#if !flash
 		runner.addCase(new TextFieldRestrictTest());
