@@ -666,6 +666,47 @@ class DisplayObjectTest extends Test
 		Assert.isNull(sprite.root);
 	}
 
+	public function test_transformNaN()
+	{
+		// NaN stays in the property, and draws as a rotation of 0 or a scale of 0
+		var object = new Sprite();
+		object.graphics.beginFill(0xFF0000);
+		object.graphics.drawRect(0, 0, 200, 20);
+		object.rotation = 30;
+		object.rotation = Math.NaN;
+		Assert.isTrue(Math.isNaN(object.rotation));
+		var matrix = object.transform.matrix;
+		Assert.floatEquals(1, matrix.a);
+		Assert.floatEquals(0, matrix.b);
+		Assert.floatEquals(0, matrix.c);
+		Assert.floatEquals(1, matrix.d);
+		Assert.floatEquals(200, object.width);
+
+		object.rotation = 30;
+		object.scaleX = Math.NaN;
+		matrix = object.transform.matrix;
+		Assert.floatEquals(0, matrix.a);
+		Assert.floatEquals(0, matrix.b);
+		Assert.floatEquals(-0.5, matrix.c, 0.001);
+		Assert.floatEquals(0.866, matrix.d, 0.001);
+		object.scaleX = 1;
+		object.scaleY = Math.NaN;
+		matrix = object.transform.matrix;
+		Assert.floatEquals(0.866, matrix.a, 0.001);
+		Assert.floatEquals(0.5, matrix.b, 0.001);
+		Assert.floatEquals(0, matrix.c);
+		Assert.floatEquals(0, matrix.d);
+		object.scaleY = 1;
+
+		var width = object.width;
+		var height = object.height;
+		object.width = Math.NaN;
+		object.height = Math.NaN;
+		Assert.floatEquals(width, object.width);
+		Assert.floatEquals(height, object.height);
+		Assert.floatEquals(1, object.scaleX);
+	}
+
 	public function test_rotation()
 	{
 		var object = new Sprite();
