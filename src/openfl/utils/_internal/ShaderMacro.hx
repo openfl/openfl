@@ -46,6 +46,16 @@ class ShaderMacro
 	}
 	#end
 
+	// Only the exact words are replaced, and drivers may ignore others without an error
+	private static function warnAboutPragma(source:String, type:String, pos:Position):Void
+	{
+		var pragma = ~/#[ \t]*pragma[ \t]*(header|body)\b/;
+		if (pragma.match(stripComments(source)))
+		{
+			Context.warning('"${pragma.matched(0)}" in the $type source is not replaced. Did you mean "#pragma ${pragma.matched(1)}"?', pos);
+		}
+	}
+
 	public static function build():Array<Field>
 	{
 		#if (haxe_ver >= 4.3)
@@ -139,12 +149,14 @@ class ShaderMacro
 			{
 				glFragmentSource = StringTools.replace(glFragmentSource, "#pragma header", glFragmentHeader);
 				glFragmentSource = StringTools.replace(glFragmentSource, "#pragma body", glFragmentBody);
+				warnAboutPragma(glFragmentSource, "fragment", pos);
 			}
 
 			if (glVertexSource != null && glVertexHeader != null && glVertexBody != null)
 			{
 				glVertexSource = StringTools.replace(glVertexSource, "#pragma header", glVertexHeader);
 				glVertexSource = StringTools.replace(glVertexSource, "#pragma body", glVertexBody);
+				warnAboutPragma(glVertexSource, "vertex", pos);
 			}
 
 			var shaderDataFields:Array<Field> = [];
@@ -258,6 +270,8 @@ class ShaderMacro
 
 			if (StringTools.startsWith(name, "gl_"))
 			{
+				position = regex.matchedPos();
+				lastMatch = position.pos + position.len;
 				continue;
 			}
 

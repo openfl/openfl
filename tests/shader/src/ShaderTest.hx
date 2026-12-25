@@ -49,6 +49,54 @@ class ShaderTest extends Test
 		#end
 	}
 
+	#if flash
+	@Ignored
+	#end
+	public function test_filterWithoutSources()
+	{
+		#if !flash
+		// A shader without a vertex shader cannot draw, and does not crash the renderer either
+		var shader = new Shader();
+		@:privateAccess shader.__clearUseArray();
+
+		if (TestDrawing.skip()) return;
+
+		shader = new Shader();
+		shader.glFragmentSource = "void main(void) { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }";
+		var sprite = new openfl.display.Sprite();
+		sprite.graphics.beginFill(0xFF0000);
+		sprite.graphics.drawRect(0, 0, 10, 10);
+		sprite.filters = [new openfl.filters.ShaderFilter(shader)];
+		var container = new openfl.display.Sprite();
+		container.addChild(sprite);
+		Assert.notNull(TestDrawing.draw(container, 10, 10));
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_data_ignoresNamesOfGLSL()
+	{
+		#if !flash
+		var shader = new Shader();
+		shader.glVertexSource = "attribute vec4 gl_Vertex;
+			attribute vec4 openfl_Position;
+			uniform mat4 gl_ModelViewMatrix;
+			uniform mat4 openfl_Matrix;
+
+			void main(void) {
+				gl_Position = openfl_Matrix * openfl_Position;
+			}";
+		shader.glFragmentSource = "uniform float amount;
+			void main(void) { gl_FragColor = vec4(amount); }";
+		Assert.isFalse(Reflect.hasField(shader.data, "gl_Vertex"));
+		Assert.isFalse(Reflect.hasField(shader.data, "gl_ModelViewMatrix"));
+		Assert.isTrue(Reflect.hasField(shader.data, "openfl_Position"));
+		Assert.isTrue(Reflect.hasField(shader.data, "amount"));
+		#end
+	}
+
 	@Ignored
 	public function test_byteCode()
 	{

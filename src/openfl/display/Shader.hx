@@ -270,6 +270,9 @@ class Shader
 
 	@:noCompletion private function __clearUseArray():Void
 	{
+		// a shader without a vertex and a fragment source has no parameters
+		if (__paramBool == null) return;
+
 		for (parameter in __paramBool)
 		{
 			parameter.__useArray = false;
@@ -593,6 +596,8 @@ class Shader
 
 			if (StringTools.startsWith(name, "gl_"))
 			{
+				position = regex.matchedPos();
+				lastMatch = position.pos + position.len;
 				continue;
 			}
 
