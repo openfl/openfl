@@ -277,6 +277,8 @@ import lime.math.Vector2;
 	@:noCompletion private var __instancedArrays:Dynamic;
 	@:noCompletion private var __instanceIDBuffer:GLBuffer;
 	@:noCompletion private var __instanceIDCount:Int = 0;
+	@:noCompletion private var __maxFragmentConstants:Int;
+	@:noCompletion private var __maxVertexConstants:Int;
 	@:noCompletion private var __memoryUsage:Float = 0;
 	@:noCompletion private var __positionScale:Float32Array; // TODO: Better approach?
 	@:noCompletion private var __present:Bool;
@@ -305,13 +307,16 @@ import lime.math.Vector2;
 		gl = __context.webgl;
 		#end
 		__instancedArrays = __getInstancedArrays();
+		__maxVertexConstants = __getMaxConstants(gl.MAX_VERTEX_UNIFORM_VECTORS, 0x8B4A);
+		__maxFragmentConstants = __getMaxConstants(gl.MAX_FRAGMENT_UNIFORM_VECTORS, 0x8B49);
 
 		if (__contextState == null) __contextState = new Context3DState();
 		__state = new Context3DState();
 
 		#if lime
-		__vertexConstants = new Float32Array(4 * 128);
-		__fragmentConstants = new Float32Array(4 * 128);
+		// AGAL has up to 250 and 200. An array of 128 can start at each of the first 128 vertex constants.
+		__vertexConstants = new Float32Array(4 * 256);
+		__fragmentConstants = new Float32Array(4 * 200);
 		__positionScale = new Float32Array([1.0, 1.0, 1.0, 1.0]);
 		#end
 		__programs = new Map<String, Program3D>();
@@ -2257,7 +2262,7 @@ import lime.math.Vector2;
 
 	@:noCompletion private function __dispose():Void
 	{
-		driverInfo += " (Disposed)";
+		driverInfo = "Disposed";
 
 		if (__stage3D != null)
 		{
@@ -3142,11 +3147,23 @@ import lime.math.Vector2;
 		#end
 	}
 
-	// The only difference that a requested profile makes is whether a program may expect instanced drawing
+	// The number of vec4 that a shader can have as uniforms
+	@:noCompletion private function __getMaxConstants(vectors:Int, components:Int):Int
+	{
+		#if (lime && !(js && html5))
+		// OpenGL has the number of vectors from version 4.1 on
+		if (__context.type != OPENGLES) return Std.int(gl.getParameter(components) / 4);
+		#end
+		return gl.getParameter(vectors);
+	}
+
+	// The only difference that a requested profile makes is whether a program may expect instanced drawing, and the 250
+	// and 200 constants of AGAL 3
 	@:noCompletion private function __setProfile(requested:Context3DProfile):Void
 	{
 		var isExtended = requested == STANDARD_EXTENDED || requested == ENHANCED;
-		profile = (isExtended && __instancedArrays != null) ? STANDARD_EXTENDED : STANDARD;
+		var hasConstants = __maxVertexConstants > 250 && __maxFragmentConstants >= 200;
+		profile = (isExtended && hasConstants && __instancedArrays != null) ? STANDARD_EXTENDED : STANDARD;
 	}
 
 	// Get & Set Methods

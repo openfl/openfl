@@ -412,7 +412,7 @@ import lime.utils.BytePointer;
 		// var samplerStates = new Vector<SamplerState> (Context3D.MAX_SAMPLERS);
 		var samplerStates = new Array<SamplerState>();
 
-		var glslVertex = AGALConverter.convertToGLSL(vertexProgram, null);
+		var glslVertex = AGALConverter.convertToGLSL(vertexProgram, null, true, __context.__maxVertexConstants);
 		var glslFragment = AGALConverter.convertToGLSL(fragmentProgram, samplerStates, TextureBase.__usesSeparateAlphaTextures(__context));
 
 		if (Log.level == LogLevel.VERBOSE)

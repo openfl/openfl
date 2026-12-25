@@ -2006,7 +2006,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		if (size > __allocated)
 		{
 			var bytes:Bytes = Bytes.alloc(((size + 1) * 3) >> 1);
-			#if sys
+			// Neko's Bytes.alloc already gives zeros, and its fill writes one byte at a time
+			#if (sys && !neko)
 			bytes.fill(__allocated, bytes.length - __allocated, 0);
 			#end
 

@@ -86,7 +86,8 @@ import openfl.Vector;
 	public function uploadFromByteArray(data:ByteArray, byteArrayOffset:Int, startOffset:Int, count:Int):Void
 	{
 		#if lime
-		__upload(new UInt16Array(data.toArrayBuffer(), byteArrayOffset, count), startOffset, count);
+		var start = __getDataStart(startOffset, count);
+		__upload(new UInt16Array(data.toArrayBuffer(), byteArrayOffset + start * 2, count), startOffset - start, count);
 		#end
 	}
 
@@ -146,12 +147,14 @@ import openfl.Vector;
 			}
 		}
 
+		var start = __getDataStart(startOffset, count);
+
 		for (i in 0...count)
 		{
-			__tempUInt16Array[i] = data[i];
+			__tempUInt16Array[i] = data[start + i];
 		}
 
-		__upload(__tempUInt16Array, startOffset, count);
+		__upload(__tempUInt16Array, startOffset - start, count);
 		#end
 	}
 
@@ -191,13 +194,22 @@ import openfl.Vector;
 			}
 		}
 
+		var start = __getDataStart(startOffset, count);
+
 		for (i in 0...count)
 		{
-			__tempUInt16Array[i] = data[i];
+			__tempUInt16Array[i] = data[start + i];
 		}
 
-		__upload(__tempUInt16Array, startOffset, count);
+		__upload(__tempUInt16Array, startOffset - start, count);
 		#end
+	}
+
+	// A part that goes past the end of the buffer, which AIR refuses with error 3669, is a slice of the data that starts
+	// there, and goes to the start of the buffer. Programs share an array between smaller buffers that way.
+	@:noCompletion private inline function __getDataStart(startOffset:Int, count:Int):Int
+	{
+		return (startOffset + count > __numIndices) ? startOffset : 0;
 	}
 
 	@:noCompletion private function __upload(data:UInt16Array, startOffset:Int, count:Int):Void

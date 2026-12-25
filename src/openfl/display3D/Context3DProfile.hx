@@ -75,7 +75,8 @@ import openfl.utils._internal.NullUtils;
 		from AIR 18.0.
 
 		In OpenFL, `Context3D.profile` is `STANDARD_EXTENDED` if this profile is requested,
-		and the GPU supports instanced drawing.
+		and the GPU supports instanced drawing and the 250 vertex constants and 200 fragment
+		constants of AGAL3. Otherwise it is `STANDARD`.
 	**/
 	public var STANDARD_EXTENDED = 5;
 

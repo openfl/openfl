@@ -222,6 +222,48 @@ class InstancedDrawingTest extends Test
 		#end
 	}
 
+	#if flash
+	@Ignored
+	#end
+	public function test_profile_limits()
+	{
+		#if !flash
+		if (skip()) return;
+
+		// The profile promises the constants of AGAL 3, beside the one that OpenFL adds
+		@:privateAccess
+		{
+			var vertex = context.__maxVertexConstants;
+			var fragment = context.__maxFragmentConstants;
+			Assert.isTrue(vertex > 250);
+			Assert.isTrue(fragment >= 200);
+
+			// Not every version of OpenGL knows these
+			var gl = context.gl;
+			var vectors:Int = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS);
+			if (vectors > 0) Assert.equals(vectors, vertex);
+			vectors = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS);
+			if (vectors > 0) Assert.equals(vectors, fragment);
+			gl.getError();
+
+			function profileWith(vertex:Int, fragment:Int, requested:Context3DProfile):Context3DProfile
+			{
+				context.__maxVertexConstants = vertex;
+				context.__maxFragmentConstants = fragment;
+				context.__setProfile(requested);
+				return context.profile;
+			}
+
+			Assert.isTrue(profileWith(251, 200, STANDARD_EXTENDED) == STANDARD_EXTENDED);
+			Assert.isTrue(profileWith(250, 200, STANDARD_EXTENDED) == STANDARD);
+			Assert.isTrue(profileWith(251, 199, STANDARD_EXTENDED) == STANDARD);
+			Assert.isTrue(profileWith(251, 200, BASELINE) == STANDARD);
+			Assert.isTrue(profileWith(vertex, fragment, STANDARD_EXTENDED) == STANDARD_EXTENDED);
+		}
+		#end
+		Assert.pass();
+	}
+
 	public function test_createVertexBufferForInstances()
 	{
 		if (skip()) return;
@@ -1052,6 +1094,98 @@ class InstancedDrawingTest extends Test
 		Assert.equals("0 1 2 3 8 9", cellNumbers());
 	}
 
+	#if flash
+	@Ignored
+	#end
+	public function test_upload_slices()
+	{
+		// AIR refuses a part that goes past the end of the buffer (error 3669). OpenFL takes the slice of the data that
+		// starts there, so that an array can be shared by smaller buffers.
+		#if !flash
+		if (skip()) return;
+
+		setCells();
+
+		for (method in ["vector", "array", "bytes"])
+		{
+			var slice = context.createIndexBuffer(12);
+			uploadIndices(slice, method, [0, 1, 2, 3, 8, 9], 12, 12);
+			Assert.equals("2 3", drawnQuads(slice));
+			uploadIndices(slice, method, [0, 1, 2, 3, 8, 9], 24, 12);
+			Assert.equals("8 9", drawnQuads(slice));
+			// The part need not start past the end
+			uploadIndices(slice, method, [0, 1, 2, 3, 8, 9], 6, 12);
+			Assert.equals("1 2", drawnQuads(slice));
+			uploadIndices(slice, method, [0, 1, 2, 3, 8, 9], 18, 6);
+			Assert.equals("2 3", drawnQuads(slice));
+			// One that ends with the buffer is a part of it
+			uploadIndices(slice, method, [10], 6, 6);
+			Assert.equals("3 10", drawnQuads(slice));
+			Assert.equals(0, @:privateAccess context.gl.getError());
+		}
+
+		context.setProgram(createProgram(MOVE_WHITE));
+		var offsets:Array<Float> = [0, 0, 0.25, 0, 0.5, 0, 0.75, 0, 0, -0.25, 0.25, -0.25];
+		var bytes = new ByteArray();
+		bytes.endian = Endian.LITTLE_ENDIAN;
+		bytes.writeFloat(9);
+		for (value in offsets)
+		{
+			bytes.writeFloat(value);
+		}
+
+		for (method in 0...3)
+		{
+			var slice = context.createVertexBufferForInstances(2, 2, 1);
+
+			function draw(startVertex:Int, numVertices:Int):String
+			{
+				if (method == 0) slice.uploadFromVector(Vector.ofArray(offsets), startVertex, numVertices);
+				else if (method == 1) slice.uploadFromArray(offsets, startVertex, numVertices);
+				else
+					slice.uploadFromByteArray(bytes, 4, startVertex, numVertices);
+				context.setVertexBufferAt(1, slice, 0, FLOAT_2);
+				return drawInstanced(2);
+			}
+
+			Assert.equals("2,0=FFFFFF 3,0=FFFFFF", draw(2, 2));
+			Assert.equals("0,1=FFFFFF 1,1=FFFFFF", draw(4, 2));
+			Assert.equals("1,0=FFFFFF 2,0=FFFFFF", draw(1, 2));
+			Assert.equals("2,0=FFFFFF 3,0=FFFFFF", draw(3, 1));
+			Assert.equals("0,0=FFFFFF 3,0=FFFFFF", draw(1, 1));
+		}
+		#end
+		Assert.pass();
+	}
+
+	public function test_constants()
+	{
+		if (skip()) return;
+
+		// What AGAL 3 has: 250 constants in a vertex program and 200 in a fragment program
+		var program = context.createProgram();
+		var fragmentProgram = new AGALMiniAssembler().assemble("fragment", "mov ft0, fc0\nadd ft0, ft0, fc199\nmov oc, ft0", 3);
+		context.setProgramConstantsFromArray(VERTEX, 248, [0.25, 0, 0, 0, 0.5, 0, 0, 0]);
+		context.setProgramConstantsFromVector(FRAGMENT, 199, Vector.ofArray([1.0, 0, 0, 1]));
+		context.setProgramConstantsFromArray(FRAGMENT, 0, [0, 0, 1, 0]);
+
+		program.upload(new AGALMiniAssembler().assemble("vertex", "add op, va0, vc249", 3), fragmentProgram);
+		context.setProgram(program);
+		Assert.equals("2,0=FF00FF", drawInstanced(1));
+
+		// The number of a constant from a register. AIR takes offsets up to 127.
+		for (offset in [2, 100, 127])
+		{
+			program = context.createProgram();
+			program.upload(new AGALMiniAssembler().assemble("vertex", "mov vt1, vc1\nadd op, va0, vc[vt1.x+" + offset + "]", 3), fragmentProgram);
+			context.setProgram(program);
+			context.setProgramConstantsFromArray(VERTEX, 1, [248 - offset, 0, 0, 0]);
+			Assert.equals("1,0=FF00FF", drawInstanced(1), "offset " + offset);
+			context.setProgramConstantsFromArray(VERTEX, 1, [249 - offset, 0, 0, 0]);
+			Assert.equals("2,0=FF00FF", drawInstanced(1), "offset " + offset);
+		}
+	}
+
 	public function test_uploadSources()
 	{
 		if (skip()) return;
@@ -1169,7 +1303,9 @@ class InstancedDrawingTest extends Test
 				#end
 
 				other.enableErrorChecking = true;
+				Assert.notEquals("Disposed", other.driverInfo);
 				other.dispose(false);
+				Assert.equals("Disposed", other.driverInfo);
 				#if !flash
 				Assert.isFalse(gl.isBuffer(idBuffer));
 				#end
