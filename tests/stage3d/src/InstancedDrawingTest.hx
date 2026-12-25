@@ -582,6 +582,42 @@ class InstancedDrawingTest extends Test
 		Assert.pass();
 	}
 
+	#if !flash
+	private function frontPixel():String
+	{
+		var gl = @:privateAccess context.gl;
+		context.setRenderToTexture(@:privateAccess context.__frontBufferTexture);
+		@:privateAccess context.__flushGLFramebuffer();
+		var pixel = new lime.utils.UInt8Array(4);
+		gl.readPixels(32, 32, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+		context.setRenderToBackBuffer();
+		return [pixel[0], pixel[1], pixel[2], pixel[3]].join(",");
+	}
+
+	public function test_presentWithoutClear()
+	{
+		if (skip()) return;
+
+		// The picture stays, however often present() is called without a clear() or a draw
+		context.clear(1, 0, 0, 1);
+		context.present();
+		Assert.equals("255,0,0,255", frontPixel());
+		context.present();
+		Assert.equals("255,0,0,255", frontPixel());
+		context.present();
+		Assert.equals("255,0,0,255", frontPixel());
+		context.clear(0, 1, 0, 1);
+		context.present();
+		Assert.equals("0,255,0,255", frontPixel());
+
+		// New buffers have no picture yet
+		context.configureBackBuffer(32, 32, 0, true);
+		context.configureBackBuffer(64, 64, 0, true);
+		context.present();
+		Assert.equals("0,0,0,0", frontPixel());
+	}
+	#end
+
 	public function test_drawTrianglesInstanced_withoutInstances()
 	{
 		if (skip()) return;
