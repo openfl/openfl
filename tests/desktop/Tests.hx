@@ -31,6 +31,7 @@ class Tests
 		runner.addCase(new RemoteNotifierTest());
 		#end
 		#if (sys || air)
+		runner.addCase(new ScreenModeTest());
 		runner.addCase(new ScreenMouseEventTest());
 		#end
 		runner.addCase(new StageFocusTest());

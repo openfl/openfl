@@ -67,6 +67,7 @@ Changelog
 - Added key codes for remote controls and television sets to `Keyboard`, and `KeyboardType`.
 - Added working implementation of `startCachingSamples()`, `getCachedSamples()`, and `stopCachingSamples()` to `GameInputDevice`.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
+- Added `colorDepth` to `ScreenMode`, and the `mode` and `modes` properties of `Screen` when targeting AIR.
 - Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
 - Fixed `videoCodec` on `NetStream`, which was named `videoCode` by mistake. The old name still works, but is deprecated.
