@@ -202,11 +202,13 @@ class Context3DBlendShader
 
 		// What the shader gets is the object's full color at its edges too: they are smoothed afterward
 		if (__frontShader == null) __frontShader = new FrontShader();
+		#if !macro // where shaders do not have the fields of their sources
 		__frontShader.front.input = result;
 		__frontShader.coverage.input = coverage;
 		Context3DShaderRunner.run(context, __frontShader, front.__texture, width, height);
 		__frontShader.front.input = null;
 		__frontShader.coverage.input = null;
+		#end
 
 		var shader = object.__blendShader;
 		shader.__inputBitmapData[0].input = back;
@@ -437,11 +439,13 @@ class Context3DBlendShader
 		context.setBlendFactors(ONE, ZERO);
 
 		parent.setShader(shader);
+		#if !macro
 		shader.back.input = back;
 		shader.coverage.input = coverage;
 		shader.front.input = front;
 		shader.result.input = result;
 		shader.isGroup.value = [parent.__isGroup];
+		#end
 
 		var worldTransform = parent.__worldTransform;
 		parent.__worldTransform = new Matrix(1, 0, 0, 1, x, y);
@@ -458,10 +462,12 @@ class Context3DBlendShader
 		context.setColorMask(true, true, true, true);
 		parent.__clearShader();
 
+		#if !macro
 		shader.back.input = null;
 		shader.coverage.input = null;
 		shader.front.input = null;
 		shader.result.input = null;
+		#end
 
 		// The next object sets its own blend mode again
 		parent.__blendMode = null;

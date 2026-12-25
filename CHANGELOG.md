@@ -80,6 +80,7 @@ Changelog
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
+- Fixed `BevelFilter` when it is accessed by the macro context.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
 - Fixed `Capabilities.os` starting more than one process on Linux.
