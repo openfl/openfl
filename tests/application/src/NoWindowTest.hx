@@ -28,11 +28,11 @@ class NoWindowTest extends Test
 		var program = Sys.programPath();
 		#end
 
-		// SDL's driver without windows has no OpenGL
+		// SDL's driver without windows has no OpenGL, which a window drawn in software goes without
 		var driver = Sys.getEnv("SDL_VIDEODRIVER");
 		Sys.putEnv("SDL_VIDEODRIVER", "dummy");
 		Sys.putEnv(STARTED, "1");
-		var process = new sys.io.Process(program, []);
+		var process = new sys.io.Process(program, ["--window-hardware=true"]);
 		Sys.putEnv("SDL_VIDEODRIVER", driver != null ? driver : "");
 		Sys.putEnv(STARTED, "");
 
