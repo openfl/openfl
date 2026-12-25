@@ -507,8 +507,8 @@ class Shader
 				+ "#endif\n\n";
 			#end
 
-			var vertex = prefix + glVertexSource;
-			var fragment = prefix + glFragmentSource;
+			var vertex = Program3D.__prependGLSource(prefix, glVertexSource);
+			var fragment = Program3D.__prependGLSource(prefix, glFragmentSource);
 
 			var id = vertex + fragment;
 

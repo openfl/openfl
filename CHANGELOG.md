@@ -142,6 +142,7 @@ Changelog
 - Fixed height of the caret in `TextField`. It is that of the line that it is in, without its leading, instead of that of `defaultTextFormat`.
 - Fixed links to `event:` in `TextField` being opened by the browser too when the DOM renderer is used on HTML5.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
+- Fixed `#version` and `#extension` in the GLSL sources of `Shader` and `Program3D`. The precision that OpenFL adds is placed after them.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed `readUTFBytes()` and `readUTF()` on `ByteArray` for characters that were encoded as surrogates, like Flash.
