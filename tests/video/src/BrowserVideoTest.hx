@@ -516,7 +516,7 @@ class BrowserVideoTest extends Test
 		video.attachNetStream(stream);
 		video.__renderable = true;
 		video.__worldAlpha = 1;
-		video.__worldTransform.setTo(1, 0, 0, 1, 1, 0);
+		video.__renderTransform.setTo(1, 0, 0, 1, 1, 0);
 
 		function draw():String
 		{
@@ -551,6 +551,26 @@ class BrowserVideoTest extends Test
 		Assert.equals("- R R B B -", draw());
 		stream.__picture.element = null;
 		Assert.equals("- - - - - -", draw());
+	}
+
+	public function test_canvasInScrollRect():Void
+	{
+		// The scrollRect of the video and of its parent moves it, whatever the size of its picture
+		var video = new Video(4, 1);
+		video.smoothing = false;
+		stream.play(null);
+		stream.__picture.element = cast createPicture();
+		video.attachNetStream(stream);
+		var parent = new openfl.display.Sprite();
+		parent.addChild(video);
+		for (object in ([video, parent] : Array<DisplayObject>))
+		{
+			object.scrollRect = new Rectangle(1, 0, 2, 1);
+			var bitmapData = new openfl.display.BitmapData(4, 1, true, 0);
+			bitmapData.draw(parent);
+			Assert.equals("FFFF0000 FF0000FF 0 0", [for (x in 0...4) StringTools.hex(bitmapData.getPixel32(x, 0))].join(" "));
+			object.scrollRect = null;
+		}
 	}
 
 	public function test_canvasOfScrollRect():Void
