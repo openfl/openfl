@@ -243,6 +243,7 @@ Changelog
 - Fixed `os` on `Capabilities` starting a new process on Linux every time that it is read.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_.
 - Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.4.0.
+- Updated to Lime 8.4. A warning is displayed for older versions.
 
 9.5.2 (05/13/2026)
 ------------------
