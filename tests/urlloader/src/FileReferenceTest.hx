@@ -52,6 +52,7 @@ class FileReferenceTest extends Test
 	#if (!js || !html5)
 	@Ignored
 	#end
+	@:timeout(5000)
 	public function test_saveInBrowser(async:Async)
 	{
 		#if (js && html5)

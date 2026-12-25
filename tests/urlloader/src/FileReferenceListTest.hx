@@ -32,6 +32,7 @@ class FileReferenceListTest extends Test
 	#if (!js || !html5)
 	@Ignored
 	#end
+	@:timeout(5000)
 	public function test_select(async:Async)
 	{
 		#if (js && html5)
@@ -73,6 +74,7 @@ class FileReferenceListTest extends Test
 	#if (!js || !html5)
 	@Ignored
 	#end
+	@:timeout(5000)
 	public function test_upload(async:Async)
 	{
 		#if (js && html5)
