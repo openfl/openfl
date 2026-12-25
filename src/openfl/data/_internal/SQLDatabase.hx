@@ -42,12 +42,13 @@ private typedef NativeResultSet = Dynamic;
 
 	/**
 		Calls that always fail, each with a message of its own: the only way
-		for a SQL expression to refuse a value.
+		for a SQL expression to refuse a value. Their last argument is still
+		open, for `__convert()` to end it.
 	**/
-	private static inline var FAIL_FRACTION:String = "abs(-9223372036854775808)";
+	private static inline var FAIL_FRACTION:String = "abs(-9223372036854775808";
 
-	private static inline var FAIL_TEXT:String = "like('a', 'b', 'xx')";
-	private static inline var FAIL_DATE:String = "zeroblob(2999999999)";
+	private static inline var FAIL_TEXT:String = "like('a', 'b', 'xx'";
+	private static inline var FAIL_DATE:String = "zeroblob(2999999999";
 
 	public static var isSupported(get, never):Bool;
 
@@ -633,17 +634,21 @@ private typedef NativeResultSet = Dynamic;
 	private function __convert(value:String, affinity:Int):String
 	{
 		var number = "CAST(" + value + " AS NUMERIC)";
+		// Older versions of SQLite call a function that has only constants before the statement runs, needed or not
+		var isNull = "(" + value + " IS NULL))";
+		var failFraction = FAIL_FRACTION + " + " + isNull;
+		var failText = FAIL_TEXT + " || " + isNull;
 		return switch (affinity)
 		{
 			case SQLAffinity.INTEGER:
 				var toInteger = function(value:String) return "CASE WHEN " + value + " = CAST(" + value + " AS INTEGER) THEN CAST(" + value
-					+ " AS INTEGER) ELSE " + FAIL_FRACTION + " END";
+					+ " AS INTEGER) ELSE " + failFraction + " END";
 				"CASE typeof(" + value + ") WHEN 'null' THEN NULL WHEN 'integer' THEN " + value + " WHEN 'real' THEN " + toInteger(value)
-				+ " WHEN 'text' THEN CASE WHEN " + number + " = " + value + " THEN " + toInteger(number) + " ELSE " + FAIL_TEXT + " END ELSE " + FAIL_TEXT
+				+ " WHEN 'text' THEN CASE WHEN " + number + " = " + value + " THEN " + toInteger(number) + " ELSE " + failText + " END ELSE " + failText
 				+ " END";
 			case SQLAffinity.NUMERIC, SQLAffinity.REAL:
-				"CASE typeof(" + value + ") WHEN 'text' THEN CASE WHEN " + number + " = " + value + " THEN " + value + " ELSE " + FAIL_TEXT
-				+ " END WHEN 'blob' THEN " + FAIL_TEXT + " ELSE " + value + " END";
+				"CASE typeof(" + value + ") WHEN 'text' THEN CASE WHEN " + number + " = " + value + " THEN " + value + " ELSE " + failText
+				+ " END WHEN 'blob' THEN " + failText + " ELSE " + value + " END";
 			case SQLAffinity.BOOLEAN:
 				"CASE typeof(" + value + ") WHEN 'null' THEN NULL WHEN 'blob' THEN " + value + " WHEN 'text' THEN " + value + " <> '' ELSE " + value
 				+ " <> 0 END";
@@ -654,6 +659,8 @@ private typedef NativeResultSet = Dynamic;
 				+ value
 				+ ") IS NULL THEN "
 				+ FAIL_DATE
+				+ " + "
+				+ isNull
 				+ " ELSE julianday("
 				+ value
 				+ ") END ELSE "
@@ -1257,7 +1264,7 @@ private typedef NativeResultSet = Dynamic;
 		// comes with the next failure
 		try
 		{
-			__connection.request("SELECT " + FAIL_FRACTION + " AS n");
+			__connection.request("SELECT " + FAIL_FRACTION + ") AS n");
 		}
 		catch (e:Dynamic)
 		{
@@ -1484,17 +1491,20 @@ private typedef NativeResultSet = Dynamic;
 		{
 			var name = names[i];
 			// quote() tells text from a blob and gives an integer in full, both of
-			// which Neko's results lose; a real number has its exact value only as it is
-			var text = "CASE typeof(" + name + ") WHEN 'real' THEN " + name + " ELSE quote(" + name + ") END";
+			// which Neko's results lose; a real number has its exact value only as it is.
+			// Older versions of SQLite quote an integer as an integer, of which Neko
+			// and hxcpp read 32 bits
+			var quoted = "CAST(quote(" + name + ") AS TEXT)";
+			var text = "CASE typeof(" + name + ") WHEN 'real' THEN " + name + " ELSE " + quoted + " END";
 			switch (affinities[i])
 			{
 				// A table of another program may have numbers in a column for text
 				case SQLAffinity.TEXT:
-					text = "CASE WHEN typeof(" + name + ") IN ('integer', 'real') THEN quote(CAST(" + name + " AS TEXT)) ELSE quote(" + name + ") END";
+					text = "CASE WHEN typeof(" + name + ") IN ('integer', 'real') THEN quote(CAST(" + name + " AS TEXT)) ELSE " + quoted + " END";
 				// The default of a column is not converted when it is stored
 				case SQLAffinity.DATE:
-					text = "CASE typeof(" + name + ") WHEN 'real' THEN " + name + " WHEN 'text' THEN ifnull(julianday(" + name + "), quote(" + name
-						+ ")) ELSE quote(" + name + ") END";
+					text = "CASE typeof(" + name + ") WHEN 'real' THEN " + name + " WHEN 'text' THEN ifnull(julianday(" + name + "), " + quoted
+						+ ") ELSE " + quoted + " END";
 				default:
 			}
 			values.push(text + " AS " + name);
