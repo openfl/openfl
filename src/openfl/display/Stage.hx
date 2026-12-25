@@ -2603,11 +2603,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (deltaMode == PIXELS)
 		{
-			__onMouseWheel(Std.int(deltaX * window.scale), Std.int(deltaY * window.scale), deltaMode);
+			__onMouseWheel(deltaX * window.scale, deltaY * window.scale, deltaMode);
 		}
 		else
 		{
-			__onMouseWheel(Std.int(deltaX), Std.int(deltaY), deltaMode);
+			__onMouseWheel(deltaX, deltaY, deltaMode);
 		}
 	}
 
@@ -3858,6 +3858,18 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		var event = MouseEvent.__create(MouseEvent.MOUSE_WHEEL, 0, 0, __mouseX, __mouseY, target.__globalToLocal(targetPoint, targetPoint), target, delta);
 		event.cancelable = true;
+		// The delta of the event has the unit of the browser, and no fractions. Text scrolls by lines in each case
+		event.__wheelDelta = delta;
+		switch (deltaMode)
+		{
+			case PIXELS:
+				// A step of the wheel is 100 pixels, or 3 lines
+				event.__wheelLines = deltaY * 3 / 100;
+			case PAGES:
+				event.__wheelPages = deltaY;
+			default:
+				event.__wheelLines = deltaY;
+		}
 		__dispatchStack(event, stack);
 		if (event.isDefaultPrevented()) window.onMouseWheel.cancel();
 

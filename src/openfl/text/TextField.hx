@@ -753,6 +753,7 @@ class TextField extends InteractiveObject
 	@:noCompletion private var __textEngine:TextEngine;
 	@:noCompletion private var __textFormat:TextFormat;
 	@:noCompletion private var __thickness:Float = 0.0;
+	@:noCompletion private var __wheelRemainder:Float = 0.0;
 	#if (js && html5)
 	@:noCompletion private var __div:DivElement;
 	@:noCompletion private var __renderedOnCanvasWhileOnDOM:Bool = false;
@@ -3699,7 +3700,14 @@ class TextField extends InteractiveObject
 	{
 		if (mouseWheelEnabled)
 		{
-			scrollV = Std.int(Math.min(scrollV - event.delta, maxScrollV));
+			var lines = event.__getWheelLines(bottomScrollV - scrollV + 1);
+
+			// What is less than a line counts for the next event in the same direction
+			if (lines * __wheelRemainder > 0) lines += __wheelRemainder;
+			var wholeLines = Std.int(lines);
+			__wheelRemainder = lines - wholeLines;
+
+			scrollV = Std.int(Math.min(scrollV - wholeLines, maxScrollV));
 		}
 	}
 

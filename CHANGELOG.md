@@ -115,6 +115,7 @@ Changelog
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
 - Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
+- Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.
 - Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.
 - Fixed `save()` on `FileReference` not dispatching `Event.OPEN` and `Event.COMPLETE` on native targets, nor `Event.SELECT` and `Event.OPEN` on HTML5 target.

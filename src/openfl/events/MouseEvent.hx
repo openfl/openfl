@@ -615,6 +615,10 @@ class MouseEvent extends Event
 	@:noCompletion private static var __shiftKey:Bool;
 
 	@:noCompletion private var __updateAfterEventFlag:Bool;
+	// The value that the stage gave to `delta`, and the same as lines, or as pages
+	@:noCompletion private var __wheelDelta:Int = 0;
+	@:noCompletion private var __wheelLines:Float = 0;
+	@:noCompletion private var __wheelPages:Float = 0;
 
 	/**
 		Creates an Event object that contains information about mouse events.
@@ -693,12 +697,22 @@ class MouseEvent extends Event
 		__updateAfterEventFlag = false;
 	}
 
+	// How far the wheel turned in lines, unless a listener has changed `delta`
+	@:noCompletion private function __getWheelLines(linesOfPage:Int):Float
+	{
+		if (delta != __wheelDelta) return delta;
+		return __wheelLines + __wheelPages * linesOfPage;
+	}
+
 	public override function clone():MouseEvent
 	{
 		var event = new MouseEvent(type, bubbles, cancelable, localX, localY, relatedObject, ctrlKey, altKey, shiftKey, buttonDown, delta, commandKey,
 			controlKey, clickCount);
 		event.movementX = movementX;
 		event.movementY = movementY;
+		event.__wheelDelta = __wheelDelta;
+		event.__wheelLines = __wheelLines;
+		event.__wheelPages = __wheelPages;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;
@@ -770,6 +784,9 @@ class MouseEvent extends Event
 		stageY = Math.NaN;
 
 		__updateAfterEventFlag = false;
+		__wheelDelta = 0;
+		__wheelLines = 0;
+		__wheelPages = 0;
 	}
 }
 #else
