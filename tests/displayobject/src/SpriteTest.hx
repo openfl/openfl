@@ -1,6 +1,7 @@
 package;
 
 import openfl.display.Sprite;
+import openfl.media.SoundTransform;
 import utest.Assert;
 import utest.Test;
 
@@ -76,5 +77,20 @@ class SpriteTest extends Test
 		var exists = sprite.stopDrag;
 
 		Assert.notNull(exists);
+	}
+
+	public function test_soundTransform()
+	{
+		var sprite = new Sprite();
+		Assert.notNull(sprite.soundTransform);
+		Assert.equals(1.0, sprite.soundTransform.volume);
+
+		var soundTransform = new SoundTransform(0.5);
+		sprite.soundTransform = soundTransform;
+		Assert.equals(0.5, sprite.soundTransform.volume);
+
+		// the sprite has a copy, which changes only when another one is set
+		soundTransform.volume = 0.25;
+		Assert.equals(0.5, sprite.soundTransform.volume);
 	}
 }

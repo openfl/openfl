@@ -144,6 +144,52 @@ class GraphicsHitTestTest extends Test
 		#end
 	}
 
+	public function test_lineBetweenTwoRectangles()
+	{
+		var sprite = new Sprite();
+		sprite.graphics.lineStyle(10, 0xFF0000);
+		sprite.graphics.drawRect(10, 10, 20, 20);
+		sprite.graphics.moveTo(30, 20);
+		sprite.graphics.lineTo(70, 20);
+		sprite.graphics.drawRect(70, 10, 20, 20);
+
+		Assert.isTrue(hitTest(sprite, 50, 20));
+		Assert.isTrue(hitTest(sprite, 10, 20));
+		Assert.isTrue(hitTest(sprite, 90, 20));
+		Assert.isFalse(hitTest(sprite, 20, 20));
+		Assert.isFalse(hitTest(sprite, 50, 28));
+	}
+
+	public function test_outlineOfFilledCurve()
+	{
+		var sprite = new Sprite();
+		sprite.graphics.lineStyle(10, 0xFF0000);
+		sprite.graphics.beginFill(0x0000FF);
+		sprite.graphics.moveTo(20, 60);
+		sprite.graphics.lineTo(80, 60);
+		sprite.graphics.curveTo(50, 0, 20, 60);
+		sprite.graphics.endFill();
+
+		// the outline, on both of its sides
+		Assert.isTrue(hitTest(sprite, 50, 63));
+		Assert.isTrue(hitTest(sprite, 50, 28));
+		Assert.isTrue(hitTest(sprite, 50, 50));
+		Assert.isFalse(hitTest(sprite, 25, 30));
+	}
+
+	public function test_lineStylesInOneOutline()
+	{
+		var sprite = new Sprite();
+		sprite.graphics.lineStyle(10, 0xFF0000);
+		sprite.graphics.moveTo(10, 10);
+		sprite.graphics.lineTo(50, 10);
+		sprite.graphics.lineGradientStyle(LINEAR, [0xFF0000, 0x0000FF], [1, 1], [0, 255]);
+		sprite.graphics.lineTo(90, 10);
+
+		Assert.isTrue(hitTest(sprite, 30, 12));
+		Assert.isTrue(hitTest(sprite, 70, 12));
+	}
+
 	#if (lime_cffi && !html5 && !flash)
 	public function test_sameAnswersAsReplayingTheCommands()
 	{

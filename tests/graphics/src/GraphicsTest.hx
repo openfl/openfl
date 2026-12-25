@@ -11,8 +11,13 @@ import openfl.display.LineScaleMode;
 import openfl.display.JointStyle;
 import openfl.display.Sprite;
 import openfl.geom.Matrix;
+import openfl.Vector;
+import openfl.geom.Rectangle;
 import utest.Assert;
 import utest.Test;
+#if !flash
+import openfl.display._internal.Context3DGraphics;
+#end
 
 @:access(openfl.display.Graphics)
 class GraphicsTest extends Test
@@ -713,4 +718,148 @@ class GraphicsTest extends Test
 			Assert.equals (hex (0xFFFFFF), hex (pixel3));
 
 	}*/
+
+	public function test_bitmapFillWithScale9GridAwayFromOrigin()
+	{
+		// The texture starts at 0, 0, wherever the shape does
+		var tile = new BitmapData(20, 20, false, 0);
+		for (x in 0...20)
+		{
+			for (y in 0...20)
+			{
+				tile.setPixel(x, y, (x * 12) << 16 | (y * 12) << 8);
+			}
+		}
+
+		var shape = new Shape();
+		shape.graphics.beginBitmapFill(tile);
+		shape.graphics.drawRect(10, 20, 40, 40);
+		shape.graphics.endFill();
+		shape.scale9Grid = new Rectangle(20, 30, 20, 20);
+		shape.scaleX = shape.scaleY = 2;
+		var sprite = new Sprite();
+		sprite.addChild(shape);
+
+		var bitmapData = new BitmapData(120, 140, false, 0xFFFFFF);
+		bitmapData.draw(sprite);
+
+		// the values of AIR 32
+		var pixel = bitmapData.getPixel(22, 60);
+		Assert.isTrue(Math.abs((pixel >> 16) - 11 * 12) <= 6);
+		Assert.isTrue(Math.abs(((pixel >> 8) & 0xFF) - 10 * 12) <= 6);
+		pixel = bitmapData.getPixel(42, 80);
+		Assert.isTrue(Math.abs((pixel >> 16) - 1 * 12) <= 6);
+		Assert.isTrue(Math.abs(((pixel >> 8) & 0xFF) - 0 * 12) <= 6);
+	}
+
+	public function test_lineBitmapStyleKeepsItsMatrix()
+	{
+		// 10 red columns, then 10 blue ones
+		var tile = new BitmapData(20, 20, false, 0xFF0000);
+		tile.fillRect(new Rectangle(10, 0, 10, 20), 0x0000FF);
+
+		var shape = new Shape();
+		shape.graphics.lineStyle(10);
+		shape.graphics.lineBitmapStyle(tile, new Matrix(1, 0, 0, 1, 0, 0));
+		shape.graphics.beginBitmapFill(tile, new Matrix(1, 0, 0, 1, 10, 0));
+		shape.graphics.drawRect(10, 10, 80, 80);
+		shape.graphics.endFill();
+
+		var bitmapData = new BitmapData(100, 100, false, 0xFFFFFF);
+		bitmapData.draw(shape);
+
+		// the line has the red columns where the fill has the blue ones
+		Assert.equals(0xFF0000, bitmapData.getPixel(45, 10));
+		Assert.equals(0x0000FF, bitmapData.getPixel(45, 50));
+		Assert.equals(0x0000FF, bitmapData.getPixel(55, 10));
+		Assert.equals(0xFF0000, bitmapData.getPixel(55, 50));
+	}
+
+	public function test_lineToTheSamePoint()
+	{
+		var shape = new Shape();
+		shape.graphics.lineStyle(10, 0xFF0000);
+		shape.graphics.moveTo(60, 20);
+		shape.graphics.lineTo(70, 20);
+		shape.graphics.moveTo(20, 20);
+		shape.graphics.lineTo(20, 20);
+
+		var bitmapData = new BitmapData(100, 40, false, 0xFFFFFF);
+		bitmapData.draw(shape);
+
+		Assert.equals(0xFF0000, bitmapData.getPixel(65, 20));
+		Assert.equals(0xFFFFFF, bitmapData.getPixel(20, 20));
+	}
+
+	#if !flash
+	public function test_drawRectWithoutANumber()
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(0, 0, Math.NaN, 10);
+		shape.graphics.drawRect(5, 5, 10, 10);
+		Assert.equals(15.0, shape.width);
+		Assert.equals(15.0, shape.height);
+	}
+
+	@:access(openfl.display._internal.Context3DGraphics)
+	public function test_drawnOnTheGPU()
+	{
+		var triangles = Vector.ofArray([0.0, 0, 10, 0, 0, 10]);
+		var bitmapData = new BitmapData(4, 4);
+
+		function isCompatible(draw:Graphics->Void):Bool
+		{
+			var shape = new Shape();
+			draw(shape.graphics);
+			return @:privateAccess Context3DGraphics.isCompatible(shape.graphics);
+		}
+
+		// any number of quads, triangles and rectangles in one fill
+		Assert.isTrue(isCompatible(function(graphics)
+		{
+			graphics.beginBitmapFill(bitmapData);
+			graphics.drawTriangles(triangles);
+			graphics.drawTriangles(triangles);
+			graphics.drawQuads(Vector.ofArray([0.0, 0, 4, 4]));
+			graphics.drawQuads(Vector.ofArray([0.0, 0, 4, 4]));
+			graphics.drawRect(0, 0, 10, 10);
+			graphics.endFill();
+		}));
+
+		// rectangles that intersect cut each other out, which the GPU doesn't do
+		function drawRects(graphics:Graphics, overlap:Bool)
+		{
+			graphics.beginFill(0xFF0000);
+			for (i in 0...100)
+			{
+				graphics.drawRect((i % 10) * 10, Std.int(i / 10) * 10, 10, 10);
+			}
+			if (overlap) graphics.drawRect(5, 5, 2, 2);
+			graphics.endFill();
+		}
+		Assert.isTrue(isCompatible(function(graphics) drawRects(graphics, false)));
+		Assert.isFalse(isCompatible(function(graphics) drawRects(graphics, true)));
+
+		// clearing the line changes nothing, and the commands after it are read rightly
+		Assert.isFalse(isCompatible(function(graphics)
+		{
+			graphics.lineStyle();
+			drawRects(graphics, true);
+		}));
+		Assert.isFalse(isCompatible(function(graphics)
+		{
+			graphics.lineStyle();
+			graphics.beginFill(0xFF0000);
+			graphics.lineStyle(4, 0x00FF00);
+			graphics.drawRect(0, 0, 10, 10);
+		}));
+		Assert.isFalse(isCompatible(function(graphics)
+		{
+			graphics.beginBitmapFill(bitmapData);
+			graphics.lineStyle(4, 0x00FF00);
+			graphics.drawRect(0, 0, 10, 10);
+		}));
+	}
+	#end
 }
