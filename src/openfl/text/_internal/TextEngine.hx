@@ -1,6 +1,7 @@
 package openfl.text._internal;
 
 #if !flash
+import haxe.io.Path;
 import haxe.Timer;
 import openfl.display3D._internal.GLTexture;
 import openfl.utils._internal.Log;
@@ -208,6 +209,7 @@ class TextEngine
 	}
 
 	#if (lime_cffi && !(js && html5))
+	private static var __applicationFonts:Map<String, Font> = new Map();
 	private static var __missingFontFiles:Map<String, Bool> = new Map();
 	#end
 
@@ -235,6 +237,8 @@ class TextEngine
 		if (name != null && name.indexOf(":/") == -1) name = null;
 		#end
 
+		if (name != null && __applicationFonts.exists(name)) return __applicationFonts.get(name);
+
 		// Try a name that is not a font file once, since each attempt starts FreeType again, and
 		// text using that name is laid out and rendered often. A file may have been made since
 		if (name != null
@@ -245,6 +249,20 @@ class TextEngine
 		}
 
 		var font = Font.fromFile(name);
+
+		if (font == null && name != null && !Path.isAbsolute(name))
+		{
+			// A program is not always started from its own directory
+			var directory = System.applicationDirectory;
+
+			if (directory != null && directory != "")
+			{
+				font = Font.fromFile(Path.join([directory, name]));
+
+				// Its own path is another than the name that text formats have
+				if (font != null) __applicationFonts[name] = font;
+			}
+		}
 
 		if (font != null)
 		{
@@ -526,6 +544,17 @@ class TextEngine
 		if (fontSet == null) return null;
 
 		return fontSet.getFont(bold, italic);
+	}
+
+	/**
+		The height of the caret in the line of a group, which is that of the line without its leading
+	**/
+	public function getCaretHeight(group:TextLayoutGroup):Float
+	{
+		// The empty last line of a field that is not edited has no measurements
+		if (group.lineIndex >= lineAscents.length) return group.ascent + group.descent;
+
+		return lineAscents[group.lineIndex] + lineDescents[group.lineIndex];
 	}
 
 	public static function getFormatHeight(format:TextFormat):Float
@@ -913,6 +942,10 @@ class TextEngine
 
 		if (text == null || text == "") return;
 
+		#if !openfl_disable_text_measurement_cache
+		__shapeCache.trim();
+		#end
+
 		var rangeIndex = -1;
 		var formatRange:TextFormatRange = null;
 		var font:Font = null;
@@ -1058,8 +1091,10 @@ class TextEngine
 				__textLayout.autoHint = autoHint;
 				__textLayout.embedded = embedFonts;
 
+				#if !openfl_disable_text_measurement_cache
 				// What was measured before has other widths
 				__shapeCache = new ShapeCache();
+				#end
 			}
 
 			// __textLayout.direction = RIGHT_TO_LEFT;

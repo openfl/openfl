@@ -10,6 +10,7 @@ class Tests
 		runner.addCase(new EventDispatcherTest());
 		runner.addCase(new EventPhaseTest());
 		runner.addCase(new EventTest());
+		runner.addCase(new IMEEventTest());
 		runner.addCase(new NetDataEventTest());
 		runner.addCase(new NetFilterEventTest());
 		runner.addCase(new ProgressEventTest());

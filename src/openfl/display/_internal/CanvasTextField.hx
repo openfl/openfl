@@ -24,6 +24,10 @@ import js.Browser;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class CanvasTextField
 {
+	// The selection of a text field without the focus, as Flash shows it with alwaysShowSelection
+	private static inline var INACTIVE_HIGHLIGHT_COLOR:Int = 0xD4D4D4;
+	private static inline var INACTIVE_TEXT_COLOR:Int = 0x000000;
+
 	#if (js && html5)
 	private static var context:CanvasRenderingContext2D;
 	private static var clearRect:Null<Bool>;
@@ -277,19 +281,18 @@ class CanvasTextField
 										- textField.scrollH
 										- bounds.x,
 										scrollY
-										+ TextEngine.getFormatHeight(textField.defaultTextFormat)
+										+ textEngine.getCaretHeight(group)
 										- 1
 										- bounds.y);
 									context.stroke();
 									context.closePath();
-
-									// context.fillRect (group.offsetX + advance - textField.scrollH, scrollY + 2, 1, TextEngine.getFormatHeight (textField.defaultTextFormat) - 1);
 								}
 							}
-							else if ((group.startIndex <= textField.__caretIndex && group.endIndex >= textField.__caretIndex)
-								|| (group.startIndex <= textField.__selectionIndex && group.endIndex >= textField.__selectionIndex)
-								|| (group.startIndex > textField.__caretIndex && group.endIndex < textField.__selectionIndex)
-								|| (group.startIndex > textField.__selectionIndex && group.endIndex < textField.__caretIndex))
+							else if (textField.__showsSelection()
+								&& ((group.startIndex <= textField.__caretIndex && group.endIndex >= textField.__caretIndex)
+									|| (group.startIndex <= textField.__selectionIndex && group.endIndex >= textField.__selectionIndex)
+									|| (group.startIndex > textField.__caretIndex && group.endIndex < textField.__selectionIndex)
+									|| (group.startIndex > textField.__selectionIndex && group.endIndex < textField.__caretIndex)))
 							{
 								var selectionStart = Std.int(Math.min(textField.__selectionIndex, textField.__caretIndex));
 								var selectionEnd = Std.int(Math.max(textField.__selectionIndex, textField.__caretIndex));
@@ -325,9 +328,13 @@ class CanvasTextField
 
 								if (start != null && end != null)
 								{
-									context.fillStyle = "#" + StringTools.hex(textField.selectionHighlightColor & 0xFFFFFF, 6);
+									var inactive = textField.__showsInactiveSelection();
+									var highlightColor = inactive ? INACTIVE_HIGHLIGHT_COLOR : textField.selectionHighlightColor;
+									var textColor = inactive ? INACTIVE_TEXT_COLOR : textField.selectionTextColor;
+
+									context.fillStyle = "#" + StringTools.hex(highlightColor & 0xFFFFFF, 6);
 									context.fillRect(start.x + scrollX - bounds.x, start.y + scrollY, end.x - start.x, group.height);
-									context.fillStyle = "#" + StringTools.hex(textField.selectionTextColor & 0xFFFFFF, 6);
+									context.fillStyle = "#" + StringTools.hex(textColor & 0xFFFFFF, 6);
 
 									// TODO: fill only once
 
@@ -407,7 +414,10 @@ class CanvasTextField
 						context.strokeStyle = "#" + StringTools.hex(textField.defaultTextFormat.color & 0xFFFFFF, 6);
 						context.moveTo(scrollX + 2.5, scrollY + 2.5);
 						context.lineWidth = 1;
-						context.lineTo(scrollX + 2.5, scrollY + TextEngine.getFormatHeight(textField.defaultTextFormat) - 1);
+						context.lineTo(scrollX + 2.5, scrollY
+							+ TextEngine.getFormatHeight(textField.defaultTextFormat)
+							- textField.defaultTextFormat.leading
+							- 1);
 						context.stroke();
 						context.closePath();
 					}

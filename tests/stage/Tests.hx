@@ -6,6 +6,9 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		#if (!flash && lime)
+		runner.addCase(new CompositionTest());
+		#end
 		runner.addCase(new FullScreenEventTest());
 		runner.addCase(new SoftKeyboardTest());
 		runner.addCase(new StageAlignTest());
