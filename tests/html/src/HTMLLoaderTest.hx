@@ -163,6 +163,9 @@ class HTMLLoaderTest extends Test
 
 	public function test_children()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		var loader = new HTMLLoader();
 		var child = new Sprite();
 		Lib.current.addChild(loader);

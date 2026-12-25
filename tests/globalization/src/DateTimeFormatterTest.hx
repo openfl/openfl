@@ -1169,6 +1169,9 @@ class DateTimeFormatterTest extends Test
 
 	public function test_getAvailableLocaleIDNames()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		var names = DateTimeFormatter.getAvailableLocaleIDNames();
 		for (row in LOCALES)
 		{
@@ -1180,6 +1183,9 @@ class DateTimeFormatterTest extends Test
 
 	public function test_format_locales()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		for (row in LOCALES)
 		{
 			var formatter = new DateTimeFormatter(row[0]);
@@ -1197,6 +1203,9 @@ class DateTimeFormatterTest extends Test
 
 	public function test_getMonthNames()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		for (row in LOCALES)
 		{
 			var formatter = new DateTimeFormatter(row[0]);
@@ -1213,6 +1222,9 @@ class DateTimeFormatterTest extends Test
 
 	public function test_getWeekdayNames()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		for (row in LOCALES)
 		{
 			var formatter = new DateTimeFormatter(row[0]);
@@ -1241,6 +1253,9 @@ class DateTimeFormatterTest extends Test
 
 	public function test_getFirstWeekday()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		for (row in LOCALES)
 		{
 			Assert.equals(Std.parseInt(row[13]), new DateTimeFormatter(row[0]).getFirstWeekday(), row[0]);
@@ -1267,6 +1282,9 @@ class DateTimeFormatterTest extends Test
 
 	public function test_setDateTimePattern_inLocales()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		for (row in IN_LOCALES)
 		{
 			Assert.equals(row[2], write(row[1], first, row[0]), row[0] + " " + row[1]);
@@ -1447,6 +1465,9 @@ class DateTimeFormatterTest extends Test
 	// a date of Neko and HashLink is always one
 	public function test_format_noDate()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		var formatter = new DateTimeFormatter("en-US");
 		var date = Date.fromTime(Math.NaN);
 		Assert.equals("", formatter.format(date));

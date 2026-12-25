@@ -103,6 +103,9 @@ class RegExpStringTest extends Test
 
 	public function test_search()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		var str = "mtchablematmatmat";
 		Assert.equals(8, search(str, new RegExp("mat", "")));
 		var re = new RegExp("MA*T|a[a-z]*e", "i");
@@ -282,6 +285,9 @@ class RegExpStringTest extends Test
 
 	public function test_codePoints()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		// AIR 32: UTF-16 code units, the characters a RegExp reads there, and the UTF-8 bytes they take. A lone surrogate
 		// reads as U+FFFD; the strings of Neko and HashLink hold none, and are given U+FFFD itself.
 		var cases = [

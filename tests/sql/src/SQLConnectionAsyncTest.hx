@@ -366,14 +366,17 @@ class SQLConnectionAsyncTest extends SQLTest
 				{
 					Assert.isNull(statement.getResult());
 				}
-				// nobody is told
+				// nobody is told, but what is next waits for it
 				connection.analyze(null, new Responder(null, null));
-				connection.deanalyze(__getResponder());
-			}
+				__add("select a from t").execute(-1, __getResponder());
+			},
+			// AIR throws an error if it is still analyzing, in a transaction of its own
+			function() connection.deanalyze(__getResponder())
 		], [
 			"result null 0 0 true", "insert t 1", "result null 1 1 true", "result [{a: 5}] 0 0 true",
 			"status SQLError 3115 2036 no such column: 'b' [b]", "result begin", "result commit",
-			"status SQLError 3115 2408 no such database: 'nosuch' [nosuch]", "result cancel", "result deanalyze"
+			"status SQLError 3115 2408 no such database: 'nosuch' [nosuch]", "result cancel",
+			"result [{a: 5}] 0 0 true", "result deanalyze"
 		], async);
 	}
 

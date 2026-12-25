@@ -1500,7 +1500,17 @@ class StageWebViewTest extends Test
 			condition = null;
 			var step = steps.shift();
 			if (steps.length > 0) isWaiting = true;
-			step();
+			try
+			{
+				step();
+			}
+			catch (error:Dynamic)
+			{
+				// AIR would show it in a window, and wait
+				Assert.fail("the step before the last " + steps.length + " threw " + error);
+				isWaiting = false;
+				steps = [];
+			}
 
 			if (steps.length == 0)
 			{

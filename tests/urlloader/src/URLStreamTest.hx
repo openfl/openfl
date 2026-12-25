@@ -54,6 +54,9 @@ class URLStreamTest extends Test
 		timer.start();
 	}
 
+	// Older versions of Haxe leave out the reading of a property whose value nobody takes
+	private static function read(value:Dynamic):Void {}
+
 	private function errorID(call:Void->Void):Int
 	{
 		try
@@ -144,7 +147,7 @@ class URLStreamTest extends Test
 	{
 		#if flash
 		Assert.equals(2029, errorID(function() stream.close()));
-		Assert.equals(2029, errorID(function() stream.bytesAvailable));
+		Assert.equals(2029, errorID(function() read(stream.bytesAvailable)));
 		Assert.equals(2029, errorID(function() stream.readObject()));
 		#else
 		// These three have never thrown an error in OpenFL

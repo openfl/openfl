@@ -179,7 +179,9 @@ class ClipboardDataTest extends Test
 		eachClipboard(function(clipboard)
 		{
 			var richText = bytes("{\\rtf1 hi}");
-			Assert.isTrue(clipboard.setData(ClipboardFormats.RICH_TEXT_FORMAT, richText));
+			// Haxe 3 would make haxe.io.Bytes of it
+			var data = #if (flash && !haxe4) (richText : ByteArrayData) #else richText #end;
+			Assert.isTrue(clipboard.setData(ClipboardFormats.RICH_TEXT_FORMAT, data));
 			richText.position = 0;
 			richText.writeUTFBytes("changed");
 

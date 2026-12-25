@@ -636,6 +636,9 @@ class CollatorTest extends Test
 
 	public function test_compare_likeAir()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		for (row in COMPARISONS.concat(RULES))
 		{
 			var fields = row.split("|");

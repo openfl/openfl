@@ -131,6 +131,9 @@ class NetConnectionCallTest extends Test
 		return version + headers + StringTools.hex(messages.length, 4) + messages.join("");
 	}
 
+	// Older versions of Haxe leave out the reading of a property whose value nobody takes
+	private static function read(value:Dynamic):Void {}
+
 	private function errorID(call:Void->Void):Int
 	{
 		try
@@ -560,7 +563,7 @@ class NetConnectionCallTest extends Test
 		Assert.equals(0, log.length);
 		Assert.isFalse(connection.connected);
 		Assert.equals(URI, connection.uri);
-		Assert.equals(2126, errorID(function() connection.protocol));
+		Assert.equals(2126, errorID(function() read(connection.protocol)));
 
 		connection.connect(URI + "/2");
 		Assert.equals("NetConnection.Connect.Closed status", log.join(","));

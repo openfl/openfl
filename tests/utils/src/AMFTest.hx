@@ -258,6 +258,9 @@ class AMFTest extends Test
 
 	public function test_write_vectors()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		checkWrites("0300056669786564010000066c656e677468004008000000000000000130003ff000000000000000013100c000000000000000000132004008000000000000000009",
 			vectorOf("0d070000000001fffffffe00000003", "10070001040104fffffffe0403"), Vector.ofArray([1, -2, 3]));
 		var fixed = Vector.ofArray([0, 0]);
@@ -618,10 +621,12 @@ class AMFTest extends Test
 	{
 		// AIR writes the members in an order of its own
 		var bytes = write(AMF3, new AMFTwo());
-		// a private variable of Haxe's is a public one to AIR
-		Assert.equals(#if flash "0a330d616c2e54776f" #else "0a230d616c2e54776f" #end, bytes.substr(0, 18));
+		// a private variable of Haxe's is a public one to AIR, though not of Haxe 3's
+		Assert.equals(#if (flash && haxe4) "0a330d616c2e54776f" #else "0a230d616c2e54776f" #end, bytes.substr(0, 18));
 		Assert.isTrue(bytes.indexOf("0376") != -1);
+		#if (!flash || haxe4)
 		Assert.isTrue(bytes.indexOf("0370") != -1);
+		#end
 		Assert.equals(-1, bytes.indexOf("0372")); // read-only
 		#if !flash
 		Assert.equals(-1, bytes.indexOf("5f")); // private
@@ -959,6 +964,7 @@ class AMFTest extends Test
 		Assert.equals("06076162630607616263", toHex(bytes));
 	}
 
+	#if (!flash || haxe4) // AIR does not take a class of Haxe 3 for an IDynamicPropertyWriter
 	public function test_dynamicPropertyWriter()
 	{
 		var calls = 0;
@@ -1012,6 +1018,7 @@ class AMFTest extends Test
 		});
 		Assert.equals(78, errorID(function() write(AMF3, {})));
 	}
+	#end
 
 	public function test_read_simple()
 	{
@@ -1978,6 +1985,7 @@ class AMFThrows
 	}
 }
 
+#if (!flash || haxe4)
 class AMFPropertyWriter implements IDynamicPropertyWriter
 {
 	private var write:Dynamic->IDynamicPropertyOutput->Void;
@@ -1992,6 +2000,7 @@ class AMFPropertyWriter implements IDynamicPropertyWriter
 		write(object, output);
 	}
 }
+#end
 
 class AMFExternalPlain implements IExternalizable
 {

@@ -159,6 +159,9 @@ class SharedObjectTest extends Test
 		}
 	}
 
+	// Older versions of Haxe leave out the reading of a property whose value nobody takes
+	private static function read(value:Dynamic):Void {}
+
 	public function test_flush_AMF()
 	{
 		var sharedObject = SharedObject.getLocal("flush-amf");
@@ -170,7 +173,7 @@ class SharedObjectTest extends Test
 		sharedObject.data.a = new SharedObjectExternal();
 		#if flash
 		Assert.raises(function() sharedObject.flush());
-		Assert.raises(function() sharedObject.size);
+		Assert.raises(function() read(sharedObject.size));
 		#else
 		// OpenFL has never thrown an error
 		Assert.isTrue(sharedObject.flush() == FLUSHED);

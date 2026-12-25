@@ -591,7 +591,12 @@ class LocalConnectionTest extends Test
 			Assert.equals("from the method", (errors[0].error : Error).message);
 			Assert.equals(0, errors[0].errorID);
 			Assert.equals("Error #2095: flash.net.LocalConnection was unable to invoke callback text.", errors[1].text);
+			#if flash
+			// Haxe 4.1 throws an Error with the text there
+			Assert.isTrue(["a text", "Error: a text"].indexOf(Std.string(errors[1].error)) != -1);
+			#else
 			Assert.equals("a text", errors[1].error);
+			#end
 		});
 	}
 

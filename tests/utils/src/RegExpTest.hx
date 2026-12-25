@@ -302,6 +302,9 @@ class RegExpTest extends Test
 
 	public function test_indexesCountCodePoints()
 	{
+		#if flash
+		if (AirVersion.isAnother()) return;
+		#end
 		var emoji = "\u{1F600}";
 		// AIR 32 gives index 1 and lastIndex 2 after the emoji
 		var result:Dynamic = new RegExp("a").exec(emoji + "a");
