@@ -480,6 +480,8 @@ class Shader
 			__glSourceDirty = false;
 			program = null;
 
+			__resetGLData();
+
 			__inputBitmapData = new Array();
 			__paramBool = new Array();
 			__paramFloat = new Array();
@@ -581,6 +583,32 @@ class Shader
 		}
 	}
 
+	// Whether one of the sources has declared this name already since __initGL() began
+	@:noCompletion private function __hasGLData(name:String):Bool
+	{
+		for (input in __inputBitmapData)
+		{
+			if (input.name == name) return true;
+		}
+
+		for (parameter in __paramBool)
+		{
+			if (parameter.name == name) return true;
+		}
+
+		for (parameter in __paramFloat)
+		{
+			if (parameter.name == name) return true;
+		}
+
+		for (parameter in __paramInt)
+		{
+			if (parameter.name == name) return true;
+		}
+
+		return false;
+	}
+
 	@:noCompletion private function __processGLData(source:String, storageType:String):Void
 	{
 		var lastMatch = 0, position, regex, name, type;
@@ -610,9 +638,16 @@ class Shader
 
 			var isUniform = (storageType == "uniform");
 
-			if (StringTools.startsWith(type, "sampler"))
+			// Programs hold on to inputs and parameters, so those that the last source had too go on with their values
+			var previous:Dynamic = Reflect.field(__data, name);
+
+			if (__hasGLData(name))
 			{
-				var input = new ShaderInput<BitmapData>();
+				// Both sources may declare it, or more than one branch of an #if: the first one counts
+			}
+			else if (StringTools.startsWith(type, "sampler"))
+			{
+				var input:ShaderInput<BitmapData> = (previous is ShaderInput) ? cast previous : new ShaderInput<BitmapData>();
 				input.name = name;
 				input.__isUniform = isUniform;
 				__inputBitmapData.push(input);
@@ -626,10 +661,9 @@ class Shader
 					default:
 				}
 
-				Reflect.setField(__data, name, input);
-				if (__isGenerated) Reflect.setField(this, name, input);
+				__setGLData(name, input);
 			}
-			else if (!Reflect.hasField(__data, name) || Reflect.field(__data, name) == null)
+			else
 			{
 				var parameterType:ShaderParameterType = switch (type)
 				{
@@ -675,10 +709,13 @@ class Shader
 					default: 1;
 				}
 
+				// The type is null for one that Flash does not have, and for an input, which has no length
+				var isSameType = Reflect.field(previous, "type") == parameterType && Reflect.field(previous, "__length") != null;
+
 				switch (parameterType)
 				{
 					case BOOL, BOOL2, BOOL3, BOOL4:
-						var parameter = new ShaderParameter<Bool>();
+						var parameter:ShaderParameter<Bool> = isSameType ? cast previous : new ShaderParameter<Bool>();
 						parameter.name = name;
 						parameter.type = parameterType;
 						parameter.__arrayLength = arrayLength;
@@ -692,11 +729,10 @@ class Shader
 							__hasColorTransform = parameter;
 						}
 
-						Reflect.setField(__data, name, parameter);
-						if (__isGenerated) Reflect.setField(this, name, parameter);
+						__setGLData(name, parameter);
 
 					case INT, INT2, INT3, INT4:
-						var parameter = new ShaderParameter<Int>();
+						var parameter:ShaderParameter<Int> = isSameType ? cast previous : new ShaderParameter<Int>();
 						parameter.name = name;
 						parameter.type = parameterType;
 						parameter.__arrayLength = arrayLength;
@@ -704,11 +740,10 @@ class Shader
 						parameter.__isUniform = isUniform;
 						parameter.__length = length;
 						__paramInt.push(parameter);
-						Reflect.setField(__data, name, parameter);
-						if (__isGenerated) Reflect.setField(this, name, parameter);
+						__setGLData(name, parameter);
 
 					default:
-						var parameter = new ShaderParameter<Float>();
+						var parameter:ShaderParameter<Float> = isSameType ? cast previous : new ShaderParameter<Float>();
 						parameter.name = name;
 						parameter.type = parameterType;
 						parameter.__arrayLength = arrayLength;
@@ -735,13 +770,70 @@ class Shader
 							}
 						}
 
-						Reflect.setField(__data, name, parameter);
-						if (__isGenerated) Reflect.setField(this, name, parameter);
+						__setGLData(name, parameter);
 				}
 			}
 
 			position = regex.matchedPos();
 			lastMatch = position.pos + position.len;
+		}
+	}
+
+	// Forgets what the last source had. It stays in the data, as programs may still set it, and as the next source may
+	// have it again.
+	@:noCompletion private function __resetGLData():Void
+	{
+		__alpha = null;
+		__bitmap = null;
+		__colorMultiplier = null;
+		__colorOffset = null;
+		__hasColorTransform = null;
+		__matrix = null;
+		__position = null;
+		__texture = null;
+		__textureCoord = null;
+		__textureSize = null;
+
+		if (__paramBool == null) return;
+
+		// A fill that was made before still updates its parameters, and the new program may have others at their places
+		for (parameter in __paramBool)
+		{
+			parameter.index = -1;
+		}
+
+		for (parameter in __paramFloat)
+		{
+			parameter.index = -1;
+		}
+
+		for (parameter in __paramInt)
+		{
+			parameter.index = -1;
+		}
+	}
+
+	@:noCompletion private function __setGLData(name:String, value:Dynamic):Void
+	{
+		Reflect.setField(__data, name, value);
+
+		if (__isGenerated)
+		{
+			// The class has a field for each name of the source that it was compiled with, and of the type there.
+			// Another source may have other names and types, which are in the data only.
+			var previous = Reflect.field(this, name);
+			if (previous != null && Type.getClass(previous) != Type.getClass(value)) return;
+
+			#if (cpp || hl)
+			// These throw an error when the class does not have the field
+			try
+			{
+				Reflect.setField(this, name, value);
+			}
+			catch (e:Dynamic) {}
+			#else
+			Reflect.setField(this, name, value);
+			#end
 		}
 	}
 

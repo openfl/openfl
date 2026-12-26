@@ -368,10 +368,12 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		__currentShaderBuffer = null;
 
 		// The shader may have been drawn by another window's renderer since, with its context, or another
-		// renderer of this context, such as the one BitmapData.draw() makes, may have set its own program
+		// renderer of this context, such as the one BitmapData.draw() makes, may have set its own program. It may
+		// also have another source now, which has no program yet.
 		if (__currentShader == shader
 			&& (shader == null
-				|| (shader.__context == __context3D
+				|| (!shader.__glSourceDirty
+					&& shader.__context == __context3D
 					&& __context3D.__state.program == shader.program
 					&& __context3D.__contextState.program == shader.program)))
 		{
@@ -639,8 +641,9 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	{
 		if (shader != null)
 		{
-			// A shader can be drawn by the renderer of each window, so it takes this one's context
-			if (shader.__context != __context3D)
+			// A shader can be drawn by the renderer of each window, so it takes this one's context. One with another
+			// source makes its program here too, before setShader() sets it.
+			if (shader.__context != __context3D || shader.__glSourceDirty)
 			{
 				shader.__context = __context3D;
 				shader.__init();

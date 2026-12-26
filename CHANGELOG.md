@@ -142,6 +142,7 @@ Changelog
 - Fixed `readUTFBytes()` and `readUTF()` on `ByteArray` for characters that were encoded as surrogates, like Flash.
 - Fixed cached bitmaps, `Tilemap`, and `Video` not being drawn after the context of the window is lost.
 - Fixed wrong shader when `draw()` on `BitmapData` is called while the stage is being rendered in hardware.
+- Fixed `Shader` losing its parameters and inputs, or still drawing with the old source, when `glFragmentSource` or `glVertexSource` is changed after it was used. Those that the new source has too, with the same type, keep their values.
 - Fixed `draw()` on `BitmapData` with a `Matrix` that scales blurring children with `filters` or `cacheAsBitmap`.
 - Fixed size of the texture that a `ShaderFilter` receives when the filtered object gets larger or smaller.
 - Fixed `Assets` not using a cached `BitmapData` that exists on the GPU only.
