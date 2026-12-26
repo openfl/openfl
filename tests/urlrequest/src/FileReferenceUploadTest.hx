@@ -1,8 +1,6 @@
 package;
 
-import openfl.errors.ArgumentError;
 import openfl.errors.Error;
-import openfl.errors.TypeError;
 import openfl.events.DataEvent;
 import openfl.events.Event;
 import openfl.events.HTTPStatusEvent;
@@ -10,10 +8,12 @@ import openfl.events.IOErrorEvent;
 import openfl.events.PermissionEvent;
 import openfl.events.ProgressEvent;
 import openfl.net.FileReference;
+import openfl.net.URLLoader;
 import openfl.net.URLRequest;
 import openfl.net.URLRequestDefaults;
 import openfl.net.URLRequestHeader;
 import openfl.net.URLRequestMethod;
+import openfl.utils.ByteArray;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -67,33 +67,32 @@ class FileReferenceUploadTest extends Test
 
 	public function test_requestPermission():Void
 	{
-		var file = new FileReference();
-		file.addEventListener(PermissionEvent.PERMISSION_STATUS, function(event:PermissionEvent)
-		{
-			log.push(event.type + " " + Std.string(event.status));
-		});
-		file.requestPermission();
+		watch(new FileReference()).requestPermission();
 		Assert.equals("permissionStatus granted", log.join(","));
 	}
 
 	public function test_uploadUnencoded_parameters():Void
 	{
+		var get = "ArgumentError 2004 Error #2004: One of the parameters is invalid.";
+		var sequence = "Error 2037 Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.";
+		var nullRequest = "TypeError 2007 Error #2007: Parameter request must be non-null.";
+		var nullUrl = "TypeError 2007 Error #2007: Parameter url must be non-null.";
 		var none = watch(new FileReference());
-		var get = new URLRequest("http://127.0.0.1:1/");
-		Assert.equals("TypeError 2007", errorOf(function() none.uploadUnencoded(null)));
+		var request = new URLRequest("http://127.0.0.1:1/");
+		Assert.equals(nullRequest, errorOf(function() none.uploadUnencoded(null)));
 		// GET is the default
-		Assert.equals("ArgumentError 2004", errorOf(function() none.uploadUnencoded(get)));
-		Assert.equals("Error 2037", errorOf(function() none.uploadUnencoded(put(null))));
+		Assert.equals(get, errorOf(function() none.uploadUnencoded(request)));
+		Assert.equals(sequence, errorOf(function() none.uploadUnencoded(put(null))));
 
 		var file = watch(createFile(TEXT));
-		Assert.equals("TypeError 2007", errorOf(function() file.uploadUnencoded(null)));
-		Assert.equals("TypeError 2007", errorOf(function() file.uploadUnencoded(put(null))));
-		get.method = "get";
-		Assert.equals("ArgumentError 2004", errorOf(function() file.uploadUnencoded(get)));
+		Assert.equals(nullRequest, errorOf(function() file.uploadUnencoded(null)));
+		Assert.equals(nullUrl, errorOf(function() file.uploadUnencoded(put(null))));
+		request.method = "get";
+		Assert.equals(get, errorOf(function() file.uploadUnencoded(request)));
 		#if !flash
 		// where the property already refuses it
-		get.method = null;
-		Assert.equals("TypeError 2007", errorOf(function() file.uploadUnencoded(get)));
+		request.method = null;
+		Assert.equals("TypeError 2007 Error #2007: Parameter method must be non-null.", errorOf(function() file.uploadUnencoded(request)));
 		#end
 		Assert.equals("", log.join(","));
 	}
@@ -112,7 +111,8 @@ class FileReferenceUploadTest extends Test
 		}
 		wait(function() return log.length == 2, async, function()
 		{
-			Assert.equals("ioError 2038,ioError 2038", log.join(","));
+			var error = "ioError 2038 Error #2038: File I/O Error. URL: http://127.0.0.1:1/";
+			Assert.equals([error, error].join(","), log.join(","));
 			directory.deleteDirectory();
 		});
 	}
@@ -125,7 +125,7 @@ class FileReferenceUploadTest extends Test
 			log = [];
 			var file = watch(createFile(TEXT));
 			Assert.equals("none", errorOf(function() file.uploadUnencoded(put(url))));
-			Assert.equals("ioError 2039", log.join(","));
+			Assert.equals("ioError 2039 Error #2039: Invalid remote URL protocol. The remote URL protocol must be HTTP or HTTPS. URL: " + url, log.join(","));
 			// it is not in progress, so that this is no error either
 			Assert.equals("none", errorOf(function() file.uploadUnencoded(put(url))));
 		}
@@ -142,7 +142,7 @@ class FileReferenceUploadTest extends Test
 		request.requestHeaders = [new URLRequestHeader("X-Mine", "1"), new URLRequestHeader("accept", "text/plain")];
 		server.answer("200 OK", "the answer");
 		file.uploadUnencoded(request);
-		Assert.equals("Error 2174", errorOf(function() file.uploadUnencoded(request)));
+		Assert.equals("Error 2174 Error #2174: Only one download, upload, load or save operation can be active at a time on each FileReference.", errorOf(function() file.uploadUnencoded(request)));
 		// The request belongs to the caller
 		Assert.equals("ignored", request.data);
 		Assert.equals(2, request.requestHeaders.length);
@@ -179,6 +179,7 @@ class FileReferenceUploadTest extends Test
 			Assert.isFalse(server.headers.exists("authorization"));
 			log = [];
 			request.authenticate = true;
+			request.requestHeaders = null;
 			file.uploadUnencoded(request);
 		});
 		file.uploadUnencoded(request);
@@ -189,6 +190,7 @@ class FileReferenceUploadTest extends Test
 			Assert.equals("open,progress 10/10,httpResponseStatus 200,complete", events());
 			// A browser would ask the user, so that it has the login from the start there
 			Assert.equals(#if js 2 #else 3 #end, server.requests.length);
+			Assert.equals("text/*", server.headers.get("accept"));
 			Assert.equals(TEXT, server.body);
 		});
 	}
@@ -234,7 +236,8 @@ class FileReferenceUploadTest extends Test
 
 		wait(function() return has("ioError"), async, function()
 		{
-			Assert.equals("open,progress 10/10,httpResponseStatus 404,httpStatus 404,uploadCompleteData no such place,ioError 2038", events());
+			Assert.equals("open,progress 10/10,httpResponseStatus 404,httpStatus 404,uploadCompleteData no such place,ioError 2038 Error #2038: File I/O Error. URL: "
+				+ server.url, events());
 			// The next one may start
 			Assert.equals("none", errorOf(function() file.uploadUnencoded(put("app:/x"))));
 		});
@@ -265,12 +268,267 @@ class FileReferenceUploadTest extends Test
 		});
 	}
 
+	@:timeout(10000)
+	public function test_uploadUnencoded_otherAnswers(async:Async):Void
+	{
+		if (!start(async)) return;
+		var servers = [server, new LocalServer(), new LocalServer()];
+		servers[0].answer("300 Multiple Choices", "one of these");
+		servers[1].answer("299 Fine", "");
+		// Nobody answers here
+		servers[2].close();
+		var logs:Array<Array<String>> = [];
+		for (other in servers)
+		{
+			var lines:Array<String> = [];
+			logs.push(lines);
+			watch(createFile(TEXT), function(line:String) lines.push(line)).uploadUnencoded(put(other.url));
+		}
+
+		wait(function() return logs.filter(function(lines) return has("ioError", lines) || has("complete", lines)).length == logs.length, async, function()
+		{
+			servers[1].close();
+			var error = "ioError 2038 Error #2038: File I/O Error. URL: ";
+			Assert.equals("open,progress 10/10,httpResponseStatus 300,httpStatus 300,uploadCompleteData one of these," + error + servers[0].url, events(logs[0]));
+			Assert.equals("open,progress 10/10,httpResponseStatus 299,complete", events(logs[1]));
+			Assert.equals("open," + error + servers[2].url, events(logs[2]));
+		});
+	}
+
+	#if !flash
+	// AIR goes on once the answer is there, or crashes
+	@:timeout(10000)
+	public function test_uploadUnencoded_cancelInAListener(async:Async):Void
+	{
+		if (!start(async)) return;
+		server.answer("200 OK", "the answer");
+		var other = new LocalServer();
+		other.answer("404 Not Found", "no such place");
+		var cases = [
+			{url: server.url, events: ["open", "progress 10/10", "httpResponseStatus 200"]},
+			{url: other.url, events: ["open", "progress 10/10", "httpResponseStatus 404", "httpStatus 404", "uploadCompleteData no such place"]}
+		];
+		var logs:Array<Array<String>> = [];
+		var expected:Array<String> = [];
+		for (group in cases)
+		{
+			for (i in 0...group.events.length)
+			{
+				var lines:Array<String> = [];
+				logs.push(lines);
+				expected.push(group.events.slice(0, i + 1).join(","));
+				var file = createFile(TEXT);
+				watch(file, function(line:String)
+				{
+					lines.push(line);
+					if (line == group.events[i]) file.cancel();
+				}).uploadUnencoded(put(group.url));
+			}
+		}
+
+		wait(function() return [for (lines in logs) events(lines)].join(";") == expected.join(";"), async, function()
+		{
+			other.close();
+			Assert.same(expected, [for (lines in logs) events(lines)]);
+		});
+	}
+	#end
+
+	#if !flash
+	@:access(openfl.net.FileReference)
+	public function test_addDefaultHeader():Void
+	{
+		var request = new URLRequest();
+		request.requestHeaders = [new URLRequestHeader(null, "a"), new URLRequestHeader("X-Accept", "b")];
+		var file = new FileReference();
+		file.__addDefaultHeader(request, "Accept", "text/*");
+		file.__addDefaultHeader(request, "accept", "none");
+		Assert.equals(3, request.requestHeaders.length);
+		Assert.equals("Accept", request.requestHeaders[2].name);
+		Assert.equals("text/*", request.requestHeaders[2].value);
+	}
+
+	@:access(openfl.net.FileReference)
+	public function test_uploadUnencoded_events():Void
+	{
+		var status = function(type:String, status:Int) return new HTTPStatusEvent(type, false, false, status);
+		var progress = function(bytes:Int) return new ProgressEvent(ProgressEvent.PROGRESS, false, false, bytes, 10);
+		var file = watch(new FileReference());
+		var fails = 0;
+		var send = function():ManualLoader
+		{
+			log = [];
+			var loader = new ManualLoader();
+			loader.data = "answer";
+			file.__uploadLoader = file.__urlLoader = loader;
+			file.__sendUnencoded(loader, new URLRequest(), 10, function() fails++);
+			return loader;
+		};
+
+		// Never less than before, and never more than the file has
+		var loader = send();
+		Assert.equals(1, loader.loads);
+		for (bytes in [0, 0, 4, 4, 3, 14, 15]) loader.dispatchEvent(progress(bytes));
+		loader.dispatchEvent(status(HTTPStatusEvent.HTTP_RESPONSE_STATUS, 200));
+		Assert.equals("open,progress 0/10,progress 4/10,progress 10/10,httpResponseStatus 200", log.join(","));
+
+		// All of it was sent if there is an answer
+		loader = send();
+		loader.dispatchEvent(status(HTTPStatusEvent.HTTP_RESPONSE_STATUS, 500));
+		loader.dispatchEvent(status(HTTPStatusEvent.HTTP_STATUS, 500));
+		Assert.equals("open,progress 10/10,httpResponseStatus 500,httpStatus 500", log.join(","));
+
+		// Without an answer, there is no status
+		loader = send();
+		loader.data = null;
+		loader.dispatchEvent(status(HTTPStatusEvent.HTTP_RESPONSE_STATUS, 0));
+		loader.dispatchEvent(status(HTTPStatusEvent.HTTP_STATUS, 0));
+		Assert.equals(0, fails);
+		loader.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
+		Assert.equals("open", log.join(","));
+		Assert.equals(1, fails);
+
+		// Nothing comes after cancel()
+		loader = send();
+		file.cancel();
+		loader.dispatchEvent(progress(5));
+		for (type in [HTTPStatusEvent.HTTP_RESPONSE_STATUS, HTTPStatusEvent.HTTP_STATUS]) loader.dispatchEvent(status(type, 404));
+		loader.dispatchEvent(new Event(Event.COMPLETE));
+		loader.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
+		Assert.equals("open", log.join(","));
+		Assert.equals(1, fails);
+
+		// also in a listener, and the file is not even sent then
+		var cancel = function(event:Event) file.cancel();
+		file.addEventListener(ProgressEvent.PROGRESS, cancel);
+		loader = send();
+		loader.dispatchEvent(status(HTTPStatusEvent.HTTP_RESPONSE_STATUS, 200));
+		Assert.equals("open,progress 10/10", log.join(","));
+		file.removeEventListener(ProgressEvent.PROGRESS, cancel);
+		file.addEventListener(DataEvent.UPLOAD_COMPLETE_DATA, cancel);
+		loader = send();
+		loader.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
+		Assert.equals("open,uploadCompleteData answer", log.join(","));
+		Assert.equals(1, fails);
+		file.addEventListener(Event.OPEN, cancel);
+		Assert.equals(0, send().loads);
+	}
+
+	@:access(openfl.net.FileReference)
+	public function test_upload_events():Void
+	{
+		var file = watch(new FileReference());
+		file.name = "a.txt";
+		var loader = new ManualLoader();
+		file.__uploadFileBytes(loader, new URLRequest(), "Filedata", new ByteArray());
+		// An upload that has ended does not end the one after it
+		var next = file.__uploadLoader = new ManualLoader();
+		loader.dispatchEvent(new HTTPStatusEvent(HTTPStatusEvent.HTTP_STATUS, false, false, 200));
+		Assert.isTrue(file.__uploadLoader == next);
+		file.__uploadLoader = loader;
+		loader.dispatchEvent(new HTTPStatusEvent(HTTPStatusEvent.HTTP_STATUS, false, false, 500));
+		Assert.isNull(file.__uploadLoader);
+		// There may be no data
+		loader.dispatchEvent(new Event(Event.COMPLETE));
+		Assert.equals("complete,httpStatus 500,uploadCompleteData", log.join(","));
+	}
+
+	// AIR throws error 2037 without a file
+	@:access(openfl.net.FileReference)
+	public function test_upload_noFile():Void
+	{
+		var files:Array<FileReference> = [new FileReference()];
+		#if !js
+		var directory = File.createTempDirectory();
+		directory.createDirectory();
+		files.push(directory);
+		files.push(directory.resolvePath("missing.txt"));
+		#end
+		for (file in files)
+		{
+			file.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent) log.push(event.type));
+			file.upload(new URLRequest("http://127.0.0.1:1/"));
+			// cancel() is still for what went on before
+			Assert.isNull(file.__urlLoader);
+		}
+		// during the call
+		Assert.equals(files.length, log.length);
+		#if !js
+		directory.deleteDirectory();
+		#end
+	}
+	#end
+
+	#if js
+	// Data without a file, as a subclass may have it, is sent as well, but a file comes first
+	@:timeout(10000)
+	public function test_uploadUnencoded_data(async:Async):Void
+	{
+		if (!start(async)) return;
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes("some data");
+		var other = new LocalServer();
+		other.answer("200 OK", "the other answer");
+		var file = new FileReference();
+		@:privateAccess file.data = bytes;
+		watch(file).uploadUnencoded(put(server.url));
+		file = createFile(TEXT);
+		@:privateAccess file.data = bytes;
+		watch(file).uploadUnencoded(put(other.url));
+		wait(function() return log.filter(function(line) return line == "complete").length == 2, async, function()
+		{
+			other.close();
+			Assert.equals("some data", server.body);
+			Assert.equals(TEXT, other.body);
+		});
+	}
+
+	@:timeout(10000)
+	public function test_unreadableFile(async:Async):Void
+	{
+		if (!start(async)) return;
+		var original = js.Syntax.code("window.FileReader");
+		js.Syntax.code("window.FileReader = function() { this.readAsArrayBuffer = function() { setTimeout(this.onerror, 1); }; }");
+		var url = server.url;
+		var file = watch(createFile(TEXT));
+		file.uploadUnencoded(put(url));
+		var formFile = createFile(TEXT);
+		formFile.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent) log.push("upload " + event.type));
+		formFile.upload(new URLRequest(url));
+		var cancelled = watch(createFile(TEXT));
+		cancelled.uploadUnencoded(put(url));
+		cancelled.cancel();
+		haxe.Timer.delay(function()
+		{
+			js.Syntax.code("window.FileReader = {0}", original);
+			Assert.equals("ioError 2038 Error #2038: File I/O Error. URL: " + url + ",upload ioError", log.join(","));
+			// It has ended, so another may begin
+			log = [];
+			file.uploadUnencoded(put(url));
+			wait(function() return has("complete"), async, function() Assert.equals(TEXT, server.body));
+		}, 100);
+	}
+	#end
+
+	@:timeout(10000)
+	public function test_upload_emptyAnswer(async:Async):Void
+	{
+		if (!start(async)) return;
+		server.answer("200 OK", "");
+		watch(createFile(TEXT)).upload(new URLRequest(server.url));
+		wait(function() return has(#if flash "complete" #else "uploadCompleteData" #end), async, function()
+		{
+			// AIR has no event for an answer without text, but OpenFL always had
+			Assert.equals("httpResponseStatus 200,complete" #if !flash + ",uploadCompleteData" #end, log.filter(function(line) return line != "open"
+				&& !StringTools.startsWith(line, "progress")).join(","));
+		});
+	}
+
 	#if !js
 	public function test_cancel_idle():Void
 	{
 		// There may be nothing to cancel
 		var file = watch(createFile(TEXT));
-		file.addEventListener(Event.CANCEL, function(event:Event) log.push("cancel"));
 		Assert.equals("none", errorOf(file.cancel));
 		Assert.equals("", log.join(","));
 	}
@@ -338,30 +596,22 @@ class FileReferenceUploadTest extends Test
 		{
 			call();
 		}
-		catch (error:TypeError)
-		{
-			return "TypeError " + error.errorID;
-		}
-		catch (error:ArgumentError)
-		{
-			return "ArgumentError " + error.errorID;
-		}
 		catch (error:Error)
 		{
-			return "Error " + error.errorID;
+			return error.name + " " + error.errorID + " " + error.message;
 		}
 		return "none";
 	}
 
 	// One progress event, at the end, is what every target gives for a small file
-	private function events():String
+	private function events(lines:Array<String> = null):String
 	{
-		return log.filter(function(line) return !StringTools.startsWith(line, "progress") || line == "progress 10/10").join(",");
+		return (lines != null ? lines : log).filter(function(line) return !StringTools.startsWith(line, "progress") || line == "progress 10/10").join(",");
 	}
 
-	private function has(type:String):Bool
+	private function has(type:String, lines:Array<String> = null):Bool
 	{
-		return log.filter(function(line) return StringTools.startsWith(line, type)).length > 0;
+		return (lines != null ? lines : log).filter(function(line) return StringTools.startsWith(line, type)).length > 0;
 	}
 
 	private function start(async:Async):Bool
@@ -405,23 +655,44 @@ class FileReferenceUploadTest extends Test
 		};
 	}
 
-	private function watch(file:FileReference):FileReference
+	private function watch(file:FileReference, add:String->Void = null):FileReference
 	{
-		for (type in [Event.OPEN, Event.COMPLETE])
+		if (add == null) add = function(line:String) log.push(line);
+		var watchType = function(type:String, describe:Dynamic->String)
 		{
-			file.addEventListener(type, function(event:Event) log.push(event.type));
-		}
+			file.addEventListener(type, function(event:Event)
+			{
+				Assert.isFalse(event.bubbles || event.cancelable, type);
+				var details = describe(event);
+				add(event.type + (details != "" ? " " + details : ""));
+			});
+		};
+		for (type in [Event.OPEN, Event.COMPLETE, Event.CANCEL]) watchType(type, function(event:Event) return "");
 		for (type in [HTTPStatusEvent.HTTP_STATUS, HTTPStatusEvent.HTTP_RESPONSE_STATUS])
 		{
-			file.addEventListener(type, function(event:HTTPStatusEvent) log.push(event.type + " " + event.status));
+			watchType(type, function(event:HTTPStatusEvent) return Std.string(event.status));
 		}
-		file.addEventListener(ProgressEvent.PROGRESS, function(event:ProgressEvent) log.push("progress " + event.bytesLoaded + "/" + event.bytesTotal));
-		file.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent) log.push("ioError " + event.errorID));
-		file.addEventListener(DataEvent.UPLOAD_COMPLETE_DATA, function(event:DataEvent)
+		watchType(ProgressEvent.PROGRESS, function(event:ProgressEvent) return event.bytesLoaded + "/" + event.bytesTotal);
+		watchType(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent) return event.errorID + " " + event.text);
+		watchType(PermissionEvent.PERMISSION_STATUS, function(event:PermissionEvent) return Std.string(event.status));
+		watchType(DataEvent.UPLOAD_COMPLETE_DATA, function(event:DataEvent)
 		{
-			log.push("uploadCompleteData " + event.data);
 			Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (event.data, String));
+			return event.data;
 		});
 		return file;
 	}
 }
+
+#if !flash
+// Loads nothing: the test dispatches its events
+private class ManualLoader extends URLLoader
+{
+	public var loads:Int = 0;
+
+	override public function load(request:URLRequest):Void
+	{
+		loads++;
+	}
+}
+#end
