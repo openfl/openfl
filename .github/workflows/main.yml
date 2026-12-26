@@ -199,7 +199,7 @@ jobs:
           EOF
           nohup bash "$RUNNER_TEMP/watch.sh" > /dev/null 2>&1 &
 
-      # Before the rest, since it needs neither HashLink nor Homebrew, which takes an hour
+      # AIR and Neko before the rest, since they need neither HashLink nor Homebrew, which takes an hour
       - name: Run tests on Adobe AIR
         timeout-minutes: 60
         # AIR writes to stderr on macOS, which GitHub shows no line of before the step has ended
@@ -211,7 +211,15 @@ jobs:
         run: |
           if [ -f "$RUNNER_TEMP/hung.txt" ]; then cat "$RUNNER_TEMP/hung.txt"; fi
 
+      - name: Run tests on Neko
+        id: neko
+        run: |
+          haxelib run hxp test -Dtarget=neko -Duse-lime-tools -verbose --install-hxp-alias
+
+      # HashLink is tested after a failure on Neko too, so that one run shows what fails on both
       - name: Install HashLink dependencies with Homebrew
+        id: homebrew
+        if: ${{ !cancelled() && steps.neko.outcome != 'skipped' }}
         run: |
           pushd ${{ github.workspace }}/lime-develop/project/lib/hashlink
           brew update
@@ -224,14 +232,13 @@ jobs:
           popd
 
       - name: Rebuild Lime for HashLink
+        id: hashlink
+        if: ${{ !cancelled() && steps.homebrew.outcome == 'success' }}
         run: |
           haxelib run lime rebuild hl
 
-      - name: Run tests on Neko
-        run: |
-          haxelib run hxp test -Dtarget=neko -Duse-lime-tools -verbose --install-hxp-alias
-
       - name: Run tests on Hashlink
+        if: ${{ !cancelled() && steps.hashlink.outcome == 'success' }}
         run: |
           haxelib run hxp test -Dtarget=hl -Duse-lime-tools -verbose --install-hxp-alias
 
