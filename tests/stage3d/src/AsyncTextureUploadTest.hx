@@ -297,9 +297,16 @@ class AsyncTextureUploadTest extends Test
 		var large = bitmap(GREEN, SIZE * 2, SIZE * 2);
 		large.fillRect(new Rectangle(SIZE, 0, SIZE, SIZE * 2), RED);
 		var list:Array<{texture:TextureBase, events:String, colors:String}> = [];
-		for (source in [large, bitmap(GREEN, Std.int(SIZE / 2), Std.int(SIZE / 2))])
+		// one and a half times as wide, so that rows of the wrong length show
+		var wide = bitmap(GREEN, Std.int(SIZE * 1.5), SIZE);
+		wide.fillRect(new Rectangle(SIZE, 0, SIZE, SIZE), RED);
+		var half = Std.int(SIZE / 2);
+		var sources = [large, wide, bitmap(GREEN, half, half), bitmap(GREEN, half, SIZE), bitmap(GREEN, SIZE, half)];
+		var expected = ["gggg", "gggg", "g...", "g.g.", "gg.."];
+		for (i in 0...sources.length)
 		{
-			var colors = source == large ? "gggg" : "g...";
+			var source = sources[i];
+			var colors = expected[i];
 			var plain = texture();
 			plain.uploadFromBitmapData(source);
 			list.push({texture: plain, events: "", colors: colors});
