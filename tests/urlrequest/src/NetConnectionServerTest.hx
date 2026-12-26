@@ -13,6 +13,7 @@ import openfl.net.ObjectEncoding;
 import openfl.net.Responder;
 import openfl.net.ServerSocket;
 import openfl.net.Socket;
+import openfl.net.URLRequestDefaults;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -252,6 +253,31 @@ class NetConnectionServerTest extends Test
 		});
 		connection.call("a", respond("A"));
 	}
+
+	#if !flash
+	// AIR waits longer
+	@:timeout(10000)
+	public function test_httpIdleTimeout_notSet(async:Async)
+	{
+		if (!start(async)) return;
+		var idleTimeout = URLRequestDefaults.idleTimeout;
+		URLRequestDefaults.idleTimeout = 500;
+		gateway.isSilent = true;
+		connection.connect(gateway.uri);
+		var time = haxe.Timer.stamp();
+		connection.addEventListener(NetStatusEvent.NET_STATUS, function(_)
+		{
+			time = haxe.Timer.stamp() - time;
+			finish(async, function()
+			{
+				URLRequestDefaults.idleTimeout = idleTimeout;
+				Assert.isTrue(StringTools.startsWith(log.join(","), "NetConnection.Call.Failed error HTTP: "), log.join(","));
+				Assert.isTrue(time > 0.3 && time < 5, Std.string(time));
+			});
+		});
+		connection.call("a", respond("A"));
+	}
+	#end
 
 	@:timeout(15000)
 	public function test_no_server(async:Async)
