@@ -90,6 +90,8 @@ class TextComposer
 			case TextStyle.BREAK_NONE: false;
 			case TextStyle.BREAK_AUTO if (field): TextBreaks.canBreakFieldBefore(__paragraph.units, __paragraph.atomBegins[atom + 1]);
 			case TextStyle.BREAK_AUTO: TextBreaks.canBreakBefore(__paragraph.units, __paragraph.atomBegins[atom + 1]);
+			// what does not show stays with the letter before it
+			case TextStyle.BREAK_ANY: !__paragraph.atomJoins[atom + 1];
 			default: true;
 		}
 	}
@@ -125,7 +127,7 @@ class TextComposer
 	// that are not whole come out closer to 0
 	private static inline function __toEmUnits(pixels:Float, size:Float):Float
 	{
-		return size > 0 ? Std.int(pixels * 2048 / size + 0.5) * size / 2048 : 0;
+		return Std.int(pixels * 2048 / size + 0.5) * size / 2048;
 	}
 
 	// How much of the kerning with its neighbours an atom has on its left or right. Two letters that stand together have
@@ -136,7 +138,6 @@ class TextComposer
 		if (paragraph.atomJoins[atom]) return 0;
 		var isRightToLeft = paragraph.atomLevels[atom] & 1 == 1;
 		var isBefore = isLeft != isRightToLeft;
-		if (isBefore && atom == 0) return 0;
 		var next = atom + 1;
 		while (next < line.endAtom && paragraph.atomJoins[next]) next++;
 		if (isBefore ? atom == __first : next == line.endAtom) return 0;
@@ -184,13 +185,13 @@ class TextComposer
 		return room > 0 ? room : 0;
 	}
 
-	// The part of what the spaces of a line may grow or shrink that they have to
+	// The part of what the spaces of a line may grow or shrink from their best width that they have to
 	private function __getChange(width:Float, spaces:Float):Float
 	{
-		var room = __width - width;
+		var room = __width - width - spaces * (optimumSpacing - 1);
 		if (room < 0 && room > -TOLERANCE) room = 0;
-		var limit = room < 0 ? minimumSpacing - 1 : maximumSpacing - 1;
-		return room == 0 ? 0 : spaces * limit == 0 ? Math.POSITIVE_INFINITY : room / (spaces * limit);
+		var limit = (room < 0 ? minimumSpacing : maximumSpacing) - optimumSpacing;
+		return room == 0 ? 0 : room / (spaces * limit);
 	}
 
 	private function __findEnd(line:ComposedLine, fitSomething:Bool):Bool
@@ -238,15 +239,12 @@ class TextComposer
 				if (field) overflows = __getNextStop(x, atom).position > __width + TOLERANCE;
 				else if (x >= __width - TOLERANCE && atom > __first) overflows = true;
 
-				if (!overflows)
-				{
-					base = x;
-					stop = __getNextStop(x, atom);
-					beforeToken = -1;
-					pen = spaces = 0;
-					// a tab that goes on past the end of the line is the last on it
-					isLast = !field && stop.position > __width + TOLERANCE;
-				}
+				base = x;
+				stop = __getNextStop(x, atom);
+				beforeToken = -1;
+				pen = spaces = 0;
+				// a tab that goes on past the end of the line is the last on it
+				isLast = !field && stop.position > __width + TOLERANCE;
 			}
 			else
 			{
@@ -305,11 +303,17 @@ class TextComposer
 
 			if (atom + 1 < count && (isLast || __canBreakAfter(atom)))
 			{
-				var hyphen = 0.0, hyphenAtom = kind == TextParagraph.SOFT_HYPHEN ? __findHyphen(atom) : -1;
+				// where a line may end after any letter it ends without a hyphen
+				var hyphen = 0.0, isHyphen = kind == TextParagraph.SOFT_HYPHEN && paragraph.styles[paragraph.atomStyles[atom]].breaks == TextStyle.BREAK_AUTO;
+				var hyphenAtom = isHyphen ? __findHyphen(atom) : -1;
 				if (hyphenAtom != -1)
 				{
 					hyphen = paragraph.getHyphenWidth(hyphenAtom);
-					if (paragraph.atomJoins[hyphenAtom]) hyphen += __getTracking(hyphenAtom - 1, hyphenAtom, true);
+					if (paragraph.atomJoins[hyphenAtom])
+					{
+						// it stands between two letters that are not kerned then
+						hyphen += __getTracking(hyphenAtom - 1, hyphenAtom, true) - paragraph.atomKernings[hyphenAtom - 1];
+					}
 				}
 				var end = base + (stop == null ? 0 : __getTabWidth(stop, base, pen, beforeToken)) + pen;
 				if (hyphen == 0 || end + hyphen - spaces * give <= __width + TOLERANCE)
@@ -465,9 +469,9 @@ class TextComposer
 		{
 			if (optimum != 0)
 			{
-				for (atom in first...end)
+				for (atom in lastTab + 1...contentEnd)
 				{
-					if (atom > lastTab && paragraph.atomKinds[atom] == TextParagraph.SPACE) widths[atom - first] *= optimumSpacing;
+					if (paragraph.atomKinds[atom] == TextParagraph.SPACE) widths[atom - first] *= optimumSpacing;
 				}
 			}
 			// The text is as wide as its last letter is with all of its kerning, also that with what is not on the line
@@ -485,19 +489,16 @@ class TextComposer
 			var forSpaces = extra;
 			if (spaceCount == 0) forSpaces = 0;
 			else if (letterSpacing && extra > 0) forSpaces = Math.min(extra, spaceWidth * (maximumSpacing - 1));
-			if (forSpaces != 0)
+			var count = 0, given = 0.0;
+			for (atom in lastTab + 1...contentEnd)
 			{
-				var count = 0, given = 0.0;
-				for (atom in lastTab + 1...contentEnd)
+				if (otherSpaces ? __isOtherSpace(atom) : paragraph.atomKinds[atom] == TextParagraph.SPACE)
 				{
-					if (otherSpaces ? __isOtherSpace(atom) : paragraph.atomKinds[atom] == TextParagraph.SPACE)
-					{
-						count++;
-						var next = forSpaces * count / spaceCount;
-						if (grid > 0) next = Math.floor(next / grid + TOLERANCE) * grid;
-						widths[atom - first] += next - given;
-						given = next;
-					}
+					count++;
+					var next = forSpaces * count / spaceCount;
+					if (grid > 0) next = Math.floor(next / grid + TOLERANCE) * grid;
+					widths[atom - first] += next - given;
+					given = next;
 				}
 			}
 			extra -= forSpaces;
@@ -601,7 +602,7 @@ class TextComposer
 			{
 				var style = paragraph.styles[paragraph.atomStyles[atom]];
 				if (style.graphic || style.size <= size) continue;
-				face = style.face;
+				face = paragraph.getFace(atom);
 				size = style.size;
 			}
 		}
@@ -741,7 +742,6 @@ class TextTabStop
 	{
 		if (token == null || token.length == 0) return false;
 		var begin = paragraph.atomBegins[atom];
-		if (begin + token.length > paragraph.length) return false;
 		for (i in 0...token.length)
 		{
 			if (paragraph.units[begin + i] != token[i]) return false;

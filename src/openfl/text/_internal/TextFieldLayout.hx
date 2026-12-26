@@ -245,11 +245,12 @@ class TextFieldLayout
 		return style;
 	}
 
-	/** The whole size that a field takes for the one it is given: half of a pixel goes to the even one. **/
+	/** The whole size that a field takes for the one it is given: half of a pixel goes to the even one, and 1 is the least. **/
 	public static function getFieldSize(size:Float):Int
 	{
 		var whole = Math.floor(size), part = size - whole;
-		return part > 0.5 || (part == 0.5 && whole & 1 == 1) ? whole + 1 : whole;
+		if (part > 0.5 || (part == 0.5 && whole & 1 == 1)) whole++;
+		return whole < 1 ? 1 : whole;
 	}
 
 	private static function __setHeights(line:TextFieldLine, styles:Array<TextStyle>, first:TextFormat):Void

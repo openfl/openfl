@@ -3,6 +3,7 @@ package;
 import openfl.Vector;
 import openfl.text.engine.BreakOpportunity;
 import openfl.text.engine.ContentElement;
+import openfl.text.engine.EastAsianJustifier;
 import openfl.text.engine.ElementFormat;
 import openfl.text.engine.FontDescription;
 import openfl.text.engine.FontLookup;
@@ -10,6 +11,7 @@ import openfl.text.engine.FontPosture;
 import openfl.text.engine.FontWeight;
 import openfl.text.engine.GraphicElement;
 import openfl.text.engine.GroupElement;
+import openfl.text.engine.JustificationStyle;
 import openfl.text.engine.Kerning;
 import openfl.text.engine.LigatureLevel;
 import openfl.text.engine.LineJustification;
@@ -20,6 +22,7 @@ import openfl.text.engine.TextBaseline;
 import openfl.text.engine.TextBlock;
 import openfl.text.engine.TextElement;
 import openfl.text.engine.TextLineCreationResult;
+import utest.Assert;
 
 /**
 	A text and how it is set, written as one string: first the block, and then each element after a "|".
@@ -27,7 +30,8 @@ import openfl.text.engine.TextLineCreationResult;
 	Of the block: `w80` is the width of the lines, `o5` their offset and `fit` that something has to fit on each. `all`,
 	`last`, `mandatory` and `ragged` justify all lines but the last, the last too, all but those that a line end ends, or
 	none, with `letters` moved apart too and `m0.5/1/1.5` for the least, best and most room of a space. `rtl` is a block
-	from right to left, `zascent` its zero line, and `ts30,c50,e80,d95=.` its tab stops.
+	from right to left, `zascent` its zero line, and `ts30,c50,e80,d95=.` its tab stops. `eastin`, `eastout` and `eastleast`
+	take an EastAsianJustifier of these styles, with `trailing` for its composeTrailingIdeographicSpaces.
 
 	An element is a size, how it is formatted, ":" and its text, as in `20 l4 r7:text`: `l` and `r` for the tracking, `s` for
 	the baseline shift, `k` for no kerning, `f` for no ligatures, `bany`, `bnone` and `ball` for the break opportunities, `d`
@@ -41,12 +45,34 @@ class LineCase
 	private var __offset:Float = 0;
 	private var __width:Float = 1000000;
 
-	public function new(spec:String, font:String)
+	public function new(spec:String, font:String, embedded:Bool = true)
 	{
 		var parts = spec.split("|"), elements = new Vector<ContentElement>();
-		for (i in 1...parts.length) elements.push(__getElement(parts[i], font));
+		for (i in 1...parts.length) elements.push(__getElement(parts[i], font, embedded));
 		block = new TextBlock(elements.length == 1 ? elements[0] : new GroupElement(elements));
 		__setBlock(parts[0].split(" "));
+	}
+
+	/**
+		Compares the lines of each case with those that it has in the map: the numbers of `getLines()`, with a space between
+		them and "; " between the lines.
+	**/
+	public static function check(cases:Map<String, String>, font:String, embedded:Bool, tolerance:Float, ?pos:haxe.PosInfos):Void
+	{
+		for (spec in cases.keys())
+		{
+			var expected = [for (line in cases[spec].split("; ")) [for (value in line.split(" ")) Std.parseFloat(value)]];
+			var lines = new LineCase(spec, font, embedded).getLines();
+			var isSame = expected.length == lines.length;
+			for (i in 0...expected.length)
+			{
+				if (!isSame) break;
+				isSame = expected[i].length == lines[i].length;
+				for (j in 0...expected[i].length) if (isSame && !(Math.abs(expected[i][j] - lines[i][j]) <= tolerance)) isSame = false;
+			}
+			var found = [for (line in lines) [for (value in line) Math.round(value * 100) / 100].join(" ")].join("; ");
+			Assert.isTrue(isSame, "\"" + spec + "\" is \"" + found + "\" and not \"" + cases[spec] + "\"", pos);
+		}
 	}
 
 	/**
@@ -90,7 +116,7 @@ class LineCase
 
 	private function __setBlock(words:Array<String>):Void
 	{
-		var justification = null, letters = false, spacing:Array<Float> = null;
+		var justification = null, letters = false, spacing:Array<Float> = null, style = null, trailing = false;
 		for (word in words)
 		{
 			switch (word)
@@ -103,6 +129,10 @@ class LineCase
 				case "ragged": justification = LineJustification.UNJUSTIFIED;
 				case "letters": letters = true;
 				case "rtl": block.bidiLevel = 1;
+				case "eastin": style = JustificationStyle.PUSH_IN_KINSOKU;
+				case "eastout": style = JustificationStyle.PUSH_OUT_ONLY;
+				case "eastleast": style = JustificationStyle.PRIORITIZE_LEAST_ADJUSTMENT;
+				case "trailing": trailing = true;
 				default:
 					var value = word.substr(1);
 					switch (word.charAt(0))
@@ -118,6 +148,14 @@ class LineCase
 		}
 		if (justification == null) return;
 
+		if (style != null)
+		{
+			var justifier = new EastAsianJustifier("ja", justification, style);
+			justifier.composeTrailingIdeographicSpaces = trailing;
+			block.textJustifier = justifier;
+			return;
+		}
+
 		var justifier = new SpaceJustifier("en", justification, letters);
 		if (spacing != null)
 		{
@@ -131,10 +169,11 @@ class LineCase
 		block.textJustifier = justifier;
 	}
 
-	private static function __getElement(part:String, font:String):ContentElement
+	private static function __getElement(part:String, font:String, embedded:Bool):ContentElement
 	{
 		var colon = part.indexOf(":"), size:Array<Float> = null;
-		var format = new ElementFormat(new FontDescription(font, FontWeight.NORMAL, FontPosture.NORMAL, FontLookup.EMBEDDED_CFF), 20);
+		var lookup:FontLookup = embedded ? EMBEDDED_CFF : DEVICE, isBold = false, isItalic = false;
+		var format = new ElementFormat(null, 20);
 		for (word in (colon == -1 ? part : part.substr(0, colon)).split(" "))
 		{
 			var value = word.substr(1);
@@ -142,6 +181,13 @@ class LineCase
 			{
 				case "":
 				case "g": size = [for (x in value.split("x")) Std.parseFloat(x)];
+				case "@":
+					// a font of the system
+					lookup = DEVICE;
+					var words = value.split("/"), style = words.length > 1 ? words[1] : "";
+					font = words[0].split("+").join(" ");
+					isBold = style.indexOf("b") != -1;
+					isItalic = style.indexOf("i") != -1;
 				case "l": format.trackingLeft = Std.parseFloat(value);
 				case "r": format.trackingRight = Std.parseFloat(value);
 				case "s": format.baselineShift = Std.parseFloat(value);
@@ -153,6 +199,7 @@ class LineCase
 				default: format.fontSize = Std.parseFloat(word);
 			}
 		}
+		format.fontDescription = new FontDescription(font, isBold ? FontWeight.BOLD : FontWeight.NORMAL, isItalic ? FontPosture.ITALIC : FontPosture.NORMAL, lookup);
 		if (size != null) return new GraphicElement(null, size[0], size[1], format);
 		return new TextElement(getText(part.substr(colon + 1)), format);
 	}

@@ -197,14 +197,9 @@ class TextParagraph
 			}
 			else if (TextUnicode.isSpace(codePoint)) kind = WHITE;
 
-			if (kind != LINE_END && kind != TAB && kind != GRAPHIC)
+			if (kind != LINE_END && kind != TAB)
 			{
-				while (next < styleEnd)
-				{
-					var following = TextUnicode.getCodePoint(units, next);
-					if (!TextUnicode.isMark(following)) break;
-					next += following >= 0x10000 ? 2 : 1;
-				}
+				while (next < styleEnd && !(styles[style].field ? __isLetter(next) : TextBreaks.isAtomStart(units, next))) next++;
 			}
 
 			atomBegins.push(i);
@@ -218,6 +213,19 @@ class TextParagraph
 		}
 		atomCount = atomBegins.length;
 		atomBegins.push(length);
+	}
+
+	/** The font that an atom is drawn with, which is another one than that of its style where that lacks the character. **/
+	public function getFace(atom:Int):TextFace
+	{
+		var glyph = atomGlyphs[atom];
+		return glyph < atomGlyphs[atom + 1] ? glyphFaces[glyph] : styles[atomStyles[atom]].face;
+	}
+
+	// Whether a unit is the first of a character that is no mark
+	private function __isLetter(index:Int):Bool
+	{
+		return !TextUnicode.isSurrogatePair(units, index - 1) && !TextUnicode.isMark(TextUnicode.getCodePoint(units, index));
 	}
 
 	/**
@@ -328,7 +336,7 @@ class TextParagraph
 	private static function __isAlike(a:TextStyle, b:TextStyle):Bool
 	{
 		if (a == b) return true;
-		if (a.graphic || a.face != b.face || a.size != b.size || a.field != b.field) return false;
+		if (a.face != b.face || a.size != b.size || a.field != b.field) return false;
 		return a.features == b.features || (a.features != null && b.features != null && a.features.join(",") == b.features.join(","));
 	}
 
@@ -368,7 +376,7 @@ class TextParagraph
 			var width = 0.0, kerning = 0.0, isMissing = false;
 			for (i in glyph...last)
 			{
-				if (style.field && face.embedded && shaped.glyphs[i] == 0)
+				if (style.field && face.embedded && TextShaper.isMissing(face, shaped, i, units))
 				{
 					isMissing = true;
 					continue;
@@ -393,7 +401,7 @@ class TextParagraph
 			{
 				// from the left, which in right to left text is from the last one
 				var g = rightToLeft ? last - 1 - (i - glyph) : i;
-				if (style.field && face.embedded && shaped.glyphs[g] == 0) continue;
+				if (style.field && face.embedded && TextShaper.isMissing(face, shaped, g, units)) continue;
 				glyphs.push(shaped.glyphs[g]);
 				glyphFaces.push(face);
 				glyphXs.push(pen + shaped.xOffsets[g] * scale);

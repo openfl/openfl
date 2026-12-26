@@ -1,8 +1,14 @@
 package;
 
 #if !flash
+import openfl.text._internal.TextFace;
 import openfl.text._internal.TextParagraph;
 import openfl.text._internal.TextShaper;
+import openfl.text._internal.TextStyle;
+import openfl.text.engine.ElementFormat;
+import openfl.text.engine.FontDescription;
+import openfl.text.engine.TextBlock;
+import openfl.text.engine.TextElement;
 import utest.Assert;
 import utest.Test;
 
@@ -62,6 +68,145 @@ class TextParagraphTest extends Test
 			equal(code, TextParagraph.__toCase(code, false), code);
 			equal(code, TextParagraph.__toCase(code, true), code);
 		}
+	}
+
+	private function getUnits(text:String):Array<Int>
+	{
+		return text == "" ? [] : [for (part in text.split(" ")) Std.parseInt("0x" + part)];
+	}
+
+	// A paragraph of texts, each of its own style, written as the numbers of their units
+	private function make(texts:Array<String>, set:TextStyle->Int->Void):TextParagraph
+	{
+		var units = [], begins = [], styles = [];
+		for (i in 0...texts.length)
+		{
+			begins.push(units.length);
+			units = units.concat(getUnits(texts[i]));
+			var style = new TextStyle(TextFace.find("_serif", false, false, false), 20);
+			set(style, i);
+			styles.push(style);
+		}
+		return new TextParagraph(units, styles, begins, 0);
+	}
+
+	// Where the atoms of a line, and of a TextField, begin, each with the letter of its kind
+	public function test_atoms()
+	{
+		function check(expected:String, texts:Array<String>, field:Bool = false, ?pos:haxe.PosInfos)
+		{
+			var paragraph = make(texts, function(style, _) style.field = field);
+			var names = [
+				TextParagraph.TEXT => "t", TextParagraph.SPACE => "s", TextParagraph.WHITE => "w", TextParagraph.TAB => "b", TextParagraph.LINE_END => "e",
+				TextParagraph.SOFT_HYPHEN => "h"
+			];
+			Assert.equals(expected, [for (i in 0...paragraph.atomCount) paragraph.atomBegins[i] + names[paragraph.atomKinds[i]]].join(" "), pos);
+		}
+
+		check("0t 1t", ["61 62"]);
+		// pairs, with marks that are pairs too
+		check("0t 2t", ["D83D DE00 61"]);
+		check("0t 3t", ["D800 DC00 301 61"]);
+		check("0t 3t", ["61 DB40 DD00 62"]);
+		check("0t 5t", ["61 DB40 DD00 DB40 DD01 62"]);
+		check("0t 1t", ["D83D 61"]);
+		check("0t 1t", ["DE00 61"]);
+
+		check("0t 1e 3t", ["61 D A 62"]);
+		check("0e 1e", ["A D"]);
+		check("0e 2e", ["D A A"]);
+		check("0e 1e", ["D D"]);
+		check("0e 1e", ["D", "A"]);
+		// no mark goes with a line end or a tab, but with a space it does
+		check("0e 1t", ["A 301"]);
+		check("0b 1t", ["9 301"]);
+		check("0s 2t", ["20 301 61"]);
+
+		for (unit in ["A", "B", "C", "D", "85", "2028", "2029"])
+		{
+			check("0e 1t", [unit + " 61"]);
+			check("0e 1t", [unit + " 61"], true);
+		}
+		for (unit in ["1680", "2000", "2003", "200B", "3000"]) check("0w 1t", [unit + " 61"]);
+		for (unit in ["8", "E", "1F", "A0", "2007", "202F", "2060"]) check("0t 1t", [unit + " 61"]);
+		check("0t 1h 2t", ["61 AD 61"]);
+		// a mark does not go with what does not show
+		check("0t 1h 2t", ["61 AD 301"]);
+		check("0t 1t 2t", ["61 2060 301"]);
+		// consonants of India that are joined, letters of Hangul and flags. To a TextField each is a letter of its own
+		check("0t 4t", ["915 94D 937 93F 915"]);
+		check("0t 2t 4t", ["915 94D 937 93F 915"], true);
+		check("0t 3t", ["1112 1161 11A8 1112"]);
+		check("0t 1t", ["AC00 61"]);
+		check("0t 2t", ["AC00 11A8 61"]);
+		check("0t 4t", ["D83C DDE9 D83C DDEA 61"]);
+		// another style begins another one
+		check("0t 1t", ["AC00", "11A8"]);
+		check("0t 1t", ["61", "301"]);
+		// of the wide spaces only these go past the end of a line in a TextField, and it shows soft hyphens
+		for (unit in ["A0", "1680", "3000"]) check("0w 1t", [unit + " 61"], true);
+		for (unit in ["2000", "2003", "200B", "AD", "2007"]) check("0t 1t", [unit + " 61"], true);
+		check("0s 1b 2t", ["20 9 61"], true);
+	}
+
+	#if lime_cffi
+	/** A line is as high as the font that draws the first of its largest letters, be it one that takes the place of another. **/
+	public function test_heightWithOtherFont()
+	{
+		TestFonts.register();
+		var face = TextFace.find(TestFonts.SERIF, false, false, true), format = new ElementFormat(new FontDescription(TestFonts.SERIF), 20);
+		var other = face.getFallback(0x4E2D);
+		if (other != null)
+		{
+			function getAscent(text:String):Float return new TextBlock(new TextElement(text, format)).createTextLine().ascent;
+			near(TextParagraph.toUnits(other.ascent * 20), getAscent("\u4E2Da"));
+			near(TextParagraph.toUnits(face.ascent * 20), getAscent("a\u4E2D"));
+			near(TextParagraph.toUnits(face.ascent * 20), getAscent(" \u4E2D"));
+		}
+		else Assert.pass();
+		TestFonts.restore();
+	}
+
+	private function near(expected:Float, value:Float, ?pos:haxe.PosInfos):Void
+	{
+		Assert.floatEquals(expected, value, 0.001, null, pos);
+	}
+	#end
+
+	// What takes no room, whatever a font has for it
+	public function test_invisible()
+	{
+		var ranges = [], begin = -1;
+		for (code in 0...0x10000)
+		{
+			if (TextParagraph.isInvisible(code))
+			{
+				if (begin == -1) begin = code;
+				if (TextParagraph.isInvisible(code + 1)) continue;
+				ranges.push(StringTools.hex(begin) + (begin == code ? "" : "-" + StringTools.hex(code)));
+				begin = -1;
+			}
+		}
+		Assert.equals("0-8 E-1F AD 61C 180E 200B 200E-200F 202A-202E 2060-206F FEFF", ranges.join(" "));
+	}
+
+	// The units that are drawn, which do not change those of the text
+	public function test_shownUnits()
+	{
+		function check(expected:String, texts:Array<String>, set:TextStyle->Int->Void, ?pos:haxe.PosInfos)
+		{
+			var paragraph = make(texts, set);
+			Assert.equals(expected, [for (unit in paragraph.shownUnits) StringTools.hex(unit)].join(" "), pos);
+			Assert.equals(texts.join(" "), [for (unit in paragraph.units) StringTools.hex(unit)].join(" "), pos);
+		}
+
+		check("61 AD 62", ["61 AD 62"], function(_, _) {});
+		check("41 42 43", ["61 42", "63"], function(style, _) style.letterCase = 1);
+		check("61 62 63", ["61 42", "43"], function(style, _) style.letterCase = -1);
+		check("41 62 43", ["61", "62", "63"], function(style, i) style.letterCase = i == 1 ? 0 : 1);
+		// a TextField shows its soft hyphens
+		check("61 2D 62 2D", ["61 AD 62", "AD"], function(style, _) style.field = true);
+		check("41 2D 61 2D", ["61", "AD 61 AD"], function(style, i) if (i == 0) style.letterCase = 1 else style.field = true);
 	}
 
 	// Characters are shaped together while their script is the same, or -1, which goes with any

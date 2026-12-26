@@ -94,9 +94,9 @@ class TextBreaks
 		[0x09CD, 0x0995, 0x09B9, 0x09CE, 0x09CE, 0x09DC, 0x09E1, 0x09F0, 0x09F1],
 		[0x0A4D, 0x0A15, 0x0A39, 0x0A59, 0x0A5E],
 		[0x0ACD, 0x0A95, 0x0AB9, 0x0AE0, 0x0AE1],
-		[0x0B4D, 0x0B15, 0x0B39, 0x0B5C, 0x0B61, 0x0B71, 0x0B71],
+		[0x0B4D, 0x0B15, 0x0B39, 0x0B5C, 0x0B5F, 0x0B71, 0x0B71],
 		[0x0BCD, 0x0B95, 0x0BB9],
-		[0x0C4D, 0x0C15, 0x0C39, 0x0C58, 0x0C61],
+		[0x0C4D, 0x0C15, 0x0C39, 0x0C60, 0x0C61],
 		[0x0CCD, 0x0C95, 0x0CB9, 0x0CDE, 0x0CE1],
 		[0x0D4D, 0x0D15, 0x0D39, 0x0D60, 0x0D61],
 		[0x0DCA, 0x0D9A, 0x0DC6],
@@ -143,7 +143,7 @@ class TextBreaks
 	**/
 	public static function canBreakBefore(units:Array<Int>, index:Int):Bool
 	{
-		if (index <= 0 || index >= units.length || !__isAtomStart(units, index)) return false;
+		if (index <= 0 || index >= units.length || !isAtomStart(units, index)) return false;
 
 		var after = __getLineClass(units, index);
 		var i = __getPrevious(units, index);
@@ -286,7 +286,7 @@ class TextBreaks
 
 		for (i in start...end)
 		{
-			if (i == start || __isAtomStart(units, i)) atoms.push(i);
+			if (i == start || isAtomStart(units, i)) atoms.push(i);
 		}
 
 		return atoms;
@@ -314,7 +314,7 @@ class TextBreaks
 	public static function isWordBoundary(units:Array<Int>, index:Int):Bool
 	{
 		if (index <= 0 || index >= units.length) return true;
-		if (!__isAtomStart(units, index)) return false;
+		if (!isAtomStart(units, index)) return false;
 
 		// WB3a and WB3b
 		if (isMandatoryBreak(units, index - 1) || isMandatoryBreak(units, index) || units[index] == 0x0D) return true;
@@ -516,7 +516,11 @@ class TextBreaks
 		return code != 0x0E33 && code != 0x0EB3 && TextUnicode.isMark(code);
 	}
 
-	@:noCompletion private static function __isAtomStart(units:Array<Int>, index:Int):Bool
+	/**
+		Whether an atom begins at the index: a character with its marks, a consonant of India with
+		those that are joined to it, a syllable of Hangul letters or a row of flags.
+	**/
+	public static function isAtomStart(units:Array<Int>, index:Int):Bool
 	{
 		if (index <= 0) return true;
 

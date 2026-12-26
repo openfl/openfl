@@ -294,7 +294,7 @@ import openfl.Vector;
 	{
 		__checkIndex(afterCharIndex);
 		var next = afterCharIndex + 1;
-		while (next < __units.length && !TextBreaks.isWordBoundary(__units, next)) next++;
+		while (!TextBreaks.isWordBoundary(__units, next)) next++;
 		return next;
 	}
 
@@ -328,7 +328,7 @@ import openfl.Vector;
 		__checkIndex(beforeCharIndex);
 		if (beforeCharIndex == 0) throw new ArgumentError(EngineError.index().message, 2006);
 		var previous = beforeCharIndex - 1;
-		while (previous > 0 && !TextBreaks.isWordBoundary(__units, previous)) previous--;
+		while (!TextBreaks.isWordBoundary(__units, previous)) previous--;
 		return previous;
 	}
 
@@ -573,7 +573,8 @@ import openfl.Vector;
 
 	@:noCompletion private static function __getStyle(element:ContentElement, format:ElementFormat):TextStyle
 	{
-		var style = new TextStyle(__getFace(format.fontDescription), format.fontSize);
+		// no size is the default one, as in AIR 32
+		var style = new TextStyle(__getFace(format.fontDescription), format.fontSize == 0 ? 12 : format.fontSize);
 		style.color = format.color;
 		style.alpha = format.alpha;
 		style.trackingLeft = format.trackingLeft;
