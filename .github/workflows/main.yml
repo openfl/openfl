@@ -80,6 +80,8 @@ jobs:
 
   unit-test-hashlink:
     strategy:
+      # HashLink itself crashes on macOS now and then, which says nothing about the other version
+      fail-fast: false
       matrix:
         # Lime doesn't support Haxe 3 with HashLink
         # and Haxe threads in HashLink don't seem to stabilize until 4.2
