@@ -345,15 +345,20 @@ class AsyncTextureUploadTest extends Test
 		before.uploadFromBitmapDataAsync(bitmap(GREEN));
 		before.uploadFromBitmapDataAsync(gone);
 		before.uploadFromByteArrayAsync(pixels(GREEN), 0);
+		#if !flash
+		// AIR 32 dispatches the event too, but crashes when the program ends
 		var after = texture();
 		after.uploadFromBitmapDataAsync(bitmap(GREEN));
 		after.dispose();
+		#end
 
 		check(async, [
 			{texture: plain, events: "error 2015 Error #2015: Invalid BitmapData.", colors: "rrrr"},
 			{texture: rectangle, events: "error 2015 Error #2015: Invalid BitmapData.", colors: "rrrr"},
-			{texture: before, events: "", colors: null},
-			{texture: after, events: "ready", colors: null}
+			#if !flash
+			{texture: after, events: "ready", colors: null},
+			#end
+			{texture: before, events: "", colors: null}
 		]);
 	}
 

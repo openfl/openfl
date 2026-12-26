@@ -112,7 +112,12 @@ class SimpleButtonTest extends Test
 		parent.addChild(button);
 		draw(parent);
 		var stage = openfl.Lib.current.stage;
-		if (stage == null || stage.__renderer == null)
+		// Without a display, Lime before 8.4 gives a window that nothing is drawn on
+		var isDrawn = stage != null && stage.__renderer != null;
+		#if !js
+		if (isDrawn && stage.context3D == null && stage.window.context.cairo == null) isDrawn = false;
+		#end
+		if (!isDrawn)
 		{
 			Assert.pass();
 			return;

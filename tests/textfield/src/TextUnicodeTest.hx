@@ -325,7 +325,7 @@ class TextUnicodeTest extends Test
 	/** The units of a text, or of a list of texts where "\\u0041" is the unit 0x41. **/
 	private function read(text:Dynamic):Array<Int>
 	{
-		var parts:Array<String> = Std.isOfType(text, String) ? [text] : text;
+		var parts:Array<String> = #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (text, String) ? [text] : text;
 		var units:Array<Int> = [];
 
 		for (part in parts)

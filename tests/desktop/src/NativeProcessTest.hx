@@ -432,7 +432,8 @@ class NativeProcessTest extends Test
 
 	public function test_exit_whileUnread():Void
 	{
-		var process = startBurst(10, false);
+		// a shell would leave the programs that it started, which keep the output open
+		var process = Sys.systemName() == "Windows" ? startBurst(10, false) : startProgram("/usr/bin/yes", ["0123456789"], false);
 		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void {});
 		waitUntilFull(process);
 		process.exit(true);

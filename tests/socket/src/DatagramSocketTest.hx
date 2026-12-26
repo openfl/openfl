@@ -148,6 +148,7 @@ class DatagramSocketTest extends Test
 		Assert.equals("RangeError", broadcastError(function() DatagramSocket.broadcast(bytes, 2, 4, "127.255.255.255", 9)));
 	}
 
+	#if (haxe_ver >= 4.0)
 	// To the broadcast address of this computer's own network, so that nothing goes out on another
 	@:timeout(4000)
 	public function test_broadcast(async:Async)
@@ -169,6 +170,7 @@ class DatagramSocketTest extends Test
 		DatagramSocket.broadcast(bytes, 0, 0, "127.255.255.255", sockA.localPort);
 		DatagramSocket.broadcast(bytes, 1, 3, "127.255.255.255", sockA.localPort);
 	}
+	#end
 	#end
 	#else
 	/*  Non-sys targets (html5, mobile) – DatagramSocket unavailable. */

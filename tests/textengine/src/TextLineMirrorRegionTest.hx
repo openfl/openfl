@@ -247,7 +247,7 @@ class TextLineMirrorRegionTest extends EngineTest
 		// the place in the line counts, not that in the child
 		child.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true, false, 1, -2));
 		Assert.equals("capture:click1 a:click?3", takeLog());
-		child.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true, false, 15, -2));
+		child.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true, false, line.getAtomBounds(2).x + 5 - child.x, -2));
 		Assert.equals("g:click?3", takeLog());
 		line.getChildAt(0).dispatchEvent(new MouseEvent(MouseEvent.CLICK, true, false, 3, 3));
 		Assert.equals("g:click?3", takeLog());

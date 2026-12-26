@@ -420,7 +420,10 @@ class FileReferenceUploadTest extends Test
 		file.addEventListener(DataEvent.UPLOAD_COMPLETE_DATA, function(event:DataEvent)
 		{
 			log.push("uploadCompleteData " + event.data);
+			#if (flash || lime >= "8.4.0")
+			// Lime before 8.4 gives the bytes of an answer that is an error
 			Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (event.data, String));
+			#end
 		});
 		return file;
 	}

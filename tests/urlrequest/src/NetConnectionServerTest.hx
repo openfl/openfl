@@ -230,6 +230,8 @@ class NetConnectionServerTest extends Test
 		checkEvent(async, "Client.Data.UnderFlow error ");
 	}
 
+	#if (flash || lime >= "8.4.0")
+	// Lime before 8.4 measures the time for the connection only
 	@:timeout(10000)
 	public function test_httpIdleTimeout(async:Async)
 	{
@@ -252,6 +254,7 @@ class NetConnectionServerTest extends Test
 		});
 		connection.call("a", respond("A"));
 	}
+	#end
 
 	@:timeout(15000)
 	public function test_no_server(async:Async)
