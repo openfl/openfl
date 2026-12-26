@@ -25,6 +25,9 @@ import openfl.errors.ScriptTimeoutError;
 @:access(openfl.system.MessageChannel)
 class MessageChannelTest extends Test
 {
+	// AIR 51 on macOS has given events of a channel that was gone already to a new one, which nobody had sent anything on.
+	// While they are all kept, no new one takes the place of another.
+	private var channels:Array<MessageChannel> = [];
 	private var channel:MessageChannel;
 	private var log:Array<String>;
 
@@ -38,6 +41,7 @@ class MessageChannelTest extends Test
 	private function createChannel(name:String = null):MessageChannel
 	{
 		var channel = Worker.current.createMessageChannel(Worker.current);
+		channels.push(channel);
 
 		if (name == null) return channel;
 
