@@ -3,8 +3,9 @@ import sys.FileSystem;
 
 class Build extends Script
 {
-	// The tests expect what AIR gives on Windows. On macOS it gives something else in these groups, where the
-	// system has a part in it: its fonts, character sets, clipboard, files, menus, windows, uploads and permissions
+	// The tests expect what AIR gives on Windows. On macOS it gives something else in most of these groups, where the
+	// system has a part in it: its character sets, clipboard, files, menus, uploads and permissions. There textengine
+	// hangs and nativewindow ends early, for reasons that are not known yet
 	private static var AIR_ON_WINDOWS:Array<String> = [
 		"accessibility", "desktop", "filesystem", "globalization", "menu", "nativewindow", "sensors", "socket", "stage3d", "textengine", "urlrequest",
 		"utils", "video"
