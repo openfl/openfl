@@ -578,6 +578,15 @@ class ClipboardDataTest extends Test
 	// in a program without a window
 	private function putThere(items:Array<{format:LimeClipboardFormat, data:Dynamic}>):Bool
 	{
+		#if sys
+		if (Sys.getEnv("SDL_VIDEODRIVER") == "dummy")
+		{
+			// SDL's driver without a display has a text of its own, which no other application sees
+			Assert.pass("Skipping the system's clipboard");
+			return false;
+		}
+		#end
+
 		LimeClipboard.clear();
 		for (item in items) LimeClipboard.setData(item.format, item.data);
 		@:privateAccess LimeClipboard.__items = new Map();

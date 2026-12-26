@@ -143,6 +143,13 @@ class Build extends Script
 			args.push("-debug");
 		}
 		args.push("-nocolor");
+		var lime = Haxelib.getPathVersion(Haxelib.getPath(new Haxelib("lime")));
+		if (Sys.getEnv("SDL_VIDEODRIVER") == "dummy" && (lime.major > 8 || (lime.major == 8 && lime.minor >= 4)))
+		{
+			// SDL's driver without a display has no OpenGL, and since Lime 8.4 the
+			// window has no context then: one that is drawn in software opens
+			args.push("--window-hardware=false");
+		}
 		return args;
 	}
 }
