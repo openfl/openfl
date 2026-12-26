@@ -138,6 +138,8 @@ Changelog
 - Fixed `drawTriangles()`, `drawQuads()`, and `beginShaderFill()` on `Graphics` being rendered in software, without perspective or shader, after `draw()` on `BitmapData` until the graphics change.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
+- Fixed `resolvePath()` on `File` appending a path that is absolute already: `app:/`, `app-storage:/`, and `file:/` URLs, and on Windows paths with a drive letter and network paths.
+- Fixed `url` on `File` keeping the slash before the drive letter of a `file:///C:/` URL, and reading `app-storage:/` URLs wrong. A value that is not a URL throws an `ArgumentError`, like in AIR.
 - Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
 - Fixed `TextField` losing its selection when it loses focus. The selection is no longer highlighted then, but it is still there, like in Flash.
@@ -165,6 +167,7 @@ Changelog
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
 - Fixed `present()` on `Context3D` showing an empty picture when nothing was drawn since the last call.
+- Fixed `drawToBitmapData()` on `Context3D` giving colors that are too dark where the back buffer is not opaque, and mixing them with the old pixels of an opaque `BitmapData`.
 - Fixed `applyFilter()` on `BitmapData` filtering the bitmap itself instead of `sourceBitmapData`, and changing more than the result of the filter.
 - Fixed `setPixel32()` and `setVector()` on `BitmapData` keeping the color of pixels that are fully transparent on HTML5 target, like Flash.
 - Fixed smoothed bitmaps fading out at their edges when rendered with Cairo.
