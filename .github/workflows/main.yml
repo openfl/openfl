@@ -171,6 +171,44 @@ jobs:
           haxelib dev openfl ${{ github.workspace }}
           haxelib dev lime ${{ github.workspace }}/lime-develop
 
+      - name: Rebuild Lime's tools
+        run: |
+          haxelib run lime rebuild tools
+          haxelib run lime config AIR_SDK ${{ env.AIR_HOME }}
+
+      - name: Install command aliases
+        run: |
+          haxelib run lime setup -alias -y
+          haxelib run openfl setup -alias -y
+
+      - name: End test programs that hang
+        # an error that nothing catches opens a window in debug mode, which nobody closes here
+        run: |
+          cat > "$RUNNER_TEMP/watch.sh" <<'EOF'
+          while sleep 5; do
+            ps -axo pid=,etime=,comm= | while read -r pid time program; do
+              case "$program" in adl|*/adl) ;; *) continue ;; esac
+              # minutes and seconds, after hours if it runs that long
+              case "$time" in 0[0-2]:??) continue ;; esac
+              kill -9 "$pid"
+              echo "$(date +%T) ended a test program that ran for 3 minutes" >> "$RUNNER_TEMP/hung.txt"
+            done
+          done
+          EOF
+          nohup bash "$RUNNER_TEMP/watch.sh" > /dev/null 2>&1 &
+
+      # Before the rest, since it needs neither HashLink nor Homebrew, which takes an hour
+      - name: Run tests on Adobe AIR
+        timeout-minutes: 60
+        # AIR writes to stderr on macOS, which GitHub shows no line of before the step has ended
+        run: |
+          haxelib run hxp test -Dtarget=air -Duse-lime-tools -verbose --install-hxp-alias 2>&1
+
+      - name: Name test programs that hung
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/hung.txt" ]; then cat "$RUNNER_TEMP/hung.txt"; fi
+
       - name: Install HashLink dependencies with Homebrew
         run: |
           pushd ${{ github.workspace }}/lime-develop/project/lib/hashlink
@@ -183,16 +221,9 @@ jobs:
           HOMEBREW_BUNDLE_BREW_SKIP="cmake" brew bundle
           popd
 
-      - name: Rebuild Lime
+      - name: Rebuild Lime for HashLink
         run: |
-          haxelib run lime rebuild tools
           haxelib run lime rebuild hl
-          haxelib run lime config AIR_SDK ${{ env.AIR_HOME }}
-
-      - name: Install command aliases
-        run: |
-          haxelib run lime setup -alias -y
-          haxelib run openfl setup -alias -y
 
       - name: Run tests on Neko
         run: |
@@ -201,10 +232,6 @@ jobs:
       - name: Run tests on Hashlink
         run: |
           haxelib run hxp test -Dtarget=hl -Duse-lime-tools -verbose --install-hxp-alias
-
-      - name: Run tests on Adobe AIR
-        run: |
-          haxelib run hxp test -Dtarget=air -Duse-lime-tools -verbose --install-hxp-alias
 
       - name: Build docs
         working-directory: scripts
