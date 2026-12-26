@@ -549,12 +549,8 @@ class E4XNode implements IE4XObject
 	public function inScopeNamespaces():Array<Namespace>
 	{
 		var result = __collectInScopeNamespaces();
-		for (ns in result)
-		{
-			if (ns.__prefix == "") return result;
-		}
-		// the default namespace is in scope when nothing replaces it
-		result.push(__createNamespace("", ""));
+		// as in Flash Player, the empty namespace is only there alone
+		if (result.length == 0) result.push(__createNamespace("", ""));
 		return result;
 	}
 
@@ -1152,7 +1148,8 @@ class E4XNode implements IE4XObject
 	}
 
 	/**
-		Declares a namespace that markup has. The last one of a prefix counts.
+		Declares a namespace that markup has. The last one of a prefix counts,
+		and has its place.
 	**/
 	@:noCompletion private function __declare(prefix:String, uri:String):Void
 	{
@@ -1161,8 +1158,9 @@ class E4XNode implements IE4XObject
 		{
 			if (ns.__prefix == prefix)
 			{
-				ns.__uri = uri;
-				return;
+				if (ns.__uri == uri) return;
+				__namespaces.remove(ns);
+				break;
 			}
 		}
 		__namespaces.push(__createNamespace(prefix, uri));

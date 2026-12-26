@@ -1,6 +1,7 @@
 package;
 
 import openfl.errors.Error;
+import openfl.utils.Namespace;
 import openfl.xml.XML;
 import openfl.xml.XMLList;
 import utest.Assert;
@@ -141,6 +142,57 @@ class XMLMarkupTest extends Test
 		}
 	}
 
+	private function getNames(namespaces:Array<Namespace>):String
+	{
+		return [for (namespace in namespaces) namespace.prefix + "=" + namespace.uri].join(" ");
+	}
+
+	public function test_declarations_order():Void
+	{
+		// a prefix that is declared again has the place of the last one
+		for (pair in [
+			["p=u q=w", "p=u q=w"], ["q=w p=u", "q=w p=u"], ["p=u q=w p=v", "q=w p=v"], ["p=u p=v q=w", "p=v q=w"], ["p=u q=w r=x p=v", "q=w r=x p=v"],
+			["p=u q=w q=x r=y p=v", "q=x r=y p=v"], ["=d p=u =e", "p=u =e"], ["p=u =d p=", "p=u =d"], ["p=u q=w p=v q=x", "p=v q=x"],
+			["p=u q=w =d p=v p=z", "q=w =d p=z"], ["p= p=u q=w", "p=u q=w"]
+		])
+		{
+			var markup = "<r";
+			for (declaration in pair[0].split(" "))
+			{
+				var parts = declaration.split("=");
+				markup += " xmlns" + (parts[0] == "" ? "" : ":" + parts[0]) + "='" + parts[1] + "'";
+			}
+			var xml = new XML(markup + "/>");
+			Assert.equals(pair[1], getNames(cast xml.namespaceDeclarations()), pair[0]);
+			Assert.equals(pair[1], getNames(cast xml.inScopeNamespaces()), pair[0]);
+		}
+		Assert.equals("p=u q=w", getNames(cast new XML("<r xmlns:p='u' xmlns:q='w' xmlns:p='u'/>").inScopeNamespaces()));
+	}
+
+	public function test_inScopeNamespaces():Void
+	{
+		// the empty namespace is only there if there is no other
+		Assert.equals("=", getNames(cast new XML("<r/>").inScopeNamespaces()));
+		Assert.equals("=", getNames(cast new XML("text").inScopeNamespaces()));
+		Assert.equals("=", getNames(cast new XMLList("<r/>").inScopeNamespaces()));
+		Assert.equals("=d", getNames(cast new XML("<r xmlns='d'/>").inScopeNamespaces()));
+		Assert.equals("=", getNames(cast new XML("<r xmlns='d'><s xmlns=''/></r>").children()[0].inScopeNamespaces()));
+
+		var children = new XML("<r xmlns:p='u'><s/><t xmlns='d'/><p:v/><w xmlns:q='x' xmlns:p='y'/>text</r>").children();
+		Assert.equals("p=u,=d p=u,p=u,q=x p=y,p=u", [for (i in 0...5) getNames(cast children[i].inScopeNamespaces())].join(","));
+
+		var xml = new XML("<r a='1'><s/></r>");
+		Assert.equals("=", getNames(cast xml.children()[0].inScopeNamespaces()));
+		Assert.equals("=", getNames(cast xml.attributes()[0].inScopeNamespaces()));
+		xml.addNamespace(new Namespace("p", "u"));
+		Assert.equals("p=u", getNames(cast xml.inScopeNamespaces()));
+		xml = new XML("<r/>");
+		xml.setNamespace(new Namespace("u"));
+		Assert.equals("=", getNames(cast xml.inScopeNamespaces()));
+		xml.setNamespace(new Namespace("p", "u"));
+		Assert.equals("p=u", getNames(cast xml.inScopeNamespaces()));
+	}
+
 	public function test_declarations_ofDocument():Void
 	{
 		assertRead([
@@ -158,8 +210,8 @@ class XMLMarkupTest extends Test
 			["&something with more than ten characters;&amp;", "&something with more than ten characters;&"], ["A &amp;&amp; B", "A && B"],
 			["&amp;amp;", "&amp;"], ["A &", "A &"], ["A &&amp", "A &&amp"], ["&AMP;", "&AMP;"], ["&apos;&quot;&gt;", "'\">"], ["&#65;&#x42;", "AB"],
 			["&#0000000065;&#00000000000000000065;&#x0000000041;", "AAA"], ["&#X41;", "&#X41;"], ["&#;", "&#;"], ["&#x;", "&#x;"], ["&#xG;", "&#xG;"],
-			["&#-1;", "&#-1;"], ["&#6a;", "&#6a;"], ["&#65 ;", "&#65 ;"], ["&# 65;", "&# 65;"], ["&#4294967361;", "&#4294967361;"],
-			["&#x110000;", "&#x110000;"]
+			["&#-1;", "&#-1;"], ["&a65;", "&a65;"], ["&x41;", "&x41;"], ["&#6a;", "&#6a;"], ["&#65 ;", "&#65 ;"], ["&# 65;", "&# 65;"],
+			["&#4294967361;", "&#4294967361;"], ["&#x110000;", "&#x110000;"]
 		])
 		{
 			Assert.equals(pair[1], new XML("<d>" + pair[0] + "</d>").toString(), pair[0]);
@@ -171,6 +223,7 @@ class XMLMarkupTest extends Test
 		#if !flash
 		// Flash Player only has those of 16 bits, and leaves this as it is
 		Assert.equals("😀", new XML("<d>&#x1F600;&#128512;</d>").toString().substr(0, "😀".length));
+		Assert.notEquals("&#x10FFFF;", new XML("<d>&#x10FFFF;</d>").toString());
 		#end
 	}
 
