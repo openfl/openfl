@@ -180,6 +180,7 @@ Changelog
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
+- Fixed the default of `bubbles` in the constructors of `KeyboardEvent` and `FocusEvent`, which is `true` in Flash, and of `IOErrorEvent` and `GameInputEvent`, where it is `false`.
 - Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.

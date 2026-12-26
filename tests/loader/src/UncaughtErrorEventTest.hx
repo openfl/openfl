@@ -18,10 +18,10 @@ class UncaughtErrorEventTest extends Test
 
 	public function test_new_()
 	{
-		// TODO: Confirm functionality
-
-		var uncaughtErrorEvent = new UncaughtErrorEvent(UncaughtErrorEvent.UNCAUGHT_ERROR);
-
-		Assert.notNull(uncaughtErrorEvent);
+		// as in AIR 32
+		var uncaughtErrorEvent = new UncaughtErrorEvent();
+		Assert.equals(UncaughtErrorEvent.UNCAUGHT_ERROR, uncaughtErrorEvent.type);
+		Assert.isTrue(uncaughtErrorEvent.bubbles);
+		Assert.isTrue(uncaughtErrorEvent.cancelable);
 	}
 }

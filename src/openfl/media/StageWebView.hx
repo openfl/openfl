@@ -475,7 +475,7 @@ class StageWebView extends EventDispatcher
 	@:noCompletion private function __loseFocus():Void
 	{
 		__focused = null;
-		dispatchEvent(new FocusEvent(FocusEvent.FOCUS_OUT));
+		dispatchEvent(new FocusEvent(FocusEvent.FOCUS_OUT, false));
 	}
 
 	@:noCompletion private function __roundViewPort(value:Rectangle):Rectangle
@@ -516,7 +516,7 @@ class StageWebView extends EventDispatcher
 		__focused = this;
 		__isFocusLost = false;
 		__stage.focus = null;
-		dispatchEvent(new FocusEvent(FocusEvent.FOCUS_IN));
+		dispatchEvent(new FocusEvent(FocusEvent.FOCUS_IN, false));
 	}
 
 	@:noCompletion private function __throwInvalid():Void

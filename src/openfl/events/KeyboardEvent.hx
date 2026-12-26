@@ -168,7 +168,7 @@ class KeyboardEvent extends Event
 		@param commandKeyValue  Indicates whether the Command key modifier is
 								activated.
 	**/
-	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, charCodeValue:Int = 0, keyCodeValue:Int = 0,
+	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, charCodeValue:Int = 0, keyCodeValue:Int = 0,
 			keyLocationValue:KeyLocation = null, ctrlKeyValue:Bool = false, altKeyValue:Bool = false, shiftKeyValue:Bool = false,
 			controlKeyValue:Bool = false, commandKeyValue:Bool = false)
 	{

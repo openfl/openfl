@@ -168,7 +168,7 @@ class FocusEvent extends Event
 							 assigned, as one of the constants of the
 							 FocusDirection class.
 	**/
-	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, relatedObject:InteractiveObject = null, shiftKey:Bool = false,
+	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, relatedObject:InteractiveObject = null, shiftKey:Bool = false,
 			keyCode:Int = 0, direction:FocusDirection = NONE)
 	{
 		super(type, bubbles, cancelable);
