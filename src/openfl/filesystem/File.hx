@@ -1918,6 +1918,21 @@ class File extends FileReference
 	**/
 	public function resolvePath(path:String):File
 	{
+		if (path != null)
+		{
+			if (~/^(app|app-storage|file):\//.match(path))
+			{
+				var file = new File();
+				file.url = path;
+				return new File(file.nativePath);
+			}
+
+			#if windows
+			// A path that only begins with a slash is absolute in AIR, but has always been a relative one here
+			if (~/^([A-Za-z]:([\\\/]|$)|\\\\)/.match(path)) return new File(path);
+			#end
+		}
+
 		var directoryPath:String = Path.removeTrailingSlashes(__path);
 		return new File('$directoryPath$separator$path');
 	}
@@ -2448,6 +2463,9 @@ class File extends FileReference
 			}
 
 			// as in AIR, a directory's path does not end with a separator, unless it is a root
+			#if windows
+			if (path.charAt(path.length - 1) == ":") path += separator;
+			#end
 			var trimmed = Path.removeTrailingSlashes(path);
 			if (trimmed.length > 0 && trimmed.charAt(trimmed.length - 1) != ":")
 			{
@@ -2506,9 +2524,18 @@ class File extends FileReference
 				throw new ArgumentError("One of the parameters is invalid.");
 			}
 		}
+		else
+		{
+			throw new ArgumentError("One of the parameters is invalid.");
+		}
 
-		value = ~/^\/{2,}/.replace(value.substr(5), "/");
+		value = ~/^\/{2,}/.replace(value.substr(value.indexOf(":") + 1), "/");
 		value = StringTools.urlDecode(value);
+
+		#if windows
+		// the slash in file:///C:/ is not a part of the path
+		if (~/^\/[A-Za-z]:/.match(value)) value = value.substr(1);
+		#end
 
 		if (resolveFromDirectory != null)
 		{

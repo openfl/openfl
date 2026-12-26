@@ -1,6 +1,7 @@
 package;
 
 import openfl.system.Capabilities;
+import openfl.errors.ArgumentError;
 import openfl.events.FileListEvent;
 import openfl.events.Event;
 #if (haxe4 && (sys || air))
@@ -433,6 +434,55 @@ class FileTest extends Test
 
 			file.nativePath = path + separator;
 			Assert.equals("name-test.d", file.name);
+		}
+	}
+
+	public function test_resolvePath_absolute()
+	{
+		var directory = writableDirectory.resolvePath("a");
+		Assert.equals(writableDirectory.nativePath + File.separator + "a", directory.nativePath);
+		Assert.equals(directory.nativePath + File.separator + "b.png", directory.resolvePath("b.png").nativePath);
+
+		if (File.separator == "\\")
+		{
+			Assert.equals("C:\\a\\b.png", directory.resolvePath("C:/a/b.png").nativePath);
+			Assert.equals("C:\\a\\b.png", directory.resolvePath("C:\\a\\b.png").nativePath);
+			Assert.equals("c:\\a", directory.resolvePath("c:/a/").nativePath);
+			Assert.equals("C:\\", directory.resolvePath("C:/").nativePath);
+			Assert.equals("C:\\", directory.resolvePath("C:").nativePath);
+			Assert.equals("\\\\server\\share\\a", directory.resolvePath("\\\\server\\share\\a").nativePath);
+			Assert.equals("C:\\a\\b.png", directory.resolvePath("file:///C:/a/b.png").nativePath);
+			// what another file has as its path
+			Assert.equals(assetsDirectory.nativePath, directory.resolvePath(assetsDirectory.nativePath).nativePath);
+		}
+
+		Assert.equals(File.applicationDirectory.resolvePath("x y/b").nativePath, directory.resolvePath("app:/x%20y/b").nativePath);
+		Assert.equals(File.applicationStorageDirectory.resolvePath("x/b").nativePath, directory.resolvePath("app-storage:/x/b").nativePath);
+		Assert.equals(assetsDirectory.nativePath, directory.resolvePath(assetsDirectory.url).nativePath);
+		// the directory stays what it was
+		Assert.equals(writableDirectory.nativePath + File.separator + "a", directory.nativePath);
+	}
+
+	public function test_url_withSchemes()
+	{
+		var file = new File();
+		file.url = "app-storage:/x/b.txt";
+		Assert.equals(File.applicationStorageDirectory.resolvePath("x/b.txt").nativePath, file.nativePath);
+		file.url = "app:/x/b.txt";
+		Assert.equals(File.applicationDirectory.resolvePath("x/b.txt").nativePath, file.nativePath);
+		file.url = assetsDirectory.url;
+		Assert.equals(assetsDirectory.nativePath, file.nativePath);
+		for (url in ["http://a/b", "a/b", "/abcdef/b"])
+		{
+			try
+			{
+				file.url = url;
+				Assert.fail("no error for " + url);
+			}
+			catch (e:ArgumentError)
+			{
+				Assert.pass();
+			}
 		}
 	}
 
