@@ -2539,7 +2539,8 @@ class File extends FileReference
 
 		if (resolveFromDirectory != null)
 		{
-			nativePath = resolveFromDirectory.resolvePath(value).nativePath;
+			// the slash after the scheme stands for the directory
+			nativePath = resolveFromDirectory.resolvePath(~/^\/+/.replace(value, "")).nativePath;
 		}
 		else
 		{

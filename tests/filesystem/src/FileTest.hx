@@ -470,6 +470,8 @@ class FileTest extends Test
 		Assert.equals(File.applicationStorageDirectory.resolvePath("x/b.txt").nativePath, file.nativePath);
 		file.url = "app:/x/b.txt";
 		Assert.equals(File.applicationDirectory.resolvePath("x/b.txt").nativePath, file.nativePath);
+		file.url = "app:/";
+		Assert.equals(File.applicationDirectory.nativePath, file.nativePath);
 		file.url = assetsDirectory.url;
 		Assert.equals(assetsDirectory.nativePath, file.nativePath);
 		for (url in ["http://a/b", "a/b", "/abcdef/b"])
