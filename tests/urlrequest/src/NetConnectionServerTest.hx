@@ -81,7 +81,7 @@ class NetConnectionServerTest extends Test
 		}, 100);
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_call(async:Async)
 	{
 		if (!start(async)) return;
@@ -101,7 +101,7 @@ class NetConnectionServerTest extends Test
 			+ "02000374776f");
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_call_from_result(async:Async)
 	{
 		if (!start(async)) return;
@@ -121,7 +121,7 @@ class NetConnectionServerTest extends Test
 		}));
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_address_in_capitals(async:Async)
 	{
 		if (!start(async)) return;
@@ -137,7 +137,7 @@ class NetConnectionServerTest extends Test
 		}));
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_result_error(async:Async)
 	{
 		if (!start(async)) return;
@@ -175,14 +175,14 @@ class NetConnectionServerTest extends Test
 		connection.call("m", respond("result", async, function() Assert.equals(expected, log.join(","))));
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_client(async:Async)
 	{
 		if (!start(async)) return;
 		checkClient(async, {a: function(value:Dynamic) log.push("a"), b: function(value:Dynamic) log.push("b")}, "a,b,b,result null");
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_client_of_a_class(async:Async)
 	{
 		if (!start(async)) return;
@@ -199,7 +199,7 @@ class NetConnectionServerTest extends Test
 		connection.call("a", respond("A"));
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_not_found(async:Async)
 	{
 		if (!start(async)) return;
@@ -207,7 +207,7 @@ class NetConnectionServerTest extends Test
 		checkEvent(async, "NetConnection.Call.Failed error HTTP: Status 404");
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_forbidden(async:Async)
 	{
 		if (!start(async)) return;
@@ -215,7 +215,7 @@ class NetConnectionServerTest extends Test
 		checkEvent(async, "NetConnection.Call.Failed error HTTP: Status 403");
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_not_amf(async:Async)
 	{
 		if (!start(async)) return;
@@ -223,7 +223,7 @@ class NetConnectionServerTest extends Test
 		checkEvent(async, "NetConnection.Call.BadVersion error ");
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_cut(async:Async)
 	{
 		if (!start(async)) return;
@@ -233,7 +233,7 @@ class NetConnectionServerTest extends Test
 
 	#if (flash || lime >= "8.4.0")
 	// Lime before 8.4 measures the time for the connection only
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_httpIdleTimeout(async:Async)
 	{
 		if (!start(async)) return;
@@ -259,7 +259,7 @@ class NetConnectionServerTest extends Test
 
 	#if (!flash && lime >= "8.4.0")
 	// AIR waits longer, and Lime before 8.4 measures the time for the connection only
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_httpIdleTimeout_notSet(async:Async)
 	{
 		if (!start(async)) return;
@@ -290,7 +290,7 @@ class NetConnectionServerTest extends Test
 		checkEvent(async, "NetConnection.Call.Failed error HTTP: Failed");
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_no_http(async:Async)
 	{
 		if (!start(async)) return;

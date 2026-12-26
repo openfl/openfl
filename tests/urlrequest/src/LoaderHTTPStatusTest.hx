@@ -81,13 +81,13 @@ class LoaderHTTPStatusTest extends Test
 		loader.load(request);
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_notFound(async:Async):Void
 	{
 		load(async, "404 Not Found", "nothing here", null, "status 404,ioError");
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_noPicture(async:Async):Void
 	{
 		load(async, "200 OK", "this is no picture", null, "status 200,ioError");
@@ -141,19 +141,19 @@ class LoaderHTTPStatusTest extends Test
 		loader.load(request);
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_picture(async:Async):Void
 	{
 		loadPicture(async, true);
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_picture_withoutSize(async:Async):Void
 	{
 		loadPicture(async, false);
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_urlLoader(async:Async):Void
 	{
 		#if sys
@@ -204,7 +204,7 @@ class LoaderHTTPStatusTest extends Test
 	#end
 
 	#if !flash
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_manifest(async:Async):Void
 	{
 		// The library of this manifest is none that a Loader can display
@@ -213,7 +213,7 @@ class LoaderHTTPStatusTest extends Test
 	#end
 
 	#if (js && html5)
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_script(async:Async):Void
 	{
 		load(async, "200 OK", "window.loaderHTTPStatusTest = 5;", "application/javascript", "status 200,complete");

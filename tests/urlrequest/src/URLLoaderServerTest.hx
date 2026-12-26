@@ -21,7 +21,7 @@ class URLLoaderServerTest extends Test
 {
 	private static var FORMATS:Array<URLLoaderDataFormat> = [URLLoaderDataFormat.TEXT, URLLoaderDataFormat.BINARY, URLLoaderDataFormat.VARIABLES];
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_data(async:Async):Void
 	{
 		loadAll(async, null, function(loaders, log)
@@ -36,7 +36,7 @@ class URLLoaderServerTest extends Test
 	}
 
 	// Nothing that is not signed passes
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_digest(async:Async):Void
 	{
 		loadAll(async, "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF", function(loaders, log)

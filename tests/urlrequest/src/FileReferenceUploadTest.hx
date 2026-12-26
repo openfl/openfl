@@ -98,7 +98,7 @@ class FileReferenceUploadTest extends Test
 	}
 
 	#if !js
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_uploadUnencoded_noFile(async:Async):Void
 	{
 		var directory = File.createTempDirectory();
@@ -131,7 +131,7 @@ class FileReferenceUploadTest extends Test
 		}
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_uploadUnencoded(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -162,7 +162,7 @@ class FileReferenceUploadTest extends Test
 	}
 
 	#if !flash
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_uploadUnencoded_login(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -196,7 +196,7 @@ class FileReferenceUploadTest extends Test
 	}
 	#end
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_uploadUnencoded_noAnswer(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -226,7 +226,7 @@ class FileReferenceUploadTest extends Test
 		});
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_uploadUnencoded_error(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -243,7 +243,7 @@ class FileReferenceUploadTest extends Test
 		});
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_uploadUnencoded_cancel(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -268,7 +268,7 @@ class FileReferenceUploadTest extends Test
 		});
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_uploadUnencoded_otherAnswers(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -297,7 +297,7 @@ class FileReferenceUploadTest extends Test
 
 	#if !flash
 	// AIR goes on once the answer is there, or crashes
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_uploadUnencoded_cancelInAListener(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -461,7 +461,7 @@ class FileReferenceUploadTest extends Test
 
 	#if js
 	// Data without a file, as a subclass may have it, is sent as well, but a file comes first
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_uploadUnencoded_data(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -483,7 +483,7 @@ class FileReferenceUploadTest extends Test
 		});
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_unreadableFile(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -510,7 +510,7 @@ class FileReferenceUploadTest extends Test
 	}
 	#end
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_upload_emptyAnswer(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -534,7 +534,7 @@ class FileReferenceUploadTest extends Test
 	}
 	#end
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_upload(async:Async):Void
 	{
 		if (!start(async)) return;

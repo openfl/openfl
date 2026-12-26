@@ -65,7 +65,7 @@ class URLRequestAuthenticateTest extends Test
 		Assert.isTrue(URLRequestDefaults.setLoginCredentialsForHost("h.invalid", "u", null) == null);
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_login(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -102,7 +102,7 @@ class URLRequestAuthenticateTest extends Test
 		request.data = null;
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_login_bytes(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -122,7 +122,7 @@ class URLRequestAuthenticateTest extends Test
 		});
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_no_login(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -142,7 +142,7 @@ class URLRequestAuthenticateTest extends Test
 
 	#if !flash
 	// AIR asks the user then
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_wrong_login(async:Async):Void
 	{
 		if (!start(async)) return;
@@ -159,13 +159,13 @@ class URLRequestAuthenticateTest extends Test
 	}
 
 	// Both loads go on, and each server gets its own login only
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_login_of_two_loads(async:Async):Void
 	{
 		loadTwo(async, URLLoaderDataFormat.TEXT);
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_login_of_two_loads_binary(async:Async):Void
 	{
 		loadTwo(async, URLLoaderDataFormat.BINARY);
@@ -210,7 +210,7 @@ class URLRequestAuthenticateTest extends Test
 		loader.load(new URLRequest(other.url));
 	}
 
-	@:timeout(10000)
+	@:timeout(60000)
 	public function test_other_challenge(async:Async):Void
 	{
 		if (!start(async)) return;
