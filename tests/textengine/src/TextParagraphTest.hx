@@ -100,7 +100,7 @@ class TextParagraphTest extends Test
 				TextParagraph.TEXT => "t", TextParagraph.SPACE => "s", TextParagraph.WHITE => "w", TextParagraph.TAB => "b", TextParagraph.LINE_END => "e",
 				TextParagraph.SOFT_HYPHEN => "h"
 			];
-			Assert.equals(expected, [for (i in 0...paragraph.atomCount) paragraph.atomBegins[i] + names[paragraph.atomKinds[i]]].join(" "), pos);
+			Assert.equals(expected, [for (i in 0...paragraph.atomCount) '${paragraph.atomBegins[i]}${names[paragraph.atomKinds[i]]}'].join(" "), pos);
 		}
 
 		check("0t 1t", ["61 62"]);
