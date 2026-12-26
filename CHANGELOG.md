@@ -188,6 +188,7 @@ Changelog
 - Fixed `createTempFile()` and `createTempDirectory()` on `File` not creating the file or the directory.
 - Fixed `uploadFromBitmapData()` on `RectangleTexture` with a `BitmapData` whose size is not that of the texture.
 - Fixed `setChildIndex()` on `DisplayObjectContainer` not drawing the new order until something else changes.
+- Fixed the default of `bubbles` in the constructors of `KeyboardEvent` and `FocusEvent`, which is `true` in Flash, and of `IOErrorEvent` and `GameInputEvent`, where it is `false`.
 - Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.

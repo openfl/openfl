@@ -174,7 +174,7 @@ class UncaughtErrorEvent extends ErrorEvent
 						  caught or handled (an Error or ErrorEvent object
 						  under normal circumstances).
 	**/
-	public function new(type:String, bubbles:Bool = true, cancelable:Bool = true, error:Dynamic = null)
+	public function new(type:String = UNCAUGHT_ERROR, bubbles:Bool = true, cancelable:Bool = true, error:Dynamic = null)
 	{
 		super(type, bubbles, cancelable);
 

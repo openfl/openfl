@@ -18,10 +18,9 @@ class GameInputEventTest extends Test
 
 	public function test_new_()
 	{
-		// TODO: Confirm functionality
-
+		// as in AIR 32
 		var gameInputEvent = new GameInputEvent(GameInputEvent.DEVICE_ADDED);
-
-		Assert.notNull(gameInputEvent);
+		Assert.isFalse(gameInputEvent.bubbles);
+		Assert.isFalse(gameInputEvent.cancelable);
 	}
 }

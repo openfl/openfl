@@ -43,6 +43,15 @@ class FocusEventTest extends Test
 		Assert.notNull(exists);
 	}
 
+	public function test_defaults()
+	{
+		// as in AIR 32
+		var focusEvent = new FocusEvent(FocusEvent.FOCUS_IN);
+		Assert.isTrue(focusEvent.bubbles);
+		Assert.isFalse(focusEvent.cancelable);
+		Assert.isNull(focusEvent.relatedObject);
+	}
+
 	#if !integration
 	@Ignored
 	#end

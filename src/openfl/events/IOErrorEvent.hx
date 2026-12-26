@@ -170,7 +170,7 @@ class IOErrorEvent extends ErrorEvent
 		@param id         A reference number to associate with the specific error
 						 (supported in Adobe AIR only).
 	**/
-	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, text:String = "", id:Int = 0)
+	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, text:String = "", id:Int = 0)
 	{
 		super(type, bubbles, cancelable, text, id);
 	}

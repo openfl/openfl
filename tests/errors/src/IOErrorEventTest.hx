@@ -20,9 +20,9 @@ class IOErrorEventTest extends Test
 
 	public function test_new_()
 	{
-		// TODO: Confirm functionality
-
+		// as in AIR 32
 		var ioErrorEvent = new IOErrorEvent(IOErrorEvent.IO_ERROR);
-		Assert.notNull(ioErrorEvent);
+		Assert.isFalse(ioErrorEvent.bubbles);
+		Assert.isFalse(ioErrorEvent.cancelable);
 	}
 }
