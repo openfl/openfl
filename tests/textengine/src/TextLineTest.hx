@@ -535,6 +535,9 @@ class TextLineTest extends EngineTest
 		// just to its edges
 		line.x = line.y = 0;
 		Assert.equals("-1 0 0 -1", [for (y in [-21.4, -21.35, 5.84, 5.85]) line.getAtomIndexAtPoint(2, y)].join(" "));
+		// these are multiples of 1/1024, and a point is one of 1/20
+		var other = new TextBlock(text("ab", 25)).createTextLine();
+		Assert.equals("-1 0 0 -1", [for (y in [-26.75, -26.7, 7.3, 7.35]) other.getAtomIndexAtPoint(2, y)].join(" "));
 		line.x = 100;
 		line.y = 50;
 		line.scaleX = 2;
