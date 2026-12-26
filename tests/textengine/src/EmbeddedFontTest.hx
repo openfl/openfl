@@ -1,6 +1,7 @@
 package;
 
 import openfl.text.Font;
+import openfl.text.FontStyle;
 import openfl.text.engine.ElementFormat;
 import openfl.text.engine.FontDescription;
 import openfl.text.engine.FontLookup;
@@ -82,6 +83,68 @@ class EmbeddedFontTest extends EngineTest
 		assertMetrics(MISSING, "", FontLookup.DEVICE);
 	}
 
+	private function register(font:Font, name:String, style:FontStyle):Void
+	{
+		font.fontName = name;
+		font.fontStyle = style;
+		Font.registerFont(font);
+	}
+
+	public function test_styles()
+	{
+		register(new NotoSerif(), "OwnBold", FontStyle.BOLD);
+		register(new NotoSerif(), "OwnItalic", FontStyle.ITALIC);
+		register(new NotoSerif(), "OwnBoth", FontStyle.BOLD_ITALIC);
+		register(new NotoSerif(), "OwnRegular", FontStyle.REGULAR);
+		var styles = ["OwnRegular", "OwnBold", "OwnItalic", "OwnBoth"];
+		for (i in 0...4)
+		{
+			for (style in 0...4)
+			{
+				var weight = style & 1 == 0 ? FontWeight.NORMAL : FontWeight.BOLD;
+				var posture = style & 2 == 0 ? FontPosture.NORMAL : FontPosture.ITALIC;
+				Assert.equals(i == style, FontDescription.isFontCompatible(styles[i], weight, posture), styles[i] + " " + style);
+				Assert.isFalse(FontDescription.isDeviceFontCompatible(styles[i], weight, posture), styles[i] + " " + style);
+			}
+			// a family without the style gives another
+			assertMetrics(SERIF, styles[i], FontLookup.EMBEDDED_CFF);
+		}
+	}
+
+	public function test_familyOfTwoStyles()
+	{
+		var assertStyle = function(expected:Float, weight:FontWeight, posture:FontPosture, ?pos:haxe.PosInfos)
+		{
+			var format = new ElementFormat(new FontDescription("Own", weight, posture, FontLookup.EMBEDDED_CFF), 20);
+			Assert.floatEquals(expected, format.getFontMetrics().emBox.height, null, null, pos);
+		}
+		for (style in [FontStyle.BOLD, FontStyle.ITALIC])
+		{
+			@:privateAccess Font.__registeredFonts = fonts.copy();
+			register(new NotoSerif(), "Own", FontStyle.REGULAR);
+			register(new NotoMono(), "Own", style);
+			assertStyle(SERIF[1], FontWeight.NORMAL, FontPosture.NORMAL);
+			assertStyle(style == FontStyle.BOLD ? MONO[1] : SERIF[1], FontWeight.BOLD, FontPosture.NORMAL);
+			assertStyle(style == FontStyle.BOLD ? SERIF[1] : MONO[1], FontWeight.NORMAL, FontPosture.ITALIC);
+		}
+	}
+
+	public function test_otherRegisteredFonts()
+	{
+		// the list can have fonts without a name, and those of the system that a TextField opened
+		var nameless = new NotoSerif();
+		nameless.fontName = null;
+		var ofTheSystem = new NotoSerif();
+		ofTheSystem.fontName = "OwnOfTheSystem";
+		@:privateAccess ofTheSystem.__fontPath = lime.system.System.fontsDirectory + "/own.ttf";
+		@:privateAccess Font.__registeredFonts = [null, nameless, ofTheSystem, new NotoMono()];
+		Assert.isFalse(FontDescription.isFontCompatible("OwnOfTheSystem", FontWeight.NORMAL, FontPosture.NORMAL));
+		Assert.isFalse(FontDescription.isFontCompatible(null, FontWeight.NORMAL, FontPosture.NORMAL));
+		Assert.isTrue(FontDescription.isFontCompatible("Noto Mono", FontWeight.NORMAL, FontPosture.NORMAL));
+		assertMetrics(MISSING, "OwnOfTheSystem", FontLookup.EMBEDDED_CFF);
+		assertMetrics(MONO, "Noto Mono", FontLookup.EMBEDDED_CFF);
+	}
+
 	public function test_registeredAgain()
 	{
 		// A font that nothing uses any more is collected. With Lime before 8.4 that crashed
@@ -112,7 +175,6 @@ class EmbeddedFontTest extends EngineTest
 			Assert.isTrue(FontDescription.isFontCompatible(name, FontWeight.NORMAL, FontPosture.NORMAL));
 			Assert.isFalse(FontDescription.isFontCompatible(name, FontWeight.BOLD, FontPosture.NORMAL));
 			Assert.isFalse(FontDescription.isFontCompatible(name, FontWeight.NORMAL, FontPosture.ITALIC));
-			Assert.isFalse(FontDescription.isDeviceFontCompatible(name, FontWeight.NORMAL, FontPosture.NORMAL));
 		}
 		for (name in [" Noto Serif", "Noto Serif,Noto Mono", "Noto"])
 		{

@@ -172,8 +172,12 @@ import openfl.text.engine._internal.EngineFont;
 	/**
 		Whether a font that is installed on the device has this name, weight and posture.
 
+		A bold or an italic face can be made from any other, so as in AIR 32 these do not change
+		the result.
+
 		A browser does not tell which fonts there are, so on HTML5 the result is `true` for
-		a font that text would be drawn with, as far as the browser lets it be measured.
+		a font that text would be drawn with, as far as the browser lets it be measured, unless
+		the program has registered it.
 
 		@param fontName    The name of one font.
 		@param fontWeight  A constant of the FontWeight class.
@@ -185,7 +189,7 @@ import openfl.text.engine._internal.EngineFont;
 	{
 		if (fontName == null) throw EngineError.missing("fontName");
 		__checkStyle(fontWeight, fontPosture);
-		return EngineFont.hasDevice(fontName, fontWeight == FontWeight.BOLD, fontPosture == FontPosture.ITALIC);
+		return EngineFont.hasDevice(fontName);
 	}
 
 	/**

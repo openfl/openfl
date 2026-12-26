@@ -207,7 +207,7 @@ import openfl.text.engine._internal.EngineError;
 		// AIR 32 leaves the lines of an insertion valid, but not those of what follows the group,
 		// which it looks for where that stood before
 		var block = textBlock;
-		var next = block == null || beginIndex < endIndex ? null : __next();
+		var next = __next();
 		var changed = next == null ? -1 : next.textBlockBeginIndex;
 
 		var removed = new Vector<ContentElement>();
@@ -222,7 +222,7 @@ import openfl.text.engine._internal.EngineError;
 		{
 			if (beginIndex < endIndex)
 			{
-				next = beginIndex < __elements.length ? __elements[beginIndex] : __next();
+				if (beginIndex < __elements.length) next = __elements[beginIndex];
 				changed = next == null ? -1 : next.textBlockBeginIndex;
 			}
 			block.__contentChanged(changed);
@@ -243,7 +243,7 @@ import openfl.text.engine._internal.EngineError;
 	**/
 	public function setElements(value:Vector<ContentElement>):Void
 	{
-		if (value != null && value.length > 0) __adopt(value);
+		if (value != null) __adopt(value);
 		if (value == null || value.length > 0)
 		{
 			for (element in __elements) element.__group = null;

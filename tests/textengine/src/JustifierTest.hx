@@ -48,9 +48,23 @@ class JustifierTest extends EngineTest
 		assertError(ArgumentError, 2012, function() new TextJustifier("en", LineJustification.UNJUSTIFIED));
 		// before the arguments are looked at
 		assertError(ArgumentError, 2012, function() new TextJustifier("", LineJustification.UNJUSTIFIED));
-		var own = new OwnJustifier();
+		var own = new OwnJustifier("en", LineJustification.UNJUSTIFIED);
 		Assert.equals("en", own.locale);
 		Assert.isTrue(own.lineJustification == LineJustification.UNJUSTIFIED);
+	}
+
+	public function test_orderOfErrors()
+	{
+		var bad:Dynamic = "bad";
+		assertError(TypeError, 2007, function() new OwnJustifier(null, LineJustification.UNJUSTIFIED), "locale");
+		assertError(TypeError, 2007, function() new OwnJustifier(null, bad), "locale");
+		assertError(TypeError, 2007, function() new OwnJustifier("en", null), "lineJustification");
+		assertError(ArgumentError, 2004, function() new OwnJustifier("x", bad));
+		assertError(ArgumentError, 2004, function() new OwnJustifier("x", null));
+		assertError(ArgumentError, 2004, function() new SpaceJustifier("x", bad));
+		assertError(ArgumentError, 2004, function() new EastAsianJustifier("x", bad));
+		assertError(ArgumentError, 2004, function() new EastAsianJustifier("x", LineJustification.UNJUSTIFIED, bad));
+		assertError(ArgumentError, 2008, function() new EastAsianJustifier("ja", bad, bad), "lineJustification");
 	}
 
 	public function test_defaults()
@@ -206,8 +220,8 @@ class JustifierTest extends EngineTest
 
 private class OwnJustifier extends TextJustifier
 {
-	public function new()
+	public function new(locale:String, lineJustification:LineJustification)
 	{
-		super("en", LineJustification.UNJUSTIFIED);
+		super(locale, lineJustification);
 	}
 }

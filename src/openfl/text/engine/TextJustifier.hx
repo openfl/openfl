@@ -65,10 +65,10 @@ class TextJustifier
 	{
 		if (Type.getClass(this) == TextJustifier) throw EngineError.noInstance("TextJustifier");
 		if (locale == null) throw EngineError.missing("locale");
-
-		this.lineJustification = lineJustification;
 		if (locale.length < 2) throw EngineError.invalid();
+
 		__locale = locale;
+		this.lineJustification = lineJustification;
 	}
 
 	/**
