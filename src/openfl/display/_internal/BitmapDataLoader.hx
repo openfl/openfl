@@ -4,6 +4,7 @@ import openfl.utils.Promise;
 import openfl.display.IDisplayObjectLoader;
 import openfl.display.LoaderInfo;
 import openfl.events.Event;
+import openfl.events.HTTPStatusEvent;
 import openfl.events.IOErrorEvent;
 import openfl.events.ProgressEvent;
 import openfl.net.URLLoader;
@@ -42,7 +43,17 @@ class BitmapDataLoader implements IDisplayObjectLoader
 		loader.dataFormat = URLLoaderDataFormat.BINARY;
 		loader.addEventListener(Event.COMPLETE, function(event)
 		{
-			promise.completeWith(loadBytes(loader.data, context, contentLoaderInfo));
+			var bytes:ByteArray = loader.data;
+			// The size of a file is not always known before
+			if (contentLoaderInfo.bytesLoaded != bytes.length || contentLoaderInfo.bytesTotal != bytes.length)
+			{
+				promise.progress(bytes.length, bytes.length);
+			}
+			promise.completeWith(loadBytes(bytes, context, contentLoaderInfo));
+		});
+		loader.addEventListener(HTTPStatusEvent.HTTP_STATUS, function(event)
+		{
+			contentLoaderInfo.dispatchEvent(event.clone());
 		});
 		loader.addEventListener(IOErrorEvent.IO_ERROR, function(event)
 		{
@@ -58,10 +69,33 @@ class BitmapDataLoader implements IDisplayObjectLoader
 		return promise.future;
 	}
 
+	@:noCompletion private static function __getContentType(bytes:ByteArray):String
+	{
+		return switch (bytes[0])
+		{
+			case 0x89: "image/png";
+			case 0xFF: "image/jpeg";
+			case 0x47: "image/gif";
+			case 0x52: "image/webp";
+			default: null;
+		}
+	}
+
 	public function loadBytes(buffer:ByteArray, context:LoaderContext, contentLoaderInfo:LoaderInfo):Future<DisplayObject>
 	{
 		return BitmapData.loadFromBytes(buffer).then(function(bitmapData)
 		{
+			if (bitmapData == null)
+			{
+				return cast Future.withError(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2124: Loaded file is an unknown type.", 2124));
+			}
+
+			// A file has the type that its name or its request says
+			if (contentLoaderInfo.contentType == null)
+			{
+				@:privateAccess contentLoaderInfo.contentType = __getContentType(buffer);
+			}
+
 			var content:DisplayObject = new Bitmap(bitmapData);
 			return Future.withValue(content);
 		});

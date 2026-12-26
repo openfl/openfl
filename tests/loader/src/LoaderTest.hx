@@ -161,7 +161,8 @@ class LoaderTest extends Test
 		loader.loadBytes(image(), slow.context);
 		slow.promise.progress(3, 10);
 		slow.promise.progress(10, 10);
-		Assert.equals("3 of 10,10 of 10", log.join(","));
+		// after the two events of loadBytes() itself
+		Assert.equals("3 of 10,10 of 10", log.slice(2).join(","));
 	}
 
 	public function test_load_contentType_without_url()

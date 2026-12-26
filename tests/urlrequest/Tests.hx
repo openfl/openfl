@@ -10,6 +10,9 @@ class Tests
 		runner.addCase(new FileReferenceUploadTest());
 		#end
 		runner.addCase(new HTTPStatusEventTest());
+		#if (!flash || air)
+		runner.addCase(new LoaderHTTPStatusTest());
+		#end
 		#if !flash
 		runner.addCase(new NetConnectionCallTest());
 		#end
