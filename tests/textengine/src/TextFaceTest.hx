@@ -88,6 +88,10 @@ class TextFaceTest extends Test
 		assertFound("1 1 1 1", "Test Italic", ["Test", "Test Italic"]);
 		assertFound("1 0 1 0", "Test Normal", ["Test Bold", "Test Normal"]);
 		assertFound("1 1 2 2", "Test Bold", ["Test", "Test Bold", "Test Bold Italic"]);
+		// what is both bold and italic takes the bold one before the italic one, as in a TextField
+		assertFound("0 2 1 2", "Test", ["Test", "Test Italic", "Test Bold"]);
+		assertFound("0 1 2 1", "Test", ["Test", "Test Bold", "Test Italic"]);
+		assertFound("0 0 0 1", "Test", ["Test", "Test Bold Italic"]);
 		// one of another style is better than none, and the first of two that are the same is taken
 		assertFound("0 0 0 0", "Test", ["Test/bi"]);
 		assertFound("0 0 0 0", "Test", ["Test", "Test"]);

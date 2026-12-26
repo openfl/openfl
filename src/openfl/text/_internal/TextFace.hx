@@ -305,18 +305,19 @@ class TextFace
 			if (font == null) continue;
 			var fontName = font.fontName;
 			var score = 0;
-			// the style counts for more than how the name is written, as "Test Bold" is the bold font of "Test"
-			if (fontName == name) score = 2;
-			else if (fontName != null && __getPlainName(fontName) == plain) score = 1;
+			// As for a TextField: "Test Bold" is the bold font of "Test", so that the style counts for more than how the
+			// name is written, and where no font is both bold and italic the bold one is taken
+			if (fontName == name) score = 4;
+			else if (fontName != null && __getPlainName(fontName) == plain) score = 2;
 			#if lime_cffi
-			else if (font.__fontPath != null && (font.__fontPath == name || font.__fontPathWithoutDirectory == name)) score = 2;
+			else if (font.__fontPath != null && (font.__fontPath == name || font.__fontPathWithoutDirectory == name)) score = 4;
 			#end
 			if (score == 0 || __isOfSystem(font)) continue;
 
 			var fontBold = font.fontStyle == BOLD || font.fontStyle == BOLD_ITALIC || (fontName != null && fontName.indexOf(" Bold") > -1);
 			var fontItalic = font.fontStyle == ITALIC || font.fontStyle == BOLD_ITALIC || (fontName != null && fontName.indexOf(" Italic") > -1);
-			if (fontBold == bold) score += 2;
-			if (fontItalic == italic) score += 2;
+			if (fontBold == bold) score += 5;
+			if (fontItalic == italic) score += 4;
 
 			if (score > bestScore #if (lime_cffi && !macro) && (font.src != null || font.__initialize()) #end)
 			{
