@@ -33,7 +33,7 @@ class QName
 	// [[Prefix]], which an XML element created under this name declares
 	@:noCompletion private var __prefix:String;
 
-	// set by a compiler for the name in `object.@name`, which Proxy tells apart
+	// set by a compiler for the name in `object.@name`, which Proxy tells apart, and for the name() of an attribute
 	@:noCompletion private var __isAttribute:Bool = false;
 
 	// the URI of E4X's default XML namespace, which openfl.xml sets
@@ -98,6 +98,7 @@ class QName
 				__uri = other.uri;
 				__localName = other.localName;
 				__prefix = other.__prefix;
+				__isAttribute = other.__isAttribute;
 			}
 			else
 			{

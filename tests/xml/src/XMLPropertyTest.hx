@@ -47,6 +47,36 @@ class XMLPropertyTest extends Test
 		Assert.isFalse(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end ("<a/>", IE4XObject));
 	}
 
+	public function test_nameOfAttribute():Void
+	{
+		var xml = new XML("<foo bar=\"1\" xmlns:p=\"u\" p:bar=\"q\"><bar>2</bar><p:bar>3</p:bar></foo>");
+		var object:IE4XObject = cast xml;
+		var name = xml.attribute("bar").name();
+		var qualified = xml.attributes()[1].name();
+		Assert.equals("u::bar", qualified.toString());
+		Assert.equals("1", Std.string(object.getProperty(name)));
+		Assert.equals("q", Std.string(object.getProperty(qualified)));
+
+		object.setProperty(name, "new");
+		object.setProperty(qualified, 5);
+		Assert.equals("<foo bar=\"new\" p:bar=\"5\" xmlns:p=\"u\"><bar>2</bar><p:bar>3</p:bar></foo>", xml.toXMLString());
+		Assert.isTrue(object.deleteProperty(name));
+		Assert.equals("<foo p:bar=\"5\" xmlns:p=\"u\"><bar>2</bar><p:bar>3</p:bar></foo>", xml.toXMLString());
+		object.setProperty(name, "again");
+		Assert.equals("<foo p:bar=\"5\" bar=\"again\" xmlns:p=\"u\"><bar>2</bar><p:bar>3</p:bar></foo>", xml.toXMLString());
+
+		Assert.isTrue((cast xml : E4XNode).hasOwnProperty(name));
+		Assert.isFalse((cast new XML("<r><bar/></r>") : E4XNode).hasOwnProperty(name));
+		Assert.isTrue((cast new XML("<r bar=\"\"/>") : E4XNode).hasOwnProperty(name));
+		Assert.isFalse((cast new XML("<r bar=\"\"/>") : E4XNode).hasOwnProperty(xml.child("bar").name()));
+
+		// the in operator takes the text of the name, so that it finds elements
+		Assert.isTrue((cast new XML("<r><bar/></r>") : IE4XObject).hasProperty(name));
+		Assert.isFalse((cast new XML("<r bar=\"\"/>") : IE4XObject).hasProperty(name));
+		Assert.isTrue(new openfl.utils.Proxy().isAttribute(name));
+		Assert.isFalse(new openfl.utils.Proxy().isAttribute(xml.child("bar").name()));
+	}
+
 	public function test_untypedAccess():Void
 	{
 		// AIR 32: var v:* = x; v[0] === x, typeof v[1], v.b, v["b"], v.@c.length(), v.*.length()
