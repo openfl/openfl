@@ -89,7 +89,8 @@ class TextShaper
 			result.glyphs.push(info[i]);
 			result.clusters.push(info[i + 1]);
 			result.advances.push(advance);
-			result.kernings.push(advance - known.get(info[i]));
+			// a character that does not show, as a joiner, has the glyph of a space with no width, and that is no kerning
+			result.kernings.push(advance == 0 ? 0 : advance - known.get(info[i]));
 			result.xOffsets.push(info[i + 3] / 64);
 			result.yOffsets.push(info[i + 4] / 64);
 			i += rightToLeft ? -5 : 5;
@@ -125,7 +126,7 @@ class TextShaper
 		}
 		for (i in 0...glyphs.glyphs.length)
 		{
-			var advance = known.get(glyphs.glyphs[i]);
+			var advance = glyphs.advances[i] == 0 ? 0 : known.get(glyphs.glyphs[i]);
 			result.push(advance != null ? advance : Math.round((glyphs.advances[i] - glyphs.kernings[i]) * size / face.unitsPerEM));
 		}
 		#else
@@ -203,6 +204,11 @@ class TextShaper
 			{
 				__buffer.add(0x10000 + ((codePoint - 0xD800) << 10) + units[i + 1] - 0xDC00, i);
 				i += 2;
+			}
+			else if (TextParagraph.isInvisible(codePoint))
+			{
+				// left out, as what is on its sides is kerned and joined across it, and a font may have a sign for it
+				i++;
 			}
 			else
 			{
@@ -286,13 +292,13 @@ class TextShaper
 		var kerning = features == null || features.indexOf("kern=0") == -1;
 		var ligatures = features == null || features.indexOf("liga=0") == -1;
 
-		// each character with the marks on it
+		// each character with the marks on it, and what follows it that does not show
 		var starts = [];
 		var i = begin;
 		while (i < end)
 		{
 			var codePoint = TextUnicode.getCodePoint(units, i);
-			if (starts.length == 0 || !TextUnicode.isMark(codePoint)) starts.push(i);
+			if (starts.length == 0 || !(TextUnicode.isMark(codePoint) || TextParagraph.isInvisible(codePoint))) starts.push(i);
 			i += codePoint >= 0x10000 ? 2 : 1;
 		}
 		starts.push(end);

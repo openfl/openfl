@@ -19,6 +19,9 @@ class Tests
 		runner.addCase(new GraphicElementTest());
 		runner.addCase(new GroupElementTest());
 		runner.addCase(new JustifierTest());
+		#if (!flash && lime_cffi)
+		runner.addCase(new LineCasesTest());
+		#end
 		runner.addCase(new TabStopTest());
 		runner.addCase(new TextBlockTest());
 		runner.addCase(new TextElementTest());

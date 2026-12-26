@@ -44,7 +44,7 @@ class TextLineDrawing extends GlyphDrawing
 	// Whether an atom is where the line ends with a hyphen that the text has not
 	private inline function __isHyphen(atom:Int):Bool
 	{
-		return __line.hyphenated && atom == __line.contentEnd - 1;
+		return atom == __line.hyphenAtom;
 	}
 
 	private function __isShown(atom:Int):Bool
