@@ -6,6 +6,7 @@ import openfl.Vector;
 import openfl.display.BitmapData;
 #if !flash
 import openfl.display.Bitmap;
+import openfl.display.OpenGLRenderer;
 import openfl.display.Shape;
 #end
 import openfl.display3D.Context3D;
@@ -274,6 +275,36 @@ class Context3DVertexBuffersTest extends Test
 		Assert.equals(0, error, "OpenGL has the error " + error + " after " + step);
 	}
 
+	// Draws the display list and names the call of OpenGL that gives an error
+	private function assertStageHasNoGLError(step:String):Void
+	{
+		#if lime_cffi
+		var stage = Lib.current.stage;
+		var renderer:OpenGLRenderer = cast @:privateAccess stage.__renderer;
+		var calls = new OpenGLCalls();
+		var contexts = contexts.concat([stage.context3D]);
+		var previous = [for (context in contexts) @:privateAccess context.gl];
+		var rendererGL = renderer.gl;
+		for (context in contexts)
+		{
+			@:privateAccess context.gl = cast calls;
+		}
+		renderer.gl = cast calls;
+		@:privateAccess renderer.__gl = cast calls;
+		drawStage();
+		for (i in 0...contexts.length)
+		{
+			@:privateAccess contexts[i].gl = previous[i];
+		}
+		renderer.gl = rendererGL;
+		@:privateAccess renderer.__gl = rendererGL;
+		Assert.equals("", calls.errors.join("\n"), "OpenGL has an error in " + step + ": " + calls.errors.join("\n"));
+		#else
+		drawStage();
+		#end
+		assertNoGLError(step);
+	}
+
 	private function getEnabledInputs():Array<Bool>
 	{
 		var gl = contexts[0].gl;
@@ -302,8 +333,7 @@ class Context3DVertexBuffersTest extends Test
 		var stage = Lib.current.stage;
 		stage.__render(stage.window.context);
 		assertNoGLError("an empty display list");
-		drawStage();
-		assertNoGLError("the display list");
+		assertStageHasNoGLError("the display list");
 		Assert.equals("00FF00 000000", draw(0));
 		assertNoGLError("the Stage3D");
 		Assert.same([true, true, true, false], getEnabledInputs());
@@ -317,8 +347,7 @@ class Context3DVertexBuffersTest extends Test
 		// the display list is still drawn while the buffer that is gone is set
 		var stageContext = stage.context3D;
 		Assert.notEquals(context, stageContext);
-		drawStage();
-		assertNoGLError("the display list without the buffer");
+		assertStageHasNoGLError("the display list without the buffer");
 		Assert.isNull(@:privateAccess stageContext.__contextState.__vertexBuffers[2]);
 
 		// a buffer that is gone is not set again, and neither is one that was taken away
