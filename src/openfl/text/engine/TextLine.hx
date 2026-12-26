@@ -724,6 +724,10 @@ import openfl.Vector;
 		}
 		stretches.sort(function(a, b) return __composed.atoms[a.first] - __composed.atoms[b.first]);
 
+		// where the spaces begin that the line ends with. A zero width space before them is none
+		var spaces = __composed.contentEnd;
+		while (spaces < __composed.endAtom && __composed.paragraph.isInvisibleAtom(spaces)) spaces++;
+
 		for (stretch in stretches)
 		{
 			// from the outermost group to the element
@@ -739,7 +743,7 @@ import openfl.Vector;
 			var bounds:Rectangle = null;
 			for (i in stretch.first...stretch.last + 1)
 			{
-				if (__composed.atoms[i] >= __composed.contentEnd) continue;
+				if (__composed.atoms[i] >= spaces) continue;
 				var box = getAtomBounds(i);
 				bounds = bounds == null ? box : bounds.union(box);
 			}

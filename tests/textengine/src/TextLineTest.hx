@@ -2,6 +2,7 @@ package;
 
 import openfl.display.Shape;
 import openfl.display.Sprite;
+import openfl.events.EventDispatcher;
 import openfl.errors.ArgumentError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
@@ -299,6 +300,52 @@ class TextLineTest extends EngineTest
 			if (rotation == TextRotation.ROTATE_90) assertNumbers([30, 23.5, 90], numbers);
 			if (rotation == TextRotation.ROTATE_180) assertNumbers([-23.5, 30, 180], numbers);
 			if (rotation == TextRotation.ROTATE_270) assertNumbers([-30, -23.5, -90], numbers);
+		}
+	}
+
+	/** An element of which the line only has spaces at its end gets no mirror region, but one with characters that never show does. **/
+	public function test_mirrorRegionsAtTheEnd()
+	{
+		var expected = [
+			"ab|\u200E" => "0 1",
+			"ab|\u00AD" => "0 1",
+			"ab|\u200B" => "0 1",
+			"ab| " => "0",
+			"ab|\u200E|cd" => "0 1 2",
+			"ab |\u200E" => "0 1",
+			"\u200E|ab" => "0 1",
+			"\u200E" => "0",
+			"\u200B" => "0",
+			"ab|\u200E| " => "0 1",
+			"ab| |\u200E" => "0 1 2",
+			"ab|\u3000" => "0",
+			"ab|\u2003" => "0",
+			"ab|\u00A0" => "0",
+			"ab|\t" => "0 1",
+			"ab|\n" => "0",
+			"ab|\u2028" => "0",
+			"ab| \u200B" => "0",
+			"ab|\u200B " => "0 1",
+			"ab| |\u200B" => "0",
+			"ab|\u200B| " => "0 1",
+			"ab| | " => "0",
+			" " => "",
+			" |\u200B" => "",
+			"ab| \n" => "0"
+		];
+		for (parts in expected.keys())
+		{
+			var elements:Array<ContentElement> = [];
+			for (part in parts.split("|"))
+			{
+				var element = text(part);
+				element.eventMirror = new EventDispatcher();
+				elements.push(element);
+			}
+			var line = new TextBlock(group(elements)).createTextLine();
+			var regions = line.mirrorRegions, found = [];
+			if (regions != null) for (region in regions) found.push(elements.indexOf(region.element));
+			Assert.equals(expected[parts], found.join(" "), [for (i in 0...parts.length) StringTools.hex(parts.charCodeAt(i))].join(" ") + " has " + found.join(" "));
 		}
 	}
 
