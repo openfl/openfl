@@ -3,6 +3,7 @@ package openfl.display._internal;
 import openfl.display.IDisplayObjectLoader;
 import openfl.display.LoaderInfo;
 import openfl.events.Event;
+import openfl.events.HTTPStatusEvent;
 import openfl.events.IOErrorEvent;
 import openfl.events.ProgressEvent;
 import openfl.net.URLLoader;
@@ -37,6 +38,10 @@ class ScriptLoader implements IDisplayObjectLoader
 				untyped #if haxe4 js.Syntax.code #else __js__ #end ("eval")("(function () {" + loader.data + "})()");
 				#end
 				promise.complete(new Sprite());
+			});
+			loader.addEventListener(HTTPStatusEvent.HTTP_STATUS, function(event)
+			{
+				contentLoaderInfo.dispatchEvent(event.clone());
 			});
 			loader.addEventListener(IOErrorEvent.IO_ERROR, function(event)
 			{

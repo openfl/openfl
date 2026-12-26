@@ -1950,7 +1950,9 @@ class File extends FileReference
 	**/
 	public static function createTempDirectory():File
 	{
-		return new File(__getTempPath(true));
+		var directory = new File(__getTempPath(true));
+		directory.createDirectory();
+		return directory;
 	}
 
 	/**
@@ -1978,7 +1980,9 @@ class File extends FileReference
 	**/
 	public static function createTempFile():File
 	{
-		return new File(__getTempPath(false));
+		var path = __getTempPath(false);
+		HaxeFile.saveContent(path, "");
+		return new File(path);
 	}
 
 	/**

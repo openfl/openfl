@@ -106,10 +106,9 @@ class URLLoader extends EventDispatcher
 	public var bytesLoaded:Int;
 
 	/**
-		Indicates the total number of bytes in the downloaded data. This property
-		contains 0 while the load operation is in progress and is populated when
-		the operation is complete. Also, a missing Content-Length header will
-		result in bytesTotal being indeterminate.
+		Indicates the total number of bytes in the downloaded data, as far as it
+		is known. A missing Content-Length header will result in bytesTotal being
+		indeterminate.
 	**/
 	public var bytesTotal:Int;
 
@@ -640,6 +639,9 @@ class URLLoader extends EventDispatcher
 	@:noCompletion private function httpRequest_onProgress(bytesLoaded:Int, bytesTotal:Int, httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end):Void
 	{
 		if (__isReplaced(httpRequest)) return;
+
+		this.bytesLoaded = bytesLoaded;
+		this.bytesTotal = bytesTotal;
 
 		#if openfl_pool_events
 		var progressEvent = ProgressEvent.__pool.get();

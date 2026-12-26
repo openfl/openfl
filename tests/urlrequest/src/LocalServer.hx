@@ -6,6 +6,7 @@ import openfl.events.ProgressEvent;
 import openfl.events.ServerSocketConnectEvent;
 import openfl.net.ServerSocket;
 import openfl.net.Socket;
+import openfl.utils.ByteArray;
 #end
 
 /**
@@ -121,6 +122,8 @@ class LocalServer
 	private var login:String;
 	private var status:String;
 	private var text:String;
+	private var bytes:ByteArray;
+	private var sized:Bool = true;
 
 	public function new()
 	{
@@ -135,6 +138,16 @@ class LocalServer
 	{
 		this.status = status;
 		this.text = text;
+	}
+
+	/**
+		Answers with these bytes. The length that an answer has is not told if `sized` is `false`.
+	**/
+	public function answerBytes(bytes:ByteArray, sized:Bool = true):Void
+	{
+		answer("200 OK", "");
+		this.bytes = bytes;
+		this.sized = sized;
 	}
 
 	/**
@@ -182,7 +195,9 @@ class LocalServer
 			body = input.substr(end + 4);
 			headers = received;
 			requests.push(lines[0].split(" ").slice(0, 2).join(" "));
-			socket.writeUTFBytes("HTTP/1.1 " + (isRefused() ? "401 Unauthorized\r\nWWW-Authenticate: " + challenge : status) + "\r\nContent-Length: " + text.length + "\r\nConnection: close\r\n\r\n" + text);
+			var size = sized ? "\r\nContent-Length: " + (bytes == null ? text.length : (bytes.length : Int)) : "";
+			socket.writeUTFBytes("HTTP/1.1 " + (isRefused() ? "401 Unauthorized\r\nWWW-Authenticate: " + challenge : status) + size + "\r\nConnection: close\r\n\r\n" + text);
+			if (bytes != null) socket.writeBytes(bytes);
 			socket.flush();
 			socket.close();
 		});

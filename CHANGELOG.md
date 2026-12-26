@@ -180,6 +180,14 @@ Changelog
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
+- Fixed `Loader` never dispatching `Event.INIT` and `HTTPStatusEvent.HTTP_STATUS`, `loadBytes()` never dispatching `ProgressEvent.PROGRESS`, and `bytesLoaded` and `bytesTotal` on `LoaderInfo` staying at `0`.
+- Fixed `load()` and `loadBytes()` on `Loader` not ending an earlier load that is still in progress, so that the content was that of the one that finished last.
+- Fixed `loadBytes()` on `Loader` dispatching `Event.COMPLETE` for data that is not an image on HTML5 target.
+- Fixed `contentType` on `LoaderInfo` for an image whose file name or request has the type of another one.
+- Fixed `bytesLoaded` and `bytesTotal` on `URLLoader`, which were always 0.
+- Fixed `createTempFile()` and `createTempDirectory()` on `File` not creating the file or the directory.
+- Fixed `uploadFromBitmapData()` on `RectangleTexture` with a `BitmapData` whose size is not that of the texture.
+- Fixed `setChildIndex()` on `DisplayObjectContainer` not drawing the new order until something else changes.
 - Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.

@@ -316,9 +316,16 @@ class DisplayObjectContainerTest extends Test
 		sprite.addChild(sprite2);
 		sprite.addChild(sprite3);
 
+		#if !flash
+		sprite.__renderDirty = false;
+		#end
 		sprite.setChildIndex(sprite3, 0);
 
 		Assert.equals(0, sprite.getChildIndex(sprite3));
+		#if !flash
+		// so that the new order is drawn, also if nothing else changes
+		Assert.isTrue(sprite.__renderDirty);
+		#end
 
 		sprite.setChildIndex(sprite2, 0);
 

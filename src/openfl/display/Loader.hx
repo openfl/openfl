@@ -152,6 +152,8 @@ class Loader extends DisplayObjectContainer
 	**/
 	public var uncaughtErrorEvents(default, null):UncaughtErrorEvents;
 
+	// Counts what is loaded, so that a loadBytes() in progress knows whether something else came after it
+	@:noCompletion private var __bytesCount:Int = 0;
 	// How often close() has ended what was in progress, so that a load knows whether that was itself
 	@:noCompletion private var __closeCount:Int = 0;
 	@:noCompletion private var __library:AssetLibrary;
@@ -260,16 +262,7 @@ class Loader extends DisplayObjectContainer
 	**/
 	public function close():Void
 	{
-		if (__loadCount == 0) return;
-
-		__closeCount++;
-		__loadCount = 0;
-
-		contentLoaderInfo.__closeRequests();
-		contentLoaderInfo.url = null;
-		contentLoaderInfo.contentType = null;
-		// There is no content that a later load would have to unload
-		__unloaded = true;
+		__closeLoad();
 	}
 
 	/**
@@ -641,6 +634,17 @@ class Loader extends DisplayObjectContainer
 
 		__makeWay(parameters);
 		__unloaded = false;
+
+		if (buffer != null && buffer.length > 0)
+		{
+			// A listener can load something else
+			var bytesCount = __bytesCount;
+			Loader_onProgress(0, buffer.length);
+			if (bytesCount != __bytesCount) return;
+			Loader_onProgress(buffer.length, buffer.length);
+			if (bytesCount != __bytesCount) return;
+		}
+
 		__loadBytes(buffer, context, parent);
 	}
 
@@ -798,9 +802,19 @@ class Loader extends DisplayObjectContainer
 
 		if (future != null)
 		{
-			future.onComplete(function(content) Loader_onComplete(content, parent));
-			future.onProgress(Loader_onProgress);
-			future.onError(Loader_onError);
+			var bytesCount = __bytesCount;
+			future.onComplete(function(content)
+			{
+				if (bytesCount == __bytesCount) Loader_onComplete(content, parent);
+			});
+			future.onProgress(function(bytesLoaded, bytesTotal)
+			{
+				if (bytesCount == __bytesCount) Loader_onProgress(bytesLoaded, bytesTotal);
+			});
+			future.onError(function(error)
+			{
+				if (bytesCount == __bytesCount) Loader_onError(error);
+			});
 		}
 		else
 		{
@@ -881,6 +895,8 @@ class Loader extends DisplayObjectContainer
 	{
 		if (!__unloaded)
 		{
+			var hadContent = content != null;
+
 			if (content != null && content.parent == this)
 			{
 				__removeChild(content);
@@ -909,6 +925,8 @@ class Loader extends DisplayObjectContainer
 			contentLoaderInfo.parameters = {};
 			contentLoaderInfo.__childSandboxBridge = null;
 			__unloaded = true;
+
+			if (!hadContent) return;
 
 			#if openfl_pool_events
 			var unloadEvent = Event.__pool.get();
@@ -991,6 +1009,18 @@ class Loader extends DisplayObjectContainer
 		}
 	}
 
+	@:noCompletion private function __closeLoad():Void
+	{
+		if (__loadCount == 0) return;
+
+		__closeCount++;
+		__loadCount = 0;
+
+		contentLoaderInfo.__closeRequests();
+		contentLoaderInfo.url = null;
+		contentLoaderInfo.contentType = null;
+	}
+
 	// Whether a load that ends here was still in progress. `closeCount` is what it was when the load began.
 	@:noCompletion private function __endLoad(closeCount:Int):Bool
 	{
@@ -1016,8 +1046,12 @@ class Loader extends DisplayObjectContainer
 	// Makes way for new content, once nothing can be wrong with the call any more
 	@:noCompletion private function __makeWay(parameters:Dynamic<String>):Void
 	{
+		__closeLoad();
+		__bytesCount++;
 		unload();
 		contentLoaderInfo.parameters = parameters;
+		contentLoaderInfo.bytesLoaded = 0;
+		contentLoaderInfo.bytesTotal = 0;
 	}
 
 	// A copy, since later changes to the context do not count
@@ -1064,9 +1098,7 @@ class Loader extends DisplayObjectContainer
 		}
 		else
 		{
-			var event = new IOErrorEvent(IOErrorEvent.IO_ERROR);
-			event.text = Std.string(error);
-			contentLoaderInfo.dispatchEvent(event);
+			contentLoaderInfo.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, Std.string(error)));
 		}
 	}
 
@@ -1074,8 +1106,6 @@ class Loader extends DisplayObjectContainer
 
 	@:noCompletion private function Loader_onComplete(content:DisplayObject, parent:DisplayObjectContainer):Void
 	{
-		// TODO: Dispatch HTTPStatusEvent
-
 		if (content == null)
 		{
 			__dispatchError("Unknown error");
@@ -1099,6 +1129,11 @@ class Loader extends DisplayObjectContainer
 			__addChildAt(content, 0);
 		}
 
+		contentLoaderInfo.dispatchEvent(new Event(Event.INIT));
+
+		// A listener can have unloaded the content, or loaded something else
+		if (this.content != content) return;
+
 		#if openfl_pool_events
 		var completeEvent = Event.__pool.get();
 		completeEvent.type = Event.COMPLETE;
@@ -1116,13 +1151,14 @@ class Loader extends DisplayObjectContainer
 	@SuppressWarnings("checkstyle:Dynamic")
 	@:noCompletion private function Loader_onError(error:Dynamic):Void
 	{
-		// TODO: Dispatch HTTPStatusEvent
-
 		__dispatchError(error);
 	}
 
 	@:noCompletion private function Loader_onProgress(bytesLoaded:Int, bytesTotal:Int):Void
 	{
+		contentLoaderInfo.bytesLoaded = bytesLoaded;
+		contentLoaderInfo.bytesTotal = bytesTotal;
+
 		#if openfl_pool_events
 		var progressEvent = ProgressEvent.__pool.get();
 		progressEvent.type = ProgressEvent.PROGRESS;
