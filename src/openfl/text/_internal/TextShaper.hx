@@ -116,7 +116,7 @@ class TextShaper
 	public static function getHintedAdvances(face:TextFace, glyphs:TextGlyphs, units:Array<Int>, begin:Int, end:Int, rightToLeft:Bool,
 			features:Array<String>, size:Int):Array<Int>
 	{
-		var result = [];
+		var result:Array<Int> = [];
 
 		#if (lime_cffi && !macro)
 		var known = face.__hintedAdvances.get(size);

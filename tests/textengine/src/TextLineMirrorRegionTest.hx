@@ -334,14 +334,15 @@ class TextLineMirrorRegionTest extends EngineTest
 	{
 		// for a group and what is in it, and for two listeners of one mirror
 		var stopping = makeMirror("a", [MouseEvent.CLICK, "test"]), other = makeMirror("b", [MouseEvent.CLICK, "test"]);
-		for (type in [MouseEvent.CLICK, "test"])
+		var types:Array<String> = [MouseEvent.CLICK, "test"];
+		for (type in types)
 		{
 			stopping.addEventListener(type, function(event:Event)
 			{
 				log.push("second");
 				if (event.cancelable) event.stopImmediatePropagation();
 			});
-			stopping.addEventListener(type, function(_) log.push("third"));
+			stopping.addEventListener(type, function(_:Event) log.push("third"));
 		}
 		var line = new TextBlock(group([text("ab", other)], stopping)).createTextLine();
 		for (cancelable in [false, true])
