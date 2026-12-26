@@ -71,6 +71,7 @@ Changelog
 - Fixed `totalGPUMemory` on `Context3D` to count the resources of the context only.
 - Fixed `driverInfo` on `Context3D` to be `Disposed` after the context is disposed, like Flash.
 - Fixed `Context3D` ignoring a change of depth and stencil or anti-aliasing when rendering to the same texture again, and rendering to the wrong texture after another one is created for rendering.
+- Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed negative `width` and `height` on `TextField`, which are now ignored.
 - Fixed `textWidth` on `TextField` including indents and margins.
