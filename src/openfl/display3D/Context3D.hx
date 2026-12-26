@@ -1220,7 +1220,26 @@ import lime.math.Vector2;
 			var data = new UInt8Array(backBufferWidth * backBufferHeight * 4);
 			gl.readPixels(0, 0, backBufferWidth, backBufferHeight, __backBufferTexture.__format, gl.UNSIGNED_BYTE, data);
 
-			var image = new Image(new ImageBuffer(data, backBufferWidth, backBufferHeight, 32, __backBufferTexture.__format == gl.RGBA ? RGBA32 : BGRA32));
+			// An opaque picture gets the colors as they are, and nothing of what it had shows through
+			if (!destination.transparent)
+			{
+				for (i in 0...backBufferWidth * backBufferHeight)
+				{
+					data[i * 4 + 3] = 0xFF;
+				}
+			}
+
+			var buffer = new ImageBuffer(data, backBufferWidth, backBufferHeight, 32, __backBufferTexture.__format == gl.RGBA ? RGBA32 : BGRA32);
+			// They are multiplied by alpha already
+			buffer.premultiplied = true;
+			var image = new Image(buffer);
+
+			#if (js && html5)
+			// but a canvas takes colors that are not
+			image.type = DATA;
+			image.premultiplied = false;
+			#end
+
 			destination.image.copyPixels(image, sourceRect, destVector);
 
 			if (cacheRenderToTexture != null)
