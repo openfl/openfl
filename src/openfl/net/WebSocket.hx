@@ -12,7 +12,7 @@ import openfl.Lib;
 #if (js && html5)
 import js.Browser;
 #end
-#if (lime >= "8.4.0" && !openfl_doc_gen)
+#if (!openfl_doc_gen && lime >= "8.4.0")
 import lime.net.WebSocket as LimeWebSocket;
 #end
 
@@ -58,7 +58,7 @@ class WebSocket extends Socket
 	**/
 	public static var isSupported(get, never):Bool;
 
-	#if (lime >= "8.4.0" && !openfl_doc_gen)
+	#if (!openfl_doc_gen && lime >= "8.4.0")
 	@:noCompletion private var __webSocket:LimeWebSocket;
 	#end
 
@@ -107,7 +107,7 @@ class WebSocket extends Socket
 			throw new SecurityError("Invalid socket port number specified.");
 		}
 
-		#if (lime >= "8.4.0" && !openfl_doc_gen)
+		#if (!openfl_doc_gen && lime >= "8.4.0")
 		var parts = ~/^(?:(wss?):\/\/)?(\[[^\]]+\]|[^\/:]+)(\/.*)?$/i;
 		if (host == null || !parts.match(host))
 		{
@@ -144,7 +144,7 @@ class WebSocket extends Socket
 			throw new IOError("Operation attempted on invalid socket.");
 		}
 
-		#if (lime >= "8.4.0" && !openfl_doc_gen)
+		#if (!openfl_doc_gen && lime >= "8.4.0")
 		if (!__connected || __output.length == 0) return;
 		var bytes:Bytes = __output;
 		var length = __output.length;
@@ -167,14 +167,14 @@ class WebSocket extends Socket
 			throw new IOError("Operation attempted on invalid socket.");
 		}
 
-		#if (lime >= "8.4.0" && !openfl_doc_gen)
+		#if (!openfl_doc_gen && lime >= "8.4.0")
 		flush();
 		// The connection is closed if too much waits that the server does not take
 		if (__connected) __webSocket.sendText(text);
 		#end
 	}
 
-	#if (lime >= "8.4.0" && !openfl_doc_gen)
+	#if (!openfl_doc_gen && lime >= "8.4.0")
 	/**
 		Uses a connection of Lime's, which is made already or about to be.
 	**/
@@ -282,11 +282,11 @@ class WebSocket extends Socket
 
 	@:noCompletion private static function get_isSupported():Bool
 	{
-		return #if (lime >= "8.4.0" && !openfl_doc_gen) LimeWebSocket.isSupported #else false #end;
+		return #if (!openfl_doc_gen && lime >= "8.4.0") LimeWebSocket.isSupported #else false #end;
 	}
 }
 
-#if (sys && !macro && lime >= "8.4.0" && !openfl_doc_gen)
+#if (sys && !macro && !openfl_doc_gen && lime >= "8.4.0")
 /**
 	What a WebSocket object has where a Socket object has a socket of Haxe's: it
 	opens none of its own.
