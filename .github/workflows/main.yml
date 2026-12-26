@@ -57,9 +57,20 @@ jobs:
         run: |
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
-      - name: Install Haxe dependencies
+      - name: Install libhxcpp
+        if: ${{ !contains(fromJSON('["4.0.5", "4.1.5"]'), matrix.haxe-version) }}
+        run: |
+          haxelib install libhxcpp --quiet
+          haxelib run libhxcpp setup
+
+      - name: Install hxcpp
+        # libhxcpp requires Haxe 4.2 or newer
+        if: ${{ contains(fromJSON('["4.0.5", "4.1.5"]'), matrix.haxe-version) }}
         run: |
           haxelib install hxcpp --quiet
+
+      - name: Install Haxe dependencies
+        run: |
           haxelib install format --quiet
           haxelib install hxp --quiet
           haxelib install lime 8.1.3 --quiet
@@ -103,7 +114,8 @@ jobs:
 
       - name: Install Haxe dependencies
         run: |
-          haxelib install hxcpp --quiet
+          haxelib install libhxcpp --quiet
+          haxelib run libhxcpp setup
           haxelib install format --quiet
           haxelib install hxp --quiet
           haxelib install lime --quiet
@@ -152,8 +164,8 @@ jobs:
 
       - name: Install Haxe dependencies
         run: |
-          curl --output ../hxcpp-4.3.143.zip --location https://github.com/HaxeFoundation/hxcpp/releases/download/v4.3.143/hxcpp-4.3.143.zip
-          haxelib install ../hxcpp-4.3.143.zip --quiet
+          haxelib install libhxcpp --quiet
+          haxelib run libhxcpp setup
           haxelib install format --quiet
           haxelib install hxp --quiet
           haxelib install utest --quiet
@@ -232,9 +244,20 @@ jobs:
         run: |
           echo "HAXEPATH=$Env:HAXE_STD_PATH\.." >> $Env:GITHUB_ENV
 
-      - name: Install Haxe dependencies
+      - name: Install libhxcpp
+        if: ${{ !contains(fromJSON('["3.4.7", "4.0.5", "4.1.5"]'), matrix.haxe-version) }}
+        run: |
+          haxelib install libhxcpp --quiet
+          haxelib run libhxcpp setup
+
+      - name: Install hxcpp
+        # libhxcpp requires Haxe 4.2 or newer
+        if: ${{ contains(fromJSON('["3.4.7", "4.0.5", "4.1.5"]'), matrix.haxe-version) }}
         run: |
           haxelib install hxcpp --quiet
+
+      - name: Install Haxe dependencies
+        run: |
           haxelib install format --quiet
           haxelib install hxp --quiet
           haxelib install lime --quiet
@@ -308,7 +331,8 @@ jobs:
 
       - name: Install Haxe dependencies
         run: |
-          haxelib install hxcpp --quiet
+          haxelib install libhxcpp --quiet
+          haxelib run libhxcpp setup
           haxelib install format --quiet
           haxelib install hxp --quiet
           haxelib install lime --quiet
