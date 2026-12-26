@@ -104,6 +104,15 @@ class TextLineTest extends EngineTest
 		return [line.textWidth, line.textHeight, line.ascent, line.descent, line.totalAscent, line.totalDescent, line.totalHeight, line.unjustifiedTextWidth];
 	}
 
+	#if !(js && html5)
+	/** Widths are whole 2048ths of a pixel. **/
+	public function test_unitsOfWidths()
+	{
+		Assert.equals(11.259765625, make(text("a")).textWidth);
+		Assert.equals(12.27978515625, make(text("b")).textWidth);
+	}
+	#end
+
 	public function test_atoms()
 	{
 		var line = make(text("AVATo fi "));

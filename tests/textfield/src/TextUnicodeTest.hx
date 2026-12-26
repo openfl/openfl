@@ -234,7 +234,12 @@ class TextUnicodeTest extends Test
 			"202B 61 202C 202E 28 202C 202B 61 29 202C: 2 2 2 2: 4 4 4 4",
 			"202B 61 202C 202E 28 62 202C 202B 61 29 202C 63: 2 1 1 2 1 0: 4 3 3 4 3 2",
 			"202A 5D0 202C 202D 28 202C 202A 5D0 29 202C: 3 3 3 3: 3 3 3 3",
-			"202B 61 28 61 202C 202E 29 202C: 2 2 2 2: 4 4 4 4"
+			"202B 61 28 61 202C 202E 29 202C: 2 2 2 2: 4 4 4 4",
+			// what closes nothing, and an isolate that nothing closes after one that is closed
+			"2067 61 2069 2069 62 5D0: 2 0 1: 4 2 1",
+			"202B 61 2067 62 2069 2069 2E 202C 61: 2 4 1 0: 4 6 3 2",
+			"2066 61 2069 202B 61 2E 2066 62: 2 2 1 2: 2 4 3 4",
+			"2067 5D0 2069 202B 61 2E 2068 62 2E: 1 2 1 2 2: 3 4 3 4 4"
 		])
 		{
 			var parts = text.split(": "), units:Array<Int> = [];

@@ -226,7 +226,6 @@ class TextFace
 			if (font != null) face = new TextFace(font, font.fontName, __bold, __italic, false);
 			#end
 		}
-		if (face == null) return null;
 
 		__fallbacks.set(key, face);
 		return face;

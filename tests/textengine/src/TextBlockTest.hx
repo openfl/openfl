@@ -230,8 +230,35 @@ class TextBlockTest extends EngineTest
 			assertError(ArgumentError, 2004, function() block.createTextLine(null, 1000001, 0, fits));
 			assertError(ArgumentError, 2004, function() block.createTextLine(null, Math.POSITIVE_INFINITY, 0, fits));
 		}
+		// a space or a tab has room in any width but none
+		for (text in ["\ta", " a"])
+		{
+			block = new TextBlock(new TextElement(text, format));
+			Assert.isNull(block.recreateTextLine(block.createTextLine(), null, 0));
+			Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.INSUFFICIENT_WIDTH);
+			var line = block.createTextLine(null, 0.0004);
+			Assert.equals(1, line.rawTextLength);
+			Assert.isTrue(line.textWidth < 0.0005);
+		}
+		block = new TextBlock(new TextElement("\ta", format));
 		assertError(ArgumentError, 2004, function() block.createTextLine(null, Math.NEGATIVE_INFINITY));
 		assertError(ArgumentError, 2004, function() block.recreateTextLine(block.createTextLine(), null, -1));
+	}
+
+	/** A line that was taken out can be made again, as one of the same text block or of another. **/
+	public function test_recreateTextLine_released()
+	{
+		for (isSame in [true, false])
+		{
+			var block = makeBlock(), other = isSame ? block : makeBlock(), line = block.createTextLine(null, 50);
+			block.releaseLines(line, line);
+			Assert.isNull(line.textBlock);
+			Assert.isTrue(other.recreateTextLine(line, null, 100) == line);
+			Assert.isTrue(line.textBlock == other);
+			Assert.isTrue(other.firstLine == line);
+			Assert.equals("valid", line.validity);
+			Assert.equals(100.0, line.specifiedWidth);
+		}
 	}
 
 	public function test_errorsOfCreation()

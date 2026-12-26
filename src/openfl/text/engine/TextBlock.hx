@@ -462,9 +462,9 @@ import openfl.Vector;
 
 		var composer = __getComposer();
 		composer.tabOffset = Math.isNaN(lineOffset) ? 0 : lineOffset;
-		// a line that gets something has a width of 1 in AIR 32 if this is none
-		var room = fitSomething && !(width > 0) ? 1 : width;
-		var composed = Math.isNaN(room) ? null : composer.compose(paragraph, paragraph.getAtomAt(begin), room, fitSomething);
+		// not even a space has room in no width, and a line that gets something has one of 1 then in AIR 32
+		var hasRoom = width > 0;
+		var composed = hasRoom || fitSomething ? composer.compose(paragraph, paragraph.getAtomAt(begin), hasRoom ? width : 1, fitSomething) : null;
 		if (composed == null)
 		{
 			__result = INSUFFICIENT_WIDTH;

@@ -203,15 +203,16 @@ class TextFaceTest extends Test
 	/** Which font takes the place of another one, as if none had been looked for before. **/
 	public function test_getFallback_first()
 	{
-		for (bold in [false, true])
+		TextFace.__fallbacks = new Map();
+		for (code in [0x5D0, 0x4E2D, 0x20000])
 		{
-			var face = new TextFace(face.font, TestFonts.SERIF, bold, false, true), serif = TextFace.find("_serif", bold, false, false);
-			for (code in [0x5D0, 0x4E2D, 0x20000])
+			// the one of a style is not that of another
+			for (style in 0...4)
 			{
-				TextFace.__fallbacks = new Map();
-				var fallback = face.getFallback(code);
-				if (serif.font != null && serif.hasCharacter(code)) Assert.isTrue(fallback == serif, StringTools.hex(code));
-				else Assert.equals(TextFace.__findSystemFallback(code, bold, false) == null, fallback == null, StringTools.hex(code));
+				var bold = style & 1 == 1, italic = style & 2 == 2, name = StringTools.hex(code) + " " + style;
+				var fallback = new TextFace(face.font, TestFonts.SERIF, bold, italic, true).getFallback(code), serif = TextFace.find("_serif", bold, italic, false);
+				if (serif.font != null && serif.hasCharacter(code)) Assert.isTrue(fallback == serif, name);
+				else Assert.equals(TextFace.__findSystemFallback(code, bold, italic) == null, fallback == null, name);
 			}
 		}
 	}

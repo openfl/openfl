@@ -499,8 +499,6 @@ import openfl.Vector;
 	// So a graphic that another one follows has a box no higher than the text, and an atom may have that of its neighbour
 	@:noCompletion private function __getGraphicAt(place:Int):Int
 	{
-		if (atomCount == 1) return 0;
-
 		var paragraph = __composed.paragraph, atoms = __composed.atoms, xs = __composed.xs;
 		var begin = xs[place], end = begin + __composed.atomWidths[place];
 		var left = Math.min(begin, end) - 0.0005, right = Math.max(begin, end) + 0.0005, found = -1;

@@ -16,6 +16,7 @@ import utest.Test;
 /**
 	Tables of characters that the lines of a TextBlock are made with.
 **/
+@:access(openfl.text._internal.TextFace)
 @:access(openfl.text._internal.TextParagraph)
 class TextParagraphTest extends Test
 {
@@ -206,6 +207,37 @@ class TextParagraphTest extends Test
 		TestFonts.restore();
 	}
 
+	/** A character that a font lacks is of another font, also among letters that it stands with. **/
+	public function test_fontsOfARun()
+	{
+		TestFonts.register();
+		TextFace.__fallbacks = new Map();
+		var face = TextFace.find(TestFonts.SERIF, false, false, true);
+		for (code in [0x2192, 0x2605, 0x2C60])
+		{
+			var other = face.getFallback(code);
+			if (other == null) other = face;
+			var paragraph = new TextParagraph([0x61, code, 0x62], [new TextStyle(face, 20)], [0], 0);
+			Assert.equals(3, paragraph.glyphFaces.length);
+			Assert.isTrue(paragraph.glyphFaces[0] == face);
+			Assert.isTrue(paragraph.glyphFaces[1] == other, StringTools.hex(code));
+			Assert.isTrue(paragraph.glyphFaces[2] == face);
+		}
+		TestFonts.restore();
+	}
+
+	/** A vowel sign that a text begins with has a width, as there is a circle in place of its letter. **/
+	public function test_vowelSignAlone()
+	{
+		var face = TextFace.find("Nirmala UI", false, false, false);
+		if (!WindowsFonts.areThere() || !face.hasCharacter(0x93E))
+		{
+			Assert.pass();
+			return;
+		}
+		Assert.isTrue(new TextParagraph([0x93E, 0x61], [new TextStyle(face, 20)], [0], 0).atomWidths[0] > 2);
+	}
+
 	/** At a size for which no whole number of pixels is left the letters have the widths of the font. **/
 	public function test_widthsOfTinyText()
 	{
@@ -242,8 +274,8 @@ class TextParagraphTest extends Test
 		{
 			var style = new TextStyle(TextFace.find("_serif", false, false, false), 20);
 			style.defaultTab = tab;
-			var line = new TextComposer().compose(new TextParagraph([9, 0x61], [style], [0], 0), 0, 1000, false);
-			Assert.equals(tab, line.xs[1]);
+			var line = new TextComposer().compose(new TextParagraph([0x69, 9, 0x61], [style], [0], 0), 0, 1000, false);
+			Assert.equals(tab == 0 ? line.xs[1] : tab, line.xs[2]);
 		}
 	}
 
