@@ -138,11 +138,14 @@ class FontDescriptionTest extends EngineTest
 		assertError(TypeError, 2007, function() FontDescription.isDeviceFontCompatible("Arial", FontWeight.NORMAL, null), "fontPosture");
 	}
 
-	/** Every Windows has Arial, Courier New and Times New Roman. **/
+	/** Every Windows has Arial, Courier New, Impact and Times New Roman. **/
 	private function isWindows():Bool
 	{
 		#if html5
 		return js.Browser.navigator.userAgent.indexOf("Windows") > -1;
+		#elseif sys
+		// Capabilities.os is empty in a build without Lime's tools
+		return Sys.systemName() == "Windows";
 		#else
 		return Capabilities.os != null && Capabilities.os.indexOf("Windows") == 0;
 		#end
@@ -155,11 +158,17 @@ class FontDescriptionTest extends EngineTest
 			Assert.pass();
 			return;
 		}
-		for (name in ["Arial", "arial", "Courier New", "Times New Roman"])
+		// Impact has one face only
+		for (name in ["Arial", "arial", "Courier New", "Times New Roman", "Impact"])
 		{
-			Assert.isTrue(FontDescription.isDeviceFontCompatible(name, FontWeight.NORMAL, FontPosture.NORMAL), name);
-			Assert.isTrue(FontDescription.isDeviceFontCompatible(name, FontWeight.BOLD, FontPosture.ITALIC), name);
-			Assert.isFalse(FontDescription.isFontCompatible(name, FontWeight.NORMAL, FontPosture.NORMAL), name);
+			for (weight in [FontWeight.NORMAL, FontWeight.BOLD])
+			{
+				for (posture in [FontPosture.NORMAL, FontPosture.ITALIC])
+				{
+					Assert.isTrue(FontDescription.isDeviceFontCompatible(name, weight, posture), name);
+					Assert.isFalse(FontDescription.isFontCompatible(name, weight, posture), name);
+				}
+			}
 		}
 	}
 
@@ -171,21 +180,52 @@ class FontDescriptionTest extends EngineTest
 			Assert.pass();
 			return;
 		}
-		for (name in ["Arial", "_sans", MISSING + ",Arial", MISSING + ",_sans"])
+		#if !flash
+		// in a build without Lime's tools, a font that another test has registered may stand for _serif
+		@:privateAccess openfl.text._internal.TextEngine.__defaultFonts = null;
+		@:privateAccess openfl.text._internal.TextFace.__system = new Map();
+		#end
+		// emBox.y and height, strikethrough, underline, subscript, superscript, lineGap: without a style, bold, italic, and both
+		var arial = [
+			[-14.560546875, 18.76953125, -5.17578125, 0.99609375, 2.119140625, 1.46484375, 0.13818359375, 0.64990234375, -0.47705078125, 0.64990234375, 2.998046875],
+			[-14.560546875, 18.76953125, -5.17578125, 0.99609375, 2.119140625, 2.099609375, 0.13818359375, 0.64990234375, -0.47705078125, 0.64990234375, 2.998046875],
+			[-14.560546875, 18.7109375, -5.17578125, 0.99609375, 2.119140625, 1.46484375, 0.13818359375, 0.64990234375, -0.47705078125, 0.64990234375, 2.998046875],
+			[-14.560546875, 18.76953125, -5.17578125, 0.99609375, 2.119140625, 2.099609375, 0.13818359375, 0.64990234375, -0.47705078125, 0.64990234375, 2.998046875]
+		];
+		var times = [
+			[-13.8671875, 18.18359375, -5.17578125, 0.99609375, 2.177734375, 0.9765625, 0.14306640625, 0.64990234375, -0.453125, 0.64990234375, 2.998046875],
+			[-13.544921875, 17.861328125, -5.17578125, 0.99609375, 2.177734375, 1.904296875, 0.14306640625, 0.64990234375, -0.453125, 0.64990234375, 2.998046875],
+			[-13.88671875, 18.203125, -5.17578125, 0.99609375, 2.177734375, 0.9765625, 0.14306640625, 0.64990234375, -0.453125, 0.64990234375, 2.998046875],
+			[-13.544921875, 17.861328125, -5.17578125, 0.99609375, 2.177734375, 1.904296875, 0.14306640625, 0.64990234375, -0.453125, 0.64990234375, 2.998046875]
+		];
+		var courier = [
+			[-12.255859375, 16.025390625, -5.17578125, 0.99609375, 4.658203125, 0.8203125, 0.13916015625, 0.64990234375, -0.42236328125, 0.64990234375, 0],
+			[-12.666015625, 16.845703125, -5.17578125, 0.99609375, 4.658203125, 2.001953125, 0.13916015625, 0.64990234375, -0.42236328125, 0.64990234375, 0],
+			[-12.255859375, 16.025390625, -5.17578125, 0.99609375, 4.658203125, 0.8203125, 0.13916015625, 0.64990234375, -0.42236328125, 0.64990234375, 0],
+			[-12.666015625, 16.845703125, -5.17578125, 0.99609375, 4.658203125, 2.001953125, 0.13916015625, 0.64990234375, -0.42236328125, 0.64990234375, 0]
+		];
+		for (name in ["Arial", "_sans", MISSING + ",Arial", MISSING + ",_sans"]) assertMetrics(arial, name);
+		for (name in ["Times New Roman", "_serif", MISSING + ",_serif"]) assertMetrics(times, name);
+		for (name in ["Courier New", "_typewriter", MISSING + ",_typewriter"]) assertMetrics(courier, name);
+	}
+
+	private function assertMetrics(expected:Array<Array<Float>>, name:String, ?pos:haxe.PosInfos):Void
+	{
+		for (style in 0...4)
 		{
-			var metrics = new ElementFormat(new FontDescription(name), 20).getFontMetrics();
-			Assert.floatEquals(-14.560546875, metrics.emBox.y, null, name);
-			Assert.floatEquals(18.76953125, metrics.emBox.width, null, name);
-			Assert.floatEquals(18.76953125, metrics.emBox.height, null, name);
-			Assert.floatEquals(-5.17578125, metrics.strikethroughOffset, null, name);
-			Assert.floatEquals(0.99609375, metrics.strikethroughThickness, null, name);
-			Assert.floatEquals(2.119140625, metrics.underlineOffset, null, name);
-			Assert.floatEquals(1.46484375, metrics.underlineThickness, null, name);
-			Assert.floatEquals(0.13818359375, metrics.subscriptOffset, null, name);
-			Assert.floatEquals(0.64990234375, metrics.subscriptScale, null, name);
-			Assert.floatEquals(-0.47705078125, metrics.superscriptOffset, null, name);
-			Assert.floatEquals(0.64990234375, metrics.superscriptScale, null, name);
-			Assert.floatEquals(2.998046875, metrics.lineGap, null, name);
+			var description = new FontDescription(name, style & 1 == 0 ? FontWeight.NORMAL : FontWeight.BOLD,
+				style & 2 == 0 ? FontPosture.NORMAL : FontPosture.ITALIC);
+			var metrics = new ElementFormat(description, 20).getFontMetrics();
+			Assert.floatEquals(metrics.emBox.height, metrics.emBox.width, null, name, pos);
+			var values = [
+				metrics.emBox.y, metrics.emBox.height, metrics.strikethroughOffset, metrics.strikethroughThickness, metrics.underlineOffset,
+				metrics.underlineThickness, metrics.subscriptOffset, metrics.subscriptScale, metrics.superscriptOffset, metrics.superscriptScale,
+				metrics.lineGap
+			];
+			for (i in 0...values.length)
+			{
+				Assert.floatEquals(expected[style][i], values[i], null, name + " " + style + ": value " + i + " is " + values[i], pos);
+			}
 		}
 	}
 	#end

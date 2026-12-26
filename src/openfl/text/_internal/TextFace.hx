@@ -187,8 +187,8 @@ class TextFace
 
 			if (font.underlineThickness > 0)
 			{
-				// FreeType gives the middle of the line and the font its top
-				underlineOffset = -(font.underlinePosition + font.underlineThickness / 2) / unitsPerEM;
+				// FreeType gives the middle of the line, less half a unit if the thickness is odd, and the font its top
+				underlineOffset = -(font.underlinePosition + (font.underlineThickness >> 1)) / unitsPerEM;
 				underlineThickness = font.underlineThickness / unitsPerEM;
 			}
 		}
