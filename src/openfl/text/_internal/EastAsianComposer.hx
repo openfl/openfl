@@ -443,14 +443,14 @@ class EastAsianComposer extends TextComposer
 			case TextComposer.ALL_BUT_MANDATORY_BREAK: !isLast && !line.mandatory;
 			default: false;
 		}
-		var extra = __width - natural, kerning = __getLastKerning(line);
-		line.unjustifiedWidth = natural + kerning;
+		natural += __getLastKerning(line);
+		line.unjustifiedWidth = natural;
+		var extra = __width - natural;
 		if (justified ? Math.abs(extra) > TextComposer.TOLERANCE : extra < -TextComposer.TOLERANCE)
 		{
 			extra = extra > 0 ? __stretch(extra, contentEnd, widths, lefts) : -__squeeze(-extra, contentEnd, widths, lefts);
-			if (extra == 0) kerning = 0;
 		}
-		line.textWidth = __width - extra + kerning;
+		line.textWidth = __width - extra;
 	}
 
 	// Puts space between an atom and the next one: on the left of what stands in the middle of its square

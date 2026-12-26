@@ -444,6 +444,7 @@ class TextComposer
 			atom++;
 		}
 		natural = x;
+		if (contentEnd > first && line.hyphenAtom == -1) natural += __getLastKerning(line);
 
 		var spaceCount = 0, spaceWidth = 0.0;
 		// other spaces only give way where there is no ordinary one, and not in a TextField
@@ -486,8 +487,7 @@ class TextComposer
 			{
 				if (optimum != 0 && paragraph.atomKinds[atom] == TextParagraph.SPACE) widths[atom - first] *= optimumSpacing;
 			}
-			if (contentEnd > first && line.hyphenAtom == -1) natural += __getLastKerning(line);
-			line.unjustifiedWidth = line.textWidth = natural + optimum;
+			line.textWidth = natural + optimum;
 		}
 		else
 		{
