@@ -31,6 +31,21 @@ class TextParagraph
 	public static inline var GRAPHIC:Int = 5;
 	public static inline var SOFT_HYPHEN:Int = 6;
 
+	// The first and the last capital of a row, and how far their small letters are from them. The first row that has a letter
+	// counts, so the ones at the end are only for letters that share their capital, or their small letter, with another
+	private static var __CASES:Array<Int> = [
+		0x41, 0x5A, 32, 0xC0, 0xD6, 32, 0xD8, 0xDE, 32, // Latin
+		0x100, 0x12E, 1, 0x132, 0x136, 1, 0x139, 0x147, 1, 0x14A, 0x176, 1, 0x178, 0x178, -121, 0x179, 0x17D, 1, 0x182, 0x184, 1, 0x187, 0x187, 1,
+		0x18B, 0x18B, 1, 0x191, 0x191, 1, 0x198, 0x198, 1, 0x1A0, 0x1A4, 1, 0x1A7, 0x1A7, 1, 0x1AC, 0x1AC, 1, 0x1AF, 0x1AF, 1, 0x1B3, 0x1B5, 1,
+		0x1B8, 0x1B8, 1, 0x1BC, 0x1BC, 1, 0x1CD, 0x1DB, 1, 0x1DE, 0x1EE, 1, 0x1F4, 0x1F4, 1, 0x1F8, 0x21E, 1, 0x222, 0x232, 1, 0x246, 0x24E, 1,
+		0x1E00, 0x1E94, 1, 0x1EA0, 0x1EFE, 1, 0xFF21, 0xFF3A, 32,
+		0x370, 0x372, 1, 0x376, 0x376, 1, 0x386, 0x386, 38, 0x388, 0x38A, 37, 0x38C, 0x38C, 64, 0x38E, 0x38F, 63, 0x391, 0x3A1, 32, 0x3A3, 0x3AB, 32,
+		0x3D8, 0x3EE, 1, // Greek
+		0x400, 0x40F, 80, 0x410, 0x42F, 32, 0x460, 0x480, 1, 0x48A, 0x4BE, 1, 0x4C0, 0x4C0, 15, 0x4C1, 0x4CD, 1, 0x4D0, 0x52E, 1, // Cyrillic
+		0x531, 0x556, 48, // Armenian
+		0x49, 0x49, 0xE8, 0x53, 0x53, 0x12C, 0x3A3, 0x3A3, 31, 0x39C, 0x39C, -0x2E7
+	];
+
 	public var length(default, null):Int;
 	public var level(default, null):Int;
 	public var units(default, null):Array<Int>;
@@ -387,32 +402,21 @@ class TextParagraph
 		return Math.floor(Std.int(advance * 20480 / unitsPerEM) * size / 1024 + 0.000001) / 20;
 	}
 
-	// The other case of the letters that have one of the same length, up to the Cyrillic ones. Not all of the
-	// targets have more than ASCII in their String
+	// The other case of the letters that have one of the same length. Not all of the targets have more than ASCII in their String
 	private static function __toCase(unit:Int, isUpper:Bool):Int
 	{
-		if (unit < 0x41 || unit > 0x481) return unit;
-		if (unit < 0x100 || (unit >= 0x391 && unit <= 0x3CB && unit != 0x3C2) || (unit >= 0x410 && unit <= 0x44F))
+		var i = 0;
+		while (i < __CASES.length)
 		{
-			if (unit == 0xD7 || unit == 0xF7 || unit == 0xDF || unit == 0xB5) return unit;
-			if (unit == 0xFF) return isUpper ? 0x178 : unit;
-			var isUpperCase = (unit <= 0x5A) || (unit >= 0xC0 && unit <= 0xDE) || (unit >= 0x391 && unit <= 0x3AB) || (unit >= 0x410 && unit <= 0x42F);
-			var isLowerCase = (unit >= 0x61 && unit <= 0x7A) || (unit >= 0xE0 && unit < 0x100) || (unit >= 0x3B1 && unit <= 0x3CB) || unit >= 0x430;
-			if (isUpper) return isLowerCase ? unit - 0x20 : unit;
-			return isUpperCase ? unit + 0x20 : unit;
+			var distance = __CASES[i + 2], capital = isUpper ? unit - distance : unit;
+			// where the distance is 1, capitals and small letters take turns
+			if (capital >= __CASES[i] && capital <= __CASES[i + 1] && (distance != 1 || (capital - __CASES[i]) & 1 == 0))
+			{
+				return isUpper ? capital : unit + distance;
+			}
+			i += 3;
 		}
-		if (unit >= 0x400 && unit <= 0x40F) return isUpper ? unit : unit + 0x50;
-		if (unit >= 0x450 && unit <= 0x45F) return isUpper ? unit - 0x50 : unit;
-		if (unit == 0x178) return isUpper ? unit : 0xFF;
-
-		// pairs of a capital and its small letter: the capitals are even, or odd in two stretches. Dotted and dotless i have no pair here
-		var isOdd = (unit >= 0x139 && unit <= 0x148) || (unit >= 0x179 && unit <= 0x17E);
-		var isPaired = isOdd || (unit >= 0x100 && unit <= 0x177 && (unit < 0x130 || unit > 0x131) && unit != 0x138 && unit != 0x149)
-			|| (unit >= 0x460 && unit <= 0x481);
-		if (!isPaired) return unit;
-		var isCapital = (unit & 1 == 1) == isOdd;
-		if (isUpper) return isCapital ? unit : unit - 1;
-		return isCapital ? unit + 1 : unit;
+		return unit;
 	}
 
 	/** The advance of a character by itself. **/

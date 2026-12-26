@@ -32,6 +32,9 @@ class Tests
 		#if (!flash && lime_cffi)
 		runner.addCase(new TextLineTest());
 		#end
+		#if !flash
+		runner.addCase(new TextParagraphTest());
+		#end
 		Report.create(runner);
 		runner.run();
 	}
