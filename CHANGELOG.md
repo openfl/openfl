@@ -104,6 +104,7 @@ Changelog
 - Fixed `writeBoolean()` on `standardInput` of `NativeProcess` always writing `true`, and `writeBytes()` writing nothing when `length` is omitted.
 - Fixed `writeUTF()` on `standardInput` of `NativeProcess` to write the length of the string in bytes, instead of in characters, on C++ and HashLink targets, and to accept strings with more than 32767 bytes.
 - Fixed exception from `writeShort()` on `standardInput` of `NativeProcess` when the value is not between -32768 and 32767.
+- Fixed `timeout` on `Socket` not being a property that a subclass can override, and a value of `0` leaving no time to connect. The shortest time is now 250 milliseconds, like Flash.
 - Fixed AMF data written by `ByteArray`, `SharedObject`, and `Socket` to match Flash, including references, vectors, dictionaries, and typed objects.
 - Fixed `SharedObject` to write the same files as Flash when `objectEncoding` is `AMF0` or `AMF3`. Files written by older versions may still be read.
 - Fixed `bytesAvailable` on `ByteArray` returning a negative value when `position` is past the end.

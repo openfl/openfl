@@ -341,7 +341,7 @@ class SecureSocket extends Socket
 				{
 					doConnect = true;
 				}
-				else if (Sys.time() - __timestamp > timeout / 1000)
+				else if (__isTimedOut())
 				{
 					doClose = true;
 				}

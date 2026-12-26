@@ -125,7 +125,7 @@ class WebSocket extends Socket
 
 		var webSocket = new LimeWebSocket();
 		__attach(webSocket);
-		webSocket.connect(scheme + "://" + parts.matched(2) + ":" + port + path, null, timeout);
+		webSocket.connect(scheme + "://" + parts.matched(2) + ":" + port + path, null, __timeout);
 		#else
 		dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, "WebSockets are not supported on this target"));
 		#end
