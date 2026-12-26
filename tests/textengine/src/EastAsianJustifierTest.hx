@@ -46,12 +46,21 @@ class EastAsianJustifierTest extends Test
 
 	private function hasFont():Bool
 	{
-		// without the justifier, whose faults are not to look like a font that is not there
-		var block = new TextBlock(new TextElement("a\u4E2D\u3002\u4E2D", new ElementFormat(new FontDescription("MS Gothic"), 20)));
-		var line = block.createTextLine(null, 1000);
-		if (line != null && getWidths(line) == "10 20 20 20") return true;
+		var line = make("a\u4E2D\u3002\u4E2D", 20, UNJUSTIFIED, PUSH_OUT_ONLY).createTextLine(null, 1000);
+		if (line != null && getWidths(line) == "10 25 20 20" && hasSquareMarks()) return true;
 		Assert.pass("no font with ideographs");
 		return false;
+	}
+
+	// The marks may come from another font than the ideographs, where they are narrow
+	private function hasSquareMarks():Bool
+	{
+		for (mark in MARKS)
+		{
+			var line = new TextBlock(new TextElement(mark, new ElementFormat(new FontDescription("MS Gothic"), 20))).createTextLine(null, 1000);
+			if (line == null || getWidths(line) != (mark == " " || mark == "a" ? "10" : "20")) return false;
+		}
+		return true;
 	}
 
 	private function getWidths(line:TextLine):String
@@ -270,6 +279,13 @@ class EastAsianJustifierTest extends Test
 			make("\u4E2D\u6587\uFF0C\u6392\u7248\u3002 \u4E2D", 20, ALL_INCLUDING_LAST, PUSH_IN_KINSOKU), 107, "end");
 		assertLines(["20 20 17 20 20 10 10", "20"],
 			make("\u4E2D\u6587\uFF0C\u6392\u7248\u3002 \u4E2D", 20, ALL_INCLUDING_LAST, PRIORITIZE_LEAST_ADJUSTMENT), 107, "end");
+	}
+
+	// hasFont() asks a line of the justifier itself, and would take a fault of it for a font that is not there
+	public function test_hasFont():Void
+	{
+		if (hasSquareMarks()) Assert.isTrue(hasFont());
+		else Assert.pass();
 	}
 
 	// Lines as `LineCase` has them, with marks of every kind among each other
