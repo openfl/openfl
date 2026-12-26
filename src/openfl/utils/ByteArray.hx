@@ -1704,7 +1704,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	public function readUTFBytes(length:Int):String
 	{
 		var text = __readText(length);
-		#if js
+		#if (js || hl)
 		// As in Flash, the text ends at a zero byte. Other targets have always kept what follows
 		var end = text.indexOf("\x00");
 		if (end != -1) return text.substr(0, end);
@@ -2028,6 +2028,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 		while (i < end && get(i) < 0x80)
 		{
+			// HashLink's getString() ends at a zero byte, and what follows would be added to it
+			#if hl if (get(i) == 0) break; #end
 			i++;
 		}
 

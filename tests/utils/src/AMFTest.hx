@@ -1068,20 +1068,17 @@ class AMFTest extends Test
 	public function test_read_string_with_zero()
 	{
 		// Flash keeps what follows a zero byte in AMF3, and ends an AMF0 string there. OpenFL does so in JavaScript
-		// only, and keeps it on its other targets, but for HashLink, whose strings end there
-		#if hl
-		Assert.equals("a", read(AMF3, "0607610062"));
-		Assert.equals("a", read(AMF0, "020003610062"));
-		#else
-		Assert.equals("a\x00b", read(AMF3, "0607610062"));
+		// and HashLink, and keeps it on its other targets
+		// HashLink does not keep what follows a zero in a string of the source
+		var whole = "a" + String.fromCharCode(0) + "b";
+		Assert.equals(whole, read(AMF3, "0607610062"));
 		var object:Dynamic = read(AMF3, "0a0b0107610062040501");
-		Assert.equals(5, Reflect.field(object, "a\x00b"));
+		Assert.equals(5, Reflect.field(object, whole));
 
 		var bytes = fromHex("020003610062");
 		bytes.objectEncoding = AMF0;
-		Assert.equals(#if (flash || js) "a" #else "a\x00b" #end, bytes.readObject());
+		Assert.equals(#if (flash || js || hl) "a" #else whole #end, bytes.readObject());
 		Assert.equals(6, (bytes.position : Int));
-		#end
 	}
 
 	public function test_read_objects()

@@ -54,31 +54,70 @@ class ByteArrayTest extends Test
 	{
 		// Flash ends the text at a zero byte, and so do JavaScript and HashLink. Elsewhere OpenFL has always read it whole
 		var whole = #if (flash || js || hl) false #else true #end;
-		for (item in [["a\x00b", "a"], ["\x00", ""], ["\x00a", ""], ["ab\x00", "ab"], ["a\x00\x00b", "a"], ["abc", "abc"]])
+		// Codes, since HashLink does not keep what follows a zero in a string of the source
+		var texts = [
+			{codes: [0x61, 0, 0x62], end: 1},
+			{codes: [0], end: 0},
+			{codes: [0, 0x61], end: 0},
+			{codes: [0x61, 0x62, 0], end: 2},
+			{codes: [0x61, 0, 0, 0x62], end: 1},
+			{codes: [0x61, 0x62, 0x63], end: 3},
+			{codes: [0x61, 0, 0xE9], end: 1},
+			{codes: [0, 0xE9], end: 0},
+			{codes: [0xE9, 0, 0x61], end: 1},
+			{codes: [0x61, 0xE9, 0, 0xE9, 0], end: 2}
+		];
+		for (text in texts)
 		{
-			var expected = whole ? item[0] : item[1];
+			var name = text.codes.join(" ");
+			var ended = text.codes.slice(0, text.end);
+			var expected = (whole ? text.codes : ended).join(" ");
+
 			var bytes = new ByteArray();
-			for (i in 0...item[0].length)
-			{
-				bytes.writeByte(StringTools.fastCodeAt(item[0], i));
-			}
+			writeCodes(bytes, text.codes);
+			var length:Int = bytes.length;
 			bytes.position = 0;
-			Assert.equals(expected, bytes.readUTFBytes(bytes.length));
-			Assert.equals((bytes.length : Int), (bytes.position : Int));
+			Assert.equals(expected, readCodes(bytes.readUTFBytes(length)), name);
+			Assert.equals(length, (bytes.position : Int), name);
 
 			bytes.position = 0;
-			Assert.equals(item[1], bytes.readMultiByte(bytes.length, "utf-8"));
+			Assert.equals(ended.join(" "), readCodes(bytes.readMultiByte(length, "utf-8")), name);
 
 			bytes = new ByteArray();
-			bytes.writeShort(item[0].length);
-			for (i in 0...item[0].length)
-			{
-				bytes.writeByte(StringTools.fastCodeAt(item[0], i));
-			}
+			bytes.writeShort(length);
+			writeCodes(bytes, text.codes);
 			bytes.position = 0;
-			Assert.equals(expected, bytes.readUTF());
-			Assert.equals((bytes.length : Int), (bytes.position : Int));
+			Assert.equals(expected, readCodes(bytes.readUTF()), name);
+			Assert.equals((bytes.length : Int), (bytes.position : Int), name);
 		}
+	}
+
+	private static function writeCodes(bytes:ByteArray, codes:Array<Int>):Void
+	{
+		for (code in codes)
+		{
+			if (code < 0x80)
+			{
+				bytes.writeByte(code);
+			}
+			else
+			{
+				bytes.writeByte(0xC0 | (code >> 6));
+				bytes.writeByte(0x80 | (code & 0x3F));
+			}
+		}
+	}
+
+	private static function readCodes(text:String):String
+	{
+		#if (neko || (cpp && haxe_ver < 4))
+		// Strings hold UTF-8 there
+		var codes = [];
+		haxe.Utf8.iter(text, function(code) codes.push(code));
+		return codes.join(" ");
+		#else
+		return [for (i in 0...text.length) StringTools.fastCodeAt(text, i)].join(" ");
+		#end
 	}
 
 	public function test_lengthGrowthGivesBackBytes():Void
