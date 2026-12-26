@@ -283,8 +283,7 @@ class TextParagraph
 
 			if (isInvisibleAtom(atom))
 			{
-				// one that begins a run has nothing to go with but a tab
-				atomJoins[atom] = atom > 0 && (atomKinds[atom - 1] == TAB || (atomJoins[atom - 1] && atomKinds[atom - 2] == TAB));
+				atomJoins[atom] = __goesWithLast(atom);
 				__addEmpty(0);
 				atom++;
 				continue;
@@ -293,21 +292,18 @@ class TextParagraph
 			var level = atomLevels[atom], script = TextShaper.getScript(TextUnicode.getCodePoint(units, atomBegins[atom]));
 			var face = __findFace(style.face, atom);
 			var end = atom + 1;
-			while (end < atomCount && __isAlike(styles[atomStyles[end]], style) && atomLevels[end] == level && atomKinds[end] != TAB && atomKinds[end] != LINE_END
-				&& atomKinds[end] != GRAPHIC)
+			while (end < atomCount && atomLevels[end] == level && atomKinds[end] != TAB && atomKinds[end] != LINE_END && atomKinds[end] != GRAPHIC)
 			{
+				var nextStyle = styles[atomStyles[end]];
 				if (isInvisibleAtom(end))
 				{
-					// one in text that breaks after every letter stands alone and begins a run, and so does one after a space or a zero width space
-					// that is none itself
-					var breaks = styles[atomStyles[end - 1]].breaks;
-					if (style.field || breaks == TextStyle.BREAK_ANY || breaks == TextStyle.BREAK_ALL) break;
-					if (atomKinds[end] != WHITE && (atomKinds[end - 1] == SPACE || units[atomBegins[end - 1]] == 0x200B)) break;
+					// the letters around it are kerned and joined if it allows that, whatever font and size it has
+					if (style.field || !__goesWithLast(end) || !__hasSameFeatures(nextStyle, style)) break;
 					atomJoins[end] = true;
 				}
 				else
 				{
-					if (__findFace(style.face, end) != face) break;
+					if (!__isAlike(nextStyle, style) || __findFace(style.face, end) != face) break;
 					var next = TextShaper.getScript(TextUnicode.getCodePoint(units, atomBegins[end]));
 					if (next != -1)
 					{
@@ -324,11 +320,27 @@ class TextParagraph
 		atomGlyphs.push(glyphs.length);
 	}
 
+	// Whether an atom that does not show is a part of the one before it, also of one of another format. It stands alone in text
+	// that breaks after every letter, and after a graphic, a line end, and a space or a zero width space if it is none itself
+	private function __goesWithLast(atom:Int):Bool
+	{
+		var last = atom - 1;
+		if (last < 0 || atomLevels[last] != atomLevels[atom]) return false;
+		var breaks = styles[atomStyles[last]].breaks, kind = atomKinds[last];
+		if (breaks == TextStyle.BREAK_ANY || breaks == TextStyle.BREAK_ALL || kind == GRAPHIC || kind == LINE_END) return false;
+		return atomKinds[atom] == WHITE || (kind != SPACE && units[atomBegins[last]] != 0x200B);
+	}
+
 	// Whether text of the two styles is shaped as if it were of one
 	private static function __isAlike(a:TextStyle, b:TextStyle):Bool
 	{
 		if (a == b) return true;
 		if (a.face != b.face || a.size != b.size || a.field != b.field) return false;
+		return __hasSameFeatures(a, b);
+	}
+
+	private static function __hasSameFeatures(a:TextStyle, b:TextStyle):Bool
+	{
 		return a.features == b.features || (a.features != null && b.features != null && a.features.join(",") == b.features.join(","));
 	}
 
@@ -362,7 +374,7 @@ class TextParagraph
 			// the glyphs of this atom, and the atoms after it that have none, being part of a ligature or not shown
 			var last = glyph;
 			while (last < count && shaped.clusters[last] < atomBegins[atom + 1]) last++;
-			var after = atom + 1;
+			var after = atom;
 			while (after < endAtom && (last >= count || shaped.clusters[last] >= atomBegins[after + 1])) after++;
 
 			var width = 0.0, kerning = 0.0, isMissing = false;

@@ -144,6 +144,14 @@ class TextComposer
 		return paragraph.atomKernings[isBefore ? atom - 1 : atom] / 2;
 	}
 
+	// The text of a line is as wide as its last letter is with all of its kerning, also that with what is not on the line. This
+	// is what that atom lacks of it
+	private function __getLastKerning(line:ComposedLine):Float
+	{
+		var last = line.contentEnd - 1;
+		return __paragraph.atomKernings[last] - __getKerning(line, last, __paragraph.atomLevels[last] & 1 == 1);
+	}
+
 	// All of the kerning of an atom with the next one, which the place where a line ends goes by
 	private inline function __getNextKerning(atom:Int):Float
 	{
@@ -330,7 +338,6 @@ class TextComposer
 					if (isLast || isAll)
 					{
 						line.endAtom = isAll ? lastBreak : __getEndAfterTab(lastBreak);
-						line.mandatory = paragraph.isMandatoryBreak(line.endAtom - 1);
 						line.hyphenAtom = lastHyphen;
 						return true;
 					}
@@ -479,11 +486,7 @@ class TextComposer
 			{
 				if (optimum != 0 && paragraph.atomKinds[atom] == TextParagraph.SPACE) widths[atom - first] *= optimumSpacing;
 			}
-			// The text is as wide as its last letter is with all of its kerning, also that with what is not on the line
-			if (contentEnd > first && line.hyphenAtom == -1)
-			{
-				natural += paragraph.atomKernings[contentEnd - 1] / (contentEnd < end ? 2 : 1);
-			}
+			if (contentEnd > first && line.hyphenAtom == -1) natural += __getLastKerning(line);
 			line.unjustifiedWidth = line.textWidth = natural + optimum;
 		}
 		else
@@ -507,12 +510,8 @@ class TextComposer
 				}
 			}
 			extra -= forSpaces;
-			if (extra > 0 && !field)
-			{
-				line.letterSpacing = extra / gaps;
-				extra = 0;
-			}
-			line.textWidth = __width - extra;
+			if (extra > 0 && !field) line.letterSpacing = extra / gaps;
+			line.textWidth = __width;
 		}
 		line.lastTab = lastTab;
 		line.widths = widths;
@@ -606,7 +605,7 @@ class TextComposer
 			for (atom in __first...line.endAtom)
 			{
 				var style = paragraph.styles[paragraph.atomStyles[atom]];
-				if (style.graphic || style.size <= size) continue;
+				if (style.graphic || style.size <= size || __isJoined(line, atom)) continue;
 				face = paragraph.getFace(atom);
 				size = style.size;
 			}
@@ -656,7 +655,7 @@ class ComposedLine
 	/** The soft hyphen at the end that shows, or -1. **/
 	public var hyphenAtom:Int = -1;
 
-	public var lastTab:Int;
+	public var lastTab:Int = -1;
 
 	/** What each atom has on its left within its width, or `null` for nothing. **/
 	public var lefts:Array<Float>;

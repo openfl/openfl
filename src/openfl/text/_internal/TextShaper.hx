@@ -285,16 +285,9 @@ class TextShaper
 			features:Array<String>, shaped:Array<Int>):Void
 	{
 		#if (lime >= "8.4.0")
-		var plain = __shape(hbFont, units, begin, end, rightToLeft, features == null ? ["kern=0"] : features.concat(["kern=0"]));
-		var i = 0;
-		while (i < plain.length)
-		{
-			if (!known.exists(plain[i]) && !__isMadeOfSpace(space, units, plain[i], plain[i + 1], plain[i + 2]))
-			{
-				known.set(plain[i], Math.round(plain[i + 2] / 64));
-			}
-			i += 5;
-		}
+		var found = __shape(hbFont, units, begin, end, rightToLeft, features == null ? ["kern=0"] : features.concat(["kern=0"]));
+		// one that has a width only by its kerning is not learned from these
+		found = found.concat(shaped);
 		#else
 		// Kerning can't be turned off, but a character alone has none
 		for (i in begin...end)
@@ -305,14 +298,15 @@ class TextShaper
 				known.set(single[0], Math.round(single[2] / 64));
 			}
 		}
+		var found = shaped;
 		#end
 
 		var i = 0;
-		while (i < shaped.length)
+		while (i < found.length)
 		{
-			if (!known.exists(shaped[i]) && !__isMadeOfSpace(space, units, shaped[i], shaped[i + 1], shaped[i + 2]))
+			if (!known.exists(found[i]) && !__isMadeOfSpace(space, units, found[i], found[i + 1], found[i + 2]))
 			{
-				known.set(shaped[i], Math.round(shaped[i + 2] / 64));
+				known.set(found[i], Math.round(found[i + 2] / 64));
 			}
 			i += 5;
 		}

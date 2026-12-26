@@ -66,16 +66,13 @@ class EastAsianComposer extends TextComposer
 				line.mandatory = true;
 				return true;
 			}
-			if (__isOther(atom))
-			{
-				// the rules for these are SpaceJustifier's
-				__kinds = null;
-				return super.__findEnd(line, fitSomething);
-			}
+			// the rules for these are SpaceJustifier's
+			if (__isOther(atom)) return __findEndAsOthers(line, fitSomething);
 
 			pen += __getNaturalWidth(atom);
 			if (!__hangs(atom) && pen - __getEndCut(atom) > room)
 			{
+				while (paragraph.atomLigates[atom] && atom > first) atom--;
 				if (lastBreak > first)
 				{
 					var longer = __findLonger(atom, lastBreak);
@@ -91,8 +88,25 @@ class EastAsianComposer extends TextComposer
 				}
 				else if (fitSomething)
 				{
+					while (atom + 1 < count && (paragraph.atomLigates[atom + 1] || paragraph.atomJoins[atom + 1]))
+					{
+						atom++;
+						if (__isOther(atom)) return __findEndAsOthers(line, fitSomething);
+					}
 					line.endAtom = atom + 1;
-					line.emergency = atom + 1 < count;
+					line.emergency = true;
+					// the spaces after it go with it if the line may end after them
+					do
+					{
+						atom++;
+						if (atom == count || __canBreakAfter(atom - 1))
+						{
+							line.endAtom = atom;
+							line.emergency = false;
+							break;
+						}
+					}
+					while (__hangs(atom));
 				}
 				else
 				{
@@ -107,6 +121,12 @@ class EastAsianComposer extends TextComposer
 
 		line.endAtom = count;
 		return true;
+	}
+
+	private function __findEndAsOthers(line:ComposedLine, fitSomething:Bool):Bool
+	{
+		__kinds = null;
+		return super.__findEnd(line, fitSomething);
 	}
 
 	// Where the line ends if its marks give way for more text than fits, or -1 if they don't
@@ -364,7 +384,6 @@ class EastAsianComposer extends TextComposer
 		var paragraph = __paragraph, first = __first, end = line.endAtom;
 		var contentEnd = __getContentEnd(end);
 		line.contentEnd = contentEnd;
-		line.lastTab = first - 1;
 
 		var widths = [
 			for (atom in first...end) paragraph.atomWidths[atom] + __getKerning(line, atom, true) + __getKerning(line, atom, false)
@@ -400,7 +419,6 @@ class EastAsianComposer extends TextComposer
 		lefts[0] -= cut;
 		widths[contentEnd - 1 - first] -= __getEndCut(contentEnd - 1);
 		for (atom in first...contentEnd) natural += widths[atom - first];
-		line.unjustifiedWidth = line.textWidth = natural;
 
 		var isLast = end == paragraph.atomCount;
 		var justified = switch (justification)
@@ -410,11 +428,14 @@ class EastAsianComposer extends TextComposer
 			case TextComposer.ALL_BUT_MANDATORY_BREAK: !isLast && !line.mandatory;
 			default: false;
 		}
-		var extra = __width - natural;
-		if (justified ? Math.abs(extra) <= TextComposer.TOLERANCE : extra >= -TextComposer.TOLERANCE) return;
-
-		var left = extra > 0 ? __stretch(extra, contentEnd, widths, lefts) : -__squeeze(-extra, contentEnd, widths, lefts);
-		line.textWidth = __width - left;
+		var extra = __width - natural, kerning = __getLastKerning(line);
+		line.unjustifiedWidth = natural + kerning;
+		if (justified ? Math.abs(extra) > TextComposer.TOLERANCE : extra < -TextComposer.TOLERANCE)
+		{
+			extra = extra > 0 ? __stretch(extra, contentEnd, widths, lefts) : -__squeeze(-extra, contentEnd, widths, lefts);
+			if (extra == 0) kerning = 0;
+		}
+		line.textWidth = __width - extra + kerning;
 	}
 
 	// Puts space between an atom and the next one: on the left of what stands in the middle of its square
@@ -459,7 +480,7 @@ class EastAsianComposer extends TextComposer
 
 		var part = most == 0 ? 0 : Math.min(1, extra / most);
 		for (atom in places) __widen(atom, __getStretch(atom) * part, widths, lefts);
-		extra -= most * part;
+		extra -= most;
 		if (extra <= TextComposer.TOLERANCE) return 0;
 
 		if (shared.length == 0) shared = dots.length > 0 ? dots : last;
@@ -498,7 +519,7 @@ class EastAsianComposer extends TextComposer
 				widths[index] -= shrink;
 				if (kind == MIDDLE_DOT && atom > __first && __getLeftCut(atom) == 0) lefts[index] -= __getSize(atom) / 4 * part;
 			}
-			extra -= most * part;
+			extra -= most;
 			if (extra <= TextComposer.TOLERANCE) return 0;
 		}
 		return extra;
