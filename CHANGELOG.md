@@ -89,6 +89,7 @@ Changelog
 - Fixed exception from `writeShort()` on `FileStream` and on `standardInput` of `NativeProcess` when the value is not between -32768 and 32767, and from `writeByte()` on `FileStream` on Neko target when it is not between 0 and 255.
 - Fixed `writeBoolean()` on `standardInput` of `NativeProcess` always writing `true`, and `writeBytes()` writing nothing when `length` is omitted or `0`.
 - Fixed `writeObject()` on `standardInput` of `NativeProcess`, which wrote nothing, threw an exception, or crashed unless `objectEncoding` was set to `HXSF` or `JSON`. The default is now `HXSF`, like on `ByteArray` and `FileStream`.
+- Fixed exception when `FileStream` writes an empty `ByteArray` on HashLink target.
 - Fixed `os` on `Capabilities` starting a new process on Linux every time that it is read.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_.
 - Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.5.0.
