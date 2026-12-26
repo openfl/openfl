@@ -185,11 +185,7 @@ class TextParagraph
 			else if (codePoint == 0x20) kind = SPACE;
 			else if (codePoint == 0x09) kind = TAB;
 			else if (codePoint == 0xAD && !styles[style].field) kind = SOFT_HYPHEN;
-			else if (__isLineEnd(codePoint))
-			{
-				kind = LINE_END;
-				if (codePoint == 0x0D && next < styleEnd && units[next] == 0x0A) next++;
-			}
+			else if (__isLineEnd(codePoint)) kind = LINE_END;
 			else if (styles[style].field)
 			{
 				// of the other spaces only the no-break space goes past the end of a line in a TextField
@@ -197,7 +193,7 @@ class TextParagraph
 			}
 			else if (TextUnicode.isSpace(codePoint)) kind = WHITE;
 
-			// to a TextField a mark is one more letter
+			// to a TextField a mark is one more letter, and each of its paragraphs has only one line end
 			if (!styles[style].field)
 			{
 				while (next < styleEnd && !TextBreaks.isAtomStart(units, next)) next++;
