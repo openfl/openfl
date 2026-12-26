@@ -146,9 +146,9 @@ class EastAsianComposer extends TextComposer
 		}
 
 		var stops = 0.0, commas = 0.0, last = __getLast(__getContentEnd(end));
-		for (i in __first...last + 1)
+		for (i in __first...last)
 		{
-			if (i < last) stops += __getScriptSpace(i) / 2;
+			stops += __getScriptSpace(i) / 2;
 			// middle dots give way too, but no line gets longer for what they give
 			switch (__getKind(i))
 			{
