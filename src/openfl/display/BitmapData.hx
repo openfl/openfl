@@ -430,7 +430,9 @@ class BitmapData implements IBitmapDrawable
 		var top = filter.__topExtension;
 		var part = new BitmapData(sourceWidth + left + filter.__rightExtension, sourceHeight + top + filter.__bottomExtension, true, 0);
 		if (!part.__isValid) return;
-		part.copyPixels(sourceBitmapData, new Rectangle(x - left, y - top, part.width, part.height), new Point());
+		// only what lies in the source: Lime before 8.4 puts the pixels of a rect that starts outside in the wrong place
+		var inside = new Rectangle(x - left, y - top, part.width, part.height).intersection(sourceBitmapData.rect);
+		part.copyPixels(sourceBitmapData, inside, new Point(inside.x - x + left, inside.y - y + top));
 
 		var original = filter.__preserveObject ? part.clone() : null;
 		var result = filter.__applyFilter(new BitmapData(part.width, part.height, true, 0), part, part.rect, new Point());

@@ -3199,8 +3199,12 @@ import lime.math.Vector2;
 	{
 		__setGLVertexAttribDivisor(index, instancesPerElement);
 		#if !(js && html5)
-		// macOS reads the input as in the draw before, until it is set again
-		if (buffer.__instancesPerElement > 0) setVertexBufferAt(index, buffer, __inputOffsets[index], __inputFormats[index]);
+		// macOS can read the input as in the draw before, until it is turned off and set again
+		if (buffer.__instancesPerElement > 0)
+		{
+			gl.disableVertexAttribArray(index);
+			setVertexBufferAt(index, buffer, __inputOffsets[index], __inputFormats[index]);
+		}
 		#end
 	}
 

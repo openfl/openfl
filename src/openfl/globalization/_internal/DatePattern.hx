@@ -76,7 +76,7 @@ import openfl.globalization.LastOperationStatus;
 			{
 				i = __readQuote(pattern, i);
 			}
-			else if (!~/[A-Za-z]/.match(char))
+			else if (!__isLetter(StringTools.fastCodeAt(char, 0)))
 			{
 				__addText(char);
 				text += char;
@@ -88,6 +88,11 @@ import openfl.globalization.LastOperationStatus;
 			}
 			if (status == PATTERN_SYNTAX_ERROR) return;
 		}
+	}
+
+	private static function __isLetter(code:Int):Bool
+	{
+		return (code >= "A".code && code <= "Z".code) || (code >= "a".code && code <= "z".code);
 	}
 
 	/**

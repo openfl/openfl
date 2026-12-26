@@ -71,7 +71,7 @@ class TextFieldLayout
 		// after a line end at the end there is a line without text
 		__addParagraph(begin, units.length, range);
 
-		var y = GUTTER;
+		var y:Float = GUTTER;
 		for (line in lines)
 		{
 			line.y = y;

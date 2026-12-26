@@ -35,6 +35,11 @@ class RichText
 		}
 		catch (e:Dynamic) {}
 
+		#if (haxe_ver < 4.0)
+		// Haxe 3 takes a text that ends before its elements do
+		if (root != null && root.firstChild() != null && value.indexOf("</" + root.nodeName) == -1) root = null;
+		#end
+
 		// Any name will do for Flash
 		if (root == null || root.get("version") != VERSION)
 		{

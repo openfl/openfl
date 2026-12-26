@@ -1347,12 +1347,19 @@ package openfl.globalization._internal;
 	private static var __texts:Array<String>;
 
 	/**
-		How a locale writes dates and times.
+		The last one that was read, as most programs only have one locale.
+	**/
+	private static var __last:DateText;
+
+	/**
+		How a locale writes dates and times. It is shared, so it is only read.
 	**/
 	public static function getDateText(name:String):DateText
 	{
+		var last = __last;
+		if (last != null && last.name == name) return last;
 		if (__texts == null) __texts = PLAIN.split("|").concat(WIDE.split("|"));
-		var text = new DateText();
+		var text = new DateText(name);
 		var place = LocaleData.indexOf(name) * 4;
 		var formats = __readNumber(DATA, place) * FORMATS_LENGTH;
 		var names = __readNumber(DATA, place + 2) * NAMES_LENGTH;
@@ -1376,6 +1383,7 @@ package openfl.globalization._internal;
 			var parts = entry.split(" ");
 			if (parts[0] == name) text.setCalendar(parts[1].charAt(0), [for (i in 0...6) __readText(parts[1], 1, i)]);
 		}
+		__last = text;
 		return text;
 	}
 

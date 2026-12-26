@@ -150,10 +150,12 @@ jobs:
         run: |
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
+      # libhxcpp, as Lime's releases are built with it. With hxcpp 4.3, a native library reads a whole number from
+      # Neko wrong if it needs more than 31 bits, as the tags of font features do: HB.shape() ignores them then
       - name: Install Haxe dependencies
         run: |
-          curl --output ../hxcpp-4.3.143.zip --location https://github.com/HaxeFoundation/hxcpp/releases/download/v4.3.143/hxcpp-4.3.143.zip
-          haxelib install ../hxcpp-4.3.143.zip --quiet
+          haxelib install libhxcpp 6.0.4 --quiet
+          haxelib run libhxcpp setup
           haxelib install format --quiet
           haxelib install hxp --quiet
           haxelib install utest --quiet

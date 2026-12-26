@@ -20,7 +20,7 @@ import openfl.net.ObjectEncoding;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
-#if (!flash || air)
+#if (!flash || (air && haxe_ver >= 4.3))
 import openfl.desktop.IFilePromise;
 
 /**

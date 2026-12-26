@@ -10,6 +10,7 @@ import openfl.Vector;
 import utest.Assert;
 import utest.Test;
 
+#if (!flash || haxe_ver >= 4.0)
 // The expected values are what AIR 32 gives
 class IMEEventTest extends Test
 {
@@ -123,3 +124,4 @@ private class NoClient implements IIMEClient
 		return false;
 	}
 }
+#end

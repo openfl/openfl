@@ -281,10 +281,13 @@ class FileReferenceUploadTest extends Test
 	{
 		if (!start(async)) return;
 		server.answer("200 OK", "the answer");
+		#if (flash || js || lime >= "8.4.0")
+		// Lime before 8.4 goes on with a load that was cancelled
 		var cancelled = watch(createFile("not this one"));
 		cancelled.upload(new URLRequest(server.url));
 		cancelled.cancel();
 		log = [];
+		#end
 		var file = watch(createFile(TEXT));
 		file.upload(new URLRequest(server.url), "Field");
 

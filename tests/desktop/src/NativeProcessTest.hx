@@ -309,7 +309,8 @@ class NativeProcessTest extends Test
 				+ "; $i++) { [Console]::Out.Write($text) }; [Console]::Error.Write('done'); [Console]::Out.Write([Console]::In.ReadToEnd())"
 			], readData);
 		}
-		return startProgram("/bin/sh", ["-c", "yes 0123456789 | head -n " + (BURST_LINES * times) + "; printf done >&2; cat"], readData);
+		// HashLink ignores the signal for a closed pipe, and so do the programs that it starts: yes then writes an error
+		return startProgram("/bin/sh", ["-c", "yes 0123456789 2>/dev/null | head -n " + (BURST_LINES * times) + "; printf done >&2; cat"], readData);
 	}
 
 	public function setup():Void
@@ -432,7 +433,8 @@ class NativeProcessTest extends Test
 
 	public function test_exit_whileUnread():Void
 	{
-		var process = startBurst(10, false);
+		// a shell would leave the programs that it started, which keep the output open
+		var process = Sys.systemName() == "Windows" ? startBurst(10, false) : startProgram("/usr/bin/yes", ["0123456789"], false);
 		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent):Void {});
 		waitUntilFull(process);
 		process.exit(true);

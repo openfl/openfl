@@ -95,6 +95,9 @@ class BitmapDataRestoreImageTest extends Test
 	{
 		if (skip()) return;
 
+		// One may be left from before, which is not what this looks for
+		@:privateAccess context.gl.getError();
+
 		var bitmapData = create();
 		moveToTexture(bitmapData);
 		bitmapData.restoreImage();

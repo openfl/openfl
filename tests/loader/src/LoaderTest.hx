@@ -466,6 +466,16 @@ class LoaderTest extends Test
 	@:timeout(5000)
 	public function test_close(async:Async)
 	{
+		#if sys
+		// Run by hxp alone, there is no Application, and Lime loads nothing without one
+		if (lime.app.Application.current == null)
+		{
+			Assert.pass();
+			async.done();
+			return;
+		}
+		#end
+
 		// a picture that is not there: a load that is not closed ends with an error
 		var request = new URLRequest("not-there.png");
 		var closed = new Loader();
@@ -498,15 +508,6 @@ class LoaderTest extends Test
 		Assert.equals(2029, idOf(bytes.close));
 		#else
 		bytes.close();
-		#end
-
-		#if sys
-		// Run by hxp alone, there is no Application, and Lime loads nothing without one
-		if (lime.app.Application.current == null)
-		{
-			async.done();
-			return;
-		}
 		#end
 
 		var other = new Loader();

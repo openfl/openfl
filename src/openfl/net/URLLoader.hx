@@ -614,6 +614,10 @@ class URLLoader extends EventDispatcher
 		{
 			var stringRequest:_HTTPRequest_String<String> = cast httpRequest;
 			data = stringRequest.responseData;
+			#if (lime < "8.4.0")
+			// Lime before 8.4 leaves the bytes of an answer that is an error
+			if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (data, Bytes)) data = (data : Bytes).toString();
+			#end
 		}
 		#end
 		#if !hl

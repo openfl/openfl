@@ -245,7 +245,10 @@ class DatagramSocket extends EventDispatcher
 
 		try
 		{
+			#if (haxe_ver >= 4.0)
+			// Haxe 3 can't allow it, so the system may refuse to send
 			udpSocket.setBroadcast(true);
+			#end
 			sent = udpSocket.sendTo(cast bytes, offset, length, target);
 		}
 		catch (e:Dynamic) {}
