@@ -197,9 +197,10 @@ class TextParagraph
 			}
 			else if (TextUnicode.isSpace(codePoint)) kind = WHITE;
 
-			if (kind != LINE_END && kind != TAB)
+			// to a TextField a mark is one more letter
+			if (kind != LINE_END && kind != TAB && !styles[style].field)
 			{
-				while (next < styleEnd && !(styles[style].field ? __isLetter(next) : TextBreaks.isAtomStart(units, next))) next++;
+				while (next < styleEnd && !TextBreaks.isAtomStart(units, next)) next++;
 			}
 
 			atomBegins.push(i);
@@ -220,12 +221,6 @@ class TextParagraph
 	{
 		var glyph = atomGlyphs[atom];
 		return glyph < atomGlyphs[atom + 1] ? glyphFaces[glyph] : styles[atomStyles[atom]].face;
-	}
-
-	// Whether a unit is the first of a character that is no mark
-	private function __isLetter(index:Int):Bool
-	{
-		return !TextUnicode.isSurrogatePair(units, index - 1) && !TextUnicode.isMark(TextUnicode.getCodePoint(units, index));
 	}
 
 	/**
@@ -307,9 +302,10 @@ class TextParagraph
 			{
 				if (isInvisibleAtom(end))
 				{
-					// one in text that breaks anywhere stands alone and begins a run, and so does one after a space or a zero width space
+					// one in text that breaks after every letter stands alone and begins a run, and so does one after a space or a zero width space
 					// that is none itself
-					if (style.field || style.breaks == TextStyle.BREAK_ANY) break;
+					var breaks = styles[atomStyles[end - 1]].breaks;
+					if (style.field || breaks == TextStyle.BREAK_ANY || breaks == TextStyle.BREAK_ALL) break;
 					if (atomKinds[end] != WHITE && (atomKinds[end - 1] == SPACE || units[atomBegins[end - 1]] == 0x200B)) break;
 					atomJoins[end] = true;
 				}
@@ -389,7 +385,7 @@ class TextParagraph
 			var share = 0;
 			for (i in atom...after)
 			{
-				if (atomJoins[i]) continue;
+				if (i > atom && __isWithoutShare(i)) continue;
 				share++;
 				if (share > 1) for (j in atom + 1...i + 1) atomLigates[j] = true;
 			}
@@ -411,9 +407,9 @@ class TextParagraph
 			for (i in atom...after)
 			{
 				if (i > atom) atomGlyphs.push(glyphs.length);
-				if (atomJoins[i])
+				if (i > atom && __isWithoutShare(i))
 				{
-					atomWidths.push(0);
+					atomWidths.push(atomJoins[i] ? 0 : style.trackingRight);
 					atomCenters.push(0);
 					continue;
 				}
@@ -422,11 +418,17 @@ class TextParagraph
 				atomCenters.push(width / share / 2);
 			}
 			// Kerning is told for the left one of two letters, which in right to left text is the second
-			if (kerning != 0) __setKerning(rightToLeft ? atom : after, kerning);
+			__setKerning(rightToLeft ? atom : after, kerning);
 
 			glyph = last;
 			atom = after;
 		}
+	}
+
+	// Whether an atom has none of the width of the letter before it that it is drawn with: what does not show, and a mark
+	private function __isWithoutShare(atom:Int):Bool
+	{
+		return atomJoins[atom] || TextUnicode.isMark(TextUnicode.getCodePoint(units, atomBegins[atom]));
 	}
 
 	// Sets the kerning of an atom with the one before it that shows, for all that stands between them too

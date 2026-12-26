@@ -5,6 +5,7 @@ import haxe.io.Bytes;
 import haxe.io.BytesBuffer;
 import openfl.text.Font;
 import openfl.text.FontStyle;
+import openfl.text._internal.TextEngine;
 import openfl.text._internal.TextFace;
 import openfl.text._internal.TextShaper;
 import openfl.text.engine.FontDescription;
@@ -19,6 +20,7 @@ import utest.Test;
 	Which font a name and a style lead to, and what is read from the tables of a font.
 **/
 @:access(openfl.text.Font)
+@:access(openfl.text._internal.TextEngine)
 @:access(openfl.text._internal.TextFace)
 @:access(openfl.text.engine.TextBlock)
 class TextFaceTest extends Test
@@ -198,6 +200,153 @@ class TextFaceTest extends Test
 		}
 	}
 
+	/** Which font takes the place of another one, as if none had been looked for before. **/
+	public function test_getFallback_first()
+	{
+		for (bold in [false, true])
+		{
+			var face = new TextFace(face.font, TestFonts.SERIF, bold, false, true), serif = TextFace.find("_serif", bold, false, false);
+			for (code in [0x5D0, 0x4E2D, 0x20000])
+			{
+				TextFace.__fallbacks = new Map();
+				var fallback = face.getFallback(code);
+				if (serif.font != null && serif.hasCharacter(code)) Assert.isTrue(fallback == serif, StringTools.hex(code));
+				else Assert.equals(TextFace.__findSystemFallback(code, bold, false) == null, fallback == null, StringTools.hex(code));
+			}
+		}
+	}
+
+	/** The fonts with names of OpenFL are the ones that a TextField takes. **/
+	public function test_defaultFonts()
+	{
+		for (name in ["_sans", "_serif", "_typewriter"])
+		{
+			for (style in 0...4)
+			{
+				var isBold = style & 1 == 1, isItalic = style & 2 == 2, font = TextEngine.getDefaultFont(name, isBold, isItalic);
+				if (font != null) Assert.isTrue(TextFace.__findSystem(name, isBold, isItalic) == font, name + style);
+				else Assert.pass();
+			}
+		}
+	}
+
+	/** Where OpenFL knows no fonts for these names, they are the ones that Windows has for them, if they are there. **/
+	public function test_defaultFonts_unknown()
+	{
+		var fonts = TextEngine.__defaultFonts;
+		TextEngine.__defaultFonts = new Map();
+		for (names in [["_sans", "Arial"], ["_serif", "Times New Roman"], ["_typewriter", "Courier New"]])
+		{
+			var font = TextFace.__findSystem(names[0], false, false), expected = TextFace.__findSystem(names[1], false, false);
+			Assert.equals(expected == null ? null : expected.fontName, font == null ? null : font.fontName);
+		}
+		TextEngine.__defaultFonts = fonts;
+	}
+
+	/** What a font does not tell is that of the serif font of Flash. **/
+	public function test_withoutMetrics()
+	{
+		function make(unitsPerEM:Int, underline:Int):TextFace
+		{
+			var font = new Font("Test");
+			font.src = face.font.src;
+			font.unitsPerEM = unitsPerEM;
+			font.ascender = 900;
+			font.descender = -300;
+			font.underlinePosition = -100;
+			font.underlineThickness = underline;
+			return new TextFace(font, "Test", false, false, true);
+		}
+		function getNumbers(face:TextFace):String
+		{
+			return [face.unitsPerEM, face.ascent, face.descent, face.underlineOffset, face.underlineThickness].join(" ");
+		}
+		Assert.equals("2048 0.891 0.216 0.106 0.073", getNumbers(make(0, 51)));
+		Assert.equals("1000 0.9 0.3 0.106 0.073", getNumbers(make(1000, 0)));
+		Assert.equals("1000 0.9 0.3 0.075 0.051", getNumbers(make(1000, 51)));
+	}
+
+	#if sys
+	/** The tables of a font come from the file of its class, or from the library that has it. **/
+	public function test_tablesOfAFont()
+	{
+		var width = face.__averageWidth;
+		Assert.isTrue(width > 0);
+
+		var font:Font = Type.createInstance(Type.getClass(face.font), []);
+		font.__fontID = "nothing";
+		Assert.equals(width, new TextFace(font, "Test", false, false, true).__averageWidth);
+
+		var bytes = haxe.Resource.getBytes(Reflect.field(Type.getClass(face.font), "resourceName"));
+		font = new Font("Test");
+		font.src = face.font.src;
+		Assert.equals(0, new TextFace(font, "Test", false, false, true).__averageWidth);
+		#if (lime && tools)
+		var library = new FontLibrary(bytes);
+		openfl.utils.Assets.registerLibrary("fonts of a test", library);
+		font.__fontID = "fonts of a test:font";
+		Assert.equals(width, new TextFace(font, "Test", false, false, true).__averageWidth);
+		font.__fontID = "fonts of a test:other";
+		Assert.equals(0, new TextFace(font, "Test", false, false, true).__averageWidth);
+		openfl.utils.Assets.unloadLibrary("fonts of a test");
+		#end
+	}
+	#end
+
+	/** The glyph of one character, be it a bracket, which text from right to left has the other one for, or one of two units. **/
+	public function test_getGlyph()
+	{
+		function getGlyphs(units:Array<Int>, rightToLeft:Bool):Array<Int>
+		{
+			return TextShaper.shape(face, units, 0, units.length, rightToLeft, null).glyphs;
+		}
+		var left = TextShaper.getGlyph(face, "(".code), right = TextShaper.getGlyph(face, ")".code);
+		Assert.isTrue(left > 0 && right > 0 && left != right);
+		Assert.equals(Std.string(left), getGlyphs(["(".code], false).join(" "));
+		Assert.equals(Std.string(right), getGlyphs(["(".code], true).join(" "));
+		Assert.equals("0", getGlyphs([0xD835, 0xDC00], false).join(" "));
+		Assert.equals("0 0", getGlyphs([0xD835, 0x4E2D], false).join(" "));
+	}
+
+	/** What a joiner is made of says nothing about the space of a text that comes later. **/
+	public function test_spaceAfterJoinerOfAnotherText()
+	{
+		var face = new TextFace(face.font, TestFonts.SERIF, false, false, true);
+		Assert.equals("0", TextShaper.shape(face, [0x200D], 0, 1, false, null).advances.join(" "));
+		var glyphs = TextShaper.shape(face, [0x20, 0x61], 0, 2, false, null);
+		Assert.equals("0 0", glyphs.kernings.join(" "));
+		Assert.equals(260, glyphs.advances[0]);
+	}
+
+	/** A letter that has no width but the kerning has one letter of kerning less, not a number that is none. **/
+	public function test_letterWithoutWidth()
+	{
+		var bytes = haxe.Resource.getBytes(Reflect.field(Type.getClass(face.font), "resourceName"));
+		if (bytes == null)
+		{
+			Assert.pass("the font of the program is not a resource");
+			return;
+		}
+		bytes = bytes.sub(0, bytes.length);
+		var units = ["V".code, "A".code], plain = TextShaper.shape(face, units, 0, 2, false, null);
+		Assert.isTrue(plain.kernings[0] < 0);
+		for (i in 0...(bytes.get(4) << 8 | bytes.get(5)))
+		{
+			var record = 12 + i * 16;
+			if (bytes.sub(record, 4).toString() != "hmtx") continue;
+			var position = (bytes.get(record + 8) << 24) | (bytes.get(record + 9) << 16) | (bytes.get(record + 10) << 8) | bytes.get(record + 11);
+			for (j in 0...2) bytes.set(position + plain.glyphs[0] * 4 + j, 0);
+		}
+		var other = new TextFace(Font.fromBytes(openfl.utils.ByteArray.fromBytes(bytes)), "Test", false, false, true);
+		for (i in 0...2)
+		{
+			var glyphs = TextShaper.shape(other, units, 0, 2, false, null);
+			Assert.equals(plain.kernings[0], glyphs.advances[0]);
+			Assert.equals(plain.advances[1], glyphs.advances[1]);
+			Assert.equals("0 0", glyphs.kernings.join(" "));
+		}
+	}
+
 	/** A joiner is a space without a width to a font. What is known of the space from then on must not come from it. **/
 	public function test_spaceAfterJoiner()
 	{
@@ -365,4 +514,32 @@ class TextFaceTest extends Test
 		Assert.isNull(face.__fieldHeights);
 	}
 }
+
+#if (sys && lime && tools)
+private class FontLibrary extends openfl.utils.AssetLibrary
+{
+	private var __font:Bytes;
+
+	public function new(font:Bytes)
+	{
+		super();
+		__font = font;
+	}
+
+	public override function exists(id:String, type:String):Bool
+	{
+		return id == "font";
+	}
+
+	public override function getBytes(id:String):lime.utils.Bytes
+	{
+		return id == "font" ? lime.utils.Bytes.fromBytes(__font) : null;
+	}
+
+	public override function isLocal(id:String, type:String):Bool
+	{
+		return id == "font";
+	}
+}
+#end
 #end

@@ -146,7 +146,7 @@ class EastAsianComposer extends TextComposer
 		var most = 0.0, extra = __width - __getLineWidth(shorter);
 		for (i in __first...__getContentEnd(shorter) - 1) most += __getStretch(i);
 		if (extra > most + TextComposer.TOLERANCE) return end;
-		return over <= stops && over * most < extra * stops ? end : -1;
+		return over * most < extra * stops ? end : -1;
 	}
 
 	// Tabs, soft hyphens and graphics
@@ -179,7 +179,7 @@ class EastAsianComposer extends TextComposer
 	// How wide an atom is on the line, with the space between it and the one before
 	private function __getNaturalWidth(atom:Int):Float
 	{
-		var width = __paragraph.atomWidths[atom] + __getOwnKerning(atom) + __getPadding(atom);
+		var width = __paragraph.atomWidths[atom] + __getNextKerning(atom) + __getPadding(atom);
 		if (atom == __first) return width - __getBeginCut(atom);
 		return width + __getTracking(atom - 1, atom) + __getScriptSpace(atom - 1) - __getRightCut(atom - 1) - __getLeftCut(atom);
 	}
@@ -282,7 +282,6 @@ class EastAsianComposer extends TextComposer
 	{
 		var kind = __getKind(atom), next = __getKind(atom + 1);
 		var em = __getSize(atom);
-		if (next == SPACE || next == WIDE_SPACE) return kind == SPACE ? em / 2 : 0;
 
 		return switch (kind)
 		{

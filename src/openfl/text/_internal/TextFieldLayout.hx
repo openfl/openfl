@@ -78,10 +78,11 @@ class TextFieldLayout
 			line.y = y;
 			y += line.ascent + line.descent + line.leading;
 		}
+		if (!input && units.length == 0) return;
 		var count = lines.length;
-		if (!input && count > 1 && lines[count - 1].length == 0) count--;
+		if (!input && lines[count - 1].length == 0) count--;
 		var last = lines[count - 1];
-		if (input || units.length > 0) textHeight = __toTwips(last.y - GUTTER + last.ascent + last.descent + (count == 1 ? last.leading : 0));
+		textHeight = __toTwips(last.y - GUTTER + last.ascent + last.descent + (count == 1 ? last.leading : 0));
 	}
 
 	/**
@@ -103,9 +104,7 @@ class TextFieldLayout
 	public function getDrawnX(index:Int):Float
 	{
 		var line = getLineOfChar(index);
-		if (line == null) return 0;
-		var place = line.getPlace(index);
-		return line.x + (place == -1 ? 0 : line.composed.xs[place]);
+		return line == null ? 0 : line.x + line.composed.xs[line.getPlace(index)];
 	}
 
 	/** The line that has the character at an index. **/
@@ -140,12 +139,12 @@ class TextFieldLayout
 		var left = __orZero(first.leftMargin) + __orZero(first.blockIndent) + (first.bullet == true ? BULLET_INDENT : 0);
 		var indent = __orZero(first.indent), right = __orZero(first.rightMargin);
 		// no line begins before the field or after it
-		var most = Math.max(-GUTTER, __width - GUTTER * 2);
+		var most = __width - GUTTER * 2;
+		if (!__embedded) most = __toEven(most);
 		indent = Math.max(0, Math.min(most, left + indent));
 		left = Math.max(0, Math.min(most, left));
 		indent -= left;
-		var room = __width - GUTTER * 2 - left - right;
-		if (!__embedded) room = Math.floor(room);
+		var room = most - left - right;
 
 		if (begin == end)
 		{
@@ -233,13 +232,14 @@ class TextFieldLayout
 	private function __getStyle(format:TextFormat):TextStyle
 	{
 		var bold = format.bold == true, italic = format.italic == true;
-		var face = TextFace.find(format.font, bold, italic, __embedded);
-		if (face == null) face = TextFace.find(format.font, bold, italic, false);
-		var style = new TextStyle(face, getFieldSize(format.size == null ? 12 : format.size));
+		var face = TextFace.find(format.font, bold, italic, false);
+		var size = getFieldSize(format.size == null ? 12 : format.size);
+		// Windows has no fonts of a size below 2
+		var style = new TextStyle(face, face.embedded ? size : Math.max(2, size));
 		style.field = true;
-		if (face.embedded) style.features = __FEATURES;
+		style.features = __FEATURES;
 		style.color = format.color == null ? 0 : format.color;
-		style.trackingRight = format.letterSpacing == null ? 0 : face.embedded ? format.letterSpacing : Math.round(format.letterSpacing);
+		style.trackingRight = format.letterSpacing == null ? 0 : face.embedded ? format.letterSpacing : __toEven(format.letterSpacing);
 		var heights = __getHeights(style);
 		style.defaultTab = face.embedded ? __cutToTwips((heights[0] + heights[1]) / 2) * 4 : face.getFieldTab(Std.int(style.size));
 		return style;
@@ -248,9 +248,15 @@ class TextFieldLayout
 	/** The whole size that a field takes for the one it is given: half of a pixel goes to the even one, and 1 is the least. **/
 	public static function getFieldSize(size:Float):Int
 	{
-		var whole = Math.floor(size), part = size - whole;
-		if (part > 0.5 || (part == 0.5 && whole & 1 == 1)) whole++;
+		var whole = __toEven(size);
 		return whole < 1 ? 1 : whole;
+	}
+
+	// The nearest whole number, or the even one of two that are as near
+	private static function __toEven(value:Float):Int
+	{
+		var whole = Math.floor(value), part = value - whole;
+		return part > 0.5 || (part == 0.5 && whole & 1 == 1) ? whole + 1 : whole;
 	}
 
 	private static function __setHeights(line:TextFieldLine, styles:Array<TextStyle>, first:TextFormat):Void
@@ -322,10 +328,9 @@ class TextFieldLine
 		this.composed = composed;
 	}
 
-	/** How wide the text of the line is before the character at an index, or before one of those after it. **/
+	/** How wide the text of the line, which has some, is before the character at an index, or before one of those after it. **/
 	public function getStart(index:Int, after:Int = 0):Float
 	{
-		if (composed == null) return 0;
 		if (__starts == null)
 		{
 			var x = 0.0;

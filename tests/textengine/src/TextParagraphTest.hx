@@ -1,6 +1,7 @@
 package;
 
 #if !flash
+import openfl.text._internal.TextComposer;
 import openfl.text._internal.TextFace;
 import openfl.text._internal.TextParagraph;
 import openfl.text._internal.TextShaper;
@@ -109,6 +110,10 @@ class TextParagraphTest extends Test
 		check("0t 3t", ["D800 DC00 301 61"]);
 		check("0t 3t", ["61 DB40 DD00 62"]);
 		check("0t 5t", ["61 DB40 DD00 DB40 DD01 62"]);
+		// also where another style begins in the middle of one
+		check("0t 2t", ["D83D", "DE00 61"]);
+		check("0t 2t", ["D800", "DC00 61"]);
+		check("0t 2t", ["D83D", "DE00 61"], true);
 		check("0t 1t", ["D83D 61"]);
 		check("0t 1t", ["DE00 61"]);
 
@@ -133,9 +138,12 @@ class TextParagraphTest extends Test
 		// a mark does not go with what does not show
 		check("0t 1h 2t", ["61 AD 301"]);
 		check("0t 1t 2t", ["61 2060 301"]);
-		// consonants of India that are joined, letters of Hangul and flags. To a TextField each is a letter of its own
+		// consonants of India that are joined, letters of Hangul and flags. To a TextField each is a character of its own
 		check("0t 4t", ["915 94D 937 93F 915"]);
-		check("0t 2t 4t", ["915 94D 937 93F 915"], true);
+		check("0t 1t 2t 3t 4t", ["915 94D 937 93F 915"], true);
+		// and a mark is one more
+		check("0t 1t 2t 3s 4t 5t", ["61 301 302 20 301 62"], true);
+		check("0t 2t 4t", ["D83D DE00 DB40 DD00 62"], true);
 		check("0t 3t", ["1112 1161 11A8 1112"]);
 		check("0t 1t", ["AC00 61"]);
 		check("0t 2t", ["AC00 11A8 61"]);
@@ -172,6 +180,72 @@ class TextParagraphTest extends Test
 		Assert.floatEquals(expected, value, 0.001, null, pos);
 	}
 	#end
+
+	#if lime_cffi
+	/** A TextField with an embedded font shows nothing in place of a character that it lacks, and any other text shows its box. **/
+	public function test_missingCharacters()
+	{
+		TestFonts.register();
+		var embedded = TextFace.find(TestFonts.SERIF, false, false, true), system = TextFace.find("_serif", false, false, false);
+		function count(face:TextFace, field:Bool):Int
+		{
+			// an emoji is looked for in no other font
+			var style = new TextStyle(face, 20);
+			style.field = field;
+			var paragraph = new TextParagraph([0x61, 0xD83D, 0xDE00, 0x62], [style], [0], 0);
+			Assert.equals(3, paragraph.atomCount);
+			return paragraph.glyphs.length;
+		}
+		Assert.equals(2, count(embedded, true));
+		Assert.equals(3, count(embedded, false));
+		if (system.font != null && !system.embedded)
+		{
+			Assert.equals(3, count(system, true));
+			Assert.equals(3, count(system, false));
+		}
+		TestFonts.restore();
+	}
+
+	/** At a size for which no whole number of pixels is left the letters have the widths of the font. **/
+	public function test_widthsOfTinyText()
+	{
+		var face = TextFace.find("_sans", false, false, false);
+		if (face.font == null || face.embedded)
+		{
+			Assert.pass();
+			return;
+		}
+		var widths = new TextParagraph([0x61, 0x62], [new TextStyle(face, 0.4)], [0], 0).atomWidths;
+		for (width in widths) Assert.isTrue(width > 0.1 && width < 0.4, "" + width);
+	}
+
+	/** Where the glyph of two letters is, from the left side of the first one: in text from right to left the second is on its left. **/
+	public function test_glyphOfTwoLetters()
+	{
+		if (!WindowsFonts.areThere())
+		{
+			Assert.pass();
+			return;
+		}
+		var paragraph = new TextParagraph([0x644, 0x627], [new TextStyle(TextFace.find("Arial", false, false, false), 20)], [0], 1);
+		Assert.equals(1, paragraph.glyphs.length);
+		near(5.498, paragraph.atomWidths[0]);
+		near(5.498, paragraph.atomWidths[1]);
+		near(-5.498, paragraph.glyphXs[0]);
+	}
+	#end
+
+	/** A style without tabs of its own that has no distance between them either has tabs without a width. **/
+	public function test_noDefaultTab()
+	{
+		for (tab in [0.0, 30.0])
+		{
+			var style = new TextStyle(TextFace.find("_serif", false, false, false), 20);
+			style.defaultTab = tab;
+			var line = new TextComposer().compose(new TextParagraph([9, 0x61], [style], [0], 0), 0, 1000, false);
+			Assert.equals(tab, line.xs[1]);
+		}
+	}
 
 	// What takes no room, whatever a font has for it
 	public function test_invisible()

@@ -67,7 +67,6 @@ class TextShaper
 	public static function shape(face:TextFace, units:Array<Int>, begin:Int, end:Int, rightToLeft:Bool, features:Array<String>):TextGlyphs
 	{
 		var result = new TextGlyphs();
-		if (begin >= end) return result;
 
 		#if (lime_cffi && !macro)
 		if (face.font == null || face.font.src == null) return result;

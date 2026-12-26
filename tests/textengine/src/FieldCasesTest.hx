@@ -272,6 +272,39 @@ class FieldCasesTest extends Test
 		]);
 	}
 
+	// A mark has no room of its own but for the spacing of a letter, and none goes with a tab or a line end
+	public function test_marks()
+	{
+		check([
+			"w200|13:a^\u0301b" => "41.15 17.6; 0 4 2 41.15 13.85 3.75 0 2 9.3 . 35.2 43.15",
+			"w200|13:a\u0301^b" => "41.15 17.6; 0 4 2 41.15 13.85 3.75 0 2 . 9.3 35.2 43.15",
+			"w200|13:a~\u0301b" => "7.95 35.2; 0 2 2 7.3 13.85 3.75 0 2 . 9.3; 2 2 2 7.95 13.85 3.75 0 . 2 9.95",
+			"w200|13:a~~\u0301b" => "7.95 52.8; 0 2 2 7.3 13.85 3.75 0 2 . 9.3; 2 1 2 0 13.85 3.75 0 .; 3 2 2 7.95 13.85 3.75 0 . 2 9.95",
+			"w200|20:a\u0301b" => "23.5 27.15; 0 3 2 23.5 21.35 5.8 0 2 . 13.25 25.5",
+			"w200|20:a\u0301\u0302b" => "23.5 27.15; 0 4 2 23.5 21.35 5.8 0 2 . . 13.25 25.5",
+			"w200|20:x\u0301b" => "23.8 27.15; 0 3 2 23.8 21.35 5.8 0 2 . 13.55 25.8",
+			"w200|20:\u0301b" => "12.25 27.15; 0 2 2 12.25 21.35 5.8 0 . 2 14.25",
+			"w200|20:f\u0301i" => "13.7 27.15; 0 3 2 13.7 21.35 5.8 0 2 . 9.35 15.7",
+			"w200|20:a b\u0301 c" => "43.6 27.15; 0 6 2 43.6 21.35 5.8 0 2 13.25 18.4 . 30.65 35.8 45.6",
+			"w200|20:a \u0301b" => "28.65 27.15; 0 4 2 28.65 21.35 5.8 0 2 13.25 . 18.4 30.65",
+			"w200 letterSpacing=3|20:a\u0301b" => "32.5 27.15; 0 3 2 32.5 21.35 5.8 0 2 16.25 19.25 34.5",
+			"w100 align=justify wrap|20:a\u0301 b\u0301 c\u0301 d e\u0301 f" => "89.3 27.15; 0 15 2 89.3 21.35 5.8 0 2 . 13.25 18.4 . 30.65 35.8 . 45.6 50.75 63 68.15 . 78.8 83.95 91.3",
+			"w14 wrap|20:a\u0301a\u0301a\u0301" => "11.25 162.9; 0 1 2 11.25 21.35 5.8 0 2 13.25; 1 1 2 0 21.35 5.8 0 .; 2 1 2 11.25 21.35 5.8 0 2 13.25; 3 1 2 0 21.35 5.8 0 .; 4 1 2 11.25 21.35 5.8 0 2 13.25; 5 1 2 0 21.35 5.8 0 ."
+		]);
+	}
+
+	// The least size is 1
+	public function test_small()
+	{
+		check([
+			"w100|1:a^b" => "1.2 1.3; 0 3 2 1.2 1.05 0.25 0 2 2.55 2.6 3.2",
+			"w100|0:Wa^b" => "3.8 1.3; 0 4 2 3.8 1.05 0.25 0 2 3 3.55 5.2 5.8",
+			"w100|0.4:Wa" => "1.55 1.3; 0 2 2 1.55 1.05 0.25 0 2 3 3.55",
+			"w60.9 align=right|13:ab" => "15.25 17.6; 0 2 43.6 15.25 13.85 3.75 0 43.6 50.9 58.85",
+			"w60.5 wrap leftMargin=20 rightMargin=10 align=right|13:ab cd" => "15.25 35.2; 0 3 33.2 15.25 13.85 3.75 0 33.2 40.5 48.45 51.8; 3 2 34.15 14.3 13.85 3.75 0 34.15 40.5 48.45"
+		]);
+	}
+
 	// With the fonts of Windows lines and letters are of whole pixels
 	public function test_deviceLines()
 	{
@@ -387,6 +420,75 @@ class FieldCasesTest extends Test
 			"w2000 font=Times+New+Roman italic|12:abcdefghijklmnopqrstuvwxyz" => "139 15; 0 26 2 139 12 3 0 2 8 14 19 25 30 33 39 45 48 51 57 60 69 75 81 87 93 98 103 106 112 118 126 131 136 141",
 			"w2000 font=Arial bold|12:ABCDEFGHIJKLMNOPQRSTUVWXYZ" => "203 15; 0 26 2 203 12 3 0 2 10 18 26 34 41 47 55 63 66 73 81 88 98 106 115 123 132 140 148 155 163 171 183 191 198 205",
 			"w2000 font=Times+New+Roman italic|12:ABCDEFGHIJKLMNOPQRSTUVWXYZ" => "196 15; 0 26 2 196 12 3 0 2 9 16 24 33 40 47 56 65 69 74 82 89 99 107 116 123 132 139 145 152 161 168 178 185 191 198"
+		]);
+	}
+
+	// With the fonts of Windows a field is a whole number of pixels wide, the even one where two are as near
+	public function test_deviceWidths()
+	{
+		if (!WindowsFonts.areThere())
+		{
+			Assert.pass();
+			return;
+		}
+		check([
+			"w60.5 wrap align=right font=Arial|13:ab cd ef gh" => "46 32; 0 9 11 46 13 3 0 11 18 25 29 36 43 47 54 57 61; 9 2 43 14 13 3 0 43 50 57",
+			"w60.55 wrap align=right font=Arial|13:ab cd ef gh" => "46 32; 0 9 12 46 13 3 0 12 19 26 30 37 44 48 55 58 62; 9 2 44 14 13 3 0 44 51 58",
+			"w61.45 wrap align=right font=Arial|13:ab cd ef gh" => "46 32; 0 9 12 46 13 3 0 12 19 26 30 37 44 48 55 58 62; 9 2 44 14 13 3 0 44 51 58",
+			"w61.5 wrap align=right font=Arial|13:ab cd ef gh" => "46 32; 0 9 13 46 13 3 0 13 20 27 31 38 45 49 56 59 63; 9 2 45 14 13 3 0 45 52 59",
+			"w60.5 wrap align=center font=Arial|13:ab cd ef gh" => "46 32; 0 9 7 46 13 3 0 7 14 21 25 32 39 43 50 53 57; 9 2 23 14 13 3 0 23 30 37",
+			"w61.5 wrap align=center font=Arial|13:ab cd ef gh" => "46 32; 0 9 8 46 13 3 0 8 15 22 26 33 40 44 51 54 58; 9 2 24 14 13 3 0 24 31 38",
+			"w60.5 wrap align=justify font=Arial|13:ab cd ef gh" => "46 32; 0 9 2 46 13 3 0 2 9 16 25 32 39 48 55 58 62; 9 2 2 14 13 3 0 2 9 16",
+			"w60.55 wrap align=justify font=Arial|13:ab cd ef gh" => "46 32; 0 9 2 46 13 3 0 2 9 16 25 32 39 49 56 59 63; 9 2 2 14 13 3 0 2 9 16",
+			"w61.5 wrap align=justify font=Arial|13:ab cd ef gh" => "46 32; 0 9 2 46 13 3 0 2 9 16 26 33 40 50 57 60 64; 9 2 2 14 13 3 0 2 9 16",
+			"w49.45 wrap font=Arial|13:ab cd ef gh" => "36 32; 0 6 2 36 13 3 0 2 9 16 20 27 34 38; 6 5 2 28 13 3 0 2 9 12 16 23 30",
+			"w49.5 wrap font=Arial|13:ab cd ef gh" => "50 32; 0 9 2 50 13 3 0 2 9 16 20 27 34 38 45 48 52; 9 2 2 14 13 3 0 2 9 16",
+			"w49.55 wrap font=Arial|13:ab cd ef gh" => "50 32; 0 9 2 50 13 3 0 2 9 16 20 27 34 38 45 48 52; 9 2 2 14 13 3 0 2 9 16",
+			"w60.9 wrap font=Arial indent=100|13:ab cd" => "25 32; 0 1 59 7 13 3 0 59 66; 1 4 2 25 13 3 0 2 9 13 20 27",
+			"w60.9 wrap font=Arial leftMargin=100|13:ab cd" => "11 64; 0 1 59 7 13 3 0 59 66; 1 2 59 11 13 3 0 59 66 70; 3 1 59 7 13 3 0 59 66; 4 1 59 7 13 3 0 59 66",
+			"w60.9 wrap font=Arial leftMargin=20 rightMargin=10 align=right|13:ab cd" => "14 32; 0 3 34 14 13 3 0 34 41 48 52; 3 2 34 14 13 3 0 34 41 48",
+			"w200.6 input font=Arial align=center|13:ab cd" => "32 16; 0 5 84 32 13 3 0 84 91 98 102 109 116"
+		]);
+	}
+
+	// The least size of a font of Windows is 2, its letters are not joined, and their spacing is of whole pixels
+	public function test_deviceLooks()
+	{
+		if (!WindowsFonts.areThere())
+		{
+			Assert.pass();
+			return;
+		}
+		check([
+			"w100 font=Arial|0:Wa^b" => "7 2; 0 4 2 7 2 0 0 2 4 5 8 9",
+			"w100 font=Arial|1:Wi@a^b" => "7 2; 0 6 2 7 2 0 0 2 . 4 6 7 8 9",
+			"w100 font=Times+New+Roman|1:Wi@a^b" => "11 2; 0 6 2 11 2 0 0 2 4 5 7 8 12 13",
+			"w100 font=Arial|1:W|2:W|1:W" => "6 2; 0 3 2 6 2 0 0 2 4 6 8",
+			"w100 font=Arial|2:Wi@a^b" => "7 2; 0 6 2 7 2 0 0 2 . 4 6 7 8 9",
+			"w100 font=Arial|3:Wi@a^b" => "12 4; 0 6 2 12 3 1 0 2 5 6 9 11 12 14",
+			"w100 font=Arial|1.5:Wa" => "3 2; 0 2 2 3 2 0 0 2 4 5",
+			"w100 font=Arial|2.5:Wa" => "3 2; 0 2 2 3 2 0 0 2 4 5",
+			"w200 font=Calibri|20:fi ffi tti" => "57 24; 0 10 2 57 19 5 0 2 8 13 18 24 30 35 40 47 54 59",
+			"w200 font=Calibri letterSpacing=1|20:fi ffi tti" => "67 24; 0 10 2 67 19 5 0 2 9 15 21 28 35 41 47 55 63 69",
+			"w200 font=Arial letterSpacing=1.4|13:abc" => "24 16; 0 3 2 24 13 3 0 2 10 18 26",
+			"w200 font=Arial letterSpacing=1.6|13:abc" => "27 16; 0 3 2 27 13 3 0 2 11 20 29",
+			"w200 font=Arial letterSpacing=-1.5|13:abc" => "15 16; 0 3 2 15 13 3 0 2 7 12 17",
+			"w200 font=Arial letterSpacing=0.5|13:abc" => "21 16; 0 3 2 21 13 3 0 2 9 16 23",
+			"w200 font=Arial letterSpacing=1.5|13:abc" => "27 16; 0 3 2 27 13 3 0 2 11 20 29",
+			"w200 font=Arial letterSpacing=2.5|13:abc" => "27 16; 0 3 2 27 13 3 0 2 11 20 29",
+			"w200 font=Arial letterSpacing=-2.5|13:abc" => "15 16; 0 3 2 15 13 3 0 2 7 12 17",
+			"w200 font=Arial|13:a^b" => "29 16; 0 3 2 29 13 3 0 2 9 24 31",
+			"w200 font=Arial bold|13:AVab" => "34 16; 0 4 2 34 13 3 0 2 11 20 28 36",
+			"w200 font=Arial italic|13:AVab" => "33 16; 0 4 2 33 13 3 0 2 11 20 27 35",
+			"w200 font=Arial bold italic|13:AVab" => "34 16; 0 4 2 34 13 3 0 2 12 21 28 36",
+			"w200 font=Arial|13:a^\u0301b" => "29 16; 0 4 2 29 13 3 0 2 9 . 24 31",
+			"w200 font=Arial|13:a~\u0301b" => "7 32; 0 2 2 7 13 3 0 2 . 9; 2 2 2 7 13 3 0 . 2 9",
+			"w200 font=Arial|20:a中b" => "42 23; 0 3 2 42 19 4 0 2 13 33 44",
+			"w200 font=Arial|20:a\u0301b" => "22 23; 0 3 2 22 19 4 0 2 . 13 24",
+			"w200 font=Arial|20:x\u0301b" => "20 23; 0 3 2 20 19 4 0 2 . 11 22",
+			"w200 font=Arial letterSpacing=3|20:a\u0301b" => "31 23; 0 3 2 31 19 4 0 2 16 19 33",
+			"w100 font=Arial letterSpacing=2|20:שָׁב" => "33 23; 0 4 2 33 19 4 0 2 18 20 22 35",
+			"w14 wrap font=Arial|20:a\u0301a\u0301a\u0301" => "11 138; 0 1 2 11 19 4 0 2 13; 1 1 2 0 19 4 0 .; 2 1 2 11 19 4 0 2 13; 3 1 2 0 19 4 0 .; 4 1 2 11 19 4 0 2 13; 5 1 2 0 19 4 0 ."
 		]);
 	}
 }
