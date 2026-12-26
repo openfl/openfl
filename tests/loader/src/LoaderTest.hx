@@ -511,36 +511,41 @@ class LoaderTest extends Test
 		#end
 
 		var other = new Loader();
-		other.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR, function(_)
+		function check():Void
 		{
-			Timer.delay(function()
-			{
-				// Flash dispatches the open event later than OpenFL does, which comes from load() itself
-				Assert.equals(#if flash "" #else "open" #end, closedLog.join(","));
-				#if !flash
-				Assert.equals("open", openedLog.join(","));
-				#end
-				Assert.isTrue(againLog.indexOf(Event.COMPLETE) != -1);
-				Assert.equals(-1, againLog.indexOf(Event.UNLOAD));
-				Assert.equals(-1, againLog.indexOf(IOErrorEvent.IO_ERROR));
-				Assert.equals(1, again.numChildren);
-				Assert.isTrue(bytesLog.indexOf(Event.COMPLETE) != -1);
-				Assert.equals(1, bytes.numChildren);
+			// Flash dispatches the open event later than OpenFL does, which comes from load() itself
+			Assert.equals(#if flash "" #else "open" #end, closedLog.join(","));
+			#if !flash
+			Assert.equals("open", openedLog.join(","));
+			#end
+			Assert.isTrue(againLog.indexOf(Event.COMPLETE) != -1);
+			Assert.equals(-1, againLog.indexOf(Event.UNLOAD));
+			Assert.equals(-1, againLog.indexOf(IOErrorEvent.IO_ERROR));
+			Assert.equals(1, again.numChildren);
+			Assert.isTrue(bytesLog.indexOf(Event.COMPLETE) != -1);
+			Assert.equals(1, bytes.numChildren);
 
-				// with nothing in progress, Flash throws an error and OpenFL, which never did, does nothing
-				#if flash
-				Assert.equals(2029, idOf(closed.close));
-				Assert.equals(2029, idOf(other.close));
-				Assert.equals(2029, idOf(new Loader().close));
-				#else
-				bytes.close();
-				other.close();
-				new Loader().close();
-				Assert.equals(1, bytes.numChildren);
-				#end
-				async.done();
-			}, 100);
-		});
+			// with nothing in progress, Flash throws an error and OpenFL, which never did, does nothing
+			#if flash
+			Assert.equals(2029, idOf(closed.close));
+			Assert.equals(2029, idOf(other.close));
+			Assert.equals(2029, idOf(new Loader().close));
+			#else
+			bytes.close();
+			other.close();
+			new Loader().close();
+			Assert.equals(1, bytes.numChildren);
+			#end
+			async.done();
+		}
+		// the bytes can take longer than the file that is not there
+		var tries = 30;
+		function wait():Void
+		{
+			var isLoaded = againLog.indexOf(Event.COMPLETE) != -1 && bytesLog.indexOf(Event.COMPLETE) != -1;
+			Timer.delay(isLoaded || tries-- == 0 ? check : wait, 100);
+		}
+		other.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR, function(_) wait());
 		other.load(request);
 	}
 
