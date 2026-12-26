@@ -330,15 +330,11 @@ class TextComposer
 							bestChange = change;
 						}
 					}
-					if (isLast || paragraph.styles[paragraph.atomStyles[atom]].breaks == TextStyle.BREAK_ALL)
+					var isAll = paragraph.styles[paragraph.atomStyles[atom]].breaks == TextStyle.BREAK_ALL;
+					if (isLast || isAll)
 					{
-						// with a tab goes what does not show after it
-						while (isLast && lastBreak < count && !line.mandatory && (paragraph.atomJoins[lastBreak] || __isSpaceAfterTab(stop, lastBreak)))
-						{
-							line.mandatory = paragraph.isMandatoryBreak(lastBreak);
-							lastBreak++;
-						}
-						line.endAtom = lastBreak;
+						line.endAtom = isAll ? lastBreak : __getEndAfterTab(lastBreak);
+						line.mandatory = paragraph.isMandatoryBreak(line.endAtom - 1);
 						line.hyphenAtom = lastHyphen;
 						return true;
 					}
@@ -351,12 +347,26 @@ class TextComposer
 		return true;
 	}
 
-	// Whether an atom is a space or the line end after the last tab, and goes with it. It does not where the stop is one that
-	// text begins at, but for the default ones
-	private function __isSpaceAfterTab(stop:TextTabStop, atom:Int):Bool
+	// The end of a line whose last tab is before this atom. What does not show after the tab goes with it, and then the
+	// spaces and the line end, as far as the line may end after them, which it may not between a space and a full stop
+	private function __getEndAfterTab(atom:Int):Int
+	{
+		var paragraph = __paragraph, end = atom, hasSpace = false;
+		while (atom < paragraph.atomCount)
+		{
+			if (__isSpace(atom)) hasSpace = true;
+			else if (!paragraph.atomJoins[atom] && (hasSpace || __isTab(atom) || paragraph.atomWidths[atom] != 0)) break;
+			atom++;
+			if (atom == paragraph.atomCount || paragraph.isMandatoryBreak(atom - 1)) return atom;
+			if (__canBreakAfter(atom - 1)) end = atom;
+		}
+		return end;
+	}
+
+	private function __isSpace(atom:Int):Bool
 	{
 		var kind = __paragraph.atomKinds[atom];
-		return (tabStops == null || tabStops.length == 0 || stop.alignment != TextTabStop.START) && (kind == TextParagraph.SPACE || kind == TextParagraph.WHITE || kind == TextParagraph.LINE_END);
+		return kind == TextParagraph.SPACE || kind == TextParagraph.WHITE || kind == TextParagraph.LINE_END;
 	}
 
 	// The soft hyphen that shows where a line ends after one: the first where some stand together, and none where the line
