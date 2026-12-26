@@ -13,6 +13,7 @@ class Tests
 		runner.addCase(new XMLDeleteTest());
 		runner.addCase(new XMLTest());
 		runner.addCase(new XMLListTest());
+		runner.addCase(new XMLMarkupTest());
 		#if !flash
 		runner.addCase(new XMLPropertyTest());
 		runner.addCase(new XMLOperatorTest());

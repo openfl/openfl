@@ -549,12 +549,8 @@ class E4XNode implements IE4XObject
 	public function inScopeNamespaces():Array<Namespace>
 	{
 		var result = __collectInScopeNamespaces();
-		for (ns in result)
-		{
-			if (ns.__prefix == "") return result;
-		}
-		// the default namespace is in scope when nothing replaces it
-		result.push(__createNamespace("", ""));
+		// as in Flash Player, the empty namespace is only there alone
+		if (result.length == 0) result.push(__createNamespace("", ""));
 		return result;
 	}
 
@@ -599,7 +595,10 @@ class E4XNode implements IE4XObject
 	public function name():QName
 	{
 		if (__kind == TEXT || __kind == COMMENT) return null;
-		return new QName(__uri, __localName);
+		var name = new QName(__uri, __localName);
+		// so that xml[attribute.name()] is the attribute, and not an element
+		name.__isAttribute = __kind == ATTRIBUTE;
+		return name;
 	}
 
 	public function namespace(?prefix:Dynamic):Namespace
@@ -668,7 +667,8 @@ class E4XNode implements IE4XObject
 					child.__value += __children[i + 1].__value;
 					__deleteByIndex(i + 1);
 				}
-				if (child.__value.length == 0)
+				// Flash Player removes white space too, which E4X does not say
+				if (__isWhitespace(child.__value))
 				{
 					__deleteByIndex(i);
 				}
@@ -743,7 +743,7 @@ class E4XNode implements IE4XObject
 		// a name without a namespace is in the default namespace here, and
 		// only there, as in Flash Player
 		var name = E4XName.from(propertyName);
-		name.attribute = false;
+		if (name.attribute) return this;
 		name.alsoURI = null;
 		var found = -1;
 		var k = __children.length - 1;
@@ -920,6 +920,7 @@ class E4XNode implements IE4XObject
 			else if (code == 10) escaped = "&#xA;";
 			else if (code == 13) escaped = "&#xD;";
 			else if (code == 9) escaped = "&#x9;";
+			else if (code == 0) escaped = "&#x0;";
 			if (escaped != null)
 			{
 				if (result == null) result = new StringBuf();
@@ -935,10 +936,27 @@ class E4XNode implements IE4XObject
 
 	@:noCompletion private static function __escapeText(value:String):String
 	{
-		if (value.indexOf("&") == -1 && value.indexOf("<") == -1 && value.indexOf(">") == -1) return value;
-		value = StringTools.replace(value, "&", "&amp;");
-		value = StringTools.replace(value, "<", "&lt;");
-		return StringTools.replace(value, ">", "&gt;");
+		var result:StringBuf = null;
+		var start = 0;
+		for (i in 0...value.length)
+		{
+			var code = StringTools.fastCodeAt(value, i);
+			var escaped:String = null;
+			if (code == "&".code) escaped = "&amp;";
+			else if (code == "<".code) escaped = "&lt;";
+			else if (code == ">".code) escaped = "&gt;";
+			else if (code == 0) escaped = "&#x0;";
+			if (escaped != null)
+			{
+				if (result == null) result = new StringBuf();
+				result.add(value.substring(start, i));
+				result.add(escaped);
+				start = i + 1;
+			}
+		}
+		if (result == null) return value;
+		result.add(value.substr(start));
+		return result.toString();
 	}
 
 	@:noCompletion private static function __isWhitespace(value:String):Bool
@@ -1127,6 +1145,25 @@ class E4XNode implements IE4XObject
 			}
 		}
 		return list;
+	}
+
+	/**
+		Declares a namespace that markup has. The last one of a prefix counts,
+		and has its place.
+	**/
+	@:noCompletion private function __declare(prefix:String, uri:String):Void
+	{
+		if (__namespaces == null) __namespaces = [];
+		for (ns in __namespaces)
+		{
+			if (ns.__prefix == prefix)
+			{
+				if (ns.__uri == uri) return;
+				__namespaces.remove(ns);
+				break;
+			}
+		}
+		__namespaces.push(__createNamespace(prefix, uri));
 	}
 
 	/**
@@ -1687,7 +1724,7 @@ class E4XNode implements IE4XObject
 			}
 			else
 			{
-				buffer.add(__escapeText(prettyPrinting ? StringTools.trim(__value) : __value));
+				buffer.add(__escapeText(prettyPrinting ? E4XParser.__trim(__value) : __value));
 			}
 		}
 		else if (__kind == ATTRIBUTE)

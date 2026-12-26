@@ -111,11 +111,12 @@ class E4XName
 	}
 
 	/**
-		A QName matched strictly: a null URI matches every namespace.
+		A QName matched strictly: a null URI matches every namespace. The
+		`name()` of an attribute names an attribute, wherever it is used.
 	**/
 	public static function fromQName(qname:QName, attribute:Bool):E4XName
 	{
-		var name = new E4XName(qname.uri, qname.localName, attribute);
+		var name = new E4XName(qname.uri, qname.localName, attribute || qname.__isAttribute);
 		name.prefix = qname.__prefix;
 		return name;
 	}
@@ -141,6 +142,7 @@ class E4XName
 		}
 
 		var qname:QName = cast value;
+		if (qname.__isAttribute) attribute = true;
 		if (qname.localName == "*")
 		{
 			return new E4XName(null, "*", attribute);
@@ -161,6 +163,8 @@ class E4XName
 	public static function fromElementArgument(value:Dynamic):E4XName
 	{
 		var name = from(value);
+		// the name() of an attribute names no element
+		if ((value is QName) && name.attribute) name.nothing = true;
 		name.attribute = false;
 		if ((value is QName))
 		{

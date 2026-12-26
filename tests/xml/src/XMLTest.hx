@@ -1158,6 +1158,31 @@ class XMLTest extends Test
 		Assert.equals("<a>text</a>", xml.toXMLString());
 	}
 
+	public function test_name_ofAttribute():Void
+	{
+		// The name() of an attribute names the attribute, wherever it is used
+		var xml = new XML("<foo bar=\"1\"><bar>2</bar><c bar=\"3\"/></foo>");
+		var name:QName = cast xml.attribute("bar").name();
+		Assert.equals("bar", Std.string(name));
+		Assert.equals("bar", name.localName);
+		Assert.equals("1", xml.child(name).toXMLString());
+		Assert.equals("1", xml.child(new QName(name)).toXMLString());
+		Assert.equals("<bar>2</bar>", xml.child(new QName("", name)).toXMLString());
+		Assert.equals("<bar>2</bar>", xml.child(new QName(name.uri, name.localName)).toXMLString());
+		Assert.equals("1", xml.attribute(name).toXMLString());
+		Assert.equals("1\n3", xml.descendants(name).toXMLString());
+		Assert.equals(0, xml.elements(name).length());
+		Assert.equals("3", xml.child("c").child(name).toXMLString());
+		Assert.equals("<bar>2</bar>", xml.child(xml.child("bar").name()).toXMLString());
+
+		// replace() leaves attributes alone, and the elements of the same name
+		xml.replace(name, "new");
+		xml.replace("@bar", "new");
+		Assert.equals("<foo bar=\"1\"><bar>2</bar><c bar=\"3\"/></foo>", xml.toXMLString());
+		xml.setName(name);
+		Assert.equals("<bar bar=\"1\"><bar>2</bar><c bar=\"3\"/></bar>", xml.toXMLString());
+	}
+
 	public function test_normalize():Void
 	{
 		var xml = new XML("<a><b/></a>");
