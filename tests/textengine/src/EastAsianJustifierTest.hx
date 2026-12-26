@@ -1,13 +1,18 @@
 package;
 
+import openfl.display.BitmapData;
+import openfl.geom.Matrix;
+import openfl.text.engine.ContentElement;
 import openfl.text.engine.EastAsianJustifier;
 import openfl.text.engine.ElementFormat;
 import openfl.text.engine.FontDescription;
+import openfl.text.engine.GroupElement;
 import openfl.text.engine.JustificationStyle;
 import openfl.text.engine.LineJustification;
 import openfl.text.engine.TextBlock;
 import openfl.text.engine.TextElement;
 import openfl.text.engine.TextLine;
+import openfl.Vector;
 import utest.Assert;
 import utest.Test;
 
@@ -275,4 +280,75 @@ class EastAsianJustifierTest extends Test
 		assertLines(["20 20 17 20 20 10 10", "20"],
 			make("\u4E2D\u6587\uFF0C\u6392\u7248\u3002 \u4E2D", 20, ALL_INCLUDING_LAST, PRIORITIZE_LEAST_ADJUSTMENT), 107, "end");
 	}
+
+	// hasFont() asks a line of the justifier itself, and would take a fault of it for a font that is not there
+	public function test_hasFont():Void
+	{
+		if (hasSquareMarks()) Assert.isTrue(hasFont());
+		else Assert.pass();
+	}
+
+	// Lines as `LineCase` has them, with marks of every kind among each other
+	public function test_cases():Void
+	{
+		if (!hasFont()) return;
+		LineCase.check([
+			"w103 all eastleast trailing|10:\u30FC\u4E2D\u2026\u201C\u6587\u3002\u300D.|20 r0: a\uFF115\u4E2D\uFF61" => "0 10 103 90 17.19 2.81 0 0 6.63 13.25 19.88 26.5 31.5 36.5 43.13 49.76 54.76 59.76 62.26 64.76 69.76 74.76 77.26 79.76 86.38 93.01 98.01 103.01 0 10 20 30 40 50 60 70 80 90; 10 4 70 70 17.19 2.81 0 0 10 20 25 30 45 60 65 70 100 110 120 130",
+			"w6 fit all eastin|20:\uFF1A." => "0 1 10 10 17.19 2.81 1 0 5 10 0; 1 1 10 10 17.19 2.81 0 0 5 10 10",
+			"w23 all eastout|20:5\u300D\u4E2D^\u30005\u201C\u30FB" => "0 2 20 20 17.19 2.81 0 0 5 10 15 20 0 10; 2 3 23 23 17.19 2.81 0 0 10 20 21.5 23 33 43 20 30 40; 5 1 10 10 17.19 2.81 1 0 5 10 50; 6 1 10 10 17.19 2.81 1 0 5 10 60; 7 1 10 10 17.19 2.81 0 0 5 10 70",
+			"w68 mandatory eastin|20 l4 r4:\u6587\u4E2D\u201C.\u3002\uFF11\uFF11a\uFF10a" => "0 1 20 20 17.19 2.81 0 0 10 20 0; 1 3 68 66.02 17.19 2.81 1 0 12 24 39 54 61 68 10 20 30; 4 2 68 48.01 17.19 2.81 0 0 22 44 56 68 40 50; 6 2 68 38.01 17.19 2.81 0 0 27 54 61 68 60 70; 8 2 38.01 38.01 17.19 2.81 0 0 12 24 31.01 38.01 80 90",
+			"w68 mandatory eastleast|20:\uFF10\uFF65a\uFF10\u30FB\uFF19\uFF11\u301C\u65875" => "0 3 68 40 17.19 2.81 0 0 24 48 53 58 63 68 0 10 20; 3 3 68 60 17.19 2.81 0 0 10 20 34 48 58 68 30 40 50; 6 3 68 60 17.19 2.81 0 0 10 20 34 48 58 68 60 70 80; 9 1 10 10 17.19 2.81 0 0 5 10 90",
+			"w61 all eastin trailing|20:\u3001a|10:5\u4E2D\u3001a\u300D\uFF0C\uFF08\u4E2D\u4E2D\u3000|20:b\uFF11\uFF10\uFF19=bb" => "0 8 61 72.5 17.19 2.81 0 0 6.59 13.17 18.17 23.17 25.67 28.17 33.8 39.42 42.72 46.01 48.51 51.01 53.51 56.01 58.51 61.01 0 10 20 30 40 50 60 70; 8 5 61 45 17.19 2.81 0 0 6.5 13 22 31 36 41 46 51 56 61 80 90 100 110 120; 13 4 61 60 17.19 2.81 0 0 10.25 20.5 30.75 41 51 61 61 61 130 140 150 160; 17 2 20 20 17.19 2.81 0 0 5 10 15 20 170 180",
+			"w10 all eastout|13:b\u301C\u3041" => "0 1 7.01 7.01 11.17 1.83 1 0 3.5 7.01 0",
+			"ragged eastleast|13 bany:a\u30FB\u3041\u2100\u4E2D\uFF1F\u30FC" => "0 7 79.02 79.02 11.17 1.83 0 0 3.5 7.01 13.51 20.01 26.51 33.01 36.51 40.02 46.52 53.02 59.52 66.02 72.52 79.02 0 10 20 30 40 50 60",
+			"w133 last eastin|10:.\u2E80" => "0 2 133 17.5 8.59 1.41 0 0 2.5 5 69 133 0 10",
+			"w73 all eastin|20 l4:\uFF19\u201Db\uFF1F" => "0 3 73 58.01 17.19 2.81 1 0 10 20 39.5 59 66 73 0 10 20; 3 1 20 20 17.19 2.81 0 0 10 20 30",
+			"w96 all eastin|20:\uFF08 \u3000\uFF1F\uFF05\u301C\u4E2D\u201C.\uFF08" => "0 4 96 60 17.19 2.81 0 0 5 10 33 56 66 76 86 96 0 10 20 30; 4 5 96 90 17.19 2.81 0 0 10 20 33 46 56 66 76 86 91 96 40 50 60 70 80; 9 1 10 10 17.19 2.81 0 0 5 10 90",
+			"mandatory eastout|20:5\uFF10\uFF11~\uFF11\u201C\u3001-\uFF0C\u30FC" => "0 4 55 55 17.19 2.81 0 0 5 10 22.5 35 45 55 60 65 0 10 20 30; 4 6 110 110 17.19 2.81 0 0 10 20 30 40 50 60 65 70 80 90 100 110 40 50 60 70 80 90"
+		], "MS Gothic", false, 0.03);
+	}
+
+	#if (flash || lime_cairo)
+	/**
+		Where a mark is drawn, as the left and the right end of its ink. A case has the font, the justification, the style and
+		how much wider the line is than its text, then after "|" what is before the mark, the mark, and what is after it.
+	**/
+	public function test_ink():Void
+	{
+		if (!hasFont()) return;
+		var cases = [
+			"MS PGothic;last;in;-8||\u30FB|\u4E2D\u3001\u4E2D\u3002" => "7 13",
+			"MS Gothic;last;in;-8|\u4E2D\u3001\u4E2D|\u30FB|\u4E2D\u4E2D\u3002" => "133 139",
+			"MS PGothic;last;in;-8|\u3001|\uFF08|\u4E2D" => "46 55",
+			"MS Gothic;last;in;-8|\u4E2D|\u30FB|\u4E2D" => "99 105",
+			"MS Gothic;last;in;-8|\u4E2D\u3002|\u30FB|\u4E2D\u3002" => "67 73"
+		];
+		for (spec in cases.keys())
+		{
+			var parts = spec.split("|"), words = parts[0].split(";");
+			var line = makeInk(parts, words[0], words[1] == "last" ? ALL_INCLUDING_LAST : UNJUSTIFIED, words[2],
+				makeInk(parts, words[0], UNJUSTIFIED, words[2], 1000).textWidth + Std.parseFloat(words[3]));
+			var bitmap = new BitmapData(300, 60, true, 0);
+			bitmap.draw(line, new Matrix(1, 0, 0, 1, 20, 45));
+			var ink = bitmap.getColorBoundsRect(0x80000000, 0x80000000, true), expected = cases[spec].split(" ");
+			var isSame = Math.abs(ink.left - 20 - Std.parseInt(expected[0])) <= 1 && Math.abs(ink.right - 20 - Std.parseInt(expected[1])) <= 1;
+			Assert.isTrue(isSame, spec + " is from " + (ink.left - 20) + " to " + (ink.right - 20) + " and not " + cases[spec]);
+		}
+	}
+
+	private function makeInk(parts:Array<String>, font:String, justification:LineJustification, style:String, width:Float):TextLine
+	{
+		var elements = new Vector<ContentElement>();
+		for (i in 1...4)
+		{
+			var format = new ElementFormat(new FontDescription(font), 40);
+			// only the mark can be seen
+			format.alpha = i == 2 ? 1 : 0;
+			if (parts[i] != "") elements.push(new TextElement(parts[i], format));
+		}
+		var block = new TextBlock(new GroupElement(elements));
+		block.textJustifier = new EastAsianJustifier("ja", justification, style == "in" ? PUSH_IN_KINSOKU : PUSH_OUT_ONLY);
+		return block.createTextLine(null, width);
+	}
+	#end
 }

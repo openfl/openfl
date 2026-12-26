@@ -131,7 +131,7 @@ class TextUnicode
 				continue;
 			}
 
-			var more = code >= 0xF0 && code < 0xF8 ? 3 : code >= 0xE0 && code < 0xF0 ? 2 : code >= 0xC0 && code < 0xE0 ? 1 : 0;
+			var more = code >= 0xF8 ? 0 : code >= 0xF0 ? 3 : code >= 0xE0 ? 2 : code >= 0xC0 ? 1 : 0;
 			var valid = more > 0 && i + more <= length;
 
 			if (valid)

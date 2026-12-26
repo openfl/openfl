@@ -414,6 +414,73 @@ class TextFieldLayoutTest extends Test
 		Assert.equals(16, TextFieldLayout.getFieldSize(15.5));
 		Assert.equals(15, TextFieldLayout.getFieldSize(14.6));
 		Assert.equals(24, TextFieldLayout.getFieldSize(24.5));
+		Assert.equals(2, TextFieldLayout.getFieldSize(1.5));
+		for (size in [1.0, 0.6, 0.5, 0.2, 0]) Assert.equals(1, TextFieldLayout.getFieldSize(size));
+	}
+
+	/** What a format says nothing about is as in a new TextField, but for the size and the color, which has no text either. **/
+	public function test_formatWithoutValues()
+	{
+		function layOutWith(set:TextFormat->Void):TextFieldLayout
+		{
+			var format = new TextFormat(TestFonts.SERIF);
+			set(format);
+			return new TextFieldLayout(TextUnicode.getUnits("ab\tc"), [new TextFormatRange(format, 0, 4)], 150, true, true);
+		}
+
+		var plain = layOutWith(function(_) {}), full = layOutWith(function(format)
+		{
+			format.size = 12;
+			format.color = 0;
+			format.bold = format.italic = format.bullet = false;
+			format.align = TextFormatAlign.LEFT;
+			format.leftMargin = format.rightMargin = format.blockIndent = format.indent = format.leading = 0;
+			format.letterSpacing = 0;
+			format.tabStops = [];
+		});
+		Assert.equals(1, plain.lines.length);
+		Assert.isTrue(plain.textWidth > 0);
+		Assert.equals(full.textWidth, plain.textWidth);
+		Assert.equals(full.textHeight, plain.textHeight);
+		for (i in 0...4) Assert.equals(full.getCharBoundaries(i).x, plain.getCharBoundaries(i).x);
+
+		for (layout in [plain, full])
+		{
+			var style = layout.lines[0].composed.paragraph.styles[0];
+			Assert.equals(12.0, style.size);
+			Assert.equals(0, style.color);
+			Assert.equals(0.0, style.trackingRight);
+		}
+		var red = layOutWith(function(format) format.color = 0xFF0000);
+		Assert.equals(0xFF0000, red.lines[0].composed.paragraph.styles[0].color);
+	}
+
+	/** Letters from right to left are drawn in the other order, while their boxes stay in that of the text. **/
+	public function test_getDrawnX()
+	{
+		var layout = layOut("ab\r\u202Eabc\u202Cd", {}, 150, true);
+		for (i in 0...2) Assert.floatEquals(layout.getCharBoundaries(i).x, layout.getDrawnX(i), TOLERANCE);
+
+		var boxes = [for (i in 4...8) i == 7 ? layout.getCharBoundaries(8) : layout.getCharBoundaries(i)];
+		var a = boxes[0], b = boxes[1], c = boxes[2], d = boxes[3];
+		near(2, layout.getDrawnX(6));
+		near(2 + c.width, layout.getDrawnX(5));
+		near(2 + c.width + b.width, layout.getDrawnX(4));
+		near(d.x, layout.getDrawnX(8));
+		near(a.x + a.width, b.x);
+
+		// the letters of a justified line without a space are not moved apart
+		var word = layOut("aaaaaaaaaaaaaaaa", {align: TextFormatAlign.JUSTIFY}, 70, true);
+		Assert.isTrue(word.lines.length > 1);
+		for (i in 0...16) near(word.getCharBoundaries(i).x, word.getDrawnX(i));
+
+		// there is nothing at these
+		Assert.equals(0.0, layout.getDrawnX(-1));
+		Assert.equals(0.0, layout.getDrawnX(9));
+
+		var line = layout.lines[1];
+		Assert.equals("3 2 1 5", [for (i in [4, 5, 6, 8]) line.getPlace(i)].join(" "));
+		Assert.equals(-1, layOut("", {}, 150, true).lines[0].getPlace(0));
 	}
 
 	public function test_getLineOfChar()

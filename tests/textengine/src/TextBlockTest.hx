@@ -82,6 +82,27 @@ class TextBlockTest extends EngineTest
 		Assert.isFalse(justifier.letterSpacing);
 	}
 
+	public function test_propertiesOfConstructor()
+	{
+		var stops = new Vector<TabStop>();
+		stops.push(new TabStop(TabAlignment.START, 20));
+		// two may be at one place
+		stops.push(new TabStop(TabAlignment.END, 20));
+		var element = new TextElement("a", format), font = new FontDescription("Arial");
+		var block = new TextBlock(element, stops, new SpaceJustifier("de", LineJustification.ALL_INCLUDING_LAST, true), TextRotation.ROTATE_90,
+			TextBaseline.ASCENT, 1, false, font, 0);
+		Assert.isTrue(block.content == element);
+		Assert.equals(2, block.tabStops.length);
+		Assert.equals("de", block.textJustifier.locale);
+		Assert.isTrue(block.textJustifier.lineJustification == LineJustification.ALL_INCLUDING_LAST);
+		Assert.isTrue(block.lineRotation == TextRotation.ROTATE_90);
+		Assert.isTrue(block.baselineZero == TextBaseline.ASCENT);
+		Assert.equals(1, block.bidiLevel);
+		Assert.isFalse(block.applyNonLinearFontScaling);
+		Assert.isTrue(block.baselineFontDescription == font);
+		Assert.equals(0.0, block.baselineFontSize);
+	}
+
 	public function test_errorsOfProperties()
 	{
 		var block = new TextBlock(), element = new TextElement("a", format);
@@ -213,6 +234,12 @@ class TextBlockTest extends EngineTest
 		Assert.isTrue(block.firstInvalidLine == lines[2]);
 		assertError(ArgumentError, 2004, function() block.createTextLine(lines[3], 30));
 
+		// those that were no longer right stay so
+		var other = makeBlock(), others = makeLines(other);
+		others[3].validity = "invalid";
+		other.createTextLine(null, 15);
+		assertLines("0+1v 0+2i 3+3p 6+3p 9+3i 12+3p", other);
+
 		// a longer one takes others out
 		line = block.createTextLine(line);
 		assertLines("0+3v 3+3v 6+1v 7+8v", block);
@@ -271,6 +298,12 @@ class TextBlockTest extends EngineTest
 
 		block.releaseLines(block.firstLine, block.lastLine);
 		assertLines("", block);
+
+		// one of them
+		block = makeBlock();
+		lines = makeLines(block);
+		block.releaseLines(lines[1], lines[1]);
+		assertLines("0+3v 6+3i 9+3i 12+3i", block);
 	}
 
 	public function test_recreateTextLine()
@@ -283,6 +316,14 @@ class TextBlockTest extends EngineTest
 		first.name = "name";
 		first.userData = 1;
 		first.mouseChildren = false;
+		first.mouseEnabled = false;
+		first.visible = false;
+		first.cacheAsBitmap = true;
+		first.doubleClickEnabled = true;
+		first.opaqueBackground = 0xFF0000;
+		first.scrollRect = new openfl.geom.Rectangle(0, 0, 5, 5);
+		first.blendMode = openfl.display.BlendMode.ADD;
+		first.transform.colorTransform = new openfl.geom.ColorTransform(0.5);
 		first.addChild(new openfl.display.Sprite());
 		first.addEventListener("test", function(_) {});
 
@@ -293,6 +334,14 @@ class TextBlockTest extends EngineTest
 		Assert.equals("name", first.name);
 		Assert.isTrue(first.userData == null);
 		Assert.isTrue(first.mouseChildren);
+		Assert.isTrue(first.mouseEnabled);
+		Assert.isTrue(first.visible);
+		Assert.isFalse(first.cacheAsBitmap);
+		Assert.isFalse(first.doubleClickEnabled);
+		Assert.isNull(first.opaqueBackground);
+		Assert.isNull(first.scrollRect);
+		Assert.isTrue(first.blendMode == openfl.display.BlendMode.NORMAL);
+		Assert.equals(1.0, first.transform.colorTransform.redMultiplier);
 		Assert.equals(0, first.numChildren);
 		Assert.isFalse(first.hasEventListener("test"));
 		// the line after it is gone too
@@ -430,6 +479,25 @@ class TextBlockTest extends EngineTest
 		}
 	}
 
+	public function test_getAtomIndexAtPoint_turned()
+	{
+		var block = new TextBlock(new TextElement("MM", format));
+		// for each turn, points in the first and the second letter, and on the other side of the origin
+		for (turn in [
+			{rotation: TextRotation.ROTATE_0, first: [5, -5], second: [17, -5], other: [5, 11]},
+			{rotation: TextRotation.ROTATE_90, first: [5, 5], second: [5, 17], other: [-11, 5]},
+			{rotation: TextRotation.ROTATE_180, first: [-5, 5], second: [-17, 5], other: [-5, -11]},
+			{rotation: TextRotation.ROTATE_270, first: [-5, -5], second: [-5, -17], other: [11, -5]}
+		])
+		{
+			block.lineRotation = turn.rotation;
+			var line = block.createTextLine();
+			Assert.equals(0, line.getAtomIndexAtPoint(turn.first[0], turn.first[1]), Std.string(turn.rotation));
+			Assert.equals(1, line.getAtomIndexAtPoint(turn.second[0], turn.second[1]), Std.string(turn.rotation));
+			Assert.equals(-1, line.getAtomIndexAtPoint(turn.other[0], turn.other[1]), Std.string(turn.rotation));
+		}
+	}
+
 	private function makeGraphic(width:Float, height:Float, ?format:ElementFormat):GraphicElement
 	{
 		return new GraphicElement(new openfl.display.Shape(), width, height, format == null ? this.format : format);
@@ -514,6 +582,7 @@ class TextBlockTest extends EngineTest
 			assertError(RangeError, 2006, function() block.findNextWordBoundary(index));
 			assertError(RangeError, 2006, function() block.findPreviousWordBoundary(index));
 		}
+		assertError(RangeError, 2006, function() new TextBlock().findNextAtomBoundary(0));
 		assertError(ArgumentError, 2006, function() block.findPreviousAtomBoundary(0));
 		assertError(ArgumentError, 2006, function() block.findPreviousWordBoundary(0));
 	}
@@ -526,6 +595,11 @@ class TextBlockTest extends EngineTest
 		assertLines("", block);
 		makeLines(block);
 		block.releaseLineCreationData();
+		#if !flash
+		Assert.isNull(@:privateAccess block.__paragraph);
+		#end
+		assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
+		block.createTextLine(block.lastLine.previousLine, 30);
 		assertLines("0+3v 3+3v 6+3v 9+3v 12+3v", block);
 	}
 }

@@ -370,7 +370,7 @@ import openfl.Vector;
 		var paragraph = __composed.paragraph, atom = __composed.atoms[atomIndex];
 		// what stands left of right to left text comes after it
 		var index = paragraph.atomBegins[__composed.levels[atomIndex] & 1 == 1 ? atom + 1 : atom];
-		return index == 0 || index == paragraph.length || TextBreaks.isWordBoundary(paragraph.units, index);
+		return TextBreaks.isWordBoundary(paragraph.units, index);
 	}
 
 	/**
@@ -501,7 +501,7 @@ import openfl.Vector;
 	{
 		var paragraph = __composed.paragraph, atoms = __composed.atoms, xs = __composed.xs;
 		var kinds = paragraph.atomKinds;
-		if (atomCount == 1) return kinds[atoms[0]] == TextParagraph.GRAPHIC ? 0 : -1;
+		if (atomCount == 1) return 0;
 
 		var left = xs[place] - 0.0005, right = xs[place] + __composed.atomWidths[place] + 0.0005;
 		var i = place, found = -1;
@@ -661,8 +661,8 @@ import openfl.Vector;
 		for (atom in composed.firstAtom...composed.endAtom)
 		{
 			var style = paragraph.styles[paragraph.atomStyles[atom]];
-			if (style.graphic || Math.isNaN(style.shift)) continue;
 			var y = composed.getOffset(style) - __baselineY;
+			if (Math.isNaN(y)) continue;
 			top = Math.max(top, style.getAscent() + style.size / 4 - y);
 			bottom = Math.max(bottom, style.getDescent() + style.size / 4 + y);
 			side = Math.max(side, style.size / 2);

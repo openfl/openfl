@@ -31,6 +31,54 @@ class TextUnicodeTest extends Test
 		Assert.equals("", TextUnicode.getString(units, 3, 3));
 	}
 
+	public function test_getString_sizes()
+	{
+		// the first and the last characters of each length in UTF-8
+		var texts = ["\u007F", "\u0080", "\u07FF", "\u0800", "\uFFFD", "\u{10000}", "\u{10FFFF}"];
+		var units = [[0x7F], [0x80], [0x7FF], [0x800], [0xFFFD], [0xD800, 0xDC00], [0xDBFF, 0xDFFF]];
+		for (i in 0...texts.length)
+		{
+			same(units[i], TextUnicode.getUnits(texts[i]));
+			Assert.equals(texts[i], TextUnicode.getString(units[i], 0, units[i].length));
+		}
+
+		// the end cuts a pair in two
+		Assert.equals(TextUnicode.getString([0xD83D], 0, 1), TextUnicode.getString([0xD83D, 0xDE00], 0, 1));
+	}
+
+	#if neko
+	/** Each byte that is no part of a character is one that is unknown. **/
+	public function test_getUnits_invalid()
+	{
+		for (bytes in [
+			"61 FF 62: 61 FFFD 62",
+			"80: FFFD",
+			"80 80: FFFD FFFD",
+			"BF BF: FFFD FFFD",
+			"C0 80: 0",
+			"C3 A9: E9",
+			"C3: FFFD",
+			"C3 61: FFFD 61",
+			"DF BF 61: 7FF 61",
+			"E0 A0 80: 800",
+			"E0 A0: FFFD FFFD",
+			"E1 80 61: FFFD FFFD 61",
+			"EF BF BF 61: FFFF 61",
+			"F0 90 80 80: D800 DC00",
+			"F0 90 80: FFFD FFFD FFFD",
+			"F4 8F BF BF: DBFF DFFF",
+			"F4 90 80 80: FFFD FFFD FFFD FFFD",
+			"F7 BF BF BF: FFFD FFFD FFFD FFFD",
+			"F8 88 80 80 80: FFFD FFFD FFFD FFFD FFFD"
+		])
+		{
+			var parts = bytes.split(": ");
+			var text = [for (byte in hex(parts[0])) String.fromCharCode(byte)].join("");
+			Assert.equals(parts[1], [for (unit in TextUnicode.getUnits(text)) StringTools.hex(unit)].join(" "), bytes);
+		}
+	}
+	#end
+
 	public function test_getCodePoint()
 	{
 		var units = [0x61, 0xD83D, 0xDE00, 0xD83D];
@@ -43,12 +91,12 @@ class TextUnicodeTest extends Test
 
 	public function test_isMark()
 	{
-		for (code in [0x301, 0x5B0, 0x64E, 0x93F, 0x94D, 0xE33, 0xE49, 0x200C, 0x200D, 0x20E3, 0x3099, 0xFE0F, 0xFF9E, 0xE0100])
+		for (code in [0x300, 0x301, 0x36F, 0x5B0, 0x64E, 0x93F, 0x94D, 0xE33, 0xE49, 0x200C, 0x200D, 0x20E3, 0x3099, 0xFE0F, 0xFF9E, 0xE0100])
 		{
 			Assert.isTrue(TextUnicode.isMark(code), "U+" + StringTools.hex(code));
 		}
 
-		for (code in [0x20, 0x61, 0xAD, 0x5D0, 0xE32, 0x200B, 0x200E, 0x2060, 0x6587, 0xFEFF, 0x1F3FD, 0x1F600])
+		for (code in [0x20, 0x61, 0xAD, 0x2FF, 0x370, 0x5D0, 0xE32, 0x200B, 0x200E, 0x2060, 0x6587, 0xFEFF, 0x1F3FD, 0x1F600])
 		{
 			Assert.isFalse(TextUnicode.isMark(code), "U+" + StringTools.hex(code));
 		}
@@ -56,12 +104,12 @@ class TextUnicodeTest extends Test
 
 	public function test_isSpace()
 	{
-		for (code in [0x20, 0x2003, 0x2009, 0x200B, 0x3000])
+		for (code in [0x20, 0x1680, 0x2000, 0x2003, 0x2006, 0x2008, 0x2009, 0x200B, 0x205F, 0x3000])
 		{
 			Assert.isTrue(TextUnicode.isSpace(code), "U+" + StringTools.hex(code));
 		}
 
-		for (code in [0x09, 0x0A, 0x61, 0xA0, 0x2007, 0x202F, 0x2060])
+		for (code in [0x09, 0x0A, 0x1F, 0x21, 0x61, 0xA0, 0x1FFF, 0x2007, 0x200C, 0x202F, 0x2060])
 		{
 			Assert.isFalse(TextUnicode.isSpace(code), "U+" + StringTools.hex(code));
 		}
@@ -89,6 +137,34 @@ class TextUnicodeTest extends Test
 		levels("11121", ["\\u05D0", " (a)"], 1);
 		levels("11111", ["\\u05D0", " (", "\\u05D1", ")"], 0);
 		levels("010000", ["(", "\\u05D0", " b) "], 0);
+	}
+
+	public function test_getLevels_oneScript()
+	{
+		levels("11", ["\\u05D0\\u05D1"], 0);
+		levels("11", ["\\u0627\\u0628"], 0);
+		levels("22", ["\\u0661\\u0662"], 0);
+	}
+
+	public function test_getLevels_pairs()
+	{
+		// quotes and comparisons are mirrored, but are no pairs
+		for (pair in ["( )", "{ }", "\\uFF08 \\uFF09", "\\u3008 \\u3009", "\\u2329 \\u232A", "\\u2329 \\u3009", "\\u3008 \\u232A", "\\u300C \\u300D"])
+		{
+			levels("1010001", ["\\u05D0", pair.split(" ")[0], "\\u05D1", " a", pair.split(" ")[1], "\\u05D0"], 0);
+		}
+		for (pair in ["\\u00AB \\u00BB", "\\u2264 \\u2265", "< >", "\\u300C \\u300F", ") )"])
+		{
+			levels("1110001", ["\\u05D0", pair.split(" ")[0], "\\u05D1", " a", pair.split(" ")[1], "\\u05D0"], 0);
+		}
+		// any number of them can be open
+		for (count in [63, 64, 100])
+		{
+			var open = [for (i in 0...count) "("].join(""), close = [for (i in 0...count) ")"].join("");
+			levels("1" + open.split("(").join("0") + "100" + close.split(")").join("0") + "1", ["\\u05D0", open, "\\u05D1", " a", close, "\\u05D0"], 0);
+		}
+		// a mark goes with its bracket, which is not so in AIR
+		levels("111110", ["\\u05D0", "(", "\\u05D1", ")", "\\u0301", "a"], 0);
 	}
 
 	public function test_getLevels_controls()
@@ -285,6 +361,264 @@ class TextUnicodeTest extends Test
 
 		Assert.isTrue(TextBreaks.isWordBoundary(units, 0));
 		Assert.isTrue(TextBreaks.isWordBoundary(units, 2));
+	}
+
+	// A letter, the sign of its script that joins, and what follows it: the first and the last that each script joins, and those beside them
+	public function test_getAtoms_conjuncts()
+	{
+		var scripts = [
+			"915 94D: |914 915 939 93A 957 958 961 962 |97A 97B 97F",
+			"995 9CD: |994 995 9B9 |9BA 9CE |9CF 9DC 9E1 9E2 |9EF 9F0 9F1 |9F2",
+			"A15 A4D: |A14 A15 A39 |A3A A59 A5E |A5F",
+			"A95 ACD: |A94 A95 AB9 |ABA |ADF AE0 AE1 AE2",
+			"B15 B4D: |B14 B15 B39 |B3A B5C B5F |B60 |B70 B71 |B72",
+			"B95 BCD: |B94 B95 BB9 |BBA",
+			"C15 C4D: |C14 C15 C39 |C3A C60 C61 C62",
+			"C95 CCD: |C94 C95 CB9 |CBA |CDD CDE CE1 CE2",
+			"D15 D4D: |D14 D15 D39 |D3A |D5F D60 D61 D62",
+			"D9A DCA: |D99 D9A DC6 |DC7",
+			"1000 1039: 1000 1020 |1021 |104F 1050 1055 1056",
+			"1780 17D2: 1780 17A2 |17A3",
+			"1B13 1B44: |1B12 1B13 1B33 1B34 1B45 1B4B |1B4C"
+		];
+		for (script in scripts)
+		{
+			var parts = script.split(": "), units = hex(parts[0]);
+			for (after in parts[1].split(" "))
+			{
+				var isApart = after.charAt(0) == "|", unit = hex(isApart ? after.substr(1) : after)[0];
+				Assert.equals(isApart ? "0 2" : "0", TextBreaks.getAtoms([units[0], units[1], unit], 0, 3).join(" "), script + ", " + after);
+			}
+		}
+		// marks may be between them, and there has to be something before the sign
+		for (text in ["915 94D 301 915", "915 301 94D 915", "94D |915", "61 94D 915"]) atomsOf(text);
+	}
+
+	// Which of these letters of Hangul, the first and the last of each kind, and which beside them make one atom with the next
+	public function test_getAtoms_hangul()
+	{
+		var letters = hex("10FF 1100 115F 1160 11A7 11A8 11FF 1200 A95F A960 A97C A97D ABFF AC00 AC01 AC1B AC1C D7A3 D7A4 D7AF D7B0 D7C6 D7C7 D7CA D7CB D7FB D7FC");
+		var joins = [
+			"...........................",
+			".1111....11..11111..11.....",
+			".1111....11..11111..11.....",
+			"...1111.............11..11.",
+			"...1111.............11..11.",
+			".....11.................11.",
+			".....11.................11.",
+			"...........................",
+			"...........................",
+			".1111....11..11111..11.....",
+			".1111....11..11111..11.....",
+			"...........................",
+			"...........................",
+			"...1111.............11..11.",
+			".....11.................11.",
+			".....11.................11.",
+			"...1111.............11..11.",
+			".....11.................11.",
+			"...........................",
+			"...........................",
+			"...1111.............11..11.",
+			"...1111.............11..11.",
+			"...........................",
+			"...........................",
+			".....11.................11.",
+			".....11.................11.",
+			"..........................."
+		];
+		for (i in 0...letters.length)
+		{
+			var found = [for (letter in letters) TextBreaks.getAtoms([letters[i], letter], 0, 2).length == 1 ? "1" : "."].join("");
+			Assert.equals(joins[i], found, "after U+" + StringTools.hex(letters[i]));
+		}
+	}
+
+	// Which marks and joiners go with which characters before them
+	public function test_getAtoms_marks()
+	{
+		var bases = hex("61 1D400 20000 9 A D 2028 85 200B 200C 200D 2060 FEFF AD A0 20 3000 E33 E01 AC00 1100 FFFC 202A 2069 61C 200E 2D"), marks = hex("301 E33 E49 200C 200D FE0F 20DD 1F3FD E0100 2FF 300");
+		var joins = [
+			"1111111.1.1",
+			"1111111.1.1",
+			"1111111.1.1",
+			"...........",
+			"...........",
+			"...........",
+			"...........",
+			"...........",
+			"...........",
+			"1111111.1.1",
+			"1111111.1.1",
+			"...........",
+			"...........",
+			"...........",
+			"1111111.1.1",
+			"1111111.1.1",
+			"1111111.1.1",
+			"1111111.1.1",
+			"1111111.1.1",
+			"1111111.1.1",
+			"1111111.1.1",
+			"1111111.1.1",
+			"...........",
+			"...........",
+			"...........",
+			"...........",
+			"1111111.1.1"
+		];
+		join(joins, bases, marks);
+		// the letters of flags, and what is beside them
+		var flags = hex("1F1E5 1F1E6 1F1FF 1F200");
+		join(["....", ".11.", ".11.", "...."], flags, flags);
+	}
+
+	private function join(expected:Array<String>, bases:Array<Int>, marks:Array<Int>, ?pos:haxe.PosInfos)
+	{
+		for (i in 0...bases.length)
+		{
+			var found = [
+				for (mark in marks)
+				{
+					var units = getUnits(bases[i]).concat(getUnits(mark));
+					TextBreaks.getAtoms(units, 0, units.length).length == 1 ? "1" : ".";
+				}
+			].join("");
+			Assert.equals(expected[i], found, "after U+" + StringTools.hex(bases[i]), pos);
+		}
+	}
+
+	private function getUnits(code:Int):Array<Int>
+	{
+		return code < 0x10000 ? [code] : [0xD800 + ((code - 0x10000) >> 10), 0xDC00 + ((code - 0x10000) & 0x3FF)];
+	}
+
+	// The levels of the atoms of random texts in a paragraph from left to right
+	public function test_getLevels_random()
+	{
+		var texts = [
+			"5B 2F 301 29 2068 2068 628" => "000023",
+			"2067 5D1 61 26 28 2068 31 31 26 25" => "0121112222",
+			"FFFC 663 2F" => "020",
+			"300D 2068 300D 5D1 2069 24 26 33 32 2D 33 29" => "001100000000",
+			"5D1 300D 3A 202E 31" => "11111",
+			"AC00 11A8 20DD 58A 62 78 2D" => "00000",
+			"5D1 2068 7D" => "102",
+			"7B 2068 29 3A 2069 628 21 7B 20 5B" => "0022010000",
+			"202D 661 628" => "222",
+			"29 33 301 300D 662 300C 61 661 300D 32" => "000200200",
+			"62 300D 25 2068 20 20 202C 63 20 628 63" => "00002222232",
+			"2069 202C 7D 20 202B 2C 29 61 202C 32 661 63 32 61" => "00001112122000",
+			"300D 30FB 1100" => "000",
+			"7B 5D 5D1" => "001",
+			"E49 915 B4 B0" => "0000",
+			"645 61 35 E9" => "1000",
+			"300D 63 31 2068 24 2066 32 5D1" => "00002245",
+			"28 662 2066 33 63 25 5D 20 202B 2069 5D1 FFFC" => "021222223110"
+		];
+		for (text in texts.keys()) Assert.equals(texts[text], getAtomLevels(hex(text), 0), text);
+	}
+
+	// The same in a paragraph from right to left
+	public function test_getLevels_randomRight()
+	{
+		var texts = [
+			"2F FF12 FF05" => "122",
+			"78 28 35 2D 29 5D 5B0" => "222221",
+			"645 31 2D 662 5B0 5B0 2C 31 21 21 26 300C 5D1" => "12122211111",
+			"25 44F 20" => "121",
+			"31 9 31" => "212",
+			"1161 1100 2D 20 FF05 E9 3002 62" => "22222222",
+			"20 62 2069 7D 2066 20 31" => "1211122",
+			"5C 62 5B 5D 31 28 2F 5D0" => "12222111",
+			"2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 202B 61 202C 5D0 202C 61" => "13579111315171921232527293133353739414345474951535557596163656769717375777981838587899193959799101103105107109111113115117119121123125126125125125126",
+			"2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 2067 61 2069 5D0 2069 61" => "13579111315171921232527293133353739414345474951535557596163656769717375777981838587899193959799101103105107109111113115117119121123125126125125123124",
+			"202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 202B 61 5D0" => "3579111315171921232527293133353739414345474951535557596163656769717375777981838587899193959799101103105107109111113115117119121123125126125"
+		];
+		for (text in texts.keys()) Assert.equals(texts[text], getAtomLevels(hex(text), 1), text);
+	}
+
+	// 1 for each atom that begins a word, or what is between two
+	public function test_isWordBoundary_random()
+	{
+		var texts = [
+			"200C 5F E49" => "11",
+			"5D0 2D 5D1" => "111",
+			"E49 44F 27" => "111",
+			"915 2B B7 915" => "1111",
+			"B4 5F 3002" => "111",
+			"61 3A 304B" => "111",
+			"61 AD E33 35" => "1011",
+			"31 22 5D1 9 3041 6587 FFFC 20" => "11111111"
+		];
+		for (text in texts.keys()) Assert.equals(texts[text], flags(hex(text), false), text);
+	}
+
+	// 1 for each atom but the first that a line may begin with
+	public function test_canBreakBefore_random()
+	{
+		var texts = [
+			"915 AD E49" => "00",
+			"29 20DD 31" => "0",
+			"31 2F 29 B0 2B 645" => "00010",
+			"5B0 2D 20AC 35 663 3B 5B" => "010001",
+			"2F 5D1 3000 2B" => "100",
+			"2E 6587 2B 2026" => "111",
+			"33 7D 24 628" => "000",
+			"3B 3000 2D E49 FFFC 3041" => "0011",
+			"2F 25 5B" => "11",
+			"35 2F 300C" => "01",
+			"2019 3B 2D 3B 2060 5D1 5D 20 3005" => "00000000",
+			"5B0 5D0 61C AD 5D1 5B0 20 20 62" => "0000001",
+			"9 301 61" => "11",
+			"20 202F 28" => "10",
+			"663 3001 E9" => "01",
+			"31 29 A1" => "01",
+			"3000 D83C DDEA 25" => "11",
+			"AB 300C AB" => "00",
+			"61 5D 2212" => "01",
+			"63 20 61C" => "01",
+			"25 5B 31 5C" => "000",
+			"5D1 AD 25 300D" => "010",
+			"44F 35 20DD 5D 24" => "000",
+			"2600 5D1 9 20DD B0 E01 D83D DC68 6587" => "1010011"
+		];
+		for (text in texts.keys()) Assert.equals(texts[text], flags(hex(text), true), text);
+	}
+
+	private function getAtomLevels(units:Array<Int>, paragraphLevel:Int):String
+	{
+		var levels = TextBidi.getLevels(units, 0, units.length, paragraphLevel);
+		return [for (atom in TextBreaks.getAtoms(units, 0, units.length)) levels[atom]].join("");
+	}
+
+	private function flags(units:Array<Int>, isLines:Bool):String
+	{
+		var result = "";
+		for (atom in TextBreaks.getAtoms(units, 0, units.length))
+		{
+			if (isLines && atom == 0) continue;
+			var isStart = isLines ? TextBreaks.canBreakBefore(units, atom) || TextBreaks.isMandatoryBreak(units, atom - 1) : TextBreaks.isWordBoundary(units, atom);
+			result += isStart ? "1" : "0";
+		}
+		return result;
+	}
+
+	/** The atoms of the units in a text, where a "|" is before each but the first. **/
+	private function atomsOf(text:String, ?pos:haxe.PosInfos)
+	{
+		var units = hex(text.split("|").join("")), expected = [0], count = 0;
+		for (part in text.split(" "))
+		{
+			if (part.charAt(0) == "|" && count > 0) expected.push(count);
+			count++;
+		}
+		same(expected, TextBreaks.getAtoms(units, 0, units.length), pos);
+	}
+
+	private function hex(text:String):Array<Int>
+	{
+		return [for (part in text.split(" ")) Std.parseInt("0x" + part)];
 	}
 
 	private function atoms(expected:String, text:Dynamic, ?pos:haxe.PosInfos)

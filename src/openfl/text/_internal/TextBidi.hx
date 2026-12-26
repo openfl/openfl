@@ -35,7 +35,6 @@ class TextBidi
 	private static inline var NEUTRAL:Int = 15;
 
 	private static inline var MAX_DEPTH:Int = 125;
-	private static inline var MAX_BRACKETS:Int = 63;
 
 	// The bidirectional class of every character, as runs. See TextUnicode.MARKS
 	private static var CLASSES:String = "9BSQSWQeB3QSW2O3T5OPCP2CaEC6OqL6OqL4O6BQqBCO4T4OL2OB2O2T2EOL3OEL5OnLOvLOchL2O7LeO2LeO5L9OLhO34M4L2O8LO5L2OLO32LO3wL7M74L5OTR19MRMR"
@@ -526,6 +525,7 @@ class TextBidi
 	/**
 		N0: a pair of brackets takes the direction of the paragraph if there is some
 		of that in it, or the other one if that is all there is and it is also before.
+		AIR 32 has no limit for how many are open at once.
 	**/
 	@:noCompletion private static function __resolveBrackets(units:Array<Int>, start:Int, sequence:Array<Int>, types:Array<Int>, marks:Array<Bool>, sos:Int,
 			embedding:Int):Void
@@ -549,8 +549,6 @@ class TextBidi
 
 			if (closing != null)
 			{
-				if (stack.length == MAX_BRACKETS) return;
-
 				stack.push(i);
 				expected.push(closing);
 			}

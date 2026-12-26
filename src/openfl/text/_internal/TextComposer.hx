@@ -81,14 +81,17 @@ class TextComposer
 		return line;
 	}
 
-	private inline function __canBreakAfter(atom:Int):Bool
+	private function __canBreakAfter(atom:Int):Bool
 	{
+		if (__paragraph.atomLigates[atom + 1]) return false;
 		var styles = __paragraph.styles, breaks = styles[__paragraph.atomStyles[atom]].breaks;
 		return switch (breaks)
 		{
 			case TextStyle.BREAK_NONE: false;
 			case TextStyle.BREAK_AUTO if (field): TextBreaks.canBreakFieldBefore(__paragraph.units, __paragraph.atomBegins[atom + 1]);
 			case TextStyle.BREAK_AUTO: TextBreaks.canBreakBefore(__paragraph.units, __paragraph.atomBegins[atom + 1]);
+			// what does not show stays with the letter before it
+			case TextStyle.BREAK_ANY: !__paragraph.atomJoins[atom + 1];
 			default: true;
 		}
 	}
@@ -99,11 +102,20 @@ class TextComposer
 		return __paragraph.atomKinds[atom] == TextParagraph.WHITE ? unit != 0x200B : unit == 0xA0;
 	}
 
-	// The space between two atoms that their styles ask for. There is none at the ends of a line
-	private inline function __getTracking(left:Int, right:Int):Float
+	// The space between two atoms that their styles ask for. There is none at the ends of a line, none beside a tab, none in
+	// a ligature, and none before what does not show, unless it is a hyphen after all
+	private function __getTracking(left:Int, right:Int, isHyphen:Bool = false):Float
 	{
 		var paragraph = __paragraph;
+		if (paragraph.atomJoins[right] && !isHyphen) return 0;
+		while (paragraph.atomJoins[left]) left--;
+		if (__isTab(left) || __isTab(right) || paragraph.atomLigates[right]) return 0;
 		return __scaleTracking(paragraph.styles[paragraph.atomStyles[left]], false) + __scaleTracking(paragraph.styles[paragraph.atomStyles[right]], true);
+	}
+
+	private inline function __isTab(atom:Int):Bool
+	{
+		return __paragraph.atomKinds[atom] == TextParagraph.TAB;
 	}
 
 	private static function __scaleTracking(style:TextStyle, left:Bool):Float
@@ -115,7 +127,7 @@ class TextComposer
 	// that are not whole come out closer to 0
 	private static inline function __toEmUnits(pixels:Float, size:Float):Float
 	{
-		return size > 0 ? Std.int(pixels * 2048 / size + 0.5) * size / 2048 : 0;
+		return Std.int(pixels * 2048 / size + 0.5) * size / 2048;
 	}
 
 	// How much of the kerning with its neighbours an atom has on its left or right. Two letters that stand together have
@@ -123,16 +135,19 @@ class TextComposer
 	private function __getKerning(line:ComposedLine, atom:Int, isLeft:Bool):Float
 	{
 		var paragraph = __paragraph;
+		if (paragraph.atomJoins[atom]) return 0;
 		var isRightToLeft = paragraph.atomLevels[atom] & 1 == 1;
 		var isBefore = isLeft != isRightToLeft;
-		if (isBefore && atom == 0) return 0;
-		if (isBefore ? atom == __first : atom + 1 == line.endAtom) return 0;
+		var next = atom + 1;
+		while (next < line.endAtom && paragraph.atomJoins[next]) next++;
+		if (isBefore ? atom == __first : next == line.endAtom) return 0;
 		return paragraph.atomKernings[isBefore ? atom - 1 : atom] / 2;
 	}
 
 	// The kerning that an atom has if a line begins with it and ends with it
-	private inline function __getOwnKerning(atom:Int):Float
+	private function __getOwnKerning(atom:Int):Float
 	{
+		if (__paragraph.atomJoins[atom]) return 0;
 		if (__paragraph.atomLevels[atom] & 1 == 0) return __paragraph.atomKernings[atom];
 		return atom == 0 ? 0 : __paragraph.atomKernings[atom - 1];
 	}
@@ -159,7 +174,7 @@ class TextComposer
 	// How wide a tab at x is with this much text after it, up to the next tab or the end of the line
 	private function __getTabWidth(stop:TextTabStop, x:Float, field:Float, beforeToken:Float):Float
 	{
-		var room = Math.min(stop.position, __width) - x;
+		var room = (this.field ? stop.position : Math.min(stop.position, __width)) - x;
 		room -= switch (stop.alignment)
 		{
 			case TextTabStop.CENTER: field / 2;
@@ -170,13 +185,13 @@ class TextComposer
 		return room > 0 ? room : 0;
 	}
 
-	// The part of what the spaces of a line may grow or shrink that they have to
+	// The part of what the spaces of a line may grow or shrink from their best width that they have to
 	private function __getChange(width:Float, spaces:Float):Float
 	{
-		var room = __width - width;
+		var room = __width - width - spaces * (optimumSpacing - 1);
 		if (room < 0 && room > -TOLERANCE) room = 0;
-		var limit = room < 0 ? minimumSpacing - 1 : maximumSpacing - 1;
-		return room == 0 ? 0 : spaces * limit == 0 ? Math.POSITIVE_INFINITY : room / (spaces * limit);
+		var limit = (room < 0 ? minimumSpacing : maximumSpacing) - optimumSpacing;
+		return room == 0 ? 0 : room / (spaces * limit);
 	}
 
 	private function __findEnd(line:ComposedLine, fitSomething:Bool):Bool
@@ -192,10 +207,10 @@ class TextComposer
 		// and how far the pen is after that tab, with the spaces so far and up to what shows
 		var pen = 0.0, spaces = 0.0;
 
-		var lastBreak = -1, hyphenated = false;
+		var lastBreak = -1, lastHyphen = -1;
 		// Of the breaks that a justified line can have, Flash takes the one that changes the spaces least, as a part of what
 		// they may grow or shrink
-		var bestBreak = -1, bestHyphenated = false, bestChange = Math.POSITIVE_INFINITY;
+		var bestBreak = -1, bestHyphen = -1, bestChange = Math.POSITIVE_INFINITY;
 		// the width up to what shows, and the spaces in it
 		var shown = 0.0, shownSpaces = 0.0;
 		var atom = __first;
@@ -220,16 +235,16 @@ class TextComposer
 			if (kind == TextParagraph.TAB)
 			{
 				var x = base + (stop == null ? 0 : __getTabWidth(stop, base, pen, beforeToken)) + pen;
-				if (x >= __width - TOLERANCE && atom > __first) overflows = true;
-				else
-				{
-					base = x;
-					stop = __getNextStop(x, atom);
-					beforeToken = -1;
-					pen = spaces = 0;
-					// a tab that goes on past the end of the line is the last on it
-					isLast = stop.position > __width + TOLERANCE;
-				}
+				// the tab of a TextField is a part of a word, and does not get narrower at the end of a line
+				if (field) overflows = __getNextStop(x, atom).position > __width + TOLERANCE;
+				else if (x >= __width - TOLERANCE && atom > __first) overflows = true;
+
+				base = x;
+				stop = __getNextStop(x, atom);
+				beforeToken = -1;
+				pen = spaces = 0;
+				// a tab that goes on past the end of the line is the last on it
+				isLast = !field && stop.position > __width + TOLERANCE;
 			}
 			else
 			{
@@ -239,7 +254,7 @@ class TextComposer
 				}
 				if (kind == TextParagraph.SPACE) width *= spaceScale;
 				pen += width;
-				if (!paragraph.isWhite(atom))
+				if (!paragraph.isWhite(atom) && !paragraph.atomJoins[atom])
 				{
 					var end = base + (stop == null ? 0 : __getTabWidth(stop, base, pen, beforeToken)) + pen;
 					overflows = end - spaces * give > __width + TOLERANCE;
@@ -251,15 +266,16 @@ class TextComposer
 
 			if (overflows)
 			{
+				while (paragraph.atomLigates[atom] && atom > __first) atom--;
 				if (bestBreak > __first)
 				{
 					line.endAtom = bestBreak;
-					line.hyphenated = bestHyphenated;
+					line.hyphenAtom = bestHyphen;
 				}
 				else if (lastBreak > __first)
 				{
 					line.endAtom = lastBreak;
-					line.hyphenated = hyphenated;
+					line.hyphenAtom = lastHyphen;
 				}
 				else if (atom > __first)
 				{
@@ -268,8 +284,15 @@ class TextComposer
 				}
 				else if (fitSomething)
 				{
-					line.endAtom = atom + 1;
-					line.emergency = atom + 1 < count;
+					atom++;
+					while (atom < count && paragraph.atomLigates[atom]) atom++;
+					// The spaces and the line end after it have room on any line of a TextField, and on that of a TextLine if there is
+					// nothing else after them
+					var next = atom;
+					while (next < count && paragraph.isWhite(next) && !paragraph.isMandatoryBreak(next - 1)) next++;
+					if (field || next == count) atom = next;
+					line.endAtom = atom;
+					line.emergency = atom < count;
 				}
 				else
 				{
@@ -280,26 +303,39 @@ class TextComposer
 
 			if (atom + 1 < count && (isLast || __canBreakAfter(atom)))
 			{
-				var hyphen = kind == TextParagraph.SOFT_HYPHEN ? paragraph.getHyphenWidth(atom) : 0;
+				// where a line may end after any letter it ends without a hyphen
+				var hyphen = 0.0, isHyphen = kind == TextParagraph.SOFT_HYPHEN && paragraph.styles[paragraph.atomStyles[atom]].breaks == TextStyle.BREAK_AUTO;
+				var hyphenAtom = isHyphen ? __findHyphen(atom) : -1;
+				if (hyphenAtom != -1)
+				{
+					hyphen = paragraph.getHyphenWidth(hyphenAtom);
+					if (paragraph.atomJoins[hyphenAtom])
+					{
+						// it stands between two letters that are not kerned then
+						hyphen += __getTracking(hyphenAtom - 1, hyphenAtom, true) - paragraph.atomKernings[hyphenAtom - 1];
+					}
+				}
 				var end = base + (stop == null ? 0 : __getTabWidth(stop, base, pen, beforeToken)) + pen;
 				if (hyphen == 0 || end + hyphen - spaces * give <= __width + TOLERANCE)
 				{
 					lastBreak = atom + 1;
-					hyphenated = hyphen > 0;
+					lastHyphen = hyphenAtom;
 					if (justified && !field)
 					{
 						var change = __getChange(shown + hyphen, shownSpaces);
 						if (change <= bestChange)
 						{
 							bestBreak = lastBreak;
-							bestHyphenated = hyphenated;
+							bestHyphen = lastHyphen;
 							bestChange = change;
 						}
 					}
-					if (isLast || paragraph.styles[paragraph.atomStyles[atom]].breaks == TextStyle.BREAK_ALL)
+					var isAll = paragraph.styles[paragraph.atomStyles[atom]].breaks == TextStyle.BREAK_ALL;
+					if (isLast || isAll)
 					{
-						line.endAtom = lastBreak;
-						line.hyphenated = hyphenated;
+						line.endAtom = isAll ? lastBreak : __getEndAfterTab(lastBreak);
+						line.mandatory = paragraph.isMandatoryBreak(line.endAtom - 1);
+						line.hyphenAtom = lastHyphen;
 						return true;
 					}
 				}
@@ -309,6 +345,40 @@ class TextComposer
 
 		line.endAtom = __isTight(shown) && lastBreak > __first ? lastBreak : count;
 		return true;
+	}
+
+	// The end of a line whose last tab is before this atom. What does not show after the tab goes with it, and then the
+	// spaces and the line end, as far as the line may end after them, which it may not between a space and a full stop
+	private function __getEndAfterTab(atom:Int):Int
+	{
+		var paragraph = __paragraph, end = atom, hasSpace = false;
+		while (atom < paragraph.atomCount)
+		{
+			if (__isSpace(atom)) hasSpace = true;
+			else if (!paragraph.atomJoins[atom] && (hasSpace || __isTab(atom) || paragraph.atomWidths[atom] != 0)) break;
+			atom++;
+			if (atom == paragraph.atomCount || paragraph.isMandatoryBreak(atom - 1)) return atom;
+			if (__canBreakAfter(atom - 1)) end = atom;
+		}
+		return end;
+	}
+
+	private function __isSpace(atom:Int):Bool
+	{
+		var kind = __paragraph.atomKinds[atom];
+		return kind == TextParagraph.SPACE || kind == TextParagraph.WHITE || kind == TextParagraph.LINE_END;
+	}
+
+	// The soft hyphen that shows where a line ends after one: the first where some stand together, and none where the line
+	// could end without them, as after a space or a hyphen
+	private function __findHyphen(atom:Int):Int
+	{
+		var paragraph = __paragraph;
+		while (atom > 0 && paragraph.atomKinds[atom - 1] == TextParagraph.SOFT_HYPHEN) atom--;
+		if (atom == 0) return 0;
+		var units = paragraph.units.slice(paragraph.atomBegins[atom - 1], paragraph.atomBegins[atom]);
+		units.push(0x61);
+		return TextBreaks.canBreakBefore(units, units.length - 1) ? -1 : atom;
 	}
 
 	// The last word of a TextField's paragraph goes to the next line if it reaches just to the end of this one, if it is not the first
@@ -324,16 +394,21 @@ class TextComposer
 		var first = __first, end = line.endAtom;
 
 		// the spaces a line ends with are there, but take no part in anything
-		var contentEnd = end;
-		while (contentEnd > first && paragraph.isWhite(contentEnd - 1)) contentEnd--;
+		var contentEnd = end, last = end - 1;
+		while (last >= first && last != line.hyphenAtom && (paragraph.isWhite(last) || paragraph.atomJoins[last]))
+		{
+			// nor does what goes with such a space
+			if (paragraph.isWhite(last)) contentEnd = last;
+			last--;
+		}
 		line.contentEnd = contentEnd;
 
 		var widths = [
 			for (atom in first...end) paragraph.atomWidths[atom] + __getKerning(line, atom, true) + __getKerning(line, atom, false)
 		];
-		if (line.hyphenated) widths[contentEnd - 1 - first] = paragraph.getHyphenWidth(contentEnd - 1);
+		if (line.hyphenAtom != -1) widths[line.hyphenAtom - first] = paragraph.getHyphenWidth(line.hyphenAtom);
 		var tracking = [for (i in 0...widths.length + 1) 0.0];
-		for (atom in first + 1...contentEnd) tracking[atom - first] = __getTracking(atom - 1, atom);
+		for (atom in first + 1...contentEnd) tracking[atom - first] = __getTracking(atom - 1, atom, atom == line.hyphenAtom);
 
 		// tabs from the first on, as each one moves what follows it
 		var x = 0.0, lastTab = first - 1, natural = 0.0;
@@ -366,7 +441,7 @@ class TextComposer
 		natural = x;
 
 		var spaceCount = 0, spaceWidth = 0.0;
-		// other spaces only give way where there is no ordinary one
+		// other spaces only give way where there is no ordinary one, and not in a TextField
 		var otherSpaces = false;
 		for (pass in 0...2)
 		{
@@ -378,7 +453,7 @@ class TextComposer
 					spaceWidth += widths[atom - first];
 				}
 			}
-			if (spaceCount > 0 || otherSpaces) break;
+			if (spaceCount > 0 || otherSpaces || field) break;
 			otherSpaces = true;
 		}
 
@@ -394,18 +469,23 @@ class TextComposer
 		line.unjustifiedWidth = natural + optimum;
 		if (hasJustifier && justification != UNJUSTIFIED && natural + optimum > __width + TOLERANCE) justified = true;
 
+		var gaps = -1;
+		for (atom in lastTab + 1...contentEnd) if (!__isJoined(line, atom)) gaps++;
+		// a line with nothing in it to move apart is as it would be without
+		if (spaceCount == 0 && (gaps <= 0 || natural >= __width) && !field) justified = false;
+
 		line.letterSpacing = 0;
 		if (!justified || contentEnd == first)
 		{
 			if (optimum != 0)
 			{
-				for (atom in first...end)
+				for (atom in lastTab + 1...contentEnd)
 				{
-					if (atom > lastTab && paragraph.atomKinds[atom] == TextParagraph.SPACE) widths[atom - first] *= optimumSpacing;
+					if (paragraph.atomKinds[atom] == TextParagraph.SPACE) widths[atom - first] *= optimumSpacing;
 				}
 			}
 			// The text is as wide as its last letter is with all of its kerning, also that with what is not on the line
-			if (contentEnd > first && !line.hyphenated && paragraph.atomLevels[contentEnd - 1] & 1 == 0)
+			if (contentEnd > first && line.hyphenAtom == -1 && paragraph.atomLevels[contentEnd - 1] & 1 == 0)
 			{
 				natural += paragraph.atomKernings[contentEnd - 1] / (contentEnd < end ? 2 : 1);
 			}
@@ -416,23 +496,19 @@ class TextComposer
 			var extra = __width - natural;
 			// the space after the last letter of a TextField's line stands outside of it
 			if (field) extra += paragraph.styles[paragraph.atomStyles[contentEnd - 1]].trackingRight;
-			var gaps = contentEnd - lastTab - 2;
 			var forSpaces = extra;
 			if (spaceCount == 0) forSpaces = 0;
 			else if (letterSpacing && extra > 0) forSpaces = Math.min(extra, spaceWidth * (maximumSpacing - 1));
-			if (forSpaces != 0)
+			var count = 0, given = 0.0;
+			for (atom in lastTab + 1...contentEnd)
 			{
-				var count = 0, given = 0.0;
-				for (atom in lastTab + 1...contentEnd)
+				if (otherSpaces ? __isOtherSpace(atom) : paragraph.atomKinds[atom] == TextParagraph.SPACE)
 				{
-					if (otherSpaces ? __isOtherSpace(atom) : paragraph.atomKinds[atom] == TextParagraph.SPACE)
-					{
-						count++;
-						var next = forSpaces * count / spaceCount;
-						if (grid > 0) next = Math.floor(next / grid + TOLERANCE) * grid;
-						widths[atom - first] += next - given;
-						given = next;
-					}
+					count++;
+					var next = forSpaces * count / spaceCount;
+					if (grid > 0) next = Math.floor(next / grid + TOLERANCE) * grid;
+					widths[atom - first] += next - given;
+					given = next;
 				}
 			}
 			extra -= forSpaces;
@@ -447,6 +523,11 @@ class TextComposer
 		line.widths = widths;
 	}
 
+	private inline function __isJoined(line:ComposedLine, atom:Int):Bool
+	{
+		return __paragraph.atomJoins[atom] && atom != line.hyphenAtom;
+	}
+
 	// Puts the atoms in the order in which they stand, from the left
 	private function __place(line:ComposedLine):Void
 	{
@@ -454,14 +535,14 @@ class TextComposer
 		var first = __first, end = line.endAtom, contentEnd = line.contentEnd;
 
 		var levels = [for (atom in first...end) paragraph.atomLevels[atom]];
-		// rule L1 of UAX 9: a tab, and the spaces before it or at the end, are of the paragraph
+		// rule L1 of UAX 9: a tab, and the spaces and what does not show before it or at the end, are of the paragraph
 		var reset = true;
 		var i = levels.length;
 		while (--i >= 0)
 		{
 			var kind = paragraph.atomKinds[first + i];
 			if (kind == TextParagraph.TAB || kind == TextParagraph.LINE_END) reset = true;
-			else if (!paragraph.isWhite(first + i)) reset = false;
+			else if (!paragraph.isWhite(first + i) && !paragraph.isIgnored(first + i)) reset = false;
 			if (reset) levels[i] = paragraph.level;
 		}
 
@@ -472,6 +553,7 @@ class TextComposer
 		}
 
 		var order = TextBidi.getVisualOrder(levels);
+		// the one before that shows
 		var previous = -1;
 		for (place in 0...order.length)
 		{
@@ -481,17 +563,27 @@ class TextComposer
 			// what is added goes to both sides, but kerning is no part of this middle
 			var kerning = __getKerning(line, atom, true);
 			var center = paragraph.atomCenters[atom] + kerning + (width - paragraph.atomWidths[atom] - kerning - __getKerning(line, atom, false)) / 2;
-			if (atom < contentEnd)
+			if (atom < contentEnd && !__isJoined(line, atom))
 			{
-				if (previous != -1)
+				// and the one after
+				var next = -1;
+				for (i in place + 1...order.length)
+				{
+					next = first + order[i];
+					if (next >= contentEnd) next = -1;
+					if (next == -1 || !__isJoined(line, next)) break;
+					next = -1;
+				}
+
+				if (previous != -1 && !__isTab(atom) && !__isTab(previous) && !paragraph.atomLigates[previous > atom ? previous : atom])
 				{
 					left = __scaleTracking(style, true);
 					if (atom > line.lastTab && previous > line.lastTab) left += __toEmUnits(line.letterSpacing / 2, style.size);
 				}
-				if (place + 1 < order.length && first + order[place + 1] < contentEnd)
+				if (next != -1 && !__isTab(atom) && !__isTab(next) && !paragraph.atomLigates[next > atom ? next : atom])
 				{
 					right = __scaleTracking(style, false);
-					if (atom > line.lastTab && first + order[place + 1] > line.lastTab) right += __toEmUnits(line.letterSpacing / 2, style.size);
+					if (atom > line.lastTab && next > line.lastTab) right += __toEmUnits(line.letterSpacing / 2, style.size);
 				}
 				previous = atom;
 			}
@@ -520,7 +612,7 @@ class TextComposer
 			{
 				var style = paragraph.styles[paragraph.atomStyles[atom]];
 				if (style.graphic || style.size <= size) continue;
-				face = style.face;
+				face = paragraph.getFace(atom);
 				size = style.size;
 			}
 		}
@@ -566,8 +658,8 @@ class ComposedLine
 	public var hasGraphic:Bool = false;
 	public var hasTabs:Bool = false;
 
-	/** Whether the soft hyphen at the end shows. **/
-	public var hyphenated:Bool = false;
+	/** The soft hyphen at the end that shows, or -1. **/
+	public var hyphenAtom:Int = -1;
 
 	public var lastTab:Int;
 
@@ -660,7 +752,6 @@ class TextTabStop
 	{
 		if (token == null || token.length == 0) return false;
 		var begin = paragraph.atomBegins[atom];
-		if (begin + token.length > paragraph.length) return false;
 		for (i in 0...token.length)
 		{
 			if (paragraph.units[begin + i] != token[i]) return false;

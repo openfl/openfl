@@ -26,6 +26,7 @@ import openfl.text.engine.TextBlock;
 import openfl.text.engine.TextElement;
 import openfl.text.engine.TextLine;
 import openfl.text.engine.TextRotation;
+import openfl.text.engine.TypographicCase;
 import openfl.Vector;
 import utest.Assert;
 
@@ -176,6 +177,28 @@ class TextLineTest extends EngineTest
 		Assert.equals("true true true true false true true false", all(line, line.getAtomWordBoundaryOnLeft).join(" "));
 	}
 
+	public function test_typographicCase()
+	{
+		// Latin, Vietnamese, Greek and Cyrillic, with their accents
+		var capitals = "AZ\u00C0\u00D6\u00D8\u00DE\u0100\u0132\u0147\u0178\u017D\u01A0\u01AF\u01CD\u021E\u1E00\u1EA0\u1EF8"
+			+ "\u0386\u0388\u038C\u038E\u0391\u03A9\u0400\u040F\u0410\u042F\u0462\u0490\u04C0\u04D0";
+		var small = "az\u00E0\u00F6\u00F8\u00FE\u0101\u0133\u0148\u00FF\u017E\u01A1\u01B0\u01CE\u021F\u1E01\u1EA1\u1EF9"
+			+ "\u03AC\u03AD\u03CC\u03CD\u03B1\u03C9\u0450\u045F\u0430\u044F\u0463\u0491\u04CF\u04D1";
+		assertNumbers(getCaseWidths(capitals, TypographicCase.DEFAULT), getCaseWidths(small, TypographicCase.UPPERCASE));
+		assertNumbers(getCaseWidths(capitals, TypographicCase.DEFAULT), getCaseWidths(capitals, TypographicCase.UPPERCASE));
+		assertNumbers(getCaseWidths(small, TypographicCase.DEFAULT), getCaseWidths(capitals, TypographicCase.LOWERCASE));
+		assertNumbers(getCaseWidths(small, TypographicCase.DEFAULT), getCaseWidths(small, TypographicCase.LOWERCASE));
+	}
+
+	private function getCaseWidths(value:String, typographicCase:TypographicCase):Array<Float>
+	{
+		var format = format();
+		format.kerning = Kerning.OFF;
+		format.typographicCase = typographicCase;
+		var line = make(new TextElement(value, format));
+		return [for (i in 0...line.atomCount) line.getAtomBounds(i).width];
+	}
+
 	public function test_getBaselinePosition()
 	{
 		var block = new TextBlock(text("x"));
@@ -293,6 +316,81 @@ class TextLineTest extends EngineTest
 		openfl.Lib.current.removeChild(parent);
 	}
 
+	#if !flash
+	/** What `getObjectsUnderPoint()` and the mouse find, which need a Stage in AIR. **/
+	@:access(openfl.text.engine.TextLine)
+	public function test_hitTest()
+	{
+		var line = make(text("ab"));
+		openfl.Lib.current.addChild(line);
+
+		function find(x:Float, y:Float, interactiveOnly:Bool):String
+		{
+			var stack = [];
+			var isHit = line.__hitTest(x, y, true, stack, interactiveOnly, line);
+			return isHit + " " + [for (object in stack) object == line ? "line" : "child"].join(" ");
+		}
+
+		Assert.equals("true line", find(5, -5, true));
+		Assert.equals("true line", find(5, -5, false));
+		Assert.equals("false ", find(5, 50, true));
+
+		line.mouseEnabled = false;
+		Assert.equals("true ", find(5, -5, true));
+		Assert.equals("true line", find(5, -5, false));
+		line.mouseChildren = false;
+		Assert.equals("false ", find(5, -5, true));
+		Assert.equals("true line", find(5, -5, false));
+		line.mouseEnabled = true;
+		Assert.equals("true line", find(5, -5, true));
+		line.mouseChildren = true;
+
+		line.visible = false;
+		Assert.equals("false ", find(5, -5, false));
+		line.visible = true;
+
+		// only what shows of it
+		line.scrollRect = new Rectangle(8, -20, 100, 40);
+		Assert.isFalse(line.__hitTest(-2, 15, true, null, false, line));
+		Assert.isTrue(line.__hitTest(2, 15, true, null, false, line));
+		line.scrollRect = null;
+		var mask = new Shape();
+		mask.graphics.beginFill(0);
+		mask.graphics.drawRect(8, -20, 100, 40);
+		openfl.Lib.current.addChild(mask);
+		line.mask = mask;
+		Assert.equals("false ", find(5, -5, false));
+		Assert.equals("true line", find(12, -5, false));
+		line.mask = null;
+
+		// a line that is a mask is not found, but shows what is behind its box
+		var other = new Shape();
+		other.mask = line;
+		Assert.equals("false ", find(5, -5, false));
+		Assert.isTrue(line.__hitTestMask(5, -5));
+		Assert.isFalse(line.__hitTestMask(5, 50));
+		other.mask = null;
+
+		// a child is on top of it
+		var child = new Sprite();
+		child.graphics.beginFill(0);
+		child.graphics.drawRect(0, -10, 10, 40);
+		line.addChild(child);
+		Assert.equals("false child", find(5, 25, false));
+		Assert.isTrue(line.__hitTest(5, 25, true, null, false, line));
+		Assert.isTrue(line.__hitTest(5, 25, true, null, true, line));
+		Assert.isTrue(line.__hitTest(5, 25, true, [], true, line));
+		Assert.isTrue(line.__hitTestMask(5, 25));
+		line.removeChild(child);
+
+		// seen from its edge
+		line.rotationY = 90;
+		Assert.equals("false ", find(5, -5, false));
+		openfl.Lib.current.removeChild(mask);
+		openfl.Lib.current.removeChild(line);
+	}
+	#end
+
 	public function test_getAtomIndexAtPoint()
 	{
 		var line = make(text("ab c "));
@@ -309,6 +407,13 @@ class TextLineTest extends EngineTest
 	{
 		var line = make(text("ab, c d"));
 		Assert.equals("true false true true true true true", all(line, line.getAtomWordBoundaryOnLeft).join(" "));
+		var block = new TextBlock(text("ab cd"));
+		block.bidiLevel = 1;
+		line = block.createTextLine();
+		Assert.equals("true false true true false", all(line, line.getAtomWordBoundaryOnLeft).join(" "));
+		block.content = text("\u05D0\u05D1 \u05D2");
+		line = block.createTextLine();
+		Assert.equals("true true true false", all(line, line.getAtomWordBoundaryOnLeft).join(" "));
 	}
 
 	public function test_tracking()
@@ -333,6 +438,15 @@ class TextLineTest extends EngineTest
 		assertNumbers([0, 11.26, 42.801, 55.081, 64.92, 77.2, 101.92, 112.62, 120, 146.32, 157.5, 162.5, 173.68, 184.86, 200, 210.76, 240], getXs(block.createTextLine()));
 		assertNumbers([0, 11.26, 22.801, 35.081, 44.92, 57.2, 81.92, 92.62, 100, 126.32, 137.5, 142.5, 153.68, 164.86, 180, 190.76, 220], getXs(block.createTextLine(null, 1000, 20)));
 	}
+
+	#if !flash
+	/** AIR 32 puts what follows the tab at 0 then, over what is before it. **/
+	public function test_offsetNoNumber()
+	{
+		var block = new TextBlock(text("a\tb"));
+		assertNumbers([0, 11.26, 48], getXs(block.createTextLine(null, 1000, Math.NaN)));
+	}
+	#end
 
 	public function test_justification()
 	{

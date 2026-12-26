@@ -44,13 +44,13 @@ class TextLineDrawing extends GlyphDrawing
 	// Whether an atom is where the line ends with a hyphen that the text has not
 	private inline function __isHyphen(atom:Int):Bool
 	{
-		return __line.hyphenated && atom == __line.contentEnd - 1;
+		return atom == __line.hyphenAtom;
 	}
 
 	private function __isShown(atom:Int):Bool
 	{
 		var kind = __line.paragraph.atomKinds[atom];
-		return kind == TextParagraph.TEXT || (kind == TextParagraph.SOFT_HYPHEN && __isHyphen(atom));
+		return kind == TextParagraph.TEXT || __isHyphen(atom);
 	}
 
 	#if lime_cairo
@@ -90,7 +90,7 @@ class TextLineDrawing extends GlyphDrawing
 			if (Math.isNaN(top)) continue;
 
 			var left = __line.glyphXs[place];
-			if (__isHyphen(atom) && paragraph.atomKinds[atom] == TextParagraph.SOFT_HYPHEN)
+			if (__isHyphen(atom))
 			{
 				var hyphenFace = atomStyle.face.hasCharacter(0x2D) ? atomStyle.face : atomStyle.face.getFallback(0x2D);
 				if (hyphenFace != face || atomStyle != style) flush();

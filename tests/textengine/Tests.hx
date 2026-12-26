@@ -14,11 +14,18 @@ class Tests
 		runner.addCase(new EmbeddedFontTest());
 		#end
 		runner.addCase(new EngineConstantsTest());
+		#if (!flash && lime_cffi)
+		runner.addCase(new FieldCasesTest());
+		runner.addCase(new TextFaceTest());
+		#end
 		runner.addCase(new FontDescriptionTest());
 		runner.addCase(new FontMetricsTest());
 		runner.addCase(new GraphicElementTest());
 		runner.addCase(new GroupElementTest());
 		runner.addCase(new JustifierTest());
+		#if (!flash && lime_cffi)
+		runner.addCase(new LineCasesTest());
+		#end
 		runner.addCase(new TabStopTest());
 		runner.addCase(new TextBlockTest());
 		runner.addCase(new TextElementTest());
@@ -31,6 +38,9 @@ class Tests
 		runner.addCase(new TextLineMirrorRegionTest());
 		#if (!flash && lime_cffi)
 		runner.addCase(new TextLineTest());
+		#end
+		#if !flash
+		runner.addCase(new TextParagraphTest());
 		#end
 		Report.create(runner);
 		runner.run();
