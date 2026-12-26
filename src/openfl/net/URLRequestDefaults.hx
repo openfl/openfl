@@ -169,7 +169,7 @@ class URLRequestDefaults
 		#if (js && html5)
 		return true;
 		#else
-		return __challengers.exists(__getHost(url));
+		return __challengers.get(__getHost(url)) == true;
 		#end
 	}
 
@@ -211,7 +211,7 @@ class URLRequestDefaults
 		{
 			#if (js && html5)
 			// A URL without a protocol is relative to the page
-			if (!~/^\s*([a-z][a-z0-9+.\-]*:|\/\/)/i.match(url) && js.Browser.location.host != "") return js.Browser.location.host;
+			if (!~/^\s*([a-z][a-z0-9+.\-]*:|\/\/)/i.match(url)) return js.Browser.location.host;
 			#end
 			return null;
 		}

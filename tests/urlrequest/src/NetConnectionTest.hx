@@ -66,7 +66,14 @@ class NetConnectionTest extends Test
 			Assert.equals(value, connection.httpIdleTimeout);
 		}
 		Assert.equals(2006, errorID(function() connection.httpIdleTimeout = -1));
-		Assert.raises(function() connection.httpIdleTimeout = -1, RangeError);
+		try
+		{
+			connection.httpIdleTimeout = -1;
+		}
+		catch (e:RangeError)
+		{
+			Assert.equals("Error #2006: The supplied index is out of bounds.", e.message);
+		}
 		Assert.equals(1.5, connection.httpIdleTimeout);
 	}
 	#end

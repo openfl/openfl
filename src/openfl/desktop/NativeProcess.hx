@@ -385,11 +385,7 @@ class NativeProcess extends EventDispatcher
 					dispatchEvent(new Event(Event.STANDARD_OUTPUT_CLOSE));
 					dispatchEvent(new Event(Event.STANDARD_ERROR_CLOSE));
 				}
-				if (!__inputClosed)
-				{
-					__inputClosed = true;
-					dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
-				}
+				if (!__inputClosed) dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
 				dispatchEvent(new NativeProcessExitEvent(NativeProcessExitEvent.EXIT, false, false, exitCode));
 
 				// What was not read may still be read by the listeners of these events, one of which may have called start() again

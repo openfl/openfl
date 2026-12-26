@@ -6,9 +6,7 @@ import lime.ui.Gamepad;
 #end
 import openfl.Lib;
 import openfl.Vector;
-import openfl.errors.ArgumentError;
-import openfl.errors.MemoryError;
-import openfl.errors.RangeError;
+import openfl.errors.Error;
 import openfl.events.Event;
 import openfl.ui.GameInputDevice;
 import openfl.utils.ByteArray;
@@ -37,6 +35,13 @@ class GameInputDeviceTest extends Test
 	public function teardown():Void
 	{
 		device.stopCachingSamples();
+	}
+
+	public function test_new_():Void
+	{
+		var device = new GameInputDevice("id", "name");
+		Assert.isFalse(device.enabled);
+		Assert.equals(0, device.sampleInterval);
 	}
 
 	public function test_samples():Void
@@ -150,14 +155,17 @@ class GameInputDeviceTest extends Test
 
 	public function test_errors():Void
 	{
-		Assert.raises(function() device.getCachedSamples(null), ArgumentError);
-		Assert.raises(function() device.startCachingSamples(1, null), ArgumentError);
-		Assert.raises(function() device.startCachingSamples(1, new Vector<String>()), ArgumentError);
-		Assert.raises(function() device.startCachingSamples(1, Vector.ofArray(["AXIS_0", "none"])), ArgumentError);
-		Assert.raises(function() device.startCachingSamples(0, Vector.ofArray(["AXIS_0"])), RangeError);
-		Assert.raises(function() device.startCachingSamples(-1, Vector.ofArray(["AXIS_0"])), RangeError);
-		Assert.raises(function() device.startCachingSamples(16001, Vector.ofArray(["AXIS_0", "AXIS_1"])), MemoryError);
-		Assert.raises(function() device.startCachingSamples(0x7FFFFFFF, Vector.ofArray(["AXIS_0", "AXIS_1", "AXIS_2"])), MemoryError);
+		var invalid = "ArgumentError 2004 Error #2004: One of the parameters is invalid.";
+		var range = "RangeError 2006 Error #2006: The supplied index is out of bounds.";
+		var memory = "MemoryError 1000 Error #1000: The system is out of memory.";
+		Assert.equals("ArgumentError 2007 Error #2007: Parameter data must be non-null.", errorOf(function() device.getCachedSamples(null)));
+		Assert.equals("ArgumentError 2007 Error #2007: Parameter controls must be non-null.", errorOf(function() device.startCachingSamples(1, null)));
+		Assert.equals(invalid, errorOf(function() device.startCachingSamples(1, new Vector<String>())));
+		Assert.equals(invalid, errorOf(function() device.startCachingSamples(1, Vector.ofArray(["AXIS_0", "none"]))));
+		Assert.equals(range, errorOf(function() device.startCachingSamples(0, Vector.ofArray(["AXIS_0"]))));
+		Assert.equals(range, errorOf(function() device.startCachingSamples(-1, Vector.ofArray(["AXIS_0"]))));
+		Assert.equals(memory, errorOf(function() device.startCachingSamples(16001, Vector.ofArray(["AXIS_0", "AXIS_1"]))));
+		Assert.equals(memory, errorOf(function() device.startCachingSamples(0x7FFFFFFF, Vector.ofArray(["AXIS_0", "AXIS_1", "AXIS_2"]))));
 		Assert.isNull(device.__sampledControls);
 		device.startCachingSamples(16000, Vector.ofArray(["AXIS_0", "AXIS_1"]));
 		Assert.notNull(device.__sampledControls);
@@ -213,6 +221,19 @@ class GameInputDeviceTest extends Test
 		Assert.isNull(device.__sampledControls);
 	}
 	#end
+
+	private function errorOf(call:Void->Void):String
+	{
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			return error.name + " " + error.errorID + " " + error.message;
+		}
+		return "none";
+	}
 
 	private function frame():Void
 	{

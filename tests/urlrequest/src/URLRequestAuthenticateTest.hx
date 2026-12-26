@@ -1,5 +1,9 @@
 package;
 
+#if (lime && !flash)
+import lime.net.HTTPRequest;
+import lime.net.HTTPRequestHeader;
+#end
 import openfl.events.Event;
 import openfl.events.HTTPStatusEvent;
 import openfl.events.IOErrorEvent;
@@ -158,6 +162,17 @@ class URLRequestAuthenticateTest extends Test
 	@:timeout(10000)
 	public function test_login_of_two_loads(async:Async):Void
 	{
+		loadTwo(async, URLLoaderDataFormat.TEXT);
+	}
+
+	@:timeout(10000)
+	public function test_login_of_two_loads_binary(async:Async):Void
+	{
+		loadTwo(async, URLLoaderDataFormat.BINARY);
+	}
+
+	private function loadTwo(async:Async, format:URLLoaderDataFormat):Void
+	{
 		if (!start(async)) return;
 		server.protect(BASIC, LOGIN);
 		var other = new LocalServer();
@@ -171,6 +186,7 @@ class URLRequestAuthenticateTest extends Test
 		var expected = [#if !openfl_flash_strict "complete the answer", #end "complete the other answer"];
 		var log = [];
 		var loader = new URLLoader();
+		loader.dataFormat = format;
 		var onEnd = function(event:Event)
 		{
 			log.push(event.type + " " + Std.string(loader.data));
@@ -232,6 +248,8 @@ class URLRequestAuthenticateTest extends Test
 		var request = new URLRequest("http://login.invalid/");
 		request.requestHeaders = [new URLRequestHeader("authorization", "mine")];
 		Assert.isNull(@:privateAccess URLRequestDefaults.__getLogin(request));
+		request.requestHeaders = [new URLRequestHeader(null, "a"), new URLRequestHeader("X-Authorization", "b")];
+		Assert.equals(expected, @:privateAccess URLRequestDefaults.__getLogin(request));
 		request.requestHeaders = null;
 		Assert.equals(expected, @:privateAccess URLRequestDefaults.__getLogin(request));
 		request.authenticate = false;
@@ -240,7 +258,72 @@ class URLRequestAuthenticateTest extends Test
 		URLRequestDefaults.setLoginCredentialsForHost("login.invalid", null, null);
 		Assert.isNull(login("http://login.invalid/"));
 		Assert.equals(LOGIN, login("http://login.invalid:8080/a"));
+
+		#if js
+		// Without a protocol, it is the host of the page, which has none if it is a file
+		var host = js.Browser.location.host;
+		URLRequestDefaults.setLoginCredentialsForHost(host, "u", "p");
+		for (url in ["a.txt", "/a", "?a:b", "../a://b"]) Assert.equals(LOGIN, login(url), url);
+		for (url in ["//other.invalid/a", "ftp://other.invalid/a", " data:,a"]) Assert.isNull(login(url), url);
+		URLRequestDefaults.setLoginCredentialsForHost(host, null, null);
+		Assert.isNull(login("a.txt"));
+		#end
 	}
+
+	public function test_challenges():Void
+	{
+		var url = "http://challenge.invalid/";
+		var accepts = function(headers:Array<URLRequestHeader>):Bool return @:privateAccess URLRequestDefaults.__acceptChallenge(url, headers);
+		var expects = function():Bool return @:privateAccess URLRequestDefaults.__expectsLogin(url);
+		Assert.isFalse(accepts([]));
+		for (value in ["Digest realm=\"r\"", "Digest realm=\" basic \"", "Basically realm=\"r\"", ""])
+		{
+			Assert.isFalse(accepts([new URLRequestHeader("WWW-Authenticate", value)]), value);
+		}
+		Assert.isFalse(accepts([new URLRequestHeader("X-Authenticate", BASIC), new URLRequestHeader("WWW-Authenticate", "Digest realm=\"r\"")]));
+		Assert.equals(#if js true #else false #end, expects());
+		Assert.isTrue(accepts([new URLRequestHeader("X-First", "a"), new URLRequestHeader("www-authenticate", "Digest realm=\"r\",basic")]));
+		Assert.isTrue(expects());
+	}
+
+	#if lime
+	@:access(openfl.net.URLLoader)
+	public function test_repeatRequest():Void
+	{
+		var loader = new URLLoader();
+		var first = new HTTPRequest<String>("http://127.0.0.1:1/");
+		first.contentType = "text/plain";
+		first.data = haxe.io.Bytes.ofString("a");
+		first.enableResponseHeaders = true;
+		first.followRedirects = false;
+		first.formData.set("b", "c");
+		first.headers.push(new HTTPRequestHeader("X-Mine", "1"));
+		first.manageCookies = true;
+		first.method = PUT;
+		first.timeout = 12;
+		first.userAgent = "agent";
+		first.withCredentials = true;
+		loader.__httpRequest = first;
+
+		var next = new HTTPRequest<String>();
+		loader.__repeatRequest(next, first, LOGIN);
+		for (name in [
+			"contentType", "data", "enableResponseHeaders", "followRedirects", "formData", "manageCookies", "method", "timeout", "uri", "userAgent", "withCredentials"
+		])
+		{
+			Assert.isTrue(Reflect.field(first, name) == Reflect.field(next, name), name);
+		}
+		Assert.equals("X-Mine 1,Authorization " + LOGIN, [for (header in next.headers) header.name + " " + header.value].join(","));
+		// what close() ends
+		Assert.isTrue(loader.__httpRequest == next);
+
+		// another load began before the first was answered
+		var last = new HTTPRequest<String>();
+		loader.__httpRequest = last;
+		loader.__repeatRequest(new HTTPRequest<String>(), first, LOGIN);
+		Assert.isTrue(loader.__httpRequest == last);
+	}
+	#end
 	#end
 
 	private function host():String
@@ -259,7 +342,11 @@ class URLRequestAuthenticateTest extends Test
 		if (format != null) loader.dataFormat = format;
 		for (type in [HTTPStatusEvent.HTTP_STATUS, HTTPStatusEvent.HTTP_RESPONSE_STATUS])
 		{
-			loader.addEventListener(type, function(event:HTTPStatusEvent) log.push(event.type + " " + event.status));
+			loader.addEventListener(type, function(event:HTTPStatusEvent)
+			{
+				Assert.isFalse(event.bubbles || event.cancelable);
+				log.push(event.type + " " + event.status);
+			});
 		}
 		var onEnd = function(event:Event)
 		{

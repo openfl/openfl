@@ -22,6 +22,7 @@ class Tests
 		runner.addCase(new NetConnectionTest());
 		runner.addCase(new NetStatusEventTest());
 		#if (!flash || air)
+		runner.addCase(new URLLoaderServerTest());
 		runner.addCase(new URLRequestAuthenticateTest());
 		#end
 		runner.addCase(new URLRequestHeaderTest());

@@ -1615,6 +1615,7 @@ class FileReference extends EventDispatcher
 		// Nothing more is dispatched after cancel(), which may be called by any listener
 		var isActive = function():Bool return __uploadLoader == urlLoader;
 		var bytesSent = -1;
+		var isRefused = false;
 
 		var dispatchAnswer = function()
 		{
@@ -1653,11 +1654,18 @@ class FileReference extends EventDispatcher
 		urlLoader.addEventListener(HTTPStatusEvent.HTTP_STATUS, function(event:HTTPStatusEvent)
 		{
 			if (!isActive() || event.status == 0 || (event.status >= 200 && event.status < 300)) return;
+			isRefused = true;
 			dispatchEvent(event);
 		});
 		urlLoader.addEventListener(Event.COMPLETE, function(event:Event)
 		{
 			if (!isActive()) return;
+			if (isRefused)
+			{
+				// Such as status 300, which ends a load but not an upload
+				onError(event);
+				return;
+			}
 			// A listener may start another upload
 			__uploadLoader = null;
 			dispatchEvent(new Event(Event.COMPLETE));

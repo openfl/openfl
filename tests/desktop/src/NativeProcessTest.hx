@@ -72,6 +72,33 @@ class NativeProcessTest extends Test
 		});
 	}
 
+	#if !flash
+	// AIR throws error 3213 before the exit event. The program that a listener starts here has an input of its own
+	@:timeout(20000)
+	public function test_startInAListener(async:Async):Void
+	{
+		if (!start("hostname", "/bin/ls", async)) return;
+		var info = new NativeProcessStartupInfo();
+		info.executable = new File(programPath("sort", "/usr/bin/sort"));
+		var isStarted = false;
+		process.addEventListener(Event.STANDARD_ERROR_CLOSE, function(event:Event)
+		{
+			if (isStarted) return;
+			isStarted = true;
+			process.start(info);
+		});
+		wait(async, function()
+		{
+			Assert.equals("standardOutputClose,standardErrorClose,standardInputClose,exit", events());
+			Assert.isTrue(process.running);
+			log = [];
+			process.closeInput();
+			Assert.equals("standardInputClose", events());
+			process.exit(true);
+		});
+	}
+	#end
+
 	@:timeout(20000)
 	public function test_exitByItself(async:Async):Void
 	{
@@ -173,6 +200,37 @@ class NativeProcessTest extends Test
 		Assert.equals("2,3", log.join(","));
 		@:privateAccess process.__dispatchInputProgress();
 		Assert.equals("2,3,5,5", log.join(","));
+	}
+
+	public function test_standardInputProgress_listenerCloses():Void
+	{
+		var process = new NativeProcess();
+		@:privateAccess process.__standardInput.output = new BytesOutput();
+		for (text in ["1", "12", "123"]) process.standardInput.writeUTFBytes(text);
+
+		log = [];
+		process.addEventListener(ProgressEvent.STANDARD_INPUT_PROGRESS, function(event:ProgressEvent)
+		{
+			log.push(Std.string(event.bytesLoaded));
+			// as closeInput() does, before it dispatches standardInputClose
+			if (log.length == 1) @:privateAccess process.__dispatchInputProgress();
+		});
+		@:privateAccess process.__dispatchInputProgress();
+		Assert.equals("1,2,3", log.join(","));
+	}
+
+	public function test_standardInputProgress_withoutListener():Void
+	{
+		// A program may write a lot before the next frame, so no event is made that nobody hears
+		var process = new CountingProcess();
+		@:privateAccess process.__standardInput.output = new BytesOutput();
+		process.standardInput.writeUTFBytes("1");
+		@:privateAccess process.__dispatchInputProgress();
+		Assert.equals(0, process.count);
+		process.addEventListener(ProgressEvent.STANDARD_INPUT_PROGRESS, function(event:ProgressEvent) {});
+		process.standardInput.writeUTFBytes("1");
+		@:privateAccess process.__dispatchInputProgress();
+		Assert.equals(1, process.count);
 	}
 
 	private var standardOutput:String;
@@ -757,16 +815,25 @@ class NativeProcessTest extends Test
 				log.push(event.type);
 			});
 		}
-		process.addEventListener(ProgressEvent.STANDARD_INPUT_PROGRESS, function(event:ProgressEvent) log.push(event.type + " " + event.bytesLoaded + "/" + event.bytesTotal));
+		process.addEventListener(ProgressEvent.STANDARD_INPUT_PROGRESS, function(event:ProgressEvent)
+		{
+			Assert.isFalse(event.bubbles || event.cancelable);
+			log.push(event.type + " " + event.bytesLoaded + "/" + event.bytesTotal);
+		});
 		process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(event:ProgressEvent) log.push(event.type));
 		process.addEventListener(ProgressEvent.STANDARD_ERROR_DATA, function(event:ProgressEvent) log.push(event.type));
 		process.addEventListener(NativeProcessExitEvent.EXIT, function(event:NativeProcessExitEvent) log.push(event.type));
 
-		var isWindows = #if flash File.separator == "\\" #else Sys.systemName() == "Windows" #end;
 		var info = new NativeProcessStartupInfo();
-		info.executable = new File(isWindows ? "C:\\Windows\\System32\\" + windowsProgram + ".exe" : program);
+		info.executable = new File(programPath(windowsProgram, program));
 		process.start(info);
 		return true;
+	}
+
+	private function programPath(windowsProgram:String, program:String):String
+	{
+		var isWindows = #if flash File.separator == "\\" #else Sys.systemName() == "Windows" #end;
+		return isWindows ? "C:\\Windows\\System32\\" + windowsProgram + ".exe" : program;
 	}
 
 	private function wait(async:Async, check:Void->Void):Void
@@ -790,4 +857,17 @@ class NativeProcessTest extends Test
 		#end
 	}
 }
+
+#if !flash
+private class CountingProcess extends NativeProcess
+{
+	public var count:Int = 0;
+
+	override public function dispatchEvent(event:Event):Bool
+	{
+		count++;
+		return super.dispatchEvent(event);
+	}
+}
+#end
 #end
