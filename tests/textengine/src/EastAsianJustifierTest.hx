@@ -415,7 +415,8 @@ class EastAsianJustifierTest extends Test
 			"w5 fit all eastin|20:\uFF08*\u4E2D" => "0 2 10 10 17.19 2.81 1 0 5 10 10 10 0 10; 2 1 20 20 17.19 2.81 0 0 10 20 20",
 			"w5 fit all eastin|20:\u3002*\u4E2D" => "0 2 10 10 17.19 2.81 0 0 5 10 10 10 0 10; 2 1 20 20 17.19 2.81 0 0 10 20 20",
 			"w5 fit last eastout|20:\u300C>\u4E2D" => "0 2 10 10 17.19 2.81 1 0 5 10 10 10 0 10; 2 1 20 20 17.19 2.81 0 0 10 20 20",
-			"w5 fit all eastin|20:\u3001*\u3001\u4E2D" => "0 2 10 10 17.19 2.81 1 0 5 10 10 10 0 10; 2 1 10 10 17.19 2.81 0 0 5 10 20; 3 1 20 20 17.19 2.81 0 0 10 20 30"
+			"w5 fit all eastin|20:\u3001*\u3001\u4E2D" => "0 2 10 10 17.19 2.81 1 0 5 10 10 10 0 10; 2 1 10 10 17.19 2.81 0 0 5 10 20; 3 1 20 20 17.19 2.81 0 0 10 20 30",
+			"w30 ragged eastin|20:=\uFF08\u4E2D" => "0 3 30 30 17.19 2.81 0 0 0 0 5 10 20 30 0 10 20"
 		], "MS Gothic", false, #if (js && html5) 0.2 #else 0.03 #end); // a browser rounds the widths of MS PGothic
 	}
 
@@ -432,7 +433,9 @@ class EastAsianJustifierTest extends Test
 			"MS Gothic;last;in;-8|\u4E2D\u3001\u4E2D|\u30FB|\u4E2D\u4E2D\u3002" => "133 139",
 			"MS PGothic;last;in;-8|\u3001|\uFF08|\u4E2D" => "46 55",
 			"MS Gothic;last;in;-8|\u4E2D|\u30FB|\u4E2D" => "99 105",
-			"MS Gothic;last;in;-8|\u4E2D\u3002|\u30FB|\u4E2D\u3002" => "67 73"
+			"MS Gothic;last;in;-8|\u4E2D\u3002|\u30FB|\u4E2D\u3002" => "67 73",
+			"MS Gothic;last;in;-8|\u4E2D|\u30FB|\u4E2D\u3001\u4E2D\u3002" => "53 59",
+			"MS Gothic;last;in;-8|\u4E2D\u200E|\u30FB|\u4E2D\u3001\u4E2D\u3002" => "53 59"
 		];
 		for (spec in cases.keys())
 		{

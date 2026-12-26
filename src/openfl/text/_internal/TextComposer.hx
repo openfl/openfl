@@ -398,14 +398,9 @@ class TextComposer
 		var paragraph = __paragraph;
 		var first = __first, end = line.endAtom;
 
-		// the spaces a line ends with are there, but take no part in anything
-		var contentEnd = end, last = end - 1;
-		while (last >= first && last != line.hyphenAtom && (paragraph.isWhite(last) || paragraph.atomJoins[last]))
-		{
-			// nor does what goes with such a space
-			if (paragraph.isWhite(last)) contentEnd = last;
-			last--;
-		}
+		// the spaces a line ends with, and what goes with its last letter, are there, but take no part in anything
+		var contentEnd = end;
+		while (contentEnd > first && contentEnd - 1 != line.hyphenAtom && (paragraph.isWhite(contentEnd - 1) || paragraph.atomJoins[contentEnd - 1])) contentEnd--;
 		line.contentEnd = contentEnd;
 
 		var widths = [
@@ -473,7 +468,7 @@ class TextComposer
 		}
 		var optimum = hasJustifier && !otherSpaces ? spaceWidth * (optimumSpacing - 1) : 0;
 		line.unjustifiedWidth = natural + optimum;
-		if (hasJustifier && justification != UNJUSTIFIED && natural + optimum > __width + TOLERANCE) justified = true;
+		if (hasJustifier && natural + optimum > __width + TOLERANCE) justified = true;
 
 		var gaps = -1;
 		for (atom in lastTab + 1...contentEnd) if (!__isJoined(line, atom)) gaps++;
