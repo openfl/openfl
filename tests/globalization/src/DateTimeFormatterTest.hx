@@ -1328,6 +1328,21 @@ class DateTimeFormatterTest extends Test
 		}
 	}
 
+	public function test_format_symbols()
+	{
+		// the characters beside the letters are text, as any other
+		var formatter = new DateTimeFormatter("en-US");
+		var other = new DateTimeFormatter("de-DE");
+		for (symbols in ["@", "[", "`", "{", "@[`{|}~", "\u00E4"])
+		{
+			formatter.setDateTimePattern(symbols + "yyyy" + symbols + "MMMM");
+			other.setDateTimePattern(symbols + "MMMM" + symbols);
+			assertStatus(LastOperationStatus.NO_ERROR, formatter);
+			Assert.equals(symbols + "2005" + symbols + "March", formatter.format(new Date(2005, 2, 18, 15, 0, 0)));
+			Assert.equals(symbols + "M\u00E4rz" + symbols, other.format(new Date(2005, 2, 18, 15, 0, 0)));
+		}
+	}
+
 	public function test_format_calendars()
 	{
 		// for three dates the long and the short style, and four patterns

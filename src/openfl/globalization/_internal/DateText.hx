@@ -11,6 +11,11 @@ package openfl.globalization._internal;
 @:noCompletion class DateText
 {
 	/**
+		The name of the locale.
+	**/
+	public var name(default, null):String;
+
+	/**
 		The patterns that DateTimeFormatter shows for the styles.
 	**/
 	public var longDate:String;
@@ -62,8 +67,9 @@ package openfl.globalization._internal;
 
 	private var __calendarTexts:Array<String>;
 
-	public function new()
+	public function new(name:String)
 	{
+		this.name = name;
 		calendar = DateCalendar.GREGORIAN;
 	}
 
