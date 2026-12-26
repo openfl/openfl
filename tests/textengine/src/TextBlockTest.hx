@@ -124,6 +124,8 @@ class TextBlockTest extends EngineTest
 		Assert.isTrue(element.textBlock == block);
 		block.content = null;
 		Assert.isNull(element.textBlock);
+		block.baselineFontSize = 0;
+		Assert.equals(0.0, block.baselineFontSize);
 	}
 
 	public function test_contentOfAnotherBlock()
@@ -190,6 +192,46 @@ class TextBlockTest extends EngineTest
 		Assert.isNull(block.createTextLine(null, 30));
 		Assert.equals(50.0, block.createTextLine(null, 30, 0, true).textWidth);
 		Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.SUCCESS);
+	}
+
+	/** If something has to fit, any width will do that is not too large: a tab has a width of 1 then, and a word its first letter. **/
+	public function test_widthsForSomething()
+	{
+		var widths:Array<Float> = [0, -1, -1000000000, Math.NaN, Math.NEGATIVE_INFINITY];
+		for (width in widths)
+		{
+			for (isNew in [true, false])
+			{
+				function make(text:String):TextLine
+				{
+					var block = new TextBlock(new TextElement(text, format));
+					return isNew ? block.createTextLine(null, width, 0, true) : block.recreateTextLine(block.createTextLine(), null, width, 0, true);
+				}
+				var line = make("\ta");
+				Assert.equals(1.0, line.textWidth);
+				Assert.equals(1, line.rawTextLength);
+				Assert.equals(Std.string(width), Std.string(line.specifiedWidth));
+				Assert.isTrue(line.textBlock.textLineCreationResult == TextLineCreationResult.SUCCESS);
+				line = make("ab");
+				Assert.equals(1, line.rawTextLength);
+				Assert.isTrue(line.textWidth > 5);
+				Assert.equals(Std.string(width), Std.string(line.specifiedWidth));
+				Assert.isTrue(line.textBlock.textLineCreationResult == TextLineCreationResult.EMERGENCY);
+			}
+		}
+
+		var block = new TextBlock(new TextElement("\ta", format));
+		Assert.isNull(block.createTextLine(null, 0));
+		for (fits in [false, true])
+		{
+			Assert.equals(0.5, block.createTextLine(null, 0.5, 0, fits).textWidth);
+			Assert.equals(1.0, block.createTextLine(null, 1, 0, fits).textWidth);
+			Assert.equals(2, block.createTextLine(null, 1000000, 0, fits).atomCount);
+			assertError(ArgumentError, 2004, function() block.createTextLine(null, 1000001, 0, fits));
+			assertError(ArgumentError, 2004, function() block.createTextLine(null, Math.POSITIVE_INFINITY, 0, fits));
+		}
+		assertError(ArgumentError, 2004, function() block.createTextLine(null, Math.NEGATIVE_INFINITY));
+		assertError(ArgumentError, 2004, function() block.recreateTextLine(block.createTextLine(), null, -1));
 	}
 
 	public function test_errorsOfCreation()
@@ -304,6 +346,46 @@ class TextBlockTest extends EngineTest
 		lines = makeLines(block);
 		block.releaseLines(lines[1], lines[1]);
 		assertLines("0+3v 6+3i 9+3i 12+3i", block);
+	}
+
+	/** Lines that a new one has pushed out of their block stay together, until one of them is used again. **/
+	public function test_linesCutOff()
+	{
+		// each line with the numbers of those beside it
+		function getNames(lines:Array<TextLine>):String
+		{
+			function name(line:TextLine):String return line == null ? "-" : Std.string(lines.indexOf(line));
+			return [for (line in lines) name(line.previousLine) + name(line.nextLine) + Std.string(line.validity).charAt(0)].join(" ");
+		}
+		function cutOff():Array<TextLine>
+		{
+			var block = new TextBlock(new TextElement("mm mm mm mm ", format)), lines = makeLines(block);
+			Assert.equals("-1v 02v 13v 2-v", getNames(lines));
+			block.createTextLine();
+			Assert.equals("-1i 02i 13i 2-i", getNames(lines));
+			return lines;
+		}
+
+		var expected = ["--v -2i 13i 2-i", "--i --v -3i 2-i", "-1i 0-i --v --i", "-1i 02i 1-i --v"];
+		for (i in 0...4)
+		{
+			var lines = cutOff();
+			new TextBlock(new TextElement("mm", format)).recreateTextLine(lines[i]);
+			Assert.equals(expected[i], getNames(lines));
+			// the same block has another line there, which begins where the text does
+			lines = cutOff();
+			var block = lines[i].textBlock;
+			block.recreateTextLine(lines[i], null, 30);
+			Assert.isTrue(block.firstLine == lines[i]);
+			lines[i] = new TextBlock(new TextElement("mm", format)).recreateTextLine(lines[i]);
+			Assert.equals(expected[i], getNames(lines));
+
+			// it is no line of the block any more
+			lines = cutOff();
+			block = lines[i].textBlock;
+			assertError(ArgumentError, 2004, function() block.releaseLines(lines[i], lines[i]));
+			assertError(ArgumentError, 2004, function() block.createTextLine(lines[i], 30));
+		}
 	}
 
 	public function test_recreateTextLine()

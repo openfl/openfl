@@ -215,6 +215,23 @@ class TextLineDrawTest extends EngineTest
 		assertInk([22, 29, 72, 67], draw(make(new TextElement("\u202Eo\u0323\u0301H", format()))));
 	}
 
+	/** Two letters that are drawn as one from right to left, a letter of another font among others, and a space that a font has a sign for. **/
+	public function test_fontsOfWindows()
+	{
+		if (!WindowsFonts.areThere())
+		{
+			Assert.pass();
+			return;
+		}
+		function look(text:String, font:String):TextElement return new TextElement(text, new ElementFormat(new FontDescription(font), 40));
+		assertInk([22, 31, 40, 57], draw(make(look("\u0644\u0627", "Arial"))));
+		assertInk([22, 31, 54, 61], draw(make(look("\u0628\u0644\u0627", "Arial"))));
+		assertInk([22, 27, 104, 63], draw(make(new TextElement("a\u4E2Da", format()))));
+		assertInk([21, 27, 102, 68], draw(make(look("a\u4E2Dg", "Arial"))));
+		assertInk([19, 48, 37, 49], draw(make(look("\u1680", "Segoe UI Historic"))));
+		assertInk([24, 32, 89, 60], draw(make(look("H\u1680H", "Segoe UI Historic"))));
+	}
+
 	/** What reaches out of the box of the line is drawn too. **/
 	public function test_overhang()
 	{

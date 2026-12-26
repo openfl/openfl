@@ -47,12 +47,6 @@ class TextLineDrawing extends GlyphDrawing
 		return atom == __line.hyphenAtom;
 	}
 
-	private function __isShown(atom:Int):Bool
-	{
-		var kind = __line.paragraph.atomKinds[atom];
-		return kind == TextParagraph.TEXT || __isHyphen(atom);
-	}
-
 	#if lime_cairo
 	public override function renderCairo(cairo:Cairo, x:Float, y:Float):Void
 	{
@@ -64,7 +58,7 @@ class TextLineDrawing extends GlyphDrawing
 		cairo.save();
 		cairo.fontOptions = options;
 		cairo.translate(x, y);
-		if (__turns != 0) cairo.rotate(__turns * Math.PI / 2);
+		cairo.rotate(__turns * Math.PI / 2);
 
 		var paragraph = __line.paragraph;
 		var glyphs:Array<CairoGlyph> = [], face:TextFace = null, style:TextStyle = null;
@@ -81,10 +75,17 @@ class TextLineDrawing extends GlyphDrawing
 			glyphs = [];
 		}
 
+		function change(nextFace:TextFace, nextStyle:TextStyle):Void
+		{
+			if (nextFace == face && nextStyle == style) return;
+			flush();
+			face = nextFace;
+			style = nextStyle;
+		}
+
 		for (place in 0...__line.atoms.length)
 		{
 			var atom = __line.atoms[place];
-			if (!__isShown(atom)) continue;
 			var atomStyle = paragraph.styles[paragraph.atomStyles[atom]];
 			var top = __line.getOffset(atomStyle) - __baselineY;
 			if (Math.isNaN(top)) continue;
@@ -92,22 +93,14 @@ class TextLineDrawing extends GlyphDrawing
 			var left = __line.glyphXs[place];
 			if (__isHyphen(atom))
 			{
-				var hyphenFace = atomStyle.face.hasCharacter(0x2D) ? atomStyle.face : atomStyle.face.getFallback(0x2D);
-				if (hyphenFace != face || atomStyle != style) flush();
-				face = hyphenFace;
-				style = atomStyle;
+				change(atomStyle.face, atomStyle);
 				glyphs.push(new CairoGlyph(TextShaper.getGlyph(face, 0x2D), left, top));
 				continue;
 			}
 
 			for (i in paragraph.atomGlyphs[atom]...paragraph.atomGlyphs[atom + 1])
 			{
-				if (paragraph.glyphFaces[i] != face || atomStyle != style)
-				{
-					flush();
-					face = paragraph.glyphFaces[i];
-					style = atomStyle;
-				}
+				change(paragraph.glyphFaces[i], atomStyle);
 				glyphs.push(new CairoGlyph(paragraph.glyphs[i], left + paragraph.glyphXs[i], top + paragraph.glyphYs[i]));
 			}
 		}
@@ -121,7 +114,7 @@ class TextLineDrawing extends GlyphDrawing
 	{
 		context.save();
 		context.translate(x, y);
-		if (__turns != 0) context.rotate(__turns * Math.PI / 2);
+		context.rotate(__turns * Math.PI / 2);
 		context.textAlign = "left";
 		context.textBaseline = "alphabetic";
 
@@ -131,7 +124,9 @@ class TextLineDrawing extends GlyphDrawing
 		{
 			var first = place, atom = __line.atoms[place];
 			place++;
-			if (!__isShown(atom)) continue;
+			// a few fonts have a sign for the space of Ogham, but none has one for the ordinary space
+			var kind = paragraph.atomKinds[atom];
+			if (kind != TextParagraph.TEXT && kind != TextParagraph.WHITE && !__isHyphen(atom)) continue;
 
 			var styleIndex = paragraph.atomStyles[atom], level = __line.levels[first];
 			var style = paragraph.styles[styleIndex];

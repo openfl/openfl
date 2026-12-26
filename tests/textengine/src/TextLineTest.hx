@@ -279,12 +279,59 @@ class TextLineTest extends EngineTest
 		}
 	}
 
+	/**
+		The box of an atom has the height of a graphic that begins in it, but only if that begins where the atom does and has
+		no space of its own there. Each case is written as in `LineCase`, and has x, width, y and height of all the atoms.
+	**/
+	public function test_boxesBesideGraphics()
+	{
+		var cases = [
+			"g0x40|20:ab" => "0 0 -40 45.84, 0 11.26 -40 45.84, 11.26 12.28 -21.36 27.2",
+			"20:a|g10x40 l4" => "0 11.26 -21.36 27.2, 11.26 14.004 -21.36 27.2",
+			"20:a|g10x40 r4" => "0 11.26 -21.36 27.2, 11.26 10 -40 45.84",
+			"g10x40|g10x50|g10x60 l-15" => "0 10 0 0, 10 10 0 0, 20 -4.99 0 0",
+			"g10x40|g10x50|g10x60 l-15|20:b" => "0 10 -21.36 27.2, 10 10 -21.36 27.2, 20 -4.99 -21.36 27.2, 15.01 12.28 -21.36 27.2",
+			"20:a|g0x40|20:b" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84, 11.26 12.28 -40 45.84",
+			"g0x40|20:b" => "0 0 -40 45.84, 0 12.28 -40 45.84",
+			"g0x40|g0x50" => "0 0 -50 50, 0 0 -50 50",
+			"g0x50|g0x40" => "0 0 -40 40, 0 0 -40 40",
+			"20:a|g0x50|g0x40|20:b" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84, 11.26 0 -40 45.84, 11.26 12.28 -40 45.84",
+			"g0x40 l3|20:b" => "0 0 -40 45.84, 0 12.28 -40 45.84",
+			"g0x40 l3" => "0 0 -40 40",
+			"g10x40 l3" => "0 10 -40 40",
+			"20 l3:a|g10x40" => "0 11.26 -21.36 27.2, 11.26 10 -40 45.84",
+			"20 l3:a|g0x40|20:b" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84, 11.26 12.28 -40 45.84",
+			"g0x40|20 l3:b" => "0 0 -40 45.84, 0 15.278 -40 45.84",
+			"20:a|g0x40" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84",
+			"20:a|g10x40|g0x50" => "0 11.26 -21.36 27.2, 11.26 10 -21.36 27.2, 21.26 0 -50 55.84",
+			"20:a|g0x50|g10x40" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84, 11.26 10 -40 45.84",
+			"20:ab|g0x40|20:cd" => "0 11.26 -21.36 27.2, 11.26 12.28 -21.36 27.2, 23.54 0 -40 45.84, 23.54 9.84 -40 45.84, 33.379 12.28 -21.36 27.2",
+			"20 l-11.26:a|g10x40|20:b" => "0 11.26 -21.36 27.2, 11.26 10 -40 45.84, 21.26 12.28 -21.36 27.2",
+			"20:a|g10x40 l-10|20:b" => "0 11.26 -21.36 27.2, 11.26 0.01 -21.36 27.2, 11.27 12.28 -21.36 27.2",
+			"20:a|g10x40 l-15|20:b" => "0 11.26 -21.36 27.2, 11.26 -4.99 -21.36 27.2, 6.27 12.28 -21.36 27.2",
+			"g10x40 l-10|20:b" => "0 10 -40 45.84, 10 12.28 -21.36 27.2",
+			"20:a|g-5x40|20:b" => "0 11.26 -21.36 27.2, 11.26 -5 -40 45.84, 6.26 12.28 -21.36 27.2",
+			"g10x40 l-5|g10x50 l-10|20:c" => "0 10 -21.36 27.2, 10 0.01 -21.36 27.2, 10.01 9.84 -21.36 27.2"
+		];
+		for (spec in cases.keys())
+		{
+			var line = new LineCase("|" + spec, "Noto Serif").block.createTextLine(), expected = cases[spec].split(", ");
+			Assert.equals(expected.length, line.atomCount, spec);
+			for (i in 0...line.atomCount)
+			{
+				var bounds = line.getAtomBounds(i);
+				assertNumbers([for (value in expected[i].split(" ")) Std.parseFloat(value)], [bounds.x, bounds.width, bounds.y, bounds.height]);
+			}
+		}
+	}
+
 	private function isHit(line:TextLine, x:Float, y:Float):Bool
 	{
 		// hitTestPoint() needs a Stage, which these tests are without
 		return #if flash line.hitTestPoint(x, y, true) #else @:privateAccess line.__hitTest(x, y, true, null, false, line) #end;
 	}
 
+	@:access(openfl.text.engine.TextLine)
 	public function test_displayObject()
 	{
 		var line = make(text("Hxg AV  "));
@@ -313,6 +360,21 @@ class TextLineTest extends EngineTest
 		Assert.isTrue(isHit(line, 101, 49));
 		Assert.isFalse(isHit(line, 99, 49));
 		Assert.isFalse(isHit(line, 101, 100));
+		#if !flash
+		// one without a width or a height is under no point. AIR 32 tells the same, if the line is on a Stage
+		var count = function():Int
+		{
+			var found = [], point = line.localToGlobal(new openfl.geom.Point(5, -5));
+			line.__hitTest(point.x, point.y, true, found, false, line);
+			return found.length;
+		}
+		Assert.equals(1, count());
+		line.scaleX = 0;
+		Assert.equals(0, count());
+		line.scaleX = 1;
+		line.scaleY = 0;
+		Assert.equals(0, count());
+		#end
 		openfl.Lib.current.removeChild(parent);
 	}
 

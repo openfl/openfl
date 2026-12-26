@@ -444,7 +444,7 @@ import openfl.Vector;
 
 	@:noCompletion private function __createLine(line:TextLine, previousLine:TextLine, width:Float, lineOffset:Float, fitSomething:Bool):TextLine
 	{
-		if (width < 0 || width > TextLine.MAX_LINE_WIDTH) throw EngineError.invalid();
+		if ((width < 0 && !fitSomething) || width > TextLine.MAX_LINE_WIDTH) throw EngineError.invalid();
 		if (previousLine != null && (!__hasLine(previousLine) || previousLine.__validity != VALID)) throw EngineError.invalid();
 		// AIR 32 does not even set the result then
 		if (__content == null || (line == null && width == 0 && !fitSomething)) return null;
@@ -462,7 +462,9 @@ import openfl.Vector;
 
 		var composer = __getComposer();
 		composer.tabOffset = Math.isNaN(lineOffset) ? 0 : lineOffset;
-		var composed = Math.isNaN(width) ? null : composer.compose(paragraph, paragraph.getAtomAt(begin), width, fitSomething);
+		// a line that gets something has a width of 1 in AIR 32 if this is none
+		var room = fitSomething && !(width > 0) ? 1 : width;
+		var composed = Math.isNaN(room) ? null : composer.compose(paragraph, paragraph.getAtomAt(begin), room, fitSomething);
 		if (composed == null)
 		{
 			__result = INSUFFICIENT_WIDTH;

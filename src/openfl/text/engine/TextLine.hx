@@ -494,27 +494,23 @@ import openfl.Vector;
 		return new Rectangle(__composed.xs[place], top, __composed.atomWidths[place], bottom - top);
 	}
 
-	// The place of the graphic that makes the box of an atom higher, or -1. AIR 32 takes the last one that is drawn
-	// from a point of the atom's width, its right edge too, and then only if that point is the left edge. So a graphic
-	// that another one follows has a box no higher than the text, and an atom without a width may have that of its neighbour
+	// The place of the graphic that makes the box of an atom higher, or -1. AIR 32 takes the last one that begins in
+	// the atom's width, its edges too, and then only if it begins where the atom does and has no space of its own there.
+	// So a graphic that another one follows has a box no higher than the text, and an atom may have that of its neighbour
 	@:noCompletion private function __getGraphicAt(place:Int):Int
 	{
-		var paragraph = __composed.paragraph, atoms = __composed.atoms, xs = __composed.xs;
-		var kinds = paragraph.atomKinds;
 		if (atomCount == 1) return 0;
 
-		var left = xs[place] - 0.0005, right = xs[place] + __composed.atomWidths[place] + 0.0005;
-		var i = place, found = -1;
-		while (i > 0 && xs[i - 1] >= left) i--;
-		while (i < atomCount && xs[i] <= right)
+		var paragraph = __composed.paragraph, atoms = __composed.atoms, xs = __composed.xs;
+		var begin = xs[place], end = begin + __composed.atomWidths[place];
+		var left = Math.min(begin, end) - 0.0005, right = Math.max(begin, end) + 0.0005, found = -1;
+		for (i in 0...atomCount)
 		{
-			var x = __composed.glyphXs[i];
-			// the first atom has no space on its left, but AIR counts it here
-			var isOff = i == 0 && paragraph.styles[paragraph.atomStyles[atoms[i]]].trackingLeft != 0;
-			if (kinds[atoms[i]] == TextParagraph.GRAPHIC && !isOff && x >= left && x <= right) found = i;
-			i++;
+			if (paragraph.atomKinds[atoms[i]] == TextParagraph.GRAPHIC && xs[i] >= left && xs[i] <= right) found = i;
 		}
-		return found != -1 && __composed.glyphXs[found] <= left + 0.001 ? found : -1;
+		if (found == -1 || Math.abs(xs[found] - begin) > 0.0005) return -1;
+		// the first atom has no space on its left
+		return found == 0 || paragraph.styles[paragraph.atomStyles[atoms[found]]].trackingLeft == 0 ? found : -1;
 	}
 
 	@:noCompletion private static function __getTurns(rotation:TextRotation):Int
@@ -553,7 +549,7 @@ import openfl.Vector;
 	{
 		__getRenderTransform();
 		var point = __getHitPoint(x, y);
-		return point != null && __graphics.__logicalBounds != null && __graphics.__logicalBounds.containsPoint(point);
+		return point != null && __graphics.__logicalBounds.containsPoint(point);
 	}
 
 	@:noCompletion private static function __isGraphic(element:ContentElement):Bool
@@ -650,7 +646,6 @@ import openfl.Vector;
 
 		if (__graphics == null) __graphics = new Graphics(this);
 		__graphics.clear();
-		if (atomCount == 0) return;
 
 		var bounds = new Rectangle(0, -ascent, textWidth, textHeight);
 		__turn(bounds);
@@ -672,7 +667,6 @@ import openfl.Vector;
 		__graphics.__bounds = bounds;
 		__graphics.__commands.drawGlyphs(new TextLineDrawing(composed, __baselineY, __getTurns(__lineRotation)));
 		__graphics.__visible = true;
-		__graphics.__dirty = true;
 		__setRenderDirty();
 	}
 
@@ -756,7 +750,8 @@ import openfl.Vector;
 				var box = getAtomBounds(i);
 				bounds = bounds == null ? box : bounds.union(box);
 			}
-			if (bounds == null) bounds = new Rectangle();
+			// only spaces that the line ends with
+			if (bounds == null) continue;
 			if (__isGraphic(stretch.element))
 			{
 				var x = __cutToTwip(bounds.x), y = __cutToTwip(bounds.y);
