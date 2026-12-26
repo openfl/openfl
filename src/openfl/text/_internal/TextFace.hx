@@ -391,6 +391,8 @@ class TextFace
 		#if (lime >= "8.4.0")
 		return __wrap(LimeFont.fromSystemFallback(TextUnicode.getString([codePoint], 0, 1), "_serif", bold, italic));
 		#else
+		// Every font has signs of its own in this range, so that another one has none for it
+		if (codePoint >= 0xE000 && codePoint <= 0xF8FF) return null;
 		var files = #if windows ["simsun.ttc", "msyh.ttc", "msgothic.ttc", "malgun.ttf", "segoeui.ttf", "seguisym.ttf"]; #elseif android ["NotoSansCJK-Regular.ttc", "DroidSansFallback.ttf", "NotoNaskhArabic-Regular.ttf", "NotoSansHebrew-Regular.ttf"]; #elseif (mac || ios || tvos) ["PingFang.ttc", "Arial Unicode.ttf"]; #else []; #end
 		for (file in files)
 		{
