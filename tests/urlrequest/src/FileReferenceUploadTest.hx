@@ -281,10 +281,13 @@ class FileReferenceUploadTest extends Test
 	{
 		if (!start(async)) return;
 		server.answer("200 OK", "the answer");
+		#if (flash || js || lime >= "8.4.0")
+		// Lime before 8.4 goes on with a load that was cancelled
 		var cancelled = watch(createFile("not this one"));
 		cancelled.upload(new URLRequest(server.url));
 		cancelled.cancel();
 		log = [];
+		#end
 		var file = watch(createFile(TEXT));
 		file.upload(new URLRequest(server.url), "Field");
 
@@ -420,10 +423,7 @@ class FileReferenceUploadTest extends Test
 		file.addEventListener(DataEvent.UPLOAD_COMPLETE_DATA, function(event:DataEvent)
 		{
 			log.push("uploadCompleteData " + event.data);
-			#if (flash || lime >= "8.4.0")
-			// Lime before 8.4 gives the bytes of an answer that is an error
 			Assert.isTrue(#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (event.data, String));
-			#end
 		});
 		return file;
 	}

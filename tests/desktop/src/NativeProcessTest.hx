@@ -309,7 +309,8 @@ class NativeProcessTest extends Test
 				+ "; $i++) { [Console]::Out.Write($text) }; [Console]::Error.Write('done'); [Console]::Out.Write([Console]::In.ReadToEnd())"
 			], readData);
 		}
-		return startProgram("/bin/sh", ["-c", "yes 0123456789 | head -n " + (BURST_LINES * times) + "; printf done >&2; cat"], readData);
+		// HashLink ignores the signal for a closed pipe, and so do the programs that it starts: yes then writes an error
+		return startProgram("/bin/sh", ["-c", "yes 0123456789 2>/dev/null | head -n " + (BURST_LINES * times) + "; printf done >&2; cat"], readData);
 	}
 
 	public function setup():Void

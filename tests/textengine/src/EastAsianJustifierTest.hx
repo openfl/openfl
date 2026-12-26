@@ -42,9 +42,20 @@ class EastAsianJustifierTest extends Test
 	private function hasFont():Bool
 	{
 		var line = make("a\u4E2D\u3002\u4E2D", 20, UNJUSTIFIED, PUSH_OUT_ONLY).createTextLine(null, 1000);
-		if (line != null && getWidths(line) == "10 25 20 20") return true;
+		if (line != null && getWidths(line) == "10 25 20 20" && hasSquareMarks()) return true;
 		Assert.pass("no font with ideographs");
 		return false;
+	}
+
+	// The marks may come from another font than the ideographs, where they are narrow
+	private function hasSquareMarks():Bool
+	{
+		for (mark in MARKS)
+		{
+			var line = new TextBlock(new TextElement(mark, new ElementFormat(new FontDescription("MS Gothic"), 20))).createTextLine(null, 1000);
+			if (line == null || getWidths(line) != (mark == " " || mark == "a" ? "10" : "20")) return false;
+		}
+		return true;
 	}
 
 	private function getWidths(line:TextLine):String
