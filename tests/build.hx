@@ -3,6 +3,13 @@ import sys.FileSystem;
 
 class Build extends Script
 {
+	// The tests expect what AIR gives on Windows. On macOS it gives something else in these groups, where the
+	// system has a part in it: its fonts, character sets, clipboard, files, menus, windows, uploads and permissions
+	private static var AIR_ON_WINDOWS:Array<String> = [
+		"accessibility", "desktop", "filesystem", "globalization", "menu", "nativewindow", "sensors", "socket", "stage3d", "textengine", "urlrequest",
+		"utils", "video"
+	];
+
 	public function new()
 	{
 		super();
@@ -118,6 +125,11 @@ class Build extends Script
 		}
 		else
 		{
+			if (defines.get("target") == "air" && System.hostPlatform != WINDOWS)
+			{
+				Log.println("Test groups that run in AIR on Windows only: " + AIR_ON_WINDOWS.join(", "));
+				tests = tests.filter(function(test) return AIR_ON_WINDOWS.indexOf(test) == -1);
+			}
 			runGroups(tests, ["run", "lime"].concat(getLimeToolsArgs()));
 		}
 	}
