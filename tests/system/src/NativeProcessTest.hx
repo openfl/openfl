@@ -5,6 +5,7 @@ import haxe.io.BytesOutput;
 import openfl.desktop.NativeProcess;
 import openfl.errors.Error;
 import openfl.errors.RangeError;
+import openfl.net.ObjectEncoding;
 import openfl.utils.ByteArray;
 import utest.Assert;
 import utest.Test;
@@ -121,6 +122,52 @@ class NativeProcessTest extends Test
 		process.standardInput.writeObject("a\u00e9b");
 		// the quotes are JSON's
 		Assert.equals("0006" + "2261c3a96222", output.getBytes().toHex());
+	}
+
+	public function test_standardInput_writeObject_amf():Void
+	{
+		var process = new NativeProcess();
+		Assert.raises(function() process.standardInput.writeObject("abc"), Error);
+
+		for (expected in [
+			{encoding: ObjectEncoding.AMF0, hex: "020003616263"},
+			{encoding: ObjectEncoding.AMF3, hex: "0607616263"}
+		])
+		{
+			var output = new BytesOutput();
+			@:privateAccess process.__standardInput.output = output;
+			process.standardInput.objectEncoding = expected.encoding;
+			process.standardInput.writeObject("abc");
+			Assert.equals(expected.hex, output.getBytes().toHex());
+		}
+	}
+
+	public function test_standardInput_writeObject_readObject():Void
+	{
+		// what a program that reads its input with a ByteArray gets
+		var encodings:Array<Null<ObjectEncoding>> = [null, AMF0, AMF3, HXSF, LARGE_HXSF, JSON, LARGE_JSON];
+		for (encoding in encodings)
+		{
+			var process = new NativeProcess();
+			var output = new BytesOutput();
+			@:privateAccess process.__standardInput.output = output;
+			process.standardInput.endian = BIG_ENDIAN;
+			if (encoding != null) process.standardInput.objectEncoding = encoding;
+			process.standardInput.writeObject({name: "abc", list: [1, 2, 3]});
+			process.standardInput.writeObject("def");
+
+			var bytes = ByteArray.fromBytes(output.getBytes());
+			bytes.endian = BIG_ENDIAN;
+			if (encoding != null) bytes.objectEncoding = encoding;
+			var label = "encoding " + encoding;
+			Assert.isTrue(bytes.length > 0, label);
+			if (bytes.length == 0) continue;
+			var object:Dynamic = bytes.readObject();
+			Assert.equals("abc", object.name, label);
+			Assert.equals("1,2,3", (object.list : Array<Dynamic>).join(","), label);
+			Assert.equals("def", bytes.readObject(), label);
+			Assert.equals(0, Std.int(bytes.bytesAvailable), label);
+		}
 	}
 }
 #end

@@ -1,11 +1,7 @@
 package openfl.desktop;
 
 #if (haxe4 && !flash && sys && (!flash_doc_gen || air_doc_gen))
-import haxe.Json;
-import haxe.Serializer;
 import haxe.io.Bytes;
-import haxe.io.BytesInput;
-import haxe.io.BytesOutput;
 import haxe.io.Eof;
 import haxe.io.Output;
 import openfl.errors.Error;
@@ -17,12 +13,6 @@ import openfl.events.IOErrorEvent;
 import openfl.events.NativeProcessExitEvent;
 import openfl.events.ProgressEvent;
 import openfl.net.ObjectEncoding;
-import openfl.utils._internal.format.amf.AMFReader;
-import openfl.utils._internal.format.amf.AMFTools;
-import openfl.utils._internal.format.amf.AMFWriter;
-import openfl.utils._internal.format.amf3.AMF3Reader;
-import openfl.utils._internal.format.amf3.AMF3Tools;
-import openfl.utils._internal.format.amf3.AMF3Writer;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils.IDataInput;
@@ -753,7 +743,7 @@ private class OutboundPipe implements IDataOutput
 		return value;
 	}
 
-	public var objectEncoding:ObjectEncoding;
+	public var objectEncoding:ObjectEncoding = ObjectEncoding.DEFAULT;
 
 	public function writeBoolean(value:Bool):Void
 	{
@@ -865,35 +855,11 @@ private class OutboundPipe implements IDataOutput
 		{
 			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
-		switch (objectEncoding)
-		{
-			case AMF0:
-				var value = AMFTools.encode(object);
-				var output:BytesOutput = new BytesOutput();
-				var writer = new AMFWriter(output);
-				writer.write(value);
-				var bytes:Bytes = output.getBytes();
-				output.writeBytes(bytes, 0, bytes.length);
-
-			case AMF3:
-				var value = AMF3Tools.encode(object);
-				var output = new BytesOutput();
-				var writer = new AMF3Writer(output);
-				writer.write(value);
-				var bytes:Bytes = output.getBytes();
-				output.writeBytes(bytes, 0, bytes.length);
-
-			case HXSF:
-				var value = Serializer.run(object);
-				writeUTF(value);
-
-			case JSON:
-				var value = Json.stringify(object);
-				writeUTF(value);
-
-			default:
-				return;
-		}
+		var bytes = new ByteArray();
+		bytes.endian = endian;
+		bytes.objectEncoding = objectEncoding;
+		bytes.writeObject(object);
+		output.writeFullBytes(bytes, 0, bytes.length);
 	}
 }
 #elseif flash
