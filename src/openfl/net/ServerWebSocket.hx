@@ -5,7 +5,7 @@ import openfl.errors.IOError;
 import openfl.errors.RangeError;
 import openfl.events.EventDispatcher;
 import openfl.events.ServerSocketConnectEvent;
-#if (lime >= "8.4.0")
+#if (lime >= "8.4.0" && !openfl_doc_gen)
 import lime.net.WebSocket as LimeWebSocket;
 import lime.net.WebSocketServer;
 #end
@@ -62,7 +62,7 @@ class ServerWebSocket extends EventDispatcher
 	public var localPort(default, null):Int;
 
 	@:noCompletion private var __isClosed:Bool;
-	#if (lime >= "8.4.0")
+	#if (lime >= "8.4.0" && !openfl_doc_gen)
 	@:noCompletion private var __server:WebSocketServer;
 	#end
 
@@ -105,7 +105,7 @@ class ServerWebSocket extends EventDispatcher
 		{
 			throw new RangeError("Invalid socket port number specified.");
 		}
-		#if (lime >= "8.4.0")
+		#if (lime >= "8.4.0" && !openfl_doc_gen)
 		if (!__isClosed && !bound)
 		{
 			var server = new WebSocketServer();
@@ -129,7 +129,7 @@ class ServerWebSocket extends EventDispatcher
 	**/
 	public function close():Void
 	{
-		#if (lime >= "8.4.0")
+		#if (lime >= "8.4.0" && !openfl_doc_gen)
 		if (__server != null)
 		{
 			__server.close();
@@ -156,7 +156,7 @@ class ServerWebSocket extends EventDispatcher
 	}
 
 	// Event Handlers
-	#if (lime >= "8.4.0")
+	#if (lime >= "8.4.0" && !openfl_doc_gen)
 	@:noCompletion private function server_onConnect(webSocket:LimeWebSocket):Void
 	{
 		if (!listening)
@@ -174,7 +174,7 @@ class ServerWebSocket extends EventDispatcher
 	// Get & Set Methods
 	@:noCompletion private static function get_isSupported():Bool
 	{
-		return #if (lime >= "8.4.0") WebSocketServer.isSupported #else false #end;
+		return #if (lime >= "8.4.0" && !openfl_doc_gen) WebSocketServer.isSupported #else false #end;
 	}
 }
 #end
