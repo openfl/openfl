@@ -200,7 +200,7 @@ jobs:
           EOF
           nohup bash "$RUNNER_TEMP/watch.sh" > /dev/null 2>&1 &
 
-      # AIR and Neko before the rest, since they need neither HashLink nor Homebrew, which takes an hour
+      # AIR, Neko and the docs before the rest, since they need neither HashLink nor Homebrew, which takes an hour
       - name: Run tests on Adobe AIR
         timeout-minutes: 60
         # AIR writes to stderr on macOS, which GitHub shows no line of before the step has ended
@@ -218,6 +218,12 @@ jobs:
         if: ${{ !cancelled() && steps.aliases.outcome == 'success' }}
         run: |
           haxelib run hxp test -Dtarget=neko -Duse-lime-tools -verbose --install-hxp-alias
+
+      - name: Build docs
+        if: ${{ !cancelled() && steps.neko.outcome != 'skipped' }}
+        working-directory: scripts
+        run: |
+          haxe docs.hxml
 
       - name: Install HashLink dependencies with Homebrew
         id: homebrew
@@ -243,11 +249,6 @@ jobs:
         if: ${{ !cancelled() && steps.hashlink.outcome == 'success' }}
         run: |
           haxelib run hxp test -Dtarget=hl -Duse-lime-tools -verbose --install-hxp-alias
-
-      - name: Build docs
-        working-directory: scripts
-        run: |
-          haxe docs.hxml
 
   unit-test-air:
     strategy:
