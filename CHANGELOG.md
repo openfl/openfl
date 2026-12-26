@@ -1,7 +1,7 @@
 Changelog
 =========
 
-9.6.0 (??/??/2026)
+9.6.0 (12/26/2026)
 ------------------
 
 - Added `openfl.xml` package with the `XMLDocument` and `XMLNode` classes from ActionScript 2.0, and the `XML` and `XMLList` classes from ActionScript 3.0, for content ported from Flash. Haxe's `Xml` is still preferred for new code.
