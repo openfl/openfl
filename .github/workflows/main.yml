@@ -179,6 +179,7 @@ jobs:
           haxelib run lime config AIR_SDK ${{ env.AIR_HOME }}
 
       - name: Install command aliases
+        id: aliases
         run: |
           haxelib run lime setup -alias -y
           haxelib run openfl setup -alias -y
@@ -211,12 +212,13 @@ jobs:
         run: |
           if [ -f "$RUNNER_TEMP/hung.txt" ]; then cat "$RUNNER_TEMP/hung.txt"; fi
 
+      # Each target is tested after a failure on another one too, so that one run shows what fails on all of them
       - name: Run tests on Neko
         id: neko
+        if: ${{ !cancelled() && steps.aliases.outcome == 'success' }}
         run: |
           haxelib run hxp test -Dtarget=neko -Duse-lime-tools -verbose --install-hxp-alias
 
-      # HashLink is tested after a failure on Neko too, so that one run shows what fails on both
       - name: Install HashLink dependencies with Homebrew
         id: homebrew
         if: ${{ !cancelled() && steps.neko.outcome != 'skipped' }}
