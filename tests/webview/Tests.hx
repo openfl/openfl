@@ -9,6 +9,10 @@ class Tests
 		// that is not supported.
 		var runner = new Runner();
 		runner.addCase(new LocationChangeEventTest());
+		// SDL's driver without a display makes no window of the system, which a web view goes into
+		#if sys
+		if (!openfl.media.StageWebView.isSupported || Sys.getEnv("SDL_VIDEODRIVER") != "dummy")
+		#end
 		runner.addCase(new StageWebViewTest());
 		Report.create(runner);
 		runner.run();
