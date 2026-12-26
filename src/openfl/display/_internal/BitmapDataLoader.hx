@@ -44,8 +44,8 @@ class BitmapDataLoader implements IDisplayObjectLoader
 		loader.addEventListener(Event.COMPLETE, function(event)
 		{
 			var bytes:ByteArray = loader.data;
-			// The size of a file is not always known before
-			if (contentLoaderInfo.bytesLoaded != bytes.length || contentLoaderInfo.bytesTotal != bytes.length)
+			// With Lime before 8.4 the last progress can be missing
+			if (contentLoaderInfo.bytesLoaded != bytes.length)
 			{
 				promise.progress(bytes.length, bytes.length);
 			}
@@ -90,10 +90,11 @@ class BitmapDataLoader implements IDisplayObjectLoader
 				return cast Future.withError(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2124: Loaded file is an unknown type.", 2124));
 			}
 
-			// A file has the type that its name or its request says
-			if (contentLoaderInfo.contentType == null)
+			// As in Flash Player, whatever its name or its request says
+			var contentType = __getContentType(buffer);
+			if (contentType != null)
 			{
-				@:privateAccess contentLoaderInfo.contentType = __getContentType(buffer);
+				@:privateAccess contentLoaderInfo.contentType = contentType;
 			}
 
 			var content:DisplayObject = new Bitmap(bitmapData);

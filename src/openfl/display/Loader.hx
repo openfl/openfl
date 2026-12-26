@@ -1019,8 +1019,6 @@ class Loader extends DisplayObjectContainer
 		contentLoaderInfo.__closeRequests();
 		contentLoaderInfo.url = null;
 		contentLoaderInfo.contentType = null;
-		// There is no content that a later load would have to unload
-		__unloaded = true;
 	}
 
 	// Whether a load that ends here was still in progress. `closeCount` is what it was when the load began.
@@ -1100,9 +1098,7 @@ class Loader extends DisplayObjectContainer
 		}
 		else
 		{
-			var event = new IOErrorEvent(IOErrorEvent.IO_ERROR);
-			event.text = Std.string(error);
-			contentLoaderInfo.dispatchEvent(event);
+			contentLoaderInfo.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, Std.string(error)));
 		}
 	}
 

@@ -67,7 +67,12 @@ class LoaderEventsTest extends Test
 			Assert.equals(info.bytesLoaded, Std.int(event.bytesLoaded));
 			Assert.equals(info.bytesTotal, Std.int(event.bytesTotal));
 		});
-		info.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent) log.push("ioError " + event.errorID));
+		info.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent)
+		{
+			Assert.isFalse(event.bubbles);
+			Assert.isFalse(event.cancelable);
+			log.push("ioError " + event.errorID);
+		});
 		return log;
 	}
 
@@ -154,6 +159,49 @@ class LoaderEventsTest extends Test
 		});
 	}
 
+	#if !flash
+	@:timeout(10000)
+	public function test_loadBytes_empty(async:Async):Void
+	{
+		// Flash throws an error for both
+		var none = new Loader();
+		var noneLog = eventsOf(none);
+		none.loadBytes(null);
+		var empty = new Loader();
+		var emptyLog = eventsOf(empty);
+		empty.loadBytes(new ByteArray());
+		wait(async, function()
+		{
+			Assert.equals("ioError", [for (text in noneLog) text.split(" ")[0]].join(","));
+			Assert.equals("ioError", [for (text in emptyLog) text.split(" ")[0]].join(","));
+			Assert.isNull(none.content);
+			Assert.isNull(empty.content);
+		});
+	}
+	#end
+
+	@:timeout(10000)
+	public function test_loadBytes_afterError(async:Async):Void
+	{
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes("no picture");
+		var png = picture();
+		var loader = new Loader();
+		var log = eventsOf(loader);
+		loader.loadBytes(bytes);
+		loader.loadBytes(png);
+		wait(async, function()
+		{
+			// Flash and browsers dispatch the error from loadBytes() itself, others later, when it does not count any more
+			var expected = ["progress 0/10", "progress 10/10"];
+			#if (flash || js)
+			expected.push("ioError 2124");
+			#end
+			Assert.equals(expected.concat(eventsOfBytes(png.length, "4x3")).join(","), log.join(","));
+			Assert.notNull(loader.content);
+		});
+	}
+
 	@:timeout(10000)
 	public function test_loadBytes_twice(async:Async):Void
 	{
@@ -177,6 +225,14 @@ class LoaderEventsTest extends Test
 		});
 		nested.loadBytes(small);
 
+		var late = new Loader();
+		var lateLog = eventsOf(late);
+		late.contentLoaderInfo.addEventListener(ProgressEvent.PROGRESS, function(_)
+		{
+			if (lateLog.length == 2) late.loadBytes(large);
+		});
+		late.loadBytes(small);
+
 		// unload() does not end what is still being read
 		var unloaded = new Loader();
 		unloaded.loadBytes(small);
@@ -188,6 +244,14 @@ class LoaderEventsTest extends Test
 			Assert.equals(expected.join(","), log.join(","));
 			Assert.equals(1, loader.numChildren);
 
+			Assert.equals(expected.join(","), lateLog.join(","));
+			Assert.equals(1, late.numChildren);
+
+			#if !flash
+			// Flash goes on with the progress of the first ones, and gives 161 of 88 bytes
+			expected.splice(1, 1);
+			Assert.equals(expected.join(","), nestedLog.join(","));
+			#end
 			Assert.equals(1, [for (text in nestedLog) if (text.indexOf("init") == 0) text].length);
 			Assert.equals(1, [for (text in nestedLog) if (text.indexOf("complete") == 0) text].length);
 			Assert.equals(30, nested.contentLoaderInfo.width);
@@ -268,6 +332,12 @@ class LoaderEventsTest extends Test
 		twice.load(new URLRequest(urlOf(smallFile)));
 		twice.load(new URLRequest(urlOf(largeFile)));
 
+		// a file has the type of its content, whatever its name is
+		var namedFile = write("named.jpg", small);
+		var named = new Loader();
+		var namedLog = eventsOf(named);
+		named.load(new URLRequest(urlOf(namedFile)));
+
 		wait(async, function()
 		{
 			Assert.equals("open 0/0", log[0]);
@@ -281,6 +351,10 @@ class LoaderEventsTest extends Test
 			Assert.equals(-1, twiceLog.indexOf("unload 0/0"));
 			Assert.equals(1, twice.numChildren);
 
+			Assert.equals(eventsOfBytes(small.length, "4x3").pop(), namedLog.pop());
+			Assert.equals("image/png", named.contentLoaderInfo.contentType);
+
+			namedFile.parent.deleteDirectory(true);
 			smallFile.parent.deleteDirectory(true);
 			largeFile.parent.deleteDirectory(true);
 		});
