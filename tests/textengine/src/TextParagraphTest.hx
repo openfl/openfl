@@ -288,6 +288,10 @@ class TextParagraphTest extends Test
 		style.field = composer.field = true;
 		var paragraph = new TextParagraph([0x69, 0x20, 0x20, 0x20, 0x20, 9], [style], [0], 0);
 		Assert.equals(5, composer.compose(paragraph, 0, paragraph.atomWidths[0] + 1, true).endAtom);
+		// and has no width in a line that does not begin at the margin
+		composer.tabOffset = 7;
+		var line = composer.compose(paragraph, 0, 1000, true);
+		Assert.floatEquals(0, line.atomWidths[5]);
 	}
 
 	// What takes no room, whatever a font has for it

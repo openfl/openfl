@@ -98,6 +98,9 @@ class TextFieldLayoutTest extends Test
 			2, 10.55, 18.6, null, 2, 9.85, 18.85, 27.4, 31, 37.55, 46.4, 55.4, 61.7, 65.3, 73.15, 85.2, 93.05
 		], layout);
 		near(141.55, layout.textWidth);
+		var bounds = layout.getCharBoundaries(45);
+		near(59, bounds.y);
+		near(19, bounds.height);
 		near(76, layout.textHeight);
 	}
 

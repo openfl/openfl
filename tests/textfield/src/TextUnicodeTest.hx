@@ -166,6 +166,8 @@ class TextUnicodeTest extends Test
 		levels("11121", ["\\u05D0", " (a)"], 1);
 		levels("11111", ["\\u05D0", " (", "\\u05D1", ")"], 0);
 		levels("010000", ["(", "\\u05D0", " b) "], 0);
+		// the outer ones first, as they are what is before the inner ones
+		levels("10010000", ["\\u05D0", "(", "[", "\\u05D0", "]", "a", ")", " "], 0);
 	}
 
 	public function test_getLevels_oneScript()

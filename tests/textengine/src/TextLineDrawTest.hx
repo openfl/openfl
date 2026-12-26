@@ -240,6 +240,14 @@ class TextLineDrawTest extends EngineTest
 		var shifted = format(60);
 		shifted.baselineShift = -40;
 		assertInk([62, 67, 122, 150], draw(make(new GroupElement(list([new TextElement("H", shifted), new TextElement("H", format(20))]))), 60, 150));
+		shifted = format(60);
+		shifted.baselineShift = 40;
+		assertInk([60, 39, 132, 128], draw(make(new TextElement("\u1EA8g\u0328", shifted)), 60, 60));
+		var block = new TextBlock(new TextElement("\u1EA8g\u0328", format(60)));
+		block.baselineZero = TextBaseline.ASCENT;
+		assertInk([60, 63, 132, 152], draw(block.createTextLine(), 60, 60));
+		block.baselineZero = TextBaseline.DESCENT;
+		assertInk([60, 71, 132, 161], draw(block.createTextLine(), 60, 150));
 
 		#if !flash
 		// one that cannot be placed is not drawn, but the others are. AIR 32 cuts it off at the top of the line
@@ -293,6 +301,14 @@ class TextLineDrawTest extends EngineTest
 		var tracked = format();
 		tracked.trackingRight = 20;
 		assertInk([22, 31, 102, 60], draw(make(new TextElement("HH", tracked))));
+		tracked = format();
+		tracked.trackingLeft = 20;
+		assertInk([22, 31, 102, 60], draw(make(new TextElement("HH", tracked))));
+		// kerning
+		assertInk([20, 43, 124, 100], draw(make(new TextElement("AV", format(80))), 20, 100));
+		assertInk([20, 43, 124, 100], draw(make(new TextElement("VA", format(80))), 20, 100));
+		// and from right to left, on a line that is not the last one
+		assertInk([20, 43, 174, 100], draw(new TextBlock(new TextElement("\u202EAVAVAV", format(80))).createTextLine(null, 148), 20, 100));
 	}
 
 	public function test_emptyLines()
