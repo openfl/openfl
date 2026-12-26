@@ -38,6 +38,7 @@ Changelog
 - Improved performance of `Vector` iterators, `EventDispatcher`, `Graphics`, `Socket`, and vertex and index buffer uploads by reducing allocations.
 - Improved performance of growing a `ByteArray` on Neko target.
 - Fixed `Event.INVOKE` not being dispatched when a listener was added after the first frame.
+- Fixed native applications crashing with Lime 8.4 when the system can open no window for them. They end with a message that says why.
 - Fixed `sandboxType` on `Security` to return `APPLICATION` on native targets, and `REMOTE` or `LOCAL_WITH_FILE` on HTML5 target.
 - Fixed `exactSettings` on `Security` to be `true` by default, as documented.
 - Fixed `loaderInfo` of content loaded by `Loader` to be the `contentLoaderInfo` of the `Loader` instead of the application's.
