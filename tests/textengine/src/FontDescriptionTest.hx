@@ -172,6 +172,33 @@ class FontDescriptionTest extends EngineTest
 		}
 	}
 
+	#if (js && html5)
+	@:timeout(5000)
+	@:access(openfl.text.Font)
+	@:access(openfl.text.engine._internal.EngineFont)
+	public function test_fontOfTheProgramInABrowser(async:utest.Async)
+	{
+		// the browser draws text with it, but it is none of the device
+		var name = "OwnFontOfTheProgram";
+		var fonts = openfl.text.Font.__registeredFonts.copy();
+		var face = new js.html.FontFace(name, "local('Arial'), local('Liberation Sans'), local('DejaVu Sans')");
+		untyped js.Browser.document.fonts.add(face);
+		var check = function(isLoaded:Bool)
+		{
+			openfl.text.Font.registerFont(new openfl.text.Font(name));
+			Assert.equals(isLoaded, openfl.text.engine._internal.EngineFont.__isDrawn(name));
+			for (weight in [FontWeight.NORMAL, FontWeight.BOLD])
+			{
+				Assert.isFalse(FontDescription.isDeviceFontCompatible(name, weight, FontPosture.NORMAL));
+				Assert.isFalse(FontDescription.isDeviceFontCompatible(name, weight, FontPosture.ITALIC));
+			}
+			openfl.text.Font.__registeredFonts = fonts;
+			async.done();
+		}
+		face.load().then(function(_) check(true), function(_) check(false));
+	}
+	#end
+
 	#if (flash || lime_cffi)
 	public function test_metricsOfAFontOfTheDevice()
 	{

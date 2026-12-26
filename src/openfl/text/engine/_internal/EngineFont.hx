@@ -48,25 +48,25 @@ class EngineFont
 	}
 
 	/**
-		Whether the device has a font of this name. As in AIR 32, one without a bold or an
-		italic face counts too, since such a face can be made from it.
+		Whether the device has a font of this name. As in AIR 32, the style does not matter,
+		since a bold or an italic face can be made from any other.
 	**/
-	public static function hasDevice(name:String, bold:Bool, italic:Bool):Bool
+	public static function hasDevice(name:String):Bool
 	{
 		// AIR on Windows takes any font for the empty name, but none for its own names
 		if (name == "") return true;
 		if (name == "_sans" || name == "_serif" || name == "_typewriter") return false;
 
-		var key = (bold ? "b" : "-") + (italic ? "i" : "-") + name;
-		var has = __device.get(key);
+		var has = __device.get(name);
 		if (has == null)
 		{
 			#if (js && html5)
-			has = !hasEmbedded(name, bold, italic) && __isDrawn(name);
+			// a browser draws the fonts of the program too
+			has = !__isRegistered(name) && __isDrawn(name);
 			#else
-			has = TextFace.__findSystem(name, bold, italic) != null;
+			has = TextFace.__findSystem(name, false, false) != null;
 			#end
-			__device.set(key, has);
+			__device.set(name, has);
 		}
 		return has;
 	}
@@ -112,7 +112,7 @@ class EngineFont
 			if (description.__fontLookup == EMBEDDED_CFF) continue;
 
 			var generic = name == "_sans" || name == "_serif" || name == "_typewriter";
-			if (generic || (name != "" && hasDevice(name, bold, italic))) return TextFace.find(name, bold, italic, false);
+			if (generic || (name != "" && hasDevice(name))) return TextFace.find(name, bold, italic, false);
 		}
 		return null;
 	}
@@ -151,6 +151,15 @@ class EngineFont
 			var width = context.measureText("mmmiiiWWW...").width;
 			context.font = "100px " + family + other;
 			if (context.measureText("mmmiiiWWW...").width != width) return true;
+		}
+		return false;
+	}
+
+	@:noCompletion private static function __isRegistered(name:String):Bool
+	{
+		for (font in Font.__registeredFonts)
+		{
+			if (__getName(font, name) != null) return true;
 		}
 		return false;
 	}
