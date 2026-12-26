@@ -88,6 +88,7 @@ class VertexBuffer3D
 	public function dispose():Void
 	{
 		var gl = __context.gl;
+		__context.__removeGLVertexBuffer(this);
 		gl.deleteBuffer(__id);
 		__glBufferSize = -1;
 		__isDisposed = true;

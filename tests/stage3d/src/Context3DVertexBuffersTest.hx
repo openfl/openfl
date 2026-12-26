@@ -266,6 +266,23 @@ class Context3DVertexBuffersTest extends Test
 		}
 	}
 
+	#if !flash
+	// Names the step, as macOS reports errors that no other system does
+	private function assertNoGLError(step:String):Void
+	{
+		var error:Int = contexts[0].gl.getError();
+		Assert.equals(0, error, "OpenGL has the error " + error + " after " + step);
+	}
+
+	private function getEnabledInputs():Array<Bool>
+	{
+		var gl = contexts[0].gl;
+		// Lime gives an Int on native targets
+		var values:Array<Dynamic> = [for (i in 0...4) gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_ENABLED)];
+		return [for (value in values) value == true || value == 1];
+	}
+	#end
+
 	public function test_disposedAndRemoved()
 	{
 		#if !flash
@@ -282,21 +299,32 @@ class Context3DVertexBuffersTest extends Test
 		Assert.equals("00FF00 000000", draw(0));
 		context.present();
 		while (gl.getError() != 0) {}
+		var stage = Lib.current.stage;
+		stage.__render(stage.window.context);
+		assertNoGLError("an empty display list");
+		drawStage();
+		assertNoGLError("the display list");
+		Assert.equals("00FF00 000000", draw(0));
+		assertNoGLError("the Stage3D");
+		Assert.same([true, true, true, false], getEnabledInputs());
+
+		// OpenGL does not keep an input with a buffer that is gone
 		disposed.dispose();
+		assertNoGLError("dispose()");
+		Assert.same([true, true, false, false], getEnabledInputs());
+		context.present();
 
 		// the display list is still drawn while the buffer that is gone is set
-		var stageContext = Lib.current.stage.context3D;
+		var stageContext = stage.context3D;
 		Assert.notEquals(context, stageContext);
 		drawStage();
-		Assert.equals(0, gl.getError());
+		assertNoGLError("the display list without the buffer");
 		Assert.isNull(@:privateAccess stageContext.__contextState.__vertexBuffers[2]);
 
 		// a buffer that is gone is not set again, and neither is one that was taken away
 		Assert.equals("00FF00 000000", draw(0));
-		Assert.equals(0, gl.getError());
-		// Lime gives an Int on native targets
-		var enabled:Array<Dynamic> = [for (i in 0...4) gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_ENABLED)];
-		Assert.same([true, true, false, false], [for (value in enabled) value == true || value == 1]);
+		assertNoGLError("the Stage3D without the buffer");
+		Assert.same([true, true, false, false], getEnabledInputs());
 		#else
 		Assert.pass();
 		#end

@@ -2229,6 +2229,17 @@ import lime.math.Vector2;
 		}
 	}
 
+	// Turns off the inputs of OpenGL that still read a buffer which is about to be deleted
+	@:noCompletion private function __removeGLVertexBuffer(buffer:VertexBuffer3D):Void
+	{
+		var buffers = __contextState.__vertexBuffers;
+
+		for (i in 0...buffers.length)
+		{
+			if (buffers[i] == buffer) __setGLVertexBuffer(i, null, 0, null);
+		}
+	}
+
 	@:noCompletion private function __bindGLArrayBuffer(buffer:GLBuffer):Void
 	{
 		if (#if openfl_disable_context_cache true #else __contextState.__currentGLArrayBuffer != buffer #end)
