@@ -192,6 +192,13 @@ class FontDescriptionTest extends EngineTest
 				Assert.isFalse(FontDescription.isDeviceFontCompatible(name, weight, FontPosture.NORMAL));
 				Assert.isFalse(FontDescription.isDeviceFontCompatible(name, weight, FontPosture.ITALIC));
 			}
+			// and it hides no font of the device
+			openfl.text.engine._internal.EngineFont.__device = new Map();
+			for (other in ["Arial", "Liberation Sans", "DejaVu Sans"])
+			{
+				Assert.equals(openfl.text.engine._internal.EngineFont.__isDrawn(other),
+					FontDescription.isDeviceFontCompatible(other, FontWeight.NORMAL, FontPosture.NORMAL));
+			}
 			openfl.text.Font.__registeredFonts = fonts;
 			async.done();
 		}
