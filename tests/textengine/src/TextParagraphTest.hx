@@ -106,6 +106,10 @@ class TextParagraphTest extends Test
 		}
 
 		check("0t 1t", ["61 62"]);
+		// a mark does not go with a tab or a line end
+		check("0t 1b 2t 3t", ["61 9 301 62"]);
+		for (end in ["A", "B", "C", "D", "85", "2028", "2029"]) check("0t 1e 2t 3t", ["61 " + end + " 301 62"]);
+		check("0t 1e 3t", ["61 D A 301"]);
 		// pairs, with marks that are pairs too
 		check("0t 2t", ["D83D DE00 61"]);
 		check("0t 3t", ["D800 DC00 301 61"]);
@@ -277,6 +281,13 @@ class TextParagraphTest extends Test
 			var line = new TextComposer().compose(new TextParagraph([0x69, 9, 0x61], [style], [0], 0), 0, 1000, false);
 			Assert.equals(tab == 0 ? line.xs[1] : tab, line.xs[2]);
 		}
+
+		// in a TextField it is a part of the word after it, and goes to the next line with it if the spaces before it go past the end
+		var style = new TextStyle(TextFace.find("_serif", false, false, false), 20), composer = new TextComposer();
+		style.defaultTab = 0;
+		style.field = composer.field = true;
+		var paragraph = new TextParagraph([0x69, 0x20, 0x20, 0x20, 0x20, 9], [style], [0], 0);
+		Assert.equals(5, composer.compose(paragraph, 0, paragraph.atomWidths[0] + 1, true).endAtom);
 	}
 
 	// What takes no room, whatever a font has for it

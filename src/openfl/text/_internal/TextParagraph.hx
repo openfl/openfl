@@ -198,7 +198,7 @@ class TextParagraph
 			else if (TextUnicode.isSpace(codePoint)) kind = WHITE;
 
 			// to a TextField a mark is one more letter
-			if (kind != LINE_END && kind != TAB && !styles[style].field)
+			if (!styles[style].field)
 			{
 				while (next < styleEnd && !TextBreaks.isAtomStart(units, next)) next++;
 			}
