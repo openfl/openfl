@@ -491,6 +491,78 @@ class BitmapDataTest extends Test
 	}
 	#end
 
+	#if !(js && html5 && openfl_power_of_two)
+	@Ignored
+	#end
+	public function test_textureWithPowerOfTwo()
+	{
+		#if (js && html5 && openfl_power_of_two)
+		// with this define, textures have sizes that are powers of two, and an image that has one is taken as it is
+		var context = openfl.Lib.current.stage != null ? openfl.Lib.current.stage.context3D : null;
+		if (context == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		for (size in [[64, 32, 64, 32, 0], [65, 32, 128, 32, 1], [64, 33, 64, 64, 1]])
+		{
+			var bitmapData = new BitmapData(size[0], size[1], true, 0xFFFF0000);
+			var image:Dynamic = bitmapData.image;
+			var clone:Dynamic = image.clone;
+			var clones = 0;
+			image.clone = function():Dynamic
+			{
+				clones++;
+				return Reflect.callMethod(image, clone, []);
+			};
+			bitmapData.getTexture(context);
+			Assert.equals(size[4], clones, "clones of " + size);
+			Assert.equals(size[2], @:privateAccess bitmapData.__textureWidth);
+			Assert.equals(size[3], @:privateAccess bitmapData.__textureHeight);
+			Assert.equals(size[0], bitmapData.width);
+		}
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_drawWithCacheAsBitmapMatrix()
+	{
+		// cacheAsBitmapMatrix is how the bitmap is made, and not where it is drawn. AIR 32 gives the same for each.
+		#if !flash
+		for (matrix in [null, new Matrix(), new Matrix(2, 0, 0, 2), new Matrix(1, 0, 0, 1, 7, 3), new Matrix(0, 1, -1, 0), new Matrix(0.5, 0, 0, 2)])
+		{
+			var root = new Sprite();
+			var holder = new Sprite();
+			holder.x = 10;
+			holder.y = 20;
+			holder.scaleX = holder.scaleY = 0.25;
+			root.addChild(holder);
+			var shape = new Shape();
+			shape.graphics.beginFill(0xFF0000);
+			shape.graphics.drawRect(100, 40, 80, 80);
+			shape.x = 20;
+			shape.y = 8;
+			shape.cacheAsBitmap = true;
+			shape.cacheAsBitmapMatrix = matrix;
+			holder.addChild(shape);
+
+			// where it is made, and when it moves after that
+			for (moved in [0, 4])
+			{
+				holder.x = 10 + moved;
+				var bitmapData = new BitmapData(100, 100, true, 0);
+				bitmapData.draw(root);
+				Assert.equals(new Rectangle(40 + moved, 32, 20, 20).toString(), bitmapData.getColorBoundsRect(0xFF000000, 0, false).toString(),
+					matrix + ", moved by " + moved);
+				Assert.equals(hex(0xFFFF0000), hex(bitmapData.getPixel32(50 + moved, 42)));
+			}
+		}
+		#end
+	}
+
 	#if flash
 	@Ignored
 	#end
@@ -519,6 +591,31 @@ class BitmapDataTest extends Test
 		filtered.draw(container);
 		Assert.equals(hex(0xFFFF0000), hex(filtered.getPixel32(25, 10)));
 		Assert.equals(hex(0), hex(filtered.getPixel32(5, 10)));
+
+		// also when it is scaled or rotated, by itself or by its parent
+		var transforms = [new Matrix(2, 0, 0, 2), new Matrix(0.5, 0, 0, 3), new Matrix(0, 1, -1, 0, 40, 0), new Matrix(-1, 0, 0, 1, 60, 0), new Matrix(2, 0, 0, 2, 6, 9)];
+		for (transform in transforms)
+		{
+			for (ofParent in [false, true])
+			{
+				container.transform.matrix = ofParent ? transform : new Matrix();
+				textField.transform.matrix = ofParent ? new Matrix() : transform;
+
+				function getBounds(filters:Array<openfl.filters.BitmapFilter>):String
+				{
+					textField.filters = filters;
+					var root = new Sprite();
+					root.addChild(container);
+					var bitmapData = new BitmapData(80, 80, true, 0);
+					bitmapData.draw(root);
+					return bitmapData.getColorBoundsRect(0xFFFF0000, 0xFFFF0000, true).toString();
+				}
+
+				var expected = getBounds([]);
+				Assert.notEquals(new Rectangle().toString(), expected);
+				Assert.equals(expected, getBounds([new GlowFilter(0, 0, 0, 0)]), transform + (ofParent ? " of the parent" : ""));
+			}
+		}
 		#end
 	}
 
@@ -598,6 +695,147 @@ class BitmapDataTest extends Test
 			bitmapData.draw(bar);
 			Assert.equals(hex(0xFF0000FF), hex(bitmapData.getPixel32(30, 5)), "scale " + scale);
 		}
+	}
+
+	public function test_drawWithoutTheColorTransformOfTheSource()
+	{
+		// AIR 32 gives these pixels: the color transform and the alpha of the source and of its parents do not
+		// apply, also when a part of them is 0, while those of its children and the one given to draw() do
+		var parent = new Sprite();
+		parent.x = 3;
+		var source = new Sprite();
+		source.x = 7;
+		parent.addChild(source);
+		var changed = new Shape();
+		changed.graphics.beginFill(0x4080C0);
+		changed.graphics.drawRect(0, 0, 5, 5);
+		changed.transform.colorTransform = new ColorTransform(0.5, 1, 1, 1);
+		source.addChild(changed);
+		var plain = new Shape();
+		plain.graphics.beginFill(0x4080C0);
+		plain.graphics.drawRect(5, 0, 5, 5);
+		source.addChild(plain);
+
+		function drawn(source:DisplayObject, colorTransform:ColorTransform = null, matrix:Matrix = null):String
+		{
+			var bitmapData = new BitmapData(20, 10, true, 0);
+			bitmapData.draw(source, matrix, colorTransform);
+			return [for (x in [1, 6, 12, 16]) hex(bitmapData.getPixel32(x, 1))].join(" ");
+		}
+
+		Assert.equals("FF2080C0 FF4080C0 00000000 00000000", drawn(source));
+		source.transform.colorTransform = new ColorTransform(0, 0, 0, 1, 255);
+		Assert.equals("FF2080C0 FF4080C0 00000000 00000000", drawn(source));
+		// drawn as a child, it has its color transform
+		Assert.equals("00000000 00000000 FFFF0000 FFFF0000", drawn(parent));
+
+		parent.transform.colorTransform = new ColorTransform(0, 1, 1, 0.5);
+		source.alpha = 0;
+		Assert.equals("FF2080C0 FF4080C0 00000000 00000000", drawn(source));
+		Assert.equals("FF2000C0 FF4000C0 00000000 00000000", drawn(source, new ColorTransform(1, 0, 1)));
+		Assert.equals("FF20A0C0 FF40A0C0 00000000 00000000", drawn(source, new ColorTransform(1, 1, 1, 1, 0, 0x20)));
+		Assert.equals("00000000 FF2000C0 FF4000C0 00000000", drawn(source, new ColorTransform(1, 0, 1), new Matrix(1, 0, 0, 1, 6, 0)));
+		Assert.equals(0.0, source.alpha);
+
+		source.alpha = 1;
+		source.filters = [new GlowFilter(0, 0, 0, 0)];
+		Assert.equals("FF2080C0 FF4080C0 00000000 00000000", drawn(source));
+		source.filters = [];
+		source.cacheAsBitmap = true;
+		Assert.equals("FF2080C0 FF4080C0 00000000 00000000", drawn(source));
+
+		var bitmap = new Bitmap(new BitmapData(5, 5, false, 0x4080C0));
+		bitmap.transform.colorTransform = new ColorTransform(0, 0, 0, 0.5, 255);
+		Assert.equals("FF4080C0 00000000 00000000 00000000", drawn(bitmap));
+		bitmap.alpha = 0;
+		Assert.equals("FF4080C0 00000000 00000000 00000000", drawn(bitmap));
+	}
+
+	public function test_drawAtTheSamePlaceWithAColorTransform()
+	{
+		// a color transform that changes nothing changes no pixel either, whatever the source and its place are
+		var shape = new Sprite();
+		shape.graphics.lineStyle(3, 0x00FF00);
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(-4, -3, 9, 8);
+
+		var scrolled = new Sprite();
+		scrolled.graphics.beginFill(0xFF0000);
+		scrolled.graphics.drawRect(0, 0, 8, 8);
+		scrolled.graphics.beginFill(0x00FF00);
+		scrolled.graphics.drawRect(8, 0, 8, 8);
+		scrolled.scrollRect = new Rectangle(6, 1, 6, 6);
+
+		var bitmap = new Bitmap(new BitmapData(6, 5, false, 0x4080C0));
+
+		var sources:Array<DisplayObject> = [shape, scrolled, bitmap];
+
+		#if !flash
+		// as SWF text, whose bounds do not begin at 0
+		var textField = new openfl.text.TextField();
+		textField.background = true;
+		textField.width = 10;
+		textField.height = 10;
+		@:privateAccess textField.__offsetX = 5;
+		@:privateAccess textField.__offsetY = 2;
+		sources.push(textField);
+
+		var tilemap = new Tilemap(6, 6, new openfl.display.Tileset(new BitmapData(4, 4, false, 0x4080C0)));
+		@:privateAccess tilemap.__tileset.addRect(new Rectangle(0, 0, 4, 4));
+		tilemap.addTile(new openfl.display.Tile(0, 1, 1));
+		sources.push(tilemap);
+		#end
+
+		var parent = new Sprite();
+		for (i in 0...sources.length)
+		{
+			var source = sources[i];
+			source.x = 7;
+			source.y = 5;
+			parent.addChild(source);
+			for (matrix in [null, new Matrix(1, 0, 0, 1, 5, 6), new Matrix(2, 0, 0, 2, 9, 9)])
+			{
+				var expected = new BitmapData(40, 40, true, 0);
+				expected.draw(source, matrix);
+				var bitmapData = new BitmapData(40, 40, true, 0);
+				bitmapData.draw(source, matrix, new ColorTransform());
+				Assert.isTrue(expected.getColorBoundsRect(0xFFFFFFFF, 0, false).width > 0);
+				Assert.isTrue(expected.compare(bitmapData) == 0, "source " + i + ", matrix " + matrix);
+			}
+		}
+
+		// AIR 32 draws what is in the scroll rect at 0, 0
+		var bitmapData = new BitmapData(20, 20, true, 0);
+		bitmapData.draw(scrolled, null, new ColorTransform(1, 1, 1, 1, 0, 0, 0x80));
+		Assert.equals("FFFF0080 FF00FF80 FF00FF80 00000000", [for (x in [1, 2, 5, 6]) hex(bitmapData.getPixel32(x, 1))].join(" "));
+	}
+
+	public function test_drawFilteredWithAColorTransform()
+	{
+		// AIR 32 gives these pixels: a color transform changes the shadow too, and everything only once
+		var parent = new Sprite();
+		var shape = new Shape();
+		shape.graphics.beginFill(0x4080C0);
+		shape.graphics.drawRect(4, 4, 5, 5);
+		shape.filters = [new DropShadowFilter(3, 0, 0x00FF00, 1, 0, 0, 1, 1)];
+		parent.addChild(shape);
+		var half = new ColorTransform(0.5, 0.5, 0.5);
+
+		function drawn(source:DisplayObject, colorTransform:ColorTransform = null, clipRect:Rectangle = null):String
+		{
+			var bitmapData = new BitmapData(20, 20, true, 0);
+			bitmapData.draw(source, null, colorTransform, null, clipRect);
+			return [for (x in [3, 4, 8, 9, 11, 12]) hex(bitmapData.getPixel32(x, 6))].join(" ");
+		}
+
+		Assert.equals("00000000 FF4080C0 FF4080C0 FF00FF00 FF00FF00 00000000", drawn(parent));
+		Assert.equals("00000000 FF204060 FF204060 FF007F00 FF007F00 00000000", drawn(shape, half));
+		Assert.equals("00000000 00000000 FF204060 FF007F00 00000000 00000000", drawn(shape, half, new Rectangle(6, 5, 4, 2)));
+		Assert.equals("00000000 00000000 00000000 00000000 00000000 00000000", drawn(shape, half, new Rectangle(30, 5, 4, 2)));
+		shape.transform.colorTransform = half;
+		Assert.equals("00000000 FF204060 FF204060 FF007F00 FF007F00 00000000", drawn(parent));
+		Assert.equals("00000000 FF4080C0 FF4080C0 FF00FF00 FF00FF00 00000000", drawn(shape));
+		Assert.equals("00000000 FF204060 FF204060 FF007F00 FF007F00 00000000", drawn(shape, half));
 	}
 
 	#if flash

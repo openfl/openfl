@@ -357,6 +357,72 @@ class AsyncTextureUploadTest extends Test
 		]);
 	}
 
+	#if !flash
+	@:access(openfl.display3D.textures.TextureBase)
+	@:access(openfl.display3D.Context3D)
+	#end
+	public function test_colorsWithoutBGRA():Void
+	{
+		if (skip()) return;
+
+		#if !flash
+		// as on a device whose OpenGL takes RGBA only, which a browser always does
+		var supportsBGRA = TextureBase.__supportsBGRA;
+		var format = TextureBase.__textureFormat;
+		var internalFormat = TextureBase.__textureInternalFormat;
+		TextureBase.__supportsBGRA = false;
+		TextureBase.__textureFormat = TextureBase.__textureInternalFormat = context.gl.RGBA;
+		// another size, as it keeps its texture else
+		context.configureBackBuffer(32, 32, 0, true);
+		context.configureBackBuffer(64, 64, 0, true);
+		Assert.equals(context.gl.RGBA, context.__backBufferTexture.__format);
+		#end
+
+		// A color that is in no texture: if both the upload and the way back swapped red and blue, the rest would not show it
+		setup();
+		context.clear(1, 0, 0, 1);
+		var cleared = new BitmapData(64, 64, true, 0);
+		context.drawToBitmapData(cleared);
+		Assert.equals(0xFF0000, cleared.getPixel(6, 6));
+
+		var image = bitmap(RED);
+		image.fillRect(new Rectangle(0, 0, 4, 4), GREEN);
+		var plain = texture();
+		plain.uploadFromBitmapData(image);
+		Assert.equals("grrr", draw(plain));
+		var rectangle = rectangleTexture();
+		rectangle.uploadFromBitmapData(image);
+		Assert.equals("grrr", draw(rectangle));
+
+		#if (!js || !html5)
+		plain.uploadFromByteArray(pixels(RED), 0);
+		Assert.equals("rrrr", draw(plain));
+		rectangle.uploadFromByteArray(pixels(RED), 0);
+		Assert.equals("rrrr", draw(rectangle));
+		var bytes = pixels(GREEN, 1);
+		bytes.position = 4;
+		bytes.writeBytes(pixels(RED));
+		plain.uploadFromByteArray(bytes, 4);
+		Assert.equals("rrrr", draw(plain));
+		#end
+
+		#if !flash
+		// what the display list draws
+		Assert.equals("grrr", draw(image.getTexture(context)));
+		image.setPixel(6, 6, 0x00FF00);
+		image.fillRect(new Rectangle(4, 0, 4, 4), 0xFF000000);
+		Assert.equals("g.rg", draw(image.getTexture(context)));
+		Assert.equals(0x00FF00, image.getPixel(0, 0));
+		Assert.equals(0xFF0000, image.getPixel(0, 7));
+
+		TextureBase.__supportsBGRA = supportsBGRA;
+		TextureBase.__textureFormat = format;
+		TextureBase.__textureInternalFormat = internalFormat;
+		context.configureBackBuffer(32, 32, 0, true);
+		context.configureBackBuffer(64, 64, 0, true);
+		#end
+	}
+
 	public function test_errors():Void
 	{
 		if (skip()) return;

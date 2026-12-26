@@ -22,6 +22,63 @@ class ShaderTest extends Test
 	#end
 
 	#if !flash
+	public function test_precisionBehindExtensions()
+	{
+		function prepend(source:String):String
+		{
+			return @:privateAccess openfl.display3D.Program3D.__prependGLSource("P\n", source);
+		}
+
+		Assert.equals("P\nvoid main() {}", prepend("void main() {}"));
+		Assert.equals("P\n#define A\nvoid main() {}", prepend("#define A\nvoid main() {}"));
+		Assert.equals("P\n", prepend(""));
+		Assert.equals("#version 120\nP\nvoid main() {}", prepend("#version 120\nvoid main() {}"));
+		Assert.equals("\n\t#version 100\r\n\n  #  extension A : enable\nP\n\nvoid main() {}",
+			prepend("\n\t#version 100\r\n\n  #  extension A : enable\n\nvoid main() {}"));
+		Assert.equals("#extension A : enable\n#define B\n#extension C : enable\nP\nvoid main() {}",
+			prepend("#extension A : enable\n#define B\n#extension C : enable\nvoid main() {}"));
+		Assert.equals("#extension A : enable\nP\n", prepend("#extension A : enable"));
+
+		// in a condition, with others in it
+		Assert.equals("#ifdef A\n#if B\n#extension A : enable\n#endif\n#else\n#endif\nP\nvoid main() {}",
+			prepend("#ifdef A\n#if B\n#extension A : enable\n#endif\n#else\n#endif\nvoid main() {}"));
+		Assert.equals("#extension A : enable\nP\n#ifdef B\nfloat b;\n#endif", prepend("#extension A : enable\n#ifdef B\nfloat b;\n#endif"));
+		Assert.equals("P\n#ifdef A\n#extension A : enable\nfloat a;\n#endif", prepend("#ifdef A\n#extension A : enable\nfloat a;\n#endif"));
+
+		// comments may stand anywhere, and what is in them does not count
+		Assert.equals("// é #version\n/* a\n b */ #extension A : enable // c\nP\nvoid main() {}",
+			prepend("// é #version\n/* a\n b */ #extension A : enable // c\nvoid main() {}"));
+		Assert.equals("P\n/* #extension A : enable\n*/void main() {}", prepend("/* #extension A : enable\n*/void main() {}"));
+		Assert.equals("P\nvoid main() {}\n#extension A : enable", prepend("void main() {}\n#extension A : enable"));
+	}
+
+	public function test_versionAndExtensionInTheSource()
+	{
+		if (TestDrawing.skip()) return;
+
+		// a source may begin with them, as in a file of GLSL
+		var context = openfl.Lib.current.stage.context3D;
+		var isDesktop = @:privateAccess context.__context.type == OPENGL;
+		var start = "#version " + (isDesktop ? "120" : "100") + "\n#extension all : warn\n";
+		var shader = TestShaders.make("bitmap");
+		shader.glVertexSource = start + shader.glVertexSource;
+		shader.glFragmentSource = start + shader.glFragmentSource;
+		shader.data.bitmap.input = new openfl.display.BitmapData(8, 8, false, 0xFF0000);
+		var shape = new openfl.display.Shape();
+		shape.graphics.beginShaderFill(shader);
+		shape.graphics.drawRect(0, 0, 8, 8);
+		Assert.equals("FF00FF00", StringTools.hex(TestDrawing.draw(shape, 8, 8).getPixel32(4, 4), 8));
+
+		// and so may those of a program for Stage3D
+		var program = context.createProgram(GLSL);
+		program.uploadSources(start + "attribute vec4 position; void main(void) { gl_Position = position; }",
+			start + "void main(void) { gl_FragColor = vec4(1.0); }");
+		var gl = @:privateAccess context.gl;
+		var status:Dynamic = gl.getProgramParameter(@:privateAccess program.__glProgram, gl.LINK_STATUS);
+		Assert.isTrue(status == 1 || status == true);
+		program.dispose();
+	}
+
 	public function test_sourceFile()
 	{
 		var shader = new FileShader();

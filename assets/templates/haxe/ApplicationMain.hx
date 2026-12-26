@@ -64,6 +64,7 @@ class ApplicationMain
 			parameters: ::parameters::,
 			resizable: ::resizable::,
 			title: "::title::",
+			#if (lime >= "8.4.0") transparent: ::transparent::, #end
 			width: ::width::,
 			x: ::x::,
 			y: ::y::,

@@ -5,6 +5,11 @@
 	<haxelib name="utest"/>
 	<haxelib name="openfl" path="../.."/>
 	<assets path="assets" rename="." embed="false"/>
+	<!-- for WindowTest -->
+	<section unless="air">
+		<window borderless="true" transparent="true"/>
+		<define name="transparent_window"/>
+	</section>
 	<define name="integration"/>
 	<define name="openfl_unit_testing"/>
 </project>

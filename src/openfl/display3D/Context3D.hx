@@ -1220,7 +1220,7 @@ import lime.math.Vector2;
 			var data = new UInt8Array(backBufferWidth * backBufferHeight * 4);
 			gl.readPixels(0, 0, backBufferWidth, backBufferHeight, __backBufferTexture.__format, gl.UNSIGNED_BYTE, data);
 
-			var image = new Image(new ImageBuffer(data, backBufferWidth, backBufferHeight, 32, BGRA32));
+			var image = new Image(new ImageBuffer(data, backBufferWidth, backBufferHeight, 32, __backBufferTexture.__format == gl.RGBA ? RGBA32 : BGRA32));
 			destination.image.copyPixels(image, sourceRect, destVector);
 
 			if (cacheRenderToTexture != null)
@@ -2184,9 +2184,16 @@ import lime.math.Vector2;
 	{
 		if (index < 0) return;
 
-		__contextState.__vertexBuffers[index] = buffer;
+		__useVertexBuffers();
+		__state.__vertexBuffers[index] = buffer;
 		__inputFormats[index] = format;
 		__inputOffsets[index] = bufferOffset;
+		__setGLVertexBuffer(index, buffer, bufferOffset, format);
+	}
+
+	@:noCompletion private function __setGLVertexBuffer(index:Int, buffer:VertexBuffer3D, bufferOffset:Int, format:Context3DVertexBufferFormat):Void
+	{
+		__contextState.__vertexBuffers[index] = buffer;
 
 		if (buffer == null)
 		{
@@ -2335,7 +2342,7 @@ import lime.math.Vector2;
 
 		// The inputs of a GLSL program have no order of their own
 		var isFirst = __state.program.__format == AGAL;
-		var buffers = __contextState.__vertexBuffers;
+		var buffers = __state.__vertexBuffers;
 
 		for (i in 0...buffers.length)
 		{
@@ -2410,6 +2417,8 @@ import lime.math.Vector2;
 	@:noCompletion private function __flushGL():Void
 	{
 		__flushGLProgram();
+		// After the program, as the shader of the display list that ends there takes its inputs away
+		__useVertexBuffers();
 		__flushGLFramebuffer();
 		__flushGLViewport();
 
@@ -3193,6 +3202,27 @@ import lime.math.Vector2;
 		// macOS reads the input as in the draw before, until it is set again
 		if (buffer.__instancesPerElement > 0) setVertexBufferAt(index, buffer, __inputOffsets[index], __inputFormats[index]);
 		#end
+	}
+
+	// All contexts of a window share the vertex buffers that OpenGL has set, and so does the display list. A `Stage3D`
+	// keeps its own, as in Flash, so they are set again when another context has set any since. The display list sets
+	// all that it needs for each draw. What a `Stage3D` has left is taken away: WebGL draws nothing while an input that
+	// is in use has a buffer that was disposed.
+	@:noCompletion private function __useVertexBuffers():Void
+	{
+		if (__contextState.__vertexBuffersContext == this) return;
+		__contextState.__vertexBuffersContext = this;
+
+		var buffers = __state.__vertexBuffers;
+		var length = __contextState.__vertexBuffers.length;
+		if (length < buffers.length) length = buffers.length;
+
+		for (i in 0...length)
+		{
+			var buffer = (__stage3D != null && i < buffers.length) ? buffers[i] : null;
+			if (buffer != null && buffer.__isDisposed) buffer = null;
+			__setGLVertexBuffer(i, buffer, __inputOffsets[i], __inputFormats[i]);
+		}
 	}
 
 	// The number of vec4 that a shader can have as uniforms

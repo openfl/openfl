@@ -55,6 +55,7 @@ class VertexBuffer3D
 	@:noCompletion private var __glBufferSize:Int = -1;
 	@:noCompletion private var __id:GLBuffer;
 	@:noCompletion private var __instancesPerElement:Int;
+	@:noCompletion private var __isDisposed:Bool = false;
 	@:noCompletion private var __memoryUsage:Int;
 	@:noCompletion private var __numVertices:Int;
 	@:noCompletion private var __stride:Int;
@@ -89,6 +90,7 @@ class VertexBuffer3D
 		var gl = __context.gl;
 		gl.deleteBuffer(__id);
 		__glBufferSize = -1;
+		__isDisposed = true;
 
 		__context.__changeMemoryUsage(-__memoryUsage);
 		__memoryUsage = 0;

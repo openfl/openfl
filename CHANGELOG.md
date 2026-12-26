@@ -88,6 +88,8 @@ Changelog
 - Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.
 - Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.
 - Improved performance of `Graphics` by reducing allocations.
+- Improved performance of uploading bitmaps on HTML5 with `openfl_power_of_two` when their size is a power of two already.
+- Improved speed of code completion in projects that embed files with `@:bitmap` and `@:sound`, which were read and encoded for it.
 - Fixed `videoCodec` on `NetStream`, which was named `videoCode` by mistake. The old name still works, but is deprecated.
 - Fixed `close()` on `Loader`, which only logged that it is not implemented. It now ends the load in progress, without more events.
 - Fixed `unload()` on `Loader` doing nothing when the content arrived after an earlier `unload()`.
@@ -120,9 +122,19 @@ Changelog
 - Fixed `Program3D` with multiple GLSL samplers reading the same texture. Each sampler reads the texture with the number in its name. A program with only one sampler still reads texture `0`.
 - Fixed uploading a part of a `VertexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startVertex`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
+- Fixed `vsyncEnabled` on `Stage` having no effect on native targets (requires Lime 8.4). `VsyncStateChangeAvailabilityEvent` is dispatched too.
+- Fixed `<window transparent="true" />` in _project.xml_ having no effect on the first window (requires Lime 8.4). `NativeWindow.transparent` and `systemChrome` tell when it is transparent and borderless.
+- Fixed red and blue of bitmaps and textures being swapped on native targets where OpenGL doesn't have the BGRA extension, such as some Android emulators.
+- Fixed `Context3D` losing vertex buffers when the display list or another `Stage3D` is drawn. Like in Flash, they are kept until `setVertexBufferAt()` is called again, and don't need to be set in every frame. Disposing a `VertexBuffer3D` that is still set no longer stops WebGL from drawing the display list.
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
 - Fixed `BevelFilter` when it is accessed by the macro context.
+- Fixed `draw()` on `BitmapData` drawing nothing, or only black, when the source or one of its parents has a color transform with a multiplier of `0`, or an `alpha` of `0`. Neither applies to the source, like in Flash.
+- Fixed `colorTransform` parameter of `draw()` on `BitmapData`, which had no effect when rendered in hardware. When rendered in software, the source is no longer drawn at the wrong position, or without smooth edges when the matrix scales it.
+- Fixed color transform of a `DisplayObject` with a `GlowFilter`, `DropShadowFilter`, or another filter that keeps the object being applied twice when rendered in software.
+- Fixed place of a `TextField` from a SWF with a filter or `cacheAsBitmap` when it or its parents are scaled or rotated.
+- Fixed place and size of a `DisplayObject` with `cacheAsBitmapMatrix` when it or its parents are scaled or rotated.
 - Fixed `BitmapData.fromBytes()` and `BitmapData.loadFromBytes()` crashing with Lime versions before 8.2.3 when the `ByteArray` is empty.
+- Fixed `drawTriangles()`, `drawQuads()`, and `beginShaderFill()` on `Graphics` being rendered in software, without perspective or shader, after `draw()` on `BitmapData` until the graphics change.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
@@ -137,6 +149,7 @@ Changelog
 - Fixed height of the caret in `TextField`. It is that of the line that it is in, without its leading, instead of that of `defaultTextFormat`.
 - Fixed links to `event:` in `TextField` being opened by the browser too when the DOM renderer is used on HTML5.
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
+- Fixed `#version` and `#extension` in the GLSL sources of `Shader` and `Program3D`. The precision that OpenFL adds is placed after them.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed `readUTFBytes()` and `readUTF()` on `ByteArray` for characters that were encoded as surrogates, like Flash.

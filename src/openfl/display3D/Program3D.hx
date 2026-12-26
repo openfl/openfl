@@ -453,8 +453,8 @@ import lime.utils.BytePointer;
 			#endif
 			";
 
-		var vertex = prefix + vertexSource;
-		var fragment = prefix + fragmentSource;
+		var vertex = __prependGLSource(prefix, vertexSource);
+		var fragment = __prependGLSource(prefix, fragmentSource);
 
 		if (vertex == __glVertexSource && fragment == __glFragmentSource) return;
 
@@ -951,6 +951,55 @@ import lime.utils.BytePointer;
 			position = regex.matchedPos();
 			lastMatch = position.pos + position.len;
 		}
+	}
+
+	// Puts `prefix` before a source, but behind the lines with `#version` and `#extension` that it begins with, as GLSL
+	// has these before all else but comments, and behind an `#if` that they are in
+	@:noCompletion private static function __prependGLSource(prefix:String, source:String):String
+	{
+		if (source.indexOf("#version") == -1 && source.indexOf("#extension") == -1) return prefix + source;
+
+		// Spaces for the comments, so that positions stay the same
+		var directives = ~/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g.map(source, function(regex:EReg):String
+		{
+			return StringTools.rpad("", " ", regex.matched(0).length);
+		});
+
+		var position = 0, start = 0, depth = 0, isInside = false;
+
+		while (start < directives.length)
+		{
+			var end = directives.indexOf("\n", start) + 1;
+			if (end == 0) end = directives.length;
+			var line = StringTools.trim(directives.substring(start, end));
+			start = end;
+
+			if (line == "") continue;
+			if (line.charAt(0) != "#") break;
+			line = StringTools.ltrim(line.substr(1));
+
+			if (StringTools.startsWith(line, "version") || StringTools.startsWith(line, "extension"))
+			{
+				if (depth == 0) position = end;
+				else isInside = true;
+			}
+			else if (StringTools.startsWith(line, "if"))
+			{
+				depth++;
+			}
+			else if (StringTools.startsWith(line, "endif"))
+			{
+				depth--;
+				if (depth == 0 && isInside)
+				{
+					position = end;
+					isInside = false;
+				}
+			}
+		}
+
+		if (position == 0) return prefix + source;
+		return source.substr(0, position) + (source.charAt(position - 1) == "\n" ? "" : "\n") + prefix + source.substr(position);
 	}
 
 	@:noCompletion private function __setPositionScale(positionScale:Float32Array):Void

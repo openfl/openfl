@@ -603,16 +603,6 @@ class DisplayObjectRenderer extends EventDispatcher
 					displayObject.__cacheBitmapData3 = null;
 					displayObject.__cacheBitmapRenderer = null;
 
-					if (displayObject.__drawableType == TEXT_FIELD)
-					{
-						var textField:TextField = cast displayObject;
-						if (textField.__cacheBitmap != null)
-						{
-							textField.__cacheBitmap.__renderTransform.tx -= textField.__offsetX * pixelRatio;
-							textField.__cacheBitmap.__renderTransform.ty -= textField.__offsetY * pixelRatio;
-						}
-					}
-
 					return true;
 				}
 			}
@@ -651,7 +641,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					displayObject.__cacheBitmap.__renderTransform.tx = displayObject.__renderTransform.tx + offsetX;
 					displayObject.__cacheBitmap.__renderTransform.ty = displayObject.__renderTransform.ty + offsetY;
 				}
-				else if (bitmapMatrix == __cacheBitmapScaledMatrix)
+				else
 				{
 					// from the cache's pixels back through the matrix it was made with, then to the object's place
 					var inverse = Matrix.__pool.get();
@@ -663,16 +653,6 @@ class DisplayObjectRenderer extends EventDispatcher
 					displayObject.__cacheBitmap.__renderTransform.concat(inverse);
 					displayObject.__cacheBitmap.__renderTransform.concat(displayObject.__renderTransform);
 					Matrix.__pool.release(inverse);
-				}
-				else
-				{
-					displayObject.__cacheBitmap.__renderTransform.copyFrom(displayObject.__cacheBitmapMatrix);
-					displayObject.__cacheBitmap.__renderTransform.invert();
-					displayObject.__cacheBitmap.__renderTransform.concat(displayObject.__renderTransform);
-					displayObject.__cacheBitmap.__renderTransform.a *= 1 / pixelRatio;
-					displayObject.__cacheBitmap.__renderTransform.d *= 1 / pixelRatio;
-					displayObject.__cacheBitmap.__renderTransform.tx += offsetX;
-					displayObject.__cacheBitmap.__renderTransform.ty += offsetY;
 				}
 			}
 
@@ -1010,8 +990,8 @@ class DisplayObjectRenderer extends EventDispatcher
 
 							if (filter.__preserveObject)
 							{
-								lastBitmap.draw(bitmap3, null,
-									displayObject.__objectTransform != null ? displayObject.__objectTransform.__colorTransform : null);
+								// the color transform applies to all of it, filters included, and is applied below
+								lastBitmap.draw(bitmap3);
 							}
 							filter.__renderDirty = false;
 
@@ -1089,8 +1069,11 @@ class DisplayObjectRenderer extends EventDispatcher
 			var textField:TextField = cast displayObject;
 			if (textField.__cacheBitmap != null)
 			{
-				textField.__cacheBitmap.__renderTransform.tx -= textField.__offsetX;
-				textField.__cacheBitmap.__renderTransform.ty -= textField.__offsetY;
+				// The bitmap has the offset of the text in it, and so has the place of the text field, scaled and
+				// rotated with it
+				var renderTransform = textField.__renderTransform;
+				textField.__cacheBitmap.__renderTransform.tx -= textField.__offsetX * renderTransform.a + textField.__offsetY * renderTransform.c;
+				textField.__cacheBitmap.__renderTransform.ty -= textField.__offsetX * renderTransform.b + textField.__offsetY * renderTransform.d;
 			}
 		}
 

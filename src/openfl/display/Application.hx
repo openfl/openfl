@@ -113,6 +113,14 @@ class Application #if lime extends LimeApplication #end
 			#if (!flash && sys && (!flash_doc_gen || air_doc_gen))
 			var initOptions = new NativeWindowInitOptions();
 			initOptions.__window = cast __window;
+			if (Reflect.hasField(attributes, "transparent")
+				&& Reflect.field(attributes, "transparent") == true
+				&& Reflect.hasField(attributes, "borderless")
+				&& attributes.borderless)
+			{
+				initOptions.systemChrome = NONE;
+				initOptions.transparent = true;
+			}
 			new NativeWindow(initOptions);
 			#end
 		}

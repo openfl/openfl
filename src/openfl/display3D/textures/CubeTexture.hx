@@ -248,7 +248,7 @@ import openfl.utils.ByteArray;
 		var target = __sideToTarget(side);
 
 		__context.__bindGLTextureCubeMap(__textureID);
-		gl.texImage2D(target, miplevel, __internalFormat, size, size, 0, __format, gl.UNSIGNED_BYTE, data);
+		gl.texImage2D(target, miplevel, __internalFormat, size, size, 0, __format, gl.UNSIGNED_BYTE, __getPixels(data));
 		__context.__bindGLTextureCubeMap(null);
 		__setLevelMemory(miplevel, size * size * 4, side);
 

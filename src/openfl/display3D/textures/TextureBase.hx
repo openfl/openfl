@@ -15,7 +15,9 @@ import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.geom.Point;
 import openfl.utils.ByteArray;
+import openfl.utils._internal.ArrayBufferView;
 import openfl.utils._internal.Log;
+import openfl.utils._internal.UInt8Array;
 import haxe.Timer;
 #if lime
 import lime._internal.graphics.ImageCanvasUtil;
@@ -246,6 +248,31 @@ class TextureBase extends EventDispatcher
 		return image;
 	}
 	#end
+
+	// The pixels as OpenGL takes them: BGRA as in Flash, or with red and blue the other way around where it only has
+	// RGBA. A browser gets them as they are.
+	@:noCompletion private function __getPixels(data:ArrayBufferView):ArrayBufferView
+	{
+		#if (lime && (!js || !html5))
+		if (data == null || __supportsBGRA) return data;
+
+		var source = new UInt8Array(data.buffer, data.byteOffset, data.byteLength);
+		var pixels = new UInt8Array(data.byteLength);
+
+		for (i in 0...data.byteLength >> 2)
+		{
+			var position = i << 2;
+			pixels[position] = source[position + 2];
+			pixels[position + 1] = source[position + 1];
+			pixels[position + 2] = source[position];
+			pixels[position + 3] = source[position + 3];
+		}
+
+		return pixels;
+		#else
+		return data;
+		#end
+	}
 
 	@:noCompletion private function __getTexture():GLTexture
 	{
@@ -528,7 +555,8 @@ class TextureBase extends EventDispatcher
 			gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, format, gl.UNSIGNED_BYTE, image.src);
 		}
 		#else
-		gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, image.buffer.width, image.buffer.height, 0, format, gl.UNSIGNED_BYTE, image.data);
+		gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, image.buffer.width, image.buffer.height, 0, format, gl.UNSIGNED_BYTE,
+			image.format == BGRA32 ? __getPixels(image.data) : image.data);
 		#end
 
 		__context.__bindGLTexture2D(null);

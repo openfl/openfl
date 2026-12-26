@@ -14,6 +14,7 @@ class Tests
 		runner.addCase(new NoWindowTest());
 		runner.addCase(new PreloaderTest());
 		runner.addCase(new ClipboardRTFTest());
+		runner.addCase(new WindowTest());
 		Report.create(runner);
 		runner.run();
 	}

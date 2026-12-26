@@ -35,6 +35,7 @@ import openfl.events.TouchEvent;
 import openfl.events.TransformGestureEvent;
 import openfl.events.UncaughtErrorEvent;
 import openfl.events.UncaughtErrorEvents;
+import openfl.events.VsyncStateChangeAvailabilityEvent;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
@@ -922,14 +923,19 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	public var supportedOrientations(get, never):Vector<StageOrientation>;
 
 	/**
-		This represents current state of vsync of underlying graphics solution.
-		We can enable/disable vsync, so we would immediately render without
-		waiting for next VSYNC'ed state. Reading the property is valid at
-		anytime. However, setting the property is valid only after the
-		`VsyncStateChangeAvailabilityEvent` has fired.
+		Whether rendering waits for the vertical sync of the display. When it is
+		off, a frame is shown as soon as it is rendered, which can tear.
 
-		_OpenFL target support:_ Not currently supported, except when targeting
-		Flash or AIR. Setting the property has no effect.
+		In AIR, setting the property has no effect before the stage has dispatched
+		a `VsyncStateChangeAvailabilityEvent` whose `available` is `true`.
+		OpenFL doesn't need the event, but dispatches it too, after the first
+		frame that finds a listener for it.
+
+		_OpenFL target support:_ Native targets that render with OpenGL, on Lime
+		8.4 or newer. The setting is that of the application, so all of its
+		windows share it, and it starts with that of `<window vsync="true" />` in
+		_project.xml_. Elsewhere, setting the property has no effect. A browser
+		always waits for the display, so it is `true` on HTML5.
 	**/
 	public var vsyncEnabled(get, set):Bool;
 
@@ -1020,7 +1026,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __transparent:Bool;
 	@:noCompletion private var __uncaughtErrorEvents:UncaughtErrorEvents;
 	@:noCompletion private var __wasDirty:Bool;
-	@:noCompletion private var __vsyncEnabled:Bool = false;
+	@:noCompletion private var __vsyncAvailabilityDispatched:Bool = false;
+	@:noCompletion private var __vsyncListenerAdded:Bool = false;
 	@:noCompletion private var __wasFullscreen:Bool;
 	#if lime
 	@:noCompletion private var __gestures:GestureRecognizer;
@@ -1298,6 +1305,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		// What is known already is said once more, at the end of the frame
 		if (type == StageVideoAvailabilityEvent.STAGE_VIDEO_AVAILABILITY) __stageVideoListenerAdded = true;
+
+		// AIR says it once, after the first frame. That may be before there is a document class here
+		if (type == VsyncStateChangeAvailabilityEvent.VSYNC_STATE_CHANGE_AVAILABILITY
+			&& !__vsyncAvailabilityDispatched) __vsyncListenerAdded = true;
 	}
 
 	/**
@@ -2909,6 +2920,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		{
 			__stageVideoListenerAdded = false;
 			__dispatchStageVideoAvailability();
+		}
+
+		if (__vsyncListenerAdded)
+		{
+			__vsyncListenerAdded = false;
+			__vsyncAvailabilityDispatched = true;
+			__dispatchEvent(new VsyncStateChangeAvailabilityEvent(VsyncStateChangeAvailabilityEvent.VSYNC_STATE_CHANGE_AVAILABILITY, false, false,
+				__canChangeVsync()));
 		}
 
 		__renderable = true;
@@ -5194,15 +5213,36 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		throw new IllegalOperationError("Error #2071: The Stage class does not implement this property or method.", 2071);
 	}
 
+	@:noCompletion private function __canChangeVsync():Bool
+	{
+		#if ((lime >= "8.4.0") && (!js || !html5))
+		// Lime's setting has no effect on a window that is drawn in software
+		return window != null && context3D != null;
+		#else
+		return false;
+		#end
+	}
+
 	@:noCompletion private function get_vsyncEnabled():Bool
 	{
-		return __vsyncEnabled;
+		#if (js && html5)
+		return true;
+		#elseif (lime >= "8.4.0")
+		return window != null && window.vsyncMode != OFF;
+		#else
+		return false;
+		#end
 	}
 
 	@:noCompletion private function set_vsyncEnabled(value:Bool):Bool
 	{
-		// not available to change, so do nothing
-		return __vsyncEnabled;
+		#if ((lime >= "8.4.0") && (!js || !html5))
+		if (value != get_vsyncEnabled() && __canChangeVsync())
+		{
+			window.vsyncMode = value ? ON : OFF;
+		}
+		#end
+		return get_vsyncEnabled();
 	}
 
 	@:noCompletion private override function set_tabEnabled(value:Bool):Bool
