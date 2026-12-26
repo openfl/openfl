@@ -2442,7 +2442,7 @@ class TextField extends InteractiveObject
 	{
 		if (index <= 0 || index >= __text.length) return false;
 
-		#if (haxe4 && neko)
+		#if (neko || (cpp && !haxe4))
 		// The bytes of UTF-8
 		return (__text.charCodeAt(index) & 0xC0) == 0x80;
 		#else

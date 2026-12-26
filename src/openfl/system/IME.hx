@@ -202,7 +202,7 @@ import openfl.Vector;
 	{
 		if (units <= 0) return 0;
 
-		#if (haxe4 && neko)
+		#if (neko || (cpp && !haxe4))
 		// The string is in UTF-8, where 4 bytes stand for a surrogate pair
 		var i = 0;
 		while (i < text.length && units > 0)
