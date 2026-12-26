@@ -262,8 +262,6 @@ import lime.ui.Gamepad;
 	**/
 	public function stopCachingSamples():Void
 	{
-		if (__sampledControls == null) return;
-
 		Lib.current.removeEventListener(Event.ENTER_FRAME, __onEnterFrame);
 		__sampledControls = null;
 		__sampledValues = null;
