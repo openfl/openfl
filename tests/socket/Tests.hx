@@ -6,6 +6,7 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		runner.addCase(new SocketTest());
 		runner.addCase(new ServerSocketTest());
 		runner.addCase(new DatagramSocketTest());
 		runner.addCase(new LocalConnectionTest());

@@ -206,9 +206,10 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	/**
 		Indicates the number of milliseconds to wait for a connection.
 		If the connection doesn't succeed within the specified time, the
-		connection fails. The default value is 20,000 (twenty seconds).
+		connection fails. The default value is 20,000 (twenty seconds), and
+		the shortest is 250.
 	**/
-	public var timeout:Int;
+	public var timeout(get, set):Int;
 
 	@:noCompletion private var __buffer:Bytes;
 	@:noCompletion private var __connected:Bool = false;
@@ -218,6 +219,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	@:noCompletion private var __output:ByteArray;
 	@:noCompletion private var __port:Int;
 	@:noCompletion private var __socket:#if sys SysSocket #else Dynamic #end;
+	@:noCompletion private var __timeout:Int;
 	@:noCompletion private var __timestamp:Float;
 
 	#if openfljs
@@ -230,6 +232,10 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 			"endian": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_endian (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_endian (v); }")
+			},
+			"timeout": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_timeout (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_timeout (v); }")
 			}
 		});
 	}
@@ -291,9 +297,10 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		super();
 
-		endian = Endian.BIG_ENDIAN;
+		// A subclass that overrides a setter is not ready for it yet
+		__endian = Endian.BIG_ENDIAN;
+		__timeout = 20000;
 		objectEncoding = ObjectEncoding.DEFAULT;
-		timeout = 20000;
 
 		__buffer = Bytes.alloc(4096);
 
@@ -1125,6 +1132,16 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		#end
 	}
 
+	#if sys
+	@:noCompletion private function __isTimedOut():Bool
+	{
+		// The number is unsigned in Flash
+		var time:Float = __timeout;
+		if (time < 0) time += 4294967296.0;
+		return Sys.time() - __timestamp > time / 1000;
+	}
+	#end
+
 	@:noCompletion private function this_onEnterFrame(event:Event):Void
 	{
 		#if (js && html5)
@@ -1145,7 +1162,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 				{
 					doConnect = true;
 				}
-				else if (Sys.time() - __timestamp > timeout / 1000)
+				else if (__isTimedOut())
 				{
 					doClose = true;
 				}
@@ -1172,7 +1189,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 				if (peer == null)
 				{
 					// not connected yet (hxcpp and hl)
-					if (Sys.time() - __timestamp > timeout / 1000)
+					if (__isTimedOut())
 					{
 						doClose = true;
 					}
@@ -1185,7 +1202,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 			catch (e:Dynamic)
 			{
 				// not connected yet (neko)
-				if (Sys.time() - __timestamp > timeout / 1000)
+				if (__isTimedOut())
 				{
 					doClose = true;
 				}
@@ -1394,6 +1411,16 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		return 0;
 	}
 	#end
+
+	@:noCompletion private function get_timeout():Int
+	{
+		return __timeout;
+	}
+
+	@:noCompletion private function set_timeout(value:Int):Int
+	{
+		return __timeout = (value >= 0 && value < 250) ? 250 : value;
+	}
 }
 #else
 typedef Socket = flash.net.Socket;
