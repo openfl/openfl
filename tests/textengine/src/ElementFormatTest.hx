@@ -130,6 +130,9 @@ class ElementFormatTest extends EngineTest
 		Assert.equals(1.0, format.alpha);
 		format.alpha = Math.NaN;
 		Assert.equals(0.0, format.alpha);
+		// even -0 is kept
+		format.alpha = -1 / Math.POSITIVE_INFINITY;
+		Assert.equals(Math.NEGATIVE_INFINITY, 1 / format.alpha);
 
 		for (value in [-1.0, 0.0, 0.5, 1e10])
 		{

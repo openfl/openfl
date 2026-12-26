@@ -177,6 +177,22 @@ class ContentChangeTest extends EngineTest
 		check(RESULT, function() root.replaceElements(4, 4, list([text("mm "), text("mm ")])));
 	}
 
+	public function test_lastInANestedGroup()
+	{
+		// what follows is then what follows the group around it
+		var inner:GroupElement = null;
+		var checkInner = function(expected:Int, edit:Void->Void, ?pos:haxe.PosInfos)
+		{
+			// 0 to 12, 12 to 24 (12, 18), 24 to 36
+			inner = new GroupElement(list([text("mm mm ")]));
+			checkBlock(new GroupElement(list([text("mm mm mm mm "), new GroupElement(list([text("mm mm "), inner])), text("mm mm mm mm ")])), 12, expected,
+				edit, pos);
+		}
+		checkInner(24, function() inner.replaceElements(1, 1, list([text("mm ")])));
+		checkInner(24, function() inner.replaceElements(0, 0, list([text("mm ")])));
+		checkInner(18, function() inner.replaceElements(0, 1, null));
+	}
+
 	public function test_setElements()
 	{
 		check(NOTHING, function() middle.setElements(null));

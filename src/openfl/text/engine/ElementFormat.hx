@@ -401,8 +401,8 @@ import openfl.text.engine._internal.EngineFont;
 	@:noCompletion private function set_alpha(value:Float):Float
 	{
 		if (__locked) throw EngineError.locked("ElementFormat", 2184);
-		// NaN is not above 0, so it gives 0, as in AIR
-		return __alpha = value > 0 ? (value > 1 ? 1 : value) : 0;
+		// NaN is not 0 or more, so it gives 0, as in AIR
+		return __alpha = value >= 0 ? (value > 1 ? 1 : value) : 0;
 	}
 
 	@:noCompletion private function get_baselineShift():Float
