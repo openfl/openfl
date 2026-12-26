@@ -115,6 +115,49 @@ class FileTest extends Test
 		}
 	}
 
+	public function test_createTempFile()
+	{
+		var file = File.createTempFile();
+		Assert.isTrue(file.exists);
+		Assert.isFalse(file.isDirectory);
+		Assert.isTrue(file.size == 0);
+		Assert.equals("tmp", file.extension);
+		var other = File.createTempFile();
+		Assert.notEquals(file.nativePath, other.nativePath);
+
+		// It is there, so another file only takes its place if that is asked for
+		var isRefused = false;
+		try
+		{
+			other.copyTo(file);
+		}
+		catch (e:Dynamic)
+		{
+			isRefused = true;
+		}
+		Assert.isTrue(isRefused);
+		other.copyTo(file, true);
+		file.deleteFile();
+		other.deleteFile();
+		Assert.isFalse(file.exists);
+	}
+
+	public function test_createTempDirectory()
+	{
+		var directory = File.createTempDirectory();
+		Assert.isTrue(directory.exists);
+		Assert.isTrue(directory.isDirectory);
+		Assert.equals(0, directory.getDirectoryListing().length);
+		// as programs do that had to create it themselves
+		directory.createDirectory();
+		Assert.isTrue(directory.exists);
+		var other = File.createTempDirectory();
+		Assert.notEquals(directory.nativePath, other.nativePath);
+		other.deleteDirectory();
+		directory.deleteDirectory();
+		Assert.isFalse(directory.exists);
+	}
+
 	public function test_createDirectory()
 	{
 		var createdDirectory = writableDirectory.resolvePath("createDirectory-test");
