@@ -372,6 +372,7 @@ class TextFace
 			case "segoe ui": ["segoeui", "segoeuib", "segoeuii", "segoeuiz"];
 			case "calibri": ["calibri", "calibrib", "calibrii", "calibriz"];
 			case "consolas": ["consola", "consolab", "consolai", "consolaz"];
+			case "impact": ["impact", "impact", "impact", "impact"];
 			default: null;
 		}
 		return files == null ? null : __open(files[(bold ? 1 : 0) + (italic ? 2 : 0)] + ".ttf");

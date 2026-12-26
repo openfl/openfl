@@ -257,8 +257,8 @@ class NetConnectionServerTest extends Test
 	}
 	#end
 
-	#if !flash
-	// AIR waits longer
+	#if (!flash && lime >= "8.4.0")
+	// AIR waits longer, and Lime before 8.4 measures the time for the connection only
 	@:timeout(10000)
 	public function test_httpIdleTimeout_notSet(async:Async)
 	{
