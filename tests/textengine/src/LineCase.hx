@@ -36,6 +36,7 @@ import utest.Assert;
 	An element is a size, how it is formatted, ":" and its text, as in `20 l4 r7:text`: `l` and `r` for the tracking, `s` for
 	the baseline shift, `k` for no kerning, `f` for no ligatures, `bany`, `bnone` and `ball` for the break opportunities, `d`
 	and `a` with the name of a baseline. `g10x20` is a graphic of that size.
+	`@Times+New+Roman/bi` is a font of the system, bold and italic.
 **/
 class LineCase
 {
