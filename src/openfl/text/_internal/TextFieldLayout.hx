@@ -34,7 +34,7 @@ class TextFieldLayout
 	/** The width of the widest line. **/
 	public var textWidth(default, null):Float = 0;
 
-	/** The height of all lines, without the leading of the last one. **/
+	/** The height of all lines, without the leading of the last one unless it is the only one. **/
 	public var textHeight(default, null):Float = 0;
 
 	// a TextField with embedded fonts has a glyph for each letter
@@ -48,7 +48,8 @@ class TextFieldLayout
 
 	/**
 		@param units    The text, from `TextUnicode.getUnits()`.
-		@param ranges   The formats of all of the text, in order, with every property set.
+		@param ranges   The formats of all of the text, in order, with every property set. One without a length at the end
+		                is for the empty line after a last line end, which has the default format of the field in Flash.
 		@param width    The width of the field.
 		@param embedded Whether the fonts are those of the program.
 		@param input    Whether the user can write in the field, which then has room for the line after the last line end.
@@ -76,11 +77,11 @@ class TextFieldLayout
 		{
 			line.y = y;
 			y += line.ascent + line.descent + line.leading;
-			textWidth = Math.max(textWidth, line.width);
 		}
-		var last = lines[lines.length - 1];
-		if (!input && last.length == 0 && lines.length > 1) last = lines[lines.length - 2];
-		if (input || units.length > 0) textHeight = __toTwips(last.y - GUTTER + last.ascent + last.descent);
+		var count = lines.length;
+		if (!input && count > 1 && lines[count - 1].length == 0) count--;
+		var last = lines[count - 1];
+		if (input || units.length > 0) textHeight = __toTwips(last.y - GUTTER + last.ascent + last.descent + (count == 1 ? last.leading : 0));
 	}
 
 	/**
@@ -138,6 +139,11 @@ class TextFieldLayout
 
 		var left = __orZero(first.leftMargin) + __orZero(first.blockIndent) + (first.bullet == true ? BULLET_INDENT : 0);
 		var indent = __orZero(first.indent), right = __orZero(first.rightMargin);
+		// no line begins before the field or after it
+		var most = Math.max(-GUTTER, __width - GUTTER * 2);
+		indent = Math.max(0, Math.min(most, left + indent));
+		left = Math.max(0, Math.min(most, left));
+		indent -= left;
 		var room = __width - GUTTER * 2 - left - right;
 		if (!__embedded) room = Math.floor(room);
 
@@ -167,7 +173,8 @@ class TextFieldLayout
 		{
 			var x = atom == 0 ? left + indent : left;
 			var available = __wordWrap ? Math.max(0, room - (x - left)) : NO_WIDTH;
-			composer.tabOffset = x - left;
+			// the stops are counted from the left margin
+			composer.tabOffset = x - __orZero(first.leftMargin);
 			composer.defaultTabOffset = x + GUTTER;
 			var composed = composer.compose(paragraph, atom, available, true);
 
@@ -184,10 +191,14 @@ class TextFieldLayout
 				}
 				line.width = __toTwips(line.width);
 			}
-			else if (first.align == TextFormatAlign.JUSTIFY && composed.contentEnd > atom)
+			else if (first.align == TextFormatAlign.JUSTIFY)
 			{
-				line.width = __toTwips(line.width - styles[paragraph.atomStyles[composed.contentEnd - 1]].trackingRight);
+				// without the space that the last character asks for, be it one that does not show
+				var space = styles[paragraph.atomStyles[composed.endAtom - 1]].trackingRight;
+				line.width = composed.contentEnd > atom ? __toTwips(line.width - space) : Math.abs(space);
 			}
+			var isEmpty = composed.contentEnd == atom && paragraph.atomKinds[composed.endAtom - 1] == TextParagraph.LINE_END;
+			if (first.align != TextFormatAlign.JUSTIFY || !isEmpty) textWidth = Math.max(textWidth, line.width);
 
 			var used = [], last = -1;
 			for (i in atom...composed.endAtom)

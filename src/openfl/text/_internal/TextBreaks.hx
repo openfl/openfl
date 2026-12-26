@@ -110,15 +110,21 @@ class TextBreaks
 
 	/**
 		Whether a line of a TextField may end before a character. Flash ends one only after
-		a space, a tab and a hyphen, and beside the ideographs, kana and syllables of East Asia.
+		a space and a hyphen, and beside the ideographs, kana and syllables of East Asia.
 	**/
 	public static function canBreakFieldBefore(units:Array<Int>, index:Int):Bool
 	{
 		if (index <= 0 || index >= units.length) return false;
 
 		var before = units[index - 1], after = units[index];
-		if (after == 0x20) return false;
-		if (before == 0x20 || before == 0x09 || before == 0x2D || after == 0x09) return true;
+		if (after == 0x20 || after == 0xA0) return false;
+		// a no-break space keeps the opportunity that it follows for what comes after it
+		while (before == 0xA0 && index > 1)
+		{
+			index--;
+			before = units[index - 1];
+		}
+		if (before == 0x20 || before == 0x2D) return true;
 		if (!__isEastAsian(before) && !__isEastAsian(after)) return false;
 		return canBreakBefore(units, index);
 	}
