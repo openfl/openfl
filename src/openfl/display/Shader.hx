@@ -451,13 +451,6 @@ class Shader
 			gl.uniform1i(input.index, textureCount);
 			textureCount++;
 		}
-
-		#if lime
-		if (__context.__context.type == OPENGL && textureCount > 0)
-		{
-			gl.enable(gl.TEXTURE_2D);
-		}
-		#end
 	}
 
 	@:noCompletion private function __init():Void

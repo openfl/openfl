@@ -2791,8 +2791,8 @@ import lime.math.Vector2;
 				}
 
 				#if (desktop && !html5)
-				// TODO: Cache?
-				gl.enable(gl.TEXTURE_2D);
+				// Shaders ignore this switch, and OpenGL has it for the first units only
+				if (i == 0) gl.enable(gl.TEXTURE_2D);
 				#end
 
 				__contextState.textures[i] = texture;
@@ -2835,11 +2835,6 @@ import lime.math.Vector2;
 
 					texture.__alphaTexture.__setSamplerState(samplerState);
 					gl.uniform1i(__state.program.__agalAlphaSamplerEnabled[i].location, 1);
-
-					#if (desktop && !html5)
-					// TODO: Cache?
-					gl.enable(gl.TEXTURE_2D);
-					#end
 				}
 				else
 				{

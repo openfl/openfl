@@ -166,6 +166,7 @@ Changelog
 - Fixed `flush()` on `SharedObject` for data with a `ByteArray`.
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
+- Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
 - Fixed `present()` on `Context3D` showing an empty picture when nothing was drawn since the last call.
 - Fixed `drawToBitmapData()` on `Context3D` giving colors that are too dark where the back buffer is not opaque, and mixing them with the old pixels of an opaque `BitmapData`.
 - Fixed `applyFilter()` on `BitmapData` filtering the bitmap itself instead of `sourceBitmapData`, and changing more than the result of the filter.

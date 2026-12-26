@@ -71,6 +71,7 @@ class OpenGLCalls extends NativeOpenGLRenderContext
 
 	private var calls:Array<String>;
 	private var depth:Int = 0;
+	private var textureUnit:Int = 0;
 
 	public function new()
 	{
@@ -84,6 +85,9 @@ class OpenGLCalls extends NativeOpenGLRenderContext
 		// Some of the calls make others
 		if (depth++ > 0 || calls == null) return;
 		check("before " + name);
+		if (name == "activeTexture") textureUnit = (values[0] : Int) - TEXTURE0;
+		// The switch of the fixed pipeline, which macOS has for the first units only. It is the only one to report that
+		if (name == "enable" && values[0] == TEXTURE_2D && textureUnit > 1) errors.push("TEXTURE_2D is enabled for unit " + textureUnit);
 		calls.push(name + "(" + [for (value in values) describe(value)].join(", ") + ")");
 	}
 
