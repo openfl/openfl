@@ -1064,6 +1064,68 @@ class ByteArrayTest extends Test
 	}
 	#end
 
+	public function test_writeObject_AMF0_strings():Void
+	{
+		// lengths count bytes: these are the bytes that Flash writes
+		var object:Dynamic = {};
+		Reflect.setField(object, "\u00e9", "\u20ac");
+		for (expected in [
+			{value: ("" : Dynamic), hex: "020000"},
+			{value: ("abc" : Dynamic), hex: "020003616263"},
+			{value: ("a\u00e9b" : Dynamic), hex: "02000461c3a962"},
+			{value: object, hex: "030002c3a9020003e282ac000009"}
+		])
+		{
+			var byteArray = new ByteArray();
+			byteArray.objectEncoding = ObjectEncoding.AMF0;
+			byteArray.writeObject(expected.value);
+			var hex = "";
+			for (i in 0...byteArray.length)
+			{
+				hex += StringTools.hex(byteArray[i], 2).toLowerCase();
+			}
+			Assert.equals(expected.hex, hex);
+		}
+	}
+
+	public function test_readWriteObject_AMF0_strings():Void
+	{
+		var characters = [];
+		for (i in 0...40000)
+		{
+			characters.push("\u00e9");
+		}
+		// 80000 bytes, which need the long string type
+		var long = characters.join("");
+		var object:Dynamic = {};
+		Reflect.setField(object, "\u00e9", "\u20ac");
+		Reflect.setField(object, "list", ["\u00e9", "b"]);
+		Reflect.setField(object, "caf\u00e9", 1);
+		Reflect.setField(object, "\u65e5\u672c", 2);
+		Reflect.setField(object, "👍", 3);
+
+		var byteArray = new ByteArray();
+		byteArray.objectEncoding = ObjectEncoding.AMF0;
+		byteArray.writeObject("a\u00e9b");
+		byteArray.writeObject(object);
+		byteArray.writeObject(long);
+		byteArray.writeObject("end");
+		byteArray.position = 0;
+
+		Assert.equals("a\u00e9b", byteArray.readObject());
+		var result:Dynamic = byteArray.readObject();
+		Assert.equals("\u20ac", Reflect.field(result, "\u00e9"));
+		Assert.equals(1, Reflect.field(result, "caf\u00e9"));
+		Assert.equals(2, Reflect.field(result, "\u65e5\u672c"));
+		Assert.isTrue(Reflect.fields(result).indexOf("👍") != -1);
+		var list:Array<Dynamic> = Reflect.field(result, "list");
+		Assert.equals("\u00e9,b", list.join(","));
+		var longResult:String = byteArray.readObject();
+		Assert.isTrue(long == longResult);
+		Assert.equals("end", byteArray.readObject());
+		Assert.equals(0, Std.int(byteArray.bytesAvailable));
+	}
+
 	// TODO: Enable on Flash
 	#if !flash
 	public function test_testReadWriteObject_AMF3()

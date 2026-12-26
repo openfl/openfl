@@ -46,7 +46,13 @@ class AMFReader
 		{
 			var c1 = i.readByte();
 			var c2 = i.readByte();
-			var name = i.readString((c1 << 8) | c2);
+			var length = (c1 << 8) | c2;
+			var name = i.readString(length);
+			#if cpp
+			// before 4.3.163, hxcpp stores a wrong hash with a decoded string that has characters
+			// outside of ASCII, and maps and objects don't find it. A new string has none stored
+			if (name.length != length) name = (name + " ").substr(0, name.length);
+			#end
 			var k = i.readByte();
 			if (k == 0x09) break;
 			h.set(name, readWithCode(k));

@@ -90,6 +90,7 @@ Changelog
 - Fixed `writeBoolean()` on `standardInput` of `NativeProcess` always writing `true`, and `writeBytes()` writing nothing when `length` is omitted or `0`.
 - Fixed `writeObject()` on `standardInput` of `NativeProcess`, which wrote nothing, threw an exception, or crashed unless `objectEncoding` was set to `HXSF` or `JSON`. The default is now `HXSF`, like on `ByteArray` and `FileStream`.
 - Fixed exception when `FileStream` writes an empty `ByteArray` on HashLink target.
+- Fixed `writeObject()` on `ByteArray` and `FileStream` writing the wrong length for strings and property names with characters like `é` on HTML5, C++, and HashLink targets when `objectEncoding` is `AMF0`. They could not be read back. Also fixed `readObject()` crashing on C++ target when a property name is a single one of these characters.
 - Fixed `os` on `Capabilities` starting a new process on Linux every time that it is read.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_.
 - Changed Lime compatibility warning to be displayed for Lime 9.0.0 and newer, instead of Lime 8.5.0.
