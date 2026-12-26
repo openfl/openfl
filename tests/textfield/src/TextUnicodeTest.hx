@@ -139,6 +139,34 @@ class TextUnicodeTest extends Test
 		levels("010000", ["(", "\\u05D0", " b) "], 0);
 	}
 
+	public function test_getLevels_oneScript()
+	{
+		levels("11", ["\\u05D0\\u05D1"], 0);
+		levels("11", ["\\u0627\\u0628"], 0);
+		levels("22", ["\\u0661\\u0662"], 0);
+	}
+
+	public function test_getLevels_pairs()
+	{
+		// quotes and comparisons are mirrored, but are no pairs
+		for (pair in ["( )", "{ }", "\\uFF08 \\uFF09", "\\u3008 \\u3009", "\\u2329 \\u232A", "\\u2329 \\u3009", "\\u3008 \\u232A", "\\u300C \\u300D"])
+		{
+			levels("1010001", ["\\u05D0", pair.split(" ")[0], "\\u05D1", " a", pair.split(" ")[1], "\\u05D0"], 0);
+		}
+		for (pair in ["\\u00AB \\u00BB", "\\u2264 \\u2265", "< >", "\\u300C \\u300F", ") )"])
+		{
+			levels("1110001", ["\\u05D0", pair.split(" ")[0], "\\u05D1", " a", pair.split(" ")[1], "\\u05D0"], 0);
+		}
+		// any number of them can be open
+		for (count in [63, 64, 100])
+		{
+			var open = [for (i in 0...count) "("].join(""), close = [for (i in 0...count) ")"].join("");
+			levels("1" + open.split("(").join("0") + "100" + close.split(")").join("0") + "1", ["\\u05D0", open, "\\u05D1", " a", close, "\\u05D0"], 0);
+		}
+		// a mark goes with its bracket, which is not so in AIR
+		levels("111110", ["\\u05D0", "(", "\\u05D1", ")", "\\u0301", "a"], 0);
+	}
+
 	public function test_getLevels_controls()
 	{
 		// an embedding, an override and an isolate
