@@ -412,7 +412,7 @@ class EastAsianJustifierTest extends Test
 			"w100 last eastin|20:*\u4E2D" => "0 2 100 20 17.19 2.81 0 0 40 80 90 100 0 10",
 			"w5 fit all eastin|20:\u6587*\u3000\u4E2D" => "0 3 20 20 17.19 2.81 0 0 10 20 20 20 30 40 0 10 20; 3 1 20 20 17.19 2.81 0 0 10 20 30",
 			"w5 fit all eastin|20:\u6587*\u3002\u4E2D" => "0 2 20 20 17.19 2.81 1 0 10 20 20 20 0 10; 2 1 10 10 17.19 2.81 0 0 5 10 20; 3 1 20 20 17.19 2.81 0 0 10 20 30"
-		], "MS Gothic", false, 0.03);
+		], "MS Gothic", false, #if (js && html5) 0.2 #else 0.03 #end); // a browser rounds the widths of MS PGothic
 	}
 
 	#if (flash || lime_cairo)
