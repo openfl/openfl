@@ -36,6 +36,16 @@ class TextShaper
 	#end
 	#end
 
+	/** Whether the font has no glyph for a character of the text, be it a wide space that is made of the ordinary one. **/
+	public static function isMissing(face:TextFace, glyphs:TextGlyphs, index:Int, units:Array<Int>):Bool
+	{
+		var glyph = glyphs.glyphs[index];
+		#if (lime_cffi && !macro)
+		if (glyphs.advances[index] != 0 && __isMadeOfSpace(__getSpaceGlyph(face), units, glyph, glyphs.clusters[index], glyphs.advances[index])) return true;
+		#end
+		return glyph == 0;
+	}
+
 	/** The number of a character's glyph in a font, or 0 where it has none. **/
 	public static function getGlyph(face:TextFace, codePoint:Int):Int
 	{
@@ -64,14 +74,15 @@ class TextShaper
 
 		var info = __shape(face.__getDesignFont(), units, begin, end, rightToLeft, features);
 		var known = face.__designAdvances;
+		var space = __getSpaceGlyph(face);
 		var missing = false;
 		var i = 0;
 		while (i < info.length)
 		{
-			if (!known.exists(info[i])) missing = true;
+			if (!known.exists(info[i]) && !__isMadeOfSpace(space, units, info[i], info[i + 1], info[i + 2])) missing = true;
 			i += 5;
 		}
-		if (missing) __learn(known, face.__getDesignFont(), units, begin, end, rightToLeft, features, info);
+		if (missing) __learn(known, space, face.__getDesignFont(), units, begin, end, rightToLeft, features, info);
 
 		#if (lime < "8.4.0")
 		// HarfBuzz has kerned it then, as Lime can't tell it not to
@@ -82,15 +93,14 @@ class TextShaper
 		i = rightToLeft ? info.length - 5 : 0;
 		while (i >= 0 && i < info.length)
 		{
-			var advance = Math.round(info[i + 2] / 64);
+			var advance = Math.round(info[i + 2] / 64), isMade = __isMadeOfSpace(space, units, info[i], info[i + 1], info[i + 2]);
 			#if (lime < "8.4.0")
-			if (!kerned) advance = known.get(info[i]);
+			if (!kerned && !isMade) advance = known.get(info[i]);
 			#end
 			result.glyphs.push(info[i]);
 			result.clusters.push(info[i + 1]);
 			result.advances.push(advance);
-			// a character that does not show, as a joiner, has the glyph of a space with no width, and that is no kerning
-			result.kernings.push(advance == 0 ? 0 : advance - known.get(info[i]));
+			result.kernings.push(isMade ? 0 : advance - known.get(info[i]));
 			result.xOffsets.push(info[i + 3] / 64);
 			result.yOffsets.push(info[i + 4] / 64);
 			i += rightToLeft ? -5 : 5;
@@ -115,18 +125,20 @@ class TextShaper
 			known = new Map();
 			face.__hintedAdvances.set(size, known);
 		}
-		for (glyph in glyphs.glyphs)
+		var space = __getSpaceGlyph(face);
+		for (i in 0...glyphs.glyphs.length)
 		{
-			if (!known.exists(glyph))
+			if (!known.exists(glyphs.glyphs[i]) && !__isMadeOfSpace(space, units, glyphs.glyphs[i], glyphs.clusters[i], glyphs.advances[i]))
 			{
 				var hbFont = face.__getHintedFont(size);
-				__learn(known, hbFont, units, begin, end, rightToLeft, features, __shape(hbFont, units, begin, end, rightToLeft, features));
+				__learn(known, space, hbFont, units, begin, end, rightToLeft, features, __shape(hbFont, units, begin, end, rightToLeft, features));
 				break;
 			}
 		}
 		for (i in 0...glyphs.glyphs.length)
 		{
-			var advance = glyphs.advances[i] == 0 ? 0 : known.get(glyphs.glyphs[i]);
+			var isMade = __isMadeOfSpace(space, units, glyphs.glyphs[i], glyphs.clusters[i], glyphs.advances[i]);
+			var advance = isMade ? null : known.get(glyphs.glyphs[i]);
 			result.push(advance != null ? advance : Math.round((glyphs.advances[i] - glyphs.kernings[i]) * size / face.unitsPerEM));
 		}
 		#else
@@ -200,9 +212,9 @@ class TextShaper
 		while (i < end)
 		{
 			var codePoint = units[i];
-			if (codePoint >= 0xD800 && codePoint < 0xDC00 && i + 1 < end && units[i + 1] >= 0xDC00 && units[i + 1] < 0xE000)
+			if (TextUnicode.isSurrogatePair(units, i))
 			{
-				__buffer.add(0x10000 + ((codePoint - 0xD800) << 10) + units[i + 1] - 0xDC00, i);
+				__buffer.add(TextUnicode.getCodePoint(units, i), i);
 				i += 2;
 			}
 			else if (TextParagraph.isInvisible(codePoint))
@@ -256,8 +268,21 @@ class TextShaper
 		return result;
 	}
 
+	private static function __getSpaceGlyph(face:TextFace):Int
+	{
+		if (face.__spaceGlyph == -1) face.__spaceGlyph = getGlyph(face, 0x20);
+		return face.__spaceGlyph;
+	}
+
+	// What does not show, as a joiner, comes as the glyph of a space without a width, and a wide space that the font lacks
+	// as that glyph with another one. Neither says how wide the glyph is
+	private static inline function __isMadeOfSpace(space:Int, units:Array<Int>, glyph:Int, cluster:Int, advance:Int):Bool
+	{
+		return advance == 0 || (glyph == space && units[cluster] != 0x20 && units[cluster] != 0xA0);
+	}
+
 	// Finds how wide the glyphs are when nothing is kerned
-	private static function __learn(known:Map<Int, Int>, hbFont:HBFTFont, units:Array<Int>, begin:Int, end:Int, rightToLeft:Bool,
+	private static function __learn(known:Map<Int, Int>, space:Int, hbFont:HBFTFont, units:Array<Int>, begin:Int, end:Int, rightToLeft:Bool,
 			features:Array<String>, shaped:Array<Int>):Void
 	{
 		#if (lime >= "8.4.0")
@@ -265,7 +290,10 @@ class TextShaper
 		var i = 0;
 		while (i < plain.length)
 		{
-			if (!known.exists(plain[i])) known.set(plain[i], Math.round(plain[i + 2] / 64));
+			if (!known.exists(plain[i]) && !__isMadeOfSpace(space, units, plain[i], plain[i + 1], plain[i + 2]))
+			{
+				known.set(plain[i], Math.round(plain[i + 2] / 64));
+			}
 			i += 5;
 		}
 		#else
@@ -273,14 +301,20 @@ class TextShaper
 		for (i in begin...end)
 		{
 			var single = __shape(hbFont, units, i, i + 1, rightToLeft, null);
-			if (single.length == 5 && !known.exists(single[0])) known.set(single[0], Math.round(single[2] / 64));
+			if (single.length == 5 && !known.exists(single[0]) && !__isMadeOfSpace(space, units, single[0], single[1], single[2]))
+			{
+				known.set(single[0], Math.round(single[2] / 64));
+			}
 		}
 		#end
 
 		var i = 0;
 		while (i < shaped.length)
 		{
-			if (!known.exists(shaped[i])) known.set(shaped[i], Math.round(shaped[i + 2] / 64));
+			if (!known.exists(shaped[i]) && !__isMadeOfSpace(space, units, shaped[i], shaped[i + 1], shaped[i + 2]))
+			{
+				known.set(shaped[i], Math.round(shaped[i + 2] / 64));
+			}
 			i += 5;
 		}
 	}

@@ -16,6 +16,7 @@ class Tests
 		runner.addCase(new EngineConstantsTest());
 		#if (!flash && lime_cffi)
 		runner.addCase(new FieldCasesTest());
+		runner.addCase(new TextFaceTest());
 		#end
 		runner.addCase(new FontDescriptionTest());
 		runner.addCase(new FontMetricsTest());

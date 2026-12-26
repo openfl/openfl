@@ -95,6 +95,7 @@ class TextFace
 
 	private var __bold:Bool;
 	private var __designAdvances:Map<Int, Int> = new Map();
+	private var __spaceGlyph:Int = -1;
 
 	// How wide the glyphs are in whole pixels, for the sizes that the font tells it for
 	private var __deviceWidths:Map<Int, Bytes> = new Map();
@@ -294,7 +295,9 @@ class TextFace
 
 	private static function __findRegistered(name:String, bold:Bool, italic:Bool):Font
 	{
-		var plain = __getPlainName(name);
+		var plain = __getPlainName(name), style = name.substr(plain.length);
+		if (style.indexOf(" Bold") > -1) bold = true;
+		if (style.indexOf(" Italic") > -1) italic = true;
 		var best:Font = null, bestScore = 0;
 
 		for (font in Font.__registeredFonts)
@@ -302,10 +305,11 @@ class TextFace
 			if (font == null) continue;
 			var fontName = font.fontName;
 			var score = 0;
-			if (fontName == name) score = 4;
+			// the style counts for more than how the name is written, as "Test Bold" is the bold font of "Test"
+			if (fontName == name) score = 2;
 			else if (fontName != null && __getPlainName(fontName) == plain) score = 1;
 			#if lime_cffi
-			else if (font.__fontPath != null && (font.__fontPath == name || font.__fontPathWithoutDirectory == name)) score = 4;
+			else if (font.__fontPath != null && (font.__fontPath == name || font.__fontPathWithoutDirectory == name)) score = 2;
 			#end
 			if (score == 0 || __isOfSystem(font)) continue;
 
