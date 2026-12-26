@@ -303,13 +303,13 @@ class TextBidi
 
 					top = stackLevels.length - 1;
 					levels[i] = stackLevels[top];
-					types[i] = stackOverrides[top] != 0 ? stackOverrides[top] : NEUTRAL;
+					types[i] = stackOverrides[top];
 					places.push(i);
 
 					if (openIsolates.length > 0) closedBy.set(openIsolates.pop(), i);
 
 				default: // LRI, RLI, FSI
-					types[i] = stackOverrides[top] != 0 ? stackOverrides[top] : NEUTRAL;
+					types[i] = stackOverrides[top];
 					places.push(i);
 					openIsolates.push(i);
 
@@ -525,7 +525,7 @@ class TextBidi
 	/**
 		N0: a pair of brackets takes the direction of the paragraph if there is some
 		of that in it, or the other one if that is all there is and it is also before.
-		AIR 32 has no limit for how many are open at once.
+		AIR 32 has no limit for how many are open at once, and also pairs those whose direction is overridden.
 	**/
 	@:noCompletion private static function __resolveBrackets(units:Array<Int>, start:Int, sequence:Array<Int>, types:Array<Int>, marks:Array<Bool>, sos:Int,
 			embedding:Int):Void
@@ -536,10 +536,7 @@ class TextBidi
 
 		for (i in 0...sequence.length)
 		{
-			var place = sequence[i];
-			if (types[place] != NEUTRAL) continue;
-
-			var code = units[start + place];
+			var code = units[start + sequence[i]];
 			if (code < 0x28) continue;
 
 			// U+2329 and U+232A are the same as U+3008 and U+3009

@@ -123,6 +123,44 @@ class TextLineMirrorRegionTest extends EngineTest
 		Assert.equals(1, count(new GraphicElement(new Shape(), 0, 0, format, mirror)));
 	}
 
+	/** An element of which a line has only the spaces at its end has no region there. **/
+	public function test_spacesAtTheEnd()
+	{
+		function check(expected:String, texts:Array<String>, width:Float, ?pos:haxe.PosInfos)
+		{
+			var elements = [for (value in texts) text(value, new EventDispatcher())];
+			var block = new TextBlock(group([for (element in elements) (element : ContentElement)])), line = block.createTextLine(null, width), found = [];
+			while (line != null)
+			{
+				var regions = line.mirrorRegions, places = [];
+				if (regions != null) for (region in regions) places.push(Std.string(elements.indexOf(cast region.element)));
+				found.push(places.length == 0 ? "none" : places.join(" "));
+				if (regions != null) Assert.floatEquals(line.textWidth, regions[regions.length - 1].bounds.right, 0.01, null, pos);
+				line = block.createTextLine(line, width);
+			}
+			Assert.equals(expected, found.join(", "), pos);
+		}
+		check("0", ["ab", " "], 1000);
+		check("none", [" "], 1000);
+		check("0, 2", ["mm", "  ", "mm"], 35);
+		check("0 1 2", ["mm", "  ", "mm"], 1000);
+		check("0", ["ab ", "\n"], 1000);
+	}
+
+	/** A graphic that has no place above or below the line still has one along it. **/
+	public function test_graphicWithoutAPlace()
+	{
+		var shifted = format.clone();
+		shifted.baselineShift = Math.NaN;
+		var element = new GraphicElement(new Shape(), 10, 40, shifted, new EventDispatcher());
+		var line = new TextBlock(group([new GraphicElement(new Shape(), 20, 40, format), element])).createTextLine();
+		var bounds = line.mirrorRegions[0].bounds;
+		Assert.equals(20.0, bounds.x);
+		Assert.equals(10.0, bounds.width);
+		Assert.isFalse(Math.isNaN(bounds.y));
+		Assert.isFalse(Math.isNaN(bounds.height));
+	}
+
 	/** In twips: each edge is cut toward zero, and a graphic with another one after it has no height. **/
 	public function test_boundsOfGraphics()
 	{
@@ -370,6 +408,17 @@ class TextLineMirrorRegionTest extends EngineTest
 		Assert.isFalse(line.dispatchEvent(new Event("test", false, true)));
 		Assert.isTrue(line.dispatchEvent(new Event("test", false, false)));
 	}
+
+	#if !flash
+	/** The Stage gives a line an event without a target, as for a touch. **/
+	public function test_eventWithoutTarget()
+	{
+		var mirror = new EventDispatcher(), line = new TextBlock(text("ab", mirror)).createTextLine(), target:Dynamic = null;
+		mirror.addEventListener("test", function(event:Event) target = event.target);
+		@:privateAccess line.__dispatchEvent(new Event("test"));
+		Assert.isTrue(target == line);
+	}
+	#end
 
 	public function test_hasEventListener()
 	{

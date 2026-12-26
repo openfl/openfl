@@ -88,13 +88,13 @@ class TextStyle
 	/** Pixels above the baseline that a line has to leave for this text. **/
 	public inline function getAscent():Float
 	{
-		return face == null ? 0 : face.ascent * size;
+		return face.ascent * size;
 	}
 
 	/** Pixels below the baseline that a line has to leave for this text. **/
 	public inline function getDescent():Float
 	{
-		return face == null ? 0 : face.descent * size;
+		return face.descent * size;
 	}
 }
 #end

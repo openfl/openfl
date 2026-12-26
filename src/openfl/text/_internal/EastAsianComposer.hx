@@ -20,6 +20,7 @@ class EastAsianComposer extends TextComposer
 	public static inline var LEAST_ADJUSTMENT:Int = 2;
 
 	// What stands on a line, as far as the space around it goes
+	private static inline var HIDDEN:Int = -1; // does not show, so that what stands on both sides of it is side by side
 	private static inline var LETTER:Int = 0; // of a script that is no ideograph's, and half as wide
 	private static inline var IDEOGRAPH:Int = 1;
 	private static inline var SMALL_KANA:Int = 2; // and what else may not begin a line, but is as wide as an ideograph
@@ -66,16 +67,13 @@ class EastAsianComposer extends TextComposer
 				line.mandatory = true;
 				return true;
 			}
-			if (__isOther(atom))
-			{
-				// the rules for these are SpaceJustifier's
-				__kinds = null;
-				return super.__findEnd(line, fitSomething);
-			}
+			// the rules for these are SpaceJustifier's
+			if (__isOther(atom)) return __findEndAsOthers(line, fitSomething);
 
 			pen += __getNaturalWidth(atom);
-			if (!__hangs(atom) && pen - __getEndCut(atom) > room)
+			if (!__hangs(atom) && __getKind(atom) != HIDDEN && pen - __getEndCut(atom + 1) > room)
 			{
+				while (paragraph.atomLigates[atom] && atom > first) atom--;
 				if (lastBreak > first)
 				{
 					var longer = __findLonger(atom, lastBreak);
@@ -91,8 +89,25 @@ class EastAsianComposer extends TextComposer
 				}
 				else if (fitSomething)
 				{
+					while (atom + 1 < count && (paragraph.atomLigates[atom + 1] || paragraph.atomJoins[atom + 1]))
+					{
+						atom++;
+						if (__isOther(atom)) return __findEndAsOthers(line, fitSomething);
+					}
 					line.endAtom = atom + 1;
-					line.emergency = atom + 1 < count;
+					line.emergency = true;
+					// the spaces after it go with it if the line may end after them
+					do
+					{
+						atom++;
+						if (atom == count || __canBreakAfter(atom - 1))
+						{
+							line.endAtom = atom;
+							line.emergency = false;
+							break;
+						}
+					}
+					while (__hangs(atom));
 				}
 				else
 				{
@@ -109,6 +124,12 @@ class EastAsianComposer extends TextComposer
 		return true;
 	}
 
+	private function __findEndAsOthers(line:ComposedLine, fitSomething:Bool):Bool
+	{
+		__kinds = null;
+		return super.__findEnd(line, fitSomething);
+	}
+
 	// Where the line ends if its marks give way for more text than fits, or -1 if they don't
 	private function __findLonger(atom:Int, lastBreak:Int):Int
 	{
@@ -119,20 +140,20 @@ class EastAsianComposer extends TextComposer
 		for (i in atom...end) if (__isOther(i)) return -1;
 
 		// only for what is kept together by a mark that may not start a line, or not end one. A space after it is enough for Flash not to
-		if (style == PUSH_IN && !__mayNotBegin(__getKind(end - 1)))
+		if (style == PUSH_IN && !__mayNotBegin(__getKind(__getLast(end))))
 		{
 			if (__getKind(lastBreak == -1 ? atom : lastBreak) != OPENING) return -1;
 		}
 
-		var stops = 0.0, commas = 0.0, contentEnd = __getContentEnd(end);
-		for (i in __first...contentEnd)
+		var stops = 0.0, commas = 0.0, last = __getLast(__getContentEnd(end));
+		for (i in __first...last)
 		{
-			if (i + 1 < contentEnd) stops += __getScriptSpace(i) / 2;
+			stops += __getScriptSpace(i) / 2;
 			// middle dots give way too, but no line gets longer for what they give
 			switch (__getKind(i))
 			{
-				case FULL_STOP: stops += __getShrink(i, contentEnd - 1);
-				case COMMA: commas += __getShrink(i, contentEnd - 1);
+				case FULL_STOP: stops += __getShrink(i, last);
+				case COMMA: commas += __getShrink(i, last);
 				default:
 			}
 		}
@@ -144,9 +165,9 @@ class EastAsianComposer extends TextComposer
 		// Commas give only where the letters would have to move further than they may
 		var shorter = lastBreak == -1 ? atom : lastBreak;
 		var most = 0.0, extra = __width - __getLineWidth(shorter);
-		for (i in __first...__getContentEnd(shorter) - 1) most += __getStretch(i);
+		for (i in __first...__getLast(__getContentEnd(shorter))) most += __getStretch(i);
 		if (extra > most + TextComposer.TOLERANCE) return end;
-		return over <= stops && over * most < extra * stops ? end : -1;
+		return over * most < extra * stops ? end : -1;
 	}
 
 	// Tabs, soft hyphens and graphics
@@ -158,7 +179,12 @@ class EastAsianComposer extends TextComposer
 
 	private function __getContentEnd(end:Int):Int
 	{
-		while (end > __first && __hangs(end - 1)) end--;
+		var last = __getLast(end);
+		while (last >= __first && __hangs(last))
+		{
+			end = last;
+			last = __getLast(end);
+		}
 		return end;
 	}
 
@@ -167,7 +193,7 @@ class EastAsianComposer extends TextComposer
 		var width = 0.0;
 		end = __getContentEnd(end);
 		for (atom in __first...end) width += __getNaturalWidth(atom);
-		return end == __first ? 0 : width - __getEndCut(end - 1);
+		return width - __getEndCut(end);
 	}
 
 	// Whether an atom at the end of a line stands outside of it
@@ -179,9 +205,11 @@ class EastAsianComposer extends TextComposer
 	// How wide an atom is on the line, with the space between it and the one before
 	private function __getNaturalWidth(atom:Int):Float
 	{
-		var width = __paragraph.atomWidths[atom] + __getOwnKerning(atom) + __getPadding(atom);
-		if (atom == __first) return width - __getBeginCut(atom);
-		return width + __getTracking(atom - 1, atom) + __getScriptSpace(atom - 1) - __getRightCut(atom - 1) - __getLeftCut(atom);
+		var width = __paragraph.atomWidths[atom] + __getNextKerning(atom) + __getPadding(atom);
+		if (atom > __first) width += __getTracking(atom - 1, atom);
+		if (__getKind(atom) == HIDDEN) return width;
+		var last = __getLast(atom);
+		return last < __first ? width - __getBeginCut(atom) : width + __getScriptSpace(last) - __getRightCut(last) - __getLeftCut(atom);
 	}
 
 	// An opening bracket that begins a line leaves out its empty half
@@ -195,9 +223,11 @@ class EastAsianComposer extends TextComposer
 		}
 	}
 
-	private function __getEndCut(atom:Int):Float
+	// And a mark that ends one does
+	private function __getEndCut(end:Int):Float
 	{
-		return switch (__getKind(atom))
+		var atom = __getLast(end);
+		return atom < __first ? 0 : switch (__getKind(atom))
 		{
 			case CLOSING, FULL_STOP, COMMA: __getSize(atom) / 2;
 			case MIDDLE_DOT: __getSize(atom) / 4;
@@ -208,7 +238,7 @@ class EastAsianComposer extends TextComposer
 	// Of two marks in a row only one keeps its empty half. This is what the first gives up on its right
 	private function __getRightCut(atom:Int):Float
 	{
-		var next = __getKind(atom + 1);
+		var next = __getKind(__getNext(atom));
 		return switch (__getKind(atom))
 		{
 			case CLOSING if (next >= CLOSING): __getSize(atom) / 2;
@@ -222,7 +252,9 @@ class EastAsianComposer extends TextComposer
 	// And this is what the second gives up on its left
 	private function __getLeftCut(atom:Int):Float
 	{
-		var previous = __getKind(atom - 1);
+		var last = __getLast(atom);
+		if (last < __first) return 0;
+		var previous = __getKind(last);
 		return switch (__getKind(atom))
 		{
 			case OPENING:
@@ -254,7 +286,7 @@ class EastAsianComposer extends TextComposer
 	// A quarter of an em stands between an ideograph and a letter of another script
 	private function __getScriptSpace(atom:Int):Float
 	{
-		var kind = __getKind(atom), next = __getKind(atom + 1);
+		var following = __getNext(atom), kind = __getKind(atom), next = __getKind(following);
 		if (kind == EXCLAMATION && next == OPENING) return __getSize(atom) / 4;
 		if (next == LETTER)
 		{
@@ -270,7 +302,7 @@ class EastAsianComposer extends TextComposer
 			switch (next)
 			{
 				case IDEOGRAPH, SMALL_KANA, DIGIT, PREFIX, EXCLAMATION:
-					return __getSize(atom + 1) / 4;
+					return __getSize(following) / 4;
 				default:
 			}
 		}
@@ -280,9 +312,8 @@ class EastAsianComposer extends TextComposer
 	// How much an atom may move away from the next one before all have to
 	private function __getStretch(atom:Int):Float
 	{
-		var kind = __getKind(atom), next = __getKind(atom + 1);
+		var following = __getNext(atom), kind = __getKind(atom), next = __getKind(following);
 		var em = __getSize(atom);
-		if (next == SPACE || next == WIDE_SPACE) return kind == SPACE ? em / 2 : 0;
 
 		return switch (kind)
 		{
@@ -290,11 +321,11 @@ class EastAsianComposer extends TextComposer
 			case LETTER:
 				switch (next)
 				{
-					case IDEOGRAPH, SMALL_KANA, DIGIT, PREFIX, EXCLAMATION: __getSize(atom + 1) / 4;
-					case POSTFIX: __getSize(atom + 1);
+					case IDEOGRAPH, SMALL_KANA, DIGIT, PREFIX, EXCLAMATION: __getSize(following) / 4;
+					case POSTFIX: __getSize(following);
 					default: 0;
 				}
-			case CLOSING, FULL_STOP, COMMA, MIDDLE_DOT: 0;
+			case HIDDEN, CLOSING, FULL_STOP, COMMA, MIDDLE_DOT: 0;
 			default:
 				switch (next)
 				{
@@ -317,12 +348,12 @@ class EastAsianComposer extends TextComposer
 	// Whether the space after an atom may take what is left where there is no other on the line that may
 	private function __isLastResort(atom:Int):Bool
 	{
-		var kind = __getKind(atom), next = __getKind(atom + 1);
+		var kind = __getKind(atom), next = __getKind(__getNext(atom));
 		if (next == SPACE || next == WIDE_SPACE) return next == WIDE_SPACE && kind == FULL_STOP;
 
 		return switch (kind)
 		{
-			case SPACE: false;
+			case HIDDEN, SPACE: false;
 			case MIDDLE_DOT: true;
 			case CLOSING: next < CLOSING || next == MIDDLE_DOT;
 			case FULL_STOP: next < CLOSING || next == WAVE_DASH;
@@ -332,15 +363,15 @@ class EastAsianComposer extends TextComposer
 		}
 	}
 
-	// How much a mark may give up within a line that ends with `last`
+	// How much a mark may give up within a line on which `last` is the last one that shows
 	private function __getShrink(atom:Int, last:Int):Float
 	{
 		return switch (__getKind(atom))
 		{
 			// before a bracket this is the half of the bracket
-			case FULL_STOP, COMMA if (atom < last && __getKind(atom + 1) == OPENING): __getSize(atom + 1) / 2;
+			case FULL_STOP, COMMA if (atom < last && __getKind(__getNext(atom)) == OPENING): __getSize(__getNext(atom)) / 2;
 			case FULL_STOP, COMMA if (atom < last && __getRightCut(atom) == 0): __getSize(atom) / 2;
-			case MIDDLE_DOT: (atom == __first || __getLeftCut(atom) > 0 ? 0 : __getSize(atom) / 4) + (atom == last || __getRightCut(atom) > 0 ? 0 : __getSize(atom) / 4);
+			case MIDDLE_DOT: (__getLast(atom) < __first || __getLeftCut(atom) > 0 ? 0 : __getSize(atom) / 4) + (atom == last || __getRightCut(atom) > 0 ? 0 : __getSize(atom) / 4);
 			default: 0;
 		}
 	}
@@ -365,7 +396,6 @@ class EastAsianComposer extends TextComposer
 		var paragraph = __paragraph, first = __first, end = line.endAtom;
 		var contentEnd = __getContentEnd(end);
 		line.contentEnd = contentEnd;
-		line.lastTab = first - 1;
 
 		var widths = [
 			for (atom in first...end) paragraph.atomWidths[atom] + __getKerning(line, atom, true) + __getKerning(line, atom, false)
@@ -375,7 +405,7 @@ class EastAsianComposer extends TextComposer
 		line.lefts = lefts;
 		if (contentEnd == first) return;
 
-		var natural = 0.0;
+		var natural = 0.0, last = __getLast(contentEnd);
 		for (atom in first...contentEnd)
 		{
 			var padding = __getPadding(atom);
@@ -386,22 +416,24 @@ class EastAsianComposer extends TextComposer
 				case MIDDLE_DOT: lefts[atom - first] += padding / 2;
 				default:
 			}
-			if (atom + 1 < contentEnd)
+			if (atom + 1 < contentEnd) natural += __getTracking(atom, atom + 1);
+			if (atom < last && __getKind(atom) != HIDDEN)
 			{
-				var index = atom - first, cut = __getLeftCut(atom + 1);
+				var next = __getNext(atom), cut = __getLeftCut(next);
 				__widen(atom, __getScriptSpace(atom), widths, lefts);
-				widths[index] -= __getRightCut(atom);
-				widths[index + 1] -= cut;
-				lefts[index + 1] -= cut;
-				natural += __getTracking(atom, atom + 1);
+				widths[atom - first] -= __getRightCut(atom);
+				widths[next - first] -= cut;
+				lefts[next - first] -= cut;
 			}
 		}
-		var cut = __getBeginCut(first);
-		widths[0] -= cut;
-		lefts[0] -= cut;
-		widths[contentEnd - 1 - first] -= __getEndCut(contentEnd - 1);
+		if (last >= first)
+		{
+			var begin = __getNext(first - 1), cut = __getBeginCut(begin);
+			widths[begin - first] -= cut;
+			lefts[begin - first] -= cut;
+			widths[last - first] -= __getEndCut(contentEnd);
+		}
 		for (atom in first...contentEnd) natural += widths[atom - first];
-		line.unjustifiedWidth = line.textWidth = natural;
 
 		var isLast = end == paragraph.atomCount;
 		var justified = switch (justification)
@@ -411,19 +443,22 @@ class EastAsianComposer extends TextComposer
 			case TextComposer.ALL_BUT_MANDATORY_BREAK: !isLast && !line.mandatory;
 			default: false;
 		}
+		natural += __getLastKerning(line);
+		line.unjustifiedWidth = natural;
 		var extra = __width - natural;
-		if (justified ? Math.abs(extra) <= TextComposer.TOLERANCE : extra >= -TextComposer.TOLERANCE) return;
-
-		var left = extra > 0 ? __stretch(extra, contentEnd, widths, lefts) : -__squeeze(-extra, contentEnd, widths, lefts);
-		line.textWidth = __width - left;
+		if (justified ? Math.abs(extra) > TextComposer.TOLERANCE : extra < -TextComposer.TOLERANCE)
+		{
+			extra = extra > 0 ? __stretch(extra, contentEnd, widths, lefts) : -__squeeze(-extra, contentEnd, widths, lefts);
+		}
+		line.textWidth = __width - extra;
 	}
 
 	// Puts space between an atom and the next one: on the left of what stands in the middle of its square
 	// or at its end, and of ideographs after letters
 	private function __widen(atom:Int, space:Float, widths:Array<Float>, lefts:Array<Float>):Void
 	{
-		var index = atom - __first, kind = __getKind(atom);
-		var onNext = switch (__getKind(atom + 1))
+		var next = __getNext(atom), kind = __getKind(atom);
+		var onNext = switch (__getKind(next))
 		{
 			case MIDDLE_DOT: kind != SPACE;
 			case OPENING: kind != SPACE && kind != CLOSING && kind != EXCLAMATION && kind != MIDDLE_DOT;
@@ -432,12 +467,12 @@ class EastAsianComposer extends TextComposer
 		}
 		if (onNext)
 		{
-			widths[index + 1] += space;
-			lefts[index + 1] += space;
+			widths[next - __first] += space;
+			lefts[next - __first] += space;
 		}
 		else
 		{
-			widths[index] += space;
+			widths[atom - __first] += space;
 		}
 	}
 
@@ -445,8 +480,8 @@ class EastAsianComposer extends TextComposer
 	// stops, or to the other marks if there is nothing else. Returns what is left
 	private function __stretch(extra:Float, contentEnd:Int, widths:Array<Float>, lefts:Array<Float>):Float
 	{
-		var most = 0.0, places = [], shared = [], dots = [], last = [];
-		for (atom in __first...contentEnd - 1)
+		var most = 0.0, places = [], shared = [], dots = [], others = [];
+		for (atom in __first...__getLast(contentEnd))
 		{
 			var stretch = __getStretch(atom), kind = __getKind(atom);
 			if (stretch > 0)
@@ -454,16 +489,16 @@ class EastAsianComposer extends TextComposer
 				most += stretch;
 				places.push(atom);
 			}
-			if (__isLastResort(atom)) (kind == FULL_STOP ? shared : kind == MIDDLE_DOT || __getKind(atom + 1) == MIDDLE_DOT ? dots : last).push(atom);
+			if (__isLastResort(atom)) (kind == FULL_STOP ? shared : kind == MIDDLE_DOT || __getKind(__getNext(atom)) == MIDDLE_DOT ? dots : others).push(atom);
 			else if (stretch > 0) shared.push(atom);
 		}
 
 		var part = most == 0 ? 0 : Math.min(1, extra / most);
 		for (atom in places) __widen(atom, __getStretch(atom) * part, widths, lefts);
-		extra -= most * part;
+		extra -= most;
 		if (extra <= TextComposer.TOLERANCE) return 0;
 
-		if (shared.length == 0) shared = dots.length > 0 ? dots : last;
+		if (shared.length == 0) shared = dots.length > 0 ? dots : others;
 		for (atom in shared) __widen(atom, extra / shared.length, widths, lefts);
 		return shared.length == 0 ? extra : 0;
 	}
@@ -472,37 +507,52 @@ class EastAsianComposer extends TextComposer
 	// Returns what is left
 	private function __squeeze(extra:Float, contentEnd:Int, widths:Array<Float>, lefts:Array<Float>):Float
 	{
+		var last = __getLast(contentEnd);
 		for (kind in [FULL_STOP, MIDDLE_DOT, COMMA])
 		{
 			var most = 0.0;
-			for (atom in __first...contentEnd)
+			for (atom in __first...last + 1)
 			{
-				if (__getKind(atom) == kind) most += __getShrink(atom, contentEnd - 1);
-				if (kind == FULL_STOP && atom + 1 < contentEnd) most += __getScriptSpace(atom) / 2;
+				if (__getKind(atom) == kind) most += __getShrink(atom, last);
+				if (kind == FULL_STOP && atom < last) most += __getScriptSpace(atom) / 2;
 			}
 			if (most == 0) continue;
 
 			var part = Math.min(1, extra / most);
-			for (atom in __first...contentEnd)
+			for (atom in __first...last + 1)
 			{
 				var index = atom - __first;
-				if (kind == FULL_STOP && atom + 1 < contentEnd) __widen(atom, -__getScriptSpace(atom) / 2 * part, widths, lefts);
+				if (kind == FULL_STOP && atom < last) __widen(atom, -__getScriptSpace(atom) / 2 * part, widths, lefts);
 				if (__getKind(atom) != kind) continue;
 
-				var shrink = __getShrink(atom, contentEnd - 1) * part;
-				if (kind != MIDDLE_DOT && atom + 1 < contentEnd && __getKind(atom + 1) == OPENING)
+				var shrink = __getShrink(atom, last) * part;
+				var next = __getNext(atom);
+				if (kind != MIDDLE_DOT && atom < last && __getKind(next) == OPENING)
 				{
-					widths[index + 1] -= shrink;
-					lefts[index + 1] -= shrink;
+					widths[next - __first] -= shrink;
+					lefts[next - __first] -= shrink;
 					continue;
 				}
 				widths[index] -= shrink;
-				if (kind == MIDDLE_DOT && atom > __first && __getLeftCut(atom) == 0) lefts[index] -= __getSize(atom) / 4 * part;
+				if (kind == MIDDLE_DOT && __getLast(atom) >= __first && __getLeftCut(atom) == 0) lefts[index] -= __getSize(atom) / 4 * part;
 			}
-			extra -= most * part;
+			extra -= most;
 			if (extra <= TextComposer.TOLERANCE) return 0;
 		}
 		return extra;
+	}
+
+	// The next atom that shows, or the end of the text, and the one before, which is before the line if there is none on it
+	private function __getNext(atom:Int):Int
+	{
+		do atom++ while (atom < __paragraph.atomCount && __getKind(atom) == HIDDEN);
+		return atom;
+	}
+
+	private function __getLast(atom:Int):Int
+	{
+		do atom-- while (atom >= __first && __getKind(atom) == HIDDEN);
+		return atom;
 	}
 
 	private function __getKind(atom:Int):Int
@@ -516,6 +566,8 @@ class EastAsianComposer extends TextComposer
 	{
 		var unit = __paragraph.units[__paragraph.atomBegins[atom]];
 		if (__paragraph.atomKinds[atom] == TextParagraph.SPACE || __paragraph.atomKinds[atom] == TextParagraph.LINE_END) return SPACE;
+		// one that is no part of the letter before it counts as an ideograph, if one without a width
+		if (atom < __paragraph.atomCount && __paragraph.isInvisibleAtom(atom)) return __paragraph.atomJoins[atom] || unit == 0x200B ? HIDDEN : IDEOGRAPH;
 
 		return switch (unit)
 		{

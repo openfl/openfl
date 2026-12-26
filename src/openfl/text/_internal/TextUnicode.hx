@@ -163,7 +163,7 @@ class TextUnicode
 			if (code >= 0x10000)
 			{
 				units.push(0xD800 + ((code - 0x10000) >> 10));
-				units.push(0xDC00 + ((code - 0x10000) & 0x3FF));
+				units.push(0xDC00 + (code & 0x3FF));
 			}
 			else
 			{

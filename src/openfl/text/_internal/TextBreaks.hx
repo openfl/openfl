@@ -61,6 +61,12 @@ class TextBreaks
 	private static inline var W_MARK:Int = 24;
 	private static inline var W_QUOTE:Int = 17;
 
+	// The classes for lines of a TextField, which are sums of these: a line may end on both sides of the
+	// character, but it may not begin with it, or not end with it
+	private static inline var F_ANY:Int = 1;
+	private static inline var F_NO_BEGIN:Int = 2;
+	private static inline var F_NO_END:Int = 4;
+
 	// The classes of every character, as runs. See TextUnicode.MARKS. A mark can have
 	// the class of what is before it here, to keep the runs long
 	private static var LINE_CLASSES:String = "9M[4KiMWXQAPOAQURAPILITaD2I3AXrAUPRtAUBCA6MKqMGUO3P5AQAL2AOP2AF6AQ3AUegAF3AFiAF4eAIeiAI3B2A1bP2B6AaXzHmA3O2IdAXMA2X1sAaDO2xAXrAaD5"
@@ -74,6 +80,9 @@ class TextBreaks
 		+ "5S3zAJSX2SPO2SUC2SCSCbS2N3SXrSUSCtSUSCSU2CU2CNAaN33AOP3S3PhA3MYwzAgD1ogAqDm4AbD24AMfA3MwAjD1fAaD40AaD7qAlD97AaD3aA4wD5sAgD2oA1sD1c"
 		+ "AaDbqAaD2uA28DggAgD28AaD6uAgD1sA8wD34A2oD41sAhM8vjA1cgDgwAeD2aAgD3kAbDetA5sDfhcA31cM6oAgDvnAgM18rA1eD1tsAeDbmAfDdtA68DxAeDnlAeD1b6"
 		+ "A74S6eAqVbgS2AnS2A5SA1qS5A4gSASASAaSAS2A25S7AgSeAdSoA3uS8AoS6A2eS12A3Q3N4A3kSe8Ae8S6oAswDgutdS1ekfM";
+	private static var FIELD_CLASSES:String = "s@4B@B6@DB2@B@Bb@2B3@Br@D@Bt@D@By@Bv3@1cA2h@B3a@1neA2C4wAG19AECEC1gdAEC8nACA5C17pAef@F9@F8@D3@Dg@Fc@B7@BDB1i@DBe@DBhd@15AEC2jaA2C2"
+		+ "AC2AECECECECEC2AECECECE2CE2CxACACACACACpACvACACAC6ACcA4C2ACACACACACpACvACACAC6AC6A2C4ACAC14cgAEC6tAECECECECECECECECbACACA4CAECECEC"
+		+ "4iAC6AEC2ACACbA2C3ACrAEACtAEAC3ACE3CA6CA";
 	private static var WORD_CLASSES:String = "yOQ4OB4ONOBOaDMN5OqL4O_OqL1bOL2OX7OLOM2OL5OnLOvLOcqL4OcL5OM8O5L7OLOL3lO5LO8LN5L2OLM32LO3vL8O5sL6O15LN1yOzHLcM6X6O2NeOX3O1sLaDODNO2"
 		+ "uLO8LX7O4L5O2LaD3L2OLfOX4wLaD18L2ONO4L2O1cLgOuL2O14LO7LgX1uLyX2oL2OaDO39LaD2LaOL8O2pLcD4LfO2pLaD9O31LaDOLhO2rLaDlO2pLhD9O4LO2pLbD2"
 		+ "mL5O4L7O7LaDaO30LeD2kOaD3aOcD10OLvOaDmO1xL3O1iL31OkXOaDoO3X2O7XlObXOXaD4X2O2jLOh0LwOgLgO2oLOh8L2OhLOqL5O23L3O1zLbO1sL2oOgDuO2XgD80"
@@ -105,33 +114,37 @@ class TextBreaks
 		[0x1B44, 0x1B13, 0x1B33, 0x1B45, 0x1B4B]
 	];
 
+	private static var __fieldClasses:Array<Int>;
 	private static var __lineClasses:Array<Int>;
 	private static var __wordClasses:Array<Int>;
 
 	/**
-		Whether a line of a TextField may end before a character. Flash ends one only after
-		a space and a hyphen, and beside the ideographs, kana and syllables of East Asia.
+		Whether a line of a TextField may end before a character. Flash ends one after a
+		space and a hyphen, and on both sides of what is not of the alphabets of Europe and
+		Israel. Of that it only knows what may not begin a line, as a closing bracket, or
+		not end it.
+		There have to be characters on both sides of the index.
 	**/
 	public static function canBreakFieldBefore(units:Array<Int>, index:Int):Bool
 	{
-		if (index <= 0 || index >= units.length) return false;
-
 		var before = units[index - 1], after = units[index];
 		if (after == 0x20 || after == 0xA0) return false;
-		// a no-break space keeps the opportunity that it follows for what comes after it
-		while (before == 0xA0 && index > 1)
+		if (before == 0xA0)
 		{
-			index--;
-			before = units[index - 1];
+			// what follows a no-break space is only apart from it after a space or a hyphen
+			while (before == 0xA0 && index > 1)
+			{
+				index--;
+				before = units[index - 1];
+			}
+			return before == 0x20 || before == 0x2D;
 		}
-		if (before == 0x20 || before == 0x2D) return true;
-		if (!__isEastAsian(before) && !__isEastAsian(after)) return false;
-		return canBreakBefore(units, index);
-	}
+		if (before == 0x20) return true;
 
-	private static inline function __isEastAsian(unit:Int):Bool
-	{
-		return (unit >= 0x2E80 && unit < 0xD7B0) || (unit >= 0xF900 && unit < 0xFB00) || (unit >= 0xFF00 && unit < 0xFFF0);
+		if (__fieldClasses == null) __fieldClasses = TextUnicode.__readTable(FIELD_CLASSES);
+		var beforeClass = TextUnicode.__getClass(__fieldClasses, before), afterClass = TextUnicode.__getClass(__fieldClasses, after);
+		if ((beforeClass | afterClass) & F_ANY == 0) return before == 0x2D;
+		return beforeClass & F_NO_END == 0 && afterClass & F_NO_BEGIN == 0;
 	}
 
 	/**
@@ -177,7 +190,7 @@ class TextBreaks
 
 		while (before == CM || (before == HY && units[i] == 0xAD))
 		{
-			var j = i > 0 ? __getPrevious(units, i) : -1;
+			var j = __getPrevious(units, i);
 			var type = j >= 0 ? __getLineClass(units, j) : SP;
 
 			if (type == SP || type == ZW || type == BK)
@@ -302,7 +315,7 @@ class TextBreaks
 	{
 		var unit = units[index];
 
-		if (unit == 0x0D) return index + 1 >= units.length || units[index + 1] != 0x0A;
+		if (unit == 0x0D) return units[index + 1] != 0x0A;
 
 		return (unit >= 0x0A && unit <= 0x0C) || unit == 0x85 || unit == 0x2028 || unit == 0x2029;
 	}
@@ -325,8 +338,6 @@ class TextBreaks
 		if (after == W_MARK) return false;
 
 		var i = __getPreviousWord(units, index);
-		if (i < 0) return true;
-
 		var before = __getWordClass(units, i);
 		var letterBefore = before == W_LETTER || before == W_HEBREW;
 		var letterAfter = after == W_LETTER || after == W_HEBREW;
@@ -426,22 +437,14 @@ class TextBreaks
 
 	/**
 		The start of the character before an index that is not a mark or a formatting
-		one, or of the first character of the line if they all are.
+		one, or of the first character of the text if they all are. A line end is no mark,
+		so that none of another line is looked at.
 	**/
 	@:noCompletion private static function __getPreviousWord(units:Array<Int>, index:Int):Int
 	{
-		var i = index;
-
-		while (i > 0)
-		{
-			var previous = __getPrevious(units, i);
-			if (isMandatoryBreak(units, previous)) return i == index ? -1 : i;
-
-			i = previous;
-			if (__getWordClass(units, i) != W_MARK) return i;
-		}
-
-		return i == index ? -1 : i;
+		index = __getPrevious(units, index);
+		while (index > 0 && __getWordClass(units, index) == W_MARK) index = __getPrevious(units, index);
+		return index;
 	}
 
 	@:noCompletion private static function __getWordClass(units:Array<Int>, index:Int):Int
@@ -518,17 +521,16 @@ class TextBreaks
 
 	/**
 		Whether an atom begins at the index: a character with its marks, a consonant of India with
-		those that are joined to it, a syllable of Hangul letters or a row of flags.
+		those that are joined to it, a syllable of Hangul letters or a row of flags. There has
+		to be a character before the index.
 	**/
 	public static function isAtomStart(units:Array<Int>, index:Int):Bool
 	{
-		if (index <= 0) return true;
-
 		var unit = units[index];
 
 		// a letter of Latin, Greek or Cyrillic always is
 		if (unit < 0x300) return unit != 0x0A || units[index - 1] != 0x0D;
-		if (unit & 0xFC00 == 0xDC00 && TextUnicode.isSurrogatePair(units, index - 1)) return false;
+		if (TextUnicode.isSurrogatePair(units, index - 1)) return false;
 
 		var code = TextUnicode.getCodePoint(units, index);
 
@@ -553,8 +555,6 @@ class TextBreaks
 			var previous = TextUnicode.getCodePoint(units, __getPrevious(units, index));
 			return previous < 0x1F1E6 || previous > 0x1F1FF;
 		}
-
-		if (code > 0xFFFF) return true;
 
 		var hangul = __getHangul(code);
 

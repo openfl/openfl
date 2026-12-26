@@ -2,6 +2,7 @@ package;
 
 import openfl.display.Shape;
 import openfl.display.Sprite;
+import openfl.events.EventDispatcher;
 import openfl.errors.ArgumentError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
@@ -103,6 +104,15 @@ class TextLineTest extends EngineTest
 	{
 		return [line.textWidth, line.textHeight, line.ascent, line.descent, line.totalAscent, line.totalDescent, line.totalHeight, line.unjustifiedTextWidth];
 	}
+
+	#if !(js && html5)
+	/** Widths are whole 2048ths of a pixel. **/
+	public function test_unitsOfWidths()
+	{
+		Assert.equals(11.259765625, make(text("a")).textWidth);
+		Assert.equals(12.27978515625, make(text("b")).textWidth);
+	}
+	#end
 
 	public function test_atoms()
 	{
@@ -243,6 +253,20 @@ class TextLineTest extends EngineTest
 			if (rotation == TextRotation.ROTATE_180) assertNumbers([-23.54, -5.84, 12.28, 27.2, -38.6, -5.85, 38.6, 27.25, -17.399], numbers);
 			if (rotation == TextRotation.ROTATE_270) assertNumbers([-21.36, -23.54, 27.2, 12.28, -21.4, -38.6, 27.25, 38.6, -17.399], numbers);
 		}
+
+		// the turns of the line and of its text come together
+		var turns = [TextRotation.ROTATE_0, TextRotation.ROTATE_90, TextRotation.ROTATE_180, TextRotation.ROTATE_270];
+		for (i in 0...4)
+		{
+			for (j in 0...4)
+			{
+				var element = text("ab");
+				element.textRotation = turns[j];
+				block = new TextBlock(element);
+				block.lineRotation = turns[i];
+				Assert.equals(Std.string(turns[(i + j) % 4]), Std.string(block.createTextLine().getAtomTextRotation(0)));
+			}
+		}
 	}
 
 	public function test_graphics()
@@ -279,12 +303,153 @@ class TextLineTest extends EngineTest
 		}
 	}
 
+	/** An element of which the line only has spaces at its end gets no mirror region, but one with characters that never show does. **/
+	public function test_mirrorRegionsAtTheEnd()
+	{
+		var expected = [
+			"ab|\u200E" => "0 1",
+			"ab|\u00AD" => "0 1",
+			"ab|\u200B" => "0 1",
+			"ab| " => "0",
+			"ab|\u200E|cd" => "0 1 2",
+			"ab |\u200E" => "0 1",
+			"\u200E|ab" => "0 1",
+			"\u200E" => "0",
+			"\u200B" => "0",
+			"ab|\u200E| " => "0 1",
+			"ab| |\u200E" => "0 1 2",
+			"ab|\u3000" => "0",
+			"ab|\u2003" => "0",
+			"ab|\u00A0" => "0",
+			"ab|\t" => "0 1",
+			"ab|\n" => "0",
+			"ab|\u2028" => "0",
+			"ab| \u200B" => "0",
+			"ab|\u200B " => "0 1",
+			"ab| |\u200B" => "0",
+			"ab|\u200B| " => "0 1",
+			"ab| | " => "0",
+			" " => "",
+			" |\u200B" => "",
+			"ab| \n" => "0"
+		];
+		for (parts in expected.keys())
+		{
+			var elements:Array<ContentElement> = [];
+			for (part in parts.split("|"))
+			{
+				var element = text(part);
+				element.eventMirror = new EventDispatcher();
+				elements.push(element);
+			}
+			var line = new TextBlock(group(elements)).createTextLine();
+			var regions = line.mirrorRegions, found = [];
+			if (regions != null) for (region in regions) found.push(elements.indexOf(region.element));
+			Assert.equals(expected[parts], found.join(" "), [for (i in 0...parts.length) StringTools.hex(parts.charCodeAt(i))].join(" ") + " has " + found.join(" "));
+		}
+	}
+
+	/** The graphics of a line are its children from left to right, whatever their order in the text. **/
+	public function test_orderOfGraphics()
+	{
+		// g is a graphic, R and L are letters, and what stands between < and > goes from right to left
+		var texts = ["gLgRgLg", "RgRgR", "LgRgRgL", "<LgLgL>", "L<LgLgL>Lg", "gg"], found = [];
+		for (level in 0...2)
+		{
+			for (text in texts)
+			{
+				var elements:Array<ContentElement> = [], shapes = [];
+				for (letter in text.split(""))
+				{
+					if (letter == "g")
+					{
+						shapes.push(new Shape());
+						elements.push(new GraphicElement(shapes[shapes.length - 1], 10, 10, format()));
+					}
+					else elements.push(new TextElement(switch (letter)
+					{
+						case "R": "\u05D0";
+						case "<": "\u202E";
+						case ">": "\u202C";
+						default: "a";
+					}, format()));
+				}
+				var block = new TextBlock(group(elements));
+				block.bidiLevel = level;
+				var line = block.createTextLine();
+				var order = [for (i in 0...line.numChildren) shapes.indexOf(cast cast(line.getChildAt(i), Sprite).getChildAt(0))];
+				found.push(order.join(""));
+				for (i in 1...line.numChildren) Assert.isTrue(line.getChildAt(i).x > line.getChildAt(i - 1).x, text);
+			}
+		}
+		Assert.equals("0123 10 012 10 102 01, 3210 10 210 10 210 10", found.slice(0, 6).join(" ") + ", " + found.slice(6).join(" "));
+	}
+
+	public function test_graphicsAndBaselines()
+	{
+		var block = new TextBlock(group([text("a"), new GraphicElement(new Shape(), 10, 40, format())])), found = [];
+		for (baseline in [TextBaseline.ROMAN, TextBaseline.ASCENT, TextBaseline.DESCENT, TextBaseline.IDEOGRAPHIC_CENTER])
+		{
+			block.baselineZero = cast baseline;
+			var line = block.createTextLine();
+			found = found.concat([line.getChildAt(0).y, line.getAtomBounds(0).y, line.getAtomBounds(1).y, line.getAtomBounds(1).height]);
+		}
+		assertNumbers([-40, -21.36, -40, 45.84, -18.6, 0, -18.64, 45.84, -45.8, -27.2, -45.84, 45.84, -32.2, -13.6, -32.24, 45.84], found);
+	}
+
+	/**
+		The box of an atom has the height of a graphic that begins in it, but only if that begins where the atom does and has
+		no space of its own there. Each case is written as in `LineCase`, and has x, width, y and height of all the atoms.
+	**/
+	public function test_boxesBesideGraphics()
+	{
+		var cases = [
+			"g0x40|20:ab" => "0 0 -40 45.84, 0 11.26 -40 45.84, 11.26 12.28 -21.36 27.2",
+			"20:a|g10x40 l4" => "0 11.26 -21.36 27.2, 11.26 14.004 -21.36 27.2",
+			"20:a|g10x40 r4" => "0 11.26 -21.36 27.2, 11.26 10 -40 45.84",
+			"g10x40|g10x50|g10x60 l-15" => "0 10 0 0, 10 10 0 0, 20 -4.99 0 0",
+			"g10x40|g10x50|g10x60 l-15|20:b" => "0 10 -21.36 27.2, 10 10 -21.36 27.2, 20 -4.99 -21.36 27.2, 15.01 12.28 -21.36 27.2",
+			"20:a|g0x40|20:b" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84, 11.26 12.28 -40 45.84",
+			"g0x40|20:b" => "0 0 -40 45.84, 0 12.28 -40 45.84",
+			"g0x40|g0x50" => "0 0 -50 50, 0 0 -50 50",
+			"g0x50|g0x40" => "0 0 -40 40, 0 0 -40 40",
+			"20:a|g0x50|g0x40|20:b" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84, 11.26 0 -40 45.84, 11.26 12.28 -40 45.84",
+			"g0x40 l3|20:b" => "0 0 -40 45.84, 0 12.28 -40 45.84",
+			"g0x40 l3" => "0 0 -40 40",
+			"g10x40 l3" => "0 10 -40 40",
+			"20 l3:a|g10x40" => "0 11.26 -21.36 27.2, 11.26 10 -40 45.84",
+			"20 l3:a|g0x40|20:b" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84, 11.26 12.28 -40 45.84",
+			"g0x40|20 l3:b" => "0 0 -40 45.84, 0 15.278 -40 45.84",
+			"20:a|g0x40" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84",
+			"20:a|g10x40|g0x50" => "0 11.26 -21.36 27.2, 11.26 10 -21.36 27.2, 21.26 0 -50 55.84",
+			"20:a|g0x50|g10x40" => "0 11.26 -21.36 27.2, 11.26 0 -40 45.84, 11.26 10 -40 45.84",
+			"20:ab|g0x40|20:cd" => "0 11.26 -21.36 27.2, 11.26 12.28 -21.36 27.2, 23.54 0 -40 45.84, 23.54 9.84 -40 45.84, 33.379 12.28 -21.36 27.2",
+			"20 l-11.26:a|g10x40|20:b" => "0 11.26 -21.36 27.2, 11.26 10 -40 45.84, 21.26 12.28 -21.36 27.2",
+			"20:a|g10x40 l-10|20:b" => "0 11.26 -21.36 27.2, 11.26 0.01 -21.36 27.2, 11.27 12.28 -21.36 27.2",
+			"20:a|g10x40 l-15|20:b" => "0 11.26 -21.36 27.2, 11.26 -4.99 -21.36 27.2, 6.27 12.28 -21.36 27.2",
+			"g10x40 l-10|20:b" => "0 10 -40 45.84, 10 12.28 -21.36 27.2",
+			"20:a|g-5x40|20:b" => "0 11.26 -21.36 27.2, 11.26 -5 -40 45.84, 6.26 12.28 -21.36 27.2",
+			"g10x40 l-5|g10x50 l-10|20:c" => "0 10 -21.36 27.2, 10 0.01 -21.36 27.2, 10.01 9.84 -21.36 27.2"
+		];
+		for (spec in cases.keys())
+		{
+			var line = new LineCase("|" + spec, "Noto Serif").block.createTextLine(), expected = cases[spec].split(", ");
+			Assert.equals(expected.length, line.atomCount, spec);
+			for (i in 0...line.atomCount)
+			{
+				var bounds = line.getAtomBounds(i);
+				assertNumbers([for (value in expected[i].split(" ")) Std.parseFloat(value)], [bounds.x, bounds.width, bounds.y, bounds.height]);
+			}
+		}
+	}
+
 	private function isHit(line:TextLine, x:Float, y:Float):Bool
 	{
 		// hitTestPoint() needs a Stage, which these tests are without
 		return #if flash line.hitTestPoint(x, y, true) #else @:privateAccess line.__hitTest(x, y, true, null, false, line) #end;
 	}
 
+	@:access(openfl.text.engine.TextLine)
 	public function test_displayObject()
 	{
 		var line = make(text("Hxg AV  "));
@@ -313,6 +478,21 @@ class TextLineTest extends EngineTest
 		Assert.isTrue(isHit(line, 101, 49));
 		Assert.isFalse(isHit(line, 99, 49));
 		Assert.isFalse(isHit(line, 101, 100));
+		#if !flash
+		// one without a width or a height is under no point. AIR 32 tells the same, if the line is on a Stage
+		var count = function():Int
+		{
+			var found = [], point = line.localToGlobal(new openfl.geom.Point(5, -5));
+			line.__hitTest(point.x, point.y, true, found, false, line);
+			return found.length;
+		}
+		Assert.equals(1, count());
+		line.scaleX = 0;
+		Assert.equals(0, count());
+		line.scaleX = 1;
+		line.scaleY = 0;
+		Assert.equals(0, count());
+		#end
 		openfl.Lib.current.removeChild(parent);
 	}
 
@@ -399,6 +579,14 @@ class TextLineTest extends EngineTest
 		var found = [for (x in [99, 101, 109, 115, 123, 128, 137, 142, 200]) line.getAtomIndexAtPoint(x, 45)];
 		Assert.equals("-1 0 0 1 1 2 3 4 -1", found.join(" "));
 		Assert.equals("-1 0 0 0 0 -1", [for (y in [20, 29, 40, 50, 55, 70]) line.getAtomIndexAtPoint(102, y)].join(" "));
+		// just to its edges
+		line.x = line.y = 0;
+		Assert.equals("-1 0 0 -1", [for (y in [-21.4, -21.35, 5.84, 5.85]) line.getAtomIndexAtPoint(2, y)].join(" "));
+		// these are multiples of 1/1024, and a point is one of 1/20
+		var other = new TextBlock(text("ab", 25)).createTextLine();
+		Assert.equals("-1 0 0 -1", [for (y in [-26.75, -26.7, 7.3, 7.35]) other.getAtomIndexAtPoint(2, y)].join(" "));
+		line.x = 100;
+		line.y = 50;
 		line.scaleX = 2;
 		Assert.equals("0 0 0 2", [for (x in [101, 115, 120, 150]) line.getAtomIndexAtPoint(x, 45)].join(" "));
 	}

@@ -215,7 +215,7 @@ class TextFace
 		// Fonts are made for scripts, which don't share blocks of 256
 		var key = (__bold ? "b" : "-") + (__italic ? "i" : "-") + (codePoint >> 8);
 		var face = __fallbacks.get(key);
-		if (face != null && face.hasCharacter(codePoint)) return face == this ? null : face;
+		if (face != null && face.hasCharacter(codePoint)) return face;
 
 		face = find("_serif", __bold, __italic, false);
 		if (face.font == null || !face.hasCharacter(codePoint))
@@ -226,7 +226,6 @@ class TextFace
 			if (font != null) face = new TextFace(font, font.fontName, __bold, __italic, false);
 			#end
 		}
-		if (face == null || face == this) return null;
 
 		__fallbacks.set(key, face);
 		return face;

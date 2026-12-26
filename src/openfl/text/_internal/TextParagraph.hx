@@ -185,11 +185,7 @@ class TextParagraph
 			else if (codePoint == 0x20) kind = SPACE;
 			else if (codePoint == 0x09) kind = TAB;
 			else if (codePoint == 0xAD && !styles[style].field) kind = SOFT_HYPHEN;
-			else if (__isLineEnd(codePoint))
-			{
-				kind = LINE_END;
-				if (codePoint == 0x0D && next < styleEnd && units[next] == 0x0A) next++;
-			}
+			else if (__isLineEnd(codePoint)) kind = LINE_END;
 			else if (styles[style].field)
 			{
 				// of the other spaces only the no-break space goes past the end of a line in a TextField
@@ -197,9 +193,10 @@ class TextParagraph
 			}
 			else if (TextUnicode.isSpace(codePoint)) kind = WHITE;
 
-			if (kind != LINE_END && kind != TAB)
+			// to a TextField a mark is one more letter, and each of its paragraphs has only one line end
+			if (!styles[style].field)
 			{
-				while (next < styleEnd && !(styles[style].field ? __isLetter(next) : TextBreaks.isAtomStart(units, next))) next++;
+				while (next < styleEnd && !TextBreaks.isAtomStart(units, next)) next++;
 			}
 
 			atomBegins.push(i);
@@ -220,12 +217,6 @@ class TextParagraph
 	{
 		var glyph = atomGlyphs[atom];
 		return glyph < atomGlyphs[atom + 1] ? glyphFaces[glyph] : styles[atomStyles[atom]].face;
-	}
-
-	// Whether a unit is the first of a character that is no mark
-	private function __isLetter(index:Int):Bool
-	{
-		return !TextUnicode.isSurrogatePair(units, index - 1) && !TextUnicode.isMark(TextUnicode.getCodePoint(units, index));
 	}
 
 	/**
@@ -292,8 +283,7 @@ class TextParagraph
 
 			if (isInvisibleAtom(atom))
 			{
-				// one that begins a run has nothing to go with but a tab
-				atomJoins[atom] = atom > 0 && (atomKinds[atom - 1] == TAB || (atomJoins[atom - 1] && atomKinds[atom - 2] == TAB));
+				atomJoins[atom] = __goesWithLast(atom);
 				__addEmpty(0);
 				atom++;
 				continue;
@@ -302,20 +292,18 @@ class TextParagraph
 			var level = atomLevels[atom], script = TextShaper.getScript(TextUnicode.getCodePoint(units, atomBegins[atom]));
 			var face = __findFace(style.face, atom);
 			var end = atom + 1;
-			while (end < atomCount && __isAlike(styles[atomStyles[end]], style) && atomLevels[end] == level && atomKinds[end] != TAB && atomKinds[end] != LINE_END
-				&& atomKinds[end] != GRAPHIC)
+			while (end < atomCount && atomLevels[end] == level && atomKinds[end] != TAB && atomKinds[end] != LINE_END && atomKinds[end] != GRAPHIC)
 			{
+				var nextStyle = styles[atomStyles[end]];
 				if (isInvisibleAtom(end))
 				{
-					// one in text that breaks anywhere stands alone and begins a run, and so does one after a space or a zero width space
-					// that is none itself
-					if (style.field || style.breaks == TextStyle.BREAK_ANY) break;
-					if (atomKinds[end] != WHITE && (atomKinds[end - 1] == SPACE || units[atomBegins[end - 1]] == 0x200B)) break;
+					// the letters around it are kerned and joined if it allows that, whatever font and size it has
+					if (style.field || !__goesWithLast(end) || !__hasSameFeatures(nextStyle, style)) break;
 					atomJoins[end] = true;
 				}
 				else
 				{
-					if (__findFace(style.face, end) != face) break;
+					if (!__isAlike(nextStyle, style) || __findFace(style.face, end) != face) break;
 					var next = TextShaper.getScript(TextUnicode.getCodePoint(units, atomBegins[end]));
 					if (next != -1)
 					{
@@ -332,11 +320,27 @@ class TextParagraph
 		atomGlyphs.push(glyphs.length);
 	}
 
+	// Whether an atom that does not show is a part of the one before it, also of one of another format. It stands alone in text
+	// that breaks after every letter, and after a graphic, a line end, and a space or a zero width space if it is none itself
+	private function __goesWithLast(atom:Int):Bool
+	{
+		var last = atom - 1;
+		if (last < 0 || atomLevels[last] != atomLevels[atom]) return false;
+		var breaks = styles[atomStyles[last]].breaks, kind = atomKinds[last];
+		if (breaks == TextStyle.BREAK_ANY || breaks == TextStyle.BREAK_ALL || kind == GRAPHIC || kind == LINE_END) return false;
+		return atomKinds[atom] == WHITE || (kind != SPACE && units[atomBegins[last]] != 0x200B);
+	}
+
 	// Whether text of the two styles is shaped as if it were of one
 	private static function __isAlike(a:TextStyle, b:TextStyle):Bool
 	{
 		if (a == b) return true;
 		if (a.face != b.face || a.size != b.size || a.field != b.field) return false;
+		return __hasSameFeatures(a, b);
+	}
+
+	private static function __hasSameFeatures(a:TextStyle, b:TextStyle):Bool
+	{
 		return a.features == b.features || (a.features != null && b.features != null && a.features.join(",") == b.features.join(","));
 	}
 
@@ -370,7 +374,7 @@ class TextParagraph
 			// the glyphs of this atom, and the atoms after it that have none, being part of a ligature or not shown
 			var last = glyph;
 			while (last < count && shaped.clusters[last] < atomBegins[atom + 1]) last++;
-			var after = atom + 1;
+			var after = atom;
 			while (after < endAtom && (last >= count || shaped.clusters[last] >= atomBegins[after + 1])) after++;
 
 			var width = 0.0, kerning = 0.0, isMissing = false;
@@ -389,7 +393,7 @@ class TextParagraph
 			var share = 0;
 			for (i in atom...after)
 			{
-				if (atomJoins[i]) continue;
+				if (i > atom && __isWithoutShare(i)) continue;
 				share++;
 				if (share > 1) for (j in atom + 1...i + 1) atomLigates[j] = true;
 			}
@@ -411,9 +415,9 @@ class TextParagraph
 			for (i in atom...after)
 			{
 				if (i > atom) atomGlyphs.push(glyphs.length);
-				if (atomJoins[i])
+				if (i > atom && __isWithoutShare(i))
 				{
-					atomWidths.push(0);
+					atomWidths.push(atomJoins[i] ? 0 : style.trackingRight);
 					atomCenters.push(0);
 					continue;
 				}
@@ -422,11 +426,17 @@ class TextParagraph
 				atomCenters.push(width / share / 2);
 			}
 			// Kerning is told for the left one of two letters, which in right to left text is the second
-			if (kerning != 0) __setKerning(rightToLeft ? atom : after, kerning);
+			__setKerning(rightToLeft ? atom : after, kerning);
 
 			glyph = last;
 			atom = after;
 		}
+	}
+
+	// Whether an atom has none of the width of the letter before it that it is drawn with: what does not show, and a mark
+	private function __isWithoutShare(atom:Int):Bool
+	{
+		return atomJoins[atom] || TextUnicode.isMark(TextUnicode.getCodePoint(units, atomBegins[atom]));
 	}
 
 	// Sets the kerning of an atom with the one before it that shows, for all that stands between them too

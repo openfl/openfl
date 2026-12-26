@@ -215,6 +215,23 @@ class TextLineDrawTest extends EngineTest
 		assertInk([22, 29, 72, 67], draw(make(new TextElement("\u202Eo\u0323\u0301H", format()))));
 	}
 
+	/** Two letters that are drawn as one from right to left, a letter of another font among others, and a space that a font has a sign for. **/
+	public function test_fontsOfWindows()
+	{
+		if (!WindowsFonts.areThere())
+		{
+			Assert.pass();
+			return;
+		}
+		function look(text:String, font:String):TextElement return new TextElement(text, new ElementFormat(new FontDescription(font), 40));
+		assertInk([22, 31, 40, 57], draw(make(look("\u0644\u0627", "Arial"))));
+		assertInk([22, 31, 54, 61], draw(make(look("\u0628\u0644\u0627", "Arial"))));
+		assertInk([22, 27, 104, 63], draw(make(new TextElement("a\u4E2Da", format()))));
+		assertInk([21, 27, 102, 68], draw(make(look("a\u4E2Dg", "Arial"))));
+		assertInk([19, 48, 37, 49], draw(make(look("\u1680", "Segoe UI Historic"))));
+		assertInk([24, 32, 89, 60], draw(make(look("H\u1680H", "Segoe UI Historic"))));
+	}
+
 	/** What reaches out of the box of the line is drawn too. **/
 	public function test_overhang()
 	{
@@ -223,6 +240,14 @@ class TextLineDrawTest extends EngineTest
 		var shifted = format(60);
 		shifted.baselineShift = -40;
 		assertInk([62, 67, 122, 150], draw(make(new GroupElement(list([new TextElement("H", shifted), new TextElement("H", format(20))]))), 60, 150));
+		shifted = format(60);
+		shifted.baselineShift = 40;
+		assertInk([60, 39, 132, 128], draw(make(new TextElement("\u1EA8g\u0328", shifted)), 60, 60));
+		var block = new TextBlock(new TextElement("\u1EA8g\u0328", format(60)));
+		block.baselineZero = TextBaseline.ASCENT;
+		assertInk([60, 63, 132, 152], draw(block.createTextLine(), 60, 60));
+		block.baselineZero = TextBaseline.DESCENT;
+		assertInk([60, 71, 132, 161], draw(block.createTextLine(), 60, 150));
 
 		#if !flash
 		// one that cannot be placed is not drawn, but the others are. AIR 32 cuts it off at the top of the line
@@ -276,6 +301,14 @@ class TextLineDrawTest extends EngineTest
 		var tracked = format();
 		tracked.trackingRight = 20;
 		assertInk([22, 31, 102, 60], draw(make(new TextElement("HH", tracked))));
+		tracked = format();
+		tracked.trackingLeft = 20;
+		assertInk([22, 31, 102, 60], draw(make(new TextElement("HH", tracked))));
+		// kerning
+		assertInk([20, 43, 124, 100], draw(make(new TextElement("AV", format(80))), 20, 100));
+		assertInk([20, 43, 124, 100], draw(make(new TextElement("VA", format(80))), 20, 100));
+		// and from right to left, on a line that is not the last one
+		assertInk([20, 43, 174, 100], draw(new TextBlock(new TextElement("\u202EAVAVAV", format(80))).createTextLine(null, 148), 20, 100));
 	}
 
 	public function test_emptyLines()

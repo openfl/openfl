@@ -13,6 +13,35 @@ import utest.Test;
 **/
 class TextUnicodeTest extends Test
 {
+	/** What the classes of characters are read from, as if no text had been asked for before. **/
+	public function test_tables()
+	{
+		function reset()
+		{
+			@:privateAccess TextUnicode.__marks = null;
+			@:privateAccess TextBidi.__classes = null;
+			@:privateAccess TextBreaks.__fieldClasses = null;
+			@:privateAccess TextBreaks.__lineClasses = null;
+			@:privateAccess TextBreaks.__wordClasses = null;
+		}
+
+		reset();
+		Assert.equals("002112002", getAtomLevels(hex("3008 301 61 661 7D 628 31 20 232A 31"), 0));
+		reset();
+		Assert.equals("01110", getAtomLevels(hex("3C 5B0 628 3E 301 5D0 61"), 0));
+		reset();
+		Assert.equals("1111", flags(hex("D 200D 3042 5F"), false));
+		reset();
+		breaks("a |b |(c) |d-|e");
+		reset();
+		words(["\\u30AB", "\\u30BF", "|\\u3072"]);
+		reset();
+		Assert.isFalse(TextBreaks.canBreakFieldBefore(hex("4E2D 3001"), 1));
+		reset();
+		Assert.isTrue(TextUnicode.isMark(0x301));
+		Assert.isFalse(TextUnicode.isMark(0x2FF));
+	}
+
 	public function test_getUnits()
 	{
 		same([], TextUnicode.getUnits(null));
@@ -137,6 +166,8 @@ class TextUnicodeTest extends Test
 		levels("11121", ["\\u05D0", " (a)"], 1);
 		levels("11111", ["\\u05D0", " (", "\\u05D1", ")"], 0);
 		levels("010000", ["(", "\\u05D0", " b) "], 0);
+		// the outer ones first, as they are what is before the inner ones
+		levels("10010000", ["\\u05D0", "(", "[", "\\u05D0", "]", "a", ")", " "], 0);
 	}
 
 	public function test_getLevels_oneScript()
@@ -182,6 +213,55 @@ class TextUnicodeTest extends Test
 		levels("101", ["\\u05D0", "\\u00AD", "\\u05D1"], 0);
 		// a joiner belongs to its letter, which is not so in AIR
 		levels("111", ["\\u0645", "\\u200C", "\\u0645"], 0);
+	}
+
+	// Embeddings and isolates in each other, up to the deepest and past it. The levels are those of what shows, in a paragraph from left to
+	// right and in one from right to left
+	public function test_getLevels_nested()
+	{
+		for (text in [
+			// 62 embeddings leave no room for one more, and each end is that of the one it belongs to
+			"202A*62 202A 61 202C 61 202C 61 202C 61: 124 124 122 120: 124 124 122 120",
+			"202A*62 2066 202C 61 2069 61: 124 124: 124 124",
+			"202A*62 2066 202A 61 2069 61 202C 61: 124 124 122: 124 124 122",
+			"202A*61 2066 202A 61 202C 61 2069 61 202C 61: 124 124 122 120: 124 124 122 120",
+			// an isolate that takes its direction from what is in it, but not from what is in another one there
+			"2066 61 2069 5D0 2067 5D0: 2 1 1: 2 1 3",
+			"2068 61 2069 61 2068 1D400 21: 2 0 2 2: 2 2 2 2",
+			"2068 2066 61 2069 5D0 21 2069 61: 2 1 1 0: 4 3 3 2",
+			"2068 2068 2069 10900 31 61 21 10900: 1 2 2 1 1: 3 4 4 3 3",
+			"2068 1F600 5D0 2069 61: 1 1 0: 3 3 2",
+			"2068 1D7D8 5D0 2069 61: 2 1 0: 4 3 2",
+			// a bracket in an override is the other one of a bracket beside it
+			"202B 61 202C 202E 28 202C 202B 61 29 202C: 2 2 2 2: 4 4 4 4",
+			"202B 61 202C 202E 28 62 202C 202B 61 29 202C 63: 2 1 1 2 1 0: 4 3 3 4 3 2",
+			"202A 5D0 202C 202D 28 202C 202A 5D0 29 202C: 3 3 3 3: 3 3 3 3",
+			"202B 61 28 61 202C 202E 29 202C: 2 2 2 2: 4 4 4 4",
+			// what closes nothing, and an isolate that nothing closes after one that is closed
+			"2067 61 2069 2069 62 5D0: 2 0 1: 4 2 1",
+			"202B 61 2067 62 2069 2069 2E 202C 61: 2 4 1 0: 4 6 3 2",
+			"2066 61 2069 202B 61 2E 2066 62: 2 2 1 2: 2 4 3 4",
+			"2067 5D0 2069 202B 61 2E 2068 62 2E: 1 2 1 2 2: 3 4 3 4 4"
+		])
+		{
+			var parts = text.split(": "), units:Array<Int> = [];
+			for (part in parts[0].split(" "))
+			{
+				var word = part.split("*");
+				for (i in 0...(word.length > 1 ? Std.parseInt(word[1]) : 1)) units = units.concat(getUnits(Std.parseInt("0x" + word[0])));
+			}
+			for (level in 0...2)
+			{
+				var levels = TextBidi.getLevels(units, 0, units.length, level);
+				var found = [
+					for (atom in TextBreaks.getAtoms(units, 0, units.length))
+						if (!(units[atom] >= 0x202A && units[atom] <= 0x202E) && !(units[atom] >= 0x2066 && units[atom] <= 0x2069)) levels[atom]
+				];
+				Assert.equals(parts[1 + level], found.join(" "), parts[0] + " at " + level);
+			}
+		}
+		// marks after a bracket have its level
+		levels("1111110", ["\\u05D0(\\u05D0)\\u0301\\u0301a"], 0);
 	}
 
 	public function test_getLevels_lineEnd()
@@ -331,6 +411,115 @@ class TextUnicodeTest extends Test
 		breaks("a\n|b\r|c\r\n|\n|d");
 	}
 
+	public function test_canBreakBefore_marks()
+	{
+		// a quotation mark, a space and an opening bracket, with other quotation marks and a no-break space before them
+		breaks("\" (");
+		breaks(["\\u00A0", "\\u2018", " ("]);
+		// a variation selector goes with the bracket
+		breaks(["$(", "\\uDB40", "\\uDD00", "5"]);
+	}
+
+	// Where AIR 32 ends the lines of a TextField that wraps: the characters that stay together with a letter on either side,
+	// and those that never begin a line, or never end one, beside an ideograph
+	public function test_canBreakFieldBefore_classes()
+	{
+		var expected = [
+			"1-1F 21-2C 2E-9F A1-4FF 530-5FF F0C 1E00-22FF",
+			"1C-1F 21 29 2C 2E 3A-3B 3F 5D 7D 589 E5A-E5B F0C F3B F3D 169C 17D4 17D6-17DA 2007 2011 202F 203C 2044 2046 207E 208E 232A 3001-3002 3005 "
+				+ "3009 300B 300D 300F 3011 3015 3017 3019 301B-301C 301E-301F 3041 3043 3045 3047 3049 3063 3083 3085 3087 308E 309B-309E 30A1 30A3 30A5 30A7 "
+				+ "30A9 30C3 30E3 30E5 30E7 30EE 30F5-30F6 30FB 30FD FD3F FE36 FE38 FE3A FE3C FE3E FE40 FE42 FE44 FE50 FE52 FE54-FE57 FE5A FE5C FE5E FF01 FF09 "
+				+ "FF0C FF0E FF1A-FF1B FF1F FF3D FF5D FF61 FF63-FF65 FF67-FF6C",
+			"28 5B 7B F0C F3A F3C 169B 2007 2011 201A 201E 202F 2045 207D 208D 2329 3008 300A 300C 300E 3010 3014 3016 3018 301A 301D FD3E FE35 FE37 "
+				+ "FE39 FE3B FE3D FE3F FE41 FE43 FE59 FE5B FE5D FF08 FF3B FF5B FF62"
+		];
+		var ranges:Array<Array<String>> = [[], [], []], begins = [-1, -1, -1];
+		for (code in 1...0x10001)
+		{
+			var isCode = code != 0x20 && code != 0xA0 && code < 0x10000;
+			var isIn = [
+				isCode && !TextBreaks.canBreakFieldBefore([0x61, code], 1) && !TextBreaks.canBreakFieldBefore([code, 0x61], 1),
+				isCode && !TextBreaks.canBreakFieldBefore([0x4E2D, code], 1),
+				isCode && !TextBreaks.canBreakFieldBefore([code, 0x4E2D], 1)
+			];
+			for (i in 0...3)
+			{
+				if (isIn[i])
+				{
+					if (begins[i] == -1) begins[i] = code;
+				}
+				else if (begins[i] != -1)
+				{
+					ranges[i].push(StringTools.hex(begins[i]) + (begins[i] == code - 1 ? "" : "-" + StringTools.hex(code - 1)));
+					begins[i] = -1;
+				}
+			}
+		}
+		for (i in 0...3) Assert.equals(expected[i], ranges[i].join(" "));
+	}
+
+	// Whether a line can end between two characters: a row for the first ones, with a digit for each of the second
+	public function test_canBreakFieldBefore_pairs()
+	{
+		var seconds = hex(
+			"61 2E 2C 28 29 5B 5D 7B 7D 22 27 31 25 24 21 3F 3A 3B 2F 2D 2010 2013 2014 2026 AB BB 201C 201D 2018 2019 E9 416 501 531 5D0 628 "
+				+ "661 E01 E40 E5A F3A F3B 1E00 22FF 2300 2329 232A 4E2D 3002 3001 300C 300D 3041 3042 30FC 3005 30FB FF01 FF08 FF09 FF10 FF41 FB00 "
+				+ "E000 FD3E FD3F FF65 3000 A0 20000 1F600 1D400 20 9"
+		);
+		for (row in [
+			"61 2E 2C 29 5D 7D 22 27 31 25 24 21 3F 3A 3B 2F 2010 2013 2014 2026 AB BB 201C 201D 2018 2019 E9 416 531 5D0 1E00 22FF 9: 000000000000000000000000000000001001111010001101001001100010111110010111?0",
+			"28 5B 7B F3A 300C FF08 FD3E 2329: 00000000000000000000000000000000000000000000000000000000000000000000000000",
+			"2D: 11111111111111111111111111111111111111101011110100100110001011111001?111?1",
+			"501 628 661 F3B 232A 4E2D 3002 3001 300D 3041 3042 30FC 3005 30FB FF01 FF09 FF10 FF41 E000 FF65 3000 20000 E01 E40 E5A 2300 1D400 FB00 FD3F 1F600: 100101010111110000111111111111111111111010111101001001100010111110010111?1",
+			"A0 20: 11111111111111111111111111111111111111111111111111111111111111111111?111?1"
+		])
+		{
+			var parts = row.split(": ");
+			for (first in parts[0].split(" "))
+			{
+				var units = [0x20].concat(getUnits(Std.parseInt("0x" + first)));
+				var found = [
+					for (i in 0...seconds.length)
+						parts[1].charAt(i) == "?" ? "?" : TextBreaks.canBreakFieldBefore(units.concat(getUnits(seconds[i])), units.length) ? "1" : "0"
+				].join("");
+				Assert.equals(parts[1], found, "after U+" + first);
+			}
+		}
+	}
+
+	// The last place that a line can end at, for no-break spaces take what is before them into account
+	public function test_canBreakFieldBefore_noBreakSpaces()
+	{
+		for (text in [
+			"62 62 20 2D A0 4E2D: 5",
+			"62 62 20 2D A0 3001: 5",
+			"62 62 20 20 A0 3001: 5",
+			"62 62 20 20 A0 4E2D: 5",
+			"62 62 20 2D A0 2C: 5",
+			"62 62 20 20 A0 2C: 5",
+			"62 62 20 20 2C: 4",
+			"62 62 20 2D 3001: 3",
+			"62 62 20 20 3001: 4",
+			"62 62 20 20 A0 A0 3001: 6",
+			"62 62 20 61 A0 61: 3",
+			"62 62 20 61 20 A0 61: 6",
+			"62 62 20 4E2D A0 4E2D 4E2D: 6",
+			"62 62 20 4E2D 2D 4E2D: 5",
+			"62 62 20 4E2D 2D 2C: 5",
+			"62 62 20 4E2D 2D 3001: 4",
+			"62 62 20 4E2D 4E2D 2007 4E2D: 4",
+			"62 62 20 4E2D 4E2D 202F 4E2D: 4",
+			"62 62 20 61 2007 61: 3",
+			"62 62 20 2D 2007 61: 4",
+			"62 62 20 2D 2007 4E2D: 4"
+		])
+		{
+			var parts = text.split(": "), units = hex(parts[0]), last = units.length - 1;
+			while (last > 0 && !TextBreaks.canBreakFieldBefore(units, last)) last--;
+			Assert.equals(parts[1], Std.string(last), parts[0]);
+		}
+	}
+
 	public function test_isMandatoryBreak()
 	{
 		var units = read(["a\nb\rc\r\n", "\\u2028", "\\u2029", "\\u0085", "\\u000B", "\\u000C", "\t \r"]);
@@ -353,6 +542,10 @@ class TextUnicodeTest extends Test
 		words(["\\u05D0", "\"", "\\u05D1"]);
 		words("a|\"|b");
 		words("a|\n|b");
+		words("a|\r\n|b");
+		words(["\\u05D0", "'", "| "]);
+		// what goes with the full stop is not in the way of the letter after it
+		words(["a.", "\\uDB40", "\\uDD00", "b"]);
 	}
 
 	public function test_isWordBoundary_ends()
