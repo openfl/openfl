@@ -58,6 +58,11 @@ class NativeWindowTest extends Test
 		{
 			dispatchedActivate = true;
 		});
+		var dispatchedDeactivate = false;
+		nativeWindow.addEventListener(Event.DEACTIVATE, function(event:Event):Void
+		{
+			dispatchedDeactivate = true;
+		});
 		Assert.isFalse(nativeWindow.active);
 		nativeWindow.activate();
 		Lib.setTimeout(function():Void
@@ -75,7 +80,8 @@ class NativeWindowTest extends Test
 				// it, and only flashes the button in the task bar: SetForegroundWindow() is refused then. All that can
 				// be tested is that OpenFL does not say otherwise, and what it does once the window gets the focus.
 				Assert.isFalse(nativeWindow.active);
-				Assert.isFalse(dispatchedActivate);
+				// Another window may also have taken the focus from it again since
+				Assert.equals(dispatchedDeactivate, dispatchedActivate);
 				nativeWindow.stage.window.onFocusIn.dispatch();
 			}
 			#end
