@@ -252,6 +252,20 @@ class TextLineTest extends EngineTest
 			if (rotation == TextRotation.ROTATE_180) assertNumbers([-23.54, -5.84, 12.28, 27.2, -38.6, -5.85, 38.6, 27.25, -17.399], numbers);
 			if (rotation == TextRotation.ROTATE_270) assertNumbers([-21.36, -23.54, 27.2, 12.28, -21.4, -38.6, 27.25, 38.6, -17.399], numbers);
 		}
+
+		// the turns of the line and of its text come together
+		var turns = [TextRotation.ROTATE_0, TextRotation.ROTATE_90, TextRotation.ROTATE_180, TextRotation.ROTATE_270];
+		for (i in 0...4)
+		{
+			for (j in 0...4)
+			{
+				var element = text("ab");
+				element.textRotation = turns[j];
+				block = new TextBlock(element);
+				block.lineRotation = turns[i];
+				Assert.equals(Std.string(turns[(i + j) % 4]), Std.string(block.createTextLine().getAtomTextRotation(0)));
+			}
+		}
 	}
 
 	public function test_graphics()
@@ -286,6 +300,54 @@ class TextLineTest extends EngineTest
 			if (rotation == TextRotation.ROTATE_180) assertNumbers([-23.5, 30, 180], numbers);
 			if (rotation == TextRotation.ROTATE_270) assertNumbers([-30, -23.5, -90], numbers);
 		}
+	}
+
+	/** The graphics of a line are its children from left to right, whatever their order in the text. **/
+	public function test_orderOfGraphics()
+	{
+		// g is a graphic, R and L are letters, and what stands between < and > goes from right to left
+		var texts = ["gLgRgLg", "RgRgR", "LgRgRgL", "<LgLgL>", "L<LgLgL>Lg", "gg"], found = [];
+		for (level in 0...2)
+		{
+			for (text in texts)
+			{
+				var elements:Array<ContentElement> = [], shapes = [];
+				for (letter in text.split(""))
+				{
+					if (letter == "g")
+					{
+						shapes.push(new Shape());
+						elements.push(new GraphicElement(shapes[shapes.length - 1], 10, 10, format()));
+					}
+					else elements.push(new TextElement(switch (letter)
+					{
+						case "R": "\u05D0";
+						case "<": "\u202E";
+						case ">": "\u202C";
+						default: "a";
+					}, format()));
+				}
+				var block = new TextBlock(group(elements));
+				block.bidiLevel = level;
+				var line = block.createTextLine();
+				var order = [for (i in 0...line.numChildren) shapes.indexOf(cast cast(line.getChildAt(i), Sprite).getChildAt(0))];
+				found.push(order.join(""));
+				for (i in 1...line.numChildren) Assert.isTrue(line.getChildAt(i).x > line.getChildAt(i - 1).x, text);
+			}
+		}
+		Assert.equals("0123 10 012 10 102 01, 3210 10 210 10 210 10", found.slice(0, 6).join(" ") + ", " + found.slice(6).join(" "));
+	}
+
+	public function test_graphicsAndBaselines()
+	{
+		var block = new TextBlock(group([text("a"), new GraphicElement(new Shape(), 10, 40, format())])), found = [];
+		for (baseline in [TextBaseline.ROMAN, TextBaseline.ASCENT, TextBaseline.DESCENT, TextBaseline.IDEOGRAPHIC_CENTER])
+		{
+			block.baselineZero = cast baseline;
+			var line = block.createTextLine();
+			found = found.concat([line.getChildAt(0).y, line.getAtomBounds(0).y, line.getAtomBounds(1).y, line.getAtomBounds(1).height]);
+		}
+		assertNumbers([-40, -21.36, -40, 45.84, -18.6, 0, -18.64, 45.84, -45.8, -27.2, -45.84, 45.84, -32.2, -13.6, -32.24, 45.84], found);
 	}
 
 	/**
@@ -470,6 +532,11 @@ class TextLineTest extends EngineTest
 		var found = [for (x in [99, 101, 109, 115, 123, 128, 137, 142, 200]) line.getAtomIndexAtPoint(x, 45)];
 		Assert.equals("-1 0 0 1 1 2 3 4 -1", found.join(" "));
 		Assert.equals("-1 0 0 0 0 -1", [for (y in [20, 29, 40, 50, 55, 70]) line.getAtomIndexAtPoint(102, y)].join(" "));
+		// just to its edges
+		line.x = line.y = 0;
+		Assert.equals("-1 0 0 -1", [for (y in [-21.4, -21.35, 5.84, 5.85]) line.getAtomIndexAtPoint(2, y)].join(" "));
+		line.x = 100;
+		line.y = 50;
 		line.scaleX = 2;
 		Assert.equals("0 0 0 2", [for (x in [101, 115, 120, 150]) line.getAtomIndexAtPoint(x, 45)].join(" "));
 	}

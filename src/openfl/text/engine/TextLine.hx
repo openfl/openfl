@@ -668,22 +668,17 @@ import openfl.Vector;
 		__setRenderDirty();
 	}
 
-	// Puts each graphic where the line has its room
+	// Puts each graphic where the line has its room, those on the left first
 	@:noCompletion private function __setGraphics():Void
 	{
 		var paragraph = __composed.paragraph;
-		var places = [];
 		for (place in 0...atomCount)
 		{
 			var atom = __composed.atoms[place];
-			if (paragraph.atomKinds[atom] == TextParagraph.GRAPHIC) places.push(place);
-		}
-		places.sort(function(a, b) return __composed.atoms[a] - __composed.atoms[b]);
+			if (paragraph.atomKinds[atom] != TextParagraph.GRAPHIC) continue;
 
-		for (place in places)
-		{
 			var element:GraphicElement = cast __getElement(place);
-			var style = paragraph.styles[paragraph.atomStyles[__composed.atoms[place]]];
+			var style = paragraph.styles[paragraph.atomStyles[atom]];
 			var x = __composed.glyphXs[place], y = __composed.getOffset(style) - __baselineY - style.height;
 			var sprite = element.__container;
 			sprite.x = __cutToTwip(switch (__lineRotation)
