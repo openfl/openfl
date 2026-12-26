@@ -54,6 +54,7 @@ import openfl.utils.ByteArray;
 		#if lime
 		if (source == null) return;
 
+		source = __getFittingBitmapData(source);
 		var image = __getImage(source);
 		if (image == null) return;
 

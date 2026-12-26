@@ -290,6 +290,28 @@ class AsyncTextureUploadTest extends Test
 	}
 
 	@:timeout(10000)
+	public function test_uploadFromBitmapData_size(async:Async):Void
+	{
+		if (skip()) return async.done();
+
+		var large = bitmap(GREEN, SIZE * 2, SIZE * 2);
+		large.fillRect(new Rectangle(SIZE, 0, SIZE, SIZE * 2), RED);
+		var list:Array<{texture:TextureBase, events:String, colors:String}> = [];
+		for (source in [large, bitmap(GREEN, Std.int(SIZE / 2), Std.int(SIZE / 2))])
+		{
+			var colors = source == large ? "gggg" : "g...";
+			var plain = texture();
+			plain.uploadFromBitmapData(source);
+			list.push({texture: plain, events: "", colors: colors});
+			var rectangle = rectangleTexture();
+			rectangle.uploadFromBitmapData(source);
+			list.push({texture: rectangle, events: "", colors: colors});
+		}
+
+		check(async, list);
+	}
+
+	@:timeout(10000)
 	public function test_uploadFromByteArrayAsync(async:Async):Void
 	{
 		if (skip()) return async.done();

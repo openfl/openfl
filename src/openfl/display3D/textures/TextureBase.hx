@@ -196,6 +196,16 @@ class TextureBase extends EventDispatcher
 	}
 
 	#if lime
+	// An image of another size is cut off, or leaves the rest of the texture transparent
+	@:noCompletion private function __getFittingBitmapData(source:BitmapData):BitmapData
+	{
+		if (!source.__isValid || (source.width == __width && source.height == __height)) return source;
+
+		var copy = new BitmapData(__width, __height, true, 0);
+		copy.copyPixels(source, source.rect, new Point());
+		return copy;
+	}
+
 	@:noCompletion private function __getImage(bitmapData:BitmapData):Image
 	{
 		var image = bitmapData.image;
@@ -477,14 +487,7 @@ class TextureBase extends EventDispatcher
 		}
 		else
 		{
-			if (source.width != __width || source.height != __height)
-			{
-				var copy = new BitmapData(__width, __height, true, 0);
-				copy.copyPixels(source, source.rect, new Point());
-				source = copy;
-			}
-
-			upload(source);
+			upload(__getFittingBitmapData(source));
 			event = new Event(Event.TEXTURE_READY);
 		}
 
