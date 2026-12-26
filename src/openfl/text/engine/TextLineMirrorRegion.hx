@@ -125,16 +125,19 @@ import openfl.text.engine._internal.EngineError;
 		for (listener in listeners.copy())
 		{
 			if (listener.useCapture != isCapture) continue;
-			var callback = listener.callback;
 			#if (js && html5)
-			if (listener.weakRefCallback != null) callback = listener.weakRefCallback.deref();
-			#end
+			// what a weak reference leads to may be gone
+			var callback = listener.weakRefCallback != null ? listener.weakRefCallback.deref() : listener.callback;
 			if (callback != null) callback(event);
+			#else
+			listener.callback(event);
+			#end
 			if (event.__isCanceledNow) break;
 		}
 	}
 
-	// Links the regions of a line that has got its place with each other and those of its neighbours
+	// Links the regions of a line that has got its place with each other and those of the line before. Those of the line
+	// after are left as they are, as in AIR 32, which links them when that line is made
 	@:noCompletion private static function __link(line:TextLine):Void
 	{
 		var regions = line.__mirrorRegions;
@@ -151,19 +154,6 @@ import openfl.text.engine._internal.EngineError;
 			}
 			region.__previousRegion = previous;
 			if (previous != null) previous.__nextRegion = region;
-		}
-
-		if (line.__nextLine == null || line.__nextLine.__mirrorRegions == null || line.__nextLine.__validity != VALID) return;
-		for (region in regions)
-		{
-			if (region.__nextRegion != null) continue;
-			for (other in line.__nextLine.__mirrorRegions)
-			{
-				if (!region.__isLike(other)) continue;
-				region.__nextRegion = other;
-				other.__previousRegion = region;
-				break;
-			}
 		}
 	}
 

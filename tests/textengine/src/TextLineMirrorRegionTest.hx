@@ -172,6 +172,63 @@ class TextLineMirrorRegionTest extends EngineTest
 		assertError(IllegalOperationError, 2160, function() log.push(Std.string(region.element)));
 	}
 
+	public function test_regionsOfOneLine()
+	{
+		// the letter of the first element in the middle stands apart from its others, and so do those of the second
+		var mirror = new EventDispatcher(), other = new EventDispatcher();
+		var block = new TextBlock(group([text("ab \u05D0", mirror), text("\u05D1 c", other)]));
+		var line = block.createTextLine(), regions = line.mirrorRegions;
+		Assert.equals(4, regions.length);
+		for (i in [0, 1])
+		{
+			var first = regions[i * 2], second = regions[i * 2 + 1];
+			Assert.isTrue(first.element == second.element);
+			Assert.isNull(first.previousRegion);
+			Assert.isTrue(first.nextRegion == second);
+			Assert.isTrue(second.previousRegion == first);
+			Assert.isNull(second.nextRegion);
+		}
+
+		// two elements with one mirror have nothing to do with each other
+		line = new TextBlock(group([text("ab", mirror), text("cd", mirror)])).createTextLine();
+		regions = line.mirrorRegions;
+		Assert.equals(2, regions.length);
+		for (region in regions)
+		{
+			Assert.isNull(region.previousRegion);
+			Assert.isNull(region.nextRegion);
+		}
+	}
+
+	public function test_regionsAroundANewLine()
+	{
+		var mirror = new EventDispatcher(), other = new EventDispatcher();
+		var block = new TextBlock(group([text("mm mm mm", mirror), text(" mm ", other), text("mm")]));
+		var lines = [], line = block.createTextLine(null, 30);
+		while (line != null)
+		{
+			lines.push(line);
+			line = block.createTextLine(line, 30);
+		}
+		Assert.equals(5, lines.length);
+
+		// its regions follow those of the line before, but those of the line after still follow the ones they did
+		var old = lines[1].getMirrorRegion(mirror), next = lines[2].getMirrorRegion(mirror);
+		line = block.createTextLine(lines[0], 30);
+		Assert.isTrue(lines[2].validity == "valid");
+		var region = line.getMirrorRegion(mirror);
+		Assert.isTrue(region.previousRegion == lines[0].getMirrorRegion(mirror));
+		Assert.isTrue(lines[0].getMirrorRegion(mirror).nextRegion == region);
+		Assert.isNull(region.nextRegion);
+		Assert.isTrue(next.previousRegion == old);
+		Assert.isTrue(old.nextRegion == next);
+
+		// until that line is made again too
+		line = block.createTextLine(line, 30);
+		Assert.isTrue(line.getMirrorRegion(mirror).previousRegion == region);
+		Assert.isTrue(region.nextRegion == line.getMirrorRegion(mirror));
+	}
+
 	public function test_mirrorSetLater()
 	{
 		var element = text("ab"), block = new TextBlock(element), line = block.createTextLine();
@@ -273,8 +330,39 @@ class TextLineMirrorRegionTest extends EngineTest
 		Assert.equals("b:stop2", takeLog());
 	}
 
+	public function test_stopAtTheMirror()
+	{
+		// for a group and what is in it, and for two listeners of one mirror
+		var stopping = makeMirror("a", [MouseEvent.CLICK, "test"]), other = makeMirror("b", [MouseEvent.CLICK, "test"]);
+		for (type in [MouseEvent.CLICK, "test"])
+		{
+			stopping.addEventListener(type, function(event:Event)
+			{
+				log.push("second");
+				if (event.cancelable) event.stopImmediatePropagation();
+			});
+			stopping.addEventListener(type, function(_) log.push("third"));
+		}
+		var line = new TextBlock(group([text("ab", other)], stopping)).createTextLine();
+		for (cancelable in [false, true])
+		{
+			line.dispatchEvent(new Event("test", false, cancelable));
+			Assert.equals(cancelable ? "a:test2 second" : "a:test2 second third b:test2", takeLog());
+			line.dispatchEvent(new MouseEvent(MouseEvent.CLICK, false, cancelable, 3, -2));
+			Assert.equals(cancelable ? "a:click2 second" : "a:click2 second third b:click2", takeLog());
+		}
+	}
+
 	public function test_preventDefault()
 	{
+		var parent = new Sprite(), silent = new TextBlock(text("ab", new EventDispatcher())).createTextLine();
+		Assert.isTrue(silent.dispatchEvent(new Event("test", true, true)));
+		parent.addChild(silent);
+		Assert.isTrue(silent.dispatchEvent(new Event("test", true, true)));
+		parent.addEventListener("test", function(event:Event) event.preventDefault());
+		Assert.isFalse(silent.dispatchEvent(new Event("test", true, true)));
+		Assert.isTrue(silent.dispatchEvent(new Event("test", false, true)));
+
 		var mirror = new EventDispatcher();
 		mirror.addEventListener("test", function(event:Event) event.preventDefault());
 		var line = new TextBlock(text("ab", mirror)).createTextLine();
@@ -287,10 +375,14 @@ class TextLineMirrorRegionTest extends EngineTest
 		var mirror = makeMirror("a", ["test"]), line = new TextBlock(text("ab", mirror)).createTextLine();
 		var found = [for (type in ["test", "other", MouseEvent.MOUSE_MOVE, MouseEvent.ROLL_OUT, MouseEvent.CLICK]) line.hasEventListener(type)];
 		Assert.equals("true false true true false", found.join(" "));
+		line.addEventListener("other", function(_) {});
+		Assert.isTrue(line.hasEventListener("other"));
 	}
 
 	public function test_noConstructor()
 	{
+		// neither before the first is made nor after
+		new TextBlock(text("ab", new EventDispatcher())).createTextLine();
 		assertError(ArgumentError, 2012, function() Type.createInstance(TextLineMirrorRegion, []));
 		assertError(ArgumentError, 2012, function() Type.createInstance(TextLine, []));
 	}

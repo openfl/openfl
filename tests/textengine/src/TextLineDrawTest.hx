@@ -141,6 +141,127 @@ class TextLineDrawTest extends EngineTest
 		}
 	}
 
+	/** The baseline of the text, and that of the line that it is put on. **/
+	public function test_alignmentBaseline()
+	{
+		var tops = [];
+		for (dominant in [TextBaseline.ROMAN, TextBaseline.ASCENT, TextBaseline.DESCENT])
+		{
+			for (alignment in [TextBaseline.USE_DOMINANT_BASELINE, TextBaseline.ROMAN, TextBaseline.IDEOGRAPHIC_CENTER, TextBaseline.DESCENT])
+			{
+				var small = format(20);
+				small.dominantBaseline = dominant;
+				small.alignmentBaseline = alignment;
+				var line = make(new GroupElement(list([new TextElement("H", small), new TextElement(" ", format(60))])));
+				tops.push(Std.int(draw(line, 20, 100).getColorBoundsRect(0x80000000, 0x80000000, true).y));
+			}
+		}
+		assertTops([86, 86, 63, 104, 43, 107, 84, 125, 98, 80, 57, 98], tops);
+	}
+
+	private function assertTops(expected:Array<Int>, found:Array<Int>, ?pos:haxe.PosInfos):Void
+	{
+		var isSame = expected.length == found.length;
+		if (isSame) for (i in 0...found.length) if (Math.abs(expected[i] - found[i]) > 1) isSame = false;
+		Assert.isTrue(isSame, "expected " + expected.join(", ") + " but it is " + found.join(", "), pos);
+	}
+
+	/** Letters of several looks on a line, one after the other and in between. **/
+	public function test_looks()
+	{
+		function look(text:String, size:Float, color:Int, shift:Float = 0):TextElement
+		{
+			var format = format(size, color);
+			format.baselineShift = shift;
+			return new TextElement(text, format);
+		}
+
+		var line = make(new GroupElement(list([
+			look("H", 40, 0xFF0000),
+			look("H", 40, 0x00FF00),
+			look("H", 20, 0x00FF00),
+			look("H", 20, 0xFF0000, -30),
+			look("H", 40, 0x0000FF, 30)
+		])));
+		var bitmap = draw(line, 20, 60), found = [];
+		for (shift in [16, 8, 0])
+		{
+			// what is mostly of one of the three colors
+			var left = 1000, top = 1000, right = -1, bottom = -1;
+			for (y in 0...bitmap.height)
+			{
+				for (x in 0...bitmap.width)
+				{
+					var pixel = bitmap.getPixel32(x, y);
+					if (pixel >>> 24 < 0x80 || pixel >> shift & 0xFF < 0x80) continue;
+					if (x < left) left = x;
+					if (x >= right) right = x + 1;
+					if (y < top) top = y;
+					bottom = y + 1;
+				}
+			}
+			for (value in [left, top, right, bottom]) found.push(value);
+		}
+		assertTops([22, 16, 114, 60, 53, 31, 99, 60, 117, 61, 145, 90], found);
+	}
+
+	/** Letters with marks, and letters that are drawn as one, with others after them, also where the text goes from right to left. **/
+	public function test_marks()
+	{
+		assertInk([21, 22, 46, 60], draw(make(new TextElement("X\u0301", format()))));
+		assertInk([22, 29, 73, 67], draw(make(new TextElement("o\u0323\u0301H", format()))));
+		assertInk([21, 29, 76, 60], draw(make(new TextElement("fi\u00ADH", format()))));
+		assertInk([21, 22, 46, 60], draw(make(new TextElement("\u202EX\u0301", format()))));
+		assertInk([22, 29, 72, 67], draw(make(new TextElement("\u202Eo\u0323\u0301H", format()))));
+	}
+
+	/** What reaches out of the box of the line is drawn too. **/
+	public function test_overhang()
+	{
+		assertInk([59, 39, 76, 119], draw(make(new TextElement("j", format(80))), 60, 100));
+		assertInk([60, 39, 132, 128], draw(make(new TextElement("\u1EA8g\u0328", format(60))), 60, 100));
+		var shifted = format(60);
+		shifted.baselineShift = -40;
+		assertInk([62, 67, 122, 150], draw(make(new GroupElement(list([new TextElement("H", shifted), new TextElement("H", format(20))]))), 60, 150));
+
+		#if !flash
+		// one that cannot be placed is not drawn, but the others are. AIR 32 cuts it off at the top of the line
+		shifted = format(60);
+		shifted.baselineShift = Math.NaN;
+		assertInk([109, 136, 123, 150], draw(make(new GroupElement(list([new TextElement("H", shifted), new TextElement("H", format(20))]))), 60, 150));
+		#end
+	}
+
+	public function test_hyphen()
+	{
+		var block = new TextBlock(new GroupElement(list([
+			new TextElement("H\u00AD", format(40, 0xFF0000)),
+			new TextElement("HH\u00ADH", format(20, 0x0000FF))
+		])));
+		var line = block.createTextLine(null, 60);
+		Assert.equals(2, line.rawTextLength);
+		assertInk([22, 31, 63, 60], draw(line));
+		line = block.createTextLine(line, 45);
+		Assert.equals(3, line.rawTextLength);
+		assertInk([21, 46, 57, 60], draw(line));
+		line = block.createTextLine();
+		assertInk([22, 31, 98, 60], draw(line));
+	}
+
+	/** A line that is made again is drawn anew. **/
+	public function test_recreated()
+	{
+		var element = new TextElement("H", format()), block = new TextBlock(element), line = block.createTextLine();
+		var bitmap = draw(line);
+		Assert.isFalse(bitmap.getColorBoundsRect(0xFF000000, 0, false).isEmpty());
+		element.text = "HH";
+		block.recreateTextLine(line);
+		assertInk([22, 31, 82, 60], draw(line));
+		element.text = " ";
+		block.recreateTextLine(line);
+		Assert.isTrue(draw(line).getColorBoundsRect(0xFF000000, 0, false).isEmpty());
+	}
+
 	public function test_graphic()
 	{
 		var shape = new Shape();
