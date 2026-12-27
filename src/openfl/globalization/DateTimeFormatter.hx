@@ -525,13 +525,17 @@ import StringTools;
 					getDateFormatPart("minute", switch (length)
 					{
 						case 1: (new DateTimeFormat(this._normalizedRequestedLocaleIDName, cast {minute: "numeric", timeZone: timeZone})).formatToParts(date);
-						default: (new DateTimeFormat(this._normalizedRequestedLocaleIDName, cast {minute: "2-digit", timeZone: timeZone})).formatToParts(date);
+						// a minute asked for alone has one digit below 10, whatever is asked
+						default: (new DateTimeFormat(this._normalizedRequestedLocaleIDName,
+								cast {hour: "2-digit", minute: "2-digit", timeZone: timeZone})).formatToParts(date);
 					});
 				case Second(length): // s
 					getDateFormatPart("second", switch (length)
 					{
 						case 1: (new DateTimeFormat(this._normalizedRequestedLocaleIDName, cast {second: "numeric", timeZone: timeZone})).formatToParts(date);
-						default: (new DateTimeFormat(this._normalizedRequestedLocaleIDName, cast {second: "2-digit", timeZone: timeZone})).formatToParts(date);
+						// as is a second
+						default: (new DateTimeFormat(this._normalizedRequestedLocaleIDName,
+								cast {minute: "2-digit", second: "2-digit", timeZone: timeZone})).formatToParts(date);
 					});
 				case Millisecond(length): // S
 					""; // not supported by Intl.DateTimeFormat
