@@ -1037,7 +1037,7 @@ class CairoGraphics
 		var setStart = false;
 
 		cairo.fillRule = EVEN_ODD;
-		cairo.antialias = SUBPIXEL;
+		setSmoothing(true);
 
 		var hasPath:Bool = false;
 
@@ -1761,7 +1761,7 @@ class CairoGraphics
 					var t1:Float, t2:Float, t3:Float, t4:Float;
 					var dx:Float, dy:Float;
 
-					cairo.antialias = NONE;
+					setSmoothing(false);
 
 					while (i < l)
 					{
@@ -2596,6 +2596,18 @@ class CairoGraphics
 		}
 		#end
 	}
+
+	#if lime_cairo
+	private static function setSmoothing(smooth:Bool):Void
+	{
+		if (!allowSmoothing)
+		{
+			smooth = false;
+		}
+
+		cairo.antialias = smooth ? SUBPIXEL : NONE;
+	}
+	#end
 }
 
 private typedef NormalizedUVT =
