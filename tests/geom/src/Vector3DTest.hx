@@ -479,4 +479,10 @@ class Vector3DTest extends Test
 		Assert.notEquals(a, result);
 	}
 	#end
+
+	public function test_toString()
+	{
+		Assert.equals("Vector3D(1, 2, 3)", new Vector3D(1, 2, 3, 4).toString());
+		Assert.equals("Vector3D(0, 1e-9, 1000000000)", new Vector3D(-1 / Math.POSITIVE_INFINITY, 1e-9, 1e9).toString());
+	}
 }

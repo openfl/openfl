@@ -162,6 +162,9 @@ class MatrixTest extends Test
 	{
 		Assert.equals("(a=1, b=0, c=0, d=1, tx=0, ty=0)", new Matrix().toString());
 		Assert.equals("(a=1.5, b=-0.25, c=3, d=4, tx=-5, ty=6.5)", new Matrix(1.5, -0.25, 3, 4, -5, 6.5).toString());
+		Assert.equals("(a=1.5, b=-2.25, c=1000000000, d=1e-9, tx=NaN, ty=Infinity)",
+			new Matrix(1.5, -2.25, 1e9, 1e-9, Math.NaN, Math.POSITIVE_INFINITY).toString());
+		Assert.equals("(a=0, b=0.3333333333333333, c=1e+23, d=0.1, tx=0, ty=0)", new Matrix(-1 / Math.POSITIVE_INFINITY, 1 / 3, 1e23, 0.1).toString());
 	}
 
 	public function test_copyColumnTo()

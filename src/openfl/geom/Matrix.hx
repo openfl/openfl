@@ -2,6 +2,7 @@ package openfl.geom;
 
 #if !flash
 import openfl.utils.ObjectPool;
+import openfl.utils._internal.AS3Number;
 #if lime
 import openfl.utils._internal.Float32Array;
 import lime.math.Matrix3;
@@ -686,7 +687,7 @@ class Matrix
 	**/
 	public function toString():String
 	{
-		return '(a=$a, b=$b, c=$c, d=$d, tx=$tx, ty=$ty)';
+		return "(a=" + AS3Number.toString(a) + ", b=" + AS3Number.toString(b) + ", c=" + AS3Number.toString(c) + ", d=" + AS3Number.toString(d) + ", tx=" + AS3Number.toString(tx) + ", ty=" + AS3Number.toString(ty) + ")";
 	}
 
 	/**
