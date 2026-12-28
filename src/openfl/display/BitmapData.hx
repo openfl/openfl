@@ -3371,95 +3371,55 @@ class BitmapData implements IBitmapDrawable
 		if (!readable || !sourceBitmapData.readable || sourceRect == null) return randomSeed;
 
 		var sameImage = (sourceBitmapData == this);
+		var from = Rectangle.__pool.get();
+		var to = Rectangle.__pool.get();
+		__clip(sourceBitmapData, sourceRect, destPoint, from, to);
 
-		var sourceX = Std.int(sourceRect.x);
-		var sourceY = Std.int(sourceRect.y);
-		var destX = sameImage || destPoint == null ? sourceX : Std.int(destPoint.x);
-		var destY = sameImage || destPoint == null ? sourceY : Std.int(destPoint.y);
-		var areaWidth = Std.int(sourceRect.width);
-		var areaHeight = Std.int(sourceRect.height);
+		var sourceX = Std.int(from.x);
+		var sourceY = Std.int(from.y);
+		var destX = sameImage ? sourceX : Std.int(to.x);
+		var destY = sameImage ? sourceY : Std.int(to.y);
+		var areaWidth = Std.int(from.width);
+		var areaHeight = Std.int(from.height);
+		Rectangle.__pool.release(from);
+		Rectangle.__pool.release(to);
 
-		// Clip the area to both images
-		if (sourceX < 0)
+		// Flash does nothing for a single row or column either
+		if (areaWidth < 2 || areaHeight < 2) return randomSeed;
+
+		// "A Digital Dissolve Effect" (Graphics Gems): a shift register goes through all numbers but 0 that
+		// have its number of bits. The low bits are the column and the others the row, and the number is the seed.
+		var columnBits = 0;
+		while ((areaWidth - 1) >> columnBits != 0) columnBits++;
+		var bits = columnBits;
+		while ((areaHeight - 1) >> (bits - columnBits) != 0) bits++;
+
+		var columnMask = (1 << columnBits) - 1;
+		var mask = __dissolveMasks[bits];
+		var sequence = randomSeed == 0 ? mask : randomSeed;
+		var column = 0;
+		var row = 0;
+
+		for (i in 0...numPixels + 1)
 		{
-			destX -= sourceX;
-			areaWidth += sourceX;
-			sourceX = 0;
-		}
-		if (sourceY < 0)
-		{
-			destY -= sourceY;
-			areaHeight += sourceY;
-			sourceY = 0;
-		}
-		if (destX < 0)
-		{
-			sourceX -= destX;
-			areaWidth += destX;
-			destX = 0;
-		}
-		if (destY < 0)
-		{
-			sourceY -= destY;
-			areaHeight += destY;
-			destY = 0;
-		}
-		if (sourceX + areaWidth > sourceBitmapData.width) areaWidth = sourceBitmapData.width - sourceX;
-		if (sourceY + areaHeight > sourceBitmapData.height) areaHeight = sourceBitmapData.height - sourceY;
-		if (destX + areaWidth > width) areaWidth = width - destX;
-		if (destY + areaHeight > height) areaHeight = height - destY;
-
-		if (areaWidth <= 0 || areaHeight <= 0) return randomSeed;
-
-		var area = areaWidth * areaHeight;
-		if (numPixels == 0) numPixels = Std.int(Math.max(1, area / 30));
-		if (numPixels > area) numPixels = area;
-
-		// Walk a full-period linear congruential sequence over a power of two
-		// range, scrambled with a bijection, and skip values outside the area.
-		// Every pixel is visited once per period, and the state is the seed.
-		var bits = 2;
-		while ((1 << bits) < area)
-		{
-			bits++;
-		}
-		var mask = (1 << bits) - 1;
-		var shift = (bits + 1) >> 1;
-		var state = randomSeed & mask;
-		var fill:Int = fillColor;
-		var count = 0;
-
-		while (count < numPixels)
-		{
-			state = (state * 5 + 0x3B) & mask;
-
-			var index = state;
-			index ^= index >>> shift;
-			index = (index * 0x9E5) & mask;
-			index ^= index >>> shift;
-			index = (index * 0x5BD) & mask;
-			index ^= index >>> shift;
-
-			if (index >= area) continue;
-
-			var offsetX = index % areaWidth;
-			var offsetY = Std.int(index / areaWidth);
-
-			if (sameImage)
+			// The first pixel has no number, and is always there
+			if (i > 0)
 			{
-				image.setPixel32(sourceX + offsetX, sourceY + offsetY, fill, ARGB32);
-			}
-			else
-			{
-				var sourceColor = sourceBitmapData.image.getPixel32(sourceX + offsetX, sourceY + offsetY, ARGB32);
-				var destColor = image.getPixel32(destX + offsetX, destY + offsetY, ARGB32);
-				image.setPixel32(destX + offsetX, destY + offsetY, sourceColor == destColor ? fill : sourceColor, ARGB32);
+				do
+				{
+					if (sequence == 0) return 0;
+					column = sequence & columnMask;
+					row = sequence >>> columnBits;
+					sequence = (sequence & 1) != 0 ? (sequence >>> 1) ^ mask : sequence >>> 1;
+				}
+				while (column >= areaWidth || row >= areaHeight || row < 0);
 			}
 
-			count++;
+			var color:Int = sameImage ? fillColor : sourceBitmapData.image.getPixel32(sourceX + column, sourceY + row, ARGB32);
+			image.setPixel32(destX + column, destY + row, color, ARGB32);
 		}
 
-		return state;
+		return sequence;
 		#else
 		return randomSeed;
 		#end

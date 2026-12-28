@@ -1428,6 +1428,97 @@ class BitmapDataTest extends Test
 		Assert.equals("ff7f7f7f ffa974a2 ffa6739f ff988387 ff7f7f7f ff657b6f ff598b5f ff578b66\nff8a577f ffad6199 ffb75f9e ffb36199 ffa0708c ff82746b ff726565 ff715671\nff88797d ff968590 ff91809a ff856985 ff7f6a79 ff77756a ff6d696a ff74687b\nff79828c ff8c9594 ff949794 ff87867d ff7d8f7b ff769970 ff6a8a6d ff6c7e86\nff72aa77 ff7fa78b ff89998f ff818a7c ff60937b ff539e6c ff4b9664 ff549d73", getColors(bitmapData));
 	}
 
+	private static function getDissolved(bitmapData:BitmapData):String
+	{
+		var rows:Array<String> = [];
+
+		for (y in 0...bitmapData.height)
+		{
+			var row = "";
+
+			for (x in 0...bitmapData.width)
+			{
+				row += bitmapData.getPixel(x, y) == 0xFF0000 ? "#" : ".";
+			}
+
+			rows.push(row);
+		}
+
+		return rows.join("/");
+	}
+
+	public function test_pixelDissolve()
+	{
+		// the same image: the pixels get the color
+		var bitmapData = new BitmapData(8, 4, true, 0xFF000000);
+		var seed = 7;
+		var steps = [25, 3, 19, 18, 4, 10, 17, 23];
+		var images = [
+			"#......#/......../.......#/...#...#", "#.....##/....#.../.......#/##.#...#", "#..#..##/....#..#/.....#.#/##.#..##",
+			"#..#..##/....##.#/...#.#.#/####.###", "#..#..##/##..##.#/#.##.#.#/####.###", "#####.##/##..##.#/#.####.#/####.###",
+			"########/######.#/#.######/####.###", "########/########/########/########"
+		];
+
+		for (i in 0...8)
+		{
+			seed = bitmapData.pixelDissolve(bitmapData, bitmapData.rect, new Point(), seed, 4, 0xFFFF0000);
+			Assert.equals(steps[i], seed);
+			Assert.equals(images[i], getDissolved(bitmapData));
+		}
+
+		// another image: the pixels are copied
+		var source = new BitmapData(8, 4, true, 0xFFFF0000);
+		bitmapData = new BitmapData(8, 4, true, 0xFF000000);
+		Assert.equals(1, bitmapData.pixelDissolve(source, source.rect, new Point(), 1));
+		Assert.equals("#......./......../......../........", getDissolved(bitmapData));
+
+		bitmapData = new BitmapData(8, 4, true, 0xFF000000);
+		Assert.equals(21, bitmapData.pixelDissolve(source, new Rectangle(1, 1, 5, 3), new Point(2, 0), 0, 6));
+		Assert.equals("..#..#../....###./...#..#./........", getDissolved(bitmapData));
+
+		bitmapData = new BitmapData(8, 4, true, 0xFF000000);
+		Assert.equals(12, bitmapData.pixelDissolve(source, new Rectangle(-1, 1, 20, 30), new Point(2, 2), 5, 6));
+		Assert.equals("......../......../...###.#/...##.#.", getDissolved(bitmapData));
+
+		// a pixel that is the same already does not get the color
+		bitmapData = new BitmapData(4, 2, true, 0xFF000001);
+		source = bitmapData.clone();
+		bitmapData.pixelDissolve(source, source.rect, new Point(), 1, 8, 0xFFFF0000);
+		Assert.equals("..../....", getDissolved(bitmapData));
+	}
+
+	public function test_pixelDissolve_seeds()
+	{
+		var seeds = [
+			0, 10, 1, 20, 2, 1, 7, 6, 15, 29, 32, 8, 33, 2, 63, 17, 1000, 29, 1000000, 6, -1, 8, -7, 17, -1000, 28, 0x80000000, 8, 2147483647, 0
+		];
+
+		for (i in 0...Std.int(seeds.length / 2))
+		{
+			var bitmapData = new BitmapData(5, 3, true, 0xFF000000);
+			Assert.equals(seeds[i * 2 + 1], bitmapData.pixelDissolve(bitmapData, bitmapData.rect, new Point(), seeds[i * 2], 1, 0xFFFF0000));
+		}
+
+		// each size has its own order
+		var sizes = [2, 2, 0x3, 4, 2, 0x6, 4, 4, 0xC, 8, 8, 0x30, 16, 16, 0xB8, 32, 32, 0x240, 64, 64, 0xCA0, 128, 128, 0x3500, 256, 256, 0xB400, 512, 512, 0x20400];
+
+		for (i in 0...Std.int(sizes.length / 3))
+		{
+			var bitmapData = new BitmapData(sizes[i * 3], sizes[i * 3 + 1], false, 0);
+			Assert.equals(sizes[i * 3 + 2], bitmapData.pixelDissolve(bitmapData, bitmapData.rect, new Point(), 1, 1, 1));
+		}
+
+		// nothing happens to a single row or column
+		var bitmapData = new BitmapData(16, 1, true, 0xFF000000);
+		Assert.equals(1, bitmapData.pixelDissolve(bitmapData, bitmapData.rect, new Point(), 1, 5, 0xFFFF0000));
+		Assert.equals("................", getDissolved(bitmapData));
+
+		// more than all of them
+		bitmapData = new BitmapData(5, 3, true, 0xFF000000);
+		Assert.equals(6, bitmapData.pixelDissolve(bitmapData, bitmapData.rect, new Point(), 1, 1000, 0xFFFF0000));
+		Assert.equals("#####/#####/#####", getDissolved(bitmapData));
+	}
+
 	public function test_scroll()
 	{
 		// TODO: Confirm functionality
