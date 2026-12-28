@@ -2,7 +2,7 @@ package openfl.utils;
 
 #if !flash
 import haxe.Timer as HaxeTimer;
-import openfl.errors.Error;
+import openfl.errors.RangeError;
 import openfl.events.EventDispatcher;
 import openfl.events.TimerEvent;
 #if (js && html5)
@@ -36,6 +36,7 @@ import js.Browser;
 #end
 @:access(openfl.display.Stage)
 @:access(openfl.events.TimerEvent)
+@:access(openfl.events.UncaughtErrorEvents)
 class Timer extends EventDispatcher
 {
 	/**
@@ -76,8 +77,8 @@ class Timer extends EventDispatcher
 
 	@:noCompletion private var __delay:Float;
 	@:noCompletion private var __repeatCount:Int;
-	@:noCompletion private var __timer:HaxeTimer;
-	@:noCompletion private var __timerID:Int;
+	// What ticks for it, or null
+	@:noCompletion private var __timer:#if (js && html5) Null<Int> #else HaxeTimer #end;
 
 	#if openfljs
 	@:noCompletion private static function __init__()
@@ -111,7 +112,7 @@ class Timer extends EventDispatcher
 	{
 		if (Math.isNaN(delay) || delay < 0)
 		{
-			throw new Error("The delay specified is negative or not a finite number");
+			throw new RangeError("Error #2066: The Timer delay specified is out of range.", 2066);
 		}
 
 		super();
@@ -146,12 +147,12 @@ class Timer extends EventDispatcher
 	**/
 	public function start():Void
 	{
-		if (!running)
+		if (!running || __timer == null)
 		{
 			running = true;
 
 			#if (js && html5)
-			__timerID = Browser.window.setInterval(timer_onTimer, Std.int(__delay));
+			__timer = Browser.window.setInterval(timer_onTimer, Std.int(__delay));
 			#else
 			__timer = new HaxeTimer(Std.int(__delay));
 			__timer.run = timer_onTimer;
@@ -168,20 +169,20 @@ class Timer extends EventDispatcher
 	public function stop():Void
 	{
 		running = false;
+		__stopTicking();
+	}
 
-		#if (js && html5)
-		if (__timerID != null)
-		{
-			Browser.window.clearInterval(__timerID);
-			__timerID = null;
-		}
-		#else
+	@:noCompletion private function __stopTicking():Void
+	{
 		if (__timer != null)
 		{
+			#if (js && html5)
+			Browser.window.clearInterval(__timer);
+			#else
 			__timer.stop();
+			#end
 			__timer = null;
 		}
-		#end
 	}
 
 	// Getters & Setters
@@ -234,30 +235,55 @@ class Timer extends EventDispatcher
 	{
 		currentCount++;
 
-		if (__repeatCount > 0 && currentCount >= __repeatCount)
+		// A listener may throw an error, and then nothing after it runs
+		if (__isComplete()) __stopTicking();
+
+		__dispatch(TimerEvent.TIMER);
+
+		// As in Flash, it runs until the listeners are through, which may change its count
+		if (__isComplete())
 		{
 			stop();
-			var event = new TimerEvent(TimerEvent.TIMER);
-			dispatchEvent(event);
-			if (event.__updateAfterEventFlag)
+			__dispatch(TimerEvent.TIMER_COMPLETE);
+		}
+		else if (running)
+		{
+			start();
+		}
+	}
+
+	@:noCompletion private function __isComplete():Bool
+	{
+		return __repeatCount > 0 && currentCount >= __repeatCount;
+	}
+
+	@:noCompletion private function __dispatch(type:String):Void
+	{
+		var event = new TimerEvent(type);
+		#if lime
+		var stage = Lib.current != null ? Lib.current.stage : null;
+		if (stage != null && stage.__uncaughtErrorEvents.__enabled)
+		{
+			try
 			{
-				__handleUpdateAfterEvent();
+				dispatchEvent(event);
 			}
-			event = new TimerEvent(TimerEvent.TIMER_COMPLETE);
-			dispatchEvent(event);
-			if (event.__updateAfterEventFlag)
+			catch (e:Dynamic)
 			{
-				__handleUpdateAfterEvent();
+				stage.__handleError(e);
 			}
 		}
 		else
 		{
-			var event = new TimerEvent(TimerEvent.TIMER);
 			dispatchEvent(event);
-			if (event.__updateAfterEventFlag)
-			{
-				__handleUpdateAfterEvent();
-			}
+		}
+		#else
+		dispatchEvent(event);
+		#end
+
+		if (event.__updateAfterEventFlag)
+		{
+			__handleUpdateAfterEvent();
 		}
 	}
 }
