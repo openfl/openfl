@@ -69,7 +69,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 @:access(openfl.geom.Rectangle)
 @:final class BlurFilter extends BitmapFilter
 {
-	@:noCompletion private static var __blurShader:BlurShader = new BlurShader();
+	@:noCompletion private static var __blurShader:BoxBlurShader = new BoxBlurShader();
 
 	/**
 		The amount of horizontal blur. Valid values are from 0 to 255(floating
@@ -165,9 +165,11 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 	{
 		super();
 
-		this.blurX = blurX;
-		this.blurY = blurY;
-		this.quality = quality;
+		__blurX = blurX;
+		__blurY = blurY;
+		__quality = quality;
+
+		__updateSize();
 
 		__needSecondBitmapData = true;
 		__preserveObject = false;
@@ -195,33 +197,20 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 	@:noCompletion private override function __initShader(renderer:DisplayObjectRenderer, pass:Int, sourceBitmapData:BitmapData):Shader
 	{
 		#if !macro
-		if (pass < __horizontalPasses)
-		{
-			var scale = Math.pow(0.5, pass >> 1);
-			__blurShader.uRadius.value[0] = blurX * scale;
-			__blurShader.uRadius.value[1] = 0;
-		}
-		else
-		{
-			var scale = Math.pow(0.5, (pass - __horizontalPasses) >> 1);
-			__blurShader.uRadius.value[0] = 0;
-			__blurShader.uRadius.value[1] = blurY * scale;
-		}
+		__blurShader.setBlur(pass < __horizontalPasses, pass < __horizontalPasses ? blurX : blurY);
 		#end
 
 		return __blurShader;
 	}
 
-	@:noCompletion inline function __padFor(value:Float):Int
+	@:noCompletion private function __updateSize():Void
 	{
-		if (value <= 0) return 0;
-		var passes = (__quality > 0 ? __quality : 1);
-		#if lime
-		var reach = value * passes * 3.0;
-		#else
-		var reach = value;
-		#end
-		return Std.int(Math.ceil(reach)) + 2; 
+		__leftExtension = __rightExtension = BoxBlurShader.getReach(__blurX, __quality);
+		__topExtension = __bottomExtension = BoxBlurShader.getReach(__blurY, __quality);
+
+		__horizontalPasses = BoxBlurShader.getNumPasses(__blurX, __quality);
+		__verticalPasses = BoxBlurShader.getNumPasses(__blurY, __quality);
+		__numShaderPasses = __horizontalPasses + __verticalPasses;
 	}
 
 	// Get & Set Methods
@@ -236,10 +225,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		{
 			__blurX = value;
 			__renderDirty = true;
-
-			var p = __padFor(value);
-			__leftExtension = p;
-			__rightExtension = p;
+			__updateSize();
 		}
 		return value;
 	}
@@ -255,10 +241,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		{
 			__blurY = value;
 			__renderDirty = true;
-
-			var p = __padFor(value);
-			__topExtension = p;
-			__bottomExtension = p;
+			__updateSize();
 		}
 		return value;
 	}
@@ -270,84 +253,10 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_quality(value:Int):Int
 	{
-		// TODO: Quality effect with fewer passes?
-
-		__horizontalPasses = (__blurX <= 0) ? 0 : Math.round(__blurX * (value / 4)) + 1;
-		__verticalPasses = (__blurY <= 0) ? 0 : Math.round(__blurY * (value / 4)) + 1;
-
-		__numShaderPasses = __horizontalPasses + __verticalPasses;
-
 		if (value != __quality) __renderDirty = true;
 		__quality = value;
-		set_blurX(__blurX);
-		set_blurY(__blurY);
+		__updateSize();
 		return __quality;
-	}
-}
-
-#if !openfl_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-private class BlurShader extends BitmapFilterShader
-{
-	@:glFragmentSource("uniform sampler2D openfl_Texture;
-
-		varying vec2 vBlurCoords[7];
-
-		void main(void) {
-
-			vec4 sum = vec4(0.0);
-			sum += texture2D(openfl_Texture, vBlurCoords[0]) * 0.00443;
-			sum += texture2D(openfl_Texture, vBlurCoords[1]) * 0.05399;
-			sum += texture2D(openfl_Texture, vBlurCoords[2]) * 0.24197;
-			sum += texture2D(openfl_Texture, vBlurCoords[3]) * 0.39894;
-			sum += texture2D(openfl_Texture, vBlurCoords[4]) * 0.24197;
-			sum += texture2D(openfl_Texture, vBlurCoords[5]) * 0.05399;
-			sum += texture2D(openfl_Texture, vBlurCoords[6]) * 0.00443;
-
-			gl_FragColor = sum;
-
-		}")
-	@:glVertexSource("attribute vec4 openfl_Position;
-		attribute vec2 openfl_TextureCoord;
-
-		uniform mat4 openfl_Matrix;
-
-		uniform vec2 uRadius;
-		varying vec2 vBlurCoords[7];
-		uniform vec2 uTextureSize;
-
-		void main(void) {
-
-			gl_Position = openfl_Matrix * openfl_Position;
-
-			vec2 r = uRadius / uTextureSize;
-			vBlurCoords[0] = openfl_TextureCoord - r;
-			vBlurCoords[1] = openfl_TextureCoord - r * 0.75;
-			vBlurCoords[2] = openfl_TextureCoord - r * 0.5;
-			vBlurCoords[3] = openfl_TextureCoord;
-			vBlurCoords[4] = openfl_TextureCoord + r * 0.5;
-			vBlurCoords[5] = openfl_TextureCoord + r * 0.75;
-			vBlurCoords[6] = openfl_TextureCoord + r;
-
-		}")
-	public function new()
-	{
-		super();
-
-		#if !macro
-		uRadius.value = [0, 0];
-		#end
-	}
-
-	@:noCompletion private override function __update():Void
-	{
-		#if !macro
-		uTextureSize.value = [__texture.input.width, __texture.input.height];
-		#end
-
-		super.__update();
 	}
 }
 #else

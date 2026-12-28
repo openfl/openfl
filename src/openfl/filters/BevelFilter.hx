@@ -174,18 +174,7 @@ import lime._internal.graphics.ImageDataUtil;
 		if (blurPass < numBlurPasses)
 		{
 			var shader = BlurFilter.__blurShader;
-			if (pass < __horizontalPasses)
-			{
-				var scale = Math.pow(0.5, pass >> 1);
-				shader.uRadius.value[0] = blurX * scale;
-				shader.uRadius.value[1] = 0;
-			}
-			else
-			{
-				var scale = Math.pow(0.5, (pass - __horizontalPasses) >> 1);
-				shader.uRadius.value[0] = 0;
-				shader.uRadius.value[1] = blurY * scale;
-			}
+			shader.setBlur(pass < __horizontalPasses, pass < __horizontalPasses ? blurX : blurY);
 			return shader;
 		}
 
@@ -346,13 +335,13 @@ import lime._internal.graphics.ImageDataUtil;
 		value = value < 1 ? 1 : value;
 		value = value > 15 ? 15 : value;
 
-		__horizontalPasses = (__blurX <= 0) ? 0 : Math.round(__blurX * (value / 4));
-		__verticalPasses = (__blurY <= 0) ? 0 : Math.round(__blurY * (value / 4));
-
-		__numShaderPasses = __horizontalPasses + __verticalPasses + 1;
-
-		if (value != __quality) __renderDirty = true;
-		return __quality = value;
+		if (value != __quality)
+		{
+			__quality = value;
+			__renderDirty = true;
+			__updateSize();
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_strength():Float
@@ -455,10 +444,16 @@ import lime._internal.graphics.ImageDataUtil;
 	{
 		var offsetX:Int = __type != "inner" ? Math.ceil(__distance * Math.cos(__angle * Math.PI / 180)) : 0;
 		var offsetY:Int = __type != "inner" ? Math.ceil(__distance * Math.sin(__angle * Math.PI / 180)) : 0;
-		__topExtension = Math.ceil((offsetY < 0 ? -offsetY : 0) + __blurY);
-		__bottomExtension = Math.ceil((offsetY > 0 ? offsetY : 0) + __blurY);
-		__leftExtension = Math.ceil((offsetX < 0 ? -offsetX : 0) + __blurX);
-		__rightExtension = Math.ceil((offsetX > 0 ? offsetX : 0) + __blurX);
+		var reachX = BoxBlurShader.getReach(__blurX, __quality);
+		var reachY = BoxBlurShader.getReach(__blurY, __quality);
+
+		// the highlight is on one side of the object, and the shadow on the other
+		__topExtension = __bottomExtension = Std.int(Math.abs(offsetY)) + reachY;
+		__leftExtension = __rightExtension = Std.int(Math.abs(offsetX)) + reachX;
+
+		__horizontalPasses = BoxBlurShader.getNumPasses(__blurX, __quality);
+		__verticalPasses = BoxBlurShader.getNumPasses(__blurY, __quality);
+		__numShaderPasses = __horizontalPasses + __verticalPasses + 1;
 	}
 }
 
