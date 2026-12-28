@@ -1,5 +1,7 @@
 package;
 
+import openfl.display.BitmapData;
+import openfl.geom.Rectangle;
 import openfl.text.StyleSheet;
 import openfl.text.TextField;
 import openfl.text.TextFormat;
@@ -154,6 +156,51 @@ class TextFieldHTMLTest extends Test
 		assertRuns("a\nb\nc\nd [2-6 bullet]", "a<li>b</li><li>c</li>d");
 		assertRuns("abcd [1-3 bullet]", "a<li>b</li><li>c</li>d", null, true);
 		assertRuns("a\nb\n [0-4 bullet]", "<ul><li>a</li><li>b</li></ul>");
+	}
+
+	public function test_bullet()
+	{
+		var textField = new TextField();
+		textField.multiline = true;
+		#if !flash
+		textField.defaultTextFormat = new TextFormat(TestFont.getSans());
+		#end
+		textField.htmlText = "<li>i</li>i<li></li><li>i i</li>";
+		textField.width = 45;
+		textField.height = 200;
+		textField.wordWrap = true;
+		#if flash
+		// It tells the place of a character only on the stage
+		flash.Lib.current.addChild(textField);
+		#end
+		Assert.equals("i\ni\n\ni i\n", textField.text.split("\r").join("\n"));
+
+		// The text of an item is 36 pixels further in
+		Assert.equals(38, textField.getCharBoundaries(0).x);
+		Assert.equals(2, textField.getCharBoundaries(2).x);
+		Assert.equals(38, textField.getCharBoundaries(5).x);
+		Assert.equals(38, textField.getCharBoundaries(7).x);
+
+		// Its bullet is drawn in the middle of that, beside its first line, if it has any text
+		var bitmapData = new BitmapData(45, 200, false, 0xFFFFFF);
+		bitmapData.draw(textField);
+		var bullets = [];
+
+		for (line in 0...4)
+		{
+			var y = Math.round(textField.getLineMetrics(0).height) * line + 2;
+			var left = bitmapData.clone();
+			left.fillRect(new Rectangle(28, 0, 17, 200), 0xFFFFFF);
+			left.fillRect(new Rectangle(0, 0, 45, y), 0xFFFFFF);
+			left.fillRect(new Rectangle(0, y + textField.getLineMetrics(0).height, 45, 200), 0xFFFFFF);
+			var ink = left.getColorBoundsRect(0xFFFFFF, 0xFFFFFF, false);
+			bullets.push(ink.width == 0 ? "none" : ink.x < 18 ? "text" : "bullet");
+		}
+
+		Assert.equals("bullet text none bullet", bullets.join(" "));
+		#if flash
+		flash.Lib.current.removeChild(textField);
+		#end
 	}
 
 	public function test_textFormatTag()
