@@ -830,8 +830,9 @@ class Rectangle
 
 	@:noCompletion private function set_topLeft(p:Point):Point
 	{
-		x = p.x;
-		y = p.y;
+		// The other corner stays where it is
+		left = p.x;
+		top = p.y;
 		return p.clone();
 	}
 }
