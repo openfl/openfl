@@ -522,7 +522,16 @@ class Lib
 	**/
 	public static function encodeURIComponent(value:String):String
 	{
-		return StringTools.urlEncode(value);
+		var result = StringTools.urlEncode(value);
+		#if !(flash || js)
+		if (result == null) return null;
+		// As the function has it in JavaScript and Flash. Haxe escapes these on other targets
+		for (character in ["!", "'", "(", ")", "*", "~"])
+		{
+			result = StringTools.replace(result, "%" + StringTools.hex(StringTools.fastCodeAt(character, 0)), character);
+		}
+		#end
+		return result;
 	}
 
 	/**

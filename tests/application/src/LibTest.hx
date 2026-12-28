@@ -91,6 +91,10 @@ class LibTest extends Test
 	public function test_encodeURIComponent()
 	{
 		Assert.equals("hello%20world", Lib.encodeURIComponent("hello world"));
+		// The characters that stay are the same as in Flash and JavaScript
+		Assert.equals("%20!%22%23%24%25%26'()*%2B%2C-.%2F09%3A%3B%3C%3D%3E%3F%40AZ%5B%5C%5D%5E_%60az%7B%7C%7D~",
+			Lib.encodeURIComponent(" !\"#$%&'()*+,-./09:;<=>?@AZ[\\]^_`az{|}~"));
+		Assert.equals("%C3%A9%E2%82%AC%09%0A", Lib.encodeURIComponent("\u00E9\u20AC\t\n"));
 	}
 
 	public function test_isXMLName()
