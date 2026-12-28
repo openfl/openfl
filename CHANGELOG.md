@@ -73,6 +73,7 @@ Changelog
 - Added `IME`, `IMEConversionMode`, `IMEEvent`, `System.ime`, and the `openfl.text.ime` package, so that a component may show what the user composes with an input method editor in its own text. On native targets, `Capabilities.hasIME` is now `true`. HTML5 does not support them, because the browser shows the composition itself.
 - Added `TextSnapshot`, and the `textSnapshot` property of `DisplayObjectContainer`, to search the text of `StaticText` children.
 - Added `alwaysShowSelection` and `selectedText` to `TextField`.
+- Added `TextRenderer`, `CSMSettings`, `TextDisplayMode`, and `TextColorType` for source compatibility with Flash. They do not change how text is drawn.
 - Added `getTextRuns()`, `getRawText()`, `getXMLText()`, `insertXMLText()`, and `useRichTextClipboard` to `TextField`, with `TextRun`.
 - Added `isFontCompatible()`, `getImageReference()`, and `textInteractionMode` to `TextField`, with `TextInteractionMode` and `Event.TEXT_INTERACTION_MODE_CHANGE`. The mode is always `NORMAL`, and there are no images to return yet.
 - Added `display` to `TextFormat`, with `TextFormatDisplay`.

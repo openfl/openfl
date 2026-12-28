@@ -37,6 +37,7 @@ class Tests
 		runner.addCase(new TextFormatTest());
 		runner.addCase(new TextInteractionModeTest());
 		runner.addCase(new TextLineMetricsTest());
+		runner.addCase(new TextRendererTest());
 		runner.addCase(new TextRunTest());
 		runner.addCase(new TextSnapshotTest());
 		#if !flash
