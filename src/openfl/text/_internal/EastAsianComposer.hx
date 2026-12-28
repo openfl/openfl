@@ -52,6 +52,12 @@ class EastAsianComposer extends TextComposer
 		super();
 	}
 
+	// Under an EastAsianJustifier the spaces of a width of their own have tracking too
+	private override function __isFixed(atom:Int):Bool
+	{
+		return false;
+	}
+
 	private override function __findEnd(line:ComposedLine, fitSomething:Bool):Bool
 	{
 		var paragraph = __paragraph, first = __first, count = paragraph.atomCount;

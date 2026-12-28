@@ -110,7 +110,19 @@ class TextComposer
 		if (paragraph.atomJoins[right] && !isHyphen) return 0;
 		while (paragraph.atomJoins[left]) left--;
 		if (__isTab(left) || __isTab(right) || paragraph.atomLigates[right]) return 0;
-		return __scaleTracking(paragraph.styles[paragraph.atomStyles[left]], false) + __scaleTracking(paragraph.styles[paragraph.atomStyles[right]], true);
+		return __getAtomTracking(left, false) + __getAtomTracking(right, true);
+	}
+
+	private inline function __getAtomTracking(atom:Int, left:Bool):Float
+	{
+		return __isFixed(atom) ? 0 : __scaleTracking(__paragraph.styles[__paragraph.atomStyles[atom]], left);
+	}
+
+	// Whether an atom is a space of a width of its own, which has nothing added beside it: neither tracking nor what moves the
+	// letters of a justified line apart. The ogham space is a line that shows, and a letter to Flash
+	private function __isFixed(atom:Int):Bool
+	{
+		return __isOtherSpace(atom) && __paragraph.units[__paragraph.atomBegins[atom]] != 0x1680;
 	}
 
 	private inline function __isTab(atom:Int):Bool
@@ -566,12 +578,12 @@ class TextComposer
 
 				if (previous != -1 && !__isTab(atom) && !__isTab(previous) && !paragraph.atomLigates[previous > atom ? previous : atom])
 				{
-					left = __scaleTracking(style, true);
+					left = __getAtomTracking(atom, true);
 					if (atom > line.lastTab) left += __toEmUnits(line.letterSpacing / 2, style.size);
 				}
 				if (next != -1 && !__isTab(atom) && !__isTab(next) && !paragraph.atomLigates[next > atom ? next : atom])
 				{
-					right = __scaleTracking(style, false);
+					right = __getAtomTracking(atom, false);
 					if (atom > line.lastTab) right += __toEmUnits(line.letterSpacing / 2, style.size);
 				}
 				previous = atom;
