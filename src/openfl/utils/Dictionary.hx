@@ -6,6 +6,7 @@ import haxe.ds.StringMap;
 import haxe.ds.IntMap;
 import haxe.ds.ObjectMap;
 import haxe.ds.EnumValueMap;
+import haxe.Constraints.Function;
 import haxe.Constraints.IMap;
 import openfl.utils._internal.AS3Number;
 #if cpp
@@ -151,6 +152,17 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	@:to private static function toUtilsObjectKeyMap<V>(t:IMap<Object, V>, weakKeys:Bool):IMap<Object, V>
 	{
 		return new AnyKeyMap<Object, V>(weakKeys);
+	}
+
+	// Neko takes no function and no Bool for a key of an ObjectMap, and elsewhere it does not find a method again
+	@:to private static function toFunctionMap<K:Function, V>(t:IMap<K, V>, weakKeys:Bool):IMap<K, V>
+	{
+		return new AnyKeyMap<K, V>(weakKeys);
+	}
+
+	@:to private static function toBoolMap<K:Bool, V>(t:IMap<K, V>, weakKeys:Bool):IMap<K, V>
+	{
+		return new AnyKeyMap<K, V>(weakKeys);
 	}
 
 	@:to private static function toStringMap<K:String, V>(t:IMap<K, V>, weakKeys:Bool):StringMap<V>

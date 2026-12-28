@@ -320,7 +320,8 @@ class DictionaryTest extends Test
 	// what AIR 32 does: a method is one key each time it is read, for each object
 	public function test_anyKey_methods()
 	{
-		for (weakKeys in [false, true])
+		// Flash makes a function of a method anew, so that a weak key of one may be gone at any time
+		for (weakKeys in #if flash [false] #else [false, true] #end)
 		{
 			var first = new DictionaryTestKey();
 			var second = new DictionaryTestKey();
@@ -404,6 +405,45 @@ class DictionaryTest extends Test
 	private function createFunction(value:Int):Void->Int
 	{
 		return function():Int return value;
+	}
+
+	public function test_functions_as_keys()
+	{
+		var dictionary = new Dictionary<Void->Int, String>();
+		var one = createFunction(1);
+		dictionary[one] = "one";
+		dictionary[createFunction(2)] = "two";
+		dictionary[getTen] = "ten";
+		Assert.equals("one", dictionary[one]);
+		Assert.isFalse(dictionary.exists(createFunction(1)));
+		// The method is another closure each time it is read
+		Assert.equals("ten", dictionary[getTen]);
+		dictionary[getTen] = "10";
+		Assert.equals("10", dictionary[getTen]);
+		var sum = 0;
+		for (key in dictionary) sum += key();
+		Assert.equals(13, sum);
+		Assert.isTrue(dictionary.remove(getTen));
+		Assert.isFalse(dictionary.remove(getTen));
+		Assert.isFalse(dictionary.exists(getTen));
+	}
+
+	private function getTen():Int
+	{
+		return 10;
+	}
+
+	public function test_bools_as_keys()
+	{
+		var dictionary = new Dictionary<Bool, String>();
+		dictionary[true] = "yes";
+		Assert.equals("yes", dictionary[true]);
+		Assert.isFalse(dictionary.exists(false));
+		dictionary[false] = "no";
+		Assert.equals("yes", dictionary[true]);
+		Assert.equals("no", dictionary[false]);
+		Assert.isTrue(dictionary.remove(true));
+		Assert.isFalse(dictionary.exists(true));
 	}
 
 	public function test_anyKey_functions_iteration()
