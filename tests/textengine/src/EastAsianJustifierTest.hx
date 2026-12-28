@@ -356,6 +356,26 @@ class EastAsianJustifierTest extends Test
 		], "MS Gothic", false, 0.03);
 	}
 
+	// What is left goes to the letters by their size, and all spaces but the wide one act as the space between words
+	public function test_sizesAndSpaces():Void
+	{
+		if (!hasFont()) return;
+		LineCase.check([
+			"w100 last eastin|@MS+Gothic 20:\u4EBA|@MS+Gothic 10:\u4EBA\u4EBA" => "0 3 100 40 17.19 2.81 0 0 30 60 75 90 95 100 0 10 20",
+			"w300 last eastin|@MS+Gothic 20:\u4EBA\u3002|@MS+Gothic 10:\u4EBA\u3002\u4EBA" => "0 5 300 70 17.19 2.81 0 0 10 20 106.67 193.33 198.33 203.33 246.67 290 295 300 0 10 20 30 40",
+			"w300 last eastin|@MS+Gothic 20:x|@MS+Gothic 10:\u4EBAx x" => "0 5 300 40 17.19 2.81 0 0 5 10 103.33 196.67 199.17 201.67 248.33 295 297.5 300 0 10 20 30 40",
+			"w300 last eastin|@MS+Gothic 10:x|@MS+Gothic 20:\u4EBA|@MS+Gothic 30:x x" => "0 5 300 80 25.78 4.22 0 0 2.5 5 80.71 156.43 163.93 171.43 228.21 285 292.5 300 0 10 20 30 40",
+			"w300 last eastin|@MS+Gothic 20:x x|@MS+Gothic 10:\u4EBA\u4EBA x" => "0 7 300 62.5 17.19 2.81 0 0 5 10 62 114 119 124 178.5 233 238 243 269 295 297.5 300 0 10 20 30 40 50 60",
+			"w300 last eastin|@MS+Gothic 20:x\u3001|@MS+Gothic 10:x\u3001x" => "0 5 300 50 17.19 2.81 0 0 5 10 103.33 196.67 199.17 201.67 248.33 295 297.5 300 0 10 20 30 40",
+			"w200 last eastin|@MS+Gothic 20:\u4EBA`x x" => "0 5 200 60 17.19 2.81 0 0 10 20 60 100 105 110 150 190 195 200 0 10 20 30 40",
+			"w200 last eastin|@MS+Gothic 20:\u4EBA\u3002#x x" => "0 6 200 80 17.19 2.81 0 0 10 20 25 30 70 110 115 120 155 190 195 200 0 10 20 30 40 50",
+			"w200 last eastin|@MS+Gothic 20:\u4EBA\u2009\u300C\u4EBA" => "0 4 200 60 17.19 2.81 0 0 10 20 57.5 95 137.5 180 190 200 0 10 20 30",
+			"w200 last eastin|@MS+Gothic 20:\u4EBA\u3002\u2007\u4EBA" => "0 4 200 60 17.19 2.81 0 0 10 20 25 30 105 180 190 200 0 10 20 30",
+			"w100 last eastin|@MS+Gothic 20 l3 r2:\u4EBA`xx" => "0 4 100 65 17.19 2.81 0 0 11 22 47 72 79.5 87 93.5 100 0 10 20 30",
+			"w200 last eastin|@MS+Gothic 20:\u4EBA\u3000x x" => "0 5 200 70 17.19 2.81 0 0 10 20 30 40 45 50 120 190 195 200 0 10 20 30 40"
+		], "MS Gothic", false, 0.03);
+	}
+
 	/**
 		What does not show, as a zero width space, is not there for the space around the marks and letters beside it. One that is
 		no part of the letter before it stands there like an ideograph without a width.

@@ -363,6 +363,12 @@ class EastAsianComposer extends TextComposer
 		}
 	}
 
+	// The size that the space between an atom and the next one goes by
+	private function __getStretchSize(atom:Int):Float
+	{
+		return __getSize(__getKind(atom) == LETTER ? __getNext(atom) : atom);
+	}
+
 	// Whether the space after an atom may take what is left where there is no other on the line that may
 	private function __isLastResort(atom:Int):Bool
 	{
@@ -518,7 +524,9 @@ class EastAsianComposer extends TextComposer
 		if (extra <= TextComposer.TOLERANCE) return 0;
 
 		if (shared.length == 0) shared = dots.length > 0 ? dots : others;
-		for (atom in shared) __widen(atom, extra / shared.length, widths, lefts);
+		var sizes = 0.0;
+		for (atom in shared) sizes += __getStretchSize(atom);
+		for (atom in shared) __widen(atom, extra * __getStretchSize(atom) / sizes, widths, lefts);
 		return shared.length == 0 ? extra : 0;
 	}
 
@@ -593,6 +601,7 @@ class EastAsianComposer extends TextComposer
 		}
 		// one that is no part of the letter before it counts as an ideograph, if one without a width
 		if (atom < __paragraph.atomCount && __paragraph.isInvisibleAtom(atom)) return __paragraph.atomJoins[atom] || unit == 0x200B ? HIDDEN : IDEOGRAPH;
+		if (unit != 0x3000 && __isOtherSpace(atom)) return SPACE;
 
 		return switch (unit)
 		{
