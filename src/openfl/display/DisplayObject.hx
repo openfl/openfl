@@ -2022,23 +2022,14 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		if (__filters != null)
 		{
-			var extension = Rectangle.__pool.get();
-
+			// each filter draws around what the one before it gave
 			for (filter in __filters)
 			{
-				extension.__expand(-filter.__leftExtension,
-					-filter.__topExtension, filter.__leftExtension
-					+ filter.__rightExtension,
-					filter.__topExtension
-					+ filter.__bottomExtension);
+				rect.x -= filter.__leftExtension;
+				rect.y -= filter.__topExtension;
+				rect.width += filter.__leftExtension + filter.__rightExtension;
+				rect.height += filter.__topExtension + filter.__bottomExtension;
 			}
-
-			rect.width += extension.width;
-			rect.height += extension.height;
-			rect.x += extension.x;
-			rect.y += extension.y;
-
-			Rectangle.__pool.release(extension);
 		}
 	}
 

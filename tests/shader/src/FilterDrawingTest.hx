@@ -1,6 +1,8 @@
 package;
 
+import openfl.display.Bitmap;
 import openfl.display.BitmapData;
+import openfl.display.DisplayObject;
 import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
@@ -175,6 +177,37 @@ class FilterDrawingTest extends Test
 		checkBlue(10, new ConvolutionFilter(5, 1, [1, 0, 0, 0, 0]));
 		checkBlue(5, new ConvolutionFilter(7, 5, [for (i in 0...35) i == 20 ? 1 : 0]));
 		checkBlue(9, new ConvolutionFilter(4, 1, [0, 1, 0, 0]));
+	}
+
+	public function test_severalFilters()
+	{
+		if (TestDrawing.skip()) return;
+
+		// AIR 32 gives these pixels. The second shadow is as far from the first as that is from the object
+		var red = "ffff0000 ffff0000 ffff0000 ffff0000 ffff0000 ffff0000 ffff0000 ffff0000";
+		checkRow('00000000 $red ${StringTools.replace(red, "ff0000", "00ff00")} ${StringTools.replace(red, "ff0000", "0000ff")} 00000000',
+			[new DropShadowFilter(8, 0, 0x00FF00, 1, 0, 0, 1, 1), new DropShadowFilter(8, 0, 0x0000FF, 1, 0, 0, 1, 1)], false, 11);
+	}
+
+	// A line through a red object of 8x6 pixels at 12, 10
+	private static function checkRow(expected:String, filters:Array<BitmapFilter>, isBitmap:Bool, x:Int, ?pos:haxe.PosInfos):Void
+	{
+		var object:DisplayObject = isBitmap ? new Bitmap(new BitmapData(8, 6, true, 0xFFFF0000)) : null;
+
+		if (!isBitmap)
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0xFF0000);
+			shape.graphics.drawRect(0, 0, 8, 6);
+			object = shape;
+		}
+
+		object.x = 12;
+		object.y = 10;
+		object.filters = filters;
+		var container = new Sprite();
+		container.addChild(object);
+		TestDrawing.equalPixels(expected, TestDrawing.draw(container, 48, 30), x, 13, false, 1.5, pos);
 	}
 
 	private static function checkBlue(first:Int, filter:BitmapFilter, ?pos:haxe.PosInfos):Void
