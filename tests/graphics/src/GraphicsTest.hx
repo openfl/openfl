@@ -528,13 +528,16 @@ class GraphicsTest extends Test
 
 	public function test_drawPath()
 	{
-		// TODO: Confirm functionality
-
 		var shape = new Shape();
-		var graphics = shape.graphics;
-		var exists = graphics.drawPath;
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawPath(Vector.ofArray([1, 2, 2]), Vector.ofArray([5.0, 6, 25, 6, 25, 46]));
+		Assert.equals("(x=5, y=6, w=20, h=40)", shape.getBounds(shape).toString());
 
-		Assert.notNull(exists);
+		// nothing to draw, and nothing to draw it with
+		shape.graphics.drawPath(null, Vector.ofArray([0.0, 0]));
+		shape.graphics.drawPath(Vector.ofArray([1, 2]), null);
+		shape.graphics.drawPath(null, null);
+		Assert.equals("(x=5, y=6, w=20, h=40)", shape.getBounds(shape).toString());
 	}
 
 	public function test_drawRect()
@@ -757,6 +760,14 @@ class GraphicsTest extends Test
 		var emptyGraphics = new Shape().graphics;
 		new Shape().graphics.copyFrom(emptyGraphics);
 		Assert.isTrue(true);
+
+		// nothing is left without a source
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(1, 2, 10, 20);
+		shape.graphics.copyFrom(null);
+		Assert.equals(0, shape.width);
+		Assert.equals(0, shape.height);
 	}
 	/*private function hex (value:Int):String {
 

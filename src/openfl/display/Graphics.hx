@@ -502,6 +502,12 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function copyFrom(sourceGraphics:Graphics):Void
 	{
+		if (sourceGraphics == null)
+		{
+			clear();
+			return;
+		}
+
 		__bounds = sourceGraphics.__bounds != null ? sourceGraphics.__bounds.clone() : null;
 		__logicalBounds = sourceGraphics.__logicalBounds != null ? sourceGraphics.__logicalBounds.clone() : null;
 		__logicalRect = sourceGraphics.__logicalRect != null ? sourceGraphics.__logicalRect.clone() : null;
@@ -895,6 +901,8 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawPath(commands:Vector<Int>, data:Vector<Float>, winding:GraphicsPathWinding = GraphicsPathWinding.EVEN_ODD):Void
 	{
+		if (commands == null || data == null) return;
+
 		var dataIndex = 0;
 
 		if (winding == GraphicsPathWinding.NON_ZERO) __commands.windingNonZero();
