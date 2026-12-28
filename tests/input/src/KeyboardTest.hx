@@ -31,6 +31,22 @@ class KeyboardTest extends Test
 		Assert.notEquals(",", Keyboard.STRING_PAGEUP);
 	}
 
+	public function test_names()
+	{
+		var names = Keyboard.CharCodeStrings;
+		Assert.equals(73, names.length);
+		Assert.isTrue(names == Keyboard.CharCodeStrings);
+		Assert.equals("Up,Down,Left,Right,F1,F2", names.slice(0, 6).join(","));
+		Assert.equals("F35,Insert,Delete,Home,Begin,End,PgUp,PgDn,PrntScrn,ScrlLck,Pause,SysReq,Break,Reset,Stop,Menu,User,Sys,Print,ClrLn,ClrDsp,InsLn,DelLn",
+			names.slice(38, 61).join(","));
+		Assert.equals("InsChr,DelChr,Prev,Next,Select,Exec,Undo,Redo,Find,Help,ModeSw,PlayPause", names.slice(61).join(","));
+	}
+
+	public function test_isAccessible()
+	{
+		Assert.isTrue(Keyboard.isAccessible());
+	}
+
 	#if !flash
 	public function test_charCodesOfNumberPad()
 	{

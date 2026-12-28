@@ -129,7 +129,7 @@ package flash.ui;
 	@:require(flash10_2) public static var BLUE(default, never):UInt;
 	@:require(flash10_2) public static var CHANNEL_DOWN(default, never):UInt;
 	@:require(flash10_2) public static var CHANNEL_UP(default, never):UInt;
-	@:require(flash10_1) private static var CharCodeStrings(default, never):Array<Dynamic>;
+	@:require(flash10_1) public static var CharCodeStrings(default, never):Array<String>;
 	@:require(flash10_2) public static var DVR(default, never):UInt;
 	@:require(flash10_2) public static var EXIT(default, never):UInt;
 	@:require(flash10_2) public static var FAST_FORWARD(default, never):UInt;

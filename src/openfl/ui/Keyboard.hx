@@ -1633,6 +1633,21 @@ import lime.ui.KeyCode;
 	public static var hasVirtualKeyboard(get, never):Bool;
 
 	/**
+		The names of all keys that have a constant whose name starts with
+		`KEYNAME_`.
+	**/
+	public static var CharCodeStrings(default, never):Array<String> = [
+		KEYNAME_UPARROW, KEYNAME_DOWNARROW, KEYNAME_LEFTARROW, KEYNAME_RIGHTARROW, KEYNAME_F1, KEYNAME_F2, KEYNAME_F3, KEYNAME_F4, KEYNAME_F5,
+		KEYNAME_F6, KEYNAME_F7, KEYNAME_F8, KEYNAME_F9, KEYNAME_F10, KEYNAME_F11, KEYNAME_F12, KEYNAME_F13, KEYNAME_F14, KEYNAME_F15, KEYNAME_F16,
+		KEYNAME_F17, KEYNAME_F18, KEYNAME_F19, KEYNAME_F20, KEYNAME_F21, KEYNAME_F22, KEYNAME_F23, KEYNAME_F24, KEYNAME_F25, KEYNAME_F26,
+		KEYNAME_F27, KEYNAME_F28, KEYNAME_F29, KEYNAME_F30, KEYNAME_F31, KEYNAME_F32, KEYNAME_F33, KEYNAME_F34, KEYNAME_F35, KEYNAME_INSERT,
+		KEYNAME_DELETE, KEYNAME_HOME, KEYNAME_BEGIN, KEYNAME_END, KEYNAME_PAGEUP, KEYNAME_PAGEDOWN, KEYNAME_PRINTSCREEN, KEYNAME_SCROLLLOCK,
+		KEYNAME_PAUSE, KEYNAME_SYSREQ, KEYNAME_BREAK, KEYNAME_RESET, KEYNAME_STOP, KEYNAME_MENU, KEYNAME_USER, KEYNAME_SYSTEM, KEYNAME_PRINT,
+		KEYNAME_CLEARLINE, KEYNAME_CLEARDISPLAY, KEYNAME_INSERTLINE, KEYNAME_DELETELINE, KEYNAME_INSERTCHAR, KEYNAME_DELETECHAR, KEYNAME_PREV,
+		KEYNAME_NEXT, KEYNAME_SELECT, KEYNAME_EXECUTE, KEYNAME_UNDO, KEYNAME_REDO, KEYNAME_FIND, KEYNAME_HELP, KEYNAME_MODESWITCH, KEYNAME_PLAYPAUSE
+	];
+
+	/**
 		Indicates the type of physical keyboard provided by the computer or
 		device, if any.
 
@@ -1653,12 +1668,11 @@ import lime.ui.KeyCode;
 
 		@return The value `true` if the last key pressed can be
 				accessed. If access is not permitted, this method returns
-				`false`.
+				`false`. In OpenFL, as in AIR, this is always `true`.
 	**/
 	public static function isAccessible():Bool
 	{
-		// default browser security restrictions are always enforced
-		return false;
+		return true;
 	}
 
 	// Get & Set Methods
