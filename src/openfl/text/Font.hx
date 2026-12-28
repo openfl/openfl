@@ -1,6 +1,7 @@
 package openfl.text;
 
 #if !flash
+import openfl.errors.ArgumentError;
 import openfl.errors.TypeError;
 import openfl.utils.Assets;
 import openfl.utils.ByteArray;
@@ -83,6 +84,9 @@ class Font #if lime extends LimeFont #end
 	**/
 	public static function enumerateFonts(enumerateDeviceFonts:Bool = false):Array<Font>
 	{
+		// The others are of the system, and were opened to draw text
+		var fonts = [for (font in __registeredFonts) if (font.__embedded) font];
+
 		#if (lime && native)
 		if (enumerateDeviceFonts)
 		{
@@ -149,10 +153,19 @@ class Font #if lime extends LimeFont #end
 			__enumerateDeviceFontsRecursive(alternateFontsDirectory, _allFonts);
 			#end
 
-			return _allFonts;
+			// A font that was opened before is among the files as well
+			var names = new Map<String, Bool>();
+			for (font in _allFonts)
+			{
+				var name = font.fontName + "|" + font.fontStyle;
+				if (font.__embedded || names.exists(name)) continue;
+				names.set(name, true);
+				fonts.push(font);
+			}
 		}
 		#end
-		return __registeredFonts;
+
+		return fonts;
 	}
 
 	/**
@@ -302,34 +315,47 @@ class Font #if lime extends LimeFont #end
 	}
 
 	/**
-		Registers a font in the global font list.
+		Registers a font in the global font list. The class of a font that is
+		registered already is not registered again.
 
+		@param	font	The class of a font, or a font
+		@throws	TypeError	The font is `null` (#2007).
+		@throws	ArgumentError	It is something else than a font (#1508).
 	**/
 	public static function registerFont(font:Dynamic):Void
 	{
+		if (font == null) throw new TypeError("Error #2007: Parameter font must be non-null.", 2007);
+
 		var instance:Font = null;
 
 		if (Type.getClass(font) == null)
 		{
-			instance = cast(Type.createInstance(font, []), Font);
+			for (registeredFont in __registeredFonts)
+			{
+				if (registeredFont.__embedded && Type.getClass(registeredFont) == font) return;
+			}
+
+			instance = __asFont(Type.createInstance(font, []));
 		}
 		else
 		{
-			instance = cast(font, Font);
+			instance = __asFont(font);
 		}
 
-		if (instance != null)
+		if (instance == null)
 		{
-			/*if (Reflect.hasField (font, "resourceName")) {
-
-				instance.fontName = __ofResource (Reflect.field (font, "resourceName"));
-
-			}*/
-
-			instance.__embedded = true;
-			__registeredFonts.push(instance);
-			__fontByName[instance.fontName] = instance;
+			throw new ArgumentError("Error #1508: The value specified for argument font is invalid.", 1508);
 		}
+
+		instance.__embedded = true;
+		instance.fontType = EMBEDDED;
+		if (__registeredFonts.indexOf(instance) == -1) __registeredFonts.push(instance);
+		__fontByName[instance.fontName] = instance;
+	}
+
+	@:noCompletion private static function __asFont(value:Dynamic):Font
+	{
+		return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (value, Font) ? cast value : null;
 	}
 
 	#if lime
@@ -431,7 +457,7 @@ class Font #if lime extends LimeFont #end
 		{
 			fontStyle = REGULAR;
 		}
-		fontType = DEVICE;
+		fontType = __embedded ? EMBEDDED : DEVICE;
 		#end
 	}
 	#end

@@ -1,7 +1,12 @@
 package;
 
+import openfl.display.Sprite;
+import openfl.errors.ArgumentError;
 import openfl.errors.TypeError;
 import openfl.text.Font;
+import openfl.text.FontType;
+import openfl.text.TextField;
+import openfl.text.TextFormat;
 import utest.Assert;
 import utest.Test;
 
@@ -47,21 +52,95 @@ class FontTest extends Test
 
 	public function test_enumerateFonts()
 	{
-		// TODO: Confirm functionality
+		Font.registerFont(GlyphFont);
+		// This opens a font that is not embedded
+		var textField = new TextField();
+		textField.defaultTextFormat = new TextFormat(TestFont.getSans());
+		textField.text = "text";
+		Assert.isTrue(textField.textWidth > 0);
 
-		var exists = Font.enumerateFonts;
+		var fonts = Font.enumerateFonts();
+		Assert.isTrue(fonts.length > 0);
+		for (font in fonts)
+		{
+			Assert.equals(FontType.EMBEDDED, font.fontType);
+		}
 
-		Assert.notNull(exists);
+		// The list is the caller's own
+		var length = fonts.length;
+		fonts.pop();
+		Assert.equals(length, Font.enumerateFonts().length);
 	}
+
+	#if ((lime && native) || flash)
+	public function test_enumerateFonts_ofDevice()
+	{
+		Font.registerFont(GlyphFont);
+		var embedded = 0;
+		var names = new Map<String, Bool>();
+		for (font in Font.enumerateFonts(true))
+		{
+			if (font.fontType == FontType.EMBEDDED)
+			{
+				embedded++;
+				continue;
+			}
+			Assert.equals(FontType.DEVICE, font.fontType);
+			var name = font.fontName + ", " + font.fontStyle;
+			Assert.isFalse(names.exists(name), name + " is there twice");
+			names.set(name, true);
+		}
+		Assert.equals(Font.enumerateFonts().length, embedded);
+	}
+	#end
 
 	public function test_registerFont()
 	{
-		// TODO: Confirm functionality
+		Font.registerFont(GlyphFont);
+		var length = Font.enumerateFonts().length;
+		Font.registerFont(GlyphFont);
+		Assert.equals(length, Font.enumerateFonts().length);
 
-		var exists = Font.registerFont;
-
-		Assert.notNull(exists);
+		#if !flash
+		var font = new Font("Test");
+		Font.registerFont(font);
+		Font.registerFont(font);
+		var fonts = Font.enumerateFonts();
+		Assert.equals(length + 1, fonts.length);
+		Assert.equals(font, fonts[length]);
+		Assert.equals(FontType.EMBEDDED, font.fontType);
+		@:privateAccess Font.__registeredFonts.remove(font);
+		#end
 	}
+
+	#if !flash
+	public function test_registerFont_wrong()
+	{
+		// OpenFL's externs of Flash catch these
+		try
+		{
+			Font.registerFont(null);
+			Assert.fail("nothing is thrown");
+		}
+		catch (error:TypeError)
+		{
+			Assert.equals(2007, error.errorID);
+		}
+
+		for (value in ([Sprite, new Sprite()] : Array<Dynamic>))
+		{
+			try
+			{
+				Font.registerFont(value);
+				Assert.fail("nothing is thrown");
+			}
+			catch (error:ArgumentError)
+			{
+				Assert.equals(1508, error.errorID);
+			}
+		}
+	}
+	#end
 
 	#if (lime || flash)
 	public function test_hasGlyphs()
