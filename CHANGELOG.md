@@ -214,6 +214,7 @@ Changelog
 - Changed `getDefinition()` and `hasDefinition()` on `ApplicationDomain` to find no classes in a domain that the program creates, like Flash. Use `ApplicationDomain.currentDomain` instead.
 - Changed `renderMode` on `NativeWindowInitOptions` to default to `AUTO` instead of `null`, like AIR.
 - Changed `MouseEvent`, `KeyboardEvent`, and `TouchEvent` constructors in the Flash externs to omit parameters that are available in AIR only.
+- Fixed `StyleSheet` to read CSS like Flash: comments, selectors with commas, at-rules, and the first value when a property has several. `styleNames` keeps the order of the styles, `getStyle()` returns a copy that can be changed without changing the style, `transform()` returns the same formats, and a subclass that overrides `transform()` changes the text of a `TextField`.
 
 9.6.0 (??/??/2026)
 ------------------
