@@ -1,5 +1,6 @@
 package;
 
+import openfl.errors.TypeError;
 import openfl.text.Font;
 import utest.Assert;
 import utest.Test;
@@ -61,4 +62,46 @@ class FontTest extends Test
 
 		Assert.notNull(exists);
 	}
+
+	#if (lime || flash)
+	public function test_hasGlyphs()
+	{
+		var font:Font = new GlyphFont();
+		Assert.isTrue(font.hasGlyphs(""));
+		Assert.isTrue(font.hasGlyphs("a"));
+		Assert.isTrue(font.hasGlyphs("The quick brown fox, 0123456789"));
+		Assert.isTrue(font.hasGlyphs("\u0416\u00E9\u20AC"));
+		#if !(js && html5)
+		Assert.isFalse(font.hasGlyphs("\u4EBA"));
+		Assert.isFalse(font.hasGlyphs("ab\u4EBA"));
+		Assert.isFalse(font.hasGlyphs("\u4EBAab"));
+		Assert.isFalse(font.hasGlyphs("\u{1F600}"));
+		#end
+
+		Assert.isFalse(new Font().hasGlyphs("a"));
+
+		try
+		{
+			font.hasGlyphs(null);
+			Assert.fail("nothing is thrown");
+		}
+		catch (error:TypeError)
+		{
+			Assert.equals(2007, error.errorID);
+		}
+	}
+	#end
 }
+
+#if (js && html5)
+private class GlyphFont extends Font
+{
+	public function new()
+	{
+		super("Noto Serif");
+	}
+}
+#else
+@:font("../assets/fonts/NotoSerif-Regular.ttf")
+private class GlyphFont extends Font {}
+#end

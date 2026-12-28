@@ -1,6 +1,7 @@
 package openfl.text;
 
 #if !flash
+import openfl.errors.TypeError;
 import openfl.utils.Assets;
 import openfl.utils.ByteArray;
 import openfl.utils.Future;
@@ -199,17 +200,32 @@ class Font #if lime extends LimeFont #end
 		#end
 	}
 
-	#if false
 	/**
 		Specifies whether a provided string can be displayed using the
 		currently assigned font.
 
+		In Flash Player and AIR, it is `false` for a font of type
+		`FontType.DEVICE`. A browser does not tell which letters a font has, so
+		that on HTML5 it is `true` for every font that has a name.
+
 		@param str The string to test against the current font.
 		@return A value of `true` if the specified string can be fully
 				displayed using this font.
+		@throws TypeError The string is `null` (#2007).
 	**/
-	// @:noCompletion @:dox(hide) public function hasGlyphs (str:String):Bool;
-	#end
+	public function hasGlyphs(str:String):Bool
+	{
+		if (str == null) throw new TypeError("Error #2007: Parameter string must be non-null.", 2007);
+
+		#if (lime_cffi && !macro)
+		if (src == null && !__initialize()) return false;
+
+		var glyphs = getGlyphs(str);
+		return glyphs != null && glyphs.indexOf(0) == -1;
+		#else
+		return fontName != null;
+		#end
+	}
 
 	/**
 		Creates a new Font from haxe.io.Bytes or openfl.utils.ByteArray data
