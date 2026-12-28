@@ -81,6 +81,35 @@ class GroupElementTest extends EngineTest
 		#end
 	}
 
+	public function test_textOfElementsWithoutText()
+	{
+		// without any characters, the last element decides between an empty text and none
+		var graphic = function():ContentElement return new GraphicElement();
+		var group = function(elements:Array<ContentElement>):ContentElement return new GroupElement(list(elements));
+		var check = function(expected:String, make:Void->Array<ContentElement>, ?pos:haxe.PosInfos)
+		{
+			Assert.equals(expected, new GroupElement(list(make())).text, null, pos);
+			var other = new GroupElement(list([text(null)]));
+			other.replaceElements(0, 1, list(make()));
+			Assert.equals(expected, other.text, null, pos);
+		}
+		check(null, function() return [text(null)]);
+		check("", function() return [text("")]);
+		check(null, function() return [graphic(), group([])]);
+		check("", function() return [group([]), graphic()]);
+		check(null, function() return [text(null), group([])]);
+		check(null, function() return [group([]), text(null)]);
+		check(null, function() return [text(""), group([])]);
+		check("", function() return [group([]), text("")]);
+		check("", function() return [text(""), group([]), graphic()]);
+		check(null, function() return [text(""), graphic(), group([])]);
+		check(null, function() return [text(""), group([]), graphic(), group([])]);
+		check(null, function() return [text(""), group([group([])])]);
+		check("", function() return [text(null), group([text(null)]), graphic()]);
+		check("Hello!", function() return [text(null), group([text("Hello!")])]);
+		check("Hello", function() return [group([]), text("Hello")]);
+	}
+
 	public function test_textOfGroupWithoutElements()
 	{
 		// it is empty after the last element was taken out, and null after all were dropped

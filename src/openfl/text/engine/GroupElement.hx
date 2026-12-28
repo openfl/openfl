@@ -400,12 +400,13 @@ import openfl.text.engine._internal.EngineError;
 	{
 		if (__elements.length == 0) return __isEmptied ? "" : null;
 
-		// null if no element has a text, not even an empty one
+		// as long as there are no characters, the last element decides between an empty text and none, as in Flash
 		var text:String = null;
 		for (element in __elements)
 		{
 			var part = element.text;
-			if (part != null) text = text == null ? part : text + part;
+			if (text == null || text == "") text = part;
+			else if (part != null) text += part;
 		}
 		return text;
 	}
