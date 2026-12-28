@@ -1200,14 +1200,31 @@ class BitmapDataTest extends Test
 		Assert.equals("ff000030 ff000030", getColors(bitmapData));
 	}
 
+	private static function getHistogram(bitmapData:BitmapData, rect:Rectangle = null):String
+	{
+		var histogram = bitmapData.histogram(rect);
+		var counts:Array<String> = [];
+
+		for (i in 0...4)
+		{
+			for (j in 0...256)
+			{
+				if (histogram[i][j] != 0) counts.push(i + ":" + j + "=" + histogram[i][j]);
+			}
+		}
+
+		return counts.join(" ");
+	}
+
 	public function test_histogram()
 	{
-		// TODO: Confirm functionality
+		var bitmapData = new BitmapData(3, 2, true, 0xFF102030);
+		bitmapData.setPixel32(0, 0, 0xFF405060);
 
-		var bitmapData = new BitmapData(1, 1);
-		var exists = bitmapData.histogram;
-
-		Assert.notNull(exists);
+		// red, green, blue and alpha
+		Assert.equals("0:16=5 0:64=1 1:32=5 1:80=1 2:48=5 2:96=1 3:255=6", getHistogram(bitmapData));
+		Assert.equals("0:16=1 0:64=1 1:32=1 1:80=1 2:48=1 2:96=1 3:255=2", getHistogram(bitmapData, new Rectangle(0, 0, 2, 1)));
+		Assert.equals("", getHistogram(bitmapData, new Rectangle(5, 5, 2, 1)));
 	}
 
 	public function test_hitTest()

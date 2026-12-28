@@ -2717,7 +2717,8 @@ class BitmapData implements IBitmapDrawable
 
 		for (i in 0...pixels.length)
 		{
-			++result[i % 4][pixels.readUnsignedByte()];
+			// the alpha comes first in the pixels
+			++result[(i + 3) % 4][pixels.readUnsignedByte()];
 		}
 
 		return result;
