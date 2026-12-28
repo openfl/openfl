@@ -187,6 +187,8 @@ class ServerSocket extends EventDispatcher
 			}
 			listening = false;
 			bound = false;
+			localAddress = null;
+			localPort = 0;
 			__closed = true;
 			Lib.current.removeEventListener(Event.ENTER_FRAME, this_onEnterFrame);
 		}

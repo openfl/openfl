@@ -52,6 +52,14 @@ class ServerSocketTest extends Test
 		Assert.isFalse(server.listening);
 		Assert.isNull(server.localAddress);
 		Assert.equals(0, server.localPort);
+
+		server.bind(0, "127.0.0.1");
+		Assert.equals("127.0.0.1", server.localAddress);
+		Assert.isTrue(server.localPort > 0);
+		server.close();
+		Assert.isFalse(server.bound);
+		Assert.isNull(server.localAddress);
+		Assert.equals(0, server.localPort);
 	}
 
 	public function test_errors():Void

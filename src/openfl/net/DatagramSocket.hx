@@ -290,6 +290,8 @@ class DatagramSocket extends EventDispatcher
 		}
 		__isReceiving = false;
 		bound = false;
+		localAddress = null;
+		localPort = 0;
 		Lib.current.removeEventListener(Event.ENTER_FRAME, __onFrameUpdate);
 
 		#if openfl_pool_events
@@ -337,7 +339,7 @@ class DatagramSocket extends EventDispatcher
 		try
 		{
 			__udpSocket.connect(new Host(remoteAddress), remotePort);
-			bound = true;
+			__setBound();
 		}
 		catch (e:Dynamic)
 		{
@@ -452,6 +454,7 @@ class DatagramSocket extends EventDispatcher
 			else
 			{
 				__udpSocket.sendTo(cast bytes, offset, length, target);
+				__setBound();
 			}
 		}
 		catch (e:Dynamic)
@@ -502,6 +505,19 @@ class DatagramSocket extends EventDispatcher
 		catch (e:Dynamic) {}
 		sock.close();
 		return result;
+	}
+
+	// The system gives a socket that was not bound an address and a port when it connects or sends
+	@:noCompletion private function __setBound():Void
+	{
+		if (bound) return;
+
+		bound = true;
+		var host = __udpSocket.host();
+		if (host == null) return;
+
+		localAddress = host.host.toString();
+		localPort = host.port;
 	}
 
 	@:noCompletion private function __onFrameUpdate(e:Event):Void

@@ -167,6 +167,33 @@ class DatagramSocketTest extends Test
 		Assert.equals(0, socket.remotePort);
 	}
 
+	public function test_localAddress()
+	{
+		// The system binds a socket that connects or sends
+		sockA = new DatagramSocket();
+		sockA.connect("127.0.0.1", 9);
+		Assert.isTrue(sockA.bound);
+		Assert.equals("127.0.0.1", sockA.localAddress);
+		Assert.isTrue(sockA.localPort > 0);
+
+		sockB = new DatagramSocket();
+		var bytes = new ByteArray();
+		bytes.writeByte(1);
+		sockB.send(bytes, 0, 0, "127.0.0.1", 9);
+		Assert.isTrue(sockB.bound);
+		Assert.isFalse(sockB.connected);
+		Assert.equals("0.0.0.0", sockB.localAddress);
+		Assert.isTrue(sockB.localPort > 0);
+
+		for (socket in [sockA, sockB])
+		{
+			socket.close();
+			Assert.isFalse(socket.bound);
+			Assert.isNull(socket.localAddress);
+			Assert.equals(0, socket.localPort);
+		}
+	}
+
 	public function test_bind_errors()
 	{
 		var port = "RangeError 2003 Error #2003: Invalid socket port number specified.";
