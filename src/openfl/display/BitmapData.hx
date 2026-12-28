@@ -435,10 +435,12 @@ class BitmapData implements IBitmapDrawable
 	@:noCompletion private function __applyFilterTo(sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point, filter:BitmapFilter):Void
 	{
 		#if lime
-		var x = Math.floor(sourceRect.x);
-		var y = Math.floor(sourceRect.y);
-		var sourceWidth = Math.ceil(sourceRect.right) - x;
-		var sourceHeight = Math.ceil(sourceRect.bottom) - y;
+		var area = new Rectangle();
+		area.__setToPixels(sourceRect);
+		var x = Std.int(area.x);
+		var y = Std.int(area.y);
+		var sourceWidth = Std.int(area.width);
+		var sourceHeight = Std.int(area.height);
 		if (sourceWidth <= 0 || sourceHeight <= 0) return;
 
 		if ((filter is DisplacementMapFilter))
@@ -468,7 +470,7 @@ class BitmapData implements IBitmapDrawable
 		if (original != null) result.draw(original);
 
 		var changed = result.getColorBoundsRect(0xFF000000, 0, false).union(new Rectangle(left, top, sourceWidth, sourceHeight));
-		copyPixels(result, changed, new Point(destPoint.x - left + changed.x, destPoint.y - top + changed.y));
+		copyPixels(result, changed, new Point(Std.int(destPoint.x) - left + changed.x, Std.int(destPoint.y) - top + changed.y));
 		#end
 	}
 
@@ -739,7 +741,7 @@ class BitmapData implements IBitmapDrawable
 			case 2: ImageChannel.GREEN;
 			case 4: ImageChannel.BLUE;
 			case 8: ImageChannel.ALPHA;
-			default: return;
+			default: null;
 		}
 
 		var destChannel = switch (destChannel)
@@ -749,6 +751,33 @@ class BitmapData implements IBitmapDrawable
 			case 4: ImageChannel.BLUE;
 			case 8: ImageChannel.ALPHA;
 			default: return;
+		}
+
+		if (sourceChannel == null)
+		{
+			// A channel that there is not has nothing in it
+			var from = Rectangle.__pool.get();
+			var to = Rectangle.__pool.get();
+			__clip(sourceBitmapData, sourceRect, destPoint, from, to);
+			var mask = switch (destChannel)
+			{
+				case RED: 0xFF00FFFF;
+				case GREEN: 0xFFFF00FF;
+				case BLUE: 0xFFFFFF00;
+				default: 0x00FFFFFF;
+			}
+
+			for (y in Std.int(to.y)...Std.int(to.bottom))
+			{
+				for (x in Std.int(to.x)...Std.int(to.right))
+				{
+					setPixel32(x, y, getPixel32(x, y) & mask);
+				}
+			}
+
+			Rectangle.__pool.release(from);
+			Rectangle.__pool.release(to);
+			return;
 		}
 
 		image.copyChannel(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(), sourceChannel, destChannel);
@@ -3132,33 +3161,36 @@ class BitmapData implements IBitmapDrawable
 			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
 		}
 
-		var sw:Int = Std.int(sourceRect.width);
-		var sh:Int = Std.int(sourceRect.height);
+		var from = Rectangle.__pool.get();
+		var to = Rectangle.__pool.get();
 
-		var pixels = sourceBitmapData.getPixels(sourceRect);
-
-		var pixelValue:Int, r:Int, g:Int, b:Int, a:Int, color:Int;
-
-		for (i in 0...(sh * sw))
+		if (__clip(sourceBitmapData, sourceRect, destPoint, from, to))
 		{
-			pixelValue = pixels.readUnsignedInt();
+			var pixels = sourceBitmapData.getPixels(from);
 
-			a = (alphaArray == null) ? pixelValue & 0xFF000000 : alphaArray[(pixelValue >> 24) & 0xFF];
-			r = (redArray == null) ? pixelValue & 0x00FF0000 : redArray[(pixelValue >> 16) & 0xFF];
-			g = (greenArray == null) ? pixelValue & 0x0000FF00 : greenArray[(pixelValue >> 8) & 0xFF];
-			b = (blueArray == null) ? pixelValue & 0x000000FF : blueArray[(pixelValue) & 0xFF];
+			var pixelValue:Int, r:Int, g:Int, b:Int, a:Int, color:Int;
 
-			color = a + r + g + b;
+			for (i in 0...Std.int(from.width * from.height))
+			{
+				pixelValue = pixels.readUnsignedInt();
 
-			pixels.position = i * 4;
-			pixels.writeUnsignedInt(color);
+				a = (alphaArray == null) ? pixelValue & 0xFF000000 : alphaArray[(pixelValue >> 24) & 0xFF];
+				r = (redArray == null) ? pixelValue & 0x00FF0000 : redArray[(pixelValue >> 16) & 0xFF];
+				g = (greenArray == null) ? pixelValue & 0x0000FF00 : greenArray[(pixelValue >> 8) & 0xFF];
+				b = (blueArray == null) ? pixelValue & 0x000000FF : blueArray[(pixelValue) & 0xFF];
+
+				color = a + r + g + b;
+
+				pixels.position = i * 4;
+				pixels.writeUnsignedInt(color);
+			}
+
+			pixels.position = 0;
+			setPixels(to, pixels);
 		}
 
-		pixels.position = 0;
-		var destRect = Rectangle.__pool.get();
-		destRect.setTo(destPoint.x, destPoint.y, sw, sh);
-		setPixels(destRect, pixels);
-		Rectangle.__pool.release(destRect);
+		Rectangle.__pool.release(from);
+		Rectangle.__pool.release(to);
 	}
 
 	/**
@@ -3654,8 +3686,11 @@ class BitmapData implements IBitmapDrawable
 	**/
 	@:noCompletion private function __countPixels(rect:Rectangle):Int
 	{
-		var pixelsWide = Std.int(Math.min(rect.right, width) - Math.max(rect.x, 0));
-		var pixelsHigh = Std.int(Math.min(rect.bottom, height) - Math.max(rect.y, 0));
+		var area = Rectangle.__pool.get();
+		area.__setToPixels(rect);
+		var pixelsWide = Std.int(Math.min(area.right, width) - Math.max(area.x, 0));
+		var pixelsHigh = Std.int(Math.min(area.bottom, height) - Math.max(area.y, 0));
+		Rectangle.__pool.release(area);
 
 		return pixelsWide > 0 && pixelsHigh > 0 ? pixelsWide * pixelsHigh : 0;
 	}
@@ -3761,6 +3796,22 @@ class BitmapData implements IBitmapDrawable
 		return false;
 	}
 
+	// Sets the parts of the source and of this image that a call is for, and tells if there are any
+	@:noCompletion private function __clip(source:BitmapData, sourceRect:Rectangle, destPoint:Point, from:Rectangle, to:Rectangle):Bool
+	{
+		from.__setToPixels(sourceRect);
+		to.setTo(destPoint == null ? from.x : Std.int(destPoint.x), destPoint == null ? from.y : Std.int(destPoint.y), from.width, from.height);
+
+		var left = Math.max(0, Math.max(-from.x, -to.x));
+		var top = Math.max(0, Math.max(-from.y, -to.y));
+		var width = Math.min(from.width, Math.min(source.width - from.x, this.width - to.x)) - left;
+		var height = Math.min(from.height, Math.min(source.height - from.y, this.height - to.y)) - top;
+
+		from.setTo(from.x + left, from.y + top, Math.max(0, width), Math.max(0, height));
+		to.setTo(to.x + left, to.y + top, from.width, from.height);
+		return width > 0 && height > 0;
+	}
+
 	@:noCompletion private function __fillRect(rect:Rectangle, color:Int, allowFramebuffer:Bool):Void
 	{
 		#if lime
@@ -3788,10 +3839,13 @@ class BitmapData implements IBitmapDrawable
 
 			if (useScissor)
 			{
-				var x = Math.floor(rect.x);
-				var y = Math.floor(rect.y);
-				var width = (rect.width > 0 ? Math.ceil(rect.right) - x : 0);
-				var height = (rect.height > 0 ? Math.ceil(rect.bottom) - y : 0);
+				var area = Rectangle.__pool.get();
+				area.__setToPixels(rect);
+				var x = Std.int(area.x);
+				var y = Std.int(area.y);
+				var width = Std.int(area.width);
+				var height = Std.int(area.height);
+				Rectangle.__pool.release(area);
 				#if !openfl_dpi_aware
 				if (context.__backBufferWantsBestResolution)
 				{

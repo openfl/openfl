@@ -13,10 +13,17 @@ import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.display.Tilemap;
 import openfl.errors.Error;
+import openfl.filters.BevelFilter;
+import openfl.filters.BitmapFilter;
+import openfl.filters.BitmapFilterType;
 import openfl.filters.BlurFilter;
 import openfl.filters.ColorMatrixFilter;
+import openfl.filters.ConvolutionFilter;
+import openfl.filters.DisplacementMapFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
+import openfl.filters.GradientBevelFilter;
+import openfl.filters.GradientGlowFilter;
 import openfl.filters.ShaderFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
@@ -1045,6 +1052,154 @@ class BitmapDataTest extends Test
 		Assert.notNull(exists);
 	}
 
+	// The columns and rows of the pixels that are not black
+	private static function getChanged(bitmapData:BitmapData):String
+	{
+		var left = 99;
+		var top = 99;
+		var right = 0;
+		var bottom = 0;
+
+		for (y in 0...bitmapData.height)
+		{
+			for (x in 0...bitmapData.width)
+			{
+				if (bitmapData.getPixel(x, y) != 0)
+				{
+					if (x < left) left = x;
+					if (y < top) top = y;
+					if (x + 1 > right) right = x + 1;
+					if (y + 1 > bottom) bottom = y + 1;
+				}
+			}
+		}
+
+		return right == 0 ? "" : left + "-" + right + " " + top + "-" + bottom;
+	}
+
+	private static function getFilled(x:Float, width:Float):String
+	{
+		var bitmapData = new BitmapData(6, 2, false, 0);
+		bitmapData.fillRect(new Rectangle(x, 0, width, 2), 0xFFFFFF);
+		return getChanged(bitmapData).split(" ")[0];
+	}
+
+	public function test_fractions()
+	{
+		// each edge goes to the nearest pixel, and from the middle to the even one
+		Assert.equals("0-2", getFilled(-0.6, 2.5));
+		Assert.equals("0-2", getFilled(0.4, 1.5));
+		Assert.equals("0-2", getFilled(0.5, 1));
+		Assert.equals("1-2", getFilled(0.6, 1));
+		Assert.equals("1-3", getFilled(0.6, 2.5));
+		Assert.equals("", getFilled(0.6, 0.6));
+		Assert.equals("", getFilled(1.5, 1));
+		Assert.equals("2-3", getFilled(1.5, 1.5));
+		Assert.equals("2-4", getFilled(2.5, 1));
+		Assert.equals("2-3", getFilled(2.5, 0.4));
+
+		var rect = new Rectangle(0.6, 0.4, 1.6, 1.4);
+		var source = new BitmapData(6, 6, true, 0xFF010101);
+		var bitmapData = new BitmapData(6, 6, true, 0xFF000000);
+		bitmapData.setVector(rect, source.getVector(source.rect));
+		Assert.equals("1-2 0-2", getChanged(bitmapData));
+
+		bitmapData = new BitmapData(6, 6, true, 0xFF000000);
+		var pixels = source.getPixels(source.rect);
+		pixels.position = 0;
+		bitmapData.setPixels(rect, pixels);
+		Assert.equals("1-2 0-2", getChanged(bitmapData));
+
+		bitmapData = new BitmapData(6, 6, true, 0xFF000000);
+		bitmapData.colorTransform(rect, new ColorTransform(1, 1, 1, 1, 1, 1, 1));
+		Assert.equals("1-2 0-2", getChanged(bitmapData));
+		Assert.equals(1, bitmapData.getVector(new Rectangle(0, 0, 1.4, 1.4)).length);
+		Assert.equals(4, bitmapData.getVector(new Rectangle(0, 0, 1.5, 1.5)).length);
+		Assert.equals(4, bitmapData.getVector(new Rectangle(0.5, 0.5, 1.4, 1.4)).length);
+
+		// a point loses its fraction
+		var point = new Point(1.6, 1.5);
+		bitmapData = new BitmapData(6, 6, true, 0xFF000000);
+		bitmapData.copyPixels(source, rect, point);
+		Assert.equals("1-2 1-3", getChanged(bitmapData));
+
+		bitmapData = new BitmapData(6, 6, true, 0xFF000000);
+		bitmapData.copyChannel(source, rect, point, BitmapDataChannel.RED, BitmapDataChannel.RED);
+		Assert.equals("1-2 1-3", getChanged(bitmapData));
+
+		bitmapData = new BitmapData(6, 6, true, 0xFF000000);
+		bitmapData.merge(source, rect, point, 256, 256, 256, 256);
+		Assert.equals("1-2 1-3", getChanged(bitmapData));
+
+		bitmapData = new BitmapData(6, 6, true, 0xFF000000);
+		bitmapData.threshold(source, rect, point, ">=", 0, 0xFF020202);
+		Assert.equals("1-2 1-3", getChanged(bitmapData));
+
+		bitmapData = new BitmapData(6, 6, true, 0xFF000000);
+		bitmapData.paletteMap(source, rect, point);
+		Assert.equals("1-2 1-3", getChanged(bitmapData));
+
+		bitmapData = new BitmapData(6, 6, true, 0xFF000000);
+		bitmapData.applyFilter(source, rect, point, new ColorMatrixFilter());
+		Assert.equals("1-2 1-3", getChanged(bitmapData));
+	}
+
+	private static function getCopied(rect:Rectangle, point:Point, paletteMap:Bool):String
+	{
+		var source = new BitmapData(5, 4, true, 0xFF000000);
+
+		for (y in 0...4)
+		{
+			for (x in 0...5)
+			{
+				source.setPixel(x, y, 0x80 + y * 16 + x);
+			}
+		}
+
+		var bitmapData = new BitmapData(5, 4, true, 0xFF000000);
+
+		if (paletteMap)
+		{
+			bitmapData.paletteMap(source, rect, point);
+		}
+		else
+		{
+			bitmapData.copyChannel(source, rect, point, BitmapDataChannel.BLUE, BitmapDataChannel.BLUE);
+		}
+
+		return StringTools.replace(StringTools.replace(StringTools.replace(getColors(bitmapData), "ff0000", ""), "\n", "/"), "00", "0");
+	}
+
+	public function test_outside()
+	{
+		// only the pixels that both images have are copied
+		for (paletteMap in [false, true])
+		{
+			Assert.equals("0 0 0 0 0/0 0 0 0 0/92 93 0 0 0/a2 a3 0 0 0", getCopied(new Rectangle(1, 1, 3, 2), new Point(-1.5, 2.25), paletteMap));
+			Assert.equals("0 0 0 0 0/0 80 81 82 0/0 90 91 92 0/0 a0 a1 a2 0", getCopied(new Rectangle(-1, -1, 4, 4), new Point(), paletteMap));
+			Assert.equals("0 0 0 0 0/0 0 80 81 82/0 0 90 91 92/0 0 a0 a1 a2", getCopied(new Rectangle(0, 0, 9, 9), new Point(2, 1), paletteMap));
+			Assert.equals("0 0 0 0 0/0 0 0 0 0/0 0 0 0 0/0 0 0 0 0", getCopied(new Rectangle(2, 1, 2, 2), new Point(-3, 0), paletteMap));
+			Assert.equals("0 0 0 0 0/0 0 0 80 0/0 0 0 90 0/0 0 0 0 0", getCopied(new Rectangle(-2, 0, 3, 2), new Point(1, 1), paletteMap));
+		}
+	}
+
+	public function test_copyChannel_unknown()
+	{
+		var bitmapData = new BitmapData(2, 1, true, 0xFF102030);
+		var source = new BitmapData(2, 1, true, 0xFF405060);
+
+		// there is nothing in a channel that is none
+		bitmapData.copyChannel(source, source.rect, new Point(), 0, BitmapDataChannel.RED);
+		Assert.equals("ff002030 ff002030", getColors(bitmapData));
+
+		bitmapData.copyChannel(source, source.rect, new Point(), 3, BitmapDataChannel.GREEN);
+		Assert.equals("ff000030 ff000030", getColors(bitmapData));
+
+		// and nothing goes into one
+		bitmapData.copyChannel(source, source.rect, new Point(), BitmapDataChannel.RED, 0);
+		Assert.equals("ff000030 ff000030", getColors(bitmapData));
+	}
+
 	public function test_histogram()
 	{
 		// TODO: Confirm functionality
@@ -1092,6 +1247,26 @@ class BitmapDataTest extends Test
 
 		var pixel = bitmapData.getPixel32(1, 1);
 		Assert.equals(StringTools.hex(0xFFFF0000), StringTools.hex(pixel));
+	}
+
+	// The pixels of each row in hexadecimal digits
+	private static function getColors(bitmapData:BitmapData):String
+	{
+		var rows:Array<String> = [];
+
+		for (y in 0...bitmapData.height)
+		{
+			var colors:Array<String> = [];
+
+			for (x in 0...bitmapData.width)
+			{
+				colors.push(StringTools.hex(bitmapData.getPixel32(x, y), 8).toLowerCase());
+			}
+
+			rows.push(colors.join(" "));
+		}
+
+		return rows.join("\n");
 	}
 
 	public function test_noise()

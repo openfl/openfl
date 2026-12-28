@@ -713,10 +713,32 @@ class Rectangle
 			__limeRectangle = new LimeRectangle();
 		}
 
-		__limeRectangle.setTo(x, y, width, height);
+		var left = __roundEdge(x);
+		var top = __roundEdge(y);
+		__limeRectangle.setTo(left, top, Math.max(0, __roundEdge(x + width) - left), Math.max(0, __roundEdge(y + height) - top));
 		return __limeRectangle;
 	}
 	#end
+
+	// Flash goes to the nearest pixel, and from the middle between two pixels to the even one
+	@:noCompletion private static function __roundEdge(value:Float):Float
+	{
+		if (Math.isNaN(value)) return 0;
+		if (value <= -0x7FFFFFF) return -0x7FFFFFF;
+		if (value >= 0x7FFFFFF) return 0x7FFFFFF;
+
+		var pixel = Math.ffloor(value);
+		var rest = value - pixel;
+		return rest < 0.5 || (rest == 0.5 && pixel % 2 == 0) ? pixel : pixel + 1;
+	}
+
+	// The whole pixels that BitmapData takes for this rectangle
+	@:noCompletion private function __setToPixels(rect:Rectangle):Void
+	{
+		var left = __roundEdge(rect.x);
+		var top = __roundEdge(rect.y);
+		setTo(left, top, Math.max(0, __roundEdge(rect.x + rect.width) - left), Math.max(0, __roundEdge(rect.y + rect.height) - top));
+	}
 
 	@:noCompletion private function __transform(rect:Rectangle, m:Matrix):Void
 	{
