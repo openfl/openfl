@@ -2329,7 +2329,8 @@ import js.html.CanvasRenderingContext2D;
 		var width = Math.abs(__renderBounds.width * scaleX);
 		var height = Math.abs(__renderBounds.height * scaleY);
 
-		if (width < 1 || height < 1)
+		// Flash does not show what is thinner than about an eighth of a pixel
+		if (width < 0.125 || height < 0.125)
 		{
 			if (__width >= 1 || __height >= 1) __dirty = true;
 			__width = 0;
@@ -2412,6 +2413,17 @@ import js.html.CanvasRenderingContext2D;
 		// Offset the rendering with the subpixel offset removed by Math.round above
 		__renderTransform.tx = __worldTransform.__transformInverseX(tx, ty);
 		__renderTransform.ty = __worldTransform.__transformInverseY(tx, ty);
+
+		// That may be less than 0, so without a pixel more the left and the top edge would be cut
+		if (__owner.__worldScale9Grid == null)
+		{
+			__renderTransform.tx += 1;
+			__renderTransform.ty += 1;
+			__worldTransform.tx -= __worldTransform.a + __worldTransform.c;
+			__worldTransform.ty -= __worldTransform.b + __worldTransform.d;
+			width += 1;
+			height += 1;
+		}
 		#end
 
 		// Calculate the size to contain the graphics and an extra subpixel
