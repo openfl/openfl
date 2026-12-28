@@ -98,8 +98,8 @@ class TextComposer
 
 	private function __isOtherSpace(atom:Int):Bool
 	{
-		var unit = __paragraph.units[__paragraph.atomBegins[atom]];
-		return __paragraph.atomKinds[atom] == TextParagraph.WHITE ? unit != 0x200B : unit == 0xA0;
+		if (__paragraph.atomKinds[atom] != TextParagraph.WHITE) return __paragraph.isNoBreakSpace(atom);
+		return __paragraph.units[__paragraph.atomBegins[atom]] != 0x200B;
 	}
 
 	// The space between two atoms that their styles ask for. There is none at the ends of a line, none beside a tab, none in
