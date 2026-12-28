@@ -1484,7 +1484,7 @@ class FileReference extends EventDispatcher
 		uploadRequest.authenticate = request.authenticate;
 		uploadRequest.contentType = request.contentType;
 		uploadRequest.followRedirects = request.followRedirects;
-		uploadRequest.idleTimeout = request.idleTimeout;
+		@:privateAccess uploadRequest.__idleTimeout = request.__idleTimeout;
 		uploadRequest.manageCookies = request.manageCookies;
 		uploadRequest.method = request.method.toUpperCase();
 		uploadRequest.requestHeaders = request.requestHeaders != null ? request.requestHeaders.copy() : [];

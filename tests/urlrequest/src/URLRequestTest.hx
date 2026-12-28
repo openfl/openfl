@@ -7,6 +7,7 @@ import openfl.errors.Error;
 import openfl.errors.ArgumentError;
 import openfl.display.Loader;
 import openfl.net.URLRequest;
+import openfl.net.URLRequestDefaults;
 import utest.Assert;
 import utest.Test;
 
@@ -98,6 +99,22 @@ class URLRequestTest extends Test
 			return e.errorID;
 		}
 		return 0;
+	}
+
+	public function test_idleTimeout()
+	{
+		Assert.equals(0, URLRequestDefaults.idleTimeout);
+		var request = new URLRequest();
+		Assert.equals(0, request.idleTimeout);
+		request.idleTimeout = 1.5;
+		Assert.equals(1.5, request.idleTimeout);
+		request.idleTimeout = 0;
+		Assert.equals(0, request.idleTimeout);
+
+		URLRequestDefaults.idleTimeout = 500;
+		request = new URLRequest();
+		URLRequestDefaults.idleTimeout = 0;
+		Assert.equals(500, request.idleTimeout);
 	}
 
 	public function test_digest()
