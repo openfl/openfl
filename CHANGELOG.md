@@ -220,6 +220,7 @@ Changelog
 - Fixed `setTextFormat()` on `TextField` changing the `defaultTextFormat`, and `defaultTextFormat` changing text that is there already. Like in Flash, it is for text that is set or added to an empty `TextField` later.
 - Fixed `getTextFormat()` and `setTextFormat()` on `TextField` when the range spans more than one format, or has only one of its indices.
 - Fixed `appendText()` and `replaceText()` on `TextField` losing the selection.
+- Fixed `textColor`, `backgroundColor`, and `borderColor` on `TextField` keeping more than 24 bits, `sharpness` keeping values that are not between `-400` and `400`, and `antiAliasType` being `ADVANCED` by default, instead of `NORMAL`, like in Flash.
 
 9.6.0 (??/??/2026)
 ------------------

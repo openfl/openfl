@@ -778,6 +778,8 @@ class TextField extends InteractiveObject
 	@:noCompletion private var __text:UTF8String;
 	@:noCompletion private var __htmlText:UTF8String;
 	@:noCompletion private var __textEngine:TextEngine;
+	// The one of the text engine is ADVANCED until this is set, so that sharpness has an effect
+	@:noCompletion private var __antiAliasType:AntiAliasType = NORMAL;
 	@:noCompletion private var __textFormat:TextFormat;
 	@:noCompletion private var __textFormatChanged:Bool = false;
 	@:noCompletion private var __thickness:Float = 0.0;
@@ -2944,17 +2946,21 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function get_antiAliasType():AntiAliasType
 	{
-		return __textEngine.antiAliasType;
+		return __antiAliasType;
 	}
 
 	@:noCompletion private function set_antiAliasType(value:AntiAliasType):AntiAliasType
 	{
-		if (value != __textEngine.antiAliasType)
+		__antiAliasType = value == ADVANCED ? ADVANCED : NORMAL;
+
+		if (__antiAliasType != __textEngine.antiAliasType)
 		{
-			// __dirty = true;
+			__textEngine.antiAliasType = __antiAliasType;
+			__dirty = true;
+			__setRenderDirty();
 		}
 
-		return __textEngine.antiAliasType = value;
+		return value;
 	}
 
 	@:noCompletion private function get_autoSize():TextFieldAutoSize
@@ -2997,6 +3003,8 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_backgroundColor(value:Int):Int
 	{
+		value &= 0xFFFFFF;
+
 		if (value != __textEngine.backgroundColor)
 		{
 			__dirty = true;
@@ -3029,6 +3037,8 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_borderColor(value:Int):Int
 	{
+		value &= 0xFFFFFF;
+
 		if (value != __textEngine.borderColor)
 		{
 			__dirty = true;
@@ -3135,7 +3145,7 @@ class TextField extends InteractiveObject
 		//
 		// }
 
-		return __textEngine.gridFitType = value;
+		return __textEngine.gridFitType = value == PIXEL || value == SUBPIXEL ? value : NONE;
 	}
 
 	@:noCompletion private override function get_height():Float
@@ -3393,6 +3403,9 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_sharpness(value:Float):Float
 	{
+		if (value < -400) value = -400;
+		if (value > 400) value = 400;
+
 		if (value != __textEngine.sharpness)
 		{
 			__dirty = true;
@@ -3479,11 +3492,10 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_textColor(value:Int):Int
 	{
-		if (value != __textFormat.color)
-		{
-			__dirty = true;
-			__setRenderDirty();
-		}
+		value &= 0xFFFFFF;
+
+		__dirty = true;
+		__setRenderDirty();
 
 		for (range in __textEngine.textFormatRanges)
 		{

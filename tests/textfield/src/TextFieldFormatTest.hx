@@ -211,4 +211,54 @@ class TextFieldFormatTest extends Test
 		Assert.equals(1, textField.selectionBeginIndex);
 		Assert.equals(3, textField.selectionEndIndex);
 	}
+
+	public function test_textColor()
+	{
+		var textField = createTextField("abc");
+		textField.setTextFormat(new TextFormat(null, null, 0x00FF00), 1, 2);
+		textField.textColor = 0xFF123456;
+		Assert.equals(0x123456, textField.textColor);
+		Assert.equals(0x123456, textField.getTextFormat().color);
+	}
+
+	public function test_backgroundAndBorderColor()
+	{
+		var textField = new TextField();
+		textField.backgroundColor = 0xFF123456;
+		textField.borderColor = 0xFF654321;
+		Assert.equals(0x123456, textField.backgroundColor);
+		Assert.equals(0x654321, textField.borderColor);
+	}
+
+	public function test_sharpness()
+	{
+		var textField = new TextField();
+		Assert.equals(0, textField.sharpness);
+		textField.sharpness = 401;
+		Assert.equals(400, textField.sharpness);
+		textField.sharpness = -401;
+		Assert.equals(-400, textField.sharpness);
+		textField.sharpness = 399;
+		Assert.equals(399, textField.sharpness);
+	}
+
+	public function test_antiAliasType()
+	{
+		var textField = new TextField();
+		Assert.equals(AntiAliasType.NORMAL, textField.antiAliasType);
+		textField.antiAliasType = ADVANCED;
+		Assert.equals(AntiAliasType.ADVANCED, textField.antiAliasType);
+		textField.antiAliasType = NORMAL;
+		Assert.equals(AntiAliasType.NORMAL, textField.antiAliasType);
+	}
+
+	public function test_gridFitType()
+	{
+		var textField = new TextField();
+		Assert.equals(GridFitType.PIXEL, textField.gridFitType);
+		textField.gridFitType = SUBPIXEL;
+		Assert.equals(GridFitType.SUBPIXEL, textField.gridFitType);
+		textField.gridFitType = NONE;
+		Assert.equals(GridFitType.NONE, textField.gridFitType);
+	}
 }
