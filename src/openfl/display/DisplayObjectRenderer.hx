@@ -576,7 +576,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						&& (bitmapWidth != filterWidth || bitmapHeight != filterHeight));
 					var fillColor = displayObject.opaqueBackground != null ? (0xFF << 24) | displayObject.opaqueBackground : 0;
 					var bitmapColor = needsFill ? 0 : fillColor;
-					var allowFramebuffer = (renderer.__type == OPENGL);
+					var allowFramebuffer = (renderType == OPENGL);
 
 					if (displayObject.__cacheBitmapData == null
 						|| bitmapWidth > displayObject.__cacheBitmapData.width
@@ -590,6 +590,16 @@ class DisplayObjectRenderer extends EventDispatcher
 					}
 					else
 					{
+						#if lime
+						// The texture is newer than the image if it was drawn in hardware until now. The image is drawn next,
+						// and is uploaded only if it is newer then.
+						var image = displayObject.__cacheBitmapData.image;
+						if (!allowFramebuffer && image != null && image.version < displayObject.__cacheBitmapData.__textureVersion)
+						{
+							image.version = displayObject.__cacheBitmapData.__textureVersion;
+						}
+						#end
+
 						displayObject.__cacheBitmapData.__fillRect(displayObject.__cacheBitmapData.rect, bitmapColor, allowFramebuffer);
 					}
 
