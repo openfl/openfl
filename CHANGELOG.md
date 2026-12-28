@@ -218,6 +218,7 @@ Changelog
 - Fixed `htmlText` on `TextField` to read HTML like Flash: tags that are not closed or not closed in order, attributes, entities, line breaks, lists, tabs, margins, comments, and `condenseWhite`. The bullet of a list item is no longer a character of `text`.
 - Fixed `htmlText` on `TextField` to return HTML for the formats that the text has now, like Flash, instead of the text that it was last set to, which it still returns when there is a `styleSheet`.
 - Fixed `setTextFormat()` on `TextField` changing the `defaultTextFormat`, and `defaultTextFormat` changing text that is there already. Like in Flash, it is for text that is set or added to an empty `TextField` later.
+- Fixed `getTextFormat()` and `setTextFormat()` on `TextField` when the range spans more than one format, or has only one of its indices.
 
 9.6.0 (??/??/2026)
 ------------------

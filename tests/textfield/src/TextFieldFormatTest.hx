@@ -96,4 +96,109 @@ class TextFieldFormatTest extends Test
 		Assert.equals("", format.target);
 		Assert.equals(0, format.tabStops.length);
 	}
+
+	public function test_setTextFormat_ranges()
+	{
+		var large = new TextFormat(null, 20);
+
+		var textField = createTextField("abcd");
+		textField.setTextFormat(large, 1);
+		Assert.equals("12 20 12 12", getSizes(textField));
+
+		textField = createTextField("abcd");
+		textField.setTextFormat(large, 1, -1);
+		Assert.equals("12 20 12 12", getSizes(textField));
+
+		textField = createTextField("abcd");
+		textField.setTextFormat(large, -1, 2);
+		Assert.equals("20 20 12 12", getSizes(textField));
+
+		textField = createTextField("abcd");
+		textField.setTextFormat(large, 1, 3);
+		Assert.equals("12 20 20 12", getSizes(textField));
+
+		// one that begins at its end or after it changes nothing
+		textField = createTextField("abcd");
+		textField.setTextFormat(large, 2, 2);
+		textField.setTextFormat(large, 3, 1);
+		Assert.equals("12 12 12 12", getSizes(textField));
+	}
+
+	public function test_setTextFormat_overOtherRanges()
+	{
+		var textField = createTextField("abcdef");
+		textField.setTextFormat(new TextFormat(null, 20), 1, 3);
+		textField.setTextFormat(new TextFormat(null, 30), 4, 5);
+		Assert.equals("12 20 20 12 30 12", getSizes(textField));
+
+		var bold = new TextFormat();
+		bold.bold = true;
+		textField.setTextFormat(bold, 2, 5);
+		Assert.equals("12 20 20 12 30 12", getSizes(textField));
+		Assert.equals("false false true true true false", [for (i in 0...6) Std.string(textField.getTextFormat(i, i + 1).bold)].join(" "));
+
+		textField.setTextFormat(new TextFormat(null, 12), 1, 5);
+		Assert.equals("12 12 12 12 12 12", getSizes(textField));
+	}
+
+	public function test_setTextFormat_values()
+	{
+		var textField = createTextField("a");
+		textField.setTextFormat(new TextFormat(null, 0, 0xFF123456));
+		Assert.equals(1, textField.getTextFormat().size);
+		Assert.equals(0x123456, textField.getTextFormat().color);
+	}
+
+	public function test_setTextFormat_outOfBounds()
+	{
+		var textField = createTextField("abcd");
+		var format = new TextFormat(null, 20);
+		assertOutOfBounds(function() textField.setTextFormat(format, 4, 5), "4 to 5");
+		assertOutOfBounds(function() textField.setTextFormat(format, 0, 5), "0 to 5");
+		assertOutOfBounds(function() textField.setTextFormat(format, -2, 1), "-2 to 1");
+		assertOutOfBounds(function() textField.setTextFormat(format, 1, -2), "1 to -2");
+		assertOutOfBounds(function() textField.setTextFormat(format, 4), "4");
+		Assert.equals("12 12 12 12", getSizes(textField));
+	}
+
+	public function test_getTextFormat_ranges()
+	{
+		var textField = createTextField("abcd");
+		textField.setTextFormat(new TextFormat(null, 20), 1, 2);
+		Assert.isNull(textField.getTextFormat().size);
+		Assert.equals(20, textField.getTextFormat(1).size);
+		Assert.equals(12, textField.getTextFormat(2, 4).size);
+		Assert.isNull(textField.getTextFormat(1, 3).size);
+		Assert.isNull(textField.getTextFormat(-1, 2).size);
+		Assert.equals(12, textField.getTextFormat(-1, 1).size);
+		// also what is only in the middle counts
+		Assert.isNull(textField.getTextFormat(0, 4).size);
+		Assert.equals(false, textField.getTextFormat(0, 4).bold);
+		Assert.isNull(textField.getTextFormat(2, 2).size);
+		Assert.isNull(textField.getTextFormat(3, 1).bold);
+	}
+
+	public function test_getTextFormat_outOfBounds()
+	{
+		var textField = createTextField("abcd");
+		assertOutOfBounds(function() textField.getTextFormat(4), "4");
+		assertOutOfBounds(function() textField.getTextFormat(0, 5), "0 to 5");
+		assertOutOfBounds(function() textField.getTextFormat(-2, 1), "-2 to 1");
+		assertOutOfBounds(function() textField.getTextFormat(1, -2), "1 to -2");
+	}
+
+	public function test_lines_outOfBounds()
+	{
+		var textField = createTextField("abcd");
+		assertOutOfBounds(function() textField.getLineOffset(-1), "getLineOffset");
+		assertOutOfBounds(function() textField.getLineText(-1), "getLineText");
+	}
+
+	public function test_appendText_format()
+	{
+		var textField = createTextField("abc");
+		textField.setTextFormat(new TextFormat(null, 20), 2, 3);
+		textField.appendText("de");
+		Assert.equals("12 12 20 20 20", getSizes(textField));
+	}
 }

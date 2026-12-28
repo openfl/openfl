@@ -1271,7 +1271,7 @@ class TextField extends InteractiveObject
 
 		if (lineIndex < 0)
 		{
-			throw new RangeError();
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 		if (lineIndex > __textEngine.numLines - 1) return -1;
 
@@ -1301,7 +1301,7 @@ class TextField extends InteractiveObject
 
 		if (lineIndex < 0)
 		{
-			throw new RangeError();
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 		if (lineIndex > __textEngine.numLines - 1) return null;
 
@@ -1388,50 +1388,52 @@ class TextField extends InteractiveObject
 	**/
 	public function getTextFormat(beginIndex:Int = -1, endIndex:Int = -1):TextFormat
 	{
+		var length = __text.length;
+
+		if (beginIndex >= length || beginIndex < -1 || endIndex > length || endIndex < -1)
+		{
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+
+		if (endIndex == -1) endIndex = beginIndex == -1 ? length : beginIndex + 1;
+		if (beginIndex == -1) beginIndex = 0;
+
 		var format:TextFormat = null;
 
-		if (beginIndex >= text.length || beginIndex < -1 || endIndex > text.length || endIndex < -1)
-			throw new RangeError("The supplied index is out of bounds");
-
-		if (beginIndex == -1) beginIndex = 0;
-		if (endIndex == -1) endIndex = text.length;
-
-		if (beginIndex >= endIndex) return new TextFormat();
-
-		for (group in __textEngine.textFormatRanges)
+		for (range in __textEngine.textFormatRanges)
 		{
-			if ((group.start <= beginIndex && group.end > beginIndex) || (group.start < endIndex && group.end >= endIndex))
+			if (range.start >= endIndex || range.end <= beginIndex || beginIndex >= endIndex) continue;
+
+			if (format == null)
 			{
-				if (format == null)
-				{
-					format = group.format.clone();
-				}
-				else
-				{
-					if (group.format.font != format.font) format.font = null;
-					if (group.format.size != format.size) format.size = null;
-					if (group.format.color != format.color) format.color = null;
-					if (group.format.bold != format.bold) format.bold = null;
-					if (group.format.italic != format.italic) format.italic = null;
-					if (group.format.underline != format.underline) format.underline = null;
-					if (group.format.url != format.url) format.url = null;
-					if (group.format.target != format.target) format.target = null;
-					if (group.format.align != format.align) format.align = null;
-					if (group.format.leftMargin != format.leftMargin) format.leftMargin = null;
-					if (group.format.rightMargin != format.rightMargin) format.rightMargin = null;
-					if (group.format.indent != format.indent) format.indent = null;
-					if (group.format.leading != format.leading) format.leading = null;
-					if (group.format.blockIndent != format.blockIndent) format.blockIndent = null;
-					if (group.format.bullet != format.bullet) format.bullet = null;
-					if (group.format.kerning != format.kerning) format.kerning = null;
-					if (group.format.letterSpacing != format.letterSpacing) format.letterSpacing = null;
-					if (group.format.tabStops != format.tabStops) format.tabStops = null;
-				}
+				format = __copyFormat(range.format);
+			}
+			else
+			{
+				var other = range.format;
+				if (other.font != format.font) format.font = null;
+				if (other.size != format.size) format.size = null;
+				if (other.color != format.color) format.color = null;
+				if (other.bold != format.bold) format.bold = null;
+				if (other.italic != format.italic) format.italic = null;
+				if (other.underline != format.underline) format.underline = null;
+				if (other.strikethrough != format.strikethrough) format.strikethrough = null;
+				if (other.url != format.url) format.url = null;
+				if (other.target != format.target) format.target = null;
+				if (other.align != format.align) format.align = null;
+				if (other.leftMargin != format.leftMargin) format.leftMargin = null;
+				if (other.rightMargin != format.rightMargin) format.rightMargin = null;
+				if (other.indent != format.indent) format.indent = null;
+				if (other.leading != format.leading) format.leading = null;
+				if (other.blockIndent != format.blockIndent) format.blockIndent = null;
+				if (other.bullet != format.bullet) format.bullet = null;
+				if (other.kerning != format.kerning) format.kerning = null;
+				if (other.letterSpacing != format.letterSpacing) format.letterSpacing = null;
+				if (Std.string(other.tabStops) != Std.string(format.tabStops)) format.tabStops = null;
 			}
 		}
 
-		if (format == null) format = new TextFormat();
-		return format;
+		return format == null ? new TextFormat() : format;
 	}
 
 	/**
@@ -1739,171 +1741,51 @@ class TextField extends InteractiveObject
 	**/
 	public function setTextFormat(format:TextFormat, beginIndex:Int = -1, endIndex:Int = -1):Void
 	{
-		var max = text.length;
-		var range:TextFormatRange;
-
-		if (beginIndex == -1)
+		if (format == null)
 		{
-			if (endIndex == -1) endIndex = max;
-			beginIndex = 0;
-		}
-		else if (endIndex == -1)
-		{
-			endIndex = beginIndex + 1;
+			throw new TypeError("Error #2007: Parameter format must be non-null.", 2007);
 		}
 
-		if (beginIndex == endIndex) return;
-		if (beginIndex < 0 || endIndex <= 0 || endIndex < beginIndex || beginIndex >= max || endIndex > max) throw new RangeError();
+		var length = __text.length;
 
-		// there are 11 cases that have to be handled
-		// the order and logic of cases really matters!!
-		//	beginIndex == 0 && endIndex == max -> replace all format ranges with new one
-		//	existing range.end < beginIndex -> continue
-		//	existing range.start >= endIndex -> done
-		//	existing range encompassed by beginIndex...endIndex ->
-		//		existing range == new range -> merge new format into existing
-		//		range.start == beginIndex -> existing.start = endIndex, insert new before existing
-		//		range.end == endIndex -> existing.end = beginIndex, insert new after existing
-		//		else -> split existing into two (existing.end = beginIndex; newExisting.start = endIndex), insert new in between
-		//	existing range completely encompasses beginIndex...endIndex
-		// 		if they start with the same index -> overwrite
-		// 		else -> delete existing
-		//	existing range encompasses beginIndex but not endIndex -> existing.start = endIndex
-		//	existing range encompasses endIndex but not beginIndex -> existing.end = beginIndex, insert new
-
-		if (beginIndex == 0 && endIndex == max)
+		// Flash also throws an error for a range of no characters at the end of the text
+		if (beginIndex < -1 || endIndex < -1 || endIndex > length || (beginIndex >= length && beginIndex != endIndex))
 		{
-			// set text format for the whole textfield
-			__textEngine.textFormatRanges.length = 1;
-
-			range = __textEngine.textFormatRanges[0];
-			range.start = 0;
-			range.end = max;
-			range.format.__merge(format);
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
-		else
-		{
-			var index = 0;
-			var newRange:TextFormatRange;
 
-			while (index < __textEngine.textFormatRanges.length)
+		if (endIndex == -1) endIndex = beginIndex == -1 ? length : beginIndex + 1;
+		if (beginIndex == -1) beginIndex = 0;
+		if (beginIndex >= endIndex) return;
+
+		var ranges = __textEngine.textFormatRanges;
+		var index = 0;
+
+		__splitFormatRange(beginIndex);
+		__splitFormatRange(endIndex);
+
+		while (index < ranges.length)
+		{
+			var range = ranges[index];
+
+			if (range.start >= beginIndex && range.end <= endIndex)
 			{
-				range = __textEngine.textFormatRanges[index];
-
-				if (range.end <= beginIndex)
-				{
-					// skip until relevant format ranges
-					index++;
-				}
-				else if (range.start >= endIndex)
-				{
-					// stop iterating if set format range has been handled
-					break;
-				}
-				else if (range.start <= beginIndex && range.end >= endIndex)
-				{
-					if (range.start == beginIndex && range.end == endIndex)
-					{
-						// set format range matches an existing range exactly
-						range.format = range.format.clone();
-						range.format.__merge(format);
-						break;
-					}
-					else if (range.start == beginIndex)
-					{
-						// existing range encompasses set format range, with start == beginIndex
-						newRange = new TextFormatRange(range.format.clone(), beginIndex, endIndex);
-						newRange.format.__merge(format);
-						__textEngine.textFormatRanges.insertAt(index, newRange);
-						range.start = endIndex;
-						index += 2;
-					}
-					else if (range.end == endIndex)
-					{
-						// existing range encompasses set format range, with end == endIndex
-						newRange = new TextFormatRange(range.format.clone(), beginIndex, endIndex);
-						newRange.format.__merge(format);
-						__textEngine.textFormatRanges.insertAt(index + 1, newRange);
-
-						range.end = beginIndex;
-						break;
-					}
-					else
-					{
-						// existing range completely encompasses set format range
-						newRange = new TextFormatRange(range.format.clone(), beginIndex, endIndex);
-						newRange.format.__merge(format);
-						__textEngine.textFormatRanges.insertAt(index + 1, newRange);
-
-						newRange = new TextFormatRange(range.format.clone(), endIndex, range.end);
-						__textEngine.textFormatRanges.insertAt(index + 2, newRange);
-
-						range.end = beginIndex;
-						break;
-					}
-				}
-				else if (range.start >= beginIndex && range.end <= endIndex)
-				{
-					// set format range completely encompasses this existing range
-					if (range.start == beginIndex)
-					{
-						// deleted range would disappear and not be replaced in this case
-						range.format = range.format.clone();
-						range.format.__merge(format);
-						range.end = endIndex;
-					}
-					else
-					{
-						// delete range
-						__textEngine.textFormatRanges.removeAt(index);
-					}
-				}
-				else if (range.start > beginIndex && range.end > beginIndex)
-				{
-					// set format range is within the first part of the range
-					range.start = endIndex;
-					break;
-				}
-				else if (range.start < beginIndex && range.end <= endIndex)
-				{
-					// set format range is within the second part of the range
-					newRange = new TextFormatRange(range.format.clone(), beginIndex, endIndex);
-					newRange.format.__merge(format);
-					__textEngine.textFormatRanges.insertAt(index + 1, newRange);
-					range.end = beginIndex;
-					index += 2;
-				}
-				else
-				{
-					// should never happen, throw an error
-					index++;
-					Log.warn("You found a bug in OpenFL's text code! Please save a copy of your project and create an issue on GitHub so we can fix this.");
-				}
+				__mergeFormat(range.format, format);
 			}
-			/*
-				// robust catchers for myriad edge cases
-				// TODO: should this be here? it would force getLayoutGroups() to never soft fail and report there's a text bug
-				if (__textEngine.textFormatRanges.length == 0)
-				{
-					newRange = new TextFormatRange(defaultTextFormat.clone(), 0, endIndex);
-					newRange.format.__merge(format);
-					__textEngine.textFormatRanges.push(newRange);
-				}
-				else if (__textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end < __text.length)
-				{
-					newRange = new TextFormatRange(defaultTextFormat.clone(), __textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end, __text.length);
-					newRange.format.__merge(format);
-					__textEngine.textFormatRanges.push(newRange);
-				}
-				else if (__textEngine.textFormatRanges[0].start > 0)
-				{
-					newRange = new TextFormatRange(defaultTextFormat.clone(), 0, __textEngine.textFormatRanges[0].start);
-					newRange.format.__merge(format);
-					__textEngine.textFormatRanges.unshift(newRange);
-				}
-			 */
+
+			// Text that has the same format again is one range, so that it is kerned
+			if (index > 0 && ranges[index - 1].format.__equals(range.format))
+			{
+				ranges[index - 1].end = range.end;
+				ranges.splice(index, 1);
+			}
+			else
+			{
+				index++;
+			}
 		}
 
+		__htmlText = null;
 		__dirty = true;
 		__layoutDirty = true;
 		__setRenderDirty();
