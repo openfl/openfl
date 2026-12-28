@@ -3,6 +3,7 @@ package;
 import openfl.display.DisplayObject;
 import openfl.display.Sprite;
 import openfl.geom.Rectangle;
+import openfl.system.ApplicationDomain;
 import openfl.Lib;
 import utest.Assert;
 import utest.Test;
@@ -34,6 +35,11 @@ class LibTest extends Test
 		Assert.isNull(Lib.getDefinitionByName("Rectangle"));
 		Assert.equals(Rectangle, Lib.getDefinitionByName("openfl.geom.Rectangle"));
 		Assert.equals(Sprite, Lib.getDefinitionByName("openfl.display.Sprite"));
+		Assert.equals(Sprite, Lib.getDefinitionByName("flash.display.Sprite"));
+		Assert.equals(Sprite, Lib.getDefinitionByName("flash.display::Sprite"));
+		Assert.isNull(Lib.getDefinitionByName("flash.display.NoSprite"));
+		Assert.isTrue(ApplicationDomain.currentDomain.hasDefinition("flash.display::Sprite"));
+		Assert.isTrue(ApplicationDomain.currentDomain.getDefinition("flash.display::Sprite") == Sprite);
 	}
 
 	public function test_getQualifiedClassName()

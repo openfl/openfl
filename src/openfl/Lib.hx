@@ -153,6 +153,14 @@ class Lib
 			if (value == null) value = Type.resolveClass(StringTools.replace(name, "openfl.", "flash."));
 			return value;
 		}
+		#else
+		// The names that ActionScript has for the classes
+		if (StringTools.startsWith(name, "flash."))
+		{
+			var value = Type.resolveClass(name);
+			if (value == null) value = Type.resolveClass("openfl." + name.substr(6));
+			return value;
+		}
 		#end
 		return Type.resolveClass(name);
 	}
