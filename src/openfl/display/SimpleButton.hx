@@ -197,6 +197,8 @@ class SimpleButton extends InteractiveObject
 	{
 		super.__getBounds(rect, matrix);
 
+		if (__currentState == null) return;
+
 		var childWorldTransform = Matrix.__pool.get();
 
 		DisplayObject.__calculateAbsoluteTransform(__currentState.__transform, matrix, childWorldTransform);
@@ -240,58 +242,44 @@ class SimpleButton extends InteractiveObject
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
-		var hitTest = false;
+		if (!hitObject.visible || __isMask || (mask != null && !mask.__hitTestMask(x, y))) return false;
 
-		if (hitTestState != null)
+		if (!interactiveOnly)
 		{
-			if (hitTestState.__hitTest(x, y, shapeFlag, stack, interactiveOnly, hitObject))
-			{
-				if (stack != null)
-				{
-					if (stack.length == 0)
-					{
-						stack[0] = hitObject;
-					}
-					else
-					{
-						stack[stack.length - 1] = hitObject;
-					}
-				}
-
-				hitTest = (!interactiveOnly || mouseEnabled);
-			}
-		}
-		else if (__currentState != null)
-		{
-			if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled) || (mask != null && !mask.__hitTestMask(x, y)))
-			{
-				hitTest = false;
-			}
-			else if (__currentState.__hitTest(x, y, shapeFlag, stack, interactiveOnly, hitObject))
-			{
-				hitTest = interactiveOnly;
-			}
+			// What the button shows counts, and not what the mouse finds
+			return __currentState != null && __currentState.__hitTest(x, y, shapeFlag, stack, false, __currentState);
 		}
 
-		// TODO: Better fix?
-		// (this is caused by the "hitObject" logic in hit testing)
+		if (!mouseEnabled || hitTestState == null || !hitTestState.__hitTest(x, y, shapeFlag, stack, true, hitObject)) return false;
 
 		if (stack != null)
 		{
+			if (stack.length == 0)
+			{
+				stack[0] = hitObject;
+			}
+			else
+			{
+				stack[stack.length - 1] = hitObject;
+			}
+
+			// TODO: Better fix?
+			// (this is caused by the "hitObject" logic in hit testing)
+
 			while (stack.length > 1 && stack[stack.length - 1] == stack[stack.length - 2])
 			{
 				stack.pop();
 			}
 		}
 
-		return hitTest;
+		return true;
 	}
 
 	@:noCompletion private override function __hitTestMask(x:Float, y:Float):Bool
 	{
 		var hitTest = false;
 
-		if (__currentState.__hitTestMask(x, y))
+		if (__currentState != null && __currentState.__hitTestMask(x, y))
 		{
 			hitTest = true;
 		}
@@ -440,7 +428,7 @@ class SimpleButton extends InteractiveObject
 
 	@:noCompletion private function set_upState(upState:DisplayObject):DisplayObject
 	{
-		if (__upState != null && __currentState == __upState)
+		if (__currentState == __upState)
 		{
 			__currentState = upState;
 		}

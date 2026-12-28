@@ -8,7 +8,9 @@ import openfl.display.Sprite;
 import openfl.events.MouseEvent;
 import openfl.filters.DropShadowFilter;
 import openfl.geom.ColorTransform;
+import openfl.geom.Point;
 import openfl.geom.Rectangle;
+import openfl.Lib;
 import utest.Assert;
 import utest.Test;
 
@@ -36,6 +38,84 @@ class SimpleButtonTest extends Test
 		Assert.isTrue(button.hasEventListener(MouseEvent.MOUSE_UP));
 		#end
 	}
+
+	private static function createShape(x:Float):Shape
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(x, 0, 10, 10);
+		return shape;
+	}
+
+	public function test_upState_null()
+	{
+		var button = new SimpleButton(createShape(0));
+		Assert.equals(10, button.width);
+
+		button.upState = null;
+		Assert.isNull(button.upState);
+		Assert.equals(0, button.width);
+		Assert.equals(0, button.height);
+		Assert.isFalse(button.hitTestPoint(5, 5));
+
+		button.upState = createShape(0);
+		Assert.equals(10, button.width);
+	}
+
+	// What hitTestPoint() does for a button on the stage, which this suite has only in Flash
+	@:access(openfl.display.DisplayObject)
+	private static function hitTestPoint(button:SimpleButton, x:Float, y:Float, shapeFlag:Bool, objects:Array<DisplayObject> = null):Bool
+	{
+		#if flash
+		Lib.current.stage.addChild(button);
+		var hitTest = button.hitTestPoint(x, y, shapeFlag);
+		if (objects != null) objects.push(Lib.current.stage.getObjectsUnderPoint(new Point(x, y)).pop());
+		Lib.current.stage.removeChild(button);
+		return hitTest;
+		#else
+		return button.__hitTest(x, y, shapeFlag, objects, false, button);
+		#end
+	}
+
+	public function test_hitTestPoint()
+	{
+		// the state that the button shows counts, and not the one for the mouse
+		var up = createShape(0);
+		var button = new SimpleButton(up);
+		Assert.isTrue(hitTestPoint(button, 5, 5, false));
+		Assert.isTrue(hitTestPoint(button, 5, 5, true));
+
+		button.hitTestState = createShape(20);
+		Assert.isTrue(hitTestPoint(button, 5, 5, false));
+		Assert.isFalse(hitTestPoint(button, 25, 5, false));
+		Assert.isFalse(hitTestPoint(button, 25, 5, true));
+
+		var objects:Array<DisplayObject> = [];
+		hitTestPoint(button, 5, 5, true, objects);
+		Assert.equals(up, cast objects[0]);
+
+		button.upState = null;
+		Assert.isFalse(hitTestPoint(button, 5, 5, false));
+	}
+
+	#if !flash
+	@:access(openfl.display.DisplayObject)
+	public function test_mouse()
+	{
+		var button = new SimpleButton(createShape(0));
+		var stack:Array<DisplayObject> = [];
+		Assert.isFalse(button.__hitTest(5, 5, true, stack, true, button));
+
+		button.hitTestState = createShape(20);
+		Assert.isFalse(button.__hitTest(5, 5, true, stack, true, button));
+		Assert.isTrue(button.__hitTest(25, 5, true, stack, true, button));
+		Assert.equals(1, stack.length);
+		Assert.equals(button, cast stack[0]);
+
+		button.mouseEnabled = false;
+		Assert.isFalse(button.__hitTest(25, 5, true, stack, true, button));
+	}
+	#end
 
 	public function test_downState()
 	{
