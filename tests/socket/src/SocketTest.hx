@@ -138,6 +138,12 @@ class SocketTest extends Test
 		socket.connect("127.0.0.1", 65534);
 	}
 
+	@:timeout(15000)
+	public function test_new_highestPort(async:Async):Void
+	{
+		expectEnd(new Socket("127.0.0.1", 65535), async);
+	}
+
 	private function expectEnd(socket:Socket, async:Async):Void
 	{
 		var ended = false;
