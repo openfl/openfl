@@ -142,56 +142,26 @@ class MatrixTest extends Test
 	#end
 	public function test_copyColumnFrom()
 	{
-		#if !flash // Flash is behaving the same as copyRowFrom?
-		var a = 1, b = 2, c = 3, d = 4, tx = 5, ty = 6;
-		var x = 10, y = 11, z = 12, w = 13;
+		// Flash's documentation says otherwise, but its players take the column for a row
+		assertCopied("(a=10, b=2, c=11, d=4, tx=12, ty=6)", 0);
+		assertCopied("(a=1, b=10, c=3, d=11, tx=5, ty=12)", 1);
+		assertCopied("(a=1, b=2, c=3, d=4, tx=5, ty=6)", 2);
+		assertCopied("(a=1, b=2, c=3, d=4, tx=5, ty=6)", -1);
+	}
 
-		var matrix = new Matrix(a, b, c, d, tx, ty);
-		var vector3D = new Vector3D(x, y, z, w);
+	private function assertCopied(expected:String, column:Int):Void
+	{
+		var matrix = new Matrix(1, 2, 3, 4, 5, 6);
+		var vector3D = new Vector3D(10, 11, 12, 13);
+		matrix.copyColumnFrom(column, vector3D);
+		Assert.equals(expected, matrix.toString());
+		Assert.equals("10 11 12 13", [vector3D.x, vector3D.y, vector3D.z, vector3D.w].join(" "));
+	}
 
-		matrix.copyColumnFrom(0, vector3D);
-		Assert.equals(x, matrix.a);
-		Assert.equals(y, matrix.b);
-
-		Assert.equals(c, matrix.c);
-		Assert.equals(d, matrix.d);
-		Assert.equals(tx, matrix.tx);
-		Assert.equals(ty, matrix.ty);
-		Assert.equals(x, vector3D.x);
-		Assert.equals(y, vector3D.y);
-		Assert.equals(z, vector3D.z);
-		Assert.equals(w, vector3D.w);
-
-		matrix.setTo(a, b, c, d, tx, ty);
-
-		matrix.copyColumnFrom(1, vector3D);
-		Assert.equals(x, matrix.c);
-		Assert.equals(y, matrix.d);
-
-		Assert.equals(a, matrix.a);
-		Assert.equals(b, matrix.b);
-		Assert.equals(tx, matrix.tx);
-		Assert.equals(ty, matrix.ty);
-		Assert.equals(x, vector3D.x);
-		Assert.equals(y, vector3D.y);
-		Assert.equals(z, vector3D.z);
-		Assert.equals(w, vector3D.w);
-
-		matrix.setTo(a, b, c, d, tx, ty);
-
-		matrix.copyColumnFrom(2, vector3D);
-		Assert.equals(x, matrix.tx);
-		Assert.equals(y, matrix.ty);
-
-		Assert.equals(a, matrix.a);
-		Assert.equals(b, matrix.b);
-		Assert.equals(c, matrix.c);
-		Assert.equals(d, matrix.d);
-		Assert.equals(x, vector3D.x);
-		Assert.equals(y, vector3D.y);
-		Assert.equals(z, vector3D.z);
-		Assert.equals(w, vector3D.w);
-		#end
+	public function test_toString()
+	{
+		Assert.equals("(a=1, b=0, c=0, d=1, tx=0, ty=0)", new Matrix().toString());
+		Assert.equals("(a=1.5, b=-0.25, c=3, d=4, tx=-5, ty=6.5)", new Matrix(1.5, -0.25, 3, 4, -5, 6.5).toString());
 	}
 
 	public function test_copyColumnTo()

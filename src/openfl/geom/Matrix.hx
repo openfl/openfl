@@ -208,9 +208,11 @@ class Matrix
 	}
 
 	/**
-		Copies a Vector3D object into specific column of the calling Matrix3D object.
+		Copies a Vector3D object into the calling Matrix object. As in Flash, this method does
+		the same as `copyRowFrom()`: column 0 sets `a`, `c` and `tx`, column 1 sets `b`, `d` and
+		`ty`, and column 2 changes nothing.
 
-		@param	column	The column from which to copy the data from.
+		@param	column	The column to which to copy the data.
 		@param	vector3D	The Vector3D object from which to copy the data.
 	**/
 	public function copyColumnFrom(column:Int, vector3D:Vector3D):Void
@@ -219,21 +221,9 @@ class Matrix
 		{
 			throw "Column " + column + " out of bounds (2)";
 		}
-		else if (column == 0)
-		{
-			a = vector3D.x;
-			b = vector3D.y;
-		}
-		else if (column == 1)
-		{
-			c = vector3D.x;
-			d = vector3D.y;
-		}
-		else
-		{
-			tx = vector3D.x;
-			ty = vector3D.y;
-		}
+
+		// Flash takes the column for a row here, unlike in copyColumnTo()
+		copyRowFrom(column, vector3D);
 	}
 
 	/**
@@ -696,7 +686,7 @@ class Matrix
 	**/
 	public function toString():String
 	{
-		return 'matrix($a, $b, $c, $d, $tx, $ty)';
+		return '(a=$a, b=$b, c=$c, d=$d, tx=$tx, ty=$ty)';
 	}
 
 	/**
