@@ -18,6 +18,13 @@ import openfl.xml._internal.IE4XObject;
 #end
 import openfl.display.Application;
 import openfl.display.MovieClip;
+#if (!flash && !html5)
+import openfl.display.StageDisplayState;
+import openfl.display.StageScaleMode;
+#end
+#if (js && html5)
+import openfl.external.ExternalInterface;
+#end
 import openfl.net.URLLoader;
 import openfl.net.URLRequest;
 import openfl.utils.ByteArray;
@@ -127,12 +134,65 @@ class Lib
 	}
 	#end
 
-	#if flash
-	public static function fscommand(cmd:String, ?param:String)
+	/**
+		Tells the program that the content runs in to do something. In a browser,
+		this is a function of the page, whose name is that of the element with the
+		content followed by `_DoFSCommand`. It gets `cmd` and `param`. If the page
+		has no such function, nothing happens.
+
+		Elsewhere the commands are those of the Flash Player that runs without a
+		browser:
+
+		| Command | Parameter | Purpose |
+		| --- | --- | --- |
+		| `quit` | None | Closes the application |
+		| `fullscreen` | `true` or `false` | Fills the screen, or goes back to the window |
+		| `allowscale` | `true` or `false` | Scales the content to the size of the window, or keeps its own size |
+		| `showmenu` | `true` or `false` | Shows the whole context menu, or a short one |
+
+		Other commands do nothing.
+
+		@param	cmd	The name of the command.
+		@param	param	A string that goes with the command.
+	**/
+	public static function fscommand(cmd:String, param:String = ""):Void
 	{
-		return flash.Lib.fscommand(cmd, param);
+		#if flash
+		flash.Lib.fscommand(cmd, param);
+		#elseif (js && html5)
+		var name = ExternalInterface.objectID + "_DoFSCommand";
+		var listener:Dynamic = Reflect.field(Browser.window, name);
+
+		if (Reflect.isFunction(listener))
+		{
+			Reflect.callMethod(Browser.window, listener, [cmd, param]);
+		}
+		#else
+		if (cmd == null) return;
+
+		var command = cmd.toLowerCase();
+		if (command == "quit")
+		{
+			openfl.system.System.exit(0);
+			return;
+		}
+
+		var stage = current != null ? current.stage : null;
+		if (stage == null || param == null) return;
+
+		var on = param.toLowerCase() == "true";
+		switch (command)
+		{
+			case "fullscreen":
+				stage.displayState = on ? StageDisplayState.FULL_SCREEN : StageDisplayState.NORMAL;
+			case "allowscale":
+				stage.scaleMode = on ? StageScaleMode.SHOW_ALL : StageScaleMode.NO_SCALE;
+			case "showmenu":
+				stage.showDefaultContextMenu = on;
+			default:
+		}
+		#end
 	}
-	#end
 
 	/**
 		Returns a reference to the class object of the class specified by the `name`

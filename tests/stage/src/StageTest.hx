@@ -106,6 +106,51 @@ class StageTest extends Test
 		Assert.isTrue(Lib.current.stage.frameRate > 0);
 	}
 
+	public function test_fscommand()
+	{
+		Lib.fscommand("no such command");
+		Lib.fscommand("no such command", "true");
+
+		#if (js && html5)
+		var name = openfl.external.ExternalInterface.objectID + "_DoFSCommand";
+		var given:Array<String> = null;
+		var before = Reflect.field(js.Browser.window, name);
+		Reflect.setField(js.Browser.window, name, function(command:String, args:String)
+		{
+			given = [command, args];
+		});
+
+		Lib.fscommand("fullscreen", "true");
+		Assert.same(["fullscreen", "true"], given);
+		Lib.fscommand("ab");
+		Assert.same(["ab", ""], given);
+
+		Reflect.setField(js.Browser.window, name, before);
+		#elseif !flash
+		if (Lib.current == null || Lib.current.stage == null)
+		{
+			Assert.pass("Skipping fscommand test");
+			return;
+		}
+
+		var stage = Lib.current.stage;
+		var scaleMode = stage.scaleMode;
+		var showDefaultContextMenu = stage.showDefaultContextMenu;
+
+		Lib.fscommand("allowscale", "true");
+		Assert.equals(StageScaleMode.SHOW_ALL, stage.scaleMode);
+		Lib.fscommand("allowscale", "false");
+		Assert.equals(StageScaleMode.NO_SCALE, stage.scaleMode);
+		Lib.fscommand("showmenu", "false");
+		Assert.isFalse(stage.showDefaultContextMenu);
+		Lib.fscommand("showmenu", "true");
+		Assert.isTrue(stage.showDefaultContextMenu);
+
+		stage.scaleMode = scaleMode;
+		stage.showDefaultContextMenu = showDefaultContextMenu;
+		#end
+	}
+
 	#if !flash
 	public function test_quality()
 	{
