@@ -660,7 +660,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		@see [Setting an opaque background](https://books.openfl.org/openfl-developers-guide/display-programming/manipulating-display-objects/setting-an-opaque-background.html)
 	**/
-	public var opaqueBackground:Null<Int>;
+	public var opaqueBackground(get, set):Null<Int>;
 
 	/**
 		Indicates the DisplayObjectContainer object that contains this display
@@ -1048,6 +1048,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __maskTarget:DisplayObject;
 	@:noCompletion private var __metaData:Dynamic;
 	@:noCompletion private var __name:String;
+	@:noCompletion private var __opaqueBackground:Null<Int>;
 	@:noCompletion private var __objectTransform:Transform;
 	@:noCompletion private var __perspectiveProjection:PerspectiveProjection;
 	@:noCompletion private var __renderable:Bool;
@@ -1163,6 +1164,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			"name": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_name (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_name (v); }")
+			},
+			"opaqueBackground": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_opaqueBackground (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_opaqueBackground (v); }")
 			},
 			"root": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_root (); }")
@@ -3472,6 +3477,19 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function set_name(value:String):String
 	{
 		return __name = value;
+	}
+
+	@:noCompletion private function get_opaqueBackground():Null<Int>
+	{
+		return __opaqueBackground;
+	}
+
+	@:noCompletion private function set_opaqueBackground(value:Null<Int>):Null<Int>
+	{
+		// it has no alpha
+		if (value != null) value = value & 0xFFFFFF;
+		if (value != __opaqueBackground) __setRenderDirty();
+		return __opaqueBackground = value;
 	}
 
 	@:noCompletion private function get_root():DisplayObject

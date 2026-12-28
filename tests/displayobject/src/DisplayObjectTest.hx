@@ -671,13 +671,45 @@ class DisplayObjectTest extends Test
 
 	public function test_opaqueBackground()
 	{
-		// TODO: Confirm functionality
-
 		var sprite = new Sprite();
-		var exists = sprite.opaqueBackground;
+		Assert.isNull(sprite.opaqueBackground);
 
-		Assert.isNull(exists);
+		sprite.opaqueBackground = 0x4080C0;
+		Assert.equals(0x4080C0, sprite.opaqueBackground);
+
+		// a background has no alpha
+		sprite.opaqueBackground = 0xFF00FF00;
+		Assert.equals(0x00FF00, sprite.opaqueBackground);
+		sprite.opaqueBackground = -1;
+		Assert.equals(0xFFFFFF, sprite.opaqueBackground);
+
+		sprite.opaqueBackground = null;
+		Assert.isNull(sprite.opaqueBackground);
 	}
+
+	#if !flash
+	@:access(openfl.display.DisplayObject)
+	public function test_opaqueBackgroundIsDrawnAtOnce()
+	{
+		var container = new Sprite();
+		var sprite = new Sprite();
+		container.addChild(sprite);
+
+		for (color in [0xFF0000, 0x00FF00, null])
+		{
+			container.__renderDirty = false;
+			sprite.__renderDirty = false;
+			sprite.opaqueBackground = color;
+			Assert.isTrue(sprite.__renderDirty);
+			Assert.isTrue(container.__renderDirty);
+		}
+
+		container.__renderDirty = false;
+		sprite.__renderDirty = false;
+		sprite.opaqueBackground = null;
+		Assert.isFalse(container.__renderDirty);
+	}
+	#end
 
 	public function test_parent()
 	{
