@@ -440,10 +440,10 @@ import openfl.Vector;
 		__elements = null;
 		if (beginIndex < 0) return;
 
-		// the line before the one of that character too, since a word of it may now fit there
 		var line = __firstLine;
 		while (line != null && line.__beginIndex + line.__rawLength <= beginIndex) line = line.__nextLine;
-		line = line == null ? __lastLine : line.__previousLine != null ? line.__previousLine : line;
+		// the line before the one of that character too, since a word of it may now fit there
+		if (line != null && line.__previousLine != null) line = line.__previousLine;
 		while (line != null)
 		{
 			line.__validity = INVALID;

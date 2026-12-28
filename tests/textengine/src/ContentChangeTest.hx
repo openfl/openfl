@@ -141,6 +141,31 @@ class ContentChangeTest extends EngineTest
 		check(42, function() (cast deep.getElementAt(0) : TextElement).text = "mm");
 	}
 
+	public function test_afterTheLastLine()
+	{
+		// the lines from 0 to 6, and an element from the index on
+		for (index in [5, 6, 7, 9])
+		{
+			var expected = index < 6 ? "invalid" : "valid";
+			for (edit in [
+				function(group:GroupElement, last:TextElement) last.elementFormat = format,
+				function(group:GroupElement, last:TextElement) last.text = "m",
+				function(group:GroupElement, last:TextElement) group.replaceElements(1, 2, list([text("m")]))
+			])
+			{
+				var last = text("mm mm mm mm ".substr(index));
+				var group = new GroupElement(list([text("mm mm mm mm ".substr(0, index)), last]));
+				var block = new TextBlock(group);
+				var first = block.createTextLine(null, 30), second = block.createTextLine(first, 30);
+				Assert.equals(3, second.textBlockBeginIndex);
+				edit(group, last);
+				Assert.equals(expected, (first.validity : String));
+				Assert.equals(expected, (second.validity : String));
+				Assert.isNull(block.textLineCreationResult);
+			}
+		}
+	}
+
 	public function test_noTextLeft()
 	{
 		// taken off the end of the text, lines stay valid
