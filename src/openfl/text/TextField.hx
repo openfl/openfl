@@ -987,17 +987,33 @@ class TextField extends InteractiveObject
 	**/
 	public function appendText(text:String):Void
 	{
-		if (text == null || text == "") return;
+		if (text == null) return;
 
-		__dirty = true;
-		__layoutDirty = true;
-		__setRenderDirty();
+		var selectionIndex = __selectionIndex;
+		var caretIndex = __caretIndex;
 
-		__updateText(__text + text);
+		if (text != "")
+		{
+			__dirty = true;
+			__layoutDirty = true;
+			__setRenderDirty();
 
-		__textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end = __text.length;
+			__updateText(__text + text);
 
-		__selectionIndex = __caretIndex = __text.length;
+			__textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end = __text.length;
+			__htmlText = null;
+		}
+
+		if (selectionIndex == caretIndex)
+		{
+			__selectionIndex = __caretIndex = __text.length;
+		}
+		else
+		{
+			// The text that is selected stays so
+			__selectionIndex = selectionIndex;
+			__caretIndex = caretIndex;
+		}
 	}
 
 	/**
@@ -1642,7 +1658,17 @@ class TextField extends InteractiveObject
 	**/
 	public function replaceText(beginIndex:Int, endIndex:Int, newText:String):Void
 	{
+		var selectionIndex = __selectionIndex;
+		var caretIndex = __caretIndex;
+
 		__replaceText(beginIndex, endIndex, newText, false);
+
+		if (selectionIndex != caretIndex)
+		{
+			// The selection stays where it is
+			__selectionIndex = selectionIndex < __text.length ? selectionIndex : __text.length;
+			__caretIndex = caretIndex < __text.length ? caretIndex : __text.length;
+		}
 	}
 
 	/**

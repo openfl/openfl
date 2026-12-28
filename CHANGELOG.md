@@ -219,6 +219,7 @@ Changelog
 - Fixed `htmlText` on `TextField` to return HTML for the formats that the text has now, like Flash, instead of the text that it was last set to, which it still returns when there is a `styleSheet`.
 - Fixed `setTextFormat()` on `TextField` changing the `defaultTextFormat`, and `defaultTextFormat` changing text that is there already. Like in Flash, it is for text that is set or added to an empty `TextField` later.
 - Fixed `getTextFormat()` and `setTextFormat()` on `TextField` when the range spans more than one format, or has only one of its indices.
+- Fixed `appendText()` and `replaceText()` on `TextField` losing the selection.
 
 9.6.0 (??/??/2026)
 ------------------

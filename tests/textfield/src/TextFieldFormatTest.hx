@@ -201,4 +201,14 @@ class TextFieldFormatTest extends Test
 		textField.appendText("de");
 		Assert.equals("12 12 20 20 20", getSizes(textField));
 	}
+
+	public function test_replaceText_keepsSelection()
+	{
+		var textField = createTextField("abcdef");
+		textField.setSelection(1, 3);
+		textField.replaceText(4, 6, "x");
+		Assert.equals("abcdx", textField.text);
+		Assert.equals(1, textField.selectionBeginIndex);
+		Assert.equals(3, textField.selectionEndIndex);
+	}
 }
