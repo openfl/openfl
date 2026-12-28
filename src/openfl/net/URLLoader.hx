@@ -9,6 +9,7 @@ import openfl.events.IOErrorEvent;
 import openfl.events.ProgressEvent;
 import openfl.events.SecurityErrorEvent;
 import openfl.utils.ByteArray;
+import openfl.utils._internal.CharacterSet;
 #if lime
 import lime.net.HTTPRequest;
 import lime.net.HTTPRequestHeader;
@@ -607,6 +608,9 @@ class URLLoader extends EventDispatcher
 				__dispatchResponseStatus(httpRequest);
 				__dispatchStatus(httpRequest);
 				if (!__acceptData(request)) return;
+
+				// null for an empty file on some targets
+				if (data != null) data = CharacterSet.withoutMark(data);
 
 				if (dataFormat == VARIABLES)
 				{

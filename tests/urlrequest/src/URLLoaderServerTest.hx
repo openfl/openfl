@@ -37,6 +37,23 @@ class URLLoaderServerTest extends Test
 		});
 	}
 
+	#if !js
+	@:timeout(60000)
+	public function test_data_mark(async:Async):Void
+	{
+		// The mark that says a text is UTF-8 is no part of it
+		loadAll(async, null, function(loaders, log)
+		{
+			Assert.equals("complete,complete,complete", log.join(","));
+			Assert.equals("a=\u00E9", loaders[0].data);
+			var bytes:ByteArray = loaders[1].data;
+			Assert.equals(7, (bytes.length : Int));
+			Assert.equals("a=\u00E9", bytes.readUTFBytes(7));
+			Assert.equals("\u00E9", Reflect.field(loaders[2].data, "a"));
+		}, [0xEF, 0xBB, 0xBF, "a".code, "=".code, 0xC3, 0xA9]);
+	}
+	#end
+
 	// Nothing that is not signed passes
 	@:timeout(60000)
 	public function test_digest(async:Async):Void
@@ -122,7 +139,7 @@ class URLLoaderServerTest extends Test
 		next(null);
 	}
 
-	private function loadAll(async:Async, digest:String, check:Array<URLLoader>->Array<String>->Void):Void
+	private function loadAll(async:Async, digest:String, check:Array<URLLoader>->Array<String>->Void, answer:Array<Int> = null):Void
 	{
 		#if (!flash && !js)
 		if (openfl.Lib.application == null)
@@ -134,6 +151,14 @@ class URLLoaderServerTest extends Test
 		#end
 		var server = new LocalServer();
 		server.answer("200 OK", "a=1&b=2");
+		#if !js
+		if (answer != null)
+		{
+			var bytes = new ByteArray();
+			for (byte in answer) bytes.writeByte(byte);
+			server.answerBytes(bytes);
+		}
+		#end
 		var log:Array<String> = [];
 		var loaders:Array<URLLoader> = [];
 		var onEnd = function(event:Event)
