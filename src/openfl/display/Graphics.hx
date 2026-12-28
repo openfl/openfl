@@ -561,6 +561,13 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function cubicCurveTo(controlX1:Float, controlY1:Float, controlX2:Float, controlY2:Float, anchorX:Float, anchorY:Float):Void
 	{
+		if (Math.isNaN(controlX1)) controlX1 = 0;
+		if (Math.isNaN(controlY1)) controlY1 = 0;
+		if (Math.isNaN(controlX2)) controlX2 = 0;
+		if (Math.isNaN(controlY2)) controlY2 = 0;
+		if (Math.isNaN(anchorX)) anchorX = 0;
+		if (Math.isNaN(anchorY)) anchorY = 0;
+
 		var xs = __findExtrema(__positionX, controlX1, controlX2, anchorX);
 		var ys = __findExtrema(__positionY, controlY1, controlY2, anchorY);
 
@@ -612,6 +619,11 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function curveTo(controlX:Float, controlY:Float, anchorX:Float, anchorY:Float):Void
 	{
+		if (Math.isNaN(controlX)) controlX = 0;
+		if (Math.isNaN(controlY)) controlY = 0;
+		if (Math.isNaN(anchorX)) anchorX = 0;
+		if (Math.isNaN(anchorY)) anchorY = 0;
+
 		__inflateBounds(__positionX - __strokePadding, __positionY - __strokePadding);
 		__inflateBounds(__positionX + __strokePadding, __positionY + __strokePadding);
 		__inflateLogicalBounds(__positionX, __positionY, __positionX, __positionY);
@@ -661,7 +673,16 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawCircle(x:Float, y:Float, radius:Float):Void
 	{
-		if (radius <= 0) return;
+		if (radius < 0) radius = -radius;
+		// It is the edge that counts as 0
+		if (Math.isNaN(x)) x = radius;
+		if (Math.isNaN(y)) y = radius;
+
+		if (radius == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		__inflateBounds(x - radius - __strokePadding, y - radius - __strokePadding);
 		__inflateBounds(x + radius + __strokePadding, y + radius + __strokePadding);
@@ -692,7 +713,26 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawEllipse(x:Float, y:Float, width:Float, height:Float):Void
 	{
-		if (width <= 0 || height <= 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		if (width < 0)
+		{
+			x += width;
+			width = -width;
+		}
+
+		if (height < 0)
+		{
+			y += height;
+			height = -height;
+		}
+
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		__inflateBounds(x - __strokePadding, y - __strokePadding);
 		__inflateBounds(x + width + __strokePadding, y + height + __strokePadding);
@@ -1037,7 +1077,14 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawRect(x:Float, y:Float, width:Float, height:Float):Void
 	{
-		if (width == 0 && height == 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		var xSign = width < 0 ? -1 : 1;
 		var ySign = height < 0 ? -1 : 1;
@@ -1081,7 +1128,14 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawRoundRect(x:Float, y:Float, width:Float, height:Float, ellipseWidth:Float, ellipseHeight:Null<Float> = null):Void
 	{
-		if (width == 0 && height == 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		var xSign = width < 0 ? -1 : 1;
 		var ySign = height < 0 ? -1 : 1;
@@ -1628,7 +1682,11 @@ import js.html.CanvasRenderingContext2D;
 			// Flash's bounds take half the thickness rounded to a whole pixel, half to even, whatever the joints
 			var rounded = Math.fround(thickness);
 			if (rounded - thickness == 0.5 && rounded % 2 != 0) rounded--;
-			if (rounded / 2 > __logicalStrokePadding) __logicalStrokePadding = rounded / 2;
+			__logicalStrokePadding = (rounded < 255 ? rounded : 255) / 2;
+		}
+		else
+		{
+			__logicalStrokePadding = 0;
 		}
 
 		__commands.lineStyle(thickness, color, alpha, pixelHinting, scaleMode, caps, joints, miterLimit);
@@ -1656,6 +1714,9 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function lineTo(x:Float, y:Float):Void
 	{
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
 		if (!Math.isFinite(x) || !Math.isFinite(y))
 		{
 			return;
@@ -1691,6 +1752,9 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function moveTo(x:Float, y:Float):Void
 	{
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
 		__positionX = x;
 		__positionY = y;
 
@@ -2100,6 +2164,12 @@ import js.html.CanvasRenderingContext2D;
 		{
 			rect.height = y - rect.y;
 		}
+	}
+
+	// A shape without a size draws nothing, but the bounds go to where it is
+	@:noCompletion private function __addPoint(x:Float, y:Float):Void
+	{
+		__inflateLogicalBounds(x, y, x, y);
 	}
 
 	@:noCompletion private function __inflateBounds(x:Float, y:Float):Void

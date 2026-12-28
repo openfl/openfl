@@ -336,6 +336,136 @@ class GraphicsTest extends Test
 		}
 	}
 
+	private static function getBounds(draw:Graphics->Void):String
+	{
+		var shape = new Shape();
+		draw(shape.graphics);
+		var bounds = shape.getBounds(shape);
+		return [bounds.x, bounds.y, bounds.width, bounds.height].join(" ");
+	}
+
+	// AIR 32 gives all of these
+
+	public function test_getBounds_withoutSize()
+	{
+		Assert.equals("5 5 0 0", getBounds(function(g) g.drawRect(5, 5, 0, 0)));
+
+		for (draw in [
+			function(g:Graphics) g.drawRect(5, 5, 0, 0),
+			function(g:Graphics) g.drawRoundRect(5, 5, 0, 0, 2, 2),
+			function(g:Graphics) g.drawEllipse(5, 5, 0, 0),
+			function(g:Graphics) g.drawCircle(5, 5, 0)
+		])
+		{
+			Assert.equals("4 4 2 2", getBounds(function(g:Graphics)
+			{
+				g.lineStyle(2);
+				draw(g);
+			}));
+
+			// they are in the bounds with the others
+			Assert.equals("5 5 25 25", getBounds(function(g:Graphics)
+			{
+				g.beginFill(0xFF0000);
+				draw(g);
+				g.drawRect(20, 20, 10, 10);
+			}));
+		}
+
+		Assert.equals("4 4 2 6", getBounds(function(g:Graphics)
+		{
+			g.lineStyle(2);
+			g.drawEllipse(5, 5, 0, 4);
+		}));
+	}
+
+	public function test_getBounds_negativeSize()
+	{
+		Assert.equals("2 2 6 6", getBounds(function(g:Graphics)
+		{
+			g.beginFill(0xFF0000);
+			g.drawCircle(5, 5, -3);
+		}));
+		Assert.equals("2 1 3 4", getBounds(function(g:Graphics)
+		{
+			g.beginFill(0xFF0000);
+			g.drawEllipse(5, 5, -3, -4);
+		}));
+	}
+
+	public function test_getBounds_notANumber()
+	{
+		// a position that is not a number counts as 0
+		Assert.equals("4 -1 7 12", getBounds(function(g:Graphics)
+		{
+			g.lineStyle(2);
+			g.moveTo(5, Math.NaN);
+			g.lineTo(10, 10);
+		}));
+		Assert.equals("-1 4 7 7", getBounds(function(g:Graphics)
+		{
+			g.lineStyle(2);
+			g.moveTo(5, 5);
+			g.lineTo(Math.NaN, 10);
+		}));
+		Assert.equals("0 5 5 5", getBounds(function(g:Graphics)
+		{
+			g.beginFill(0xFF0000);
+			g.drawRect(Math.NaN, 5, 5, 5);
+		}));
+		Assert.equals("0 0 10 10", getBounds(function(g:Graphics)
+		{
+			g.beginFill(0xFF0000);
+			g.drawCircle(Math.NaN, 5, 5);
+		}));
+	}
+
+	public function test_getBounds_lineStyles()
+	{
+		// each line has the thickness that it is drawn with
+		Assert.equals("-3 -3 24 6", getBounds(function(g:Graphics)
+		{
+			g.lineStyle(6);
+			g.lineTo(10, 0);
+			g.lineStyle(2);
+			g.lineTo(20, 0);
+		}));
+		Assert.equals("-1 -1 21 2", getBounds(function(g:Graphics)
+		{
+			g.lineStyle(2);
+			g.lineTo(10, 0);
+			g.lineStyle();
+			g.lineTo(20, 0);
+		}));
+		Assert.equals("-1 -1 22 2", getBounds(function(g:Graphics)
+		{
+			g.lineStyle(6);
+			g.lineStyle(2);
+			g.lineTo(20, 0);
+		}));
+		Assert.equals("-127.5 -127.5 265 255", getBounds(function(g:Graphics)
+		{
+			g.lineStyle(300);
+			g.lineTo(10, 0);
+		}));
+	}
+
+	public function test_drawNegativeSize()
+	{
+		// the same as with the size turned around
+		for (draw in [function(g:Graphics) g.drawCircle(15, 15, -10), function(g:Graphics) g.drawEllipse(25, 25, -20, -20)])
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0xFF0000);
+			draw(shape.graphics);
+			var bitmapData = new BitmapData(30, 30, true, 0);
+			bitmapData.draw(shape);
+			Assert.equals(0xFF0000, bitmapData.getPixel(15, 15));
+			Assert.equals(0, bitmapData.getPixel32(6, 6));
+			Assert.equals(0, bitmapData.getPixel32(24, 24));
+		}
+	}
+
 	public function test_clear()
 	{
 		// TODO: Confirm functionality
