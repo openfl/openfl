@@ -34,6 +34,16 @@ class XMLChangeTest extends Test
 		#end
 	}
 
+	// x[name] = value
+	private static function put(xml:Dynamic, name:Dynamic, value:Dynamic):Void
+	{
+		#if flash
+		untyped xml[name] = value;
+		#else
+		(xml : IE4XObject).setProperty(name, value);
+		#end
+	}
+
 	private static function first(xml:XML, name:String):XML
 	{
 		return get(get(xml, name), 0);
@@ -149,5 +159,20 @@ class XMLChangeTest extends Test
 			Assert.equals(1118, e.errorID);
 		}
 		Assert.equals("<a/>", xml.toXMLString());
+	}
+
+	public function test_put_listOfOneText():Void
+	{
+		var xml = new XML("<a k=\"7\"><b n=\"1\"><c/></b><b/></a>");
+		put(xml, "b", new XMLList("s"));
+		Assert.equals("<a k=\"7\"><b n=\"1\">s</b></a>", xml.toXMLString());
+		// x.b = x.@k, and a name that is not there
+		put(xml, "b", xml.attribute("k"));
+		put(xml, "d", xml.attribute("k"));
+		Assert.equals("<a k=\"7\"><b n=\"1\">7</b><d>7</d></a>", xml.toXMLString());
+		put(xml, "b", new XMLList("s<c/>"));
+		Assert.equals("<a k=\"7\">s<c/><d>7</d></a>", xml.toXMLString());
+		put(xml, "*", new XMLList("t"));
+		Assert.equals("<a k=\"7\">t</a>", xml.toXMLString());
 	}
 }

@@ -239,6 +239,7 @@ Changelog
 - Fixed `getDefinitionByName()` on `Lib`, and `getDefinition()` and `hasDefinition()` on `ApplicationDomain`, not finding a class by its name in ActionScript, such as `flash.display::Sprite`.
 - Fixed `Dictionary` with functions or `Bool` values as keys, and with a key that is `NaN`.
 - Fixed `appendChild()`, `prependChild()`, `insertChildAfter()`, and `insertChildBefore()` on `XML` leaving a node in the parent it had. Like Flash, they move it.
+- Fixed ActionScript code such as `x.b = y.@k` on `XML` replacing the element with the text instead of setting its text.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.

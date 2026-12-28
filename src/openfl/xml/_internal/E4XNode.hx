@@ -1513,8 +1513,17 @@ class E4XNode implements IE4XObject
 		else if ((value is E4XList))
 		{
 			var list:E4XList = cast value;
-			content = list.copy();
-			isXML = true;
+			var single = list.__nodes.length == 1 ? list.__nodes[0] : null;
+			if (single != null && (single.__kind == TEXT || single.__kind == ATTRIBUTE))
+			{
+				// as the node itself: x.b = y.@c puts the text in b
+				content = single.toString();
+			}
+			else
+			{
+				content = list.copy();
+				isXML = true;
+			}
 		}
 		else
 		{
