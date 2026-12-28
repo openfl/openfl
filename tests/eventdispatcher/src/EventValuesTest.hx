@@ -194,6 +194,40 @@ class EventValuesTest extends Test
 	}
 	#end
 
+	public function test_clone_keepsNull()
+	{
+		var data = new DataEvent(DataEvent.DATA, false, false, "x");
+		data.data = null;
+		Assert.isNull(cast(data.clone(), DataEvent).data);
+		var events:Array<TextEvent> = [
+			new TextEvent(TextEvent.LINK), new ErrorEvent(ErrorEvent.ERROR), new IOErrorEvent(IOErrorEvent.IO_ERROR),
+			new SecurityErrorEvent(SecurityErrorEvent.SECURITY_ERROR), new AsyncErrorEvent(AsyncErrorEvent.ASYNC_ERROR)
+		];
+		for (event in events)
+		{
+			event.text = null;
+			Assert.isNull(cast(event.clone(), TextEvent).text, "clone of " + event);
+			event.text = "t";
+			Assert.equals("t", cast(event.clone(), TextEvent).text);
+		}
+
+		// Haxe's types for Flash don't have this one
+		var focus:Dynamic = new FocusEvent(FocusEvent.FOCUS_IN);
+		focus.direction = null;
+		Assert.isNull(focus.clone().direction);
+		focus.direction = "bottom";
+		Assert.equals("bottom", focus.clone().direction);
+	}
+
+	#if (sys || air)
+	public function test_clone_keepsNull_desktop()
+	{
+		var event = new DNSResolverEvent(DNSResolverEvent.LOOKUP);
+		event.host = null;
+		Assert.isNull(cast(event.clone(), DNSResolverEvent).host);
+	}
+	#end
+
 	private function notNumbers(values:Array<Float>):Void
 	{
 		for (i in 0...values.length)

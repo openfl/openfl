@@ -78,6 +78,8 @@ class AsyncErrorEvent extends ErrorEvent
 	public override function clone():AsyncErrorEvent
 	{
 		var event = new AsyncErrorEvent(type, bubbles, cancelable, text, error);
+		// Given to the constructor, null would become the default
+		event.text = text;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;
