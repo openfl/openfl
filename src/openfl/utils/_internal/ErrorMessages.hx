@@ -51,6 +51,8 @@ class ErrorMessages
 			case 1518: "Condition cannot wait if associated mutex is not owned.";
 			case 1519: "Condition cannot be initialized.";
 			case 1520: "Mutex cannot be initialized.";
+			case 2002: "Operation attempted on invalid socket.";
+			case 2003: "Invalid socket port number specified.";
 			case 2004: "One of the parameters is invalid.";
 			case 2005: "Parameter %1 is of the incorrect type. Should be type %2.";
 			case 2006: "The supplied index is out of bounds.";
@@ -127,6 +129,7 @@ class ErrorMessages
 			case 3206: "Caller %1 cannot set LoaderInfo property %2.";
 			case 3212: "Cannot perform operation on a NativeProcess that is not running.";
 			case 3219: "The NativeProcess could not be started. '%1'";
+			case 3225: "Cannot send data to a location when connected.";
 			case 3316: "The value of LocalConnection.isPerUser cannot be changed because it has already been locked by a call to LocalConnection.connect, .send, or .close.";
 			case 3732: "Worker.terminate is only available for background workers.";
 			case 3735: "This API cannot accept shared ByteArrays.";

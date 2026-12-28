@@ -7,6 +7,7 @@ import openfl.errors.ArgumentError;
 import openfl.errors.IOError;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.RangeError;
+import openfl.errors.TypeError;
 import openfl.events.DatagramSocketDataEvent;
 import openfl.events.Event;
 import openfl.events.EventType;
@@ -71,7 +72,7 @@ class DatagramSocket extends EventDispatcher
 	/**
 		Indicates whether this socket object is currently bound to a local address and port.
 	**/
-	public var bound(default, null):Bool;
+	public var bound(default, null):Bool = false;
 
 	/**
 		Indicates whether this socket object is currently connected to a remote address and port.
@@ -86,7 +87,7 @@ class DatagramSocket extends EventDispatcher
 	/**
 		The port this socket is bound to on the local machine.
 	**/
-	public var localPort(default, null):Int;
+	public var localPort(default, null):Int = 0;
 
 	/**
 		The IP address of the remote machine to which this socket is connected.
@@ -148,11 +149,22 @@ class DatagramSocket extends EventDispatcher
 	{
 		if (localPort < 0 || localPort > 65535)
 		{
-			throw new RangeError("Invalid socket port number specified.");
+			throw new RangeError("Error #2003: Invalid socket port number specified.", 2003);
 		}
+
+		var address:Host = null;
 		try
 		{
-			__udpSocket.bind(new Host(localAddress), localPort);
+			address = new Host(localAddress);
+		}
+		catch (e:Dynamic)
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
+		try
+		{
+			__udpSocket.bind(address, localPort);
 
 			var host = __udpSocket.host();
 			// TODO: Reduce GC pressure here? Do we need to do this for other Socket API?
@@ -179,9 +191,9 @@ class DatagramSocket extends EventDispatcher
 					Event.__pool.release(closeEvent);
 					#end
 				case "Unresolved host":
-					throw new ArgumentError("One of the parameters is invalid");
+					throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 				default:
-					throw e;
+					throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 			}
 		}
 	}
@@ -215,12 +227,12 @@ class DatagramSocket extends EventDispatcher
 
 		if (port < 1 || port > 65535)
 		{
-			throw new RangeError("Invalid socket port number specified.");
+			throw new RangeError("Error #2003: Invalid socket port number specified.", 2003);
 		}
 
 		if (offset > bytes.length || length > bytes.length - offset)
 		{
-			throw new RangeError("The supplied index is out of bounds.");
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 
 		if (length == 0)
@@ -237,7 +249,7 @@ class DatagramSocket extends EventDispatcher
 		}
 		catch (e:Dynamic)
 		{
-			throw new ArgumentError("One of the parameters is invalid");
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
 
 		var udpSocket = new UdpSocket();
@@ -320,7 +332,7 @@ class DatagramSocket extends EventDispatcher
 	{
 		if (localPort > 65535 || localPort < 0)
 		{
-			throw new RangeError("Invalid socket port number specified.");
+			throw new RangeError("Error #2003: Invalid socket port number specified.", 2003);
 		}
 
 		try
@@ -333,9 +345,9 @@ class DatagramSocket extends EventDispatcher
 			switch (e)
 			{
 				case "Bind failed":
-					throw new IOError("Operation attempted on invalid socket.");
+					throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 				case "Unresolved host":
-					throw new ArgumentError("One of the parameters is invalid");
+					throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 			}
 		}
 	}
@@ -384,9 +396,14 @@ class DatagramSocket extends EventDispatcher
 	**/
 	public function send(bytes:ByteArray, offset:UInt = 0, length:UInt = 0, address:String = null, port:Int = 0):Void
 	{
+		if (bytes == null)
+		{
+			throw new TypeError("Error #2007: Parameter bytes must be non-null.", 2007);
+		}
+
 		if (port < 0 || port > 65535)
 		{
-			throw new RangeError("Invalid socket port number specified.");
+			throw new RangeError("Error #2003: Invalid socket port number specified.", 2003);
 		}
 
 		if (length == 0)
@@ -396,35 +413,51 @@ class DatagramSocket extends EventDispatcher
 
 		if (offset + length > bytes.length)
 		{
-			throw new RangeError("The supplied index is out of bounds.");
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+
+		var target:Address = null;
+		if (address == null)
+		{
+			if (!connected)
+			{
+				throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+			}
+		}
+		else
+		{
+			if (connected)
+			{
+				throw new IllegalOperationError("Error #3225: Cannot send data to a location when connected.", 3225);
+			}
+
+			target = new Address();
+			target.port = port;
+			try
+			{
+				target.host = new Host(address).ip;
+			}
+			catch (e:Dynamic)
+			{
+				throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+			}
 		}
 
 		try
 		{
-			if (address == null)
+			if (target == null)
 			{
-				if (!connected)
-				{
-					throw new ArgumentError("Connected socket required when address is null");
-				}
 				__udpSocket.output.writeBytes(cast bytes, offset, length);
 				__udpSocket.output.flush();
 			}
 			else
 			{
-				if (connected)
-				{
-					throw new IllegalOperationError("Cannot send data to a location when connected.");
-				}
-				var sAddress:Address = new Address();
-				sAddress.port = port;
-				sAddress.host = new Host(address).ip;
-				__udpSocket.sendTo(cast bytes, offset, length, sAddress);
+				__udpSocket.sendTo(cast bytes, offset, length, target);
 			}
 		}
 		catch (e:Dynamic)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 	}
 

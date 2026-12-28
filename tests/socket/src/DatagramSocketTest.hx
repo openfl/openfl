@@ -1,6 +1,7 @@
 package;
 
 import openfl.errors.ArgumentError;
+import openfl.errors.Error;
 import openfl.errors.RangeError;
 import openfl.events.DatagramSocketDataEvent;
 import openfl.net.DatagramSocket;
@@ -118,6 +119,66 @@ class DatagramSocketTest extends Test
 
 		sockA.send(aBytes, 0, 0, sockB.localAddress, sockB.localPort);
 		sockB.send(bBytes, 0, 0, sockA.localAddress, sockA.localPort);
+	}
+
+	public function test_new()
+	{
+		var socket = new DatagramSocket();
+		Assert.isFalse(socket.bound);
+		Assert.isFalse(socket.connected);
+		Assert.isNull(socket.localAddress);
+		Assert.equals(0, socket.localPort);
+		Assert.equals(0, socket.remotePort);
+	}
+
+	public function test_bind_errors()
+	{
+		var port = "RangeError 2003 Error #2003: Invalid socket port number specified.";
+		Assert.equals(port, errorOf(function() new DatagramSocket().bind(-1)));
+		Assert.equals(port, errorOf(function() new DatagramSocket().bind(65536)));
+		var argument = "ArgumentError 2004 Error #2004: One of the parameters is invalid.";
+		Assert.equals(argument, errorOf(function() new DatagramSocket().bind(0, "not an address")));
+
+		// an address of the documentation, which this computer does not have
+		#if !cpp // dispatches "close" there
+		Assert.equals("IOError 2002 Error #2002: Operation attempted on invalid socket.", errorOf(function() new DatagramSocket().bind(0, "192.0.2.1")));
+		#end
+	}
+
+	public function test_send_errors()
+	{
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes("HELLO");
+		var argument = "ArgumentError 2004 Error #2004: One of the parameters is invalid.";
+		var port = "RangeError 2003 Error #2003: Invalid socket port number specified.";
+		var connected = "IllegalOperationError 3225 Error #3225: Cannot send data to a location when connected.";
+
+		sockA = new DatagramSocket();
+		Assert.equals("TypeError 2007 Error #2007: Parameter bytes must be non-null.", errorOf(function() sockA.send(null, 0, 0, "127.0.0.1", 9)));
+		Assert.equals(port, errorOf(function() sockA.send(bytes, 0, 0, "127.0.0.1", -1)));
+		Assert.equals(port, errorOf(function() sockA.send(bytes, 0, 0, "127.0.0.1", 65536)));
+		Assert.equals("RangeError 2006 Error #2006: The supplied index is out of bounds.", errorOf(function() sockA.send(bytes, 1, 5, "127.0.0.1", 9)));
+		Assert.equals(argument, errorOf(function() sockA.send(bytes)));
+		Assert.equals(argument, errorOf(function() sockA.send(bytes, 0, 0, null, 9)));
+		Assert.equals(argument, errorOf(function() sockA.send(bytes, 0, 0, "not an address", 9)));
+
+		sockA.bind(0, "127.0.0.1");
+		sockA.connect("127.0.0.1", 9);
+		Assert.equals(connected, errorOf(function() sockA.send(bytes, 0, 0, "127.0.0.1", 9)));
+		Assert.equals(connected, errorOf(function() sockA.send(bytes, 0, 0, "127.0.0.1")));
+	}
+
+	private function errorOf(call:Void->Void):String
+	{
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			return Type.getClassName(Type.getClass(error)).split(".").pop() + " " + error.errorID + " " + error.message;
+		}
+		return null;
 	}
 
 	#if !air
