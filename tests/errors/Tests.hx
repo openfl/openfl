@@ -18,6 +18,9 @@ class Tests
 		runner.addCase(new IOErrorEventTest());
 		runner.addCase(new IOErrorTest());
 		runner.addCase(new MemoryErrorTest());
+		#if (!flash || air)
+		runner.addCase(new PermissionErrorTest());
+		#end
 		runner.addCase(new RangeErrorTest());
 		runner.addCase(new ReferenceErrorTest());
 		runner.addCase(new ScriptTimeoutErrorTest());

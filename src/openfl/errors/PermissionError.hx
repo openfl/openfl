@@ -23,6 +23,14 @@ class PermissionError extends Error
 
 		name = "PermissionError";
 	}
+
+	/**
+		Returns a string with the message.
+	**/
+	public override function toString():String
+	{
+		return "PermissionError: '" + message + "'";
+	}
 }
 #else
 #if air
