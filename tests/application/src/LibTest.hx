@@ -93,6 +93,23 @@ class LibTest extends Test
 		Assert.equals("hello%20world", Lib.encodeURIComponent("hello world"));
 	}
 
+	public function test_isXMLName()
+	{
+		// Expected values from AIR 32
+		for (name in [
+			"a", "_a", "A1", "a-b", "a.b", "xm", "xml", "XMLa", "\u00E9", "a\u00E9", "\u4E2D\u6587", "a\u00B7", "a\u0300", "\u0436", "\uD7A3", "\u0131"
+		])
+		{
+			Assert.isTrue(Lib.isXMLName(name), name);
+		}
+		for (name in [
+			null, "", "1a", "-a", ".a", "a:b", "a b", "*", "@a", "a*", "a\n", "\u00D7", "\u00F7", "a\u00D7", "\u0300", "\u00B7", "\u0132", "\uD7A4", "\uE000"
+		])
+		{
+			Assert.isFalse(Lib.isXMLName(name), name);
+		}
+	}
+
 	public function test_decodeURIComponent()
 	{
 		Assert.equals("hello world", Lib.decodeURIComponent("hello%20world"));

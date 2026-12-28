@@ -12,6 +12,7 @@ import openfl.utils._internal.Lib as InternalLib;
 #if !flash
 import openfl.utils._internal.PercentEncoding;
 import openfl.utils._internal.SecureRandom;
+import openfl.utils._internal.XMLName;
 import openfl.xml._internal.IE4XObject;
 #end
 import openfl.display.Application;
@@ -795,26 +796,7 @@ class Lib
 		#if flash
 		return untyped __global__["isXMLName"](name);
 		#else
-		if (name == null)
-		{
-			return false;
-		}
-		// can't start with invalid characters
-		if (!~/^[a-zA-Z_]/.match(name))
-		{
-			return false;
-		}
-		// can't start with the string "xml" (case insensitive)
-		if (~/^[xX][mM][lL]/.match(name))
-		{
-			return false;
-		}
-		// can't contain invalid characters
-		if (!~/^[a-zA-Z0-9_\-\.]+$/.match(name))
-		{
-			return false;
-		}
-		return true;
+		return XMLName.isValid(name);
 		#end
 	}
 
