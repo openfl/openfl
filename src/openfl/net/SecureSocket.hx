@@ -154,7 +154,7 @@ class SecureSocket extends Socket
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 		if (__peerCertificate == null)
 		{
@@ -276,7 +276,7 @@ class SecureSocket extends Socket
 
 		if (port < 0 || port > 65535)
 		{
-			throw new SecurityError("Invalid socket port number specified.");
+			throw new SecurityError("Error #2003: Invalid socket port number specified.", 2003);
 		}
 
 		#if sys

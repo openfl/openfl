@@ -71,7 +71,7 @@ class ServerSocket extends EventDispatcher
 	/**
 		Indicates whether the socket is bound to a local address and port.
 	**/
-	public var bound(default, null):Bool;
+	public var bound(default, null):Bool = false;
 
 	/**
 		Indicates whether or not ServerSocket features are supported in the run-time environment.
@@ -81,7 +81,7 @@ class ServerSocket extends EventDispatcher
 	/**
 		Indicates whether the server socket is listening for incoming connections.
 	**/
-	public var listening(default, null):Bool;
+	public var listening(default, null):Bool = false;
 
 	/**
 		The IP address on which the socket is listening.
@@ -91,7 +91,7 @@ class ServerSocket extends EventDispatcher
 	/**
 		The port on which the socket is listening.
 	**/
-	public var localPort(default, null):Int;
+	public var localPort(default, null):Int = 0;
 
 	@:noCompletion private var __serverSocket:Socket;
 	@:noCompletion private var __closed:Bool;
@@ -142,7 +142,7 @@ class ServerSocket extends EventDispatcher
 	{
 		if (localPort > 65535 || localPort < 0)
 		{
-			throw new RangeError("Invalid socket port number specified.");
+			throw new RangeError("Error #2003: Invalid socket port number specified.", 2003);
 		}
 		try
 		{
@@ -159,9 +159,9 @@ class ServerSocket extends EventDispatcher
 			switch (e)
 			{
 				case "Bind failed":
-					throw new IOError("Operation attempted on invalid socket.");
+					throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 				case "Unresolved host":
-					throw new ArgumentError("One of the parameters is invalid");
+					throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 			}
 		}
 	}
@@ -183,7 +183,7 @@ class ServerSocket extends EventDispatcher
 			}
 			catch (e:Dynamic)
 			{
-				throw new OFLError("Operation attempted on invalid socket.");
+				throw new OFLError("Error #2002: Operation attempted on invalid socket.", 2002);
 			}
 			listening = false;
 			bound = false;
@@ -219,11 +219,11 @@ class ServerSocket extends EventDispatcher
 	{
 		if (__closed)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 		if (backlog < 0)
 		{
-			throw new RangeError("The supplied index is out of bounds.");
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 		else if (backlog == 0)
 		{
@@ -237,7 +237,14 @@ class ServerSocket extends EventDispatcher
 			#end
 		}
 
-		__serverSocket.listen(backlog);
+		try
+		{
+			__serverSocket.listen(backlog);
+		}
+		catch (e:Dynamic)
+		{
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
+		}
 		listening = true;
 	}
 

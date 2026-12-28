@@ -1,11 +1,13 @@
 package;
 
+import openfl.errors.Error;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.net.Socket;
 #if (sys || air)
 import openfl.net.ServerSocket;
 #end
+import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import utest.Assert;
 import utest.Async;
@@ -75,6 +77,68 @@ class SocketTest extends Test
 	#end
 
 	#if (sys && !flash)
+	public function test_notConnected_errors():Void
+	{
+		var bytes = new ByteArray();
+		var socket = new Socket();
+		var calls:Array<Void->Void> = [
+			function() socket.bytesAvailable,
+			function() socket.bytesPending,
+			function() socket.close(),
+			function() socket.flush(),
+			function() socket.readBoolean(),
+			function() socket.readByte(),
+			function() socket.readBytes(bytes),
+			function() socket.readDouble(),
+			function() socket.readFloat(),
+			function() socket.readInt(),
+			function() socket.readMultiByte(1, "utf-8"),
+			function() socket.readShort(),
+			function() socket.readUnsignedByte(),
+			function() socket.readUnsignedInt(),
+			function() socket.readUnsignedShort(),
+			function() socket.readUTF(),
+			function() socket.readUTFBytes(1),
+			function() socket.writeBoolean(true),
+			function() socket.writeByte(1),
+			function() socket.writeBytes(bytes),
+			function() socket.writeDouble(1),
+			function() socket.writeFloat(1),
+			function() socket.writeInt(1),
+			function() socket.writeMultiByte("a", "utf-8"),
+			function() socket.writeShort(1),
+			function() socket.writeUnsignedInt(1),
+			function() socket.writeUTF("a"),
+			function() socket.writeUTFBytes("a")
+		];
+		for (i in 0...calls.length)
+		{
+			Assert.equals("IOError 2002 Error #2002: Operation attempted on invalid socket.", errorOf(calls[i]), "call " + i);
+		}
+	}
+
+	public function test_connect_errors():Void
+	{
+		for (port in [-1, 65536])
+		{
+			Assert.equals("SecurityError 2003 Error #2003: Invalid socket port number specified.",
+				errorOf(function() new Socket().connect("127.0.0.1", port)), "port " + port);
+		}
+	}
+
+	private function errorOf(call:Void->Void):String
+	{
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			return Type.getClassName(Type.getClass(error)).split(".").pop() + " " + error.errorID + " " + error.message;
+		}
+		return null;
+	}
+
 	public function test_isTimedOut():Void
 	{
 		var socket = new Socket();

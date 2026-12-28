@@ -330,7 +330,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		}
 		else
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 	}
 
@@ -385,7 +385,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 
 		if (port < 0 || port > 65535)
 		{
-			throw new SecurityError("Invalid socket port number specified.");
+			throw new SecurityError("Error #2003: Invalid socket port number specified.", 2003);
 		}
 
 		#if (js && html5)
@@ -472,7 +472,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		if (__output.length > 0)
@@ -501,7 +501,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 				}
 				if (throwError)
 				{
-					throw new IOError("Operation attempted on invalid socket.");
+					throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 				}
 			}
 		}
@@ -522,7 +522,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readBoolean();
@@ -540,7 +540,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readByte();
@@ -564,7 +564,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__input.readBytes(bytes, offset, length);
@@ -583,7 +583,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readDouble();
@@ -602,7 +602,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readFloat();
@@ -620,7 +620,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readInt();
@@ -653,7 +653,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readMultiByte(length, charSet);
@@ -687,7 +687,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readShort();
@@ -705,7 +705,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 		return __input.readUnsignedByte();
 	}
@@ -722,7 +722,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readUnsignedInt();
@@ -740,7 +740,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readUnsignedShort();
@@ -760,7 +760,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readUTF();
@@ -780,7 +780,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		return __input.readUTFBytes(length);
@@ -799,7 +799,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeBoolean(value);
@@ -817,7 +817,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeByte(value);
@@ -848,7 +848,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeBytes(bytes, offset, length);
@@ -866,7 +866,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeDouble(value);
@@ -884,7 +884,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeFloat(value);
@@ -901,7 +901,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeInt(value);
@@ -923,7 +923,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeMultiByte(value, charSet);
@@ -963,7 +963,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeShort(value);
@@ -980,7 +980,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeUnsignedInt(value);
@@ -1002,7 +1002,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeUTF(value);
@@ -1019,7 +1019,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		__output.writeUTFBytes(value);
@@ -1346,11 +1346,21 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	// Get & Set Methods
 	@:noCompletion private function get_bytesAvailable():Int
 	{
+		if (__input == null)
+		{
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
+		}
+
 		return __input.bytesAvailable;
 	}
 
 	@:noCompletion private function get_bytesPending():Int
 	{
+		if (__output == null)
+		{
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
+		}
+
 		return __output.length;
 	}
 

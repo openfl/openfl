@@ -1,5 +1,6 @@
 package;
 
+import openfl.errors.Error;
 import openfl.events.Event;
 #if (sys || air)
 import openfl.events.ProgressEvent;
@@ -42,6 +43,47 @@ class ServerSocketTest extends Test
 		Assert.isTrue(serverSocket.localPort > 0);
 		serverSocket.close();
 		Assert.isFalse(serverSocket.bound);
+	}
+
+	public function test_new():Void
+	{
+		var server = new ServerSocket();
+		Assert.isFalse(server.bound);
+		Assert.isFalse(server.listening);
+		Assert.isNull(server.localAddress);
+		Assert.equals(0, server.localPort);
+	}
+
+	public function test_errors():Void
+	{
+		var port = "RangeError 2003 Error #2003: Invalid socket port number specified.";
+		var invalid = "IOError 2002 Error #2002: Operation attempted on invalid socket.";
+		Assert.equals(port, errorOf(function() new ServerSocket().bind(-1)));
+		Assert.equals(port, errorOf(function() new ServerSocket().bind(65536)));
+
+		// Linux takes the next free port for it
+		#if !linux
+		Assert.equals(invalid, errorOf(function() new ServerSocket().listen()));
+		#end
+
+		serverSocket = new ServerSocket();
+		serverSocket.bind(0, "127.0.0.1");
+		Assert.equals("RangeError 2006 Error #2006: The supplied index is out of bounds.", errorOf(function() serverSocket.listen(-1)));
+		serverSocket.close();
+		Assert.equals(invalid, errorOf(function() serverSocket.listen()));
+	}
+
+	private function errorOf(call:Void->Void):String
+	{
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			return Type.getClassName(Type.getClass(error)).split(".").pop() + " " + error.errorID + " " + error.message;
+		}
+		return null;
 	}
 
 	public function test_listen():Void
