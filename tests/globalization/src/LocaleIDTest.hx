@@ -80,7 +80,20 @@ class LocaleIDTest extends Test
 		"-Latn|-Latn||()|Latn|",
 		"@ab=cd|@ab=cd||()|()|",
 		"de-DE@collation=phonebook|de-DE@collation=phonebook|de|DE|(Latn)|",
+		// a comma before a keyword is a semicolon, one after what cannot be read stays
+		"en-US,de-DE;q=0.8|en-US;de-DE;q=0.8|en|US|(Latn)|",
+		"fr-CH, fr;q=0.9, en|fr-CH; fr;q=0.9, en|fr|CH|(Latn)|",
+		"en@ab=cd,ef=gh|en@ab=cd;ef=gh|en|(US)|(Latn)|",
+		"en;ab,cd|en;ab;cd|en|(US)|(Latn)|",
+		"en,|en;|en|(US)|(Latn)|",
+		"en,,|en;,|en|(US)|(Latn)|",
+		"en-,ab|en-,ab|en|(US)|(Latn)|",
+		"en ,ab|en ,ab|en|(US)|(Latn)|",
 		// names that cannot be read
+		"en-US,a=bc|en-us;a=bc|en-us;a=bc|us|()|",
+		"en@a,bc|en@a,bc|en@a,bc|()|()|",
+		"a,bc|a,bc|a,bc|()|()|",
+		",|;|;|()|()|",
 		"i-default|i-default|i-default|()|()|",
 		"i-klingon|i-klingon|i-klingon|()|()|",
 		"en-1|en-1|en-1|()|()|",
@@ -199,6 +212,9 @@ class LocaleIDTest extends Test
 			"@ab=cd" => "ab=cd",
 			"@ab" => "ab=",
 			"fr@gh;ab=cd" => "ab=cd,gh=",
+			"fr,ab=cd,ef=gh" => "ab=cd,ef=gh",
+			"fr@ab=c,d;ef=gh" => "ab=c,d=,ef=gh",
+			"en-US,de;q=0.8" => "de=,q=0",
 			// a keyword of one letter spoils the name
 			"de-DE@a=b" => "",
 			"de@a=b=c" => ""
