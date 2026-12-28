@@ -199,14 +199,14 @@ import lime.math.Vector4;
 		super();
 
 		__mapBitmap = mapBitmap;
-		__mapPoint = (mapPoint != null) ? mapPoint : new Point();
+		__mapPoint = (mapPoint != null) ? __truncate(mapPoint) : new Point();
 		__componentX = componentX;
 		__componentY = componentY;
-		__scaleX = scaleX;
-		__scaleY = scaleY;
+		__scaleX = __limitScale(scaleX);
+		__scaleY = __limitScale(scaleY);
 		__mode = mode; // TODO: not used
-		__color = color;
-		__alpha = alpha;
+		__color = color & 0xFFFFFF;
+		__alpha = BitmapFilter.__limit(alpha, 1);
 
 		__needSecondBitmapData = true;
 		__preserveObject = false;
@@ -260,6 +260,17 @@ import lime.math.Vector4;
 		return __displacementMapShader;
 	}
 
+	@:noCompletion private static function __limitScale(value:Float):Float
+	{
+		return value > 0xFFFF ? 0xFFFF : value < -0xFFFF ? -0xFFFF : value;
+	}
+
+	// The map is always at a whole pixel
+	@:noCompletion private static function __truncate(point:Point):Point
+	{
+		return new Point(Std.int(point.x), Std.int(point.y));
+	}
+
 	@:noCompletion private function __updateMapMatrix():Void
 	{
 		var columnX:Int, columnY:Int;
@@ -296,6 +307,7 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_alpha(value:Float):Float
 	{
+		value = BitmapFilter.__limit(value, 1);
 		if (value != __alpha) __renderDirty = true;
 		return __alpha = value;
 	}
@@ -329,6 +341,7 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_color(value:Int):Int
 	{
+		value = value & 0xFFFFFF;
 		if (value != __color) __renderDirty = true;
 		return __color = value;
 	}
@@ -340,6 +353,7 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_scaleX(value:Float):Float
 	{
+		value = __limitScale(value);
 		if (value != __scaleX) __renderDirty = true;
 		return __scaleX = value;
 	}
@@ -351,6 +365,7 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_scaleY(value:Float):Float
 	{
+		value = __limitScale(value);
 		if (value != __scaleY) __renderDirty = true;
 		return __scaleY = value;
 	}
@@ -373,8 +388,9 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_mapPoint(value:Point):Point
 	{
-		if (value != __mapPoint) __renderDirty = true;
-		return __mapPoint = value;
+		__mapPoint = value != null ? __truncate(value) : null;
+		__renderDirty = true;
+		return value;
 	}
 
 	@:noCompletion private function get_mode():String
