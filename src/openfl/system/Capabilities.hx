@@ -104,7 +104,7 @@ import sys.io.Process;
 		the application security sandbox can always access the user's camera and
 		microphone.
 	**/
-	public static var avHardwareDisable(default, null) = true;
+	public static var avHardwareDisable(default, null) = #if (lime >= "8.4.0") false #else true #end;
 
 	/**
 		Specifies the current CPU architecture. The `cpuArchitecture`
@@ -168,7 +168,7 @@ import sys.io.Process;
 		(`false`) have an MP3 decoder. The server string is
 		`MP3`.
 	**/
-	public static var hasMP3(default, null) = false;
+	public static var hasMP3(default, null) = #if (html5 || (lime >= "8.4.0")) true #else false #end;
 
 	/**
 		Specifies whether the system does (`true`) or does not

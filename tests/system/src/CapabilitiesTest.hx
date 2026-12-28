@@ -10,6 +10,16 @@ import sys.FileSystem;
 
 class CapabilitiesTest extends Test
 {
+	public function test_avHardwareDisable()
+	{
+		Assert.equals(#if (flash || lime >= "8.4.0") false #else true #end, Capabilities.avHardwareDisable);
+	}
+
+	public function test_hasMP3()
+	{
+		Assert.equals(#if (flash || js || lime >= "8.4.0") true #else false #end, Capabilities.hasMP3);
+	}
+
 	public function test_language()
 	{
 		// TODO: Confirm functionality
