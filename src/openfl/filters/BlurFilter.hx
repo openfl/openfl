@@ -165,9 +165,9 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 	{
 		super();
 
-		__blurX = blurX;
-		__blurY = blurY;
-		__quality = quality;
+		__blurX = BitmapFilter.__limitBlur(blurX);
+		__blurY = BitmapFilter.__limitBlur(blurY);
+		__quality = BitmapFilter.__limitQuality(quality);
 
 		__updateSize();
 
@@ -221,6 +221,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_blurX(value:Float):Float
 	{
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurX)
 		{
 			__blurX = value;
@@ -237,6 +238,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_blurY(value:Float):Float
 	{
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurY)
 		{
 			__blurY = value;
@@ -253,6 +255,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_quality(value:Int):Int
 	{
+		value = BitmapFilter.__limitQuality(value);
 		if (value != __quality) __renderDirty = true;
 		__quality = value;
 		__updateSize();

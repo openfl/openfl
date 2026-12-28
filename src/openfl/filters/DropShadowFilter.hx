@@ -267,13 +267,13 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		__offsetY = 0;
 
 		__distance = distance;
-		__angle = angle;
-		__color = color;
-		__alpha = alpha;
-		__blurX = blurX;
-		__blurY = blurY;
-		__strength = strength;
-		__quality = quality;
+		__angle = angle % 360;
+		__color = color & 0xFFFFFF;
+		__alpha = BitmapFilter.__limit(alpha, 1);
+		__blurX = BitmapFilter.__limitBlur(blurX);
+		__blurY = BitmapFilter.__limitBlur(blurY);
+		__strength = BitmapFilter.__limit(strength, 255);
+		__quality = BitmapFilter.__limitQuality(quality);
 		__inner = inner;
 		__knockout = knockout;
 		__hideObject = hideObject;
@@ -427,6 +427,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_alpha(value:Float):Float
 	{
+		value = BitmapFilter.__limit(value, 1);
 		if (value != __alpha) __renderDirty = true;
 		return __alpha = value;
 	}
@@ -438,6 +439,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_angle(value:Float):Float
 	{
+		value = value % 360;
 		if (value != __angle)
 		{
 			__angle = value;
@@ -454,6 +456,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_blurX(value:Float):Float
 	{
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurX)
 		{
 			__blurX = value;
@@ -470,6 +473,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_blurY(value:Float):Float
 	{
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurY)
 		{
 			__blurY = value;
@@ -486,6 +490,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_color(value:Int):Int
 	{
+		value = value & 0xFFFFFF;
 		if (value != __color) __renderDirty = true;
 		return __color = value;
 	}
@@ -554,6 +559,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_quality(value:Int):Int
 	{
+		value = BitmapFilter.__limitQuality(value);
 		if (value != __quality)
 		{
 			__quality = value;
@@ -570,6 +576,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_strength(value:Float):Float
 	{
+		value = BitmapFilter.__limit(value, 255);
 		if (value != __strength) __renderDirty = true;
 		return __strength = value;
 	}

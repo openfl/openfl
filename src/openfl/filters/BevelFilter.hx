@@ -192,8 +192,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_blurX(value:Float):Float
 	{
-		value = value < 0 ? 0 : value;
-		value = value > 255 ? 255 : value;
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurX)
 		{
 			__blurX = value;
@@ -227,6 +226,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_angle(value:Float):Float
 	{
+		value = value % 360;
 		if (value != __angle)
 		{
 			__angle = value;
@@ -244,7 +244,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_highlightColor(value:UInt):UInt
 	{
-		value = value > 0xFFFFFF ? 0xFFFFFF : value;
+		value = value & 0xFFFFFF;
 		if (value != __highlightColor)
 		{
 			__highlightColor = value;
@@ -261,8 +261,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_highlightAlpha(value:Float):Float
 	{
-		value = value < 0 ? 0 : value;
-		value = value > 1 ? 1 : value;
+		value = BitmapFilter.__limit(value, 1);
 		if (value != __highlightAlpha)
 		{
 			__highlightAlpha = value;
@@ -279,7 +278,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_shadowColor(value:UInt):UInt
 	{
-		value = value > 0xFFFFFF ? 0xFFFFFF : value;
+		value = value & 0xFFFFFF;
 		if (value != __shadowColor)
 		{
 			__shadowColor = value;
@@ -296,8 +295,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_shadowAlpha(value:Float):Float
 	{
-		value = value < 0 ? 0 : value;
-		value = value > 1 ? 1 : value;
+		value = BitmapFilter.__limit(value, 1);
 		if (value != __shadowAlpha)
 		{
 			__shadowAlpha = value;
@@ -314,8 +312,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_blurY(value:Float):Float
 	{
-		value = value < 0 ? 0 : value;
-		value = value > 255 ? 255 : value;
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurY)
 		{
 			__blurY = value;
@@ -332,8 +329,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_quality(value:Int):Int
 	{
-		value = value < 1 ? 1 : value;
-		value = value > 15 ? 15 : value;
+		value = BitmapFilter.__limitQuality(value);
 
 		if (value != __quality)
 		{
@@ -351,10 +347,9 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_strength(value:Float):Float
 	{
+		value = BitmapFilter.__limit(value, 255);
 		if (value != __strength)
 		{
-			value = value > 255 ? 255 : value;
-			value = value < 1 ? 1 : value;
 			__strength = value;
 			#if !macro
 			__bevelShader.uStrength.value[0] = __strength;

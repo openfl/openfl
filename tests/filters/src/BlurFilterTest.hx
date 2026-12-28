@@ -46,6 +46,17 @@ class BlurFilterTest extends Test
 
 		Assert.equals(2, blur.quality);
 	}
+	public function test_limits()
+	{
+		var filter = new BlurFilter(-1, 300, 20);
+		Assert.equals("0 255 15", filter.blurX + " " + filter.blurY + " " + filter.quality);
+
+		filter.blurX = 300;
+		filter.blurY = -1;
+		filter.quality = -1;
+		Assert.equals("255 0 0", filter.blurX + " " + filter.blurY + " " + filter.quality);
+	}
+
 
 	#if !flash
 	// What the shader does to one white pixel in a row, with the numbers that it gets
