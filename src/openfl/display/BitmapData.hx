@@ -1075,7 +1075,7 @@ class BitmapData implements IBitmapDrawable
 			// product does not cancel exactly, and moved anti-aliased edges with the object's position.
 			// The identity keeps what is part of the content: a scrollRect, a text field's text offset.
 			// Its color transform and alpha, and those of its parents, do not apply either.
-			__setColorTransformToDraw(source, hardware ? colorTransform : null);
+			__setColorTransformToDraw(source, colorTransform);
 			__updateTransformsInOwnSpace(sourceAsDisplayObject);
 			transform.identity();
 		}
@@ -1092,10 +1092,10 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		#if ((js && html5) || lime_cairo)
-		if (colorTransform != null && !hardware)
+		if (colorTransform != null && !hardware && sourceAsDisplayObject == null)
 		{
-			// The renderers that draw in software do not color what they draw, so the source is drawn into a
-			// bitmap of its own first, at the scale it will have
+			// The renderers that draw in software do not color a bitmap that they draw, so the source is drawn into
+			// one of its own first, at the scale it will have
 			source = __drawWithColorTransform(source, matrix, colorTransform, clipRect, smoothing, transform);
 		}
 		#end
@@ -1214,20 +1214,8 @@ class BitmapData implements IBitmapDrawable
 		var sourceMatrix = Matrix.__pool.get();
 		sourceMatrix.identity();
 
-		if (source.__drawableType == BITMAP_DATA)
-		{
-			if (matrix != null) sourceMatrix.concat(matrix);
-			source.__getBounds(bounds, sourceMatrix);
-		}
-		else
-		{
-			// all that is drawn, a stroke past the bounds and filters included
-			var displayObject:DisplayObject = cast source;
-			var scrollRect = displayObject.__scrollRect;
-			if (scrollRect != null) sourceMatrix.translate(-scrollRect.x, -scrollRect.y);
-			if (matrix != null) sourceMatrix.concat(matrix);
-			displayObject.__getFilterBounds(bounds, sourceMatrix);
-		}
+		if (matrix != null) sourceMatrix.concat(matrix);
+		source.__getBounds(bounds, sourceMatrix);
 
 		// smoothed edges reach a little further
 		var left = Math.max(Math.ffloor(bounds.x) - 1, 0);
@@ -1265,8 +1253,13 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (colorTransform != null)
 		{
-			source.__worldAlpha = colorTransform.alphaMultiplier;
+			var alpha = colorTransform.alphaMultiplier;
+			// Flash rounds down what comes out, so that half of 255 is 127
+			if (alpha > 0 && alpha < 1) alpha = Math.ffloor(alpha * 0xFF) / 0xFF;
+
+			source.__worldAlpha = alpha;
 			source.__worldColorTransform.__copyFrom(colorTransform);
+			source.__worldColorTransform.alphaMultiplier = alpha;
 		}
 		else
 		{

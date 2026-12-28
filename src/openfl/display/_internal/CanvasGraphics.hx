@@ -2454,6 +2454,9 @@ class CanvasGraphics
 				context.setTransform(transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty);
 			}
 
+			var commands = GraphicsTint.getCommands(graphics);
+			if (graphics.__tint != null) worldAlpha = 1;
+
 			fillCommands.clear();
 			strokeCommands.clear();
 
@@ -2475,9 +2478,9 @@ class CanvasGraphics
 
 			var data = renderOrHitTestReader;
 			data.reset();
-			data.buffer = graphics.__commands;
+			data.buffer = commands;
 
-			for (type in graphics.__commands.types)
+			for (type in commands.types)
 			{
 				switch (type)
 				{

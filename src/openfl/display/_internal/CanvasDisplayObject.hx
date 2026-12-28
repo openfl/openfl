@@ -19,10 +19,7 @@ class CanvasDisplayObject
 	{
 		#if (js && html5)
 		if (displayObject.opaqueBackground == null && displayObject.__graphics == null) return;
-		if (!displayObject.__renderable) return;
-
-		var alpha = renderer.__getAlpha(displayObject.__worldAlpha);
-		if (alpha <= 0) return;
+		if (!displayObject.__renderable || !displayObject.__hasWorldAlpha()) return;
 
 		if (displayObject.opaqueBackground != null
 			&& !displayObject.__isCacheBitmapRender

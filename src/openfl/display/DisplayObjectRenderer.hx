@@ -2,6 +2,7 @@ package openfl.display;
 
 #if !flash
 import openfl.display._internal.Context3DGraphics;
+import openfl.display._internal.GraphicsTint;
 import openfl.display.Bitmap;
 import openfl.display.DisplayObject;
 import openfl.display.Tilemap;
@@ -82,12 +83,13 @@ class DisplayObjectRenderer extends EventDispatcher
 		return value * __worldAlpha;
 	}
 
+	// Without the color transform of an object that is drawn into a bitmap, which its bitmap is drawn with
 	@:noCompletion private function __getColorTransform(value:ColorTransform):ColorTransform
 	{
-		if (__worldColorTransform != null)
+		if (__worldColorTransform != null && !__worldColorTransform.__isDefault(true))
 		{
-			__tempColorTransform.__copyFrom(__worldColorTransform);
-			__tempColorTransform.__combine(value);
+			__tempColorTransform.__copyFrom(value);
+			__tempColorTransform.__combineInverse(__worldColorTransform);
 			return __tempColorTransform;
 		}
 		else
@@ -269,6 +271,14 @@ class DisplayObjectRenderer extends EventDispatcher
 		return __cacheBitmapScaledMatrix;
 	}
 
+	// To be called before a shape is drawn in software. Returns whether its picture has its alpha and its color
+	// transform then, so that it is drawn without them.
+	@:noCompletion private function __updateTint(shape:DisplayObject):Bool
+	{
+		return GraphicsTint.update(shape.__graphics, __getColorTransform(shape.__worldColorTransform), __getAlpha(shape.__worldAlpha),
+			__type != OPENGL);
+	}
+
 	@:noCompletion private function __updateCacheBitmap(displayObject:DisplayObject, force:Bool):Bool
 	{
 		if (displayObject == null) return false;
@@ -334,7 +344,8 @@ class DisplayObjectRenderer extends EventDispatcher
 		if (renderer.__worldColorTransform != null) colorTransform.__combineInverse(renderer.__worldColorTransform);
 		var updated = false;
 
-		// With an offset, or a multiplier of more than 1, the alpha can't be left for when the cache is drawn
+		// With an offset, or a multiplier of more than 1, the alpha of a bitmap that is colored here can't be left for
+		// when it is drawn
 		var alpha = renderer.__getAlpha(displayObject.__worldAlpha);
 		var hasAlphaTransform = colorTransform.alphaOffset != 0 || alpha > 1.0001;
 		colorTransform.alphaMultiplier = hasAlphaTransform ? alpha : 1;
@@ -373,7 +384,8 @@ class DisplayObjectRenderer extends EventDispatcher
 		if (cacheAsBitmap
 			|| tilemapIn3D
 			|| (renderer.__type != OPENGL
-				&& !colorTransform.__isDefault(false) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
+				&& !colorTransform.__isDefault(false)
+				&& !GraphicsTint.isSupported(displayObject) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
 					|| (renderer.__type == OPENGL && displayObject.scale9Grid != null) #end))
 		{
 			var rect:Rectangle = null;
@@ -745,8 +757,16 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				displayObject.__cacheBitmapRenderer.__pixelRatio = pixelRatio;
 
-				displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
-				displayObject.__cacheBitmapRenderer.__worldColorTransform.__invert();
+				if (hasFilters || displayObject.__cacheBitmapRenderer.__type != OPENGL)
+				{
+					displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
+					displayObject.__cacheBitmapRenderer.__worldColorTransform.__invert();
+				}
+				else
+				{
+					// drawn in its colors, as nothing is done with the bitmap
+					displayObject.__cacheBitmapRenderer.__worldColorTransform.__identity();
+				}
 
 				displayObject.__isCacheBitmapRender = true;
 
@@ -770,7 +790,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					// childRenderer.__copyState (parentRenderer);
 
 					// drawn with all of the color transform
-					if (hasAlphaTransform) childRenderer.__worldAlpha = 1;
+					if (hasAlphaTransform && !hasFilters) childRenderer.__worldAlpha = 1;
 
 					displayObject.__cacheBitmapData.__setUVRect(context, 0, 0, filterWidth, filterHeight);
 					childRenderer.__setRenderTarget(displayObject.__cacheBitmapData);
@@ -1042,6 +1062,18 @@ class DisplayObjectRenderer extends EventDispatcher
 					// Back to the transforms it is drawn with
 					displayObject.__update(false, true);
 				}
+			}
+
+			// As in Flash, the filters see the object in its own colors, and the color transform changes theirs as well.
+			// The bitmap is drawn with it where that costs nothing, and has it already if it is not in hardware.
+			if (hasFilters && displayObject.__cacheBitmapRenderer != null && displayObject.__cacheBitmapRenderer.__type == OPENGL)
+			{
+				displayObject.__cacheBitmap.__worldAlpha = displayObject.__worldAlpha;
+				displayObject.__cacheBitmap.__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
+			}
+			else
+			{
+				displayObject.__cacheBitmap.__worldColorTransform.__identity();
 			}
 
 			if (updateTransform || needRender)

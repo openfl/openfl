@@ -17,14 +17,12 @@ class CanvasShape
 		legacyScale9Render(shape, renderer);
 		#else
 		#if (js && html5)
-		if (!shape.__renderable) return;
-
-		var alpha = renderer.__getAlpha(shape.__worldAlpha);
-		if (alpha <= 0) return;
+		if (!shape.__renderable || !shape.__hasWorldAlpha()) return;
 
 		var graphics = shape.__graphics;
+		var alpha = graphics == null ? 0 : renderer.__updateTint(shape) ? 1 : renderer.__getAlpha(shape.__worldAlpha);
 
-		if (graphics != null)
+		if (alpha > 0)
 		{
 			// Drawn in 3D, the content is rasterized in its own space and drawn as a plane
 			var in3D = shape.__renderTransform3D != null;

@@ -631,6 +631,11 @@ class Context3DGraphics
 		return graphics.__isCompatible;
 	}
 
+	public static function isDrawnInHardware(graphics:Graphics):Bool
+	{
+		return !graphics.__managed && graphics.__owner.__renderTransform3D == null && isCompatible(graphics);
+	}
+
 	private static function hasCompatibleCommands(graphics:Graphics):Bool
 	{
 		var data = renderOrHitTestReader;
@@ -759,7 +764,7 @@ class Context3DGraphics
 		if (!graphics.__visible || graphics.__commands.length == 0) return;
 
 		// Content drawn in 3D is rasterized and drawn as a plane, as Flash draws it
-		if (graphics.__managed || graphics.__owner.__renderTransform3D != null || !isCompatible(graphics))
+		if (!isDrawnInHardware(graphics))
 		{
 			graphics.__isDrawnInHardware = false;
 

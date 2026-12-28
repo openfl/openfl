@@ -260,6 +260,8 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	**/
 	public function applyColorTransform(colorTransform:ColorTransform):Void
 	{
+		if (colorTransform != null) colorTransform = __getColorTransform(colorTransform);
+
 		var enabled = (colorTransform != null && (!colorTransform.__isDefault(true) || colorTransform.alphaMultiplier > 1));
 		applyHasColorTransform(enabled);
 

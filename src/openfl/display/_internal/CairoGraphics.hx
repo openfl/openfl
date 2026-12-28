@@ -2330,6 +2330,9 @@ class CairoGraphics
 			cairo.paint();
 			cairo.setOperator(OVER);
 
+			var commands = GraphicsTint.getCommands(graphics);
+			if (graphics.__tint != null) worldAlpha = 1;
+
 			fillCommands.clear();
 			strokeCommands.clear();
 
@@ -2350,9 +2353,9 @@ class CairoGraphics
 
 			var data = renderOrHitTestReader;
 			data.reset();
-			data.buffer = graphics.__commands;
+			data.buffer = commands;
 
-			for (type in graphics.__commands.types)
+			for (type in commands.types)
 			{
 				switch (type)
 				{

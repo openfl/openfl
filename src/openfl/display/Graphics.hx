@@ -12,6 +12,7 @@ import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
 import openfl.errors.ArgumentError;
 import openfl.errors.TypeError;
+import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 import openfl.utils._internal.Float32Array;
@@ -80,6 +81,9 @@ import js.html.CanvasRenderingContext2D;
 	// Whether the hardware renderer has drawn the commands themselves, and not `__bitmap`, which there may be as
 	// well for `draw()` on a BitmapData that is not in hardware
 	@:noCompletion private var __isDrawnInHardware:Bool = false;
+	// see GraphicsTint: less than 0 while it is not known
+	@:noCompletion private var __layers:Int = -1;
+	@:noCompletion private var __hasMixedColors:Bool;
 	@:noCompletion private var __logicalBounds:Rectangle;
 	@:noCompletion private var __logicalStrokePadding:Float;
 	@:noCompletion private var __managed:Bool;
@@ -101,6 +105,8 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __strokeReach:Float;
 	@:noCompletion private var __strokeScaleModes:Int;
 	@:noCompletion private var __pixelRatio:Float;
+	// the alpha and the colors that `__bitmap` is drawn with, null for its own
+	@:noCompletion private var __tint:ColorTransform;
 	@:noCompletion private var __transformDirty:Bool;
 	@:noCompletion private var __triangleIndexBuffer:IndexBuffer3D;
 	@:noCompletion private var __triangleIndexBufferCount:Int;
@@ -2519,6 +2525,7 @@ import js.html.CanvasRenderingContext2D;
 			__hitTestRectsLength = -1;
 			__coverage = null;
 			__isCompatible = null;
+			__layers = -1;
 		}
 
 		return __dirty = value;

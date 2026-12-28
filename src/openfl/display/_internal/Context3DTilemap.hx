@@ -74,7 +74,7 @@ class Context3DTilemap
 		if (tilemap.tileColorTransformEnabled) dataPerVertex += 8;
 
 		buildBufferTileContainer(tilemap, tilemap.__group, renderer, parentTransform, tilemap.__tileset, tilemap.tileAlphaEnabled, tilemap.__worldAlpha,
-			tilemap.tileColorTransformEnabled, tilemap.__worldColorTransform, null, rect, matrix);
+			tilemap.tileColorTransformEnabled, renderer.__getColorTransform(tilemap.__worldColorTransform), null, rect, matrix);
 
 		tilemap.__buffer.flushVertexBufferData();
 

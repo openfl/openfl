@@ -36,6 +36,7 @@ class Context3DShape
 			renderer.__pushMaskObject(shape);
 			// renderer.filterManager.pushObject (shape);
 
+			var tinted = !Context3DGraphics.isDrawnInHardware(graphics) && renderer.__updateTint(shape);
 			Context3DGraphics.render(graphics, renderer);
 
 			if (graphics.__bitmap != null && !graphics.__isDrawnInHardware && graphics.__visible)
@@ -55,8 +56,9 @@ class Context3DShape
 
 				Matrix.__pool.release(matrix);
 
-				renderer.applyAlpha(shape.__worldAlpha);
-				renderer.applyColorTransform(shape.__worldColorTransform);
+				// the alpha of the renderer is taken off again
+				renderer.applyAlpha(tinted ? 1 / renderer.__worldAlpha : shape.__worldAlpha);
+				renderer.applyColorTransform(tinted ? null : shape.__worldColorTransform);
 				renderer.updateShader();
 
 				var vertexBuffer = graphics.__bitmap.getVertexBuffer(context);
@@ -103,6 +105,7 @@ class Context3DShape
 		{
 			// TODO: Support invisible shapes
 
+			GraphicsTint.clear(graphics);
 			Context3DGraphics.renderMask(graphics, renderer);
 
 			if (graphics.__bitmap != null && !graphics.__isDrawnInHardware)
