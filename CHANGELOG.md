@@ -209,6 +209,7 @@ Changelog
 - Fixed `getLocal()` on `SharedObject` refusing a name with a percent sign, and the error for a name that is `null`.
 - Fixed `capsLock` and `numLock` on `Keyboard` being `null` or undefined on dynamic targets.
 - Fixed `avHardwareDisable` and `hasMP3` on `Capabilities`, which said that there is no microphone and no MP3 decoder where there are.
+- Fixed `serverString` on `Capabilities`, which was always empty.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
