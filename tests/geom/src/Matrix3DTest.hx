@@ -1,5 +1,6 @@
 package;
 
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.TypeError;
 import openfl.geom.Matrix3D;
@@ -417,12 +418,40 @@ class Matrix3DTest extends Test
 
 	public function test_copyRawDataFrom()
 	{
-		// TODO: Confirm functionality
+		var numbers = new Vector<Float>();
+
+		for (i in 0...20)
+		{
+			numbers.push(i);
+		}
 
 		var matrix3D = new Matrix3D();
-		var exists = matrix3D.copyRawDataFrom;
+		matrix3D.copyRawDataFrom(numbers);
 
-		Assert.notNull(exists);
+		// the four numbers after the matrix are left out
+		Assert.equals("0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15", numbersOf(matrix3D));
+
+		matrix3D.copyRawDataFrom(numbers, 4);
+
+		Assert.equals("4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19", numbersOf(matrix3D));
+
+		matrix3D.copyRawDataFrom(numbers, 1, true);
+
+		Assert.equals("1 5 9 13 2 6 10 14 3 7 11 15 4 8 12 16", numbersOf(matrix3D));
+
+		var errorID = 0;
+
+		try
+		{
+			matrix3D.copyRawDataFrom(numbers, 21);
+		}
+		catch (error:ArgumentError)
+		{
+			errorID = error.errorID;
+		}
+
+		Assert.equals(2004, errorID);
+		Assert.equals("1 5 9 13 2 6 10 14 3 7 11 15 4 8 12 16", numbersOf(matrix3D));
 	}
 
 	public function test_copyRawDataTo()

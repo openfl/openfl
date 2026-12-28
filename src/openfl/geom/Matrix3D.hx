@@ -3,6 +3,7 @@ package openfl.geom;
 #if !flash
 import haxe.io.FPHelper;
 import openfl.display.DisplayObject;
+import openfl.errors.ArgumentError;
 import openfl.errors.TypeError;
 import openfl.Vector;
 
@@ -437,12 +438,19 @@ class Matrix3D
 			throw new TypeError("Error #2007: Parameter source must be non-null.", 2007);
 		}
 
+		if (index > vector.length)
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
 		if (transpose)
 		{
 			this.transpose();
 		}
 
-		var length = vector.length - index;
+		// what is after the 16 numbers of a matrix is not part of it
+		var length:Int = vector.length - index;
+		if (length > 16) length = 16;
 
 		for (i in 0...length)
 		{
