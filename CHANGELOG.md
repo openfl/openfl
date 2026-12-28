@@ -217,6 +217,7 @@ Changelog
 - Fixed `StyleSheet` to read CSS like Flash: comments, selectors with commas, at-rules, and the first value when a property has several. `styleNames` keeps the order of the styles, `getStyle()` returns a copy that can be changed without changing the style, `transform()` returns the same formats, and a subclass that overrides `transform()` changes the text of a `TextField`.
 - Fixed `htmlText` on `TextField` to read HTML like Flash: tags that are not closed or not closed in order, attributes, entities, line breaks, lists, tabs, margins, comments, and `condenseWhite`. The bullet of a list item is no longer a character of `text`.
 - Fixed `htmlText` on `TextField` to return HTML for the formats that the text has now, like Flash, instead of the text that it was last set to, which it still returns when there is a `styleSheet`.
+- Fixed `setTextFormat()` on `TextField` changing the `defaultTextFormat`, and `defaultTextFormat` changing text that is there already. Like in Flash, it is for text that is set or added to an empty `TextField` later.
 
 9.6.0 (??/??/2026)
 ------------------

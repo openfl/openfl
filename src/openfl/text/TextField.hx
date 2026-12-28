@@ -779,6 +779,7 @@ class TextField extends InteractiveObject
 	@:noCompletion private var __htmlText:UTF8String;
 	@:noCompletion private var __textEngine:TextEngine;
 	@:noCompletion private var __textFormat:TextFormat;
+	@:noCompletion private var __textFormatChanged:Bool = false;
 	@:noCompletion private var __thickness:Float = 0.0;
 	@:noCompletion private var __wheelRemainder:Float = 0.0;
 	#if (js && html5)
@@ -962,10 +963,11 @@ class TextField extends InteractiveObject
 			__defaultTextFormat.bullet = false;
 			__defaultTextFormat.letterSpacing = 0;
 			__defaultTextFormat.kerning = false;
+			__defaultTextFormat.tabStops = [];
 		}
 
 		__textFormat = __defaultTextFormat.clone();
-		__textEngine.textFormatRanges.push(new TextFormatRange(__textFormat, 0, 0));
+		__textEngine.textFormatRanges.push(new TextFormatRange(__textFormat.clone(), 0, 0));
 
 		addEventListener(MouseEvent.MOUSE_DOWN, this_onMouseDown);
 		addEventListener(FocusEvent.FOCUS_IN, this_onFocusIn);
@@ -1552,12 +1554,6 @@ class TextField extends InteractiveObject
 			}
 
 			__replaceText(beginIndex, endIndex, text, false);
-
-			// The default format may be the one of the text, and is not to change with it
-			for (range in __textEngine.textFormatRanges)
-			{
-				if (range.format == __textFormat) range.format = __textFormat.clone();
-			}
 
 			endIndex = beginIndex + text.length;
 			setTextFormat(run.format, beginIndex, endIndex);
@@ -2499,6 +2495,41 @@ class TextField extends InteractiveObject
 		__replaceText(startIndex, endIndex, value, restrict);
 	}
 
+	@:noCompletion private static function __copyFormat(format:TextFormat):TextFormat
+	{
+		var copy = format.clone();
+		if (copy.tabStops != null) copy.tabStops = copy.tabStops.copy();
+		return copy;
+	}
+
+	// Sets what a format has a value for, which is a value that text can have, as in Flash
+	@:noCompletion private static function __mergeFormat(format:TextFormat, changes:TextFormat):Void
+	{
+		format.__merge(changes);
+
+		if (changes.color != null) format.color = changes.color & 0xFFFFFF;
+		if (changes.size != null && changes.size < 1) format.size = 1;
+		if (changes.tabStops != null) format.tabStops = changes.tabStops.copy();
+	}
+
+	// Makes a run of the text begin at an index, if it is within one
+	@:noCompletion private function __splitFormatRange(index:Int):Void
+	{
+		var ranges = __textEngine.textFormatRanges;
+
+		for (i in 0...ranges.length)
+		{
+			var range = ranges[i];
+
+			if (range.start < index && range.end > index)
+			{
+				ranges.insertAt(i + 1, new TextFormatRange(range.format.clone(), index, range.end));
+				range.end = index;
+				return;
+			}
+		}
+	}
+
 	@:noCompletion private function __replaceText(beginIndex:Int, endIndex:Int, newText:String, restrict:Bool):Void
 	{
 		if (endIndex > __text.length) endIndex = __text.length;
@@ -3113,12 +3144,23 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function get_defaultTextFormat():TextFormat
 	{
-		return __textFormat.clone();
+		return __copyFormat(__textFormat);
 	}
 
 	@:noCompletion private function set_defaultTextFormat(value:TextFormat):TextFormat
 	{
-		__textFormat.__merge(value);
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter format must be non-null.", 2007);
+		}
+
+		__mergeFormat(__textFormat, value);
+		__textFormatChanged = true;
+
+		if (__text.length == 0)
+		{
+			__textEngine.textFormatRanges[0].format = __textFormat.clone();
+		}
 
 		__layoutDirty = true;
 		__dirty = true;
@@ -3487,9 +3529,7 @@ class TextField extends InteractiveObject
 	{
 		if (value == null)
 		{
-			var error = new TypeError("Error #2007: Parameter text must be non-null.");
-			error.errorID = 2007;
-			throw error;
+			throw new TypeError("Error #2007: Parameter text must be non-null.", 2007);
 		}
 
 		if (__styleSheet != null)
@@ -3497,16 +3537,12 @@ class TextField extends InteractiveObject
 			return set_htmlText(value);
 		}
 
-		if (__isHTML || __text != value)
-		{
-			__dirty = true;
-			__layoutDirty = true;
-			__setRenderDirty();
-		}
-		else
-		{
-			return value;
-		}
+		// The same text keeps its formats, but gets a default format that is new
+		if (!__isHTML && __text == value && !__textFormatChanged) return value;
+
+		__dirty = true;
+		__layoutDirty = true;
+		__setRenderDirty();
 
 		if (__textEngine.textFormatRanges.length > 1)
 		{
@@ -3515,7 +3551,8 @@ class TextField extends InteractiveObject
 
 		var utfValue:UTF8String = value;
 		var range = __textEngine.textFormatRanges[0];
-		range.format = __textFormat;
+		range.format = __textFormat.clone();
+		__textFormatChanged = false;
 		range.start = 0;
 		range.end = utfValue.length;
 
