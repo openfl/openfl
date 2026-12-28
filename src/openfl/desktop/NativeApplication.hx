@@ -196,8 +196,9 @@ class NativeApplication extends EventDispatcher
 	@:noCompletion private static function get_supportsSystemTrayIcon():Bool
 	{
 		#if (lime >= "8.4.0")
-		// Lime has tray icons on macOS too, where the application has the dock icon
-		return !supportsDockIcon && TrayIcon.isSupported;
+		// Lime has tray icons on macOS too, where the application has the dock icon. It is not asked there, as that
+		// starts an application without a dock icon if none runs yet, and supportsDockIcon would change to true.
+		return Sys.systemName() != "Mac" && TrayIcon.isSupported;
 		#else
 		return false;
 		#end
