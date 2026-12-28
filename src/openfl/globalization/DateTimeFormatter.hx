@@ -315,11 +315,11 @@ import StringTools;
 
 	public function new(requestedLocaleIDName:String, dateStyle:DateTimeStyle = LONG, timeStyle:DateTimeStyle = LONG)
 	{
-		this.requestedLocaleIDName = requestedLocaleIDName;
+		this.__requestedLocaleIDName = requestedLocaleIDName;
 		this._normalizedRequestedLocaleIDName = @:privateAccess LocaleID.normalizeRequestedLocaleIDName(requestedLocaleIDName);
 
 		this.setDateTimeStyles(dateStyle, timeStyle);
-		this.actualLocaleIDName = this.intlDateTimeFormat.resolvedOptions().locale;
+		this.__actualLocaleIDName = this.intlDateTimeFormat.resolvedOptions().locale;
 		this.lastOperationStatus = NO_ERROR;
 	}
 
@@ -354,10 +354,37 @@ import StringTools;
 		return 0;
 	}
 
-	public var actualLocaleIDName(default, null):String;
-	public var requestedLocaleIDName(default, null):String;
+	public var actualLocaleIDName(get, never):String;
+	public var requestedLocaleIDName(get, never):String;
 
+	@:noCompletion private var __actualLocaleIDName:String;
+	@:noCompletion private var __requestedLocaleIDName:String;
 	private var _normalizedRequestedLocaleIDName:String;
+
+	#if openfljs
+	@:noCompletion private static function __init__()
+	{
+		untyped Object.defineProperties(DateTimeFormatter.prototype, {
+			"actualLocaleIDName": {
+				get: untyped js.Syntax.code("function () { return this.get_actualLocaleIDName (); }")
+			},
+			"requestedLocaleIDName": {
+				get: untyped js.Syntax.code("function () { return this.get_requestedLocaleIDName (); }")
+			}
+		});
+	}
+	#end
+
+	// Getters, as on the other targets: a script that is compiled for one of them calls these by name
+	@:noCompletion private function get_actualLocaleIDName():String
+	{
+		return __actualLocaleIDName;
+	}
+
+	@:noCompletion private function get_requestedLocaleIDName():String
+	{
+		return __requestedLocaleIDName;
+	}
 
 	public var lastOperationStatus(default, null):LastOperationStatus;
 
