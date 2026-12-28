@@ -112,11 +112,21 @@ class E4XName
 
 	/**
 		A QName matched strictly: a null URI matches every namespace. The
-		`name()` of an attribute names an attribute, wherever it is used.
+		`name()` of an attribute names an attribute, wherever it is used, and
+		so does a QName whose local name starts with `@`.
 	**/
 	public static function fromQName(qname:QName, attribute:Bool):E4XName
 	{
-		var name = new E4XName(qname.uri, qname.localName, attribute || qname.__isAttribute);
+		var uri = qname.uri;
+		var localName = qname.localName;
+		if (!attribute && !qname.__isAttribute && StringTools.startsWith(localName, "@"))
+		{
+			attribute = true;
+			localName = localName.substr(1);
+			// new QName("@*") is every attribute, as new QName("*") is every child
+			if (localName == "*" && uri == QName.__defaultNamespace) uri = null;
+		}
+		var name = new E4XName(uri, localName, attribute || qname.__isAttribute);
 		name.prefix = qname.__prefix;
 		return name;
 	}
@@ -142,12 +152,21 @@ class E4XName
 		}
 
 		var qname:QName = cast value;
-		if (qname.__isAttribute) attribute = true;
-		if (qname.localName == "*")
+		var localName = qname.localName;
+		if (qname.__isAttribute)
+		{
+			attribute = true;
+		}
+		else if (!attribute && StringTools.startsWith(localName, "@"))
+		{
+			attribute = true;
+			localName = localName.substr(1);
+		}
+		if (localName == "*")
 		{
 			return new E4XName(null, "*", attribute);
 		}
-		var name = new E4XName(qname.uri == null ? "" : qname.uri, qname.localName, attribute);
+		var name = new E4XName(qname.uri == null ? "" : qname.uri, localName, attribute);
 		name.alsoURI = QName.__defaultNamespace;
 		return name;
 	}

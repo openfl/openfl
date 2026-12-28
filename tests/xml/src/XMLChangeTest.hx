@@ -1,6 +1,7 @@
 package;
 
 import openfl.errors.TypeError;
+import openfl.utils.QName;
 import openfl.xml.XML;
 import openfl.xml.XMLList;
 #if !flash
@@ -174,5 +175,33 @@ class XMLChangeTest extends Test
 		Assert.equals("<a k=\"7\">s<c/><d>7</d></a>", xml.toXMLString());
 		put(xml, "*", new XMLList("t"));
 		Assert.equals("<a k=\"7\">t</a>", xml.toXMLString());
+	}
+
+	public function test_qnameOfAnAttribute():Void
+	{
+		// a QName whose local name starts with "@" names an attribute
+		var xml = new XML("<a p:k=\"1\" k=\"2\" xmlns:p=\"u\"><k>3</k></a>");
+		Assert.equals("1", (get(xml, new QName("u", "@k")) : XMLList).toXMLString());
+		Assert.equals("2", (get(xml, new QName("@k")) : XMLList).toXMLString());
+		Assert.equals("2", (get(xml, new QName("", "@k")) : XMLList).toXMLString());
+		Assert.equals("1", (get(xml, new QName("u", "@*")) : XMLList).toXMLString());
+		Assert.equals("1\n2", (get(xml, new QName("@*")) : XMLList).toXMLString());
+		Assert.equals("3", (get(xml, new QName("k")) : XMLList).toString());
+
+		put(xml, new QName("u", "@k"), 5);
+		put(xml, new QName("@k"), 6);
+		put(xml, new QName("@n"), 7);
+		Assert.equals("<a p:k=\"5\" k=\"6\" n=\"7\" xmlns:p=\"u\"><k>3</k></a>", xml.toXMLString());
+	}
+
+	public function test_child_qnameOfAnAttribute():Void
+	{
+		// the methods look in the namespace of the name and in none, as they do for an element
+		var xml = new XML("<a p:k=\"1\" k=\"2\" xmlns:p=\"u\"/>");
+		Assert.equals("1\n2", xml.child(new QName("u", "@k")).toXMLString());
+		Assert.equals("2", xml.child(new QName("@k")).toXMLString());
+		Assert.equals("1\n2", xml.descendants(cast new QName("u", "@k")).toXMLString());
+		Assert.equals("2", xml.descendants(cast new QName("@k")).toXMLString());
+		Assert.equals("", xml.attribute(cast new QName("@k")).toXMLString());
 	}
 }
