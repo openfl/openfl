@@ -68,6 +68,10 @@ class CanvasGraphics
 	private static var strokeWidth:Float;
 	// whether a line is drawn in a space that is stretched, which the line itself is not
 	private static var strokeStretched:Bool;
+	// where the part of the path that is not closed yet began, and how many lines and curves it has
+	private static var openPathX:Float;
+	private static var openPathY:Float;
+	private static var openPathLength:Int;
 	private static var bitmapStrokeMatrix:Matrix;
 	private static var bitmapStrokeMatrixCopy:Matrix = new Matrix();
 	private static var strokeScale9Bounds:Scale9GridBounds;
@@ -134,6 +138,24 @@ class CanvasGraphics
 		context.lineWidth = strokeWidth / Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2);
 	}
 	#end
+
+	private static function startOpenPath(x:Float, y:Float):Void
+	{
+		openPathX = x;
+		openPathY = y;
+		openPathLength = 0;
+	}
+
+	// A line that ends where it began has a corner there like its others, and not two ends
+	private static function joinOpenPath(x:Float, y:Float):Void
+	{
+		#if (js && html5)
+		if (openPathLength > 1 && x == openPathX && y == openPathY)
+		{
+			context.closePath();
+		}
+		#end
+	}
 
 	private static function closePath(strokeBefore:Bool = false):Void
 	{
@@ -1235,7 +1257,7 @@ class CanvasGraphics
 		var positionX = 0.0;
 		var positionY = 0.0;
 
-		var closeGap = false;
+		startOpenPath(0, 0);
 		var startX = 0.0;
 		var startY = 0.0;
 		var setStart = false;
@@ -1333,6 +1355,7 @@ class CanvasGraphics
 
 					positionX = c.anchorX;
 					positionY = c.anchorY;
+					openPathLength++;
 
 				case CURVE_TO:
 					var c = data.readCurveTo();
@@ -1370,9 +1393,11 @@ class CanvasGraphics
 
 					positionX = c.anchorX;
 					positionY = c.anchorY;
+					openPathLength++;
 
 				case DRAW_CIRCLE:
 					var c = data.readDrawCircle();
+					if (stroke) joinOpenPath(positionX, positionY);
 					hasPath = true;
 					drawCircle(c.x - offsetX, c.y - offsetY, c.radius, scale9Grid, bounds, graphics.__owner.scaleX, graphics.__owner.scaleY);
 
@@ -1382,12 +1407,14 @@ class CanvasGraphics
 
 					// treat the position after drawCircle() similarly to
 					// when moveTo() is called: it's the start of a new shape!
+					startOpenPath(positionX, positionY);
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
 
 				case DRAW_ELLIPSE:
 					var c = data.readDrawEllipse();
+					if (stroke) joinOpenPath(positionX, positionY);
 					hasPath = true;
 					drawEllipse(c.x - offsetX, c.y - offsetY, c.width, c.height, scale9Grid, bounds, graphics.__owner.scaleX, graphics.__owner.scaleY);
 
@@ -1397,12 +1424,14 @@ class CanvasGraphics
 
 					// treat the position after drawEllipse() similarly to
 					// when moveTo() is called: it's the start of a new shape!
+					startOpenPath(positionX, positionY);
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
 
 				case DRAW_ROUND_RECT:
 					var c = data.readDrawRoundRect();
+					if (stroke) joinOpenPath(positionX, positionY);
 					hasPath = true;
 					drawRoundRect(c.x - offsetX, c.y - offsetY, c.width, c.height, c.ellipseWidth, c.ellipseHeight, scale9Grid, bounds,
 						graphics.__owner.scaleX, graphics.__owner.scaleY);
@@ -1413,6 +1442,7 @@ class CanvasGraphics
 
 					// treat the position after drawRoundRect() similarly to
 					// when moveTo() is called: it's the start of a new shape!
+					startOpenPath(positionX, positionY);
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
@@ -1453,16 +1483,14 @@ class CanvasGraphics
 						}
 					}
 
+					if (positionX != c.x || positionY != c.y) openPathLength++;
 					positionX = c.x;
 					positionY = c.y;
 
-					if (positionX == startX && positionY == startY)
-					{
-						closeGap = true;
-					}
-
 				case MOVE_TO:
 					var c = data.readMoveTo();
+					if (stroke) joinOpenPath(positionX, positionY);
+					startOpenPath(c.x, c.y);
 
 					if (hasScale9Grid)
 					{
@@ -1487,11 +1515,6 @@ class CanvasGraphics
 					positionX = c.x;
 					positionY = c.y;
 
-					if (setStart && positionX != startX && positionY != startY)
-					{
-						closeGap = true;
-					}
-
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
@@ -1501,6 +1524,7 @@ class CanvasGraphics
 
 					var moveX = c.moveX;
 					var moveY = c.moveY;
+					startOpenPath(moveX, moveY);
 					if (hasScale9Grid)
 					{
 						var scaledX = toScale9Position(moveX - offsetX, scale9Grid.x - offsetX, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
@@ -1531,8 +1555,10 @@ class CanvasGraphics
 					var c = data.readLineStyle();
 					if (stroke && hasStroke)
 					{
+						joinOpenPath(positionX, positionY);
 						closePath(true);
 					}
+					startOpenPath(positionX, positionY);
 
 					if (hasScale9Grid)
 					{
@@ -1591,8 +1617,10 @@ class CanvasGraphics
 					var c = data.readLineGradientStyle();
 					if (stroke && hasStroke)
 					{
+						joinOpenPath(positionX, positionY);
 						closePath(true);
 					}
+					startOpenPath(positionX, positionY);
 
 					if (hasScale9Grid)
 					{
@@ -1620,8 +1648,10 @@ class CanvasGraphics
 					var c = data.readLineBitmapStyle();
 					if (stroke && hasStroke)
 					{
+						joinOpenPath(positionX, positionY);
 						closePath(true);
 					}
+					startOpenPath(positionX, positionY);
 
 					if (hasScale9Grid)
 					{
@@ -1668,7 +1698,9 @@ class CanvasGraphics
 				case LINE_SHADER_STYLE:
 					var c = data.readLineShaderStyle();
 					// only the commands of a stroke have this one
+					joinOpenPath(positionX, positionY);
 					closePath(true);
+					startOpenPath(positionX, positionY);
 
 					if (hasScale9Grid)
 					{
@@ -2153,6 +2185,7 @@ class CanvasGraphics
 
 				case DRAW_RECT:
 					var c = data.readDrawRect();
+					if (stroke) joinOpenPath(positionX, positionY);
 					optimizationUsed = false;
 
 					if (bitmapFill != null && bitmapFill.readable && !hitTesting && !hasScale9Grid)
@@ -2217,6 +2250,7 @@ class CanvasGraphics
 
 					// treat the position after drawRect() similarly to
 					// when moveTo() is called: it's the start of a new shape!
+					startOpenPath(positionX, positionY);
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
@@ -2241,19 +2275,15 @@ class CanvasGraphics
 		{
 			if (stroke && hasStroke)
 			{
-				if (hasFill)
+				if ((hasFill || bitmapFill != null) && (positionX != startX || positionY != startY))
 				{
-					if (positionX != startX || positionY != startY)
-					{
-						context.lineTo(startX - offsetX, startY - offsetY);
-						closeGap = true;
-					}
-
-					if (closeGap) closePath(true);
+					context.lineTo(startX - offsetX, startY - offsetY);
+					openPathLength++;
+					joinOpenPath(startX, startY);
 				}
-				else if (closeGap && positionX == startX && positionY == startY)
+				else
 				{
-					closePath(true);
+					joinOpenPath(positionX, positionY);
 				}
 
 				if (!hitTesting
