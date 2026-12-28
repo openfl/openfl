@@ -1217,7 +1217,7 @@ class Event
 	**/
 	public function toString():String
 	{
-		return __formatToString("Event", ["type", "bubbles", "cancelable"]);
+		return __formatToString("Event", ["type", "bubbles", "cancelable", "eventPhase"]);
 	}
 
 	// The clone, if the class of the event makes one of its own kind. Where it has no clone() of its own, Flash dispatches

@@ -95,7 +95,7 @@ class TextEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("TextEvent", ["type", "bubbles", "cancelable", "text"]);
+		return __formatToString("TextEvent", ["type", "bubbles", "cancelable", "eventPhase", "text"]);
 	}
 
 	@:noCompletion private override function __init():Void

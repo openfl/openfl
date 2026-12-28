@@ -192,7 +192,7 @@ class UncaughtErrorEvent extends ErrorEvent
 
 	public override function toString():String
 	{
-		return __formatToString("UncaughtErrorEvent", ["type", "bubbles", "cancelable", "error"]);
+		return __formatToString("UncaughtErrorEvent", ["type", "bubbles", "cancelable", "eventPhase", "error"]);
 	}
 
 	@:noCompletion private override function __init():Void

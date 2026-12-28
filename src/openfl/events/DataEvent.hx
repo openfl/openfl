@@ -46,12 +46,23 @@ class DataEvent extends TextEvent
 	public static inline var UPLOAD_COMPLETE_DATA:EventType<DataEvent> = "uploadCompleteData";
 
 	/**
-		The raw data loaded into Flash Player or Adobe AIR.
+		The raw data loaded into Flash Player or Adobe AIR. It is the same value
+		as `text`.
 	**/
-	public var data:String;
+	public var data(get, set):String;
 
 	// @:noCompletion private static var __pool:ObjectPool<DataEvent> = new ObjectPool<DataEvent>(function() return new DataEvent(null),
 	// function(event) event.__init());
+
+	#if openfljs
+	@:noCompletion private static function __init__()
+	{
+		untyped Object.defineProperty(DataEvent.prototype, "data", {
+			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_data (); }"),
+			set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_data (v); }")
+		});
+	}
+	#end
 
 	/**
 		Creates an event object that contains information about data events.
@@ -74,9 +85,7 @@ class DataEvent extends TextEvent
 	**/
 	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, data:String = "")
 	{
-		super(type, bubbles, cancelable);
-
-		this.data = data;
+		super(type, bubbles, cancelable, data);
 	}
 
 	public override function clone():DataEvent
@@ -90,13 +99,18 @@ class DataEvent extends TextEvent
 
 	public override function toString():String
 	{
-		return __formatToString("DataEvent", ["type", "bubbles", "cancelable", "data"]);
+		return __formatToString("DataEvent", ["type", "bubbles", "cancelable", "eventPhase", "data"]);
 	}
 
-	@:noCompletion private override function __init():Void
+	// Getters & Setters
+	@:noCompletion private function get_data():String
 	{
-		super.__init();
-		data = "";
+		return text;
+	}
+
+	@:noCompletion private function set_data(value:String):String
+	{
+		return text = value;
 	}
 }
 #else
