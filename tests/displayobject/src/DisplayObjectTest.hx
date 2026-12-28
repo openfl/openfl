@@ -4,6 +4,7 @@ import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BlendMode;
 import openfl.display.Sprite;
+import openfl.errors.Error;
 import openfl.filters.BitmapFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
@@ -1178,4 +1179,50 @@ class DisplayObjectTest extends Test
 	}
 
 	// public function test_z() {}
+
+	public function test_missingArguments()
+	{
+		var sprite = new Sprite();
+		sprite.addChild(new Sprite());
+
+		assertMissing("point", function() sprite.globalToLocal(null));
+		assertMissing("point", function() sprite.localToGlobal(null));
+		assertMissing("point", function() sprite.globalToLocal3D(null));
+		assertMissing("position", function() sprite.local3DToGlobal(null));
+		assertMissing("soundTransform", function() sprite.soundTransform = null);
+		assertMissing("colorTransform", function() sprite.transform.colorTransform = null);
+	}
+
+	public function test_filtersThatAreNone()
+	{
+		var sprite = new Sprite();
+		var others:Array<Dynamic> = ["blur", 5];
+
+		assertError("Error #2005: Parameter 0 is of the incorrect type. Should be type Filter.", function() sprite.filters = [null]);
+		assertError("Error #2005: Parameter 0 is of the incorrect type. Should be type Filter.", function() sprite.filters = [new GlowFilter(), null]);
+		assertError("Error #2005: Parameter 0 is of the incorrect type. Should be type Filter.", function() sprite.filters = cast others);
+
+		Assert.equals(0, sprite.filters.length);
+	}
+
+	private function assertError(expected:String, call:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		var message = "nothing thrown";
+
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			message = error.message;
+		}
+
+		Assert.equals(expected, message, null, pos);
+	}
+
+	private function assertMissing(parameter:String, call:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		assertError("Error #2007: Parameter " + parameter + " must be non-null.", call, pos);
+	}
 }

@@ -6,6 +6,7 @@ import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
 import openfl.display.DisplayObjectContainer;
 import openfl.display.Sprite;
+import openfl.errors.Error;
 import openfl.errors.RangeError;
 import openfl.events.Event;
 import openfl.events.EventPhase;
@@ -2081,6 +2082,57 @@ class DisplayObjectContainerTest extends Test
 		Assert.pass();
 	}
 	#end
+
+	public function test_missingArguments()
+	{
+		var container = new Sprite();
+		var child = new Sprite();
+		container.addChild(child);
+
+		assertError("Error #2007: Parameter point must be non-null.", function() container.getObjectsUnderPoint(null));
+		assertError("Error #2007: Parameter child must be non-null.", function() container.setChildIndex(null, 0));
+		assertError("Error #2007: Parameter child must be non-null.", function() container.swapChildren(null, child));
+		assertError("Error #2007: Parameter child must be non-null.", function() container.swapChildren(child, null));
+
+		Assert.equals(1, container.numChildren);
+	}
+
+	public function test_indexOutOfBounds()
+	{
+		var container = new Sprite();
+		container.addChild(new Sprite());
+
+		var added = new Sprite();
+		var message = "Error #2006: The supplied index is out of bounds.";
+
+		assertError(message, function() container.addChildAt(added, -1));
+		assertError(message, function() container.addChildAt(added, 2));
+		assertError(message, function() container.removeChildren(0, 100));
+		assertError(message, function() container.removeChildren(-1, 0));
+
+		Assert.equals(1, container.numChildren);
+		Assert.isNull(added.parent);
+
+		container.addChildAt(added, 1);
+
+		Assert.equals(added, container.getChildAt(1));
+	}
+
+	private function assertError(expected:String, call:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		var message = "nothing thrown";
+
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			message = error.message;
+		}
+
+		Assert.equals(expected, message, null, pos);
+	}
 }
 
 class SpriteWithCallCounts extends Sprite
