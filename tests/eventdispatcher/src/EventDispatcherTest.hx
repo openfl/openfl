@@ -1,6 +1,7 @@
 package;
 
 import openfl.display.Sprite;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
@@ -19,6 +20,25 @@ class EventDispatcherTest extends Test
 		var dispatcher2 = new EventDispatcher(dispatcher);
 
 		Assert.notNull(dispatcher2);
+	}
+
+	public function test_dispatchEvent_null()
+	{
+		var dispatcher = new EventDispatcher();
+		for (i in 0...2)
+		{
+			// with a listener, and without any
+			try
+			{
+				dispatcher.dispatchEvent(null);
+				Assert.fail();
+			}
+			catch (e:TypeError)
+			{
+				Assert.equals(1009, e.errorID);
+			}
+			dispatcher.addEventListener("event", function(_) {});
+		}
 	}
 
 	public function test_addEventListener()
@@ -497,6 +517,134 @@ class EventDispatcherTest extends Test
 		Assert.notNull(event1a);
 		Assert.notNull(event1b);
 		Assert.notNull(event2);
+	}
+
+	public function test_dispatchEvent_again()
+	{
+		// Expected values from AIR 32: the event is cloned, so what was stopped or prevented the first time is over
+		for (event in [new Event("a", true, true), new NumberEvent(1)])
+		{
+			var dispatcher = new EventDispatcher();
+			var log = [];
+			dispatcher.addEventListener(event.type, function(e:Event)
+			{
+				log.push("x " + e.isDefaultPrevented());
+				if (log.length == 1)
+				{
+					e.preventDefault();
+					e.stopImmediatePropagation();
+				}
+			});
+			dispatcher.addEventListener(event.type, function(e:Event) log.push("y"));
+			Assert.equals(!event.cancelable, dispatcher.dispatchEvent(event));
+			Assert.equals("x false", log.join(","));
+			Assert.isTrue(dispatcher.dispatchEvent(event));
+			Assert.equals("x false,x false,y", log.join(","));
+		}
+
+		// Before the first time it counts, and an event that nobody listens for was not dispatched
+		var dispatcher = new EventDispatcher();
+		dispatcher.addEventListener("a", function(e:Event) Assert.isTrue(e.isDefaultPrevented()));
+		var event = new Event("a", true, true);
+		event.preventDefault();
+		Assert.isTrue(new EventDispatcher().dispatchEvent(event));
+		Assert.isNull(event.target);
+		Assert.isFalse(dispatcher.dispatchEvent(event));
+	}
+
+	public function test_dispatchEvent_again_other()
+	{
+		// The listener of the first dispatcher keeps its event as it was
+		var events:Array<Event> = [];
+		var first = new EventDispatcher();
+		var second = new EventDispatcher();
+		first.addEventListener("a", function(e:Event) events.push(e));
+		second.addEventListener("a", function(e:Event) events.push(e));
+		var event = new Event("a");
+		first.dispatchEvent(event);
+		second.dispatchEvent(event);
+		Assert.isTrue(events[0] == event);
+		Assert.isFalse(events[1] == event);
+		Assert.isTrue(events[0].target == first);
+		Assert.isTrue(events[1].target == second);
+	}
+
+	public function test_redispatchEvent_phase()
+	{
+		// An event that comes by while it bubbles or on its way down is at its target in another dispatcher
+		for (useCapture in [false, true])
+		{
+			var log = [];
+			var parent = new openfl.display.Sprite();
+			var child = new openfl.display.Sprite();
+			var other = new EventDispatcher();
+			parent.addChild(child);
+			parent.addEventListener("a", function(e:Event)
+			{
+				e.preventDefault();
+				log.push(e.eventPhase);
+				Assert.isTrue(other.dispatchEvent(e));
+				log.push(e.eventPhase);
+				Assert.isTrue(e.target == child);
+				Assert.isTrue(e.currentTarget == parent);
+			}, useCapture);
+			other.addEventListener("a", function(e:Event)
+			{
+				log.push(e.eventPhase);
+				Assert.isTrue(e.target == other);
+				Assert.isTrue(e.currentTarget == other);
+				Assert.isFalse(e.isDefaultPrevented());
+			});
+			Assert.isFalse(child.dispatchEvent(new Event("a", true, true)));
+			var phase = useCapture ? EventPhase.CAPTURING_PHASE : EventPhase.BUBBLING_PHASE;
+			Assert.equals([phase, EventPhase.AT_TARGET, phase].join(","), log.join(","));
+		}
+	}
+
+	#if !flash
+	public function test_redispatchEventWithoutClone_state()
+	{
+		// Flash dispatches a plain Event instead. The listeners that are still to come get the event as it was
+		var first = new EventDispatcher();
+		var second = new EventDispatcher();
+		var count = 0;
+		first.addEventListener("number", function(event:Event)
+		{
+			event.stopPropagation();
+			second.dispatchEvent(event);
+		});
+		first.addEventListener("number", function(event:Event)
+		{
+			count++;
+			Assert.isTrue(event.target == first);
+			Assert.isTrue(event.currentTarget == first);
+			Assert.isTrue(event.__isCanceled);
+		});
+		second.addEventListener("number", function(event:Event)
+		{
+			count++;
+			Assert.isFalse(event.__isCanceled);
+			event.stopImmediatePropagation();
+		});
+		first.dispatchEvent(new NumberEvent(1));
+		Assert.equals(2, count);
+	}
+	#end
+
+	public function test_new_target()
+	{
+		// The dispatcher that a class has inside is not seen
+		var target = new EventDispatcher();
+		var dispatcher = new EventDispatcher(target);
+		var count = 0;
+		dispatcher.addEventListener("a", function(e:Event)
+		{
+			count++;
+			Assert.isTrue(e.target == target);
+			Assert.isTrue(e.currentTarget == target);
+		});
+		dispatcher.dispatchEvent(new Event("a"));
+		Assert.equals(1, count);
 	}
 
 	public function test_redispatchEventWithoutClone()
