@@ -32,6 +32,8 @@ import openfl.text.engine._internal.EngineError;
 	public var elementCount(get, never):Int;
 
 	@:noCompletion private var __elements:Array<ContentElement>;
+	// AIR tells a group that lost its elements one by one from one that has none
+	@:noCompletion private var __isEmptied:Bool = false;
 
 	#if openfljs
 	@:noCompletion private static function __init__()
@@ -217,6 +219,7 @@ import openfl.text.engine._internal.EngineError;
 			removed.push(element);
 		}
 		for (i in 0...count) __elements.insert(beginIndex + i, newElements[i]);
+		__isEmptied = true;
 
 		if (block != null)
 		{
@@ -248,6 +251,7 @@ import openfl.text.engine._internal.EngineError;
 		{
 			for (element in __elements) element.__group = null;
 			__elements = [];
+			__isEmptied = false;
 			if (value == null) return;
 			for (element in value) __elements.push(element);
 		}
@@ -380,7 +384,7 @@ import openfl.text.engine._internal.EngineError;
 
 	@:noCompletion private override function get_rawText():String
 	{
-		if (__elements.length == 0) return null;
+		if (__elements.length == 0) return __isEmptied ? "" : null;
 
 		var rawText = "";
 		for (element in __elements)
@@ -393,6 +397,8 @@ import openfl.text.engine._internal.EngineError;
 
 	@:noCompletion private override function get_text():String
 	{
+		if (__elements.length == 0) return __isEmptied ? "" : null;
+
 		// null if no element has a text, not even an empty one
 		var text:String = null;
 		for (element in __elements)

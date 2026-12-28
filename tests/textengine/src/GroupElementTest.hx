@@ -81,6 +81,34 @@ class GroupElementTest extends EngineTest
 		#end
 	}
 
+	public function test_textOfGroupWithoutElements()
+	{
+		// it is empty after the last element was taken out, and null after all were dropped
+		var group = new GroupElement(list([text("a"), text("b")]));
+		group.replaceElements(0, 1, null);
+		Assert.equals("b", group.text);
+		group.replaceElements(0, 1, null);
+		Assert.equals("", group.text);
+		Assert.equals("", group.rawText);
+		group.setElements(list([]));
+		Assert.equals("", group.text);
+		group.setElements(null);
+		Assert.isNull(group.text);
+		Assert.isNull(group.rawText);
+
+		group.replaceElements(0, 0, null);
+		Assert.isNull(group.text);
+		group.replaceElements(0, 0, list([text(null)]));
+		Assert.isNull(group.text);
+		Assert.equals("", group.rawText);
+		group.replaceElements(0, 1, list([]));
+		Assert.equals("", group.text);
+		Assert.equals("", new GroupElement(list([group])).text);
+		group.replaceElements(0, 0, list([text("a")]));
+		group.groupElements(0, 0);
+		Assert.isNull(group.getElementAt(0).text);
+	}
+
 	public function test_getElementAt()
 	{
 		var group = make();
