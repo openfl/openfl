@@ -385,16 +385,17 @@ class TextComposer
 	}
 
 	// The soft hyphen that shows where a line ends after one, and after what does not show: the first where some stand together,
-	// and none where the line could end without them, as after a space, a hyphen or a zero width space
+	// and none where the line could end without them, as after a space, a hyphen or a zero width space, and before an ideograph
 	private function __findHyphen(atom:Int):Int
 	{
-		var paragraph = __paragraph;
+		var paragraph = __paragraph, next = atom + 1;
+		while (next < paragraph.atomCount && paragraph.isInvisibleAtom(next)) next++;
 		while (paragraph.atomJoins[atom] && paragraph.atomKinds[atom] == TextParagraph.TEXT) atom--;
 		if (paragraph.atomKinds[atom] != TextParagraph.SOFT_HYPHEN) return -1;
 		while (atom > 0 && paragraph.atomKinds[atom - 1] == TextParagraph.SOFT_HYPHEN) atom--;
 		if (atom == 0) return 0;
 		var units = paragraph.units.slice(paragraph.atomBegins[atom - 1], paragraph.atomBegins[atom]);
-		units.push(0x61);
+		units.push(next < paragraph.atomCount ? paragraph.units[paragraph.atomBegins[next]] : 0x61);
 		return TextBreaks.canBreakBefore(units, units.length - 1) ? -1 : atom;
 	}
 
