@@ -36,6 +36,7 @@ class Context3DShape
 			renderer.__pushMaskObject(shape);
 			// renderer.filterManager.pushObject (shape);
 
+			Context3DGraphics.setDrawnAsMask(graphics, false);
 			var tinted = !Context3DGraphics.isDrawnInHardware(graphics) && renderer.__updateTint(shape);
 			Context3DGraphics.render(graphics, renderer);
 
@@ -103,8 +104,6 @@ class Context3DShape
 
 		if (graphics != null)
 		{
-			// TODO: Support invisible shapes
-
 			GraphicsTint.clear(graphics);
 			Context3DGraphics.renderMask(graphics, renderer);
 
@@ -112,7 +111,8 @@ class Context3DShape
 			{
 				var context = renderer.__context3D;
 
-				var shader = renderer.__maskShader;
+				// A mask has whole pixels only, and those at its edges are in it when it covers half of them
+				var shader = shape.__drawableType == TEXT_FIELD ? renderer.__maskShader : renderer.__shapeMaskShader;
 				renderer.setShader(shader);
 				renderer.applyBitmapData(graphics.__bitmap, true);
 				renderer.applyMatrix(getMatrix(shape, graphics.__worldTransform, renderer));

@@ -149,6 +149,14 @@ class CairoRenderer extends DisplayObjectRenderer
 	{
 		cairo.save();
 
+		__clipToMask(mask);
+	}
+
+	@:noCompletion private function __clipToMask(mask:DisplayObject):Void
+	{
+		// A clipping layer in the range of another one is clipped by it as well
+		if (mask.__hasClippingLayer && mask.__mask != null) __clipToMask(mask.__mask);
+
 		applyMatrix(mask.__renderTransform, cairo);
 
 		cairo.newPath();

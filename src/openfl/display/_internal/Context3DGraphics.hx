@@ -1306,11 +1306,47 @@ class Context3DGraphics
 
 	public static function renderMask(graphics:Graphics, renderer:OpenGLRenderer):Void
 	{
-		// TODO: Support invisible shapes
+		// The letters of a text field are not in its commands
+		if (graphics.__owner.__drawableType == TEXT_FIELD)
+		{
+			maskRender = true;
+			render(graphics, renderer);
+			maskRender = false;
+			return;
+		}
+
+		// Like in Flash, a mask goes by the shape of its fills, however clear they are, and not by its lines
+		var commands = graphics.__commands;
+		var visible = graphics.__visible;
+
+		if (!graphics.__isDrawnAsMask || graphics.__softwareDirty || graphics.__hardwareDirty || graphics.__maskCommands == null)
+		{
+			graphics.__maskCommands = new DrawCommandBuffer();
+			graphics.__maskCommands.appendShape(commands);
+		}
+
+		setDrawnAsMask(graphics, true);
+		graphics.__commands = graphics.__maskCommands;
+		graphics.__visible = true;
 
 		maskRender = true;
 		render(graphics, renderer);
 		maskRender = false;
+
+		graphics.__commands = commands;
+		graphics.__visible = visible;
+	}
+
+	// What was drawn of a shape as a mask is not what is seen of it otherwise
+	public static function setDrawnAsMask(graphics:Graphics, value:Bool):Void
+	{
+		if (graphics.__isDrawnAsMask == value) return;
+
+		graphics.__isDrawnAsMask = value;
+		graphics.__softwareDirty = true;
+		graphics.__hardwareDirty = true;
+
+		if (!value) graphics.__maskCommands = null;
 	}
 
 	private static function resizeIndexBuffer(graphics:Graphics, isQuad:Bool, length:Int):Void

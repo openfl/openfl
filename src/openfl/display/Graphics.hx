@@ -80,6 +80,7 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __isCompatible:Null<Bool> = null;
 	// Whether the hardware renderer has drawn the commands themselves, and not `__bitmap`, which there may be as
 	// well for `draw()` on a BitmapData that is not in hardware
+	@:noCompletion private var __isDrawnAsMask:Bool;
 	@:noCompletion private var __isDrawnInHardware:Bool = false;
 	// see GraphicsTint: less than 0 while it is not known
 	@:noCompletion private var __layers:Int = -1;
@@ -118,6 +119,7 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __vertexBufferData:Float32Array;
 	@:noCompletion private var __vertexBufferDataUVT:Float32Array;
 	@:noCompletion private var __vertexBufferUVT:VertexBuffer3D;
+	@:noCompletion private var __maskCommands:DrawCommandBuffer;
 	@:noCompletion private var __visible:Bool;
 	// private var __cachedTexture:RenderTexture;
 	@:noCompletion private var __owner:DisplayObject;

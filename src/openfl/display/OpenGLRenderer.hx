@@ -8,6 +8,7 @@ import openfl.display._internal.Context3DDisplayObject;
 import openfl.display._internal.Context3DDisplayObjectContainer;
 import openfl.display._internal.Context3DGraphics;
 import openfl.display._internal.Context3DMaskShader;
+import openfl.display._internal.Context3DShapeMaskShader;
 import openfl.display._internal.Context3DSimpleButton;
 import openfl.display._internal.Context3DTextField;
 import openfl.display._internal.Context3DTilemap;
@@ -77,6 +78,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	@:noCompletion private static var __staticDefaultDisplayShader:DisplayObjectShader;
 	@:noCompletion private static var __staticDefaultGraphicsShader:GraphicsShader;
 	@:noCompletion private static var __staticMaskShader:Context3DMaskShader;
+	@:noCompletion private static var __staticShapeMaskShader:Context3DShapeMaskShader;
 
 	@:noCompletion private var __context3D:Context3D;
 	@:noCompletion private var __clipRects:Array<Rectangle>;
@@ -97,6 +99,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	// Whether this draws the front of a blendShader, where nothing is behind an object at first
 	@:noCompletion private var __isGroup:Bool;
 	@:noCompletion private var __maskShader:Context3DMaskShader;
+	@:noCompletion private var __shapeMaskShader:Context3DShapeMaskShader;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __matrix:#if lime Matrix4 #else Dynamic #end;
 	@:noCompletion private var __maskObjects:Array<DisplayObject>;
 	@:noCompletion private var __numClipRects:Int;
@@ -175,6 +178,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		if (__staticDefaultDisplayShader == null) __staticDefaultDisplayShader = new DisplayObjectShader();
 		if (__staticDefaultGraphicsShader == null) __staticDefaultGraphicsShader = new GraphicsShader();
 		if (__staticMaskShader == null) __staticMaskShader = new Context3DMaskShader();
+		if (__staticShapeMaskShader == null) __staticShapeMaskShader = new Context3DShapeMaskShader();
 
 		__defaultDisplayShader = __staticDefaultDisplayShader;
 		__defaultGraphicsShader = __staticDefaultGraphicsShader;
@@ -184,6 +188,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 		__scrollRectMasks = new ObjectPool<Shape>(function() return new Shape());
 		__maskShader = __staticMaskShader;
+		__shapeMaskShader = __staticShapeMaskShader;
 	}
 
 	/**
@@ -729,6 +734,8 @@ class OpenGLRenderer extends DisplayObjectRenderer
 			__context3D.setStencilActions();
 			__context3D.setStencilReferenceValue(0, 0, 0);
 		}
+
+		if (mask.__hasClippingLayer && mask.__mask != null) __popMask();
 	}
 
 	@:noCompletion private override function __popMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
@@ -770,6 +777,9 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __pushMask(mask:DisplayObject):Void
 	{
+		// A clipping layer in the range of another one is clipped by it as well
+		if (mask.__hasClippingLayer && mask.__mask != null) __pushMask(mask.__mask);
+
 		if (__stencilReference == 0)
 		{
 			__context3D.clear(0, 0, 0, 0, 0, 0, Context3DClearMask.STENCIL);
