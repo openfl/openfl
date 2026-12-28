@@ -12,6 +12,7 @@ class Tests
 		#end
 		runner.addCase(new GradientTypeTest());
 		runner.addCase(new GraphicsBitmapFillTest());
+		runner.addCase(new GraphicsDrawTest());
 		runner.addCase(new GraphicsEndFillTest());
 		runner.addCase(new GraphicsGradientFillTest());
 		runner.addCase(new GraphicsHitTestTest());
