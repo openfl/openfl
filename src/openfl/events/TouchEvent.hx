@@ -717,27 +717,27 @@ class TouchEvent extends Event
 		@param isTouchPointCanceled Indicates whether the touch was canceled by
 								   the device rather than ended by the user.
 	**/
-	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, touchPointID:Int = 0, isPrimaryTouchPoint:Bool = false, localX:Float = 0,
-			localY:Float = 0, sizeX:Float = 0, sizeY:Float = 0, pressure:Float = 0, relatedObject:InteractiveObject = null, ctrlKey:Bool = false,
-			altKey:Bool = false, shiftKey:Bool = false, commandKey:Bool = false, controlKey:Bool = false, timestamp:Float = 0,
-			touchIntent:TouchEventIntent = null, samples:ByteArray = null, isTouchPointCanceled:Bool = false)
+	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, touchPointID:Int = 0, isPrimaryTouchPoint:Bool = false,
+			localX:Null<Float> = null, localY:Null<Float> = null, sizeX:Null<Float> = null, sizeY:Null<Float> = null, pressure:Null<Float> = null,
+			relatedObject:InteractiveObject = null, ctrlKey:Bool = false, altKey:Bool = false, shiftKey:Bool = false, commandKey:Bool = false,
+			controlKey:Bool = false, timestamp:Null<Float> = null, touchIntent:TouchEventIntent = null, samples:ByteArray = null, isTouchPointCanceled:Bool = false)
 	{
 		super(type, bubbles, cancelable);
 
 		this.touchPointID = touchPointID;
 		this.isPrimaryTouchPoint = isPrimaryTouchPoint;
-		this.localX = localX;
-		this.localY = localY;
-		this.sizeX = sizeX;
-		this.sizeY = sizeY;
-		this.pressure = pressure;
+		this.localX = localX != null ? localX : Math.NaN;
+		this.localY = localY != null ? localY : Math.NaN;
+		this.sizeX = sizeX != null ? sizeX : Math.NaN;
+		this.sizeY = sizeY != null ? sizeY : Math.NaN;
+		this.pressure = pressure != null ? pressure : Math.NaN;
 		this.relatedObject = relatedObject;
 		this.ctrlKey = ctrlKey;
 		this.altKey = altKey;
 		this.shiftKey = shiftKey;
 		this.commandKey = commandKey;
 		this.controlKey = controlKey;
-		this.timestamp = timestamp;
+		this.timestamp = timestamp != null ? timestamp : Math.NaN;
 		this.isTouchPointCanceled = isTouchPointCanceled;
 		this.touchIntent = touchIntent != null ? touchIntent : TouchEventIntent.UNKNOWN;
 
@@ -863,18 +863,18 @@ class TouchEvent extends Event
 		bubbles = true;
 		touchPointID = 0;
 		isPrimaryTouchPoint = false;
-		localX = 0;
-		localY = 0;
-		sizeX = 0;
-		sizeY = 0;
-		pressure = 0;
+		localX = Math.NaN;
+		localY = Math.NaN;
+		sizeX = Math.NaN;
+		sizeY = Math.NaN;
+		pressure = Math.NaN;
 		relatedObject = null;
 		ctrlKey = false;
 		altKey = false;
 		shiftKey = false;
 		commandKey = false;
 		controlKey = false;
-		timestamp = 0;
+		timestamp = Math.NaN;
 		isTouchPointCanceled = false;
 
 		stageX = Math.NaN;
