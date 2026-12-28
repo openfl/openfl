@@ -83,11 +83,11 @@ class Matrix3D
 	/**
 		A Vector of 16 Numbers, where every four elements is a column of a 4x4 matrix.
 
-		An exception is thrown if the `rawData` property is set to a matrix that is not
-		invertible. The Matrix3D object must be invertible. If a non-invertible matrix is
-		needed, create a subclass of the Matrix3D object.
+		Setting `rawData` copies the numbers, so that later changes of the Vector do not
+		change the matrix. A Vector that does not have exactly 16 numbers, or `null`, is
+		ignored.
 	**/
-	public var rawData:Vector<Float>;
+	public var rawData(default, set):Vector<Float>;
 
 	// The display object whose transform this matrix is: Flash gives a matrix to no more than one
 	@:noCompletion private var __displayObject:DisplayObject;
@@ -112,7 +112,7 @@ class Matrix3D
 	{
 		if (v != null && v.length == 16)
 		{
-			rawData = v.concat();
+			rawData = v;
 		}
 		else
 		{
@@ -236,51 +236,7 @@ class Matrix3D
 	**/
 	public function appendRotation(degrees:Float, axis:Vector3D, pivotPoint:Vector3D = null):Void
 	{
-		var tx:Float, ty:Float, tz:Float;
-		tx = ty = tz = 0;
-
-		if (pivotPoint != null)
-		{
-			tx = pivotPoint.x;
-			ty = pivotPoint.y;
-			tz = pivotPoint.z;
-		}
-		var radian = degrees * Math.PI / 180;
-		var cos = Math.cos(radian);
-		var sin = Math.sin(radian);
-		var x = axis.x;
-		var y = axis.y;
-		var z = axis.z;
-		var x2 = x * x;
-		var y2 = y * y;
-		var z2 = z * z;
-		var ls = x2 + y2 + z2;
-		if (ls != 0)
-		{
-			var l = Math.sqrt(ls);
-			x /= l;
-			y /= l;
-			z /= l;
-			x2 /= ls;
-			y2 /= ls;
-			z2 /= ls;
-		}
-		var ccos = 1 - cos;
-		var m = new Matrix3D();
-		var d = m.rawData;
-		d[0] = x2 + (y2 + z2) * cos;
-		d[1] = x * y * ccos + z * sin;
-		d[2] = x * z * ccos - y * sin;
-		d[4] = x * y * ccos - z * sin;
-		d[5] = y2 + (x2 + z2) * cos;
-		d[6] = y * z * ccos + x * sin;
-		d[8] = x * z * ccos + y * sin;
-		d[9] = y * z * ccos - x * sin;
-		d[10] = z2 + (x2 + y2) * cos;
-		d[12] = (tx * (y2 + z2) - x * (ty * y + tz * z)) * ccos + (ty * z - tz * y) * sin;
-		d[13] = (ty * (x2 + z2) - y * (tx * x + tz * z)) * ccos + (tz * x - tx * z) * sin;
-		d[14] = (tz * (x2 + y2) - z * (tx * x + ty * y)) * ccos + (tx * y - ty * x) * sin;
-		this.append(m);
+		append(__getRotation(degrees, axis, pivotPoint));
 	}
 
 	/**
@@ -355,7 +311,7 @@ class Matrix3D
 	**/
 	public function clone():Matrix3D
 	{
-		return new Matrix3D(this.rawData.copy());
+		return new Matrix3D(rawData);
 	}
 
 	/**
@@ -442,7 +398,7 @@ class Matrix3D
 	**/
 	public function copyFrom(other:Matrix3D):Void
 	{
-		rawData = other.rawData.copy();
+		rawData = other.rawData;
 	}
 
 	/**
@@ -582,7 +538,7 @@ class Matrix3D
 	**/
 	public function copyToMatrix3D(other:Matrix3D):Void
 	{
-		other.rawData = rawData.copy();
+		other.rawData = rawData;
 	}
 
 	@SuppressWarnings("checkstyle:FieldDocComment")
@@ -1243,51 +1199,7 @@ class Matrix3D
 	**/
 	public function prependRotation(degrees:Float, axis:Vector3D, pivotPoint:Vector3D = null):Void
 	{
-		var tx:Float, ty:Float, tz:Float;
-		tx = ty = tz = 0;
-		if (pivotPoint != null)
-		{
-			tx = pivotPoint.x;
-			ty = pivotPoint.y;
-			tz = pivotPoint.z;
-		}
-		var radian = degrees * Math.PI / 180;
-		var cos = Math.cos(radian);
-		var sin = Math.sin(radian);
-		var x = axis.x;
-		var y = axis.y;
-		var z = axis.z;
-		var x2 = x * x;
-		var y2 = y * y;
-		var z2 = z * z;
-		var ls = x2 + y2 + z2;
-		if (ls != 0)
-		{
-			var l = Math.sqrt(ls);
-			x /= l;
-			y /= l;
-			z /= l;
-			x2 /= ls;
-			y2 /= ls;
-			z2 /= ls;
-		}
-		var ccos = 1 - cos;
-		var m = new Matrix3D();
-		var d = m.rawData;
-		d[0] = x2 + (y2 + z2) * cos;
-		d[1] = x * y * ccos + z * sin;
-		d[2] = x * z * ccos - y * sin;
-		d[4] = x * y * ccos - z * sin;
-		d[5] = y2 + (x2 + z2) * cos;
-		d[6] = y * z * ccos + x * sin;
-		d[8] = x * z * ccos + y * sin;
-		d[9] = y * z * ccos - x * sin;
-		d[10] = z2 + (x2 + y2) * cos;
-		d[12] = (tx * (y2 + z2) - x * (ty * y + tz * z)) * ccos + (ty * z - tz * y) * sin;
-		d[13] = (ty * (x2 + z2) - y * (tx * x + tz * z)) * ccos + (tz * x - tx * z) * sin;
-		d[14] = (tz * (x2 + y2) - z * (tx * x + ty * y)) * ccos + (tx * y - ty * x) * sin;
-
-		this.prepend(m);
+		prepend(__getRotation(degrees, axis, pivotPoint));
 	}
 
 	/**
@@ -1402,7 +1314,12 @@ class Matrix3D
 	**/
 	public function recompose(components:Vector<Vector3D>, orientationStyle:Orientation3D = EULER_ANGLES):Bool
 	{
-		if (components.length < 3 || components[2].x == 0 || components[2].y == 0 || components[2].z == 0)
+		if (components == null)
+		{
+			throw new TypeError("Error #2007: Parameter components must be non-null.", 2007);
+		}
+
+		if (components.length < 3 || components[0] == null || components[1] == null || components[2] == null)
 		{
 			return false;
 		}
@@ -1473,22 +1390,7 @@ class Matrix3D
 				rawData[15] = 1;
 		}
 
-		if (components[2].x == 0)
-		{
-			rawData[0] = 1e-15;
-		}
-
-		if (components[2].y == 0)
-		{
-			rawData[5] = 1e-15;
-		}
-
-		if (components[2].z == 0)
-		{
-			rawData[10] = 1e-15;
-		}
-
-		return !(components[2].x == 0 || components[2].y == 0 || components[2].y == 0);
+		return true;
 	}
 
 	/**
@@ -1619,6 +1521,72 @@ class Matrix3D
 		rawData[12] = oRawData[3];
 		rawData[13] = oRawData[7];
 		rawData[14] = oRawData[11];
+	}
+
+	// The rotation of appendRotation() and prependRotation()
+	@:noCompletion private static function __getRotation(degrees:Float, axis:Vector3D, pivotPoint:Vector3D):Matrix3D
+	{
+		if (axis == null)
+		{
+			throw new TypeError("Error #2007: Parameter axis must be non-null.", 2007);
+		}
+
+		var tx = 0.0, ty = 0.0, tz = 0.0;
+
+		if (pivotPoint != null)
+		{
+			tx = pivotPoint.x;
+			ty = pivotPoint.y;
+			tz = pivotPoint.z;
+		}
+
+		var radian = degrees * Math.PI / 180;
+		var cos = Math.cos(radian);
+		var sin = Math.sin(radian);
+		var ccos = 1 - cos;
+		var x = axis.x;
+		var y = axis.y;
+		var z = axis.z;
+		var x2 = x * x;
+		var y2 = y * y;
+		var z2 = z * z;
+		var ls = x2 + y2 + z2;
+		var m = new Matrix3D();
+		var d = m.rawData;
+
+		if (ls == 0)
+		{
+			// Only the part of the rotation that needs no axis is left, as Flash does it: a scale by the
+			// cosine around the pivot
+			d[0] = d[5] = d[10] = cos;
+			d[12] = tx * ccos;
+			d[13] = ty * ccos;
+			d[14] = tz * ccos;
+			return m;
+		}
+
+		var l = Math.sqrt(ls);
+		x /= l;
+		y /= l;
+		z /= l;
+		x2 /= ls;
+		y2 /= ls;
+		z2 /= ls;
+
+		d[0] = x2 + (y2 + z2) * cos;
+		d[1] = x * y * ccos + z * sin;
+		d[2] = x * z * ccos - y * sin;
+		d[4] = x * y * ccos - z * sin;
+		d[5] = y2 + (x2 + z2) * cos;
+		d[6] = y * z * ccos + x * sin;
+		d[8] = x * z * ccos + y * sin;
+		d[9] = y * z * ccos - x * sin;
+		d[10] = z2 + (x2 + y2) * cos;
+		d[12] = (tx * (y2 + z2) - x * (ty * y + tz * z)) * ccos + (ty * z - tz * y) * sin;
+		d[13] = (ty * (x2 + z2) - y * (tx * x + tz * z)) * ccos + (tz * x - tx * z) * sin;
+		d[14] = (tz * (x2 + y2) - z * (tx * x + ty * y)) * ccos + (tx * y - ty * x) * sin;
+
+		return m;
 	}
 
 	@:noCompletion private static function __getAxisRotation(x:Float, y:Float, z:Float, degrees:Float):Matrix3D
@@ -1926,6 +1894,14 @@ class Matrix3D
 	// Getters & Setters
 	private function get_determinant():Float
 	{
+		if (rawData[3] == 0 && rawData[7] == 0 && rawData[11] == 0)
+		{
+			// The translation has no part in it then, not even one that is infinite or not a number
+			return rawData[15] * (rawData[0] * (rawData[5] * rawData[10] - rawData[6] * rawData[9])
+				- rawData[4] * (rawData[1] * rawData[10] - rawData[2] * rawData[9])
+				+ rawData[8] * (rawData[1] * rawData[6] - rawData[2] * rawData[5]));
+		}
+
 		return 1 * ((rawData[0] * rawData[5] - rawData[4] * rawData[1]) * (rawData[10] * rawData[15] - rawData[14] * rawData[11])
 			- (rawData[0] * rawData[9] - rawData[8] * rawData[1]) * (rawData[6] * rawData[15] - rawData[14] * rawData[7])
 			+ (rawData[0] * rawData[13] - rawData[12] * rawData[1]) * (rawData[6] * rawData[11] - rawData[10] * rawData[7])
@@ -1946,6 +1922,16 @@ class Matrix3D
 		rawData[14] = val.z;
 		return val;
 	}
+	private function set_rawData(value:Vector<Float>):Vector<Float>
+	{
+		if (value != null && value.length == 16)
+		{
+			rawData = value.concat();
+		}
+
+		return value;
+	}
+
 }
 #else
 typedef Matrix3D = flash.geom.Matrix3D;
