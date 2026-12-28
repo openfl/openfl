@@ -324,6 +324,38 @@ class EastAsianJustifierTest extends Test
 		], "MS Gothic", false, 0.03);
 	}
 
+	// Nothing moves away from a graphic, but the marks beside it keep only the half that they fill, as beside a space.
+	// A soft hyphen that shows is as wide as a hyphen, and Flash does not look whether there is room for it
+	public function test_graphicsAndSoftHyphens():Void
+	{
+		if (!hasFont()) return;
+		LineCase.check([
+			"w200 last eastin|@MS+Gothic 20:\u4EBA\u4EBA\u4EBA|g20x20:|@MS+Gothic 20:\u4EBA\u4EBA\u4EBA" => "0 7 200 140 20 2.81 0 0 17.5 35 52.5 70 80 90 100 110 127.5 145 162.5 180 190 200 0 10 20 30 40 50 60",
+			"w200 last eastin|@MS+Gothic 20:\u4EBAx\u4EBA|g20x20:|@MS+Gothic 20:x\u4EBAx" => "0 7 200 130 20 2.81 0 0 21.25 42.5 47.5 52.5 73.75 95 105 115 120 125 157.5 190 195 200 0 10 20 30 40 50 60",
+			"w200 last eastin|@MS+Gothic 20:\u300C\u4EBA\u300D|g20x20:|@MS+Gothic 20:\u300C\u4EBA\u300D" => "0 7 200 100 20 2.81 0 0 17.5 35 57.5 80 85 90 100 110 127.5 145 167.5 190 195 200 0 10 20 30 40 50 60",
+			"w200 last eastin|@MS+Gothic 20:\u4EBA\u300C|g20x20:|@MS+Gothic 20:\u300D\u4EBA" => "0 5 200 100 20 2.81 0 0 10 20 55 90 100 110 145 180 190 200 0 10 20 30 40",
+			"w200 last eastin|@MS+Gothic 20:\u3001|g20x20:|@MS+Gothic 20:\u3002x" => "0 4 200 60 20 2.81 0 0 5 10 20 30 110 190 195 200 0 10 20 30",
+			"w200 last eastin|@MS+Gothic 20:\u30FB|g20x20:|@MS+Gothic 20:\u30FBx" => "0 4 200 55 20 2.81 0 0 5 10 20 30 110 190 195 200 0 10 20 30",
+			"w200 last eastin|@MS+Gothic 20:x |g20x20:|@MS+Gothic 20: x" => "0 5 200 60 20 2.81 0 0 5 10 15 20 30 40 115 190 195 200 0 10 20 30 40",
+			"w200 last eastin|g20x20:|g20x20:" => "0 2 40 40 20 0 0 0 10 20 30 40 0 10",
+			"w79 last eastin|@MS+Gothic 20:\u4EBA\u4EBA\u4EBA|g20x20:|@MS+Gothic 20:\u4EBA\u4EBA" => "0 3 79 60 17.19 2.81 0 0 14.75 29.5 44.25 59 69 79 0 10 20; 3 3 79 60 20 2.81 0 0 10 20 39.5 59 69 79 30 40 50",
+			"w115 all eastout|@MS+Gothic 20:\u4EBA\u3002\u3001\u4EBA|g30x20:|@MS+Gothic 20:\u3002\u4EBA\u4EBA" => "0 6 115 110 20 2.81 0 0 10 20 25 30 42.5 55 65 75 90 105 110 115 0 10 20 30 40 50; 6 2 40 40 17.19 2.81 0 0 10 20 30 40 60 70",
+			"w200 last eastin|@MS+Gothic 20 l3 r2:\u4EBA\u4EBA|g20x20 l3 r2:|@MS+Gothic 20 l3 r2:\u4EBA\u4EBA" => "0 5 200 120 20 2.81 0 0 31 62 74.5 87 99.5 112 144.5 177 188.5 200 0 10 20 30 40",
+			"w81 last eastin|@MS+Gothic 20:\u4EBA\u4EBA\u4EBA_\u4EBA\u4EBA" => "0 5 81 80 17.19 2.81 0 0 10.17 20.33 30.5 40.66 50.83 61 61 61 71 81 0 10 20 30 40; 5 1 20 20 17.19 2.81 0 0 10 20 50",
+			"w75 last eastin|@MS+Gothic 20:\u4EBAx_xxx" => "0 6 75 65 17.19 2.81 0 0 17.5 35 40 45 45 45 50 55 60 65 70 75 0 10 20 30 40 50",
+			"w69 last eastin|@MS+Gothic 20:\u4EBAx_xxx" => "0 6 69 65 17.19 2.81 0 0 14.5 29 34 39 39 39 44 49 54 59 64 69 0 10 20 30 40 50",
+			"w60 last eastin|@MS+Gothic 20:\u4EBAx_xxx" => "0 3 60 45 17.19 2.81 0 0 20 40 45 50 55 60 0 10 20; 3 3 30 30 17.19 2.81 0 0 5 10 15 20 25 30 30 40 50",
+			"w40 last eastin|@MS+Gothic 20:xxxx_xxx" => "0 5 50 50 17.19 2.81 0 0 5 10 15 20 25 30 35 40 45 50 0 10 20 30 40; 5 3 30 30 17.19 2.81 0 0 5 10 15 20 25 30 50 60 70",
+			"w65 all eastin|@MS+Gothic 20:xx xxx_xxx" => "0 7 70 70 17.19 2.81 0 0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 0 10 20 30 40 50 60; 7 3 30 30 17.19 2.81 0 0 5 10 15 20 25 30 70 80 90",
+			"w69 all eastin|@MS+Gothic 20 l3 r2:xx_xxx" => "0 3 40 40 17.19 2.81 0 0 6 12 19.5 27 33.5 40 0 10 20; 3 3 40 40 17.19 2.81 0 0 6 12 19.5 27 33.5 40 30 40 50",
+			"w75 last eastin|@MS+Gothic 20:\u4EBAx\u4EBA__\u4EBA" => "0 5 75 60 17.19 2.81 0 0 16.25 32.5 37.5 42.5 58.75 75 75 75 75 75 0 10 20 30 40; 5 1 20 20 17.19 2.81 0 0 10 20 50",
+			"w75 last eastin|@MS+Gothic 20:\u4EBA _\u4EBAx" => "0 5 75 65 17.19 2.81 0 0 10 20 25 30 30 30 47.5 65 70 75 0 10 20 30 40",
+			"w75 last eastin|@MS+Gothic 20:\u4EBA_ \u4EBAx" => "0 5 75 65 17.19 2.81 0 0 10 20 20 20 28.33 36.67 50.83 65 70 75 0 10 20 30 40",
+			"w75 last eastin|@MS+Gothic 20:\u4EBA=_\u4EBAx" => "0 5 75 55 17.19 2.81 0 0 10 20 20 20 20 20 42.5 65 70 75 0 10 20 30 40",
+			"w69 last eastin|@MS+Gothic 20:\u4EBA\u3002x_\u4EBAx" => "0 4 69 50 17.19 2.81 0 0 10 20 39.5 59 64 69 69 69 0 10 20 30; 4 2 69 35 17.19 2.81 0 0 29.5 59 64 69 40 50"
+		], "MS Gothic", false, 0.03);
+	}
+
 	/**
 		What does not show, as a zero width space, is not there for the space around the marks and letters beside it. One that is
 		no part of the letter before it stands there like an ideograph without a width.
