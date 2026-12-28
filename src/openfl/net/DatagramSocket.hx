@@ -101,8 +101,8 @@ class DatagramSocket extends EventDispatcher
 
 	@:noCompletion private var __udpSocket:UdpSocket;
 	@:noCompletion private var __isReceiving:Bool;
-	@:noCompletion private var __iBytes:Bytes = Bytes.alloc(4096);
-	@:noCompletion private var __buffer:ByteArray;
+	// Longer than any datagram
+	@:noCompletion private var __iBytes:Bytes = Bytes.alloc(65536);
 	@:noCompletion private var __localAddress:String;
 
 	/**
@@ -114,7 +114,6 @@ class DatagramSocket extends EventDispatcher
 		__udpSocket = new UdpSocket();
 		__isReceiving = false;
 		__udpSocket.setBlocking(false);
-		__buffer = new ByteArray();
 	}
 
 	/**
@@ -514,11 +513,11 @@ class DatagramSocket extends EventDispatcher
 				// Todo: Avoid new object creation
 				var address:Address = new Address();
 				var bytesReady = __udpSocket.readFrom(__iBytes, 0, __iBytes.length, address);
-				__buffer.writeBytes(__iBytes, 0, bytesReady);
-				__buffer.position = 0;
+				var data = new ByteArray();
+				data.writeBytes(__iBytes, 0, bytesReady);
+				data.position = 0;
 				dispatchEvent(new DatagramSocketDataEvent(DatagramSocketDataEvent.DATA, false, false, address.getHost().toString(), address.port,
-					__udpSocket.host().host.toString(), __udpSocket.host().port, __buffer));
-				__buffer.clear();
+					__udpSocket.host().host.toString(), __udpSocket.host().port, data));
 			}
 			catch (e:Error)
 			{

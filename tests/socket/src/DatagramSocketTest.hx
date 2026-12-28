@@ -81,6 +81,42 @@ class DatagramSocketTest extends Test
 		sockA.send(bytes, 0, 0, sockB.localAddress, sockB.localPort);
 	}
 
+	/**
+		Each event has data of its own, which a program may keep
+	**/
+	@:timeout(5000)
+	public function test_dataOfEachEvent(async:Async)
+	{
+		sockA = makeSocket();
+		sockB = makeSocket();
+
+		var kept:Array<ByteArray> = [];
+		sockB.addEventListener(DatagramSocketDataEvent.DATA, function(e:DatagramSocketDataEvent)
+		{
+			if (async.timedOut) return;
+
+			Assert.equals(0, e.data.position);
+			kept.push(e.data);
+			if (kept.length < 3) return;
+
+			Assert.equals(4, kept[0].length);
+			Assert.equals("PING", kept[0].toString());
+			Assert.equals(1, kept[1].length);
+			Assert.equals("2", kept[1].toString());
+			// More than the 4096 bytes that a socket took before
+			Assert.equals(9000, kept[2].length);
+			Assert.equals("yz", kept[2].toString().substr(8998));
+			async.done();
+		});
+
+		for (text in ["PING", "2", StringTools.rpad("", "x", 8998) + "yz"])
+		{
+			var bytes = new ByteArray();
+			bytes.writeUTFBytes(text);
+			sockA.send(bytes, 0, 0, sockB.localAddress, sockB.localPort);
+		}
+	}
+
 	@:timeout(4000)
 	public function test_bidirectionalEcho(async:Async)
 	{

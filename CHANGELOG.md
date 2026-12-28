@@ -215,6 +215,7 @@ Changelog
 - Fixed crash when `bytesAvailable` or `bytesPending` is read on a `Socket` that is not connected, and `listen()` on `ServerSocket` throwing an error of the system.
 - Fixed `ioError` of a `Socket` whose connection is refused coming only after the `timeout` of 20 seconds on Windows.
 - Fixed `new Socket()` not connecting to port 65535.
+- Fixed `data` of `DatagramSocketDataEvent` being emptied after the event, and datagrams of more than 4096 bytes being lost.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
