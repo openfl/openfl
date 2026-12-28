@@ -26,7 +26,7 @@ class Context3DShape
 {
 	public static function render(shape:DisplayObject, renderer:OpenGLRenderer):Void
 	{
-		if (!shape.__renderable || shape.__worldAlpha <= 0) return;
+		if (!shape.__renderable || !shape.__hasWorldAlpha()) return;
 
 		var graphics = shape.__graphics;
 

@@ -2375,10 +2375,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 					__worldVisibleChanged = (__worldVisible != worldVisible);
 					__worldVisible = worldVisible;
 				}
-				var worldAlpha = alpha * renderParent.__worldAlpha;
-				__worldAlphaChanged = (__worldAlpha != worldAlpha);
-				__worldAlpha = worldAlpha;
-
+				var worldAlpha = __getAlphaMultiplier() * renderParent.__worldAlpha;
 				if (__objectTransform != null)
 				{
 					__worldColorTransform.__copyFrom(__objectTransform.__colorTransform);
@@ -2388,6 +2385,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				{
 					__worldColorTransform.__copyFrom(renderParent.__worldColorTransform);
 				}
+				__updateWorldAlpha(worldAlpha);
 
 				if (__blendMode == null || __blendMode == NORMAL)
 				{
@@ -2419,15 +2417,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			}
 			else
 			{
-				__worldAlpha = alpha;
-
 				if (__supportDOM)
 				{
 					__worldVisibleChanged = (__worldVisible != __visible);
 					__worldVisible = __visible;
 				}
-				__worldAlphaChanged = (__worldAlpha != alpha);
-
 				if (__objectTransform != null)
 				{
 					__worldColorTransform.__copyFrom(__objectTransform.__colorTransform);
@@ -2436,6 +2430,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				{
 					__worldColorTransform.__identity();
 				}
+				__updateWorldAlpha(__getAlphaMultiplier());
 
 				__worldBlendMode = __blendMode;
 				__worldShader = __shader;
@@ -3181,7 +3176,35 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		else if (value < 0.0) value = 0.0;
 
 		if (value != __alpha && !cacheAsBitmap) __setRenderDirty();
+		if (__objectTransform != null) __objectTransform.__colorTransform.alphaMultiplier = value;
 		return __alpha = value;
+	}
+
+	// The alpha stops at 0 and 1, but not the alpha multiplier of a color transform
+	@:noCompletion private function __getAlphaMultiplier():Float
+	{
+		var value = alpha;
+		if (__objectTransform != null)
+		{
+			var multiplier = __objectTransform.__colorTransform.alphaMultiplier;
+			if ((multiplier < 0 && value == 0) || (multiplier > 1 && value == 1)) return multiplier;
+		}
+		return value;
+	}
+
+	// Whether something of it may be seen: an alpha offset is added after the alpha
+	@:noCompletion private inline function __hasWorldAlpha():Bool
+	{
+		return __worldAlpha > 0 || __worldColorTransform.alphaOffset > 0;
+	}
+
+	@:noCompletion private function __updateWorldAlpha(value:Float):Void
+	{
+		// not nothing with an alpha offset, as the renderers divide by the alpha of a parent to go without it
+		if (value == 0 && __worldColorTransform.alphaOffset != 0) value = 0.000001;
+		__worldAlphaChanged = (__worldAlpha != value);
+		__worldAlpha = value;
+		__worldColorTransform.alphaMultiplier = value;
 	}
 
 	@:noCompletion private function get_blendMode():BlendMode

@@ -14,7 +14,7 @@ class CairoDisplayObjectContainer
 		#if lime_cairo
 		displayObjectContainer.__cleanupRemovedChildren();
 
-		if (!displayObjectContainer.__renderable || displayObjectContainer.__worldAlpha <= 0) return;
+		if (!displayObjectContainer.__renderable || !displayObjectContainer.__hasWorldAlpha()) return;
 
 		CairoDisplayObject.renderDrawable(displayObjectContainer, renderer);
 

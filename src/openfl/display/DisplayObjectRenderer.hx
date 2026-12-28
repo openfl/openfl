@@ -331,8 +331,13 @@ class DisplayObjectRenderer extends EventDispatcher
 
 		var colorTransform = ColorTransform.__pool.get();
 		colorTransform.__copyFrom(displayObject.__worldColorTransform);
-		if (renderer.__worldColorTransform != null) colorTransform.__combine(renderer.__worldColorTransform);
+		if (renderer.__worldColorTransform != null) colorTransform.__combineInverse(renderer.__worldColorTransform);
 		var updated = false;
+
+		// With an offset, or a multiplier of more than 1, the alpha can't be left for when the cache is drawn
+		var alpha = renderer.__getAlpha(displayObject.__worldAlpha);
+		var hasAlphaTransform = colorTransform.alphaOffset != 0 || alpha > 1.0001;
+		colorTransform.alphaMultiplier = hasAlphaTransform ? alpha : 1;
 
 		// The renderers that draw 3D with affine transforms only draw a tilemap in 3D through its cache bitmap
 		var in3D = displayObject.__renderTransform3D != null && renderer.__type != DOM;
@@ -368,7 +373,7 @@ class DisplayObjectRenderer extends EventDispatcher
 		if (cacheAsBitmap
 			|| tilemapIn3D
 			|| (renderer.__type != OPENGL
-				&& !colorTransform.__isDefault(true) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
+				&& !colorTransform.__isDefault(false) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
 					|| (renderer.__type == OPENGL && displayObject.scale9Grid != null) #end))
 		{
 			var rect:Rectangle = null;
@@ -381,7 +386,7 @@ class DisplayObjectRenderer extends EventDispatcher
 				|| displayObject.opaqueBackground != displayObject.__cacheBitmapBackground);
 			var softwareDirty = needRender
 				|| (displayObject.__graphics != null && displayObject.__graphics.__softwareDirty)
-				|| !displayObject.__cacheBitmapColorTransform.__equals(colorTransform, true);
+				|| !displayObject.__cacheBitmapColorTransform.__equals(colorTransform, false);
 			var hardwareDirty = needRender || (displayObject.__graphics != null && displayObject.__graphics.__hardwareDirty);
 
 			var renderType = renderer.__type;
@@ -667,7 +672,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 			displayObject.__cacheBitmap.smoothing = renderer.__allowSmoothing;
 			displayObject.__cacheBitmap.__renderable = displayObject.__renderable;
-			displayObject.__cacheBitmap.__worldAlpha = displayObject.__worldAlpha;
+			displayObject.__cacheBitmap.__worldAlpha = hasAlphaTransform ? 1 / renderer.__worldAlpha : displayObject.__worldAlpha;
 			displayObject.__cacheBitmap.__worldBlendMode = displayObject.__worldBlendMode;
 			displayObject.__cacheBitmap.__worldShader = displayObject.__worldShader;
 			// displayObject.__cacheBitmap.__scrollRect = displayObject.__scrollRect;
@@ -740,7 +745,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				displayObject.__cacheBitmapRenderer.__pixelRatio = pixelRatio;
 
-				displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(colorTransform);
+				displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
 				displayObject.__cacheBitmapRenderer.__worldColorTransform.__invert();
 
 				displayObject.__isCacheBitmapRender = true;
@@ -763,6 +768,9 @@ class DisplayObjectRenderer extends EventDispatcher
 					parentRenderer.__suspendClipAndMask();
 					childRenderer.__copyShader(parentRenderer);
 					// childRenderer.__copyState (parentRenderer);
+
+					// drawn with all of the color transform
+					if (hasAlphaTransform) childRenderer.__worldAlpha = 1;
 
 					displayObject.__cacheBitmapData.__setUVRect(context, 0, 0, filterWidth, filterHeight);
 					childRenderer.__setRenderTarget(displayObject.__cacheBitmapData);
@@ -1021,9 +1029,8 @@ class DisplayObjectRenderer extends EventDispatcher
 
 					displayObject.__cacheBitmapColorTransform.__copyFrom(colorTransform);
 
-					if (!displayObject.__cacheBitmapColorTransform.__isDefault(true))
+					if (!colorTransform.__isDefault(false))
 					{
-						displayObject.__cacheBitmapColorTransform.alphaMultiplier = 1;
 						displayObject.__cacheBitmapData.colorTransform(displayObject.__cacheBitmapData.rect, displayObject.__cacheBitmapColorTransform);
 					}
 				}

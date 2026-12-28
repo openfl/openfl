@@ -53,7 +53,7 @@ class Context3DTilemap
 
 	public static function buildBuffer(tilemap:Tilemap, renderer:OpenGLRenderer):Void
 	{
-		if (!tilemap.__renderable || tilemap.__group.__tiles.length == 0 || tilemap.__worldAlpha <= 0)
+		if (!tilemap.__renderable || tilemap.__group.__tiles.length == 0 || !tilemap.__hasWorldAlpha())
 		{
 			// TODO: Use dirty to perform sparse update of buffers?
 			// This is required here because `openfl.display.Tilemap` sets dirty on enter_frame
@@ -413,7 +413,7 @@ class Context3DTilemap
 
 	public static function render(tilemap:Tilemap, renderer:OpenGLRenderer):Void
 	{
-		if (!tilemap.__renderable || tilemap.__worldAlpha <= 0) return;
+		if (!tilemap.__renderable || !tilemap.__hasWorldAlpha()) return;
 
 		context = renderer.__context3D;
 

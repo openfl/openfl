@@ -7,7 +7,7 @@ class CanvasSimpleButton
 {
 	public static function renderDrawable(simpleButton:SimpleButton, renderer:CanvasRenderer):Void
 	{
-		if (!simpleButton.__renderable || simpleButton.__worldAlpha <= 0 || simpleButton.__currentState == null) return;
+		if (!simpleButton.__renderable || !simpleButton.__hasWorldAlpha() || simpleButton.__currentState == null) return;
 
 		#if !neko
 		renderer.__updateCacheBitmap(simpleButton, false);

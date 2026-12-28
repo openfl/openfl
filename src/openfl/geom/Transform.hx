@@ -208,6 +208,7 @@ class Transform
 
 		// Without an object it is the transform of one of its own, where Flash throws an error
 		__displayObject = displayObject != null ? displayObject : new DisplayObject();
+		__colorTransform.alphaMultiplier = __displayObject.__alpha;
 	}
 
 	/**
@@ -259,12 +260,9 @@ class Transform
 		// TODO: Move this to DisplayObject?
 		if (!__colorTransform.__equals(value, false))
 		{
+			__displayObject.alpha = value.alphaMultiplier;
+			// after the alpha, which can't be less than 0 or more than 1
 			__colorTransform.__copyFrom(value);
-
-			if (value != null)
-			{
-				__displayObject.alpha = value.alphaMultiplier;
-			}
 
 			__displayObject.__setRenderDirty();
 		}
