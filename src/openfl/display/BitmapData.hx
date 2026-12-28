@@ -2368,11 +2368,8 @@ class BitmapData implements IBitmapDrawable
 		#if lime
 		if (!readable) return new Rectangle(0, 0, width, height);
 
-		if (!transparent || ((mask >> 24) & 0xFF) > 0)
-		{
-			var color = (color : ARGB);
-			if (color.a == 0) color = 0;
-		}
+		// Pixels are kept premultiplied, where a color without alpha is always 0
+		if (transparent && ((color >> 24) & 0xFF) == 0) color = 0;
 
 		var rect = image.getColorBoundsRect(mask, color, findColor, ARGB32);
 		return new Rectangle(rect.x, rect.y, rect.width, rect.height);
