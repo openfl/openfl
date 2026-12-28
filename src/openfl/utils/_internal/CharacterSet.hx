@@ -116,6 +116,26 @@ import sys.io.Process;
 	}
 
 	/**
+		Reads a text of UTF-16 up to its end, zeros too, as `ByteArray.toString()`
+		does.
+	**/
+	public static function decodeUTF16(bytes:Bytes, start:Int, end:Int, bigEndian:Bool):String
+	{
+		return __decodeUTF16(bytes, start, end - ((end - start) & 1), bigEndian ? 1 : 0, true);
+	}
+
+	/**
+		Leaves out the mark at the start of a text that says what it is written in
+		(U+FEFF), as Flash does.
+	**/
+	public static function withoutMark(text:String):String
+	{
+		// strings are UTF-8 bytes on Neko
+		if (StringTools.fastCodeAt(text, 0) != #if neko 0xEF #else 0xFEFF #end) return text;
+		return StringTools.startsWith(text, "\uFEFF") ? text.substr("\uFEFF".length) : text;
+	}
+
+	/**
 		How many of the bytes AIR takes as read. It leaves the last one if there is
 		half a character of UTF-16.
 	**/
@@ -471,14 +491,14 @@ import sys.io.Process;
 		}
 	}
 
-	@:noCompletion private static function __decodeUTF16(bytes:Bytes, start:Int, end:Int, high:Int):String
+	@:noCompletion private static function __decodeUTF16(bytes:Bytes, start:Int, end:Int, high:Int, whole:Bool = false):String
 	{
 		var result = new StringBuf();
 		while (start < end)
 		{
 			var code = bytes.get(start + 1 - high) << 8 | bytes.get(start + high);
 			start += 2;
-			if (code == 0) break;
+			if (code == 0 && !whole) break;
 
 			if (code >= 0xD800 && code < 0xDC00 && start < end)
 			{

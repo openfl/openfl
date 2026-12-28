@@ -1718,9 +1718,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		#if (js || hl)
 		// As in Flash, the text ends at a zero byte. Other targets have always kept what follows
 		var end = text.indexOf("\x00");
-		if (end != -1) return text.substr(0, end);
+		if (end != -1) text = text.substr(0, end);
 		#end
-		return text;
+		return CharacterSet.withoutMark(text);
 	}
 
 	@:noCompletion private function __readText(length:Int):String
@@ -1778,6 +1778,17 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		return result;
 	}
 	#end
+
+	override public function toString():String
+	{
+		// As in Flash, a mark at the start says that the text is written in UTF-16, or in UTF-8
+		if (__length > 2)
+		{
+			var mark = get(0) << 8 | get(1);
+			if (mark == 0xFFFE || mark == 0xFEFF) return CharacterSet.decodeUTF16(this, 2, __length, mark == 0xFEFF);
+		}
+		return CharacterSet.withoutMark(#if js __decodeUTF8(0, __length) #else __getUTFString(0, __length) #end);
+	}
 
 	public function uncompress(algorithm:CompressionAlgorithm = ZLIB):Void
 	{

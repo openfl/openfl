@@ -1871,6 +1871,52 @@ class ByteArrayTest extends Test
 		}
 	}
 
+	public function test_mark()
+	{
+		// The mark that says a text is UTF-8 is no part of it, but only the first
+		Assert.equals("A", bytesOf([0xEF, 0xBB, 0xBF, 0x41]).readUTFBytes(4));
+		Assert.equals("\uFEFFA", bytesOf([0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF, 0x41]).readUTFBytes(7));
+		Assert.equals("A\uFEFF", bytesOf([0x41, 0xEF, 0xBB, 0xBF]).readUTFBytes(4));
+		Assert.equals("", bytesOf([0xEF, 0xBB, 0xBF]).readUTFBytes(3));
+		var byteArray = bytesOf([0, 4, 0xEF, 0xBB, 0xBF, 0x41]);
+		byteArray.endian = BIG_ENDIAN;
+		Assert.equals("A", byteArray.readUTF());
+		Assert.equals(6, byteArray.position);
+		// readMultiByte() keeps it
+		Assert.equals("\uFEFFA", bytesOf([0xEF, 0xBB, 0xBF, 0x41]).readMultiByte(4, "utf-8"));
+	}
+
+	public function test_toString()
+	{
+		Assert.equals("", new ByteArray().toString());
+		var byteArray = bytesOf([0x41, 0xC3, 0xA9]);
+		byteArray.position = 2;
+		Assert.equals("A\u00E9", byteArray.toString());
+		Assert.equals(2, byteArray.position);
+		Assert.equals("A\u00E9", Std.string(byteArray));
+
+		// After a mark it is UTF-8, or UTF-16 in either order of bytes
+		Assert.equals("A", bytesOf([0xEF, 0xBB, 0xBF, 0x41]).toString());
+		Assert.equals("A\u0416", bytesOf([0xFF, 0xFE, 0x41, 0, 0x16, 0x04]).toString());
+		Assert.equals("A\u0416", bytesOf([0xFE, 0xFF, 0, 0x41, 0x04, 0x16]).toString());
+		Assert.equals("\u{1F600}", bytesOf([0xFF, 0xFE, 0x3D, 0xD8, 0, 0xDE]).toString());
+		Assert.equals("\uFEFFA", bytesOf([0xFF, 0xFE, 0xFF, 0xFE, 0x41, 0]).toString());
+		// without a byte that is left at the end
+		Assert.equals("A", bytesOf([0xFE, 0xFF, 0, 0x41, 0x42]).toString());
+		Assert.equals("", bytesOf([0xFF, 0xFE, 0x41]).toString());
+
+		#if !hl
+		// Zeros are kept, unlike in readUTFBytes()
+		Assert.equals(3, bytesOf([0x41, 0, 0x42]).toString().length);
+		Assert.equals(3, bytesOf([0xFF, 0xFE, 0x41, 0, 0, 0, 0x42, 0]).toString().length);
+		#end
+		#if !neko
+		// Neko's strings hold the bytes themselves
+		Assert.equals("\u00FF\u00FE", bytesOf([0xFF, 0xFE]).toString());
+		Assert.equals("A\u00E9B", bytesOf([0x41, 0xE9, 0x42]).toString());
+		#end
+	}
+
 	public function test_readUTFBytes_end()
 	{
 		var byteArray = new ByteArray();
