@@ -51,14 +51,23 @@ import openfl.text.engine._internal.EngineError;
 		@param endIndex   The index after the last one that is replaced.
 		@param newText    The new text.
 
-		@throws RangeError An index is below 0 or above the length of the text (#2006).
+		@throws RangeError An index is below 0 or above the length of the text (#2006), unless
+		                   nothing is replaced with nothing.
 	**/
 	public function replaceText(beginIndex:Int, endIndex:Int, newText:String):Void
 	{
+		var isNothing = beginIndex == endIndex && (newText == null || newText == "");
+		if (isNothing && __text != null) return;
+
 		var length = __rawLength();
 		if (beginIndex < 0 || beginIndex > length || endIndex < 0 || endIndex > length) throw EngineError.index();
+		if (isNothing)
+		{
+			// an element without a text has an empty one then
+			__text = newText;
+			return;
+		}
 		if (newText == null) newText = "";
-		if (beginIndex == endIndex && newText == "") return;
 
 		var old = __text == null ? "" : __text;
 		__text = old.substr(0, beginIndex) + newText + old.substr(endIndex);
