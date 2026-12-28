@@ -3052,54 +3052,58 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable) return;
 
-		// Seeded Random Number Generator
-		var rand:Void->Int =
-			{
-				function func():Int
-				{
-					randomSeed = randomSeed * 1103515245 + 12345;
-					return Std.int(Math.abs(randomSeed / 65536)) % 32768;
-				}
-			};
-		rand();
+		// a number that is no color is the largest one
+		if (low < 0 || low > 255) low = 255;
+		if (high < 0 || high > 255) high = 255;
+		var range = high > low ? high - low + 1 : 1;
 
-		// Range of values to value to.
-		var range:Int = high - low;
+		var redChannel = (channelOptions & BitmapDataChannel.RED) != 0;
+		var greenChannel = (channelOptions & BitmapDataChannel.GREEN) != 0;
+		var blueChannel = (channelOptions & BitmapDataChannel.BLUE) != 0;
+		var alphaChannel = transparent && (channelOptions & BitmapDataChannel.ALPHA) != 0;
 
-		var redChannel:Bool = ((channelOptions & (1 << 0)) >> 0) == 1;
-		var greenChannel:Bool = ((channelOptions & (1 << 1)) >> 1) == 1;
-		var blueChannel:Bool = ((channelOptions & (1 << 2)) >> 2) == 1;
-		var alphaChannel:Bool = ((channelOptions & (1 << 3)) >> 3) == 1;
+		var seed = PerlinNoise.firstSeed(randomSeed);
 
 		for (y in 0...height)
 		{
 			for (x in 0...width)
 			{
-				// Default channel colours if all channel options are false.
-				var red:Int = 0;
-				var blue:Int = 0;
-				var green:Int = 0;
-				var alpha:Int = 255;
+				var red = 0;
+				var green = 0;
+				var blue = 0;
+				var alpha = 255;
 
 				if (grayScale)
 				{
-					red = green = blue = low + (rand() % range);
-					alpha = 255;
+					seed = PerlinNoise.nextSeed(seed);
+					red = green = blue = low + seed % range;
 				}
 				else
 				{
-					if (redChannel) red = low + (rand() % range);
-					if (greenChannel) green = low + (rand() % range);
-					if (blueChannel) blue = low + (rand() % range);
-					if (alphaChannel) alpha = low + (rand() % range);
+					if (redChannel)
+					{
+						seed = PerlinNoise.nextSeed(seed);
+						red = low + seed % range;
+					}
+					if (greenChannel)
+					{
+						seed = PerlinNoise.nextSeed(seed);
+						green = low + seed % range;
+					}
+					if (blueChannel)
+					{
+						seed = PerlinNoise.nextSeed(seed);
+						blue = low + seed % range;
+					}
 				}
 
-				var rgb:Int = alpha;
-				rgb = (rgb << 8) + red;
-				rgb = (rgb << 8) + green;
-				rgb = (rgb << 8) + blue;
+				if (alphaChannel)
+				{
+					seed = PerlinNoise.nextSeed(seed);
+					alpha = low + seed % range;
+				}
 
-				setPixel32(x, y, rgb);
+				setPixel32(x, y, (alpha << 24) | (red << 16) | (green << 8) | blue);
 			}
 		}
 	}

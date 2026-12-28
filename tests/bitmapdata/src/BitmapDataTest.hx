@@ -1286,14 +1286,38 @@ class BitmapDataTest extends Test
 		return rows.join("\n");
 	}
 
+	private static function getNoise(randomSeed:Int, low:Int = 0, high:Int = 255, channelOptions:Int = 7, grayScale:Bool = false, transparent:Bool = true):String
+	{
+		var bitmapData = new BitmapData(4, 1, transparent, 0);
+		bitmapData.noise(randomSeed, low, high, channelOptions, grayScale);
+		return getColors(bitmapData);
+	}
+
 	public function test_noise()
 	{
-		// TODO: Confirm functionality
+		Assert.equals("ffa7f1d9 ff2a82c8 ffd8fe43 ff4d9855", getNoise(1));
 
-		var bitmapData = new BitmapData(100, 100);
-		var exists = bitmapData.noise;
+		// the smallest and the largest seeds
+		Assert.equals("ffa7f1d9 ff2a82c8 ffd8fe43 ff4d9855", getNoise(0));
+		Assert.equals("ff4ee2b3 ff540590 ffb0fd87 ff9b30ab", getNoise(-1));
+		Assert.equals("ff4ee2b3 ff540590 ffb0fd87 ff9b30ab", getNoise(2));
+		Assert.equals("ff580e26 ffd57d37 ff2701bc ffb267aa", getNoise(2147483647));
+		Assert.equals("fff5d38d ff7f8758 ff88fccb ffe9c900", getNoise(0x80000000));
 
-		Assert.notNull(exists);
+		// the channels
+		Assert.equals("ffa70000 fff10000 ffd90000 ff2a0000", getNoise(1, 0, 255, 1));
+		Assert.equals("ffa7f100 ffd92a00 ff82c800 ffd8fe00", getNoise(1, 0, 255, 3));
+		Assert.equals("ff000000 ff000000 ff000000 ff000000", getNoise(1, 0, 255, 0));
+		Assert.equals("a7000000 f1000000 d9000000 2a000000", getNoise(1, 0, 255, 8));
+		Assert.equals("ffa7a7a7 fff1f1f1 ffd9d9d9 ff2a2a2a", getNoise(1, 0, 255, 7, true));
+		Assert.equals("ffa7f1d9 ff2a82c8 ffd8fe43 ff4d9855", getNoise(1, 0, 255, 15, false, false));
+
+		// high is one of the values
+		Assert.equals("ff140b0a ff10120d ff0c0a13 ff0e1010", getNoise(1, 10, 20));
+		Assert.equals("ff010101 ff000000 ff000001 ff010001", getNoise(1, 0, 1));
+		Assert.equals("ff050505 ff050505 ff050505 ff050505", getNoise(1, 5, 5));
+		Assert.equals("ff141414 ff141414 ff141414 ff141414", getNoise(1, 20, 10));
+		Assert.equals("ffa7f1d9 ff2a82c8 ffd8fe43 ff4d9855", getNoise(1, 0, 256));
 	}
 
 	#if neko
