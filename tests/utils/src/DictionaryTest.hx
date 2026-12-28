@@ -446,6 +446,26 @@ class DictionaryTest extends Test
 		Assert.isFalse(dictionary.exists(true));
 	}
 
+	public function test_NaN_as_key()
+	{
+		var dictionary = new Dictionary<Float, String>();
+		Assert.isFalse(dictionary.exists(Math.NaN));
+		dictionary[Math.NaN] = "NaN";
+		dictionary[2.5] = "b";
+		dictionary[1.5] = "a";
+		dictionary[3] = "c";
+		Assert.equals("NaN a b c", [dictionary[Math.NaN], dictionary[1.5], dictionary[2.5], dictionary[3]].join(" "));
+		dictionary[Math.NaN] = "again";
+		Assert.equals("again a b c", [dictionary[Math.NaN], dictionary[1.5], dictionary[2.5], dictionary[3]].join(" "));
+		var count = 0;
+		for (key in dictionary) count++;
+		Assert.equals(4, count);
+		Assert.isFalse(dictionary.exists(1.75));
+		Assert.isTrue(dictionary.remove(Math.NaN));
+		Assert.isFalse(dictionary.exists(Math.NaN));
+		Assert.isTrue(dictionary.exists(3));
+	}
+
 	public function test_anyKey_functions_iteration()
 	{
 		var key = new DictionaryTestKey();

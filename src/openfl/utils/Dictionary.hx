@@ -625,13 +625,22 @@ abstract Dictionary<K, V>(IMap<K, V>)
 		insertSorted(key, value);
 	}
 
+	// NaN is no less and no more than another key, so it comes last, behind those that are sorted
+	@:noCompletion private function getSortedLength():Int
+	{
+		var len = floatKeys.length;
+		return len > 0 && Math.isNaN(floatKeys[len - 1]) ? len - 1 : len;
+	}
+
 	/**
 		Binary search through floatKeys array, which is sorted, to find an index of a given key. If the array
 		doesn't contain such key -1 is returned.
 	**/
 	@:noCompletion private function indexOf(key:K):Int
 	{
-		var len:Int = floatKeys.length;
+		var len:Int = getSortedLength();
+		if (Math.isNaN(key)) return len < floatKeys.length ? len : -1;
+
 		var startIndex:Int = 0;
 		var endIndex:Int = len - 1;
 
@@ -676,14 +685,21 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	**/
 	@:noCompletion private function insertSorted(key:K, value:V):Void
 	{
-		var len:Int = floatKeys.length;
+		var len:Int = getSortedLength();
+		if (Math.isNaN(key))
+		{
+			floatKeys[len] = key;
+			values[len] = value;
+			return;
+		}
+
 		var startIndex:Int = 0;
 		var endIndex:Int = len - 1;
 
 		if (len == 0)
 		{
-			floatKeys.push(key);
-			values.push(value);
+			floatKeys.insert(0, key);
+			values.insert(0, value);
 			return;
 		}
 
