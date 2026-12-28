@@ -27,6 +27,8 @@ class BitmapFilter
 	@:noCompletion private var __bottomExtension:Int;
 	// Whether __applyFilter() draws the object too. If not, the object is drawn over the result.
 	@:noCompletion private var __drawsObject:Bool;
+	// The part of what __applyFilter() gets that is of BitmapData.applyFilter()'s source, or null if all of it is
+	@:noCompletion private var __filledRect:Rectangle;
 	@:noCompletion private var __leftExtension:Int;
 	@:noCompletion private var __needSecondBitmapData:Bool;
 	@:noCompletion private var __numShaderPasses:Int;

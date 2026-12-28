@@ -435,7 +435,9 @@ class BitmapData implements IBitmapDrawable
 		part.copyPixels(sourceBitmapData, inside, new Point(inside.x - x + left, inside.y - y + top));
 
 		var original = filter.__preserveObject && !filter.__drawsObject ? part.clone() : null;
+		filter.__filledRect = new Rectangle(inside.x - x + left, inside.y - y + top, inside.width, inside.height);
 		var result = filter.__applyFilter(new BitmapData(part.width, part.height, true, 0), part, part.rect, new Point());
+		filter.__filledRect = null;
 
 		// a filter that only has a shader
 		if (result == part) return;

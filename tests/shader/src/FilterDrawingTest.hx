@@ -6,6 +6,7 @@ import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
+import openfl.filters.ConvolutionFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.filters.GradientBevelFilter;
@@ -150,6 +151,49 @@ class FilterDrawingTest extends Test
 		check("00000000 ffff0000 ffff0000 ffff0000 7fffff00 7fffff00 00000000", filter);
 	}
 
+	public function test_convolution()
+	{
+		if (TestDrawing.skip()) return;
+
+		// AIR 32 gives these pixels
+		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", new ConvolutionFilter());
+		check("00000000 ff7f0000 ff7f0000 ff7f0000 00000000 00000000 00000000", new ConvolutionFilter(1, 1, [0.5]));
+		// AIR draws 1 or 2 more pixels at each side of these
+		check("- ffff3333 ffff3333 ffff3333", new ConvolutionFilter(3, 3, [0, 0, 0, 0, 1, 0, 0, 0, 0], 1, 51));
+		check("- ff723333 ff723333 ff723333", new ConvolutionFilter(5, 5, [for (i in 0...25) i == 12 ? 0.25 : 0], 1, 51));
+	}
+
+	public function test_placesOfConvolution()
+	{
+		if (TestDrawing.skip()) return;
+
+		// The square is blue from 8 to 10. Each filter moves that
+		checkBlue(9, new ConvolutionFilter(3, 1, [1, 0, 0]));
+		checkBlue(7, new ConvolutionFilter(3, 3, [0, 0, 0, 0, 0, 1, 0, 0, 0]));
+		checkBlue(9, new ConvolutionFilter(2, 1, [1, 0]));
+		checkBlue(8, new ConvolutionFilter(2, 1, [0, 1]));
+		checkBlue(10, new ConvolutionFilter(5, 1, [1, 0, 0, 0, 0]));
+		checkBlue(5, new ConvolutionFilter(7, 5, [for (i in 0...35) i == 20 ? 1 : 0]));
+		checkBlue(9, new ConvolutionFilter(4, 1, [0, 1, 0, 0]));
+	}
+
+	private static function checkBlue(first:Int, filter:BitmapFilter, ?pos:haxe.PosInfos):Void
+	{
+		var container = new Sprite();
+		var square = createSquare(0, 0, 20, 0xFF0000);
+		square.graphics.beginFill(0x0000FF);
+		square.graphics.drawRect(8, 0, 2, 20);
+		square.filters = [filter];
+		container.addChild(square);
+
+		var bitmapData = TestDrawing.draw(container, 40, 40);
+
+		for (x in 4...16)
+		{
+			TestDrawing.equalPixels(x == first || x == first + 1 ? "ff0000ff" : "ffff0000", bitmapData, x, 10, false, 1.5, pos);
+		}
+	}
+
 	private static function check(expected:String, filter:BitmapFilter, ?pos:haxe.PosInfos):Void
 	{
 		var container = new Sprite();
@@ -161,6 +205,7 @@ class FilterDrawingTest extends Test
 		var pixels = expected.split(" ");
 		for (i in 0...pixels.length)
 		{
+			if (pixels[i] == "-") continue;
 			TestDrawing.equalPixels(pixels[i], bitmapData, places[i], places[i], false, 1.5, pos);
 		}
 	}
