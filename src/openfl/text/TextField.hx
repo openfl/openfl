@@ -3,6 +3,7 @@ package openfl.text;
 #if !flash
 import haxe.Timer;
 import openfl.text._internal.HTMLParser;
+import openfl.text._internal.HTMLWriter;
 import openfl.text._internal.RichText;
 import openfl.text._internal.TextEngine;
 import openfl.text._internal.TextFormatRange;
@@ -2524,6 +2525,7 @@ class TextField extends InteractiveObject
 		}
 
 		__updateText(__text.substring(0, beginIndex) + newText + __text.substring(endIndex));
+		__htmlText = null;
 
 		var offset = newText.length - (endIndex - beginIndex);
 
@@ -3216,70 +3218,27 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function get_htmlText():String
 	{
-		return __isHTML ? __htmlText : __text;
+		// With a style sheet, it is as it was set, for the style sheet to be applied to it again
+		if (__styleSheet != null && __htmlText != null) return __htmlText;
+
+		return HTMLWriter.stringify(__text, __textEngine.textFormatRanges);
 	}
 
 	@:noCompletion private function set_htmlText(value:String):String
 	{
 		if (value == null)
 		{
-			var error = new TypeError("Error #2007: Parameter text must be non-null.");
-			error.errorID = 2007;
-			throw error;
+			throw new TypeError("Error #2007: Parameter text must be non-null.", 2007);
 		}
 
-		if (!__isHTML || __text != value)
-		{
-			__dirty = true;
-			__layoutDirty = true;
-			__setRenderDirty();
-		}
+		__dirty = true;
+		__layoutDirty = true;
+		__setRenderDirty();
 
 		__isHTML = true;
-
-		// TODO: Should this run before or after setting raw __htmlText?
-		if (condenseWhite)
-		{
-			value = ~/\s+/g.replace(value, " ");
-		}
-
 		__htmlText = value;
-		// TODO: Do not run the following if __htmlText is unchanged?
 
-		value = HTMLParser.parse(value, multiline, __styleSheet, __textFormat, __textEngine.textFormatRanges);
-
-		#if (js && html5)
-		// if (DisplayObject.__supportDOM)
-		// {
-		// 	// TODO: Why is this parsing text format ranges, only to ignore them?
-		// 	// Should this skip the parser entirely?
-		// 	if (__textEngine.textFormatRanges.length > 1)
-		// 	{
-		// 		__textEngine.textFormatRanges.splice(1, __textEngine.textFormatRanges.length - 1);
-		// 	}
-
-		// 	var range = __textEngine.textFormatRanges[0];
-		// 	range.format = __textFormat;
-		// 	range.start = 0;
-
-		// 	if (__renderedOnCanvasWhileOnDOM)
-		// 	{
-		// 		range.end = value.length;
-		// 		__updateText(value);
-		// 	}
-		// 	else
-		// 	{
-		// 		range.end = __htmlText.length;
-		// 		__updateText(__htmlText);
-		// 	}
-		// }
-		// else
-		{
-			__updateText(value);
-		}
-		#else
-		__updateText(value);
-		#end
+		__updateText(HTMLParser.parse(value, multiline, __styleSheet, __textFormat, __textEngine.textFormatRanges, condenseWhite));
 
 		return value;
 	}
@@ -3500,27 +3459,18 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_styleSheet(value:StyleSheet):StyleSheet
 	{
-		if (__styleSheet != null && value == null)
-		{
-			// TODO: Bake stylesheet into htmlText property
-			// TODO: Actually, does this already happen?
-		}
-		else if (value != null)
-		{
-			// TODO: Cleaner approach?
-			// TODO: Support for display and a:link, a:hover (etc) in renderer
-			if (__isHTML && value != __styleSheet)
-			{
-				__dirty = true;
-				__layoutDirty = true;
-				__setRenderDirty();
-				set_htmlText(__htmlText);
-			}
+		// Without a style sheet, the text keeps the formats that the last one gave it
+		if (value == null) return __styleSheet = null;
 
-			// TODO: Does the type change, or is the type value ignored?
-			type = DYNAMIC;
-		}
-		return __styleSheet = value;
+		// TODO: Support for a:hover (etc) in renderer
+		var htmlText = get_htmlText();
+		__styleSheet = value;
+		if (htmlText != "") set_htmlText(htmlText);
+
+		// TODO: Does the type change, or is the type value ignored?
+		type = DYNAMIC;
+
+		return value;
 	}
 
 	@:noCompletion private override function get_tabEnabled():Bool
@@ -3570,6 +3520,7 @@ class TextField extends InteractiveObject
 		range.end = utfValue.length;
 
 		__isHTML = false;
+		__htmlText = null;
 
 		__updateText(value);
 

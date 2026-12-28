@@ -227,12 +227,8 @@ class TextFieldTest extends Test
 
 		Assert.equals("", textField.htmlText);
 
-		#if flash
 		textField.text = "<b>Hello</b> <i>World</i>";
 		Assert.isTrue(textField.htmlText.indexOf("&lt;b&gt;Hello&lt;/b&gt; &lt;i&gt;World&lt;/i&gt;") != -1);
-		#else
-		// TODO: fix me
-		#end
 	}
 
 	public function test_maxChars()

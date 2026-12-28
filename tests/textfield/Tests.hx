@@ -25,6 +25,7 @@ class Tests
 		runner.addCase(new TextFieldDrawTest());
 		#end
 		runner.addCase(new TextFieldFontTest());
+		runner.addCase(new TextFieldHTMLTest());
 		#if !flash
 		runner.addCase(new TextFieldRestrictTest());
 		#end
