@@ -969,14 +969,117 @@ class BitmapDataTest extends Test
 		Assert.notNull(exists);
 	}
 
+	private static function getFilterRect(filter:BitmapFilter, x:Float = 15, y:Float = 15, width:Float = 6, height:Float = 6):String
+	{
+		var rect = new BitmapData(40, 40, true, 0).generateFilterRect(new Rectangle(x, y, width, height), filter);
+		return rect.left + " " + rect.top + " " + rect.right + " " + rect.bottom;
+	}
+
 	public function test_generateFilterRect()
 	{
-		// TODO: Confirm functionality
+		Assert.equals("15 15 21 21", getFilterRect(new ColorMatrixFilter()));
 
-		var bitmapData = new BitmapData(100, 100);
-		var exists = bitmapData.generateFilterRect;
+		// how far a blur goes, for the sizes 0 to 9
+		var blurs = [
+			[1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5],
+			[2, 1, 1, 2, 3, 4, 5, 7, 8, 9, 10],
+			[3, 2, 2, 3, 4, 6, 7, 8, 10, 11, 12],
+			[4, 2, 2, 3, 5, 6, 8, 10, 11, 13, 14],
+			[5, 2, 2, 4, 6, 7, 9, 11, 13, 14, 16],
+			[6, 2, 2, 4, 6, 8, 10, 12, 14, 15, 17],
+			[7, 2, 2, 4, 6, 8, 10, 12, 14, 16, 18],
+			[8, 2, 2, 4, 7, 9, 11, 13, 15, 17, 19],
+			[9, 2, 2, 5, 7, 9, 11, 13, 16, 18, 20],
+			[10, 3, 3, 5, 7, 9, 12, 14, 16, 19, 21],
+			[11, 3, 3, 5, 8, 10, 13, 15, 18, 20, 23],
+			[12, 3, 3, 6, 9, 12, 15, 18, 21, 24, 27],
+			[13, 3, 3, 6, 9, 12, 15, 18, 21, 24, 27],
+			[14, 4, 4, 7, 11, 14, 18, 21, 25, 28, 32],
+			[15, 4, 4, 7, 11, 14, 18, 21, 25, 28, 32]
+		];
+		var glows = [
+			[1, 1, 1, 2, 2, 2, 3, 4, 4, 4, 5],
+			[2, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+			[3, 2, 2, 3, 5, 6, 7, 9, 10, 11, 13],
+			[4, 2, 2, 4, 5, 7, 8, 10, 11, 13, 14],
+			[5, 2, 2, 4, 6, 8, 9, 11, 13, 14, 16],
+			[6, 2, 2, 4, 6, 8, 10, 12, 14, 16, 18],
+			[7, 2, 2, 4, 6, 8, 10, 12, 14, 16, 18],
+			[8, 3, 3, 5, 7, 9, 11, 13, 15, 17, 19],
+			[9, 3, 3, 5, 7, 9, 12, 14, 16, 18, 20],
+			[10, 3, 3, 5, 7, 10, 12, 14, 17, 19, 21],
+			[11, 3, 3, 6, 8, 10, 13, 16, 18, 20, 23],
+			[12, 4, 4, 6, 10, 12, 16, 18, 22, 24, 28],
+			[13, 4, 4, 6, 10, 12, 16, 18, 22, 24, 28],
+			[14, 4, 4, 8, 11, 14, 18, 22, 25, 28, 32],
+			[15, 4, 4, 8, 11, 14, 18, 22, 25, 28, 32]
+		];
 
-		Assert.notNull(exists);
+		for (i in 0...15)
+		{
+			for (j in 0...10)
+			{
+				var reach = blurs[i][j + 1];
+				Assert.equals((15 - reach) + " " + (15 - reach) + " " + (21 + reach) + " " + (21 + reach),
+					getFilterRect(new BlurFilter(j, j, blurs[i][0])));
+				reach = glows[i][j + 1];
+				Assert.equals((15 - reach) + " " + (15 - reach) + " " + (21 + reach) + " " + (21 + reach),
+					getFilterRect(new GlowFilter(0, 1, j, j, 1, glows[i][0])));
+			}
+		}
+
+		Assert.equals("15 15 21 21", getFilterRect(new BlurFilter(4, 4, 0)));
+		Assert.equals("14 14 22 22", getFilterRect(new BlurFilter(2.25, 2.25, 1)));
+		Assert.equals("13 13 23 23", getFilterRect(new BlurFilter(2.5, 2.5, 1)));
+		Assert.equals("11 13 25 23", getFilterRect(new BlurFilter(8, 3, 1)));
+
+		Assert.equals("14 14 22 22", getFilterRect(new ConvolutionFilter(3, 3, [0, 1, 0, 1, 1, 1, 0, 1, 0])));
+		Assert.equals("14 13 22 23", getFilterRect(new ConvolutionFilter(2, 5, [0, 1, 0, 1, 1, 1, 0, 1, 0, 1])));
+		Assert.equals("15 14 21 22", getFilterRect(new DisplacementMapFilter(new BitmapData(4, 4), new Point(), 1, 1, 2, 2.1)));
+		Assert.equals("11 14 25 22", getFilterRect(new DisplacementMapFilter(new BitmapData(4, 4), new Point(), 1, 1, 10, -3)));
+		// what counts is the color of the map that is furthest from the middle
+		var map = new BitmapData(4, 4, false, 0xA08040);
+		Assert.equals("7 15 29 21", getFilterRect(new DisplacementMapFilter(map, new Point(), 1, 2, 64, 64)));
+		map.setPixel(3, 2, 0x10A040);
+		Assert.equals("0 7 40 29", getFilterRect(new DisplacementMapFilter(map, new Point(), 1, 2, 64, 64)));
+	}
+
+	public function test_generateFilterRect_shadow()
+	{
+		// what moves is the shadow, and the object stays
+		Assert.equals("15 15 25 25", getFilterRect(new DropShadowFilter(4, 45, 0, 1, 4, 4)));
+		Assert.equals("15 13 27 23", getFilterRect(new DropShadowFilter(4, 0, 0, 1, 4, 4)));
+		Assert.equals("9 13 21 23", getFilterRect(new DropShadowFilter(-4, 0, 0, 1, 4, 4)));
+		Assert.equals("9 11 21 21", getFilterRect(new DropShadowFilter(4, 200, 0, 1, 4, 4)));
+		Assert.equals("14 15 22 24", getFilterRect(new DropShadowFilter(2, 90, 0, 1, 0, 0)));
+		Assert.equals("15 15 25 24", getFilterRect(new DropShadowFilter(4, 30, 0, 1, 0, 0)));
+		Assert.equals("12 15 21 25", getFilterRect(new DropShadowFilter(4, 120, 0, 1, 0, 0)));
+		Assert.equals("15 15 25 25", getFilterRect(new GradientGlowFilter(4, 45, [0], [1], [0], 4, 4, 1, 1, BitmapFilterType.OUTER)));
+
+		// a bevel goes to both sides
+		Assert.equals("11 11 25 25", getFilterRect(new BevelFilter(4, 45, 0, 1, 0, 1, 4, 4)));
+		Assert.equals("9 13 27 23", getFilterRect(new BevelFilter(4, 0, 0, 1, 0, 1, 4, 4)));
+		Assert.equals("9 11 27 25", getFilterRect(new BevelFilter(4, 200, 0, 1, 0, 1, 4, 4)));
+		Assert.equals("11 11 25 25", getFilterRect(new GradientBevelFilter(4, 45, [0], [1], [0], 4, 4, 1, 1, BitmapFilterType.OUTER)));
+	}
+
+	public function test_generateFilterRect_edges()
+	{
+		// only what lies in the image counts, and some filters draw nothing outside of it
+		Assert.equals("-2 -2 42 42", getFilterRect(new BlurFilter(4, 4, 1), 0, 0, 40, 40));
+		Assert.equals("-2 -2 42 42", getFilterRect(new BlurFilter(4, 4, 1), -5, -5, 50, 50));
+		Assert.equals("-1 -1 41 41", getFilterRect(new ConvolutionFilter(3, 3, [0, 1, 0, 1, 1, 1, 0, 1, 0]), 0, 0, 40, 40));
+		Assert.equals("0 0 40 40", getFilterRect(new ColorMatrixFilter(), -5, -5, 50, 50));
+		Assert.equals("0 0 40 40", getFilterRect(new DisplacementMapFilter(new BitmapData(4, 4), new Point(), 1, 1, 10, 20), 0, 0, 40, 40));
+		Assert.equals("-4 -9 44 49", getFilterRect(new DisplacementMapFilter(new BitmapData(4, 4), new Point(), 1, 1, 10, 20, "color"), 0, 0, 40, 40));
+		Assert.equals("0 0 40 40", getFilterRect(new GlowFilter(0, 1, 4, 4, 1, 1, true), 0, 0, 40, 40));
+		Assert.equals("0 0 40 40", getFilterRect(new DropShadowFilter(4, 45, 0, 1, 4, 4, 1, 1, true), 0, 0, 40, 40));
+		Assert.equals("0 0 40 40", getFilterRect(new BevelFilter(4, 45, 0, 1, 0, 1, 4, 4, 1, 1, BitmapFilterType.INNER), 0, 0, 40, 40));
+		Assert.equals("-4 -4 44 44", getFilterRect(new BevelFilter(4, 45, 0, 1, 0, 1, 4, 4, 1, 1, BitmapFilterType.FULL), 0, 0, 40, 40));
+
+		// whole pixels
+		Assert.equals("1 2 5 5", getFilterRect(new ColorMatrixFilter(), 1.4, 1.6, 3.5, 3.4));
+		Assert.equals("-1 0 7 7", getFilterRect(new BlurFilter(4, 4, 1), 1.4, 1.6, 3.5, 3.4));
 	}
 
 	public function test_getColorBoundsRect()

@@ -15,8 +15,17 @@ import openfl.errors.ArgumentError;
 import openfl.errors.EOFError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
+import openfl.filters.BevelFilter;
 import openfl.filters.BitmapFilter;
+import openfl.filters.BitmapFilterType;
+import openfl.filters.BlurFilter;
+import openfl.filters.ConvolutionFilter;
 import openfl.filters.DisplacementMapFilter;
+import openfl.filters.DisplacementMapFilterMode;
+import openfl.filters.DropShadowFilter;
+import openfl.filters.GlowFilter;
+import openfl.filters.GradientBevelFilter;
+import openfl.filters.GradientGlowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -148,6 +157,15 @@ class BitmapData implements IBitmapDrawable
 	#if lime
 	@:noCompletion private static var __tempVector:Vector2 = new Vector2();
 	@:noCompletion private static var __fillRectRectangle:Rectangle = new Rectangle();
+	// How far a blur goes for each pixel of its size, for quality 1 to 15: 1.05, 1.35 and so on as Flash has them, in single precision
+	@:noCompletion private static var __blurReaches:Array<Float> = [
+		0.5, 1.04999995, 1.35000002, 1.54999995, 1.75, 1.89999998, 2, 2.0999999, 2.20000005, 2.29999995, 2.5, 3, 3, 3.5, 3.5
+	];
+	// What the shift register of pixelDissolve() is changed with, for 2 to 30 bits
+	@:noCompletion private static var __dissolveMasks:Array<Int> = [
+		0, 0, 0x3, 0x6, 0xC, 0x14, 0x30, 0x60, 0xB8, 0x110, 0x240, 0x500, 0xCA0, 0x1B00, 0x3500, 0x6000, 0xB400, 0x12000, 0x20400, 0x72000, 0x90000, 0x140000,
+		0x300000, 0x420000, 0xD80000, 0x1200000, 0x3880000, 0x7200000, 0x9000000, 0x14000000, 0x32800000
+	];
 	#end
 
 	/**
@@ -1780,7 +1798,87 @@ class BitmapData implements IBitmapDrawable
 			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
 		}
 
-		return sourceRect.clone();
+		var result = new Rectangle();
+		result.__setToPixels(sourceRect);
+		result = result.intersection(rect);
+
+		var left = 0;
+		var top = 0;
+		var right = 0;
+		var bottom = 0;
+		var inside = false;
+
+		if ((filter is BlurFilter))
+		{
+			var blur:BlurFilter = cast filter;
+			left = right = __getBlurReach(blur.blurX, blur.quality, false);
+			top = bottom = __getBlurReach(blur.blurY, blur.quality, false);
+		}
+		else if ((filter is GlowFilter))
+		{
+			var glow:GlowFilter = cast filter;
+			left = right = __getBlurReach(glow.blurX, glow.quality, true);
+			top = bottom = __getBlurReach(glow.blurY, glow.quality, true);
+			inside = glow.inner;
+		}
+		else if ((filter is ConvolutionFilter))
+		{
+			var convolution:ConvolutionFilter = cast filter;
+			left = right = convolution.matrixX >> 1;
+			top = bottom = convolution.matrixY >> 1;
+		}
+		else if ((filter is DisplacementMapFilter))
+		{
+			var displacement:DisplacementMapFilter = cast filter;
+			left = right = displacement.__getReach(displacement.componentX, displacement.scaleX);
+			top = bottom = displacement.__getReach(displacement.componentY, displacement.scaleY);
+			// only the color can come out around the source
+			inside = displacement.mode != DisplacementMapFilterMode.COLOR;
+		}
+		else if ((filter is DropShadowFilter))
+		{
+			var shadow:DropShadowFilter = cast filter;
+			var offset = Point.polar(shadow.distance, shadow.angle * Math.PI / 180);
+			left = right = __getBlurReach(shadow.blurX, shadow.quality, true);
+			top = bottom = __getBlurReach(shadow.blurY, shadow.quality, true);
+			// The shadow moves, and the object stays
+			left = Std.int(Math.max(0, left - __floorOffset(offset.x)));
+			top = Std.int(Math.max(0, top - __floorOffset(offset.y)));
+			right = Std.int(Math.max(0, right + __floorOffset(offset.x)));
+			bottom = Std.int(Math.max(0, bottom + __floorOffset(offset.y)));
+			inside = shadow.inner;
+		}
+		else if ((filter is GradientGlowFilter))
+		{
+			var glow:GradientGlowFilter = cast filter;
+			var offset = Point.polar(glow.distance, glow.angle * Math.PI / 180);
+			left = right = __getBlurReach(glow.blurX, glow.quality, true);
+			top = bottom = __getBlurReach(glow.blurY, glow.quality, true);
+			left = Std.int(Math.max(0, left - __floorOffset(offset.x)));
+			top = Std.int(Math.max(0, top - __floorOffset(offset.y)));
+			right = Std.int(Math.max(0, right + __floorOffset(offset.x)));
+			bottom = Std.int(Math.max(0, bottom + __floorOffset(offset.y)));
+			inside = glow.type == BitmapFilterType.INNER;
+		}
+		else if ((filter is BevelFilter))
+		{
+			var bevel:BevelFilter = cast filter;
+			var offset = Point.polar(bevel.distance, bevel.angle * Math.PI / 180);
+			left = right = __getBlurReach(bevel.blurX, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.x)));
+			top = bottom = __getBlurReach(bevel.blurY, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.y)));
+			inside = bevel.type == BitmapFilterType.INNER;
+		}
+		else if ((filter is GradientBevelFilter))
+		{
+			var bevel:GradientBevelFilter = cast filter;
+			var offset = Point.polar(bevel.distance, bevel.angle * Math.PI / 180);
+			left = right = __getBlurReach(bevel.blurX, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.x)));
+			top = bottom = __getBlurReach(bevel.blurY, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.y)));
+			inside = bevel.type == BitmapFilterType.INNER;
+		}
+
+		result.setTo(result.x - left, result.y - top, result.width + left + right, result.height + top + bottom);
+		return inside ? result.intersection(rect) : result;
 	}
 
 	/**
@@ -3799,6 +3897,21 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		return false;
+	}
+
+	// How far a blur goes, for generateFilterRect(). The filters with a shadow round it in their own way.
+	@:noCompletion private static function __getBlurReach(blur:Float, quality:Int, isShadow:Bool):Int
+	{
+		if (quality <= 0) return 0;
+
+		var reach = Math.max(1, blur) * __blurReaches[quality > 15 ? 14 : quality - 1];
+		return Std.int(isShadow ? Rectangle.__roundEdge(reach + 0.5) : Math.ffloor(reach + 0.75));
+	}
+
+	@:noCompletion private static function __floorOffset(value:Float):Int
+	{
+		// what cos() and sin() give for a right angle is not quite whole
+		return Math.floor(value + 1e-6);
 	}
 
 	@:noCompletion private static function __unmultiply(color:Int, alpha:Int):Int
