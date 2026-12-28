@@ -126,6 +126,32 @@ class SocketTest extends Test
 		}
 	}
 
+	/**
+		A computer that takes no connection at a port says so, long before the
+		`timeout` of 20 seconds. If a program does listen there, that will do too.
+	**/
+	@:timeout(15000)
+	public function test_connect_refused(async:Async):Void
+	{
+		var socket = new Socket();
+		expectEnd(socket, async);
+		socket.connect("127.0.0.1", 65534);
+	}
+
+	private function expectEnd(socket:Socket, async:Async):Void
+	{
+		var ended = false;
+		function onEnd(event:Event):Void
+		{
+			if (ended || async.timedOut) return;
+			ended = true;
+			Assert.notNull(event);
+			async.done();
+		}
+		socket.addEventListener(Event.CONNECT, onEnd);
+		socket.addEventListener(IOErrorEvent.IO_ERROR, onEnd);
+	}
+
 	private function errorOf(call:Void->Void):String
 	{
 		try

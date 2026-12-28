@@ -1157,12 +1157,12 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		{
 			try
 			{
-				var r = SysSocket.select(null, [__socket], null, 0);
+				var r = SysSocket.select(null, [__socket], [__socket], 0);
 				if (r.write[0] == __socket)
 				{
 					doConnect = true;
 				}
-				else if (__isTimedOut())
+				else if (r.others[0] == __socket || __isTimedOut())
 				{
 					doClose = true;
 				}
