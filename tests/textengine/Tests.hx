@@ -29,6 +29,7 @@ class Tests
 		runner.addCase(new TabStopTest());
 		runner.addCase(new TextBlockTest());
 		runner.addCase(new TextElementTest());
+		runner.addCase(new TextLineDumpTest());
 		#if (!flash && lime_cffi)
 		runner.addCase(new TextFieldLayoutTest());
 		#end

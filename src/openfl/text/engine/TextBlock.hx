@@ -13,6 +13,7 @@ import openfl.text._internal.TextStyle;
 import openfl.text._internal.TextUnicode;
 import openfl.text.engine._internal.EngineError;
 import openfl.text.engine._internal.EngineFont;
+import openfl.text.engine._internal.LineDump;
 import openfl.Vector;
 
 /**
@@ -262,12 +263,20 @@ import openfl.Vector;
 	}
 
 	/**
-		OpenFL has nothing to tell here, and returns an XML document with an empty block, as
-		AIR 32 does.
+		Describes the lines of the text block as an XML document, as `TextLine.dump()` does for
+		one of them. A program should not depend on it.
+
+		The lines after the first one that is not valid are left out.
 	**/
 	public function dump():String
 	{
-		return "<?xml version='1.0' encoding='UTF-8'?>\n<block>\n</block>\n";
+		var result = LineDump.HEADER + "<block>\n", line = __firstLine;
+		while (line != null && line.__validity == VALID)
+		{
+			result += LineDump.getLine(line, "  ");
+			line = line.__nextLine;
+		}
+		return result + "</block>\n";
 	}
 
 	/**

@@ -718,10 +718,9 @@ class TextBlockTest extends EngineTest
 		Assert.equals(-1, line.tabIndex);
 	}
 
-	public function test_dump()
+	public function test_releaseLineCreationData()
 	{
 		var block = makeBlock();
-		Assert.equals("<?xml version='1.0' encoding='UTF-8'?>\n<block>\n</block>\n", block.dump());
 		block.releaseLineCreationData();
 		assertLines("", block);
 		makeLines(block);
