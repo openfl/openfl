@@ -1311,19 +1311,97 @@ class BitmapDataTest extends Test
 		#end
 	}
 
-	#if neko
-	@Ignored
-	#end
 	public function test_perlinNoise()
 	{
-		// TODO: Confirm functionality
+		var bitmapData:BitmapData;
 
-		var bitmapData = new BitmapData(100, 100);
-		#if !neko
-		var exists = bitmapData.perlinNoise;
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 10, 1, 1, false, true);
+		Assert.equals("ff7f7f7f ff827780 ff836c85 ff84628c ff845b92 ff835896 ff825998 ff805f96\nff8b8776 ff8d7e77 ff8e727c ff8f6683 ff8e5d8a ff8d578f ff8c5691 ff8a5991", getColors(bitmapData));
 
-		Assert.notNull(exists);
-		#end
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 10, 1, 1, false, false);
+		Assert.equals("ff000000 ff051102 ff08260c ff0a3a19 ff094826 ff084f2e ff054c32 ff02402e\nff170f12 ff1c0210 ff1e1a06 ff1f3208 ff1e4515 ff1c5120 ff195324 ff164d23", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 7, 3, 5, false, true);
+		Assert.equals("ff7f7f7f ffa974a2 ffbd68b3 ffc16bb1 ffc16fa9 ffb566ac ffa966a1 ffa67b89\nff8c4e80 ffb4539d ffd051b2 ffe053b7 ffe459bb ffdd62ba ffd16da3 ffc9778c", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(0, 7, 2, 5, false, true);
+		Assert.equals("ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f\nff895983 ff895983 ff895983 ff895983 ff895983 ff895983 ff895983 ff895983", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(-10, 7, 2, 5, false, true);
+		Assert.equals("ff7f7f7f ff9d7997 ffb76dad ffc364b7 ffc061b5 ffb566ac ffad749c ffa58289\nff895983 ffa6599a ffc256af ffd255bb ffd559bc ffd061b5 ffcb6ea8 ffc67c99", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(0.4, 7, 2, 5, false, true);
+		Assert.equals("ff7f7f7f ff75468e ff7f7f7f ffbab77c ff7f7f7f ffba6b9f ff7f7f7f ff4d514f\nff895983 ff913895 ff9d7094 ffc19a73 ff848594 ffc28c97 ff88606b ff695258", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 7, 0, 5, false, true);
+		Assert.equals("ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f\nff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f ff7f7f7f", getColors(bitmapData));
+
+		// the channels
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 7, 2, 5, false, true, 7, true);
+		Assert.equals("ff7f7f7f ff9d9d9d ffb7b7b7 ffc3c3c3 ffc0c0c0 ffb5b5b5 ffadadad ffa5a5a5\nff898989 ffa6a6a6 ffc2c2c2 ffd2d2d2 ffd5d5d5 ffd0d0d0 ffcbcbcb ffc6c6c6", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 7, 2, 5, false, true, 4);
+		Assert.equals("ff00007f ff00009d ff0000b7 ff0000c3 ff0000c0 ff0000b5 ff0000ad ff0000a5\nff000089 ff0000a6 ff0000c2 ff0000d2 ff0000d5 ff0000d0 ff0000cb ff0000c6", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 7, 2, -5, false, true, 0);
+		Assert.equals("ff000000 ff000000 ff000000 ff000000 ff000000 ff000000 ff000000 ff000000\nff000000 ff000000 ff000000 ff000000 ff000000 ff000000 ff000000 ff000000", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, false, 0);
+		bitmapData.perlinNoise(10, 7, 2, 5, false, true, 15);
+		Assert.equals("ff7f7f7f ff9d7997 ffb76dad ffc364b7 ffc061b5 ffb566ac ffad749c ffa58289\nff895983 ffa6599a ffc256af ffd255bb ffd559bc ffd061b5 ffcb6ea8 ffc67c99", getColors(bitmapData));
+
+		// an alpha that is smaller than the other colors
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 7, 2, 5, false, true, 15);
+		Assert.equals("7fffffff 72ffffff 72fff4ff 79ffd3ff 80ffc1ff 80ffcbff 76fffbff 6dffffff\n6affd6ff 61ffeaff 61ffe2ff 67ffd2ff 6dffd0ff 6fffdfff 6cffffff 6bffffff", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 7, 2, 5, false, false, 15, true);
+		// getPixel32() gives 211 in Flash for a color of 211.65, and Lime goes to the nearest number
+		var last = #if flash "64d3d3d3" #else "64d4d4d4" #end;
+		Assert.equals("00000000 0dffffff 25ffffff 37ffffff 3cffffff 32ffffff 51ffffff " + last + "\n4d3f3f3f 4dffffff 53ffffff 54ffffff 4cffffff 3cffffff 4cffffff 53ffffff", getColors(bitmapData));
+
+		// each octave moves on its own
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 7, 2, 5, false, true, 7, false, [new Point(3, 4), new Point(-2, 1.5)]);
+		Assert.equals("ff935d85 ffac5386 ffc2528c ffd15695 ffd9599b ffd85d97 ffcf628a ffc86b7a\nff8a6e82 ff9f677e ffb2697e ffbc6f84 ffbf6f88 ffbc6b86 ffb7657c ffb8646f", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 2, true, 0);
+		bitmapData.perlinNoise(10, 7, 2, 5, false, true, 7, false, [new Point(300, 4000)]);
+		Assert.equals("ff7d869b ff8d80ae ff9771bb ff9564ba ff865caf ff735aa0 ff696191 ff656883\nff876b9e ff926caf ff9867b9 ff9261b8 ff845ead ff745d9f ff6c6091 ff6b6386", getColors(bitmapData));
+	}
+
+	public function test_perlinNoise_stitch()
+	{
+		var bitmapData = new BitmapData(8, 5, true, 0);
+		bitmapData.perlinNoise(10, 7, 3, 5, true, true);
+		Assert.equals("ff7f7f7f ffa974a2 ffa6739f ff988387 ff7f7f7f ff657b6f ff598b5f ff578b66\nff8a577f ffad6199 ffb75f9e ffb36199 ffa0708c ff82746b ff726565 ff715671\nff88797d ff968590 ff91809a ff856985 ff7f6a79 ff77756a ff6d696a ff74687b\nff79828c ff8c9594 ff949794 ff87867d ff7d8f7b ff769970 ff6a8a6d ff6c7e86\nff72aa77 ff7fa78b ff89998f ff818a7c ff60937b ff539e6c ff4b9664 ff549d73", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 5, true, 0);
+		bitmapData.perlinNoise(10, 7, 3, 5, true, false);
+		Assert.equals("ff000000 ff541845 ff4d1940 ff313241 ff000000 ff35322f ff4d1940 ff501833\nff15501e ff5b4034 ff6f4048 ff673d34 ff42211a ff22222e ff203534 ff1d531f\nff12351c ff3d242d ff561835 ff4e2c22 ff3a2b1b ff383a2a ff253f2f ff223b3d\nff0c3c28 ff1f3f2a ff2a3c31 ff374044 ff371f1f ff48341e ff511d24 ff451a3e\nff1a561f ff3a4f24 ff263332 ff292432 ff3f281b ff583e3f ff694350 ff574048", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 5, true, 0);
+		bitmapData.perlinNoise(3, 2, 2, 5, true, true);
+		Assert.equals("ff7f7f7f ffc261b7 ffa18782 ff717d7b ff80b94c ff838f6d ff4f749e ff52616f\nff8d5f77 ffa97a9c ffab5d8b ff9e7c5f ffb7837c ffab94aa ff8a7179 ff716775\nff7f78a0 ff93aca3 ff7f8781 ff839f8c ff7e707d ff79646c ff517f53 ff5f8b6e\nff8daf6f ff7cb38a ff6ea293 ff468a88 ff494a52 ff3f4e74 ff6e9390 ffa0abc0\nff59838c ff737187 ff897f6c ff798243 ff7f6c40 ff918864 ff99b29a ff7f7a96", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 5, true, 0);
+		bitmapData.perlinNoise(10, 7, 2, 5, true, true, 7, false, [new Point(3, 4), new Point(-2, 1.5)]);
+		Assert.equals("ff628c86 ff6c7a73 ff7c776a ff867e6f ff908177 ff98827d ffa77f83 ffb07288\nff6a7d8f ff6c7984 ff787f79 ff7d8b7a ff7c8d7f ff7f8686 ff927c8e ffa46d97\nff79617f ff716d84 ff787886 ff7e7b8a ff7b768e ff776f90 ff816c94 ff916b9a\nff7d5565 ff785b69 ff815e73 ff8c567e ff924b85 ff8f4a82 ff91557f ff95637f\nff745c6a ff7a4c67 ff88436e ff963f7b ffa24083 ffa64c80 ffa8607a ffa66d77", getColors(bitmapData));
+
+		bitmapData = new BitmapData(8, 5, true, 0);
+		bitmapData.perlinNoise(100, 120, 3, 5, true, true);
+		Assert.equals("ff7f7f7f ffa974a2 ffa6739f ff988387 ff7f7f7f ff657b6f ff598b5f ff578b66\nff8a577f ffad6199 ffb75f9e ffb36199 ffa0708c ff82746b ff726565 ff715671\nff88797d ff968590 ff91809a ff856985 ff7f6a79 ff77756a ff6d696a ff74687b\nff79828c ff8c9594 ff949794 ff87867d ff7d8f7b ff769970 ff6a8a6d ff6c7e86\nff72aa77 ff7fa78b ff89998f ff818a7c ff60937b ff539e6c ff4b9664 ff549d73", getColors(bitmapData));
 	}
 
 	public function test_scroll()

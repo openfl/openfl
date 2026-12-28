@@ -3266,8 +3266,48 @@ class BitmapData implements IBitmapDrawable
 			grayScale:Bool = false, offsets:Array<Point> = null):Void
 	{
 		if (!readable) return;
-		var noise = new PerlinNoise(randomSeed, numOctaves, channelOptions, grayScale, 0.5, stitch, 0.15);
-		noise.fill(this, baseX, baseY, 0);
+
+		var redChannel = (channelOptions & BitmapDataChannel.RED) != 0;
+		var greenChannel = (channelOptions & BitmapDataChannel.GREEN) != 0;
+		var blueChannel = (channelOptions & BitmapDataChannel.BLUE) != 0;
+		var alphaChannel = transparent && (channelOptions & BitmapDataChannel.ALPHA) != 0;
+
+		var noise = new PerlinNoise(randomSeed, numOctaves, fractalNoise);
+		noise.setSize(width, height, baseX, baseY, stitch, offsets);
+
+		for (y in 0...height)
+		{
+			for (x in 0...width)
+			{
+				var red = 0;
+				var green = 0;
+				var blue = 0;
+				var alpha = 255;
+				var channel = 0;
+
+				if (grayScale)
+				{
+					red = green = blue = noise.getColor(channel++, x, y);
+				}
+				else
+				{
+					if (redChannel) red = noise.getColor(channel++, x, y);
+					if (greenChannel) green = noise.getColor(channel++, x, y);
+					if (blueChannel) blue = noise.getColor(channel++, x, y);
+				}
+
+				if (alphaChannel)
+				{
+					// Flash takes the other colors as ones that are multiplied with the alpha already
+					alpha = noise.getColor(channel, x, y);
+					red = __unmultiply(red, alpha);
+					green = __unmultiply(green, alpha);
+					blue = __unmultiply(blue, alpha);
+				}
+
+				setPixel32(x, y, (alpha << 24) | (red << 16) | (green << 8) | blue);
+			}
+		}
 	}
 
 	/**
@@ -3795,6 +3835,11 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		return false;
+	}
+
+	@:noCompletion private static function __unmultiply(color:Int, alpha:Int):Int
+	{
+		return color >= alpha ? (alpha == 0 ? 0 : 255) : Math.round(color * 255 / alpha);
 	}
 
 	// Sets the parts of the source and of this image that a call is for, and tells if there are any
