@@ -129,6 +129,11 @@ class Matrix3D
 	**/
 	public function append(lhs:Matrix3D):Void
 	{
+		if (lhs == null)
+		{
+			throw new TypeError("Error #2007: Parameter lhs must be non-null.", 2007);
+		}
+
 		var m111:Float = this.rawData[0],
 			m121:Float = this.rawData[4],
 			m131:Float = this.rawData[8],
@@ -322,6 +327,11 @@ class Matrix3D
 	**/
 	public function copyColumnFrom(column:Int, vector3D:Vector3D):Void
 	{
+		if (vector3D == null)
+		{
+			throw new TypeError("Error #2007: Parameter vector3D must be non-null.", 2007);
+		}
+
 		switch (column)
 		{
 			case 0:
@@ -360,6 +370,11 @@ class Matrix3D
 	**/
 	public function copyColumnTo(column:Int, vector3D:Vector3D):Void
 	{
+		if (vector3D == null)
+		{
+			throw new TypeError("Error #2007: Parameter vector3D must be non-null.", 2007);
+		}
+
 		switch (column)
 		{
 			case 0:
@@ -398,6 +413,11 @@ class Matrix3D
 	**/
 	public function copyFrom(other:Matrix3D):Void
 	{
+		if (other == null)
+		{
+			throw new TypeError("Error #2007: Parameter source must be non-null.", 2007);
+		}
+
 		rawData = other.rawData;
 	}
 
@@ -412,6 +432,11 @@ class Matrix3D
 	**/
 	public function copyRawDataFrom(vector:Vector<Float>, index:UInt = 0, transpose:Bool = false):Void
 	{
+		if (vector == null)
+		{
+			throw new TypeError("Error #2007: Parameter source must be non-null.", 2007);
+		}
+
 		if (transpose)
 		{
 			this.transpose();
@@ -441,6 +466,11 @@ class Matrix3D
 	**/
 	public function copyRawDataTo(vector:Vector<Float>, index:UInt = 0, transpose:Bool = false):Void
 	{
+		if (vector == null)
+		{
+			throw new TypeError("Error #2007: Parameter dest must be non-null.", 2007);
+		}
+
 		if (transpose)
 		{
 			this.transpose();
@@ -465,6 +495,11 @@ class Matrix3D
 	**/
 	public function copyRowFrom(row:UInt, vector3D:Vector3D):Void
 	{
+		if (vector3D == null)
+		{
+			throw new TypeError("Error #2007: Parameter vector3D must be non-null.", 2007);
+		}
+
 		switch (row)
 		{
 			case 0:
@@ -503,6 +538,11 @@ class Matrix3D
 	**/
 	public function copyRowTo(row:Int, vector3D:Vector3D):Void
 	{
+		if (vector3D == null)
+		{
+			throw new TypeError("Error #2007: Parameter vector3D must be non-null.", 2007);
+		}
+
 		switch (row)
 		{
 			case 0:
@@ -538,6 +578,11 @@ class Matrix3D
 	**/
 	public function copyToMatrix3D(other:Matrix3D):Void
 	{
+		if (other == null)
+		{
+			throw new TypeError("Error #2007: Parameter dest must be non-null.", 2007);
+		}
+
 		other.rawData = rawData;
 	}
 
@@ -732,6 +777,11 @@ class Matrix3D
 	**/
 	public function deltaTransformVector(v:Vector3D):Vector3D
 	{
+		if (v == null)
+		{
+			throw new TypeError("Error #2007: Parameter vector must be non-null.", 2007);
+		}
+
 		var x:Float = v.x, y:Float = v.y, z:Float = v.z;
 
 		return new Vector3D((x * rawData[0] + y * rawData[4] + z * rawData[8]), (x * rawData[1] + y * rawData[5] + z * rawData[9]),
@@ -1098,6 +1148,11 @@ class Matrix3D
 	**/
 	public function prepend(rhs:Matrix3D):Void
 	{
+		if (rhs == null)
+		{
+			throw new TypeError("Error #2007: Parameter rhs must be non-null.", 2007);
+		}
+
 		var m111:Float = rhs.rawData[0],
 			m121:Float = rhs.rawData[4],
 			m131:Float = rhs.rawData[8],
@@ -1412,6 +1467,11 @@ class Matrix3D
 	**/
 	public function transformVector(v:Vector3D):Vector3D
 	{
+		if (v == null)
+		{
+			throw new TypeError("Error #2007: Parameter vector must be non-null.", 2007);
+		}
+
 		var x = v.x;
 		var y = v.y;
 		var z = v.z;
@@ -1474,6 +1534,16 @@ class Matrix3D
 	**/
 	public function transformVectors(vin:Vector<Float>, vout:Vector<Float>):Void
 	{
+		if (vin == null)
+		{
+			throw new TypeError("Error #2007: Parameter vin must be non-null.", 2007);
+		}
+
+		if (vout == null)
+		{
+			throw new TypeError("Error #2007: Parameter vout must be non-null.", 2007);
+		}
+
 		var i = 0;
 		var x:Float, y:Float, z:Float;
 

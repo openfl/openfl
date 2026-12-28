@@ -123,16 +123,12 @@ class Matrix3DTest extends Test
 		Assert.floatEquals(-1, matrix3D.rawData[0], 1e-6);
 		Assert.floatEquals(6, matrix3D.rawData[14], 1e-6);
 
-		assertThrows(2007, function() matrix3D.appendRotation(30, null));
-		assertThrows(2007, function() matrix3D.prependRotation(30, null));
 	}
 
 	public function test_recomposeWithout()
 	{
 		var matrix3D = new Matrix3D();
 		matrix3D.appendTranslation(5, 6, 7);
-
-		assertThrows(2007, function() matrix3D.recompose(null));
 
 		var components = new Vector<Vector3D>();
 		components.push(new Vector3D(1, 2, 3));
@@ -148,26 +144,53 @@ class Matrix3DTest extends Test
 		Assert.equals("1 0 0 0 0 0 0 0 0 0 2 0 1 2 3 1", numbersOf(matrix3D));
 	}
 
-	private function numbersOf(matrix3D:Matrix3D):String
+	public function test_missingArguments()
 	{
-		// Without the sign of a 0
-		return [for (number in matrix3D.rawData) number == 0 ? 0.0 : number].join(" ");
+		var matrix3D = new Matrix3D();
+		var numbers = new Vector<Float>(16);
+
+		assertMissing("lhs", function() matrix3D.append(null));
+		assertMissing("rhs", function() matrix3D.prepend(null));
+		assertMissing("axis", function() matrix3D.appendRotation(30, null));
+		assertMissing("axis", function() matrix3D.prependRotation(30, null));
+		assertMissing("vector3D", function() matrix3D.copyColumnFrom(1, null));
+		assertMissing("vector3D", function() matrix3D.copyColumnTo(1, null));
+		assertMissing("vector3D", function() matrix3D.copyRowFrom(1, null));
+		assertMissing("vector3D", function() matrix3D.copyRowTo(1, null));
+		assertMissing("source", function() matrix3D.copyFrom(null));
+		assertMissing("dest", function() matrix3D.copyToMatrix3D(null));
+		assertMissing("source", function() matrix3D.copyRawDataFrom(null, 0, true));
+		assertMissing("dest", function() matrix3D.copyRawDataTo(null, 0, true));
+		assertMissing("vector", function() matrix3D.deltaTransformVector(null));
+		assertMissing("vector", function() matrix3D.transformVector(null));
+		assertMissing("vin", function() matrix3D.transformVectors(null, numbers));
+		assertMissing("vout", function() matrix3D.transformVectors(numbers, null));
+		assertMissing("components", function() matrix3D.recompose(null));
+		assertMissing("toMat", function() matrix3D.interpolateTo(null, 0.5));
+
+		Assert.equals("1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1", numbersOf(matrix3D));
 	}
 
-	private function assertThrows(errorID:Int, call:Void->Void):Void
+	private function assertMissing(parameter:String, call:Void->Void):Void
 	{
-		var thrown = 0;
+		var message = "nothing thrown";
 
 		try
 		{
 			call();
 		}
-		catch (error:Error)
+		catch (error:TypeError)
 		{
-			thrown = error.errorID;
+			message = error.message;
 		}
 
-		Assert.equals(errorID, thrown);
+		Assert.equals("Error #2007: Parameter " + parameter + " must be non-null.", message);
+	}
+
+	private function numbersOf(matrix3D:Matrix3D):String
+	{
+		// Without the sign of a 0
+		return [for (number in matrix3D.rawData) number == 0 ? 0.0 : number].join(" ");
 	}
 
 	public function test_append()
