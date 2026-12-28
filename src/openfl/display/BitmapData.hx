@@ -15,6 +15,7 @@ import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.TypeError;
 import openfl.filters.BitmapFilter;
+import openfl.filters.DisplacementMapFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -131,6 +132,7 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display.SimpleButton)
 @:access(openfl.display.Stage)
 @:access(openfl.filters.BitmapFilter)
+@:access(openfl.filters.DisplacementMapFilter)
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Point)
@@ -424,6 +426,13 @@ class BitmapData implements IBitmapDrawable
 		var sourceWidth = Math.ceil(sourceRect.right) - x;
 		var sourceHeight = Math.ceil(sourceRect.bottom) - y;
 		if (sourceWidth <= 0 || sourceHeight <= 0) return;
+
+		if ((filter is DisplacementMapFilter))
+		{
+			var displacement:DisplacementMapFilter = cast filter;
+			displacement.__applyTo(this, sourceBitmapData, x, y, sourceWidth, sourceHeight, Std.int(destPoint.x), Std.int(destPoint.y));
+			return;
+		}
 
 		// what lies around the rect counts for the filter too
 		var left = filter.__leftExtension;

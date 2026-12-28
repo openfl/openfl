@@ -9,10 +9,12 @@ import openfl.display.Sprite;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
 import openfl.filters.ConvolutionFilter;
+import openfl.filters.DisplacementMapFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.filters.GradientBevelFilter;
 import openfl.filters.GradientGlowFilter;
+import openfl.geom.Point;
 import utest.Assert;
 import utest.Test;
 
@@ -177,6 +179,74 @@ class FilterDrawingTest extends Test
 		checkBlue(10, new ConvolutionFilter(5, 1, [1, 0, 0, 0, 0]));
 		checkBlue(5, new ConvolutionFilter(7, 5, [for (i in 0...35) i == 20 ? 1 : 0]));
 		checkBlue(9, new ConvolutionFilter(4, 1, [0, 1, 0, 0]));
+	}
+
+	public function test_displacementMap()
+	{
+		if (TestDrawing.skip()) return;
+
+		// AIR 32 gives these pixels, and leaves out a part of a color now and then
+		checkDisplacement("wrap", [
+			"ffa02803 ffdb2804 ff162800 ff512801 ff8c2802 ffc72803 ff022800 ff3d2801",
+			"ffa02402 fddb2303 ff162400 fd512301 ff8c2402 fdc72303 ff022400 fd3c2301",
+			"ffa0c00f ffdbc014 ff16c002 ff51c007 ff8cc00d ffc7c012 ff02c000 ff3dc005",
+			"ffa08c0a fddb8b0e ff168c01 fd518b05 ff8c8c09 fdc78b0d ff028c00 fd3c8b04"
+		], 4, 3);
+		checkDisplacement("clamp", [
+			"ff000000 ff000000 ff160000 ff510000 ff8c0000 ffc70000 ffe00000 ffe00000",
+			"ff000000 fd000000 ff160000 fd510000 ff8c0000 fdc70000 ffe00000 fde00000",
+			"ff00c000 ff00c000 ff16c002 ff51c007 ff8cc00d ffc7c012 ffe0c015 ffe0c015",
+			"ff00c000 fd00bf00 ff16c002 fd51bf07 ff8cc00d fdc7bf12 ffe0c015 fde0bf14"
+		], 4, 3);
+		checkDisplacement("ignore", [
+			"ff002800 ff3b2801 ff162800 ff512801 ff8c2802 ffc72803 ffc22803 ffe02804",
+			"ff007400 fd3a7403 ff167401 fd517404 ff8c7407 fdc7740b ffc2740a fde0740c",
+			"ff00c000 ff3bc005 ff16c002 ff51c007 ff8cc00d ffc7c012 ffc2c012 ffe0c015",
+			"ff00c000 fd3abf05 ff16c002 fd51bf07 ff8cc00d fdc7bf12 ffc2c012 fde0bf14"
+		], 4, 3);
+		checkDisplacement("color", [
+			"ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000",
+			"ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000",
+			"ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000",
+			"ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000",
+			"ffff8000 ffff8000 ffff8000 ffff8000 fdff8000 ff411800 fd711700 ffa11800 fdd11700 ffff8000 fdff8000 ffff8000 ffff8000 ffff8000",
+			"ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ff16c002 ff51c007 ff8cc00d ffc7c012 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000",
+			"ffff8000 ffff8000 ffff8000 ffff8000 fdff8000 ffff8000 fdff8000 ffff8000 fdff8000 ffff8000 fdff8000 ffff8000 ffff8000 ffff8000",
+			"ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000",
+			"ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000",
+			"ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000 ffff8000"
+		], 1, 0);
+	}
+
+	private static function checkDisplacement(mode:String, rows:Array<String>, x:Int, y:Int, ?pos:haxe.PosInfos):Void
+	{
+		var map = new BitmapData(8, 4, true, 0);
+		var source = new BitmapData(8, 4, true, 0);
+
+		for (row in 0...4)
+		{
+			for (column in 0...8)
+			{
+				map.setPixel32(column, row, 0xFF000000 | ((column * 36) << 16) | ((row * 70 + 20) << 8));
+				source.setPixel32(column, row, 0xFF000000 | ((column * 32) << 16) | ((row * 64) << 8) | (column * row));
+			}
+		}
+
+		var bitmap = new Bitmap(source);
+		bitmap.x = 4;
+		bitmap.y = 3;
+		bitmap.filters = [new DisplacementMapFilter(map, new Point(), 1, 2, 6, 8, cast mode, 0xFF8000, 1)];
+		var container = new Sprite();
+		container.addChild(bitmap);
+		var bitmapData = TestDrawing.draw(container, 18, 11);
+
+		for (i in 0...rows.length)
+		{
+			TestDrawing.equalPixels(rows[i], bitmapData, x, y + i, false, 3, pos);
+		}
+
+		TestDrawing.equalPixels("00000000", bitmapData, x - 1, y + 2, false, 0, pos);
+		TestDrawing.equalPixels("00000000", bitmapData, x + rows[0].split(" ").length, y + 2, false, 0, pos);
 	}
 
 	public function test_severalFilters()
