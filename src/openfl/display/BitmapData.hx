@@ -373,7 +373,7 @@ class BitmapData implements IBitmapDrawable
 		// TODO: Ways to optimize this?
 
 		var needSecondBitmapData = filter.__needSecondBitmapData;
-		var needCopyOfOriginal = filter.__preserveObject;
+		var needCopyOfOriginal = filter.__preserveObject && !filter.__drawsObject;
 
 		var bitmapData2:BitmapData = null;
 		var bitmapData3:BitmapData = null;
@@ -392,14 +392,14 @@ class BitmapData implements IBitmapDrawable
 			bitmapData3 = new BitmapData(width, height, true, 0);
 		}
 
-		if (filter.__preserveObject)
+		if (needCopyOfOriginal)
 		{
 			bitmapData3.copyPixels(this, rect, destPoint);
 		}
 
 		var lastBitmap = filter.__applyFilter(bitmapData2, this, sourceRect, destPoint);
 
-		if (filter.__preserveObject)
+		if (needCopyOfOriginal)
 		{
 			lastBitmap.draw(bitmapData3, null, null);
 		}
@@ -434,7 +434,7 @@ class BitmapData implements IBitmapDrawable
 		var inside = new Rectangle(x - left, y - top, part.width, part.height).intersection(sourceBitmapData.rect);
 		part.copyPixels(sourceBitmapData, inside, new Point(inside.x - x + left, inside.y - y + top));
 
-		var original = filter.__preserveObject ? part.clone() : null;
+		var original = filter.__preserveObject && !filter.__drawsObject ? part.clone() : null;
 		var result = filter.__applyFilter(new BitmapData(part.width, part.height, true, 0), part, part.rect, new Point());
 
 		// a filter that only has a shader

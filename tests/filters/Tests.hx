@@ -12,6 +12,7 @@ class Tests
 		runner.addCase(new BlurFilterTest());
 		runner.addCase(new ColorMatrixFilterTest());
 		runner.addCase(new DropShadowFilterTest());
+		runner.addCase(new FilterPixelsTest());
 		runner.addCase(new GlowFilterTest());
 		runner.addCase(new ShaderFilterTest());
 		Report.create(runner);

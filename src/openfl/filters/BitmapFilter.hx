@@ -25,6 +25,8 @@ import openfl.geom.Rectangle;
 class BitmapFilter
 {
 	@:noCompletion private var __bottomExtension:Int;
+	// Whether __applyFilter() draws the object too. If not, the object is drawn over the result.
+	@:noCompletion private var __drawsObject:Bool;
 	@:noCompletion private var __leftExtension:Int;
 	@:noCompletion private var __needSecondBitmapData:Bool;
 	@:noCompletion private var __numShaderPasses:Int;
@@ -38,6 +40,7 @@ class BitmapFilter
 	public function new()
 	{
 		__bottomExtension = 0;
+		__drawsObject = false;
 		__leftExtension = 0;
 		__needSecondBitmapData = true;
 		__numShaderPasses = 0;

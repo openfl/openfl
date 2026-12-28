@@ -4,13 +4,9 @@ package openfl.filters;
 import openfl.display.BitmapData;
 import openfl.display.DisplayObjectRenderer;
 import openfl.display.Shader;
-import openfl.geom.ColorTransform;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
-#if lime
-import lime._internal.graphics.ImageDataUtil; // TODO
 
-#end
 /**
 	The DropShadowFilter class lets you add a drop shadow to display objects.
 	The shadow algorithm is based on the same box filter that the blur filter
@@ -62,7 +58,6 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 @:noDebug
 #end
 @:access(openfl.filters.GlowFilter)
-@:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
 @:final class DropShadowFilter extends BitmapFilter
@@ -280,6 +275,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 		__updateSize();
 
+		__drawsObject = true;
 		__needSecondBitmapData = true;
 		__preserveObject = true;
 		__renderDirty = true;
@@ -292,23 +288,15 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
-		// TODO: Support knockout, inner
-
 		#if lime
-		var r = (__color >> 16) & 0xFF;
-		var g = (__color >> 8) & 0xFF;
-		var b = __color & 0xFF;
+		AlphaFilterRenderer.draw(bitmapData.image, sourceBitmapData.image, AlphaFilterRenderer.getRamp(__color, __alpha),
+			__inner ? AlphaFilterRenderer.INNER_GLOW : AlphaFilterRenderer.GLOW, __blurX, __blurY, __quality, __strength, __offsetX, __offsetY,
+			__inner ? AlphaFilterRenderer.INNER : AlphaFilterRenderer.OUTER, __knockout, __hideObject);
 
-		var point = new Point(destPoint.x + Math.round(__offsetX), destPoint.y + Math.round(__offsetY));
-
-		var finalImage = ImageDataUtil.gaussianBlur(bitmapData.image, sourceBitmapData.image, sourceRect.__toLimeRectangle(), point.__toLimeVector2(),
-			__blurX, __blurY, __quality, __strength #if (lime >= "8.4.0"), null, true #end);
-		// the color transform gives every pixel the filter's color: only the alpha had to be blurred
-		finalImage.colorTransform(finalImage.rect, new ColorTransform(0, 0, 0, __alpha, r, g, b, 0).__toLimeColorMatrix());
-
-		if (finalImage == bitmapData.image) return bitmapData;
-		#end
+		return bitmapData;
+		#else
 		return sourceBitmapData;
+		#end
 	}
 
 	@:noCompletion private override function __initShader(renderer:DisplayObjectRenderer, pass:Int, sourceBitmapData:BitmapData):Shader
@@ -405,7 +393,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 	}
 
 	// Without the small errors of the angle, which would read between two pixels
-	@:noCompletion private inline function __getOffset(value:Float):Float
+	@:noCompletion private static inline function __getOffset(value:Float):Float
 	{
 		return Math.fround(value * 1000) / 1000;
 	}

@@ -961,7 +961,7 @@ class DisplayObjectRenderer extends EventDispatcher
 							{
 								needSecondBitmapData = true;
 							}
-							if (filter.__preserveObject)
+							if (filter.__preserveObject && !filter.__drawsObject)
 							{
 								needCopyOfOriginal = true;
 							}
@@ -1019,14 +1019,14 @@ class DisplayObjectRenderer extends EventDispatcher
 
 						for (filter in displayObject.__filters)
 						{
-							if (filter.__preserveObject)
+							if (filter.__preserveObject && !filter.__drawsObject)
 							{
 								bitmap3.copyPixels(bitmap, bitmap.rect, destPoint);
 							}
 
 							lastBitmap = filter.__applyFilter(bitmap2, bitmap, bitmap.rect, destPoint);
 
-							if (filter.__preserveObject)
+							if (filter.__preserveObject && !filter.__drawsObject)
 							{
 								// the color transform applies to all of it, filters included, and is applied below
 								lastBitmap.draw(bitmap3);
