@@ -482,10 +482,9 @@ class TextComposer
 		line.unjustifiedWidth = natural + optimum;
 		if (hasJustifier && natural + optimum > __width + TOLERANCE) justified = true;
 
-		var gaps = -1;
-		for (atom in lastTab + 1...contentEnd) if (!__isJoined(line, atom)) gaps++;
+		var gaps = __getGapSizes(line, lastTab);
 		// a line with nothing in it to move apart is as it would be without
-		if (spaceCount == 0 && (gaps <= 0 || natural >= __width) && !field) justified = false;
+		if (spaceCount == 0 && (gaps == 0 || natural >= __width) && !field) justified = false;
 
 		line.letterSpacing = 0;
 		if (!justified || contentEnd == first)
@@ -501,27 +500,52 @@ class TextComposer
 			var extra = __width - natural;
 			// the space after the last letter of a TextField's line stands outside of it
 			if (field) extra += paragraph.styles[paragraph.atomStyles[contentEnd - 1]].trackingRight;
-			var forSpaces = extra;
-			if (spaceCount == 0) forSpaces = 0;
-			else if (letterSpacing && extra > 0) forSpaces = Math.min(extra, spaceWidth * (maximumSpacing - 1));
-			var count = 0, given = 0.0;
+			var forLetters = 0.0;
+			if (spaceCount == 0) forLetters = field ? 0 : extra;
+			else if (letterSpacing && extra > 0)
+			{
+				// Only the spaces between words grow before the letters move apart. These go as far as twice their size, and what
+				// is left then is for the spaces again
+				forLetters = Math.min(gaps, otherSpaces ? extra : Math.max(0, extra - spaceWidth * (maximumSpacing - 1)));
+			}
+			var forSpaces = spaceCount == 0 ? 0 : extra - forLetters;
+			var count = 0, given = 0.0, width = 0.0;
 			for (atom in lastTab + 1...contentEnd)
 			{
 				if (otherSpaces ? __isOtherSpace(atom) : paragraph.atomKinds[atom] == TextParagraph.SPACE)
 				{
 					count++;
-					var next = forSpaces * count / spaceCount;
+					width += widths[atom - first];
+					// each grows by the same part of its width, but those of a TextField by as much as each other
+					var next = forSpaces * (field || spaceWidth <= 0 ? count / spaceCount : width / spaceWidth);
 					if (grid > 0) next = Math.floor(next / grid + TOLERANCE) * grid;
 					widths[atom - first] += next - given;
 					given = next;
 				}
 			}
-			extra -= forSpaces;
-			if (extra > 0 && !field) line.letterSpacing = extra / gaps;
+			if (forLetters > 0) line.letterSpacing = forLetters / gaps;
 			line.textWidth = __width;
 		}
 		line.lastTab = lastTab;
 		line.widths = widths;
+	}
+
+	// The sizes of the letters on both sides of each place where the letters of a line may be moved apart
+	private function __getGapSizes(line:ComposedLine, lastTab:Int):Float
+	{
+		var sizes = 0.0, previous = -1;
+		for (atom in lastTab + 1...line.contentEnd)
+		{
+			if (__isJoined(line, atom)) continue;
+			if (previous != -1 && !__paragraph.atomLigates[atom]) sizes += __getGapSize(previous) + __getGapSize(atom);
+			previous = atom;
+		}
+		return sizes;
+	}
+
+	private inline function __getGapSize(atom:Int):Float
+	{
+		return __isFixed(atom) ? 0 : __paragraph.styles[__paragraph.atomStyles[atom]].size;
 	}
 
 	private inline function __isJoined(line:ComposedLine, atom:Int):Bool
@@ -579,12 +603,12 @@ class TextComposer
 				if (previous != -1 && !__isTab(atom) && !__isTab(previous) && !paragraph.atomLigates[previous > atom ? previous : atom])
 				{
 					left = __getAtomTracking(atom, true);
-					if (atom > line.lastTab) left += __toEmUnits(line.letterSpacing / 2, style.size);
+					if (atom > line.lastTab && !__isFixed(atom)) left += __toEmUnits(line.letterSpacing * style.size, style.size);
 				}
 				if (next != -1 && !__isTab(atom) && !__isTab(next) && !paragraph.atomLigates[next > atom ? next : atom])
 				{
 					right = __getAtomTracking(atom, false);
-					if (atom > line.lastTab) right += __toEmUnits(line.letterSpacing / 2, style.size);
+					if (atom > line.lastTab && !__isFixed(atom)) right += __toEmUnits(line.letterSpacing * style.size, style.size);
 				}
 				previous = atom;
 			}
@@ -667,6 +691,7 @@ class ComposedLine
 	/** What each atom has on its left within its width, or `null` for nothing. **/
 	public var lefts:Array<Float>;
 
+	/** What moves the letters of a justified line apart, on each side of a letter and as a part of its size. **/
 	public var letterSpacing:Float = 0;
 
 	/** Whether the text ends this line itself. **/
