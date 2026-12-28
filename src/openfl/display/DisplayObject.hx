@@ -1523,15 +1523,24 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function hitTestObject(obj:DisplayObject):Bool
 	{
-		if (obj != null && obj.parent != null && parent != null)
-		{
-			var currentBounds = getBounds(this);
-			var targetBounds = obj.getBounds(this);
+		if (obj == null) return false;
 
-			return currentBounds.intersects(targetBounds);
-		}
+		// Both boxes are the ones on the stage, and touch with their edges already
+		var bounds = Rectangle.__pool.get();
+		var otherBounds = Rectangle.__pool.get();
+		__getStageBounds(bounds);
+		obj.__getStageBounds(otherBounds);
 
-		return false;
+		var hitTest = (bounds.width != 0 || bounds.height != 0)
+			&& (otherBounds.width != 0 || otherBounds.height != 0)
+			&& bounds.left <= otherBounds.right
+			&& otherBounds.left <= bounds.right
+			&& bounds.top <= otherBounds.bottom
+			&& otherBounds.top <= bounds.bottom;
+
+		Rectangle.__pool.release(bounds);
+		Rectangle.__pool.release(otherBounds);
+		return hitTest;
 	}
 
 	/**
@@ -2155,6 +2164,18 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		}
 
 		return local;
+	}
+
+	// The box on the stage, or for an object that is not on it, in the space around its topmost parent
+	@:noCompletion private function __getStageBounds(rect:Rectangle):Void
+	{
+		rect.setEmpty();
+		var matrix = __getWorldTransform();
+		__boundsObject = this;
+		__boundsTarget = stage;
+		__getBounds(rect, matrix);
+		__boundsObject = null;
+		__boundsTarget = null;
 	}
 
 	@:noCompletion private function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool, hitObject:DisplayObject):Bool

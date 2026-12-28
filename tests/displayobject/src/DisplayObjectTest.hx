@@ -3,6 +3,7 @@ package;
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BlendMode;
+import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.filters.BitmapFilter;
 import openfl.filters.DropShadowFilter;
@@ -221,14 +222,57 @@ class DisplayObjectTest extends Test
 		Lib.current.removeChild(sprite);
 	}
 
+	private static function createShape(x:Float, y:Float, width:Float, height:Float):Shape
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(x, y, width, height);
+		return shape;
+	}
+
 	public function test_hitTestObject()
 	{
-		// TODO: Confirm functionality
+		// neither has to have a parent, and boxes that touch are a hit
+		var shape = createShape(0, 0, 10, 10);
+		Assert.isTrue(shape.hitTestObject(createShape(5, 5, 10, 10)));
+		Assert.isTrue(shape.hitTestObject(createShape(10, 0, 5, 5)));
+		Assert.isTrue(shape.hitTestObject(createShape(-5, 0, 5, 5)));
+		Assert.isTrue(shape.hitTestObject(createShape(0, 10, 5, 5)));
+		Assert.isTrue(shape.hitTestObject(createShape(10, 10, 5, 5)));
+		Assert.isFalse(shape.hitTestObject(createShape(10.5, 0, 5, 5)));
+		Assert.isFalse(shape.hitTestObject(createShape(0, -5.5, 5, 5)));
 
-		var sprite = new Sprite();
-		var exists = sprite.hitTestObject;
+		// with nothing in it, an object has no box
+		Assert.isFalse(shape.hitTestObject(new Sprite()));
+		Assert.isFalse(new Sprite().hitTestObject(shape));
+		Assert.isFalse(new Sprite().hitTestObject(new Sprite()));
+	}
 
-		Assert.notNull(exists);
+	public function test_hitTestObject_rotation()
+	{
+		// the box of the turned square ends at 7.07, whichever of the two is asked
+		var shape = createShape(0, 0, 10, 10);
+		shape.rotation = 45;
+		var other = createShape(0, 0, 10, 10);
+		other.x = 7;
+		Assert.isTrue(shape.hitTestObject(other));
+		Assert.isTrue(other.hitTestObject(shape));
+		other.x = 8;
+		Assert.isFalse(shape.hitTestObject(other));
+		Assert.isFalse(other.hitTestObject(shape));
+
+		// inside of a turned parent they are the boxes on the stage too
+		other.x = 0;
+		var parent = new Sprite();
+		parent.addChild(shape);
+		parent.addChild(other);
+		parent.rotation = -45;
+		other.x = 10;
+		Assert.isTrue(shape.hitTestObject(other));
+		Assert.isTrue(other.hitTestObject(shape));
+		other.x = 12;
+		Assert.isFalse(shape.hitTestObject(other));
+		Assert.isFalse(other.hitTestObject(shape));
 	}
 
 	public function test_hitTestPoint()
