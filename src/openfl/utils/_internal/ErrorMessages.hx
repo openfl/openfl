@@ -74,6 +74,8 @@ class ErrorMessages
 			case 2095: "%1 was unable to invoke callback %2.";
 			case 2098: "The loading object is not a .swf file, you cannot request SWF properties from it.";
 			case 2099: "The loading object is not sufficiently loaded to provide this information.";
+			case 2102: "The before XMLNode parameter must be a child of the caller.";
+			case 2103: "XML recursion failure: new child would create infinite loop.";
 			case 2109: "Frame label %1 not found in scene %2.";
 			case 2134: "Cannot create SharedObject.";
 			case 2143: "AccessibilityImplementation.get_accRole() must be overridden from its default.";

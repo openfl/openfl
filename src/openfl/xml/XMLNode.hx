@@ -1,6 +1,7 @@
 package openfl.xml;
 
 #if !flash
+import openfl.errors.Error;
 import openfl.errors.TypeError;
 
 /**
@@ -59,23 +60,13 @@ class XMLNode
 			case XMLNodeType.ELEMENT_NODE:
 				nodeName = value;
 				nodeValue = null;
-
-				if (nodeName != null)
-				{
-					var nameParts = nodeName.split(":");
-					__localName = nameParts.length == 2 ? nameParts[1] : nodeName;
-					__prefix = nameParts.length == 2 ? nameParts[0] : "";
-				}
 			default:
 				nodeName = null;
 				nodeValue = value;
 		}
 
-		__childNodes = [];
 		__attributes = {};
 	}
-
-	@:noCompletion private var __localName:String;
 
 	/**
 		The local name portion of the XML node's name. This is the element name
@@ -92,7 +83,9 @@ class XMLNode
 
 	@:noCompletion private function get_localName():String
 	{
-		return __localName;
+		if (nodeName == null) return null;
+		var colon = nodeName.indexOf(":");
+		return colon == -1 ? nodeName : nodeName.substr(colon + 1);
 	}
 
 	/**
@@ -116,14 +109,13 @@ class XMLNode
 
 	@:noCompletion private function get_namespaceURI():String
 	{
-		if (__prefix == null)
+		var prefix = this.prefix;
+		if (prefix == null)
 		{
 			return null;
 		}
-		return getNamespaceForPrefix(__prefix);
+		return getNamespaceForPrefix(prefix);
 	}
-
-	@:noCompletion private var __prefix:String;
 
 	/**
 		The prefix portion of the XML node name. For example, the node
@@ -139,7 +131,9 @@ class XMLNode
 
 	@:noCompletion private function get_prefix():String
 	{
-		return __prefix;
+		if (nodeName == null) return null;
+		var colon = nodeName.indexOf(":");
+		return colon == -1 ? "" : nodeName.substr(0, colon);
 	}
 
 	@:noCompletion private var __attributes:Dynamic;
@@ -168,9 +162,12 @@ class XMLNode
 
 	@:noCompletion public function set_attributes(value:Dynamic):Dynamic
 	{
-		return __attributes = value;
+		// There is always an object, which null empties
+		__attributes = value != null ? value : {};
+		return value;
 	}
 
+	// Made when it is asked for, and kept up to date from then on
 	private var __childNodes:Array<XMLNode>;
 
 	/**
@@ -186,18 +183,15 @@ class XMLNode
 
 	@:noCompletion private function get_childNodes():Array<XMLNode>
 	{
-		var current = firstChild;
-		var i = 0;
-		var len = __childNodes.length;
-		while (current != null)
+		if (__childNodes == null)
 		{
-			if (i >= len)
+			__childNodes = [];
+			var current = firstChild;
+			while (current != null)
 			{
 				__childNodes.push(current);
-				len++;
+				current = current.nextSibling;
 			}
-			current = current.nextSibling;
-			i++;
 		}
 		return __childNodes;
 	}
@@ -311,23 +305,16 @@ class XMLNode
 	**/
 	public function getNamespaceForPrefix(prefix:String):String
 	{
-		if (prefix == null)
-		{
-			throw new TypeError();
-		}
 		for (key in Reflect.fields(attributes))
 		{
-			if (prefix.length == 0 && key == "xmlns")
+			if (key == "xmlns")
 			{
-				return Std.string(Reflect.field(attributes, key));
+				if (prefix == null) throw __nullError();
+				if (prefix.length == 0) return __getAttribute(key);
 			}
-			if (StringTools.startsWith(key, "xmlns:"))
+			else if (StringTools.startsWith(key, "xmlns:") && prefix == key.substr(6))
 			{
-				var currentPrefix = key.substr(6);
-				if (prefix == currentPrefix)
-				{
-					return Std.string(Reflect.field(attributes, key));
-				}
+				return __getAttribute(key);
 			}
 		}
 		if (parentNode != null)
@@ -357,21 +344,10 @@ class XMLNode
 		}
 		for (key in Reflect.fields(attributes))
 		{
-			if (key == "xmlns")
+			if (StringTools.startsWith(key, "xmlns") && __getAttribute(key) == ns)
 			{
-				var currentNs:String = Reflect.field(attributes, key);
-				if (currentNs == ns)
-				{
-					return "";
-				}
-			}
-			if (StringTools.startsWith(key, "xmlns:"))
-			{
-				var currentNs:String = Reflect.field(attributes, key);
-				if (currentNs == ns)
-				{
-					return key.substr(6);
-				}
+				var colon = key.indexOf(":");
+				return colon == -1 ? "" : key.substr(colon + 1);
 			}
 		}
 		if (parentNode != null)
@@ -395,37 +371,26 @@ class XMLNode
 			return;
 		}
 
-		if (node.parentNode != null)
+		if (node == null)
 		{
-			node.removeNode();
+			if (before.parentNode == this) throw __nullError();
+			throw new Error("Error #2102: The before XMLNode parameter must be a child of the caller.", 2102);
 		}
 
-		var current = firstChild;
-		while (current != null)
-		{
-			if (current == before)
-			{
-				node.parentNode = this;
-				if (firstChild == before)
-				{
-					firstChild = node;
-				}
-				if (lastChild == null)
-				{
-					lastChild = node;
-				}
-				node.previousSibling = before.previousSibling;
-				before.previousSibling = node;
-				node.nextSibling = before;
-				var index = __childNodes.indexOf(before);
-				if (index != -1)
-				{
-					__childNodes.insert(index, node);
-				}
-				break;
-			}
-			current = current.nextSibling;
-		}
+		node.removeNode();
+
+		// AIR throws error 2102 here, and for a node that is a child already, which is moved here
+		if (before.parentNode != this) return;
+
+		var index = __childNodes != null ? __childNodes.indexOf(before) : -1;
+		if (index != -1) __childNodes.insert(index, node);
+
+		node.parentNode = this;
+		node.nextSibling = before;
+		node.previousSibling = before.previousSibling;
+		before.previousSibling = node;
+		if (node.previousSibling == null) firstChild = node;
+		else node.previousSibling.nextSibling = node;
 	}
 
 	/**
@@ -440,10 +405,12 @@ class XMLNode
 	**/
 	public function appendChild(node:XMLNode):Void
 	{
-		if (node.parentNode != null)
-		{
-			node.removeNode();
-		}
+		if (node == null) throw __nullError();
+		// It stays where it is
+		if (node.parentNode == this) return;
+
+		// AIR throws error 2103 for this node itself, or for one above it
+		node.removeNode();
 
 		node.parentNode = this;
 		node.previousSibling = lastChild;
@@ -457,7 +424,7 @@ class XMLNode
 			lastChild.nextSibling = node;
 		}
 		lastChild = node;
-		__childNodes.push(node);
+		if (__childNodes != null) __childNodes.push(node);
 	}
 
 	/**
@@ -479,36 +446,16 @@ class XMLNode
 		{
 			return;
 		}
-		var current = parentNode.firstChild;
-		while (current != null)
-		{
-			if (current == this)
-			{
-				var index = parentNode.__childNodes.indexOf(this);
-				parentNode.__childNodes.splice(index, 1);
-				if (previousSibling != null)
-				{
-					previousSibling.nextSibling = nextSibling;
-				}
-				if (nextSibling != null)
-				{
-					nextSibling.previousSibling = previousSibling;
-				}
-				if (parentNode.firstChild == this)
-				{
-					parentNode.firstChild = nextSibling;
-				}
-				if (parentNode.lastChild == this)
-				{
-					parentNode.lastChild = previousSibling;
-				}
-				previousSibling = null;
-				nextSibling = null;
-				parentNode = null;
-				break;
-			}
-			current = current.nextSibling;
-		}
+		if (parentNode.__childNodes != null) parentNode.__childNodes.remove(this);
+
+		if (previousSibling != null) previousSibling.nextSibling = nextSibling;
+		if (nextSibling != null) nextSibling.previousSibling = previousSibling;
+		if (parentNode.firstChild == this) parentNode.firstChild = nextSibling;
+		if (parentNode.lastChild == this) parentNode.lastChild = previousSibling;
+
+		previousSibling = null;
+		nextSibling = null;
+		parentNode = null;
 	}
 
 	/**
@@ -571,7 +518,7 @@ class XMLNode
 			case XMLNodeType.ELEMENT_NODE:
 				if (nodeName == null)
 				{
-					return "";
+					return __childrenToString();
 				}
 				var attributes:String = "";
 				for (key in Reflect.fields(__attributes))
@@ -581,14 +528,7 @@ class XMLNode
 				var elementString:String = "<" + nodeName + attributes;
 				if (firstChild != null)
 				{
-					var childrenString:String = "";
-					var current = firstChild;
-					while (current != null)
-					{
-						childrenString += current.toString();
-						current = current.nextSibling;
-					}
-					elementString += ">" + childrenString + "</" + nodeName + ">";
+					elementString += ">" + __childrenToString() + "</" + nodeName + ">";
 				}
 				else
 				{
@@ -603,6 +543,29 @@ class XMLNode
 				return __escape(nodeValue);
 		}
 		return "";
+	}
+
+	@:noCompletion private function __childrenToString():String
+	{
+		var result = "";
+		var current = firstChild;
+		while (current != null)
+		{
+			result += current.toString();
+			current = current.nextSibling;
+		}
+		return result;
+	}
+
+	@:noCompletion private function __getAttribute(name:String):String
+	{
+		var value:Dynamic = Reflect.field(__attributes, name);
+		return value != null ? Std.string(value) : null;
+	}
+
+	@:noCompletion private static function __nullError():TypeError
+	{
+		return new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
 	}
 
 	@:noCompletion private static function __escape(value:String):String

@@ -7,6 +7,7 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new XMLNodeTest());
+		runner.addCase(new XMLNodeTreeTest());
 		runner.addCase(new XMLNodeTypeTest());
 		runner.addCase(new XMLDocumentTest());
 		runner.addCase(new XMLByteArrayTest());
