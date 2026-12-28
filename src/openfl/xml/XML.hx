@@ -210,8 +210,8 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 		The `appendChild()` method takes an XML object, an XMLList object, or
 		any other data type that is then converted to a String.
 
-		An XML object is appended as it is, not as a copy. Call `copy()`
-		first to keep the two apart.
+		An XML object is appended as it is, not as a copy, and leaves the
+		parent it had. Call `copy()` first to keep the two apart.
 
 		A value that is converted to a String is appended as a text node,
 		unless the last child of the XML object is an element. In that case
@@ -509,7 +509,8 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 
 		@param child1 The object in the source object that you insert before
 		`child2`.
-		@param child2 The object to insert.
+		@param child2 The object to insert. An XML object leaves the parent it
+		had.
 		@return The resulting XML object or `null`.
 	**/
 	public inline function insertChildAfter(child1:Dynamic, child2:Dynamic):Dynamic
@@ -530,7 +531,8 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 
 		@param child1 The object in the source object that you insert after
 		`child2`.
-		@param child2 The object to insert.
+		@param child2 The object to insert. An XML object leaves the parent it
+		had.
 		@return The resulting XML object or `null`.
 	**/
 	public inline function insertChildBefore(child1:Dynamic, child2:Dynamic):Dynamic
@@ -627,8 +629,8 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 		Inserts a copy of the provided `child` object into the XML element
 		before any existing XML properties for that element.
 
-		An XML object is inserted as it is, not as a copy. Call `copy()`
-		first to keep the two apart.
+		An XML object is inserted as it is, not as a copy, and leaves the
+		parent it had. Call `copy()` first to keep the two apart.
 
 		@param value The object to insert.
 		@return The resulting XML object.

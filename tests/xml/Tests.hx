@@ -11,6 +11,7 @@ class Tests
 		runner.addCase(new XMLNodeTypeTest());
 		runner.addCase(new XMLDocumentTest());
 		runner.addCase(new XMLByteArrayTest());
+		runner.addCase(new XMLChangeTest());
 		runner.addCase(new XMLDeleteTest());
 		runner.addCase(new XMLTest());
 		runner.addCase(new XMLListTest());

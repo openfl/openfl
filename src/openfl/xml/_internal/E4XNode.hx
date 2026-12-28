@@ -350,6 +350,7 @@ class E4XNode implements IE4XObject
 	public function appendChild(child:Dynamic):E4XNode
 	{
 		if (__kind != ELEMENT) return this;
+		__takeAway(child);
 
 		if ((child is E4XNode))
 		{
@@ -557,6 +558,7 @@ class E4XNode implements IE4XObject
 	public function insertChildAfter(child1:Dynamic, child2:Dynamic):Dynamic
 	{
 		if (__kind != ELEMENT) return null;
+		__takeAway(child2);
 		if (child1 == null)
 		{
 			__insert(0, child2);
@@ -571,6 +573,7 @@ class E4XNode implements IE4XObject
 	public function insertChildBefore(child1:Dynamic, child2:Dynamic):Dynamic
 	{
 		if (__kind != ELEMENT) return null;
+		__takeAway(child2);
 		if (child1 == null)
 		{
 			__insert(__children.length, child2);
@@ -692,6 +695,8 @@ class E4XNode implements IE4XObject
 
 	public function prependChild(value:Dynamic):E4XNode
 	{
+		if (__kind != ELEMENT) return this;
+		__takeAway(value);
 		__insert(0, value);
 		return this;
 	}
@@ -1694,6 +1699,22 @@ class E4XNode implements IE4XObject
 		{
 			__children.push(node);
 		}
+	}
+
+	/**
+		Takes a node that a program gives to appendChild(), prependChild(),
+		insertChildAfter() or insertChildBefore() from the parent it has. In
+		E4X it would be a child of both, but Flash Player moves it, even if it
+		finds no place for it afterwards. The nodes of a list, and an
+		attribute, stay where they are.
+	**/
+	@:noCompletion private static function __takeAway(value:Dynamic):Void
+	{
+		if (!(value is E4XNode)) return;
+		var node:E4XNode = cast value;
+		if (node.__kind == ATTRIBUTE || node.__parent == null) return;
+		node.__parent.__children.remove(node);
+		node.__parent = null;
 	}
 
 	/**
