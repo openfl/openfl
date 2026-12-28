@@ -561,6 +561,16 @@ class TextComposer
 		var first = __first, end = line.endAtom, contentEnd = line.contentEnd;
 
 		var levels = [for (atom in first...end) paragraph.atomLevels[atom]];
+		// a hyphen that shows is a neutral character between the letters before and after it
+		if (line.hyphenAtom > first)
+		{
+			var last = line.hyphenAtom - 1, next = line.hyphenAtom + 1;
+			while (last > first && paragraph.isInvisibleAtom(last)) last--;
+			while (next < paragraph.atomCount && paragraph.isInvisibleAtom(next)) next++;
+			var level = paragraph.atomLevels[last];
+			if (next < paragraph.atomCount && paragraph.atomLevels[next] < level) level = paragraph.atomLevels[next];
+			levels[line.hyphenAtom - first] = level;
+		}
 		// rule L1 of UAX 9: a tab, and the spaces and what does not show before it or at the end, are of the paragraph
 		var reset = true;
 		var i = levels.length;
