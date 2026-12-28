@@ -197,6 +197,8 @@ class AudioDeviceManagerTest extends Test
 		Assert.isTrue(event.bubbles);
 		Assert.isTrue(event.cancelable);
 		Assert.equals("userSelection", (event.reason : String));
+		// A word of a later version of AIR, for example
+		Assert.equals("other", (new AudioOutputChangeEvent("x", false, false, "other").reason : String));
 
 		#if !flash
 		// AIR's copy is a plain Event without the reason
@@ -205,7 +207,7 @@ class AudioDeviceManagerTest extends Test
 		Assert.isTrue(copy.bubbles);
 		Assert.isTrue(copy.cancelable);
 		Assert.equals("userSelection", (copy.reason : String));
-		Assert.equals(0, copy.toString().indexOf('[AudioOutputChangeEvent type="x" bubbles=true cancelable=true reason='));
+		Assert.equals('[AudioOutputChangeEvent type="x" bubbles=true cancelable=true reason="userSelection"]', copy.toString());
 		#end
 	}
 

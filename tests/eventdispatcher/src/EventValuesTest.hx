@@ -20,6 +20,8 @@ import openfl.events.PressAndTapGestureEvent;
 import openfl.events.ProgressEvent;
 import openfl.events.SampleDataEvent;
 import openfl.events.SecurityErrorEvent;
+import openfl.events.SoftKeyboardEvent;
+import openfl.events.SoftKeyboardTrigger;
 import openfl.events.TextEvent;
 import openfl.events.TimerEvent;
 import openfl.events.TouchEvent;
@@ -27,10 +29,20 @@ import openfl.events.UncaughtErrorEvent;
 import openfl.net.URLRequestHeader;
 import utest.Assert;
 import utest.Test;
+#if (!flash || air)
+import openfl.display.StageOrientation;
+import openfl.events.StageOrientationEvent;
+#end
+#if !flash
+import openfl.events.PermissionEvent;
+import openfl.permissions.PermissionStatus;
+#end
 #if (sys || air)
 import openfl.events.DNSResolverEvent;
 import openfl.events.DatagramSocketDataEvent;
 import openfl.events.DeviceRotationEvent;
+import openfl.display.NativeWindowDisplayState;
+import openfl.events.NativeWindowDisplayStateEvent;
 import openfl.events.OutputProgressEvent;
 import openfl.events.ScreenMouseEvent;
 import openfl.events.ServerSocketConnectEvent;
@@ -149,6 +161,36 @@ class EventValuesTest extends Test
 		notNumbers([event.screenX, event.screenY]);
 		Assert.equals(0, event.localX);
 		Assert.equals(0, event.localY);
+	}
+	#end
+
+	public function test_toString_words()
+	{
+		text('[SoftKeyboardEvent type="a" bubbles=true cancelable=false relatedObject=null triggerType="userTriggered"]',
+			new SoftKeyboardEvent("a", true, false, null, SoftKeyboardTrigger.USER_TRIGGERED));
+		text('[SoftKeyboardEvent type="a" bubbles=true cancelable=false relatedObject=null triggerType="contentTriggered"]',
+			new SoftKeyboardEvent("a", true, false, null, SoftKeyboardTrigger.CONTENT_TRIGGERED));
+		text('[SoftKeyboardEvent type="a" bubbles=true cancelable=false relatedObject=null triggerType=null]',
+			new SoftKeyboardEvent("a", true, false, null, null));
+		#if (!flash || air)
+		text('[StageOrientationEvent type="a" bubbles=true cancelable=false beforeOrientation="default" afterOrientation="rotatedLeft"]',
+			new StageOrientationEvent("a", true, false, StageOrientation.DEFAULT, StageOrientation.ROTATED_LEFT));
+		text('[StageOrientationEvent type="a" bubbles=false cancelable=false beforeOrientation="default" afterOrientation=null]',
+			new StageOrientationEvent("a", false, false, StageOrientation.DEFAULT));
+		#end
+		#if !flash
+		// AIR's own can't be made into text: it throws error 1069
+		text('[PermissionEvent type="a" bubbles=false cancelable=false status="denied"]', new PermissionEvent("a"));
+		text('[PermissionEvent type="a" bubbles=false cancelable=false status="onlyWhenInUse"]',
+			new PermissionEvent("a", false, false, PermissionStatus.ONLY_WHEN_IN_USE));
+		#end
+	}
+
+	#if (sys || air)
+	public function test_toString_words_desktop()
+	{
+		text('[NativeWindowDisplayStateEvent type="a" bubbles=true cancelable=false beforeDisplayState="normal" afterDisplayState="minimized"]',
+			new NativeWindowDisplayStateEvent("a", true, false, cast NativeWindowDisplayState.NORMAL, cast NativeWindowDisplayState.MINIMIZED));
 	}
 	#end
 

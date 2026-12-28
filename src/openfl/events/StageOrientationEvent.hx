@@ -107,8 +107,8 @@ class StageOrientationEvent extends Event
 		@param beforeOrientation Indicates the orientation before the change.
 		@param afterOrientation  Indicates the orientation after the change.
 	**/
-	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, beforeOrientation:StageOrientation = UNKNOWN,
-			afterOrientation:StageOrientation = UNKNOWN):Void
+	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, beforeOrientation:StageOrientation = null,
+			afterOrientation:StageOrientation = null):Void
 	{
 		super(type, bubbles, cancelable);
 
@@ -127,7 +127,8 @@ class StageOrientationEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("StageOrientationEvent", ["type", "bubbles", "cancelable", "beforeOrientation", "afterOrientation"]);
+		return __formatToString("StageOrientationEvent", ["type", "bubbles", "cancelable", "beforeOrientation", "afterOrientation"],
+			[beforeOrientation, afterOrientation]);
 	}
 }
 #else

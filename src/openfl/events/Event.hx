@@ -1140,7 +1140,7 @@ class Event
 		if (p4 != null) parameters.push(p4);
 		if (p5 != null) parameters.push(p5);
 
-		return Reflect.callMethod(this, __formatToString, [className, parameters]);
+		return __formatToString(className, parameters);
 	}
 	#end
 
@@ -1228,17 +1228,20 @@ class Event
 		return event != null && Type.getClass(event) == Type.getClass(this) ? event : this;
 	}
 
-	@:noCompletion private function __formatToString(className:String, parameters:Array<String>):String
+	// The last parameters are given in words, where the type of the property keeps a number for each of its words
+	@:noCompletion private function __formatToString(className:String, parameters:Array<String>, words:Array<String> = null):String
 	{
 		// TODO: Make this a macro function, and handle at compile-time, with rest parameters?
 
 		var output = '[$className';
 		var arg:Dynamic = null;
+		var firstWord = words != null ? parameters.length - words.length : parameters.length;
 
-		for (param in parameters)
+		for (i in 0...parameters.length)
 		{
+			var param = parameters[i];
 			// getProperty(), since some events work out a property when it is asked for
-			arg = Reflect.getProperty(this, param);
+			arg = i < firstWord ? Reflect.getProperty(this, param) : words[i - firstWord];
 
 			if ((arg is String))
 			{

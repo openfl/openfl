@@ -89,7 +89,8 @@ class NativeWindowDisplayStateEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("NativeWindowDisplayStateEvent", ["type", "bubbles", "cancelable", "beforeDisplayState", "afterDisplayState"]);
+		return __formatToString("NativeWindowDisplayStateEvent", ["type", "bubbles", "cancelable", "beforeDisplayState", "afterDisplayState"],
+			[beforeDisplayState, afterDisplayState]);
 	}
 }
 #else
