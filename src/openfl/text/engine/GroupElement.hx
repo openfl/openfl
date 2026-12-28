@@ -211,6 +211,7 @@ import openfl.text.engine._internal.EngineError;
 		var block = textBlock;
 		var next = __next();
 		var changed = next == null ? -1 : next.textBlockBeginIndex;
+		var wasEmpty = __elements.length == 0;
 
 		var removed = new Vector<ContentElement>();
 		for (element in __elements.splice(beginIndex, endIndex - beginIndex))
@@ -221,7 +222,7 @@ import openfl.text.engine._internal.EngineError;
 		for (i in 0...count) __elements.insert(beginIndex + i, newElements[i]);
 		__isEmptied = true;
 
-		if (block != null)
+		if (block != null && !(wasEmpty && __rawLength() == 0))
 		{
 			if (beginIndex < endIndex)
 			{

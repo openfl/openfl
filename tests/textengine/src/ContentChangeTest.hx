@@ -90,6 +90,49 @@ class ContentChangeTest extends EngineTest
 		check(NOTHING, function() assertError(openfl.errors.ArgumentError, 2008, function() middle.textRotation = TextRotation.AUTO));
 	}
 
+	public function test_propertiesOfNoText()
+	{
+		var makers:Array<Void->ContentElement> = [
+			function() return text(""),
+			function() return text(null),
+			function() return new GroupElement(list([])),
+			function() return new GroupElement(list([text("")]))
+		];
+		var edits:Array<ContentElement->Void> = [
+			function(element) element.elementFormat = format,
+			function(element) element.elementFormat = null,
+			function(element) element.textRotation = TextRotation.ROTATE_90,
+			function(element) element.eventMirror = new EventDispatcher()
+		];
+		for (makeElement in makers)
+		{
+			for (edit in edits)
+			{
+				var element = makeElement();
+				checkBlock(new GroupElement(list([text("mm mm "), element, text("mm mm ")])), 4, NOTHING, function() edit(element), null);
+			}
+		}
+	}
+
+	public function test_elementsOfNoText()
+	{
+		var checkGroup = function(value:String, expected:Int, edit:GroupElement->Void, ?pos:haxe.PosInfos)
+		{
+			var group = new GroupElement(value == null ? list([]) : list([text(value)]));
+			checkBlock(new GroupElement(list([text("mm mm "), group, text("mm mm")])), value == "mm " ? 5 : 4, expected, function() edit(group), pos);
+		}
+		for (value in [null, "", "mm "])
+		{
+			checkGroup(value, value == null || value == "" ? NOTHING : 6, function(group) group.setElements(list([])));
+			checkGroup(value, NOTHING, function(group) group.setElements(list([text("")])));
+			checkGroup(value, 6, function(group) group.setElements(list([text("mm ")])));
+			checkGroup(value, value == null ? NOTHING : value == "" ? 6 : 9, function(group) group.replaceElements(0, 0, list([text("")])));
+		}
+		checkGroup(null, 6, function(group) group.replaceElements(0, 0, list([text("mm ")])));
+		checkGroup("", 6, function(group) group.replaceElements(0, 1, null));
+		checkGroup("", 6, function(group) group.replaceElements(0, 1, list([text("")])));
+	}
+
 	public function test_text()
 	{
 		check(0, function() (cast root.getElementAt(0) : TextElement).text = "m");
