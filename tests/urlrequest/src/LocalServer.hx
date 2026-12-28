@@ -77,7 +77,7 @@ class LocalServer
 			line = method + " /" + url.split("/").pop();
 			for (other in servers)
 			{
-				if (url == other.url) server = other;
+				if (url.split("?")[0] == other.url) server = other;
 			}
 		};
 		request.setRequestHeader = function(name:String, value:String) sent.set(name.toLowerCase(), value);

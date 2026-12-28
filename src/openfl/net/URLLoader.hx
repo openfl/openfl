@@ -383,6 +383,52 @@ class URLLoader extends EventDispatcher
 		#end
 	}
 
+	@:noCompletion private static function __getAddress(request:URLRequest):String
+	{
+		var url = request.url;
+		if (url == null) return null;
+		// anything else may be a path of the system
+		if (~/^https?:\/\//i.match(url)) url = __escapeAddress(url);
+		if (request.data == null || request.method != URLRequestMethod.GET) return url;
+
+		var query = __escapeAddress(__dataToString(request.data));
+		if (query == "") return url;
+		if (url.indexOf("?") == -1) return url + "?" + query;
+		return url + (StringTools.endsWith(url, "?") || StringTools.endsWith(url, "&") ? "" : "&") + query;
+	}
+
+	// As in Flash, only what an address cannot have
+	@:noCompletion private static function __escapeAddress(value:String):String
+	{
+		var result = new StringBuf();
+		var bytes = Bytes.ofString(value);
+		for (i in 0...bytes.length)
+		{
+			var code = bytes.get(i);
+			if (code > 0x20 && code < 0x7F) result.addChar(code);
+			else if (code == 0x20 || code > 0x7F) result.add("%" + StringTools.hex(code, 2));
+		}
+		return result.toString();
+	}
+
+	@:noCompletion private static function __dataToString(data:Dynamic):String
+	{
+		if (Type.typeof(data) == Type.ValueType.TObject) return (data : URLVariables).toString();
+		return @:privateAccess URLVariables.__valueToString(data);
+	}
+
+	@:noCompletion private static function __hasContentType(request:URLRequest):Bool
+	{
+		if (request.requestHeaders != null)
+		{
+			for (header in request.requestHeaders)
+			{
+				if (header.name != null && header.name.toLowerCase() == "content-type") return true;
+			}
+		}
+		return false;
+	}
+
 	@:noCompletion private function __dispatchResponseStatus(httpRequest:#if (!lime || display || macro || doc_gen) Dynamic #else _IHTTPRequest #end):Void
 	{
 		var responseStatusEvent = new HTTPStatusEvent(HTTPStatusEvent.HTTP_RESPONSE_STATUS, false, false, httpRequest.responseStatus);
@@ -433,24 +479,18 @@ class URLLoader extends EventDispatcher
 		__httpRequest = httpRequest;
 		#if hl
 		// HashLink cannot cast the error Lime has for null, so this gives the one for a file that is not there
-		__httpRequest.uri = request.url != null ? request.url : "";
+		__httpRequest.uri = request.url != null ? __getAddress(request) : "";
 		#else
-		__httpRequest.uri = request.url;
+		__httpRequest.uri = __getAddress(request);
 		#end
 		__httpRequest.method = request.method;
 
-		if (request.data != null)
-		{
-			if (Type.typeof(request.data) == Type.ValueType.TObject)
-			{
-				var fields = Reflect.fields(request.data);
+		__httpRequest.contentType = request.contentType;
 
-				for (field in fields)
-				{
-					__httpRequest.formData.set(field, Reflect.field(request.data, field));
-				}
-			}
-			else if ((request.data is Bytes))
+		// That of a GET is in the address
+		if (request.data != null && request.method != URLRequestMethod.GET)
+		{
+			if ((request.data is Bytes))
 			{
 				var bytes:Bytes = request.data;
 				#if (js && html5)
@@ -461,11 +501,10 @@ class URLLoader extends EventDispatcher
 			}
 			else
 			{
-				__httpRequest.data = Bytes.ofString(Std.string(request.data));
+				__httpRequest.data = Bytes.ofString(__dataToString(request.data));
+				if (request.contentType == null && !__hasContentType(request)) __httpRequest.contentType = "application/x-www-form-urlencoded";
 			}
 		}
-
-		__httpRequest.contentType = request.contentType;
 
 		if (request.requestHeaders != null)
 		{
