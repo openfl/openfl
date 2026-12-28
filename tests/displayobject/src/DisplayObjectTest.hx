@@ -142,6 +142,32 @@ class DisplayObjectTest extends Test
 		Assert.equals(100, bounds.width);
 		Assert.equals(100, bounds.height);
 	}
+	public function test_getRectWithoutLines()
+	{
+		var sprite = new Sprite();
+		sprite.graphics.lineStyle(2);
+		sprite.graphics.moveTo(5, 5);
+		sprite.graphics.lineTo(20, 9);
+		sprite.graphics.lineTo(9, 30);
+
+		Assert.equals("(x=4, y=4, w=17, h=27)", sprite.getBounds(sprite).toString());
+		Assert.equals("(x=5, y=5, w=15, h=25)", sprite.getRect(sprite).toString());
+
+		// Of the children too, and the next getBounds() has the lines again
+		var parent = new Sprite();
+		parent.addChild(sprite);
+		sprite.x = 10;
+		Assert.equals("(x=15, y=5, w=15, h=25)", parent.getRect(parent).toString());
+		Assert.equals("(x=14, y=4, w=17, h=27)", parent.getBounds(parent).toString());
+
+		var copy = new Sprite();
+		copy.graphics.copyFrom(sprite.graphics);
+		Assert.equals("(x=5, y=5, w=15, h=25)", copy.getRect(copy).toString());
+
+		sprite.graphics.clear();
+		Assert.isTrue(sprite.getRect(sprite).isEmpty());
+	}
+
 
 	public function test_globalToLocal()
 	{

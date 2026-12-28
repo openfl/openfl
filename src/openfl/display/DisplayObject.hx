@@ -1428,8 +1428,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function getRect(targetCoordinateSpace:DisplayObject):Rectangle
 	{
-		// should not account for stroke widths, but is that possible?
-		return getBounds(targetCoordinateSpace);
+		Graphics.__withoutLines = true;
+		var rect = getBounds(targetCoordinateSpace);
+		Graphics.__withoutLines = false;
+
+		return rect;
 	}
 
 	/**
@@ -1848,7 +1851,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
 		if (__graphics != null
-			&& !__getBounds3D(rect, __graphics.__logicalBounds != null ? __graphics.__logicalBounds : __graphics.__bounds))
+			&& !__getBounds3D(rect, __graphics.__getLogicalBounds()))
 		{
 			__graphics.__getBounds(rect, matrix);
 		}

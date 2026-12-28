@@ -87,6 +87,9 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __layers:Int = -1;
 	@:noCompletion private var __hasMixedColors:Bool;
 	@:noCompletion private var __logicalBounds:Rectangle;
+	// The same without the width of the lines, for getRect()
+	@:noCompletion private var __logicalRect:Rectangle;
+	@:noCompletion private static var __withoutLines:Bool = false;
 	@:noCompletion private var __logicalStrokePadding:Float;
 	@:noCompletion private var __managed:Bool;
 	@:noCompletion private var __positionX:Float;
@@ -471,6 +474,7 @@ import js.html.CanvasRenderingContext2D;
 		__strokeScaleModes = 0;
 		__logicalStrokePadding = 0;
 		__logicalBounds = null;
+		__logicalRect = null;
 
 		if (__bounds != null)
 		{
@@ -500,6 +504,7 @@ import js.html.CanvasRenderingContext2D;
 	{
 		__bounds = sourceGraphics.__bounds != null ? sourceGraphics.__bounds.clone() : null;
 		__logicalBounds = sourceGraphics.__logicalBounds != null ? sourceGraphics.__logicalBounds.clone() : null;
+		__logicalRect = sourceGraphics.__logicalRect != null ? sourceGraphics.__logicalRect.clone() : null;
 		__commands = sourceGraphics.__commands.copy();
 		__dirty = true;
 		__strokePadding = sourceGraphics.__strokePadding;
@@ -1807,10 +1812,16 @@ import js.html.CanvasRenderingContext2D;
 		#end
 	}
 
+	// What Flash reports: __bounds also holds the padding a stroke needs to render whole
+	@:noCompletion private function __getLogicalBounds():Rectangle
+	{
+		if (__withoutLines && __logicalRect != null) return __logicalRect;
+		return __logicalBounds != null ? __logicalBounds : __bounds;
+	}
+
 	@:noCompletion private function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
-		// What Flash reports: __bounds also holds the padding a stroke needs to render whole
-		var logical = __logicalBounds != null ? __logicalBounds : __bounds;
+		var logical = __getLogicalBounds();
 		if (logical == null) return;
 
 		var bounds = Rectangle.__pool.get();
@@ -2049,38 +2060,45 @@ import js.html.CanvasRenderingContext2D;
 	{
 		var padding = stroked ? __logicalStrokePadding : 0;
 		// a size that is NaN counts for nothing, as in __inflateBounds()
-		__inflateLogicalPoint((maxX < minX ? maxX : minX) - padding, (maxY < minY ? maxY : minY) - padding);
-		__inflateLogicalPoint((maxX > minX ? maxX : minX) + padding, (maxY > minY ? maxY : minY) + padding);
-	}
+		var left = maxX < minX ? maxX : minX;
+		var top = maxY < minY ? maxY : minY;
+		var right = maxX > minX ? maxX : minX;
+		var bottom = maxY > minY ? maxY : minY;
 
-	@:noCompletion private function __inflateLogicalPoint(x:Float, y:Float):Void
-	{
 		if (__logicalBounds == null)
 		{
-			__logicalBounds = new Rectangle(x, y, 0, 0);
-			return;
+			__logicalBounds = new Rectangle(left - padding, top - padding, 0, 0);
+			__logicalRect = new Rectangle(left, top, 0, 0);
 		}
 
-		if (x < __logicalBounds.x)
+		__inflateToPoint(__logicalBounds, left - padding, top - padding);
+		__inflateToPoint(__logicalBounds, right + padding, bottom + padding);
+		__inflateToPoint(__logicalRect, left, top);
+		__inflateToPoint(__logicalRect, right, bottom);
+	}
+
+	@:noCompletion private static function __inflateToPoint(rect:Rectangle, x:Float, y:Float):Void
+	{
+		if (x < rect.x)
 		{
-			__logicalBounds.width += __logicalBounds.x - x;
-			__logicalBounds.x = x;
+			rect.width += rect.x - x;
+			rect.x = x;
 		}
 
-		if (y < __logicalBounds.y)
+		if (y < rect.y)
 		{
-			__logicalBounds.height += __logicalBounds.y - y;
-			__logicalBounds.y = y;
+			rect.height += rect.y - y;
+			rect.y = y;
 		}
 
-		if (x > __logicalBounds.x + __logicalBounds.width)
+		if (x > rect.x + rect.width)
 		{
-			__logicalBounds.width = x - __logicalBounds.x;
+			rect.width = x - rect.x;
 		}
 
-		if (y > __logicalBounds.y + __logicalBounds.height)
+		if (y > rect.y + rect.height)
 		{
-			__logicalBounds.height = y - __logicalBounds.y;
+			rect.height = y - rect.y;
 		}
 	}
 

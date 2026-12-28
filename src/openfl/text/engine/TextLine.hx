@@ -648,6 +648,7 @@ import openfl.Vector;
 		var bounds = new Rectangle(0, -ascent, textWidth, textHeight);
 		__turn(bounds);
 		__graphics.__logicalBounds = __toTwips(bounds);
+		__graphics.__logicalRect = __graphics.__logicalBounds.clone();
 
 		// letters can reach out of their line, by what their fonts say, and to the sides
 		var top = ascent, bottom = descent, side = 0.0;
