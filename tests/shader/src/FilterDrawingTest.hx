@@ -8,6 +8,8 @@ import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
+import openfl.filters.GradientBevelFilter;
+import openfl.filters.GradientGlowFilter;
 import utest.Assert;
 import utest.Test;
 
@@ -105,6 +107,47 @@ class FilterDrawingTest extends Test
 		var glow = new GlowFilter(0x0000FF, 0.5, 8, 8, 100);
 		glow.inner = true;
 		check("00000000 ff80007f", glow);
+	}
+
+	public function test_gradientFilters()
+	{
+		if (TestDrawing.skip()) return;
+
+		// AIR 32 gives these pixels
+		var distance = 6 * Math.sqrt(2) + 0.01;
+		var glow = [0x00FF00, 0x0000FF];
+		check("00000000 ffff0000 ffff0000 ffff0000 ff0000ff ff0000ff 00000000",
+			new GradientGlowFilter(distance, 45, glow, [0, 1], [0, 255], 0, 0, 1, 1, "outer"));
+		check("00000000 ffff0000 ffff0000 ff80007f 00000000 00000000 00000000",
+			new GradientGlowFilter(distance, 45, glow, [0, 0.5], [0, 255], 0, 0, 1, 1, "inner"));
+		check("00000000 ffff0000 ffff0000 ff80007f 7f0000ff 7f0000ff 00000000",
+			new GradientGlowFilter(distance, 45, glow, [0, 0.5], [0, 255], 0, 0, 1, 1, "full"));
+		check("00000000 00000000 00000000 7f0000ff 7f0000ff 7f0000ff 00000000",
+			new GradientGlowFilter(distance, 45, glow, [0, 0.5], [0, 255], 0, 0, 1, 1, "full", true));
+		check("00000000 00000000 00000000 00000000 7f00807e 7f00807e 00000000",
+			new GradientGlowFilter(distance, 45, glow, [0, 1], [0, 255], 0, 0, 0.5, 1, "outer", true));
+
+		var bevel = [0x0000FF, 0x00FF00, 0x000000];
+		check("00000000 ff000000 ffff0000 ffffffff 00000000 00000000 00000000",
+			new GradientBevelFilter(distance, 45, [0xFFFFFF, 0x00FF00, 0x000000], [1, 0, 1], [0, 128, 255], 0, 0, 1, 1, "inner"));
+		check("7f000000 ffff0000 ffff0000 ffff0000 ff0000ff ff0000ff 00000000",
+			new GradientBevelFilter(distance, 45, bevel, [1, 0, 0.5], [0, 128, 255], 0, 0, 1, 1, "outer"));
+		check("7f000000 ff800000 ffff0000 ff0000ff ff0000ff ff0000ff 00000000",
+			new GradientBevelFilter(distance, 45, bevel, [1, 0, 0.5], [0, 128, 255], 0, 0, 1, 1, "full"));
+		check("3f008100 3f008100 00000000 7f007e7e 7f007e7e 7f007e7e 00000000",
+			new GradientBevelFilter(distance, 45, bevel, [1, 0, 0.5], [0, 128, 255], 0, 0, 0.5, 1, "full", true));
+	}
+
+	public function test_gradientFilterChanged()
+	{
+		if (TestDrawing.skip()) return;
+
+		var filter = new GradientGlowFilter(6 * Math.sqrt(2) + 0.01, 45, [0x00FF00, 0x0000FF], [0, 1], [0, 255], 0, 0, 1, 1, "outer");
+		check("00000000 ffff0000 ffff0000 ffff0000 ff0000ff ff0000ff 00000000", filter);
+		filter.colors = [0x00FF00, 0xFFFF00];
+		check("00000000 ffff0000 ffff0000 ffff0000 ffffff00 ffffff00 00000000", filter);
+		filter.alphas = [0, 0.5];
+		check("00000000 ffff0000 ffff0000 ffff0000 7fffff00 7fffff00 00000000", filter);
 	}
 
 	private static function check(expected:String, filter:BitmapFilter, ?pos:haxe.PosInfos):Void

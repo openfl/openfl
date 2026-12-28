@@ -14,6 +14,8 @@ class Tests
 		runner.addCase(new DropShadowFilterTest());
 		runner.addCase(new FilterPixelsTest());
 		runner.addCase(new GlowFilterTest());
+		runner.addCase(new GradientBevelFilterTest());
+		runner.addCase(new GradientGlowFilterTest());
 		runner.addCase(new ShaderFilterTest());
 		Report.create(runner);
 		runner.run();

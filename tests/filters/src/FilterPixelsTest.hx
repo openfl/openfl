@@ -5,6 +5,8 @@ import openfl.filters.BevelFilter;
 import openfl.filters.BitmapFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
+import openfl.filters.GradientBevelFilter;
+import openfl.filters.GradientGlowFilter;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import utest.Assert;
@@ -72,6 +74,42 @@ class FilterPixelsTest extends Test
 		check(new BevelFilter(1, 0, 0xFFCC00, 1, 0x003366, 0.8, 4, 2, 1, 1, "full", true), [
 			"1fffce00 5fffcc00 80ffcb00 70ffcd00 40ffcb00 10ffcf00 1a003162 40003468 4d003267 5a003366 4c003268 19003366",
 			"0cffd400 24ffcd00 30ffca00 30ffca00 24ffcd00 0cffd400 0a003366 1d00356a 26003665 26003665 1d00356a 0a003366"
+		]);
+	}
+
+	public function test_gradientGlow()
+	{
+		check(new GradientGlowFilter(0, 45, [0xFF0000, 0xFFFF00, 0x0000FF], [0, 0.5, 1], [0, 100, 255], 4, 4, 1, 2, "outer"), [
+			"0fff1100 2bff5300 53ffa900 ffff0000 ffff0000 ffff0000 a4b3b34b ffff0000 ffff0000 51ffa400 29ff5100 0fff1100",
+			"08ff0000 19ff3300 31ff6300 a6ffe800 b2fef000 b9fef600 b8fef600 b2feef00 a6ffe800 31ff6300 19ff3300 08ff0000"
+		]);
+		check(new GradientGlowFilter(3, 0, [0x00FF00, 0x0000FF], [0, 1], [50, 200], 2, 4, 2, 1, "full"), [
+			"00000000 00000000 00000000 ffff0000 ffff0000 ffa7391e ff0000ff ff0000ff ff0000ff ff0000ff ff0000ff ff0000ff",
+			"00000000 00000000 00000000 80ffff00 80ffff00 80ffff00 ce3e8875 f70919e5 f70919e5 ee0010ee ee0010ee 9c00629b"
+		]);
+		check(new GradientGlowFilter(2, 90, [0x00FF00, 0x0000FF], [1, 0.5], [0, 255], 4, 4, 1, 1, "inner"), [
+			"00000000 00000000 00000000 ff1ead34 ff289442 ff2c8b48 00000000 ff26993f ff1cb230 00000000 00000000 00000000",
+			"00000000 00000000 00000000 80429f60 80588d72 80608778 80608778 80548f70 803ea35c 00000000 00000000 00000000"
+		]);
+		check(new GradientGlowFilter(2, 90, [0x00FF00, 0x0000FF], [0.2, 1], [0, 255], 4, 4, 1, 1, "outer", true), [
+			"3300ff00 3b00f609 4f00db20 00000000 00000000 00000000 7800a857 00000000 00000000 4f00db20 3b00f609 3300ff00",
+			"3300ff00 4700e619 7000b14b 4d007e81 5e0051ad 65003fc0 65003fc0 5b005aa5 49008577 7000b14b 4700e619 3300ff00"
+		]);
+	}
+
+	public function test_gradientBevel()
+	{
+		check(new GradientBevelFilter(2, 45, [0xFFFFFF, 0xFF0000, 0x000000], [1, 0, 1], [0, 128, 255], 2, 2), [
+			"00000000 00000000 00000000 ff8a0000 ffd10000 fff20000 00000000 ffff0101 ffff2323 00000000 00000000 00000000",
+			"00000000 00000000 00000000 80fff700 80ffc71a 80ffbf54 80ffc36a 80ffc36a 80ffc776 00000000 00000000 00000000"
+		]);
+		check(new GradientBevelFilter(2, 45, [0xFFFFFF, 0x00FF00, 0x000000], [1, 0.2, 1], [0, 128, 255], 4, 4, 1, 1, "full"), [
+			"5400d400 7900a600 96008100 ff664b00 ff774f00 ff974d00 4100eb00 ffbf4707 ffb36216 6d48ff48 6239ff39 4a1cff1c",
+			"3700fa00 3f00ef00 3c00f200 9f9fff05 b091fe1e c296ff44 cea2fe65 d5aaff76 d3a8ff73 9277ff77 7451ff51 5225ff25"
+		]);
+		check(new GradientBevelFilter(1, 0, [0xFFFFFF, 0x00FF00, 0x000000], [1, 0, 1], [0, 128, 255], 4, 2, 2, 3, "outer", true), [
+			"5400aa00 76008800 86007800 00000000 00000000 00000000 2522ff22 00000000 00000000 8382ff82 7171ff71 4f4dff4d",
+			"2600d700 3a00c600 4400bb00 2000bf00 1700d300 0800df00 0800ff00 162eff2e 1e3bff3b 4341ff41 3936ff36 2522ff22"
 		]);
 	}
 
