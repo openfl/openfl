@@ -115,9 +115,44 @@ class SharedObjectTest extends Test
 	#if flash
 	@Ignored
 	#end
+	public function test_getLocal_names()
+	{
+		for (name in ["nm/a%b", "nm/a=b", "nm/a.b", "nm/a!b", "/nm/a"])
+		{
+			Assert.equals(0, errorOfName(name), name);
+		}
+		for (character in [" ", "~", "&", "\\", ";", ":", "\"", "'", ",", "<", ">", "?", "#"])
+		{
+			Assert.equals(2134, errorOfName("a" + character + "b"), character);
+		}
+		Assert.equals(2134, errorOfName(""));
+		Assert.equals(2007, errorOfName(null));
+	}
+
+	private function errorOfName(name:String):Int
+	{
+		try
+		{
+			var sharedObject = SharedObject.getLocal(name);
+			sharedObject.data.a = 1;
+			sharedObject.flush();
+			#if !flash
+			@:privateAccess SharedObject.__sharedObjects = null;
+			sharedObject = SharedObject.getLocal(name);
+			Assert.equals(1, sharedObject.data.a);
+			#end
+			sharedObject.clear();
+		}
+		catch (error:Error)
+		{
+			return error.errorID;
+		}
+		return 0;
+	}
+
+	#if !flash
 	public function test_getLocalDefaultPath()
 	{
-		#if !flash
 		// what was saved without a path is read with the path it was saved under
 		var path = #if (js && html5) js.Browser.window.location.pathname #else "" #end;
 		var sharedObject = SharedObject.getLocal("test");
@@ -128,8 +163,8 @@ class SharedObjectTest extends Test
 		@:privateAccess SharedObject.__sharedObjects = null;
 		Assert.equals(5, SharedObject.getLocal("test", path).data.score);
 		SharedObject.getLocal("test", path).clear();
-		#end
 	}
+	#end
 
 	public function test_objectEncoding()
 	{
