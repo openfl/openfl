@@ -3,6 +3,8 @@ package;
 import openfl.display.DisplayObject;
 import openfl.display.Sprite;
 import openfl.geom.Rectangle;
+import openfl.net.URLRequest;
+import openfl.net.URLVariables;
 import openfl.system.ApplicationDomain;
 import openfl.Lib;
 import utest.Assert;
@@ -119,6 +121,29 @@ class LibTest extends Test
 			Assert.isFalse(Lib.isXMLName(name), name);
 		}
 	}
+
+	#if !flash
+	// navigateToURL() opens the browser, so only the address is looked at. The data is what a URLLoader sends in Flash
+	public function test_navigateToURL_address()
+	{
+		var request = new URLRequest("http://a.b/c");
+		Assert.equals("http://a.b/c", @:privateAccess Lib.__getAddress(request));
+
+		var variables:Dynamic = new URLVariables();
+		request.data = variables;
+		Assert.equals("http://a.b/c", @:privateAccess Lib.__getAddress(request));
+		variables.a = "b c&d";
+		Assert.equals("http://a.b/c?a=b%20c%26d", @:privateAccess Lib.__getAddress(request));
+		variables.a = [1, 2];
+		Assert.equals("http://a.b/c?a=1&a=2", @:privateAccess Lib.__getAddress(request));
+		request.url = "http://a.b/c?d=e";
+		Assert.equals("http://a.b/c?d=e&a=1&a=2", @:privateAccess Lib.__getAddress(request));
+		Assert.equals("http://a.b/c?d=e", request.url);
+
+		request.data = "f=g h&i=j";
+		Assert.equals("http://a.b/c?d=e&f=g%20h&i=j", @:privateAccess Lib.__getAddress(request));
+	}
+	#end
 
 	public function test_decodeURIComponent()
 	{

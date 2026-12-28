@@ -10,6 +10,7 @@ import openfl.errors.TypeError;
 import openfl.utils._internal.Log;
 import openfl.utils._internal.Lib as InternalLib;
 #if !flash
+import openfl.net.URLVariables;
 import openfl.utils._internal.PercentEncoding;
 import openfl.utils._internal.SecureRandom;
 import openfl.utils._internal.XMLName;
@@ -495,32 +496,27 @@ class Lib
 		#if flash
 		return flash.Lib.getURL(request, window);
 		#elseif lime
-		var uri = request.url;
-
-		if (Type.typeof(request.data) == Type.ValueType.TObject)
-		{
-			var query = "";
-			var fields = Reflect.fields(request.data);
-
-			for (field in fields)
-			{
-				if (query.length > 0) query += "&";
-				query += StringTools.urlEncode(field) + "=" + StringTools.urlEncode(Std.string(Reflect.field(request.data, field)));
-			}
-
-			if (uri.indexOf("?") > -1)
-			{
-				uri += "&" + query;
-			}
-			else
-			{
-				uri += "?" + query;
-			}
-		}
-
-		System.openURL(uri, window);
+		System.openURL(__getAddress(request), window);
 		#end
 	}
+
+	#if !flash
+	@:noCompletion private static function __getAddress(request:URLRequest):String
+	{
+		var query = "";
+		if (Type.typeof(request.data) == Type.ValueType.TObject)
+		{
+			query = (request.data : URLVariables).toString();
+		}
+		else if ((request.data is String))
+		{
+			query = @:privateAccess URLLoader.__escapeAddress(request.data);
+		}
+
+		if (query == "") return request.url;
+		return request.url + (request.url.indexOf("?") > -1 ? "&" : "?") + query;
+	}
+	#end
 
 	/**
 		Encodes a string into a valid URI component. Converts a substring of a
