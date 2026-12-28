@@ -1995,6 +1995,8 @@ class Matrix3D
 
 	private function set_position(val:Vector3D):Vector3D
 	{
+		if (val == null) return val;
+
 		rawData[12] = val.x;
 		rawData[13] = val.y;
 		rawData[14] = val.z;

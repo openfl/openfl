@@ -41,6 +41,11 @@ class Matrix3DTest extends Test
 		Assert.equals(10, matrix3D.position.x);
 		Assert.equals(20, matrix3D.position.y);
 		Assert.equals(30, matrix3D.position.z);
+
+		matrix3D.position = null;
+		Assert.equals(10, matrix3D.position.x);
+		Assert.equals(20, matrix3D.position.y);
+		Assert.equals(30, matrix3D.position.z);
 		Assert.equals(0, matrix3D.position.w);
 		Assert.equals(1, matrix3D.rawData[15]);
 
