@@ -453,10 +453,12 @@ import openfl.Vector;
 
 	@:noCompletion private function __createLine(line:TextLine, previousLine:TextLine, width:Float, lineOffset:Float, fitSomething:Bool):TextLine
 	{
+		// AIR 32 does not even set the result without content, nor look at the width
+		if (__content == null) return null;
 		if ((width < 0 && !fitSomething) || width > TextLine.MAX_LINE_WIDTH) throw EngineError.invalid();
 		if (previousLine != null && (!__hasLine(previousLine) || previousLine.__validity != VALID)) throw EngineError.invalid();
-		// AIR 32 does not even set the result then
-		if (__content == null || (line == null && width == 0 && !fitSomething)) return null;
+		// nor here
+		if (line == null && width == 0 && !fitSomething) return null;
 
 		var paragraph = __getParagraph();
 		var begin = previousLine == null ? 0 : previousLine.__beginIndex + previousLine.__rawLength;

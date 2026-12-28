@@ -262,6 +262,15 @@ class TextBlockTest extends EngineTest
 		}
 	}
 
+	public function test_createTextLine_noContent()
+	{
+		// there is no line of any width then, not even of a wrong one
+		var block = new TextBlock();
+		Assert.isNull(block.createTextLine());
+		Assert.isNull(block.createTextLine(null, -1));
+		Assert.isNull(block.textLineCreationResult);
+	}
+
 	public function test_errorsOfCreation()
 	{
 		var block = makeBlock(), lines = makeLines(block);
