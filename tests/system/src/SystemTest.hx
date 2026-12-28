@@ -15,6 +15,11 @@ class SystemTest extends Test
 		Assert.notNull(exists);
 	}
 
+	public function test_processCPUUsage()
+	{
+		Assert.equals(0, System.processCPUUsage);
+	}
+
 	public function test_exit()
 	{
 		// TODO: Confirm functionality
