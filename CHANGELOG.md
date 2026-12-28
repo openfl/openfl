@@ -207,6 +207,7 @@ Changelog
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Fixed `navigateToURL()` leaving out `data` that is a `String`, and writing a list in `URLVariables` as Haxe prints it.
 - Fixed `getLocal()` on `SharedObject` refusing a name with a percent sign, and the error for a name that is `null`.
+- Fixed `capsLock` and `numLock` on `Keyboard` being `null` or undefined on dynamic targets.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.

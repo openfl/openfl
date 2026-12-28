@@ -1614,13 +1614,13 @@ import lime.ui.KeyCode;
 		Specifies whether the Caps Lock key is activated (`true`) or
 		not (`false`).
 	**/
-	public static var capsLock(default, null):Bool;
+	public static var capsLock(default, null):Bool = false;
 
 	/**
 		Specifies whether the Num Lock key is activated (`true`) or not
 		(`false`).
 	**/
-	public static var numLock(default, null):Bool;
+	public static var numLock(default, null):Bool = false;
 
 	/**
 		Indicates whether the computer or device provides a virtual keyboard.

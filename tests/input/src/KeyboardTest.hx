@@ -42,6 +42,14 @@ class KeyboardTest extends Test
 		Assert.equals("InsChr,DelChr,Prev,Next,Select,Exec,Undo,Redo,Find,Help,ModeSw,PlayPause", names.slice(61).join(","));
 	}
 
+	public function test_locks()
+	{
+		var capsLock:Dynamic = Keyboard.capsLock;
+		var numLock:Dynamic = Keyboard.numLock;
+		Assert.isTrue((capsLock is Bool));
+		Assert.isTrue((numLock is Bool));
+	}
+
 	public function test_isAccessible()
 	{
 		Assert.isTrue(Keyboard.isAccessible());
