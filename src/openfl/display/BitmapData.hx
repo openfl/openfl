@@ -12,7 +12,8 @@ import openfl.display3D.Context3D;
 import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
 import openfl.errors.ArgumentError;
-import openfl.errors.Error;
+import openfl.errors.EOFError;
+import openfl.errors.RangeError;
 import openfl.errors.TypeError;
 import openfl.filters.BitmapFilter;
 import openfl.geom.ColorTransform;
@@ -364,6 +365,19 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || sourceBitmapData == null || !sourceBitmapData.readable) return;
 
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+		if (destPoint == null)
+		{
+			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
+		}
+		if (filter == null)
+		{
+			throw new TypeError("Error #2007: Parameter filterObject must be non-null.", 2007);
+		}
+
 		if (sourceBitmapData != this || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
 		{
 			__applyFilterTo(sourceBitmapData, sourceRect, destPoint, filter);
@@ -500,6 +514,15 @@ class BitmapData implements IBitmapDrawable
 	public function colorTransform(rect:Rectangle, colorTransform:ColorTransform):Void
 	{
 		if (!readable) return;
+
+		if (rect == null)
+		{
+			throw new TypeError("Error #2007: Parameter rect must be non-null.", 2007);
+		}
+		if (colorTransform == null)
+		{
+			throw new TypeError("Error #2007: Parameter colorTransform must be non-null.", 2007);
+		}
 
 		#if lime
 		image.colorTransform(rect.__toLimeRectangle(), colorTransform.__toLimeColorMatrix());
@@ -685,6 +708,19 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable) return;
 
+		if (sourceBitmapData == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceBitmapData must be non-null.", 2007);
+		}
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+		if (destPoint == null)
+		{
+			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
+		}
+
 		#if lime
 		var sourceChannel = switch (sourceChannel)
 		{
@@ -754,6 +790,15 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || sourceBitmapData == null) return;
 
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+		if (destPoint == null)
+		{
+			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
+		}
+
 		#if lime
 		if (alphaPoint != null)
 		{
@@ -783,9 +828,13 @@ class BitmapData implements IBitmapDrawable
 	**/
 	public function copyPixelsToByteArray(rect:Rectangle, data:ByteArray):Void
 	{
-		if (rect == null || data == null)
+		if (rect == null)
 		{
-			throw new TypeError("Parameter rect and data must be non-null.");
+			throw new TypeError("Error #2007: Parameter rect must be non-null.", 2007);
+		}
+		if (data == null)
+		{
+			throw new TypeError("Error #2007: Parameter data must be non-null.", 2007);
 		}
 
 		var pixels = getPixels(rect);
@@ -1686,6 +1735,11 @@ class BitmapData implements IBitmapDrawable
 	**/
 	public function generateFilterRect(sourceRect:Rectangle, filter:BitmapFilter):Rectangle
 	{
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+
 		return sourceRect.clone();
 	}
 
@@ -3052,6 +3106,21 @@ class BitmapData implements IBitmapDrawable
 	public function paletteMap(sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point, redArray:Array<Int> = null, greenArray:Array<Int> = null,
 			blueArray:Array<Int> = null, alphaArray:Array<Int> = null):Void
 	{
+		if (sourceBitmapData == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceBitmapData must be non-null.", 2007);
+		}
+
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+
+		if (destPoint == null)
+		{
+			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
+		}
+
 		var sw:Int = Std.int(sourceRect.width);
 		var sh:Int = Std.int(sourceRect.height);
 
@@ -3201,8 +3270,14 @@ class BitmapData implements IBitmapDrawable
 	public function pixelDissolve(sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point, randomSeed:Int = 0, numPixels:Int = 0,
 			fillColor:UInt = 0):Int
 	{
-		if (sourceBitmapData == null) throw new TypeError("Parameter sourceBitmapData must be non-null.");
-		if (numPixels < 0) throw new TypeError("Parameter numPixels must be a non-negative number.");
+		if (sourceBitmapData == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceBitmapData must be non-null.", 2007);
+		}
+		if (numPixels < 0)
+		{
+			throw new RangeError("Error #2027: Parameter numPixels must be a non-negative number; got " + numPixels + ".", 2027);
+		}
 
 		#if lime
 		if (!readable || !sourceBitmapData.readable || sourceRect == null) return randomSeed;
@@ -3410,8 +3485,12 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || rect == null) return;
 
-		var length = (rect.width * rect.height * 4);
-		if (byteArray.bytesAvailable < length) throw new Error("End of file was encountered.", 2030);
+		if (byteArray == null)
+		{
+			throw new TypeError("Error #2007: Parameter inputByteArray must be non-null.", 2007);
+		}
+
+		if (byteArray.bytesAvailable < __countPixels(rect) * 4) throw new EOFError("Error #2030: End of file was encountered.", 2030);
 
 		#if lime
 		image.setPixels(rect.__toLimeRectangle(), byteArray, ARGB32, byteArray.endian);
@@ -3429,6 +3508,17 @@ class BitmapData implements IBitmapDrawable
 	**/
 	public function setVector(rect:Rectangle, inputVector:Vector<UInt>):Void
 	{
+		if (!readable || rect == null) return;
+
+		if (inputVector == null)
+		{
+			throw new TypeError("Error #2007: Parameter inputVector must be non-null.", 2007);
+		}
+		if (inputVector.length < __countPixels(rect))
+		{
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+
 		var byteArray = new ByteArray();
 		byteArray.length = inputVector.length * 4;
 
@@ -3546,6 +3636,17 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		image.version++;
+	}
+
+	/**
+		How many pixels of `rect` are in the image. The others are not in what setPixels() and setVector() read.
+	**/
+	@:noCompletion private function __countPixels(rect:Rectangle):Int
+	{
+		var pixelsWide = Std.int(Math.min(rect.right, width) - Math.max(rect.x, 0));
+		var pixelsHigh = Std.int(Math.min(rect.bottom, height) - Math.max(rect.y, 0));
+
+		return pixelsWide > 0 && pixelsHigh > 0 ? pixelsWide * pixelsHigh : 0;
 	}
 
 	@:noCompletion private function __drawCairo(source:IBitmapDrawable, renderer:CairoRenderer):Void
