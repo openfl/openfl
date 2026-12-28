@@ -68,6 +68,10 @@ class CairoGraphics
 	private static var strokePattern:CairoPattern;
 	private static var bitmapStroke:BitmapData;
 	private static var bitmapStrokeMatrix:Matrix;
+	// whether the matrix of what a line is drawn with is for the shape's own space, and not for one that starts where the bounds do
+	private static var strokeFromOrigin:Bool;
+	// whether a line is drawn in a space that is stretched, which the line itself is not
+	private static var strokeStretched:Bool;
 	private static var bitmapStrokeMatrixCopy:Matrix = new Matrix();
 	private static var strokeScale9Bounds:Scale9GridBounds;
 	private static var tempMatrix3 = new Matrix3();
@@ -123,10 +127,9 @@ class CairoGraphics
 			}
 		}
 
-		cairo.source = strokePattern;
 		if (!hitTesting)
 		{
-			cairo.strokePreserve();
+			drawStroke();
 		}
 		else if (cairo.inStroke(hitTestX, hitTestY))
 		{
@@ -139,6 +142,53 @@ class CairoGraphics
 		}
 
 		cairo.newPath();
+	}
+
+	private static function drawStroke():Void
+	{
+		if (strokeFromOrigin)
+		{
+			cairo.translate(-bounds.x, -bounds.y);
+			cairo.source = strokePattern;
+			cairo.translate(bounds.x, bounds.y);
+		}
+		else
+		{
+			cairo.source = strokePattern;
+		}
+
+		if (strokeStretched)
+		{
+			// The path and the source keep the space they were set in
+			var matrix = cairo.matrix;
+			cairo.identityMatrix();
+			cairo.strokePreserve();
+			cairo.matrix = matrix;
+		}
+		else
+		{
+			cairo.strokePreserve();
+		}
+	}
+
+	private static function setLineWidth(thickness:Float, scaleMode:LineScaleMode):Float
+	{
+		strokeStretched = false;
+
+		if (hitTesting)
+		{
+			return cairo.lineWidth = (thickness > 0 ? thickness : 1);
+		}
+
+		var scaleX = graphics.__renderTransform.a;
+		var scaleY = graphics.__renderTransform.d;
+		var width = graphics.__getLineWidth(thickness, scaleMode, scaleX, scaleY);
+		var wholeWidth = StrokeSnapping.getWholeWidth(width);
+		if (wholeWidth > 0) width = wholeWidth;
+
+		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001;
+		cairo.lineWidth = strokeStretched ? width : width / scaleX;
+		return width;
 	}
 
 	// A DrawCommandReader gives the matrices of all commands in one object, which the next command changes
@@ -615,6 +665,7 @@ class CairoGraphics
 	private static function endStroke():Void
 	{
 		cairo.newPath();
+		if (!hitTesting) StrokeSnapping.apply(strokeCommands, graphics, hasFill);
 		playCommands(strokeCommands, true);
 		cairo.closePath();
 	}
@@ -1023,7 +1074,7 @@ class CairoGraphics
 		// but if there are no additional commands, we can return early.
 		if (commands.length == 1 && commands.types[0] == MOVE_TO_INTERNAL) return;
 
-		bounds = graphics.__bounds;
+		bounds = hitTesting ? graphics.__bounds : graphics.__renderBounds;
 
 		var offsetX = bounds.x;
 		var offsetY = bounds.y;
@@ -1341,7 +1392,7 @@ class CairoGraphics
 					{
 						hasStroke = true;
 
-						cairo.lineWidth = (c.thickness > 0 ? c.thickness : 1);
+						var lineWidth = setLineWidth(c.thickness, c.scaleMode);
 
 						if (c.joints == null)
 						{
@@ -1357,18 +1408,12 @@ class CairoGraphics
 							}
 						}
 
-						if (c.caps == null)
+						cairo.lineCap = switch (c.caps)
 						{
-							cairo.lineCap = ROUND;
-						}
-						else
-						{
-							cairo.lineCap = switch (c.caps)
-							{
-								case NONE: BUTT;
-								case SQUARE: SQUARE;
-								default: ROUND;
-							}
+							case NONE: BUTT;
+							case SQUARE: SQUARE;
+							// a line of one pixel has no round ends in Flash
+							default: !hitTesting && lineWidth <= graphics.__pixelRatio ? BUTT : ROUND;
 						}
 
 						cairo.miterLimit = c.miterLimit;
@@ -1387,6 +1432,7 @@ class CairoGraphics
 						}
 					}
 
+					strokeFromOrigin = false;
 					bitmapStroke = null;
 					bitmapStrokeMatrix = null;
 
@@ -1413,6 +1459,7 @@ class CairoGraphics
 
 					hasStroke = true;
 
+					strokeFromOrigin = true;
 					bitmapStroke = null;
 					bitmapStrokeMatrix = null;
 
@@ -1437,6 +1484,7 @@ class CairoGraphics
 					if (c.bitmap.readable || (!hitTesting && c.bitmap.getSurface() != null))
 					{
 						strokePattern = createImagePattern(c.bitmap, c.repeat, c.smooth);
+						strokeFromOrigin = !hasScale9Grid;
 						bitmapStroke = c.bitmap;
 						bitmapStrokeMatrix = copyMatrix(c.matrix, bitmapStrokeMatrixCopy);
 					}
@@ -1446,6 +1494,7 @@ class CairoGraphics
 						// drawing solid black because we have no software
 						// pixels to work with
 						strokePattern = CairoPattern.createRGB(0, 0, 0);
+						strokeFromOrigin = false;
 						bitmapStroke = null;
 						bitmapStrokeMatrix = null;
 					}
@@ -1485,6 +1534,7 @@ class CairoGraphics
 						var strokeMatrix = shaderStroke.matrix;
 						strokeMatrix.invert();
 						strokePattern.matrix = strokeMatrix.__toMatrix3();
+						strokeFromOrigin = false;
 						bitmapStroke = null;
 						bitmapStrokeMatrix = null;
 					}
@@ -2043,8 +2093,7 @@ class CairoGraphics
 					Matrix.__pool.release(matrix);
 				}
 
-				cairo.source = strokePattern;
-				if (!hitTesting) cairo.strokePreserve();
+				if (!hitTesting) drawStroke();
 			}
 
 			if (!stroke && hasFill)
@@ -2190,7 +2239,7 @@ class CairoGraphics
 			graphics.__bitmapScaleY = 1;
 		}
 
-		bounds = graphics.__bounds;
+		bounds = graphics.__renderBounds;
 
 		var width = graphics.__width;
 		var height = graphics.__height;
@@ -2254,6 +2303,9 @@ class CairoGraphics
 
 			fillPattern = null;
 			strokePattern = null;
+			strokeFromOrigin = false;
+			strokeStretched = false;
+			StrokeSnapping.reset();
 
 			var hasLineStyle = false;
 			var initStrokeX:Null<Float> = null;

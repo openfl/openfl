@@ -9,6 +9,7 @@ import openfl.display.CapsStyle;
 import openfl.display.GradientType;
 import openfl.display.Graphics;
 import openfl.display.InterpolationMethod;
+import openfl.display.LineScaleMode;
 import openfl.display.SpreadMethod;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -62,6 +63,11 @@ class CanvasGraphics
 	private static var strokeCommands:DrawCommandBuffer = new DrawCommandBuffer();
 	private static var strokePattern:#if (js && html5) CanvasPattern #else Dynamic #end;
 	private static var bitmapStroke:BitmapData;
+	// whether the matrix of what a line is drawn with is for the shape's own space, and not for one that starts where the bounds do
+	private static var strokeFromOrigin:Bool;
+	private static var strokeWidth:Float;
+	// whether a line is drawn in a space that is stretched, which the line itself is not
+	private static var strokeStretched:Bool;
 	private static var bitmapStrokeMatrix:Matrix;
 	private static var bitmapStrokeMatrixCopy:Matrix = new Matrix();
 	private static var strokeScale9Bounds:Scale9GridBounds;
@@ -88,6 +94,46 @@ class CanvasGraphics
 		copy.copyFrom(matrix);
 		return copy;
 	}
+
+	#if (js && html5)
+	private static function drawStroke():Void
+	{
+		if (strokeStretched && strokePattern == null)
+		{
+			// The path keeps the space it was set in. What a line is drawn with would not, so only a colour is drawn like this.
+			context.save();
+			context.setTransform(1, 0, 0, 1, 0, 0);
+			context.lineWidth = strokeWidth;
+			context.stroke();
+			context.restore();
+			return;
+		}
+
+		if (strokeFromOrigin) context.translate(-bounds.x, -bounds.y);
+		context.stroke();
+		if (strokeFromOrigin) context.translate(bounds.x, bounds.y);
+	}
+
+	private static function setLineWidth(thickness:Float, scaleMode:LineScaleMode):Void
+	{
+		strokeStretched = false;
+
+		if (hitTesting)
+		{
+			context.lineWidth = (thickness > 0 ? thickness : 1);
+			return;
+		}
+
+		var scaleX = graphics.__renderTransform.a;
+		var scaleY = graphics.__renderTransform.d;
+		strokeWidth = graphics.__getLineWidth(thickness, scaleMode, scaleX, scaleY);
+		var wholeWidth = StrokeSnapping.getWholeWidth(strokeWidth);
+		if (wholeWidth > 0) strokeWidth = wholeWidth;
+
+		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001;
+		context.lineWidth = strokeWidth / Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2);
+	}
+	#end
 
 	private static function closePath(strokeBefore:Bool = false):Void
 	{
@@ -143,7 +189,7 @@ class CanvasGraphics
 
 		if (!hitTesting)
 		{
-			context.stroke();
+			drawStroke();
 		}
 		else if ((context : Dynamic).isPointInStroke(hitTestX, hitTestY))
 		{
@@ -763,6 +809,7 @@ class CanvasGraphics
 	{
 		#if (js && html5)
 		context.beginPath();
+		if (!hitTesting) StrokeSnapping.apply(strokeCommands, graphics, hasFill || bitmapFill != null);
 		playCommands(strokeCommands, true);
 		context.closePath();
 		#end
@@ -1180,7 +1227,7 @@ class CanvasGraphics
 		// but if there are no additional commands, we can return early.
 		if (commands.length == 1 && commands.types[0] == MOVE_TO_INTERNAL) return;
 
-		bounds = graphics.__bounds;
+		bounds = hitTesting ? graphics.__bounds : graphics.__renderBounds;
 
 		var offsetX = bounds.x;
 		var offsetY = bounds.y;
@@ -1506,12 +1553,14 @@ class CanvasGraphics
 					{
 						hasStroke = true;
 
-						context.lineWidth = (c.thickness > 0 ? c.thickness : 1);
+						setLineWidth(c.thickness, c.scaleMode);
 
 						context.lineJoin = (c.joints == null ? "round" : Std.string(c.joints).toLowerCase());
 						context.lineCap = (c.caps == null ? "round" : switch (c.caps)
 						{
 							case CapsStyle.NONE: "butt";
+							// a line of one pixel has no round ends in Flash
+							case CapsStyle.ROUND if (!hitTesting && strokeWidth <= graphics.__pixelRatio): "butt";
 							default: Std.string(c.caps).toLowerCase();
 						});
 
@@ -1534,6 +1583,7 @@ class CanvasGraphics
 					}
 
 					strokePattern = null;
+					strokeFromOrigin = false;
 					bitmapStroke = null;
 					bitmapStrokeMatrix = null;
 
@@ -1562,6 +1612,7 @@ class CanvasGraphics
 					setSmoothing(true);
 					hasStroke = true;
 
+					strokeFromOrigin = true;
 					bitmapStroke = null;
 					bitmapStrokeMatrix = null;
 
@@ -1587,6 +1638,7 @@ class CanvasGraphics
 					{
 						strokePattern = createBitmapFill(c.bitmap, c.repeat, c.smooth);
 						context.strokeStyle = strokePattern;
+						strokeFromOrigin = !hasScale9Grid;
 						bitmapStroke = c.bitmap;
 						bitmapStrokeMatrix = copyMatrix(c.matrix, bitmapStrokeMatrixCopy);
 					}
@@ -1597,6 +1649,7 @@ class CanvasGraphics
 						// pixels to work with
 						context.strokeStyle = "#" + StringTools.hex(0, 6);
 						strokePattern = null;
+						strokeFromOrigin = false;
 						bitmapStroke = null;
 						bitmapStrokeMatrix = null;
 					}
@@ -1643,6 +1696,7 @@ class CanvasGraphics
 							strokeMatrix.ty
 						]));
 						context.strokeStyle = strokePattern;
+						strokeFromOrigin = false;
 						bitmapStroke = null;
 						bitmapStrokeMatrix = null;
 					}
@@ -2231,7 +2285,7 @@ class CanvasGraphics
 					Matrix.__pool.release(matrix);
 				}
 
-				if (!hitTesting) context.stroke();
+				if (!hitTesting) drawStroke();
 			}
 
 			if (!stroke)
@@ -2343,7 +2397,7 @@ class CanvasGraphics
 
 		hitTesting = false;
 
-		bounds = graphics.__bounds;
+		bounds = graphics.__renderBounds;
 
 		var width = graphics.__width;
 		var height = graphics.__height;
@@ -2414,6 +2468,9 @@ class CanvasGraphics
 			hasStroke = false;
 			bitmapFill = null;
 			bitmapRepeat = false;
+			strokeFromOrigin = false;
+			strokeStretched = false;
+			StrokeSnapping.reset();
 
 			var hasLineStyle = false;
 			var initStrokeX:Null<Float> = null;

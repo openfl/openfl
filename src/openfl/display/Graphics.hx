@@ -94,7 +94,13 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __renderTransform:Matrix;
 	@:noCompletion private var __shaderBufferPool:ObjectPool<ShaderBuffer>;
 	@:noCompletion private var __softwareDirty:Bool;
+	// __bounds with the room that lines need beyond it at the size on the screen
+	@:noCompletion private var __renderBounds:Rectangle;
 	@:noCompletion private var __strokePadding:Float;
+	// how far the widest line reaches from its middle, 0 without one, and the scale modes of all, a bit for each
+	@:noCompletion private var __strokeReach:Float;
+	@:noCompletion private var __strokeScaleModes:Int;
+	@:noCompletion private var __pixelRatio:Float;
 	@:noCompletion private var __transformDirty:Bool;
 	@:noCompletion private var __triangleIndexBuffer:IndexBuffer3D;
 	@:noCompletion private var __triangleIndexBufferCount:Int;
@@ -127,6 +133,8 @@ import js.html.CanvasRenderingContext2D;
 
 		__commands = new DrawCommandBuffer();
 		__strokePadding = 0;
+		__strokeReach = 0;
+		__strokeScaleModes = 0;
 		__logicalStrokePadding = 0;
 		__positionX = 0;
 		__positionY = 0;
@@ -447,6 +455,8 @@ import js.html.CanvasRenderingContext2D;
 
 		__commands.clear();
 		__strokePadding = 0;
+		__strokeReach = 0;
+		__strokeScaleModes = 0;
 		__logicalStrokePadding = 0;
 		__logicalBounds = null;
 
@@ -480,6 +490,8 @@ import js.html.CanvasRenderingContext2D;
 		__commands = sourceGraphics.__commands.copy();
 		__dirty = true;
 		__strokePadding = sourceGraphics.__strokePadding;
+		__strokeReach = sourceGraphics.__strokeReach;
+		__strokeScaleModes = sourceGraphics.__strokeScaleModes;
 		__logicalStrokePadding = sourceGraphics.__logicalStrokePadding;
 		__positionX = sourceGraphics.__positionX;
 		__positionY = sourceGraphics.__positionY;
@@ -1583,6 +1595,19 @@ import js.html.CanvasRenderingContext2D;
 				if (thickness / 2 > __strokePadding) __strokePadding = Math.ceil(thickness / 2);
 			}
 
+			// The thinnest line is still a pixel wide
+			if (__strokePadding < 1) __strokePadding = 1;
+
+			var reach = joints == JointStyle.MITER ? thickness : thickness / 2;
+			if (reach > __strokeReach) __strokeReach = reach;
+			__strokeScaleModes |= switch (scaleMode)
+			{
+				case NONE: 2;
+				case HORIZONTAL: 4;
+				case VERTICAL: 8;
+				default: 1;
+			}
+
 			// Flash's bounds take half the thickness rounded to a whole pixel, half to even, whatever the joints
 			var rounded = Math.fround(thickness);
 			if (rounded - thickness == 0.5 && rounded % 2 != 0) rounded--;
@@ -2298,8 +2323,11 @@ import js.html.CanvasRenderingContext2D;
 		}
 		#end
 
-		var width = Math.abs(__bounds.width * scaleX);
-		var height = Math.abs(__bounds.height * scaleY);
+		__pixelRatio = pixelRatio;
+		__updateRenderBounds(Math.abs(scaleX), Math.abs(scaleY));
+
+		var width = Math.abs(__renderBounds.width * scaleX);
+		var height = Math.abs(__renderBounds.height * scaleY);
 
 		if (width < 1 || height < 1)
 		{
@@ -2312,13 +2340,13 @@ import js.html.CanvasRenderingContext2D;
 		if (maxTextureWidth != null && width > maxTextureWidth)
 		{
 			width = maxTextureWidth;
-			scaleX = maxTextureWidth / __bounds.width;
+			scaleX = maxTextureWidth / __renderBounds.width;
 		}
 
 		if (maxTextureWidth != null && height > maxTextureHeight)
 		{
 			height = maxTextureHeight;
-			scaleY = maxTextureHeight / __bounds.height;
+			scaleY = maxTextureHeight / __renderBounds.height;
 		}
 
 		var inverseA:Float;
@@ -2343,8 +2371,8 @@ import js.html.CanvasRenderingContext2D;
 		}
 		else
 		{
-			__renderTransform.a = width / __bounds.width;
-			__renderTransform.d = height / __bounds.height;
+			__renderTransform.a = width / __renderBounds.width;
+			__renderTransform.d = height / __renderBounds.height;
 			inverseA = (1 / __renderTransform.a);
 			inverseD = (1 / __renderTransform.d);
 		}
@@ -2355,8 +2383,8 @@ import js.html.CanvasRenderingContext2D;
 		__worldTransform.c = inverseD * parentTransform.c;
 		__worldTransform.d = inverseD * parentTransform.d;
 
-		var x = __bounds.x;
-		var y = __bounds.y;
+		var x = __renderBounds.x;
+		var y = __renderBounds.y;
 		var tx = x * parentTransform.a + y * parentTransform.c + parentTransform.tx;
 		var ty = x * parentTransform.b + y * parentTransform.d + parentTransform.ty;
 
@@ -2403,6 +2431,65 @@ import js.html.CanvasRenderingContext2D;
 
 		__width = newWidth;
 		__height = newHeight;
+	}
+
+	// The room of a line in __bounds is that of its thickness, but it may be wider on the screen
+	@:noCompletion private function __updateRenderBounds(scaleX:Float, scaleY:Float):Void
+	{
+		var left = 0.0;
+		var top = 0.0;
+
+		if (__strokeScaleModes != 0 && scaleX > 0 && scaleY > 0 && __owner.__worldScale9Grid == null)
+		{
+			var width = 0.0;
+			if (__strokeScaleModes & 1 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, NORMAL, scaleX, scaleY));
+			if (__strokeScaleModes & 2 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, NONE, scaleX, scaleY));
+			if (__strokeScaleModes & 4 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, HORIZONTAL, scaleX, scaleY));
+			if (__strokeScaleModes & 8 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, VERTICAL, scaleX, scaleY));
+
+			// StrokeSnapping moves a line by up to half a pixel
+			left = Math.max(0, (width + 1) / 2 / scaleX - __strokePadding);
+			top = Math.max(0, (width + 1) / 2 / scaleY - __strokePadding);
+		}
+
+		if (left == 0 && top == 0)
+		{
+			if (__renderBounds != null && __renderBounds != __bounds) __dirty = true;
+			__renderBounds = __bounds;
+			return;
+		}
+
+		var x = __bounds.x - left;
+		var y = __bounds.y - top;
+		var width = __bounds.width + left * 2;
+		var height = __bounds.height + top * 2;
+
+		if (__renderBounds == null || __renderBounds == __bounds)
+		{
+			__renderBounds = new Rectangle();
+		}
+
+		if (__renderBounds.x != x || __renderBounds.y != y || __renderBounds.width != width || __renderBounds.height != height)
+		{
+			// the shape's bitmap starts at the corner of these bounds
+			__renderBounds.setTo(x, y, width, height);
+			__dirty = true;
+		}
+	}
+
+	// How many pixels wide a line is on the screen. As in Flash, that is the same in all directions when the shape is
+	// stretched, and never less than one.
+	@:noCompletion private function __getLineWidth(thickness:Float, scaleMode:LineScaleMode, scaleX:Float, scaleY:Float):Float
+	{
+		var scale = switch (scaleMode)
+		{
+			case NONE: __pixelRatio;
+			case HORIZONTAL: scaleY;
+			case VERTICAL: scaleX;
+			default: scaleX == scaleY ? scaleX : Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2);
+		}
+
+		return Math.max(thickness * scale, __pixelRatio);
 	}
 
 	// Get & Set Methods
