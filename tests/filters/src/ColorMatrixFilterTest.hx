@@ -1,6 +1,8 @@
 package;
 
+import openfl.display.BitmapData;
 import openfl.filters.ColorMatrixFilter;
+import openfl.geom.Point;
 import utest.Assert;
 import utest.Test;
 
@@ -116,5 +118,21 @@ class ColorMatrixFilterTest extends Test
 			Assert.equals(matrix[i], color_matrix[i]);
 		}
 		#end
+	}
+
+	public function test_shortMatrix()
+	{
+		// the values that are missing are 0
+		var bitmapData = new BitmapData(2, 1, true, 0);
+		bitmapData.setPixel32(0, 0, 0xFF804020);
+		bitmapData.setPixel32(1, 0, 0xFFFF8000);
+		bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), new ColorMatrixFilter([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1]));
+
+		// what was red is the alpha
+		Assert.equals(0x80, bitmapData.getPixel32(0, 0) >>> 24);
+		Assert.equals(0xFFFF8000, bitmapData.getPixel32(1, 0));
+
+		bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), new ColorMatrixFilter([1, 0, 0]));
+		Assert.equals(0, bitmapData.getPixel32(1, 0));
 	}
 }
