@@ -107,6 +107,9 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __strokeReach:Float;
 	@:noCompletion private var __strokeScaleModes:Int;
 	@:noCompletion private var __pixelRatio:Float;
+	// For a program that enlarges what it shows by the scale of the window: how many pixels of the screen lines count as
+	// one, for hairlines and lines that are not scaled. 0 means the scale of the window.
+	@:keep @:noCompletion private static var __linePixelRatio:Float = 0;
 	// the alpha and the colors that `__bitmap` is drawn with, null for its own
 	@:noCompletion private var __tint:ColorTransform;
 	@:noCompletion private var __transformDirty:Bool;
@@ -2334,7 +2337,7 @@ import js.html.CanvasRenderingContext2D;
 		}
 		#end
 
-		__pixelRatio = pixelRatio;
+		__pixelRatio = __linePixelRatio > 0 ? __linePixelRatio : pixelRatio;
 		__updateRenderBounds(Math.abs(scaleX), Math.abs(scaleY));
 
 		var width = Math.abs(__renderBounds.width * scaleX);
