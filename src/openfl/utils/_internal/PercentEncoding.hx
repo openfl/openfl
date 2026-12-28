@@ -49,7 +49,15 @@ import haxe.io.BytesBuffer;
 				var low = i < length ? __digit(bytes.get(i++)) : -1;
 				if (low == -1) continue;
 				code = high << 4 | low;
-				if (code == 0) continue;
+				if (code == 0)
+				{
+					// it ends the bytes that are written with a percent sign up to the next one that is not
+					while (i < length && bytes.get(i) == "%".code)
+					{
+						i += 3;
+					}
+					continue;
+				}
 			}
 			result.addByte(code);
 		}

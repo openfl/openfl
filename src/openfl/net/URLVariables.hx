@@ -1,6 +1,10 @@
 package openfl.net;
 
 #if !flash
+import openfl.errors.TypeError;
+import openfl.utils._internal.AS3Number;
+import openfl.utils._internal.PercentEncoding;
+
 /**
 	The URLVariables class allows you to transfer variables between an
 	application and a server. Use URLVariables objects with methods of the
@@ -40,7 +44,8 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 
 	/**
 		Converts the variable string to properties of the specified URLVariables
-		object.
+		object. A variable that the object has already gets an array of its values,
+		and so does one that the string has more than once.
 
 		This method is used internally by the URLVariables events. Most users
 		do not need to call this method directly.
@@ -51,26 +56,35 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 	**/
 	public function decode(source:String):Void
 	{
-		var fields = Reflect.fields(this);
-
-		for (f in fields)
+		if (source == null)
 		{
-			Reflect.deleteField(this, f);
+			#if cpp
+			// It has always been taken for no text there
+			return;
+			#else
+			throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
+			#end
 		}
 
-		var fields = source.split("&");
-
-		for (f in fields)
+		for (pair in source.split("&"))
 		{
-			var eq = f.indexOf("=");
+			var eq = pair.indexOf("=");
+			var name = PercentEncoding.unescape(__plusToSpace(eq == -1 ? pair : pair.substr(0, eq)));
+			var value = eq == -1 ? "" : PercentEncoding.unescape(__plusToSpace(pair.substr(eq + 1)));
 
-			if (eq > 0)
+			// A name that is there more than once has an array of its values
+			var previous:Dynamic = Reflect.field(this, name);
+			if (eq == -1 || previous == null)
 			{
-				Reflect.setField(this, StringTools.urlDecode(f.substr(0, eq)), StringTools.urlDecode(f.substr(eq + 1)));
+				Reflect.setField(this, name, value);
 			}
-			else if (eq != 0)
+			else if ((previous is Array))
 			{
-				Reflect.setField(this, StringTools.urlDecode(f), "");
+				(previous : Array<Dynamic>).push(value);
+			}
+			else
+			{
+				Reflect.setField(this, name, ([previous, value] : Array<Dynamic>));
 			}
 		}
 	}
@@ -84,26 +98,37 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 	public function toString():String
 	{
 		var result = new Array<String>();
-		var fields = Reflect.fields(this);
 
-		for (f in fields)
+		for (field in Reflect.fields(this))
 		{
-			var value:Dynamic = Reflect.field(this, f);
-			if (f.indexOf("[]") > -1 && (value is Array))
+			var name = PercentEncoding.escape(field) + "=";
+			var value:Dynamic = Reflect.field(this, field);
+			if ((value is Array))
 			{
-				var arrayValue:String = Lambda.map(value, function(v:String)
+				for (item in (value : Array<Dynamic>))
 				{
-					return StringTools.urlEncode(v);
-				}).join('&amp;${f}=');
-				result.push(StringTools.urlEncode(f) + "=" + arrayValue);
+					result.push(name + PercentEncoding.escape(__valueToString(item)));
+				}
 			}
 			else
 			{
-				result.push(StringTools.urlEncode(f) + "=" + StringTools.urlEncode(Std.string(value)));
+				result.push(name + PercentEncoding.escape(__valueToString(value)));
 			}
 		}
 
 		return result.join("&");
+	}
+
+	@:noCompletion private static function __plusToSpace(value:String):String
+	{
+		return StringTools.replace(value, "+", " ");
+	}
+
+	@:noCompletion private static function __valueToString(value:Dynamic):String
+	{
+		if ((value is Float)) return AS3Number.toString(value);
+		if ((value is Array)) return [for (item in (value : Array<Dynamic>)) item != null ? __valueToString(item) : ""].join(",");
+		return Std.string(value);
 	}
 
 	@SuppressWarnings("checkstyle:FieldDocComment")
