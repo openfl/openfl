@@ -51,6 +51,7 @@ class CanvasGraphics
 	private static var fillScale9Bounds:Scale9GridBounds;
 	private static var graphics:Graphics;
 	private static var hasFill:Bool;
+	private static var joinedFills:Int = 0;
 	private static var hasStroke:Bool;
 	private static var hitTesting:Bool;
 	private static var hitTestX:Float;
@@ -104,6 +105,9 @@ class CanvasGraphics
 	#if (js && html5)
 	private static function drawStroke():Void
 	{
+		// What is under a line stays under it
+		joinedFills = 0;
+
 		if (strokeStretched && strokePattern == null)
 		{
 			// The path keeps the space it was set in. What a line is drawn with would not, so only a colour is drawn like this.
@@ -1202,6 +1206,23 @@ class CanvasGraphics
 
 		return {max: max, uvt: result};
 	}
+
+	#if (js && html5)
+	private static function fillPath():Void
+	{
+		// Fills that do not overlap share the pixels between them
+		var joined = joinedFills > 0;
+		if (joined)
+		{
+			joinedFills--;
+			context.globalCompositeOperation = "lighter";
+		}
+
+		context.fill(windingRule);
+
+		if (joined) context.globalCompositeOperation = "source-over";
+	}
+	#end
 
 	private static function playCommands(commands:DrawCommandBuffer, stroke:Bool = false):Void
 	{
@@ -2320,13 +2341,13 @@ class CanvasGraphics
 					if (pendingMatrix != null)
 					{
 						context.transform(pendingMatrix.a, pendingMatrix.b, pendingMatrix.c, pendingMatrix.d, pendingMatrix.tx, pendingMatrix.ty);
-						if (!hitTesting) context.fill(windingRule);
+						if (!hitTesting) fillPath();
 						context.transform(inversePendingMatrix.a, inversePendingMatrix.b, inversePendingMatrix.c, inversePendingMatrix.d,
 							inversePendingMatrix.tx, inversePendingMatrix.ty);
 					}
 					else
 					{
-						if (!hitTesting) context.fill(windingRule);
+						if (!hitTesting) fillPath();
 					}
 
 					if (!hitTesting && hasScale9Grid && fillScale9Bounds != null && bitmapFill != null)
@@ -2456,6 +2477,7 @@ class CanvasGraphics
 
 			var commands = GraphicsTint.getCommands(graphics);
 			if (graphics.__tint != null) worldAlpha = 1;
+			joinedFills = graphics.__joinedFills;
 
 			fillCommands.clear();
 			strokeCommands.clear();

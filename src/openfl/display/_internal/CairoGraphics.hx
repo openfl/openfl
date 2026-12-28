@@ -54,6 +54,7 @@ class CairoGraphics
 	private static var fillScale9Bounds:Scale9GridBounds;
 	private static var graphics:Graphics;
 	private static var hasFill:Bool;
+	private static var joinedFills:Int = 0;
 	private static var hasStroke:Bool;
 	private static var hitTestBitmap:BitmapData;
 	private static var hitTestCairo:Cairo;
@@ -166,6 +167,9 @@ class CairoGraphics
 
 	private static function drawStroke():Void
 	{
+		// What is under a line stays under it
+		joinedFills = 0;
+
 		if (strokeFromOrigin)
 		{
 			cairo.translate(-bounds.x, -bounds.y);
@@ -2186,12 +2190,12 @@ class CairoGraphics
 				if (pendingMatrix != null)
 				{
 					cairo.transform(pendingMatrix.__toMatrix3());
-					if (!hitTesting) cairo.fillPreserve();
+					if (!hitTesting) fillPath();
 					cairo.transform(inversePendingMatrix.__toMatrix3());
 				}
 				else
 				{
-					if (!hitTesting) cairo.fillPreserve();
+					if (!hitTesting) fillPath();
 				}
 
 				if (!hitTesting && hasScale9Grid && fillScale9Bounds != null && bitmapFill != null)
@@ -2209,6 +2213,21 @@ class CairoGraphics
 		// we may need to restore these positions if playCommands() gets called
 		// again for the same buffer.
 		commands.moveToInternal(positionX, positionY, startX, startY);
+	}
+
+	private static function fillPath():Void
+	{
+		// Fills that do not overlap share the pixels between them
+		var joined = joinedFills > 0;
+		if (joined)
+		{
+			joinedFills--;
+			cairo.setOperator(ADD);
+		}
+
+		cairo.fillPreserve();
+
+		if (joined) cairo.setOperator(OVER);
 	}
 
 	private static function quadraticCurveTo(cx:Float, cy:Float, x:Float, y:Float):Void
@@ -2332,6 +2351,7 @@ class CairoGraphics
 
 			var commands = GraphicsTint.getCommands(graphics);
 			if (graphics.__tint != null) worldAlpha = 1;
+			joinedFills = graphics.__joinedFills;
 
 			fillCommands.clear();
 			strokeCommands.clear();

@@ -81,6 +81,7 @@ import js.html.CanvasRenderingContext2D;
 	// Whether the hardware renderer has drawn the commands themselves, and not `__bitmap`, which there may be as
 	// well for `draw()` on a BitmapData that is not in hardware
 	@:noCompletion private var __isDrawnAsMask:Bool;
+	@:noCompletion private var __joinedFills:Int = 0;
 	@:noCompletion private var __isDrawnInHardware:Bool = false;
 	// see GraphicsTint: less than 0 while it is not known
 	@:noCompletion private var __layers:Int = -1;
@@ -476,6 +477,7 @@ import js.html.CanvasRenderingContext2D;
 		}
 
 		__visible = false;
+		__joinedFills = 0;
 		__positionX = 0;
 		__positionY = 0;
 
@@ -505,6 +507,7 @@ import js.html.CanvasRenderingContext2D;
 		__positionY = sourceGraphics.__positionY;
 		__transformDirty = true;
 		__visible = sourceGraphics.__visible;
+		__joinedFills = sourceGraphics.__joinedFills;
 	}
 
 	/**
@@ -2513,6 +2516,16 @@ import js.html.CanvasRenderingContext2D;
 	}
 
 	// Get & Set Methods
+	/**
+		Tells that the first fills do not overlap, like those of a shape in a SWF. A pixel on an edge between two of
+		them is covered by both together then, so that nothing of what is behind shows between them.
+	**/
+	@:keep @:noCompletion private function __joinFills(count:Int):Void
+	{
+		__joinedFills = count;
+		__dirty = true;
+	}
+
 	@:noCompletion private function set___dirty(value:Bool):Bool
 	{
 		if (value && __owner != null)
