@@ -169,13 +169,14 @@ class Accelerometer extends EventDispatcher
 	**/
 	public function setRequestedUpdateInterval(interval:Int):Void
 	{
+		if (interval < 0)
+		{
+			throw new ArgumentError("Error #1508: The value specified for argument interval is invalid.", 1508);
+		}
+
 		__interval = interval;
 
-		if (__interval < 0)
-		{
-			throw new ArgumentError();
-		}
-		else if (__interval == 0)
+		if (__interval == 0)
 		{
 			__interval = defaultInterval;
 		}
@@ -223,7 +224,7 @@ class Accelerometer extends EventDispatcher
 
 	@:noCompletion private function get_muted():Bool
 	{
-		return __muted;
+		return __muted || !supported;
 	}
 
 	@:noCompletion private function set_muted(value:Bool):Bool
