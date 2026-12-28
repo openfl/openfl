@@ -658,6 +658,32 @@ class NumberFormatterTest extends Test
 		Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.ILLEGAL_ARGUMENT_ERROR);
 	}
 
+	public function test_fractionalDigits_large()
+	{
+		// 16 bits of the number are kept
+		for (line in [
+			[32767, 32767], [32768, -32768], [65535, -1], [65536, 0], [65537, 1], [65545, 9], [100000, -31072], [0x7FFFFFFF, -1]
+		])
+		{
+			var formatter = new NumberFormatter("en-US");
+			formatter.fractionalDigits = line[0];
+			Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.NO_ERROR);
+			Assert.equals(line[1], formatter.fractionalDigits);
+			var digits = line[1], isUsable = digits >= 0 && digits <= 9;
+			var expected = digits == 0 ? "1,235" : digits == 1 ? "1,234.6" : digits == 9 ? "1,234.567890000" : "1234.567890000";
+			Assert.equals(expected, formatter.formatNumber(1234.56789));
+			Assert.isTrue(formatter.lastOperationStatus == (isUsable ? LastOperationStatus.NO_ERROR : LastOperationStatus.ILLEGAL_ARGUMENT_ERROR));
+		}
+		// but the sign is looked at before that
+		for (digits in [-32769, -65535, -65536, -2147483648])
+		{
+			var formatter = new NumberFormatter("en-US");
+			formatter.fractionalDigits = digits;
+			Assert.isTrue(formatter.lastOperationStatus == LastOperationStatus.ILLEGAL_ARGUMENT_ERROR);
+			Assert.equals(2, formatter.fractionalDigits);
+		}
+	}
+
 	public function test_leadingZero()
 	{
 		var formatter = new NumberFormatter("en-US");
