@@ -2436,8 +2436,7 @@ class NetStream extends EventDispatcher
 	{
 		if (value != null)
 		{
-			__soundTransform.pan = value.pan;
-			__soundTransform.volume = value.volume;
+			__soundTransform = value.clone();
 
 			#if (lime >= "8.4.0")
 			if (__player != null) __player.updateSound();

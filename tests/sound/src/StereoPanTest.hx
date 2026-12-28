@@ -230,7 +230,7 @@ class StereoPanTest extends Test
 		channel.soundTransform = new SoundTransform(1, -1);
 		Assert.isFalse(output.isPanned);
 		Assert.equals(1, output.maxGain);
-		Assert.equals(-1, channel.soundTransform.pan);
+		Assert.floatEquals(-1, channel.soundTransform.pan, 1e-12);
 	}
 
 	public function test_withoutOutput()
@@ -293,7 +293,7 @@ class StereoPanTest extends Test
 		channel.stop();
 		channel.soundTransform = new SoundTransform(0.5, -1);
 		Assert.equals("283 245", output.heard());
-		Assert.equals(-1, channel.soundTransform.pan);
+		Assert.floatEquals(-1, channel.soundTransform.pan, 1e-12);
 	}
 
 	// lime.media.openal.AL does not name these, so an OpenAL that gives them other numbers must not go unnoticed

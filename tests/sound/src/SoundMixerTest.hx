@@ -550,6 +550,35 @@ class SoundMixerTest extends Test
 	}
 	#end
 	#end
+
+	public function test_soundTransform_keepsLevels()
+	{
+		var transform = new SoundTransform(0.5);
+		transform.leftToLeft = 0.75;
+		transform.leftToRight = 0.25;
+		transform.rightToRight = 0.5;
+		transform.rightToLeft = 1;
+		SoundMixer.soundTransform = transform;
+		transform.leftToLeft = 0;
+		var given = SoundMixer.soundTransform;
+		SoundMixer.soundTransform = new SoundTransform();
+		Assert.same([0.5, 0, 0.75, 0.25, 0.5, 1],
+			[given.volume, given.pan, given.leftToLeft, given.leftToRight, given.rightToRight, given.rightToLeft]);
+	}
+
+	public function test_soundTransform_null()
+	{
+		try
+		{
+			SoundMixer.soundTransform = null;
+			Assert.fail("no error");
+		}
+		catch (error:TypeError)
+		{
+			Assert.equals(2007, error.errorID);
+		}
+		Assert.equals(1, SoundMixer.soundTransform.volume);
+	}
 }
 
 #if ((lime >= "8.4.0") && !js && !flash)

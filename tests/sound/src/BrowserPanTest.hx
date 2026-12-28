@@ -411,7 +411,7 @@ class BrowserPanTest extends Test
 			Assert.equals(1, node.volume);
 			channel.soundTransform = new SoundTransform(0.25, -1);
 			Assert.equals(0.25, node.volume);
-			Assert.equals(-1, channel.soundTransform.pan);
+			Assert.floatEquals(-1, channel.soundTransform.pan, 1e-12);
 			channel.soundTransform = new SoundTransform(3);
 			Assert.equals(1, node.volume);
 			Assert.equals(3, channel.soundTransform.volume);

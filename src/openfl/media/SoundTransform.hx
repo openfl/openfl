@@ -31,6 +31,11 @@ package openfl.media;
 		to 1 (full pan right). A value of 0 represents no panning (balanced
 		center between right and left).
 
+		Setting it sets `leftToLeft` to the square root of `1 - pan`,
+		`rightToRight` to that of `1 + pan`, and `leftToRight` and `rightToLeft`
+		to 0. It is worked out from `leftToLeft` when it is read, and is 0 if
+		`leftToRight` or `rightToLeft` is not.
+
 		The following example sets the pan to 0.5 (half pan right) when
 		starting to play a Sound.
 
@@ -50,7 +55,7 @@ package openfl.media;
 
 		@see [Controlling sound volume and panning](https://books.openfl.org/openfl-developers-guide/working-with-sound/controlling-sound-volume-and-panning.html)
 	**/
-	public var pan:Float;
+	public var pan(get, set):Float;
 
 	/**
 		A value, from 0 (none) to 1 (all), specifying how much of the right
@@ -88,6 +93,16 @@ package openfl.media;
 	**/
 	public var volume:Float;
 
+	#if openfljs
+	@:noCompletion private static function __init__()
+	{
+		untyped Object.defineProperty(SoundTransform.prototype, "pan", {
+			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_pan (); }"),
+			set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_pan (v); }")
+		});
+	}
+	#end
+
 	/**
 		Creates a SoundTransform object.
 
@@ -100,16 +115,32 @@ package openfl.media;
 	{
 		volume = vol;
 		pan = panning;
-		leftToLeft = 0;
-		leftToRight = 0;
-		rightToLeft = 0;
-		rightToRight = 0;
 	}
 
 	@SuppressWarnings("checkstyle:FieldDocComment")
 	@:noCompletion @:dox(hide) public function clone():SoundTransform
 	{
-		return new SoundTransform(volume, pan);
+		var transform = new SoundTransform(volume);
+		transform.leftToLeft = leftToLeft;
+		transform.leftToRight = leftToRight;
+		transform.rightToLeft = rightToLeft;
+		transform.rightToRight = rightToRight;
+		return transform;
+	}
+
+	// Get & Set Methods
+	@:noCompletion private function get_pan():Float
+	{
+		return leftToRight == 0 && rightToLeft == 0 ? 1 - leftToLeft * leftToLeft : 0;
+	}
+
+	@:noCompletion private function set_pan(value:Float):Float
+	{
+		leftToLeft = Math.sqrt(1 - value);
+		leftToRight = 0;
+		rightToLeft = 0;
+		rightToRight = Math.sqrt(1 + value);
+		return value;
 	}
 }
 #else

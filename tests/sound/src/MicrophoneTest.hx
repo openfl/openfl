@@ -207,7 +207,7 @@ class MicrophoneTest extends Test
 		microphone.soundTransform = transform;
 		transform.volume = 0.1;
 		Assert.equals(0.5, microphone.soundTransform.volume);
-		Assert.equals(-0.25, microphone.soundTransform.pan);
+		Assert.floatEquals(-0.25, microphone.soundTransform.pan, 1e-12);
 		microphone.soundTransform.volume = 0.2;
 		Assert.equals(0.5, microphone.soundTransform.volume);
 	}

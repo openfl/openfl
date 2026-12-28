@@ -642,8 +642,7 @@ import lime.utils.Int16Array;
 	{
 		if (value != null)
 		{
-			__soundTransform.pan = value.pan;
-			__soundTransform.volume = value.volume;
+			__soundTransform = value.clone();
 
 			if (__isValid)
 			{

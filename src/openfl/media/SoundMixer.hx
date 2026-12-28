@@ -256,20 +256,31 @@ import lime.media.AudioManager;
 	}
 
 	/**
-		The transform that a sound is heard with, from its own and that of all
-		sounds. Flash multiplies the levels that the two have on each side: the
-		square roots of 1 - pan on the left, and of 1 + pan on the right. One pan
-		and another volume give the same levels as two pans.
+		The volume and the pan that a sound is heard with, from its own transform
+		and that of all sounds. Flash multiplies the levels that the two have on
+		each side: the square roots of 1 - pan on the left, and of 1 + pan on the
+		right. One pan and another volume give the same levels as two pans.
 	**/
-	@:noCompletion private static function __applySoundTransform(transform:SoundTransform):SoundTransform
+	@:noCompletion private static function __applySoundTransform(transform:SoundTransform):{volume:Float, pan:Float}
 	{
-		var pan = Math.max(-1, Math.min(1, transform.pan));
-		var mixerPan = Math.max(-1, Math.min(1, __soundTransform.pan));
-		var scale = 1 + pan * mixerPan;
-		var volume = __soundTransform.volume * transform.volume * Math.sqrt(scale);
+		var left = __getLevel(transform.leftToLeft, transform.rightToLeft) * __getLevel(__soundTransform.leftToLeft, __soundTransform.rightToLeft);
+		var right = __getLevel(transform.rightToRight, transform.leftToRight) * __getLevel(__soundTransform.rightToRight, __soundTransform.leftToRight);
+		var sum = left * left + right * right;
 
 		// One side only and then the other leaves nothing
-		return new SoundTransform(volume, scale == 0 ? 0 : (pan + mixerPan) / scale);
+		return {
+			volume: __soundTransform.volume * transform.volume * Math.sqrt(sum / 2),
+			pan: sum == 0 ? 0 : (right * right - left * left) / sum
+		};
+	}
+
+	// How loud one side of the speakers is. No side of a sound can be sent to the other, so what should come from there
+	// makes this one louder.
+	@:noCompletion private static function __getLevel(sameSide:Float, otherSide:Float):Float
+	{
+		var level = Math.abs(sameSide + otherSide);
+		// A pan beyond 1 leaves NaN on one side, and is heard as 1
+		return level > 0 ? Math.min(level, Math.sqrt(2)) : 0;
 	}
 
 	@:noCompletion private static function __writeSpectrum(output:ByteArray, left:Array<Float>, right:Array<Float>, transformed:Bool, stretchFactor:Int):Void
@@ -374,6 +385,11 @@ import lime.media.AudioManager;
 
 	@:noCompletion private static function set_soundTransform(value:SoundTransform):SoundTransform
 	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter sndTransform must be non-null.", 2007);
+		}
+
 		__soundTransform = value.clone();
 
 		for (channel in __soundChannels)
