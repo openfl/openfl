@@ -11,6 +11,7 @@ import openfl.events.EventPhase;
 import openfl.events.MouseEvent;
 import openfl.events.TouchEvent;
 import openfl.geom.Rectangle;
+import openfl.text.SoftKeyboardType;
 import utest.Assert;
 import utest.Test;
 
@@ -19,6 +20,19 @@ import utest.Test;
 class InteractiveObjectTest extends Test
 {
 	private var __touch:Touch = new Touch(0.0, 0.0, 0, 0.0, 0.0, 0.0, 0);
+
+	#if !flash
+	// Haxe has no name for it in Flash
+	public function test_softKeyboard()
+	{
+		var sprite = new Sprite();
+		Assert.equals(SoftKeyboardType.DEFAULT, sprite.softKeyboard);
+
+		// AIR 32 keeps the default on a desktop too
+		sprite.softKeyboard = SoftKeyboardType.EMAIL;
+		Assert.equals(SoftKeyboardType.DEFAULT, sprite.softKeyboard);
+	}
+	#end
 
 	public function test_new_()
 	{

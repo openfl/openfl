@@ -7,6 +7,7 @@ import openfl.events.ContextMenuEvent;
 import openfl.events.Event;
 import openfl.events.MouseEvent;
 import openfl.geom.Rectangle;
+import openfl.text.SoftKeyboardType;
 
 /**
 	The InteractiveObject class is the abstract base class for all display
@@ -1165,6 +1166,15 @@ class InteractiveObject extends DisplayObject
 	public var needsSoftKeyboard:Bool;
 
 	/**
+		Controls the appearance of the soft keyboard.
+
+		OpenFL shows the keyboard that the system chooses, as AIR does on a
+		desktop: the value is always `SoftKeyboardType.DEFAULT`, and setting
+		it to another one changes nothing.
+	**/
+	public var softKeyboard(get, set):SoftKeyboardType;
+
+	/**
 		Defines the area that should remain on-screen when a soft keyboard is
 		displayed.
 		If the `needsSoftKeyboard` property of this InteractiveObject is
@@ -1250,6 +1260,10 @@ class InteractiveObject extends DisplayObject
 			"contextMenu": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_contextMenu (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_contextMenu (v); }")
+			},
+			"softKeyboard": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_softKeyboard (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_softKeyboard (v); }")
 			},
 			"tabEnabled": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_tabEnabled (); }"),
@@ -1401,6 +1415,16 @@ class InteractiveObject extends DisplayObject
 	@:noCompletion private function set_contextMenu(value:NativeMenu):NativeMenu
 	{
 		return __contextMenu = value;
+	}
+
+	@:noCompletion private function get_softKeyboard():SoftKeyboardType
+	{
+		return DEFAULT;
+	}
+
+	@:noCompletion private function set_softKeyboard(value:SoftKeyboardType):SoftKeyboardType
+	{
+		return value;
 	}
 
 	@:noCompletion private function get_tabEnabled():Bool
