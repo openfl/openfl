@@ -868,12 +868,10 @@ import js.html.CanvasRenderingContext2D;
 
 				case GraphicsPathCommand.WIDE_MOVE_TO:
 					moveTo(data[dataIndex + 2], data[dataIndex + 3]);
-					break;
 					dataIndex += 4;
 
 				case GraphicsPathCommand.WIDE_LINE_TO:
 					lineTo(data[dataIndex + 2], data[dataIndex + 3]);
-					break;
 					dataIndex += 4;
 
 				case GraphicsPathCommand.CURVE_TO:
