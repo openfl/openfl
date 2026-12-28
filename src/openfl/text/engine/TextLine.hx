@@ -5,7 +5,7 @@ import openfl.display.DisplayObject;
 import openfl.display.DisplayObjectContainer;
 import openfl.display.Graphics;
 import openfl.display.NativeMenu;
-import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
@@ -36,7 +36,7 @@ import openfl.Vector;
 	about each of them.
 
 	The properties `contextMenu`, `tabChildren`, `tabEnabled` and `tabIndex` can't be set
-	on a line.
+	on a line: that throws an IllegalOperationError (#2181).
 
 	@see `openfl.text.engine.TextBlock`
 **/
@@ -887,9 +887,9 @@ import openfl.Vector;
 		throw __noProperty();
 	}
 
-	@:noCompletion private static function __noProperty():Error
+	@:noCompletion private static function __noProperty():IllegalOperationError
 	{
-		return new Error("Error #2181: The TextLine class does not implement this property or method.", 2181);
+		return new IllegalOperationError("Error #2181: The TextLine class does not implement this property or method.", 2181);
 	}
 
 	@:noCompletion private function get_textBlock():TextBlock

@@ -1,6 +1,7 @@
 package;
 
 import openfl.errors.ArgumentError;
+import openfl.errors.IllegalOperationError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
 import openfl.text.engine.ElementFormat;
@@ -694,6 +695,27 @@ class TextBlockTest extends EngineTest
 		assertError(RangeError, 2006, function() new TextBlock().findNextAtomBoundary(0));
 		assertError(ArgumentError, 2006, function() block.findPreviousAtomBoundary(0));
 		assertError(ArgumentError, 2006, function() block.findPreviousWordBoundary(0));
+	}
+
+	public function test_propertiesThatALineLacks()
+	{
+		var line = makeBlock().createTextLine();
+		for (call in [
+			function() line.contextMenu = null,
+			function() line.tabChildren = true,
+			function() line.tabChildren = false,
+			function() line.tabEnabled = true,
+			function() line.tabEnabled = false,
+			function() line.tabIndex = 1,
+			function() line.tabIndex = -1
+		])
+		{
+			assertError(IllegalOperationError, 2181, call);
+		}
+		Assert.isNull(line.contextMenu);
+		Assert.isFalse(line.tabChildren);
+		Assert.isFalse(line.tabEnabled);
+		Assert.equals(-1, line.tabIndex);
 	}
 
 	public function test_dump()

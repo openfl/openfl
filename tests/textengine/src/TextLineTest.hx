@@ -464,10 +464,10 @@ class TextLineTest extends EngineTest
 		Assert.isNull(line.contextMenu);
 		Assert.isNull(line.parent);
 		Assert.equals(0, line.numChildren);
-		assertError(openfl.errors.Error, 2181, function() line.tabEnabled = true);
-		assertError(openfl.errors.Error, 2181, function() line.tabChildren = true);
-		assertError(openfl.errors.Error, 2181, function() line.tabIndex = 1);
-		assertError(openfl.errors.Error, 2181, function() line.contextMenu = null);
+		assertError(openfl.errors.IllegalOperationError, 2181, function() line.tabEnabled = true);
+		assertError(openfl.errors.IllegalOperationError, 2181, function() line.tabChildren = true);
+		assertError(openfl.errors.IllegalOperationError, 2181, function() line.tabIndex = 1);
+		assertError(openfl.errors.IllegalOperationError, 2181, function() line.contextMenu = null);
 
 		var parent = new Sprite();
 		parent.addChild(line);
