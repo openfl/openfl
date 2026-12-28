@@ -72,6 +72,8 @@ class CanvasGraphics
 	private static var openPathX:Float;
 	private static var openPathY:Float;
 	private static var openPathLength:Int;
+	// how often a gradient is drawn at most when it is repeated
+	private static inline var MAX_GRADIENT_TURNS:Int = 200;
 	private static var bitmapStrokeMatrix:Matrix;
 	private static var bitmapStrokeMatrixCopy:Matrix = new Matrix();
 	private static var strokeScale9Bounds:Scale9GridBounds;
@@ -264,6 +266,46 @@ class CanvasGraphics
 			gradient.addColorStop(ratio, getRGBA(colors[i], alphas[i]));
 		}
 	}
+
+	// For a gradient as long as `count` of them, the first of which is that many away from the one of the matrix
+	private static function addRepeatedColorStops(gradient:CanvasGradient, colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>, reflect:Bool,
+			first:Int, count:Int):Void
+	{
+		var last = colors.length - 1;
+
+		for (i in 0...count)
+		{
+			// the colours between the ends of one and its first and last stop are those of the stops
+			var backwards = reflect && (first + i) & 1 != 0;
+			var start = getRGBA(colors[0], alphas[0]);
+			var end = getRGBA(colors[last], alphas[last]);
+			gradient.addColorStop(i / count, backwards ? end : start);
+
+			for (j in 0...last + 1)
+			{
+				var stop = backwards ? last - j : j;
+				var ratio = ratios[stop] / 0xFF;
+				if (ratio < 0) ratio = 0;
+				else if (ratio > 1) ratio = 1;
+				gradient.addColorStop((i + (backwards ? 1 - ratio : ratio)) / count, getRGBA(colors[stop], alphas[stop]));
+			}
+
+			gradient.addColorStop((i + 1) / count, backwards ? start : end);
+		}
+	}
+
+	// The corners of what is drawn, in the space of a gradient's matrix
+	private static function getGradientCorners(matrix:Matrix):Array<Point>
+	{
+		var width = bounds.width * graphics.__bitmapScaleX;
+		var height = bounds.height * graphics.__bitmapScaleY;
+		var inverse = matrix.clone();
+		inverse.invert();
+		return [
+			for (corner in [new Point(0, 0), new Point(width, 0), new Point(0, height), new Point(width, height)])
+				inverse.transformPoint(corner.add(bounds.topLeft))
+		];
+	}
 	#end
 
 	@SuppressWarnings("checkstyle:Dynamic")
@@ -275,8 +317,7 @@ class CanvasGraphics
 		var gradientFill:CanvasGradient = null,
 			point:Point = null,
 			point2:Point = null,
-			releaseMatrix = false,
-			ratio:Float = 0.0;
+			releaseMatrix = false;
 
 		if (matrix == null)
 		{
@@ -323,12 +364,23 @@ class CanvasGraphics
 				var gradientMatrix = new Matrix(dx / 819.2, dy / 819.2, (point3.x - point.x) / 819.2, (point3.y - point.y) / 819.2, point.x, point.y);
 				var isDegenerate = gradientMatrix.a * gradientMatrix.d - gradientMatrix.b * gradientMatrix.c == 0;
 
+				// a canvas only goes on with the last colour, so a gradient that is repeated is made as large as the shape
+				var turns = 1;
+				if (spreadMethod != PAD && !isDegenerate)
+				{
+					var distance = 0.0;
+					for (corner in getGradientCorners(gradientMatrix)) distance = Math.max(distance, corner.length / 819.2);
+					// its circles are not around one point, but further from the focal point the larger they are
+					var focal = Math.min(Math.abs(focalPointRatio), 0.99);
+					turns = Math.ceil(Math.max(1, Math.min(MAX_GRADIENT_TURNS, (distance - focal) / (1 - focal))));
+				}
+
 				if (!isStroke && !isDegenerate)
 				{
 					// As in Flash, a matrix scaled more on one axis gives an ellipse, which a canvas gradient cannot be:
 					// it is made as a circle in its own space, and the fill is drawn through the matrix that leads there.
 					// With a scale9Grid, that matrix maps the centre and the two radii where they are drawn.
-					gradientFill = context.createRadialGradient(focalPointRatio * 819.2, 0.0, 0.0, 0.0, 0.0, 819.2);
+					gradientFill = context.createRadialGradient(focalPointRatio * 819.2, 0.0, 0.0, focalPointRatio * 819.2 * (1 - turns), 0.0, 819.2 * turns);
 					pendingMatrix = gradientMatrix;
 					inversePendingMatrix = gradientMatrix.clone();
 					inversePendingMatrix.invert();
@@ -340,12 +392,13 @@ class CanvasGraphics
 					var radius = isDegenerate ? 0.001 : Math.sqrt(dx * dx + dy * dy);
 					var focalX = isDegenerate ? point.x : point.x + dx * focalPointRatio;
 					var focalY = isDegenerate ? point.y : point.y + dy * focalPointRatio;
-					gradientFill = context.createRadialGradient(focalX, focalY, 0.0, point.x, point.y, radius);
+					gradientFill = context.createRadialGradient(focalX, focalY, 0.0, focalX + (point.x - focalX) * turns, focalY + (point.y - focalY) * turns, radius * turns);
 					pendingMatrix = null;
 					inversePendingMatrix = null;
 				}
 
-				addColorStops(gradientFill, colors, alphas, ratios);
+				if (turns > 1) addRepeatedColorStops(gradientFill, colors, alphas, ratios, spreadMethod == REFLECT, 0, turns);
+				else addColorStops(gradientFill, colors, alphas, ratios);
 
 				Point.__pool.release(point);
 				Point.__pool.release(point2);
@@ -355,155 +408,83 @@ class CanvasGraphics
 				return cast(gradientFill);
 
 			case LINEAR:
-				if (spreadMethod == PAD)
+				point = Point.__pool.get();
+				point.setTo(-819.2, 0);
+				matrix.__transformPoint(point);
+
+				point2 = Point.__pool.get();
+				// As in Flash, the colour follows the first coordinate of the inverse matrix. Lines of one colour run
+				// along the matrix's y axis, so the gradient goes across them: along its x axis only when not skewed.
+				var determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+				if (determinant != 0)
 				{
-					point = Point.__pool.get();
-					point.setTo(-819.2, 0);
-					matrix.__transformPoint(point);
+					var gradientX = matrix.d / determinant;
+					var gradientY = -matrix.c / determinant;
+					var length = 1638.4 / (gradientX * gradientX + gradientY * gradientY);
+					point2.setTo(point.x + gradientX * length, point.y + gradientY * length);
+				}
+				else
+				{
+					point2.setTo(819.2, 0);
+					matrix.__transformPoint(point2);
+				}
 
-					point2 = Point.__pool.get();
-					// As in Flash, the colour follows the first coordinate of the inverse matrix. Lines of one colour run
-					// along the matrix's y axis, so the gradient goes across them: along its x axis only when not skewed.
-					var determinant = matrix.a * matrix.d - matrix.b * matrix.c;
-					if (determinant != 0)
-					{
-						var gradientX = matrix.d / determinant;
-						var gradientY = -matrix.c / determinant;
-						var length = 1638.4 / (gradientX * gradientX + gradientY * gradientY);
-						point2.setTo(point.x + gradientX * length, point.y + gradientY * length);
-					}
-					else
-					{
-						point2.setTo(819.2, 0);
-						matrix.__transformPoint(point2);
-					}
+				var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
+				#if (openfl_legacy_scale9grid && !canvas)
+				var hasScale9Grid:Bool = false;
+				#else
+				// no scale9Grid for masks
+				// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
+				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+				#end
+				if (hasScale9Grid)
+				{
+					point.x = bounds.x
+						+ toScale9Position(point.x - bounds.x, scale9Grid.x - bounds.x, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
+					point.y = bounds.y
+						+ toScale9Position(point.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
+					point2.x = bounds.x
+						+ toScale9Position(point2.x - bounds.x, scale9Grid.x - bounds.x, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
+					point2.y = bounds.y
+						+ toScale9Position(point2.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
+				}
 
-					var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
-					#if (openfl_legacy_scale9grid && !canvas)
-					var hasScale9Grid:Bool = false;
-					#else
-					// no scale9Grid for masks
-					// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-					var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
-					#end
-					if (hasScale9Grid)
-					{
-						point.x = bounds.x
-							+ toScale9Position(point.x - bounds.x, scale9Grid.x - bounds.x, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
-						point.y = bounds.y
-							+ toScale9Position(point.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
-						point2.x = bounds.x
-							+ toScale9Position(point2.x - bounds.x, scale9Grid.x - bounds.x, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
-						point2.y = bounds.y
-							+ toScale9Position(point2.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
-					}
+				var dx = point2.x - point.x;
+				var dy = point2.y - point.y;
 
+				if (spreadMethod != PAD && dx * dx + dy * dy > 0)
+				{
+					// a canvas only goes on with the colours at the ends, so a gradient that is repeated is made as long as the shape
+					var first = Math.POSITIVE_INFINITY;
+					var last = Math.NEGATIVE_INFINITY;
+					for (corner in getGradientCorners(new Matrix(dx, dy, -dy, dx, point.x, point.y)))
+					{
+						first = Math.min(first, corner.x);
+						last = Math.max(last, corner.x);
+					}
+					var start = Math.floor(first);
+					var count = Math.ceil(Math.max(1, Math.min(MAX_GRADIENT_TURNS, last - start)));
+
+					gradientFill = context.createLinearGradient(point.x + dx * start, point.y + dy * start, point.x + dx * (start + count),
+						point.y + dy * (start + count));
+					addRepeatedColorStops(gradientFill, colors, alphas, ratios, spreadMethod == REFLECT, start, count);
+				}
+				else
+				{
 					gradientFill = context.createLinearGradient(point.x, point.y, point2.x, point2.y);
-
-					pendingMatrix = null;
-					inversePendingMatrix = null;
-
 					addColorStops(gradientFill, colors, alphas, ratios);
-
-					if (point != null) Point.__pool.release(point);
-					if (point2 != null) Point.__pool.release(point2);
-					if (releaseMatrix) Matrix.__pool.release(matrix);
-
-					return cast(gradientFill);
 				}
 
-				var gradientScale:Float = spreadMethod == PAD ? 1.0 : 25.0;
-				var dx = 0.5 * (gradientScale - 1.0) * 1638.4;
-				var canvas:CanvasElement = cast Browser.document.createElement("canvas");
-				var context2 = canvas.getContext("2d");
+				pendingMatrix = null;
+				inversePendingMatrix = null;
 
-				var dimensions:Dynamic = getDimensions(matrix);
+				if (point != null) Point.__pool.release(point);
+				if (point2 != null) Point.__pool.release(point2);
+				if (releaseMatrix) Matrix.__pool.release(matrix);
 
-				canvas.width = context.canvas.width;
-				canvas.height = context.canvas.height;
-				gradientFill = context.createLinearGradient(-819.2 - dx, 0, 819.2 + dx, 0);
-				if (spreadMethod == REFLECT)
-				{
-					var t:Float = 0;
-					var step:Float = 1 / 25;
-					var a:Int;
-					while (t < 1)
-					{
-						for (i in 0...colors.length)
-						{
-							ratio = ratios[i] / 0xFF;
-							ratio = t + ratio * step;
-							if (ratio < 0) ratio = 0;
-							else if (ratio > 1) ratio = 1;
-
-							gradientFill.addColorStop(ratio, getRGBA(colors[i], alphas[i]));
-						}
-						t += step;
-						a = colors.length - 1;
-						while (a >= 0)
-						{
-							ratio = ratios[a] / 0xFF;
-							ratio = t + (1.0 - ratio) * step;
-							if (ratio < 0) ratio = 0;
-							else if (ratio > 1) ratio = 1;
-							gradientFill.addColorStop(ratio, getRGBA(colors[a], alphas[a]));
-							a--;
-						}
-						t += step;
-					}
-				}
-				else if (spreadMethod == REPEAT)
-				{
-					var t:Float = 0;
-					var step:Float = 1 / 25;
-					var a:Int;
-					while (t < 1)
-					{
-						for (i in 0...colors.length)
-						{
-							ratio = ratios[i] / 0xFF;
-							ratio = t + ratio * step;
-							if (ratio < 0) ratio = 0;
-							else if (ratio > 1) ratio = 1 - 0.001;
-
-							gradientFill.addColorStop(ratio, getRGBA(colors[i], alphas[i]));
-						}
-
-						ratio = t + 0.001;
-						if (ratio < 0) ratio = 0;
-						else if (ratio > 1) ratio = 1;
-						gradientFill.addColorStop(ratio - 0.001, getRGBA(colors[colors.length - 1], alphas[alphas.length - 1]));
-						gradientFill.addColorStop(ratio, getRGBA(colors[0], alphas[0]));
-
-						t += step;
-					}
-				}
-
-				pendingMatrix = new Matrix();
-				pendingMatrix.tx = matrix.tx - dimensions.width / 2;
-				pendingMatrix.ty = matrix.ty - dimensions.height / 2;
-
-				inversePendingMatrix = pendingMatrix.clone();
-				inversePendingMatrix.invert();
-
-				var path:Path2D = cast new Path2D();
-				path.rect(0, 0, canvas.width, canvas.height);
-				path.closePath();
-				var gradientMatrix:DOMMatrix = new DOMMatrix([matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx, matrix.ty]);
-				var inverseMatrix = cast gradientMatrix.inverse();
-				var untransformedPath:Path2D = cast new Path2D();
-				untransformedPath.addPath(path, inverseMatrix);
-				context2.fillStyle = gradientFill;
-				context2.setTransform(gradientMatrix.a, gradientMatrix.b, gradientMatrix.c, gradientMatrix.d, gradientMatrix.e, gradientMatrix.f);
-				context2.fill(untransformedPath);
-				return cast context.createPattern(canvas, 'no-repeat');
+				return cast(gradientFill);
 		}
 
-		if (point != null) Point.__pool.release(point);
-		if (point2 != null) Point.__pool.release(point2);
-		if (releaseMatrix) Matrix.__pool.release(matrix);
-
-		return cast(gradientFill);
 		#end
 	}
 
@@ -514,24 +495,6 @@ class CanvasGraphics
 		var b:UInt = (color & 0x0000FF);
 
 		return "rgba(" + r + ", " + g + ", " + b + ", " + alpha + ")";
-	}
-
-	private static function getDimensions(matrix:Matrix):Dynamic
-	{
-		var angle:Float = Math.atan2(matrix.c, matrix.a);
-		var cos:Float = Math.cos(angle);
-
-		var w:Float = (matrix.a / cos) * 1638.4;
-		var h:Float = (matrix.d / cos) * 1638.4;
-
-		if (w == 0 && h == 0)
-		{
-			w = h = 819.2;
-		}
-		return {
-			width: w,
-			height: h
-		};
 	}
 
 	private static function createTempPatternCanvas(bitmap:BitmapData, repeat:Bool, width:Int, height:Int):#if (js && html5) CanvasElement #else Void #end

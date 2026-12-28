@@ -396,6 +396,13 @@ class CairoGraphics
 			pattern.addColorStopRGBA(ratio, r, g, b, alpha);
 		}
 
+		pattern.extend = switch (spreadMethod)
+		{
+			case REPEAT: CairoExtend.REPEAT;
+			case REFLECT: CairoExtend.REFLECT;
+			default: CairoExtend.PAD;
+		}
+
 		if (point != null) Point.__pool.release(point);
 		if (point2 != null) Point.__pool.release(point2);
 		if (releaseMatrix) Matrix.__pool.release(matrix);
