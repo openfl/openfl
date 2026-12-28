@@ -17,7 +17,7 @@ import openfl.Vector;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class NetworkInterface
+class NetworkInterface
 {
 	/**
 		Whether the interface is active.

@@ -3,7 +3,7 @@ package flash.sensors;
 #if flash
 import flash.events.EventDispatcher;
 
-@:require(flash10_1) #if air @:final #end extern class Geolocation extends EventDispatcher
+@:require(flash10_1) extern class Geolocation extends EventDispatcher
 {
 	#if air
 	public static var LOCATION_ACCURACY_BEST(default, never):String;

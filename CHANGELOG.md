@@ -216,6 +216,7 @@ Changelog
 - Changed `getDefinition()` and `hasDefinition()` on `ApplicationDomain` to find no classes in a domain that the program creates, like Flash. Use `ApplicationDomain.currentDomain` instead.
 - Changed `renderMode` on `NativeWindowInitOptions` to default to `AUTO` instead of `null`, like AIR.
 - Changed `MouseEvent`, `KeyboardEvent`, and `TouchEvent` constructors in the Flash externs to omit parameters that are available in AIR only.
+- Changed `AudioOutputChangeEvent`, `MediaEvent`, `ShaderEvent`, `CameraRoll`, `CameraRollBrowseOptions`, `CameraUI`, `MediaPromise`, `InterfaceAddress`, `NetworkInfo`, `NetworkInterface`, and `Geolocation` to no longer be final, like Flash.
 
 9.6.0 (??/??/2026)
 ------------------

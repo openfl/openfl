@@ -15,7 +15,7 @@ import openfl.media.AudioOutputChangeReason;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class AudioOutputChangeEvent extends Event
+class AudioOutputChangeEvent extends Event
 {
 	/**
 		The `AudioOutputChangeEvent.AUDIO_OUTPUT_CHANGE` constant defines the

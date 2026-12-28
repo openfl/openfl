@@ -30,7 +30,7 @@ import openfl.permissions.PermissionStatus;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class CameraUI extends EventDispatcher
+class CameraUI extends EventDispatcher
 {
 	/**
 		Whether the platform has a camera application to open.

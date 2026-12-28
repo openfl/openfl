@@ -4,7 +4,7 @@ package flash.events;
 import openfl.events.EventType;
 import openfl.media.AudioOutputChangeReason;
 
-@:final extern class AudioOutputChangeEvent extends Event
+extern class AudioOutputChangeEvent extends Event
 {
 	public static var AUDIO_OUTPUT_CHANGE(default, never):EventType<AudioOutputChangeEvent>;
 

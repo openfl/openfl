@@ -62,7 +62,7 @@ import openfl.Lib;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class Geolocation extends EventDispatcher
+class Geolocation extends EventDispatcher
 {
 	/**
 		The best level of accuracy available.
