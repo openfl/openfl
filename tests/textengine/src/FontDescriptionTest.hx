@@ -3,7 +3,6 @@ package;
 import openfl.errors.ArgumentError;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.TypeError;
-import openfl.system.Capabilities;
 import openfl.text.engine.CFFHinting;
 import openfl.text.engine.ElementFormat;
 import openfl.text.engine.FontDescription;
@@ -31,6 +30,16 @@ class FontDescriptionTest extends EngineTest
 	private function make():FontDescription
 	{
 		return new FontDescription("Arial", FontWeight.BOLD, FontPosture.ITALIC, FontLookup.EMBEDDED_CFF, RenderingMode.NORMAL, CFFHinting.NONE);
+	}
+
+	private static function weight(word:String):FontWeight
+	{
+		return #if flash cast word #else word #end;
+	}
+
+	private static function posture(word:String):FontPosture
+	{
+		return #if flash cast word #else word #end;
 	}
 
 	public function test_defaults()
@@ -91,6 +100,30 @@ class FontDescriptionTest extends EngineTest
 		assertValues(description, "Arial", true, true, true, false, false);
 	}
 
+	public function test_unknownWeightAndPosture()
+	{
+		var description = make();
+		for (word in ["bad", "", "Bold", "NORMAL", " italic", "italic "])
+		{
+			assertError(ArgumentError, 2008, function() description.fontWeight = weight(word), "fontWeight");
+			assertError(ArgumentError, 2008, function() description.fontPosture = posture(word), "fontPosture");
+		}
+		assertError(ArgumentError, 2008, function() description.fontWeight = weight("italic"), "fontWeight");
+		assertError(ArgumentError, 2008, function() description.fontPosture = posture("bold"), "fontPosture");
+		assertValues(description, "Arial", true, true, true, false, false);
+		description.fontWeight = weight("normal");
+		description.fontPosture = posture("normal");
+		assertValues(description, "Arial", false, false, true, false, false);
+		description.fontWeight = weight("bold");
+		description.fontPosture = posture("italic");
+		assertValues(description, "Arial", true, true, true, false, false);
+
+		// the first wrong parameter counts
+		var bad:Dynamic = "bad";
+		assertError(ArgumentError, 2008, function() new FontDescription("Arial", weight("bad"), posture("bad")), "fontWeight");
+		assertError(ArgumentError, 2008, function() new FontDescription("Arial", FontWeight.BOLD, posture("bad"), bad), "fontPosture");
+	}
+
 	public function test_locked()
 	{
 		var description = make();
@@ -124,6 +157,18 @@ class FontDescriptionTest extends EngineTest
 		Assert.isFalse(FontDescription.isFontCompatible(null, FontWeight.NORMAL, FontPosture.NORMAL));
 		assertError(TypeError, 2007, function() FontDescription.isFontCompatible("Arial", null, FontPosture.NORMAL), "fontWeight");
 		assertError(TypeError, 2007, function() FontDescription.isFontCompatible("Arial", FontWeight.NORMAL, null), "fontPosture");
+		assertError(ArgumentError, 2008, function() FontDescription.isFontCompatible("Arial", weight("bad"), posture("bad")), "fontWeight");
+		assertError(ArgumentError, 2008, function() FontDescription.isFontCompatible(MISSING, FontWeight.BOLD, posture("bad")), "fontPosture");
+		// null is refused before a word that is none
+		assertError(TypeError, 2007, function() FontDescription.isFontCompatible("Arial", weight("bad"), null), "fontPosture");
+		assertError(TypeError, 2007, function() FontDescription.isFontCompatible("Arial", null, posture("bad")), "fontWeight");
+		// without a name the style does not matter
+		for (name in [null, ""])
+		{
+			Assert.isFalse(FontDescription.isFontCompatible(name, null, null));
+			Assert.isFalse(FontDescription.isFontCompatible(name, weight("bad"), FontPosture.NORMAL));
+			Assert.isFalse(FontDescription.isFontCompatible(name, FontWeight.NORMAL, posture("bad")));
+		}
 	}
 
 	public function test_isDeviceFontCompatible()
@@ -136,19 +181,14 @@ class FontDescriptionTest extends EngineTest
 		assertError(TypeError, 2007, function() FontDescription.isDeviceFontCompatible(null, FontWeight.NORMAL, FontPosture.NORMAL), "fontName");
 		assertError(TypeError, 2007, function() FontDescription.isDeviceFontCompatible("Arial", null, FontPosture.NORMAL), "fontWeight");
 		assertError(TypeError, 2007, function() FontDescription.isDeviceFontCompatible("Arial", FontWeight.NORMAL, null), "fontPosture");
-	}
-
-	/** Every Windows has Arial, Courier New, Impact and Times New Roman. **/
-	private function isWindows():Bool
-	{
-		#if html5
-		return js.Browser.navigator.userAgent.indexOf("Windows") > -1;
-		#elseif sys
-		// Capabilities.os is empty in a build without Lime's tools
-		return Sys.systemName() == "Windows";
-		#else
-		return Capabilities.os != null && Capabilities.os.indexOf("Windows") == 0;
-		#end
+		for (name in ["", "Arial"])
+		{
+			assertError(ArgumentError, 2008, function() FontDescription.isDeviceFontCompatible(name, weight("bad"), posture("bad")), "fontWeight");
+			assertError(ArgumentError, 2008, function() FontDescription.isDeviceFontCompatible(name, FontWeight.BOLD, posture("bad")), "fontPosture");
+			assertError(TypeError, 2007, function() FontDescription.isDeviceFontCompatible(name, weight("bad"), null), "fontPosture");
+			assertError(TypeError, 2007, function() FontDescription.isDeviceFontCompatible(name, null, posture("bad")), "fontWeight");
+		}
+		assertError(TypeError, 2007, function() FontDescription.isDeviceFontCompatible(null, weight("bad"), posture("bad")), "fontName");
 	}
 
 	public function test_fontsOfTheDevice()
