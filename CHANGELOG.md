@@ -86,6 +86,7 @@ Changelog
 - Added `openfl_stage3d_skip_idle` define to skip frames in which neither a `Stage3D` nor the display list has changed, instead of drawing both again.
 - Added code completion for the metadata of `Shader`, such as `@:glFragmentSource`, with Haxe 4.3 or newer.
 - Added `fscommand()` on `Lib` for targets other than Flash.
+- Added `CharCodeStrings` to `Keyboard`, and `processCPUUsage` to `System`.
 - Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.
 - Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.
 - Improved performance of `Graphics` by reducing allocations.
@@ -219,6 +220,24 @@ Changelog
 - Fixed exception in `load()` on `Sound` when the request is `null`.
 - Fixed `muted` on `Accelerometer` being `false` where there is no accelerometer, and the `ArgumentError` of `setRequestedUpdateInterval()` having no message.
 - Fixed `localAddress` and `localPort` of a `DatagramSocket` that connects or sends without `bind()`, and of one or a `ServerSocket` that is closed.
+- Fixed `localX`, `localY`, `screenX`, `screenY`, `sizeX`, `sizeY`, `pressure`, and `timestamp` of mouse and touch events being `0` when they are not given. They are `NaN`, like Flash.
+- Fixed `toString()` on `PermissionEvent`, `SoftKeyboardEvent`, `NativeWindowDisplayStateEvent`, and `StageOrientationEvent` writing a number for a word, and on `PermissionError` leaving out the quotes.
+- Fixed `clone()` on events replacing a text that is `null` with an empty one.
+- Fixed `pan`, `leftToLeft`, `leftToRight`, `rightToLeft`, and `rightToRight` on `SoundTransform` not following each other.
+- Fixed `parseXML()` on `XMLDocument` leaving out what follows an end tag in the wrong place.
+- Fixed `localName`, `prefix`, `attributes`, `childNodes`, and the siblings of an `XMLNode` that a program changes.
+- Fixed `URLVariables` not reading or writing several values of one name, and throwing an error for damaged escapes on HTML5 target.
+- Fixed `URLLoader` not sending `data` that is a `String` or a number with `GET`, not escaping spaces and characters above ASCII in an address, and not setting a `Content-Type` for some data.
+- Fixed `readBytes()`, `writeBytes()`, `writeUTF()`, and `writeUTFBytes()` on `ByteArray` throwing errors of Haxe or of the target instead of `RangeError`, `MemoryError`, and `TypeError`.
+- Fixed the byte order mark at the start of a text not being left out by `readUTF()`, `readUTFBytes()`, and `toString()` on `ByteArray`, and by `URLLoader`.
+- Fixed `Timer` not running any more when its last `TIMER` event is dispatched, so that a listener could not raise `repeatCount` or start it again.
+- Fixed `idleTimeout` on `URLRequest` not being `0` by default. The default time limit is still used until it is set.
+- Fixed `isAccessible()` on `Keyboard` returning `false`.
+- Fixed `dispatchEvent()` keeping what listeners stopped or prevented when an event is dispatched a second time.
+- Fixed `isXMLName()` on `Lib` not knowing letters beyond ASCII and names that start with `xml`.
+- Fixed `encodeURIComponent()` on `Lib` encoding `!`, `'`, `(`, `)`, `*`, and `~` on native targets.
+- Fixed `getDefinitionByName()` on `Lib`, and `getDefinition()` and `hasDefinition()` on `ApplicationDomain`, not finding a class by its name in ActionScript, such as `flash.display::Sprite`.
+- Fixed `Dictionary` with functions or `Bool` values as keys, and with a key that is `NaN`.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
@@ -229,6 +248,7 @@ Changelog
 - Changed `renderMode` on `NativeWindowInitOptions` to default to `AUTO` instead of `null`, like AIR.
 - Changed `MouseEvent`, `KeyboardEvent`, and `TouchEvent` constructors in the Flash externs to omit parameters that are available in AIR only.
 - Changed `AudioOutputChangeEvent`, `MediaEvent`, `ShaderEvent`, `CameraRoll`, `CameraRollBrowseOptions`, `CameraUI`, `MediaPromise`, `InterfaceAddress`, `NetworkInfo`, `NetworkInterface`, and `Geolocation` to no longer be final, like Flash.
+- Changed the error that `new Timer()` throws for a negative `delay` to a `RangeError`, like Flash.
 
 9.6.0 (??/??/2026)
 ------------------
