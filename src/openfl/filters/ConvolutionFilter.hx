@@ -363,7 +363,11 @@ class ConvolutionFilter extends BitmapFilter
 
 				pixel = pixels[y * width + x];
 
-				if (!isEmpty)
+				if (x < firstX - left || y < firstY - top || x > lastX + left || y > lastY + top)
+				{
+					pixel = 0;
+				}
+				else if (!isEmpty)
 				{
 					pixel = RGBA.create(__toByte(red / divisor + __bias), __toByte(green / divisor + __bias), __toByte(blue / divisor + __bias),
 						__preserveAlpha ? pixel.a : __toByte(alpha / divisor + __bias));
@@ -385,6 +389,8 @@ class ConvolutionFilter extends BitmapFilter
 	{
 		#if !macro
 		var divisor = __divisor == 0 ? 1 : __divisor;
+		var area = [__filledRect.x, __filledRect.y, __filledRect.right, __filledRect.bottom];
+		var bounds = __getFilledBounds();
 		var outside = [((__color >> 16) & 0xFF) / 0xFF, ((__color >> 8) & 0xFF) / 0xFF, (__color & 0xFF) / 0xFF, __alpha];
 
 		if (__matrixX > 3 || __matrixY > 3)
@@ -393,6 +399,8 @@ class ConvolutionFilter extends BitmapFilter
 
 			var most = __getMost();
 			__largeConvolutionShader.matrix.input = __getMatrixBitmapData(most);
+			__largeConvolutionShader.uArea.value = area;
+			__largeConvolutionShader.uBounds.value = bounds;
 			__largeConvolutionShader.uSize.value = [__matrixX, __matrixY];
 			__largeConvolutionShader.uFactor.value = [most / divisor];
 			__largeConvolutionShader.uBias.value = [__bias / 0xFF];
@@ -414,6 +422,8 @@ class ConvolutionFilter extends BitmapFilter
 			}
 		}
 
+		__convolutionShader.uArea.value = area;
+		__convolutionShader.uBounds.value = bounds;
 		__convolutionShader.uConvoMatrix.value = matrix;
 		__convolutionShader.uDivisor.value = [isEmpty ? 1 : divisor];
 		__convolutionShader.uBias.value = [isEmpty ? 0 : __bias / 0xFF];
@@ -633,7 +643,10 @@ private class ConvolutionShader extends BitmapFilterShader
 	@:glFragmentSource("varying vec2 vBlurCoords[9];
 
 		uniform sampler2D openfl_Texture;
+		uniform vec2 openfl_TextureSize;
 
+		uniform vec4 uArea;
+		uniform vec4 uBounds;
 		uniform float uBias;
 		uniform bool uClamp;
 		uniform vec4 uColor;
@@ -643,9 +656,11 @@ private class ConvolutionShader extends BitmapFilterShader
 
 		vec4 getColor(vec2 position)
 		{
-			if (!uClamp && (position.x < 0.0 || position.y < 0.0 || position.x > 1.0 || position.y > 1.0)) return uColor;
+			vec2 pixel = position * openfl_TextureSize;
+			if (uClamp) pixel = clamp(pixel, uArea.xy + 0.5, uArea.zw - 0.5);
+			else if (pixel.x < uArea.x || pixel.y < uArea.y || pixel.x > uArea.z || pixel.y > uArea.w) return uColor;
 
-			vec4 color = texture2D(openfl_Texture, position);
+			vec4 color = texture2D(openfl_Texture, pixel / openfl_TextureSize);
 			if (color.a > 0.0) color.rgb /= color.a;
 			return color;
 		}
@@ -670,7 +685,9 @@ private class ConvolutionShader extends BitmapFilterShader
 			if (uPreserveAlpha) sum.a = texture2D(openfl_Texture, vBlurCoords[4]).a;
 
 			sum = clamp(sum, 0.0, 1.0);
-			gl_FragColor = vec4(sum.rgb * sum.a, sum.a);
+			vec2 place = vBlurCoords[4] * openfl_TextureSize;
+			bool isInside = place.x > uBounds.x && place.y > uBounds.y && place.x < uBounds.z && place.y < uBounds.w;
+			gl_FragColor = isInside ? vec4(sum.rgb * sum.a, sum.a) : vec4(0.0);
 
 		}")
 	@:glVertexSource("attribute vec4 openfl_Position;
@@ -717,6 +734,8 @@ private class ConvolutionShader extends BitmapFilterShader
 private class LargeConvolutionShader extends BitmapFilterShader
 {
 	@:glFragmentHeader("uniform sampler2D matrix;
+		uniform vec4 uArea;
+		uniform vec4 uBounds;
 		uniform vec2 uSize;
 		uniform float uFactor;
 		uniform float uBias;
@@ -726,9 +745,11 @@ private class LargeConvolutionShader extends BitmapFilterShader
 
 		vec4 getColor(vec2 position)
 		{
-			if (!uClamp && (position.x < 0.0 || position.y < 0.0 || position.x > 1.0 || position.y > 1.0)) return uColor;
+			vec2 pixel = position * openfl_TextureSize;
+			if (uClamp) pixel = clamp(pixel, uArea.xy + 0.5, uArea.zw - 0.5);
+			else if (pixel.x < uArea.x || pixel.y < uArea.y || pixel.x > uArea.z || pixel.y > uArea.w) return uColor;
 
-			vec4 color = texture2D(openfl_Texture, position);
+			vec4 color = texture2D(openfl_Texture, pixel / openfl_TextureSize);
 			if (color.a > 0.0) color.rgb /= color.a;
 			return color;
 		}")
@@ -761,7 +782,9 @@ private class LargeConvolutionShader extends BitmapFilterShader
 			if (uPreserveAlpha) sum.a = texture2D(openfl_Texture, openfl_TextureCoordv).a;
 
 			sum = clamp(sum, 0.0, 1.0);
-			gl_FragColor = vec4(sum.rgb * sum.a, sum.a);
+			vec2 place = openfl_TextureCoordv * openfl_TextureSize;
+			bool isInside = place.x > uBounds.x && place.y > uBounds.y && place.x < uBounds.z && place.y < uBounds.w;
+			gl_FragColor = isInside ? vec4(sum.rgb * sum.a, sum.a) : vec4(0.0);
 
 		}")
 	public function new()

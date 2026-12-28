@@ -187,6 +187,27 @@ class FilterDrawingTest extends Test
 		var red = "ffff0000 ffff0000 ffff0000 ffff0000 ffff0000 ffff0000 ffff0000 ffff0000";
 		checkRow('00000000 $red ${StringTools.replace(red, "ff0000", "00ff00")} ${StringTools.replace(red, "ff0000", "0000ff")} 00000000',
 			[new DropShadowFilter(8, 0, 0x00FF00, 1, 0, 0, 1, 1), new DropShadowFilter(8, 0, 0x0000FF, 1, 0, 0, 1, 1)], false, 11);
+		// the end is left out: there AIR has one more empty pixel after a shadow, which the convolution takes in
+		checkRow('00000000 $red ffaa5500 ff55aa00 ff00ff00 ff00ff00 ff00ff00 ff00ff00 ff00ff00 ff00ff00',
+			[
+				new DropShadowFilter(8, 0, 0x00FF00, 1, 0, 0, 1, 1),
+				new ConvolutionFilter(3, 3, [for (i in 0...9) 1], 9, 0, false, true)
+			], true, 10);
+	}
+
+	public function test_edgesOfConvolution()
+	{
+		if (TestDrawing.skip()) return;
+
+		// AIR 32 gives these pixels. What it draws of a shape has one more pixel than the shape
+		var ones = [for (i in 0...25) 1.0];
+		var red = "ffff0000 ffff0000 ffff0000 ffff0000";
+		checkRow('00000000 $red $red cccc0000 99990000 66660000 33320000 00000000', [new ConvolutionFilter(5, 5, ones, 25, 0, false, true)], false, 9);
+		checkRow('00000000 ff3300cc ff660099 ff990066 ffcc0033 $red cccc0000 cc980033 cc660066 cc330098 cc0000cc 00000000',
+			[new ConvolutionFilter(5, 5, ones, 25, 0, false, false, 0x0000FF, 1)], false, 9);
+		checkRow('00000000 $red $red $red 00000000', [new ConvolutionFilter(5, 5, ones, 25, 0, false, true)], true, 9);
+		checkRow('00000000 ff3300cc ff660099 ff990066 ffcc0033 $red ffcc0033 ff990066 ff660099 ff3300cc 00000000',
+			[new ConvolutionFilter(5, 5, ones, 25, 0, false, false, 0x0000FF, 1)], true, 9);
 	}
 
 	// A line through a red object of 8x6 pixels at 12, 10
