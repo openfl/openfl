@@ -979,6 +979,10 @@ class NumberFormatterTest extends Test
 		Assert.isTrue(Math.abs(formatter.parseNumber("123456789012345678901234567890") / 1.2345678901234568e29 - 1) < 1e-15);
 		Assert.isTrue(Math.abs(formatter.parseNumber("0.1234567890123456789") - 0.12345678901234568) < 1e-15);
 		Assert.equals(4294967296.0, formatter.parseNumber("4294967296"));
+		// as in AIR 32 more digits after the point than a Float can scale are no number
+		Assert.isTrue(Math.abs(formatter.parseNumber("1." + StringTools.rpad("", "5", 308)) - 1.5555555555555556) < 1e-15);
+		Assert.isTrue(Math.isNaN(formatter.parseNumber("0." + StringTools.rpad("", "5", 400))));
+		Assert.equals(3, formatter.parseNumber("3." + StringTools.rpad("", "0", 400)));
 	}
 
 	public function test_parse_minusZero()
