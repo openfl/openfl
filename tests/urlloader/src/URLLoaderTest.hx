@@ -190,4 +190,42 @@ class URLLoaderTest extends Test
 			Assert.equals("2007 Error #2007: Parameter request must be non-null.", text, "call " + i);
 		}
 	}
+
+	#if (lime && !flash)
+	// A loader whose request has ended with this answer. Nothing is loaded for real.
+	private function answered(format:URLLoaderDataFormat, listener:URLLoader->HTTPStatusEvent->Void = null):URLLoader
+	{
+		var loader = new URLLoader();
+		loader.dataFormat = format;
+		if (listener != null) loader.addEventListener(HTTPStatusEvent.HTTP_STATUS, listener.bind(loader));
+		loader.load(new URLRequest("missing.bin"));
+		loader.close();
+		return loader;
+	}
+
+	#if openfl_flash_strict
+	public function test_load_inStatusListener()
+	{
+		// The load that is over tells no more once another one has begun
+		var log = [];
+		var loads = 0;
+		var loader = answered(TEXT, function(loader, event)
+		{
+			log.push("status");
+			loads++;
+			if (loads > 1) return;
+			loader.load(new URLRequest("second.txt"));
+			loader.close();
+		});
+		loader.addEventListener(IOErrorEvent.IO_ERROR, function(_) log.push("ioError"));
+		var request:Dynamic = @:privateAccess loader.__httpRequest;
+		request.responseData = "first";
+		@:privateAccess loader.httpRequest_onError(404, request);
+		Assert.equals("status", log.join(" "));
+		Assert.isNull(loader.data);
+		@:privateAccess loader.httpRequest_onError(404, loader.__httpRequest);
+		Assert.equals("status status ioError", log.join(" "));
+	}
+	#end
+	#end
 }

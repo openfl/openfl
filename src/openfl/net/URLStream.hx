@@ -161,8 +161,7 @@ class URLStream extends EventDispatcher implements IDataInput
 		__connected = false;
 		__endian = Endian.BIG_ENDIAN;
 
-		__loader = new URLLoader();
-		__loader.dataFormat = URLLoaderDataFormat.BINARY;
+		__loader = __createLoader();
 	}
 
 	/**
@@ -318,6 +317,8 @@ class URLStream extends EventDispatcher implements IDataInput
 
 		__removeEventListeners();
 		__loader.close();
+		// A new one each time: a listener for the status can call this while the one before goes on to say how it ended
+		__loader = __createLoader();
 		__setData(null);
 		__connected = true;
 		__addEventListeners();
@@ -646,6 +647,13 @@ class URLStream extends EventDispatcher implements IDataInput
 		__loader.addEventListener(IOErrorEvent.IO_ERROR, loader_onIOError);
 		__loader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, loader_onSecurityError);
 		__loader.addEventListener(ProgressEvent.PROGRESS, loader_onProgressEvent);
+	}
+
+	@:noCompletion private static function __createLoader():URLLoader
+	{
+		var loader = new URLLoader();
+		loader.dataFormat = URLLoaderDataFormat.BINARY;
+		return loader;
 	}
 
 	@:noCompletion private function __removeEventListeners():Void
