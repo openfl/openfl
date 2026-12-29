@@ -37,7 +37,11 @@ class CanvasSimpleButton
 		// renderer.context.rect (bounds.x, bounds.y, bounds.width, bounds.height);
 
 		// Rectangle.__pool.release (bounds);
-		renderer.__renderDrawableMask(simpleButton.__currentState);
+		if (simpleButton.__currentState != null)
+		{
+			renderer.setTransform(simpleButton.__currentState.__renderTransform, renderer.context);
+			renderer.__renderDrawableMask(simpleButton.__currentState);
+		}
 	}
 }
 #end

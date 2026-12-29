@@ -110,7 +110,7 @@ class CairoBitmap
 
 	public static inline function renderDrawableMask(bitmap:Bitmap, renderer:CairoRenderer):Void
 	{
-		renderer.cairo.rectangle(0, 0, bitmap.width, bitmap.height);
+		if (bitmap.__bitmapData != null) renderer.cairo.rectangle(0, 0, bitmap.__bitmapData.width, bitmap.__bitmapData.height);
 	}
 }
 #end

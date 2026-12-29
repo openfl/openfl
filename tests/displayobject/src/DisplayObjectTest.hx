@@ -681,6 +681,72 @@ class DisplayObjectTest extends Test
 		return [for (x in [5, 15, 35, 45]) StringTools.hex(bitmapData.getPixel32(x, 5)).toLowerCase()].join(" ");
 	}
 
+	private static function createBox(x:Float, y:Float, width:Float, height:Float):Shape
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(0, 0, width, height);
+		shape.x = x;
+		shape.y = y;
+		return shape;
+	}
+
+	// Which places of an object of 60 x 40 are drawn with this mask: x is 2, 8 and so on, y is 2, 12, 22 and 32
+	private static function drawWithMask(mask:DisplayObject, isListed:Bool = true):String
+	{
+		var container = new Sprite();
+		var object = createBox(0, 0, 60, 40);
+		container.addChild(object);
+		if (isListed) container.addChild(mask);
+		object.mask = mask;
+
+		var bitmapData = new BitmapData(60, 40, true, 0);
+		bitmapData.draw(container);
+		return [
+			for (y in 0...4) [for (x in 0...9) bitmapData.getPixel32(x * 6 + 2, y * 10 + 2) == 0 ? "0" : "1"].join("")
+		].join(" ");
+	}
+
+	public function test_maskChildren()
+	{
+		// a mask is all that is in it, each where it is
+		var mask = new Sprite();
+		var child = createBox(20, 10, 10, 10);
+		mask.addChild(child);
+		Assert.equals("000000000 000110000 000000000 000000000", drawWithMask(mask));
+		Assert.equals("000000000 000110000 000000000 000000000", drawWithMask(mask, false));
+		child.visible = false;
+		Assert.equals("000000000 000110000 000000000 000000000", drawWithMask(mask));
+		child.scaleX = 2;
+		Assert.equals("000000000 000111100 000000000 000000000", drawWithMask(mask));
+		child.rotation = 90;
+		Assert.equals("000000000 001000000 001000000 000000000", drawWithMask(mask));
+		child.rotation = 0;
+		child.scaleX = 1;
+		mask.x = -10;
+		mask.scaleY = 2;
+		Assert.equals("000000000 000000000 001000000 001000000", drawWithMask(mask));
+
+		mask = new Sprite();
+		var inner = new Sprite();
+		inner.x = 10;
+		inner.addChild(createBox(4, 0, 10, 40));
+		inner.addChild(createBox(24, 10, 10, 10));
+		mask.addChild(inner);
+		mask.addChild(createBox(0, 30, 10, 10));
+		Assert.equals("001100000 001100100 001100000 111100000", drawWithMask(mask));
+
+		// the scale of a bitmap counts once
+		var bitmap = new Bitmap(new BitmapData(10, 10, true, 0));
+		bitmap.x = 10;
+		bitmap.scaleX = 2;
+		Assert.equals("001110000 000000000 000000000 000000000", drawWithMask(bitmap));
+		mask = new Sprite();
+		bitmap.y = 10;
+		mask.addChild(bitmap);
+		Assert.equals("000000000 001110000 000000000 000000000", drawWithMask(mask));
+	}
+
 	public function test_mask()
 	{
 		var sprite1 = new Sprite();
