@@ -3,6 +3,7 @@ package;
 #if (sys || air)
 import openfl.errors.Error;
 import openfl.errors.IOError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.FileListEvent;
 import openfl.events.IOErrorEvent;
@@ -71,6 +72,112 @@ class FileOperationsTest extends Test
 		if (error != null) Assert.equals(id, (error : Error).errorID, null, pos);
 	}
 
+	public function test_toItself():Void
+	{
+		// it was emptied, or gone
+		var file = create("a.txt", "abc");
+		for (overwrite in [false, true])
+		{
+			throws(IOError, 3014, function() file.copyTo(file, overwrite));
+			throws(IOError, 3014, function() file.moveTo(file.clone(), overwrite));
+			throws(IOError, 3014, function() file.moveTo(directory.resolvePath("x/../a.txt"), overwrite));
+		}
+		Assert.equals("abc", content(file));
+
+		if (File.separator == "\\")
+		{
+			throws(IOError, 3014, function() file.copyTo(directory.resolvePath("A.TXT"), true));
+			throws(IOError, 3014, function() file.moveTo(directory.resolvePath("A.TXT"), true));
+			Assert.equals("abc", content(file));
+		}
+
+		var missing = directory.resolvePath("missing");
+		throws(IOError, 3014, function() missing.copyTo(missing));
+	}
+
+	public function test_intoItself():Void
+	{
+		create("a/b.txt", "abc");
+		var folder = directory.resolvePath("a");
+		throws(IOError, 2038, function() folder.copyTo(folder.resolvePath("c")));
+		throws(IOError, 2038, function() folder.moveTo(folder.resolvePath("c")));
+		Assert.equals("abc", content(folder.resolvePath("b.txt")));
+
+		// a name that begins like it is another one
+		folder.copyTo(directory.resolvePath("ab"));
+		Assert.equals("abc", content(directory.resolvePath("ab/b.txt")));
+	}
+
+	public function test_copy_errors():Void
+	{
+		var file = create("a.txt", "abc");
+		var other = create("b.txt", "d");
+		var missing = directory.resolvePath("missing");
+		var target = directory.resolvePath("target");
+
+		throws(TypeError, 2007, function() file.copyTo(null));
+		throws(TypeError, 2007, function() file.moveTo(null));
+		throws(TypeError, 2007, function() file.copyToAsync(null));
+		throws(TypeError, 2007, function() file.moveToAsync(null));
+		throws(IOError, 3003, function() missing.copyTo(target));
+		throws(IOError, 3003, function() missing.moveTo(target));
+		throws(IOError, 3003, function() missing.copyTo(other));
+		throws(IOError, 3012, function() file.copyTo(other));
+		throws(IOError, 3012, function() file.moveTo(other));
+		directory.resolvePath("folder").createDirectory();
+		throws(IOError, 3012, function() file.copyTo(directory.resolvePath("folder")));
+		// what the file is in
+		throws(IOError, 3014, function() file.copyTo(directory));
+		throws(IOError, 3014, function() file.moveTo(directory, true));
+		throws(IOError, 2038, function() file.copyTo(other.resolvePath("in")));
+		throws(IOError, 2038, function() file.moveTo(other.resolvePath("in")));
+		Assert.equals("abc", content(file));
+		Assert.equals("d", content(other));
+
+		file.copyTo(other, true);
+		Assert.equals("abc", content(other));
+		create("a.txt", "x");
+		file.moveTo(other, true);
+		Assert.equals("x", content(other));
+		Assert.isFalse(file.exists);
+	}
+
+	public function test_directoryOverFile():Void
+	{
+		create("a/b.txt", "abc");
+		var target = create("c", "x");
+		directory.resolvePath("a").copyTo(target, true);
+		Assert.equals("abc", content(target.resolvePath("b.txt")));
+	}
+
+	#if !flash
+	public function test_directoryOverDirectory():Void
+	{
+		// Adobe's player deletes what is in the target. Here a directory has always been merged with it
+		create("a/b.txt", "abc");
+		create("c/b.txt", "x");
+		create("c/d.txt", "y");
+		directory.resolvePath("a").copyTo(directory.resolvePath("c"), true);
+		Assert.equals("abc", content(directory.resolvePath("c/b.txt")));
+		Assert.equals("y", content(directory.resolvePath("c/d.txt")));
+
+		// and a file doesn't take the place of one
+		throws(IOError, 3012, function() create("e", "").copyTo(directory.resolvePath("c"), true));
+		Assert.equals("y", content(directory.resolvePath("c/d.txt")));
+	}
+	#end
+
+	public function test_moveDirectory():Void
+	{
+		create("a/b/c.txt", "abc");
+		var folder = directory.resolvePath("a");
+		var target = directory.resolvePath("x/y");
+		folder.moveTo(target);
+		Assert.isFalse(folder.exists);
+		Assert.equals("a", folder.name);
+		Assert.equals("abc", content(target.resolvePath("b/c.txt")));
+	}
+
 	public function test_delete_errors():Void
 	{
 		var file = create("a/b.txt", "abc");
@@ -103,6 +210,8 @@ class FileOperationsTest extends Test
 		var stream = new FileStream();
 		stream.open(file, FileMode.READ);
 		throws(IOError, 3013, function() file.deleteFile());
+		throws(IOError, 2038, function() file.moveTo(directory.resolvePath("b.txt")));
+		Assert.isFalse(directory.resolvePath("b.txt").exists);
 		stream.close();
 		file.deleteFile();
 		Assert.isFalse(file.exists);
@@ -182,7 +291,10 @@ class FileOperationsTest extends Test
 			{file: missing, call: function(file) file.deleteFileAsync(), result: "3003 Error #3003: File or directory does not exist."},
 			{file: missing, call: function(file) file.deleteDirectoryAsync(true), result: "3003 Error #3003: File or directory does not exist."},
 			{file: missing, call: function(file) file.getDirectoryListingAsync(), result: "3003 Error #3003: File or directory does not exist."},
+			{file: missing, call: function(file) file.copyToAsync(directory.resolvePath("b")), result: "3003 Error #3003: File or directory does not exist."},
 			{file: file, call: function(file) file.deleteDirectoryAsync(), result: "3007 Error #3007: Not a directory."},
+			{file: file, call: function(file) file.copyToAsync(directory), result: "3014 Error #3014: Cannot copy or move a file or directory to overwrite a containing directory."},
+			{file: file, call: function(file) file.moveToAsync(file.resolvePath("in")), result: "2038 Error #2038: File I/O Error."},
 			{file: directory, call: function(file) file.deleteFileAsync(), result: "3001 Error #3001: File or directory access denied."},
 			{file: directory, call: function(file) file.deleteDirectoryAsync(), result: "3010 Error #3010: Directory is not empty."},
 			{file: file, call: function(file) file.getDirectoryListingAsync(), result: "0 files"},

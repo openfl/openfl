@@ -311,7 +311,15 @@ class FilePathTest extends Test
 			function() file.deleteDirectory(),
 			function() file.deleteDirectoryAsync(),
 			function() file.getDirectoryListing(),
-			function() file.getDirectoryListingAsync()
+			function() file.getDirectoryListingAsync(),
+			function() file.copyTo(other),
+			function() file.copyToAsync(other),
+			function() file.moveTo(other),
+			function() file.moveToAsync(other),
+			function() other.copyTo(file),
+			function() other.copyToAsync(file),
+			function() other.moveTo(file),
+			function() other.moveToAsync(file)
 		];
 
 		for (call in calls) throws(IllegalOperationError, 2037, call);

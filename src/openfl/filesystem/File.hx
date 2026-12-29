@@ -9,6 +9,7 @@ import openfl.errors.IllegalOperationError;
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IOError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.net.FileFilter;
@@ -1032,61 +1033,10 @@ class File extends FileReference
 	**/
 	public function copyTo(newLocation:FileReference, overwrite:Bool = false):Void
 	{
-		if (!overwrite && FileSystem.exists(newLocation.__path))
-		{
-			throw new Error("Overwrite is false.");
-		}
-		var newPath:String = newLocation.__path;
-		/*
-			* What if we had an additional argument, duplicate for copy and move that would
-			* work like this below:
-			*
-			if (!overwrite && FileSystem.exists(newPath))
-			{
-				var ext:String = Path.extension(newPath);
-
-				if (ext.length > 0)
-				{
-					ext = '.$ext';
-				}
-
-				var newPathWithoutExt:String = Path.withoutExtension(newPath);
-				var i:Int = 2;
-
-				while (FileSystem.exists(newPath))
-				{
-					newPath = newPathWithoutExt + '($i)$ext';
-					i++;
-				}
-		}*/
-
-		try
-		{
-			if (isDirectory)
-			{
-				FileSystem.createDirectory(newPath);
-				var files:Array<File> = getDirectoryListing();
-				for (file in files)
-				{
-					var newFile = new File(Path.join([newPath, file.name]));
-					file.copyTo(newFile, overwrite);
-				}
-			}
-			else
-			{
-				var newDirectory:String = Path.directory(newPath);
-				if (!FileSystem.exists(newDirectory))
-				{
-					FileSystem.createDirectory(newDirectory);
-				}
-				HaxeFile.copy(__path, newPath);
-			}
-		}
-		catch (e:Dynamic)
-		{
-			throw new Error("File or directory does not exist.", 3003);
-		}
-		// TODO: Error handing
+		__checkPath();
+		var newPath = __getDestination(newLocation);
+		__checkCopy(newPath, overwrite);
+		__copy(newPath);
 	}
 
 	/**
@@ -1134,6 +1084,7 @@ class File extends FileReference
 	public function copyToAsync(newLocation:FileReference, overwrite:Bool = false):Void
 	{
 		__checkPath();
+		__getDestination(newLocation);
 
 		__runAsync(function():Event
 		{
@@ -1517,18 +1468,45 @@ class File extends FileReference
 	**/
 	public function moveTo(newLocation:FileReference, overwrite:Bool = false):Void
 	{
-		if (!overwrite && FileSystem.exists(newLocation.__path))
+		__checkPath();
+		var newPath = __getDestination(newLocation);
+		__checkCopy(newPath, overwrite);
+
+		var isNew = !FileSystem.exists(newPath);
+
+		if (isNew)
 		{
-			throw new Error("Overwrite is set to false");
+			try
+			{
+				var newDirectory = Path.directory(newPath);
+				if (!FileSystem.exists(newDirectory)) FileSystem.createDirectory(newDirectory);
+				FileSystem.rename(__path, newPath);
+			}
+			catch (e:Dynamic)
+			{
+				// it may be on another drive, where only a copy can go
+			}
+
+			if (!exists && FileSystem.exists(newPath)) return;
 		}
-		copyTo(newLocation, overwrite);
+
+		__copy(newPath);
+
 		if (isDirectory)
 		{
 			deleteDirectory(true);
+			return;
 		}
-		else
+
+		try
 		{
-			deleteFile();
+			__deleteFile(__path);
+		}
+		catch (e:Dynamic)
+		{
+			// a file that can't be moved is not in two places
+			if (isNew) __deleteFile(newPath);
+			throw __createError(2038);
 		}
 	}
 
@@ -1582,6 +1560,7 @@ class File extends FileReference
 	public function moveToAsync(newLocation:FileReference, overwrite:Bool = false):Void
 	{
 		__checkPath();
+		__getDestination(newLocation);
 
 		__runAsync(function():Event
 		{
@@ -1989,9 +1968,96 @@ class File extends FileReference
 		#end
 	}
 
+	/**
+		Throws the errors of `copyTo()` and `moveTo()`, before anything is changed.
+	**/
+	@:noCompletion private function __checkCopy(newPath:String, overwrite:Bool):Void
+	{
+		var from = __getComparable(__path);
+		var to = __getComparable(newPath);
+
+		// The file would be emptied before it is read
+		if (from == to) throw __createError(3014);
+		if (!exists) throw __createError(3003);
+
+		// In Flash a file takes the place of a directory, and a directory that of another one. Here directories have
+		// always been merged, and nothing in the one that is there is deleted
+		if (FileSystem.exists(newPath) && (!overwrite || (!isDirectory && FileSystem.isDirectory(newPath))))
+		{
+			throw __createError(StringTools.startsWith(from, __joinPath([to, ""])) ? 3014 : 3012);
+		}
+
+		// it would go on without an end
+		if (StringTools.startsWith(to, __joinPath([from, ""]))) throw __createError(2038);
+	}
+
 	@:noCompletion private function __checkPath():Void
 	{
 		if (__path == null) throw __createSequenceError();
+	}
+
+	@:noCompletion private function __copy(newPath:String):Void
+	{
+		var isOver = FileSystem.exists(newPath) && !FileSystem.isDirectory(newPath);
+
+		try
+		{
+			if (isOver && isDirectory) FileSystem.deleteFile(newPath);
+			__copyTree(__path, newPath);
+		}
+		catch (e:Dynamic)
+		{
+			throw __createError(isOver ? 3012 : 2038);
+		}
+	}
+
+	@:noCompletion private static function __copyTree(path:String, newPath:String):Void
+	{
+		if (FileSystem.isDirectory(path))
+		{
+			FileSystem.createDirectory(newPath);
+
+			for (name in FileSystem.readDirectory(path))
+			{
+				__copyTree(__joinPath([path, name]), __joinPath([newPath, name]));
+			}
+		}
+		else
+		{
+			var newDirectory = Path.directory(newPath);
+			if (!FileSystem.exists(newDirectory)) FileSystem.createDirectory(newDirectory);
+
+			#if (neko || cpp)
+			// HaxeFile.copy() leaves the first file open when it can't write the second one
+			var input = HaxeFile.read(path, true);
+
+			try
+			{
+				var output = HaxeFile.write(newPath, true);
+
+				try
+				{
+					output.writeInput(input);
+				}
+				catch (e:Dynamic)
+				{
+					output.close();
+					throw e;
+				}
+
+				output.close();
+			}
+			catch (e:Dynamic)
+			{
+				input.close();
+				throw e;
+			}
+
+			input.close();
+			#else
+			HaxeFile.copy(path, newPath);
+			#end
+		}
 	}
 
 	@:noCompletion private static function __createError(id:Int):IOError
@@ -2093,6 +2159,27 @@ class File extends FileReference
 		var file = new File();
 		file.__setPath(path);
 		return file;
+	}
+
+	@:noCompletion private static function __getComparable(path:String):String
+	{
+		path = __joinPath(__splitPath(path));
+		#if (windows || mac || ios)
+		// as canonicalize() does
+		path = path.toLowerCase();
+		#end
+		return path;
+	}
+
+	@:noCompletion private static function __getDestination(newLocation:FileReference):String
+	{
+		if (newLocation == null)
+		{
+			throw new TypeError("Error #2007: Parameter destination must be non-null.", 2007);
+		}
+
+		if (newLocation.__path == null) throw __createSequenceError();
+		return newLocation.__path;
 	}
 
 	@:noCompletion private static function __isLink(path:String):Bool
