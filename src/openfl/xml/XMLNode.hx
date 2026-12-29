@@ -406,9 +406,8 @@ class XMLNode
 	public function appendChild(node:XMLNode):Void
 	{
 		if (node == null) throw __nullError();
-		// It stays where it is
-		if (node.parentNode == this) return;
 
+		// One that is a child already becomes the last, where AIR leaves it in its place.
 		// AIR throws error 2103 for this node itself, or for one above it
 		node.removeNode();
 
