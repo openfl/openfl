@@ -481,7 +481,8 @@ class MicrophoneTest extends Test
 		function transformOf(microphone:Microphone):String
 		{
 			var transform = microphone.__loopBackChannel.soundTransform;
-			return transform.volume + " " + transform.pan;
+			// The pan is worked out of the levels, and C++ writes the last digits of it too
+			return transform.volume + " " + Math.round(transform.pan * 1e9) / 1e9;
 		}
 
 		var microphone = absent();
@@ -548,6 +549,8 @@ class MicrophoneTest extends Test
 		return input;
 	}
 
+	#if (js || neko)
+	// Those of Lime's functions that a test needs in another way can't be replaced on the other targets
 	public function test_allowedLater()
 	{
 		var allowed = LimePermissionStatus.DENIED;
@@ -603,6 +606,7 @@ class MicrophoneTest extends Test
 		microphone.__device = null;
 		microphone.__updateInput();
 	}
+	#end
 
 	public function test_openingForLoopBackWithoutChannel()
 	{
