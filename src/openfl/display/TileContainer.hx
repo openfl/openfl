@@ -134,6 +134,8 @@ class TileContainer extends Tile implements ITileContainer
 	public override function clone():TileContainer
 	{
 		var group = new TileContainer();
+		__copyTo(group);
+
 		for (tile in __tiles)
 		{
 			group.addTile(tile.clone());

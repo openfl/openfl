@@ -233,7 +233,10 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 	**/
 	public function getTiles():TileContainer
 	{
-		return __group.clone();
+		var tiles = __group.clone();
+		// That is the one of this Tilemap, and the tiles may be for another
+		tiles.tileset = null;
+		return tiles;
 	}
 
 	/**

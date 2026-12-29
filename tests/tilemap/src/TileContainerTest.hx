@@ -1,8 +1,11 @@
 package;
 
+import openfl.display.BlendMode;
 import openfl.display.Tile;
 import openfl.display.TileContainer;
 import openfl.display.Tilemap;
+import openfl.display.Tileset;
+import openfl.geom.ColorTransform;
 import utest.Assert;
 import utest.Test;
 
@@ -133,5 +136,51 @@ class TileContainerTest extends Test
 		tilemap.setTiles(container);
 		Assert.equals(0, tilemap.numTiles);
 		Assert.isNull(tile.parent);
+	}
+
+	public function test_clone()
+	{
+		var container = new TileContainer(1, 2, 3, 4, 90, 5, 6);
+		container.alpha = 0.5;
+		container.blendMode = ADD;
+		container.colorTransform = new ColorTransform(0.25);
+		container.data = "data";
+		container.tileset = new Tileset(null);
+		container.visible = false;
+
+		var inner = new TileContainer(7);
+		inner.addTile(new Tile(8));
+		container.addTile(inner);
+
+		var clone = container.clone();
+		Assert.isTrue(container.matrix.equals(clone.matrix));
+		Assert.notEquals(container.matrix, clone.matrix);
+		Assert.equals(5.0, clone.originX);
+		Assert.equals(6.0, clone.originY);
+		Assert.equals(0.5, clone.alpha);
+		Assert.equals(BlendMode.ADD, clone.blendMode);
+		Assert.equals(0.25, clone.colorTransform.redMultiplier);
+		Assert.notEquals(container.colorTransform, clone.colorTransform);
+		Assert.equals("data", clone.data);
+		Assert.equals(container.tileset, clone.tileset);
+		Assert.isFalse(clone.visible);
+		Assert.isNull(clone.parent);
+
+		Assert.equals(1, clone.numTiles);
+		var innerClone:TileContainer = cast clone.getTileAt(0);
+		Assert.notEquals(inner, innerClone);
+		Assert.equals(7.0, innerClone.x);
+		Assert.same([8], ids(innerClone));
+	}
+
+	// The copy goes by the tileset of the Tilemap that it is added to
+	public function test_getTiles_hasNoTileset()
+	{
+		var tilemap = new Tilemap(10, 10, new Tileset(null));
+		tilemap.addTile(new Tile(1));
+
+		var tiles = tilemap.getTiles();
+		Assert.same([1], ids(tiles));
+		Assert.isNull(tiles.tileset);
 	}
 }

@@ -312,28 +312,7 @@ class Tile
 	public function clone():Tile
 	{
 		var tile = new Tile(__id);
-		tile.__alpha = __alpha;
-		tile.__blendMode = __blendMode;
-		tile.__originX = __originX;
-		tile.__originY = __originY;
-
-		if (__rect != null) tile.__rect = __rect.clone();
-
-		tile.matrix = __matrix.clone();
-		tile.__shader = __shader;
-		tile.tileset = __tileset;
-
-		if (__colorTransform != null)
-		{
-			#if flash
-			tile.__colorTransform = new ColorTransform(__colorTransform.redMultiplier, __colorTransform.greenMultiplier, __colorTransform.blueMultiplier,
-				__colorTransform.alphaMultiplier, __colorTransform.redOffset, __colorTransform.greenOffset, __colorTransform.blueOffset,
-				__colorTransform.alphaOffset);
-			#else
-			tile.__colorTransform = __colorTransform.__clone();
-			#end
-		}
-
+		__copyTo(tile);
 		return tile;
 	}
 
@@ -456,6 +435,33 @@ class Tile
 	public function invalidate():Void
 	{
 		__setRenderDirty();
+	}
+
+	@:noCompletion private function __copyTo(tile:Tile):Void
+	{
+		tile.__alpha = __alpha;
+		tile.__blendMode = __blendMode;
+		tile.__originX = __originX;
+		tile.__originY = __originY;
+
+		if (__rect != null) tile.__rect = __rect.clone();
+
+		tile.matrix = __matrix.clone();
+		tile.__shader = __shader;
+		tile.tileset = __tileset;
+		tile.visible = __visible;
+		tile.data = data;
+
+		if (__colorTransform != null)
+		{
+			#if flash
+			tile.__colorTransform = new ColorTransform(__colorTransform.redMultiplier, __colorTransform.greenMultiplier, __colorTransform.blueMultiplier,
+				__colorTransform.alphaMultiplier, __colorTransform.redOffset, __colorTransform.greenOffset, __colorTransform.blueOffset,
+				__colorTransform.alphaOffset);
+			#else
+			tile.__colorTransform = __colorTransform.__clone();
+			#end
+		}
 	}
 
 	@:noCompletion private function __findTileRect(result:Rectangle):Void
