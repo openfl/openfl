@@ -40,6 +40,21 @@ class NativeProcessTest extends Test
 		Assert.equals("standardInputProgress", ProgressEvent.STANDARD_INPUT_PROGRESS);
 	}
 
+	public function test_startupInfo():Void
+	{
+		// Where AIR has no processes, nor does it take what is set here
+		if (!NativeProcess.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+		var info = new NativeProcessStartupInfo();
+		Assert.equals(0, info.arguments.length);
+		info.arguments.push("a");
+		Assert.equals("a", info.arguments.join(","));
+		Assert.equals(0, new NativeProcessStartupInfo().arguments.length);
+	}
+
 	@:timeout(20000)
 	public function test_closeInput(async:Async):Void
 	{

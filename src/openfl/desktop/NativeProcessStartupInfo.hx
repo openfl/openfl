@@ -34,7 +34,7 @@ class NativeProcessStartupInfo
 		no re-interpretation occurs. AIR automatically escapes any characters
 		in the string that need to be escaped (such as space characters).
 	**/
-	public var arguments:Vector<String>;
+	public var arguments:Vector<String> = new Vector<String>();
 
 	/**
 		The File object that references an executable on the host operating
