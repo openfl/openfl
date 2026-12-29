@@ -2,6 +2,7 @@ package openfl.net;
 
 #if !flash
 import haxe.io.Bytes;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.HTTPStatusEvent;
@@ -299,6 +300,11 @@ class URLLoader extends EventDispatcher
 	**/
 	public function load(request:URLRequest):Void
 	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
 		#if (lime && !macro)
 		#if openfl_flash_strict
 		// The loads that are under way go on otherwise, and programs may rely on it

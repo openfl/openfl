@@ -548,6 +548,11 @@ class Lib
 	**/
 	public static function navigateToURL(request:URLRequest, window:String = null):Void
 	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
 		if (window == null)
 		{
 			window = "_blank";
@@ -744,6 +749,11 @@ class Lib
 	**/
 	public static function sendToURL(request:URLRequest):Void
 	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
 		var urlLoader = new URLLoader();
 		#if !flash
 		request.__checkDigest();

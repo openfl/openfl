@@ -872,6 +872,11 @@ class FileReference extends EventDispatcher
 	**/
 	public function download(request:URLRequest, defaultFileName:String = null):Void
 	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
 		__data = null;
 		__path = null;
 
@@ -1378,6 +1383,11 @@ class FileReference extends EventDispatcher
 			return;
 		}
 		#end
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
 		var urlLoader = __createUploadLoader();
 		__readUploadBytes(urlLoader, function(fileBytes:ByteArray)
 		{

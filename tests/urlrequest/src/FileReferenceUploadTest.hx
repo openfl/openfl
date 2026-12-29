@@ -97,6 +97,11 @@ class FileReferenceUploadTest extends Test
 		Assert.equals("", log.join(","));
 	}
 
+	public function test_upload_noRequest():Void
+	{
+		Assert.equals("TypeError 2007 Error #2007: Parameter request must be non-null.", errorOf(function() createFile(TEXT).upload(null)));
+	}
+
 	#if !js
 	@:timeout(60000)
 	public function test_uploadUnencoded_noFile(async:Async):Void
