@@ -73,6 +73,30 @@ class FontTest extends Test
 	}
 
 	#if ((lime && native) || flash)
+	#if (native && lime >= "8.4.0")
+	// A file can have more than one font
+	public function test_enumerateFonts_ofCollection()
+	{
+		var directory = lime.system.System.fontsDirectory;
+		var names = [for (font in Font.enumerateFonts(true)) font.fontName];
+
+		if (directory != null && sys.FileSystem.exists(directory))
+		{
+			for (file in sys.FileSystem.readDirectory(directory))
+			{
+				if (!StringTools.endsWith(file.toLowerCase(), ".ttc")) continue;
+				for (i in 0...3)
+				{
+					var font = lime.text.Font.fromFile(directory + file, i);
+					if (font != null) Assert.contains(font.name, names, '$file $i');
+				}
+			}
+		}
+
+		Assert.isTrue(names.length > 0 || directory == null);
+	}
+	#end
+
 	public function test_enumerateFonts_ofDevice()
 	{
 		Font.registerFont(GlyphFont);

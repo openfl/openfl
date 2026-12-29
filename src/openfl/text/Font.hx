@@ -100,11 +100,7 @@ class Font #if lime extends LimeFont #end
 					var ext = haxe.io.Path.extension(file.toLowerCase());
 					if (__supportedFontFileExtensions.indexOf(ext) != -1)
 					{
-						var font = fromFile(lime.system.System.fontsDirectory + file);
-						if (font != null)
-						{
-							_allFonts.push(font);
-						}
+						__addDeviceFonts(lime.system.System.fontsDirectory + file, _allFonts);
 					}
 				}
 			}
@@ -122,11 +118,7 @@ class Font #if lime extends LimeFont #end
 					var ext = haxe.io.Path.extension(file.toLowerCase());
 					if (__supportedFontFileExtensions.indexOf(ext) != -1)
 					{
-						var font = fromFile(alternateFontsDirectory + "\\" + file);
-						if (font != null)
-						{
-							_allFonts.push(font);
-						}
+						__addDeviceFonts(alternateFontsDirectory + "\\" + file, _allFonts);
 					}
 				}
 			}
@@ -140,11 +132,7 @@ class Font #if lime extends LimeFont #end
 					var ext = haxe.io.Path.extension(file.toLowerCase());
 					if (__supportedFontFileExtensions.indexOf(ext) != -1)
 					{
-						var file = fromFile(alternateFontsDirectory + "/" + file);
-						if (file != null)
-						{
-							_allFonts.push(file);
-						}
+						__addDeviceFonts(alternateFontsDirectory + "/" + file, _allFonts);
 					}
 				}
 			}
@@ -378,6 +366,33 @@ class Font #if lime extends LimeFont #end
 	#end
 
 	#if (lime && native)
+	// Adds the font of a file, or all fonts of a collection, such as MS Gothic and MS PGothic in one file
+	@:noCompletion private static function __addDeviceFonts(path:String, fonts:Array<Font>):Void
+	{
+		var font = fromFile(path);
+		var index = 0;
+
+		while (font != null)
+		{
+			fonts.push(font);
+			font = null;
+
+			#if (lime >= "8.4.0")
+			if (StringTools.endsWith(path.toLowerCase(), "c"))
+			{
+				var next = LimeFont.fromFile(path, ++index);
+				if (next != null)
+				{
+					font = new Font();
+					font.__fromLimeFont(next);
+				}
+			}
+			#end
+		}
+	}
+	#end
+
+	#if (lime && native)
 	@:noCompletion private static function __enumerateDeviceFontsRecursive(directory:String, _allFonts:Array<Font>):Void
 	{
 		#if windows
@@ -403,11 +418,7 @@ class Font #if lime extends LimeFont #end
 					var ext = haxe.io.Path.extension(file.toLowerCase());
 					if (__supportedFontFileExtensions.indexOf(ext) != -1)
 					{
-						var font = fromFile(filePath);
-						if (font != null)
-						{
-							_allFonts.push(font);
-						}
+						__addDeviceFonts(filePath, _allFonts);
 					}
 				}
 			}
