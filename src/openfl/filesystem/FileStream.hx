@@ -157,10 +157,12 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	// In Haxe's own files both sides of a file have one handle, so that what was written can be read back
 	@:noCompletion private static inline var __SHARES_HANDLE:Bool = #if ((neko || cpp || hl) && !macro) true #else false #end;
 
+	@:noCompletion private var __bufferEndian:Endian;
 	@:noCompletion private var __endian:Endian;
 	@:noCompletion private var __fileMode:FileMode;
 	@:noCompletion private var __input:FileInput;
 	@:noCompletion private var __isAsync:Bool;
+	@:noCompletion private var __isEndianSet:Bool;
 	@:noCompletion private var __isOpen:Bool;
 	@:noCompletion private var __isRead:Bool;
 	@:noCompletion private var __isWrite:Bool;
@@ -180,6 +182,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		__endian = BIG_ENDIAN;
 		__isAsync = false;
+		__isEndianSet = false;
 		__isOpen = false;
 		__isRead = false;
 		__isWrite = false;
@@ -684,7 +687,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeBoolean(value:Bool):Void
 	{
-		__scratch.endian = __endian;
+		__scratch.endian = __getEndian();
 		__scratch.position = 0;
 		__scratch.writeBoolean(value);
 		__write(__scratch, 0, 1);
@@ -764,7 +767,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeDouble(value:Float):Void
 	{
-		__scratch.endian = __endian;
+		__scratch.endian = __getEndian();
 		__scratch.position = 0;
 		__scratch.writeDouble(value);
 		__write(__scratch, 0, 8);
@@ -783,7 +786,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeFloat(value:Float):Void
 	{
-		__scratch.endian = __endian;
+		__scratch.endian = __getEndian();
 		__scratch.position = 0;
 		__scratch.writeFloat(value);
 		__write(__scratch, 0, 4);
@@ -802,7 +805,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeInt(value:Int):Void
 	{
-		__scratch.endian = __endian;
+		__scratch.endian = __getEndian();
 		__scratch.position = 0;
 		__scratch.writeInt(value);
 		__write(__scratch, 0, 4);
@@ -848,7 +851,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		__checkWritable();
 
 		var bytes = new ByteArray();
-		bytes.endian = __endian;
+		bytes.endian = __getEndian();
 		bytes.objectEncoding = objectEncoding;
 		bytes.writeObject(object);
 		if (bytes.length > 0) __write(bytes, 0, bytes.length);
@@ -867,7 +870,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeShort(value:Int):Void
 	{
-		__scratch.endian = __endian;
+		__scratch.endian = __getEndian();
 		__scratch.position = 0;
 		__scratch.writeShort(value);
 		__write(__scratch, 0, 2);
@@ -886,7 +889,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeUnsignedInt(value:UInt):Void
 	{
-		__scratch.endian = __endian;
+		__scratch.endian = __getEndian();
 		__scratch.position = 0;
 		__scratch.writeUnsignedInt(value);
 		__write(__scratch, 0, 4);
@@ -915,7 +918,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		var bytes = new ByteArray();
-		bytes.endian = __endian;
+		bytes.endian = __getEndian();
 		bytes.writeUTF(value);
 		__write(bytes, 0, bytes.length);
 	}
@@ -942,7 +945,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		var bytes = new ByteArray();
-		bytes.endian = __endian;
+		bytes.endian = __getEndian();
 		bytes.writeUTFBytes(value);
 		if (bytes.length > 0) __write(bytes, 0, bytes.length);
 	}
@@ -1001,6 +1004,15 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	@:noCompletion private function __getFileError():IOError
 	{
 		return new IOError("Error #2038: File I/O Error.", 2038);
+	}
+
+	/**
+		The order of bytes. That of `openAsync()` was always the one of a ByteArray, whatever `endian` said, and files that
+		a program wrote with it have to stay readable. In Flash it is `BIG_ENDIAN`.
+	**/
+	@:noCompletion private function __getEndian():Endian
+	{
+		return __isAsync && !__isEndianSet ? __bufferEndian : __endian;
 	}
 
 	/**
@@ -1066,6 +1078,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		__isRead = fileMode == READ || fileMode == UPDATE;
 		__isWrite = fileMode != READ;
 		__position = 0;
+		__bufferEndian = ByteArray.defaultEndian;
 		isWriting = false;
 
 		var error:IOError = null;
@@ -1173,7 +1186,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 
 		var bytes = length > 8 ? new ByteArray(length) : __scratch;
-		bytes.endian = __endian;
+		bytes.endian = __getEndian();
 		bytes.position = 0;
 		__readInto(bytes, 0, length);
 		return bytes;
@@ -1309,6 +1322,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	@:noCompletion private function set_endian(value:Endian):Endian
 	{
 		__endian = value == BIG_ENDIAN ? BIG_ENDIAN : LITTLE_ENDIAN;
+		__isEndianSet = true;
 		return value;
 	}
 

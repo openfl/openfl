@@ -34,6 +34,8 @@ class FileStreamAsyncTest extends Test
 		events = [];
 		file = directory.resolvePath("test.bin");
 		stream = new FileStream();
+		// It is so in Adobe's player without being told
+		stream.endian = Endian.BIG_ENDIAN;
 		stream.addEventListener(Event.CLOSE, function(_) events.push("close"));
 		stream.addEventListener(Event.COMPLETE, function(_) events.push("complete"));
 		stream.addEventListener(IOErrorEvent.IO_ERROR, function(e:IOErrorEvent) events.push("ioError " + e.errorID));
@@ -118,6 +120,36 @@ class FileStreamAsyncTest extends Test
 			return e.errorID == 2029;
 		}
 		return false;
+	}
+
+	@:timeout(60000)
+	public function test_endian(async:Async):Void
+	{
+		// Adobe's player has another order of bytes, but the files of programs were always written with this one
+		var expected = #if flash "00 00 00 05 00 03 61 62 63 00 05" #else "05 00 00 00 03 00 61 62 63 05 00" #end;
+		stream = new FileStream();
+		stream.openAsync(file, FileMode.WRITE);
+		stream.writeInt(5);
+		stream.writeUTF("abc");
+		stream.writeShort(5);
+
+		stream.addEventListener(Event.CLOSE, function(_)
+		{
+			Assert.equals(expected, content());
+			var input = new FileStream();
+			input.addEventListener(Event.COMPLETE, function(_)
+			{
+				Assert.equals(5, input.readInt());
+				Assert.equals("abc", input.readUTF());
+				// what is told holds
+				input.endian = #if flash Endian.LITTLE_ENDIAN #else Endian.BIG_ENDIAN #end;
+				Assert.equals(5 << 8, input.readShort());
+				input.close();
+				haxe.Timer.delay(function() async.done(), 200);
+			});
+			input.openAsync(file, FileMode.READ);
+		});
+		stream.close();
 	}
 
 	@:timeout(60000)
