@@ -7,6 +7,9 @@ import openfl.utils.Assets;
 import openfl.utils.ByteArray;
 import openfl.utils.Future;
 import openfl.text._internal.TextEngine;
+#if (lime < "8.4.0")
+import openfl.text._internal.TextUnicode;
+#end
 #if lime
 import lime.text.Font as LimeFont;
 #end
@@ -222,7 +225,19 @@ class Font #if lime extends LimeFont #end
 		if (src == null && !__initialize()) return false;
 
 		var glyphs = getGlyphs(str);
-		return glyphs != null && glyphs.indexOf(0) == -1;
+		if (glyphs == null || glyphs.indexOf(0) > -1) return false;
+
+		#if (lime < "8.4.0")
+		// Lime could not read a character like an emoji, and left out all from there on
+		var units = TextUnicode.getUnits(str), count = 0;
+		for (i in 0...units.length)
+		{
+			if (!TextUnicode.isSurrogatePair(units, i)) count++;
+		}
+		return glyphs.length == count;
+		#else
+		return true;
+		#end
 		#else
 		return fontName != null;
 		#end
