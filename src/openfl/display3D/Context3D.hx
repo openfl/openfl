@@ -2107,10 +2107,13 @@ import lime.math.Vector2;
 			actionOnBothPass:Context3DStencilAction = KEEP, actionOnDepthFail:Context3DStencilAction = KEEP,
 			actionOnDepthPassStencilFail:Context3DStencilAction = KEEP):Void
 	{
-		// Each face keeps what was set for it, until it is set again
+		// Each face keeps what was set for it, until it is set again. NONE has no actions, but its comparison counts for
+		// both, although Flash ignores it: programs may take their comparison back like that.
+		if (triangleFace != BACK) __state.stencilCompareMode = compareMode;
+		if (triangleFace != FRONT) __state.stencilBackCompareMode = compareMode;
+
 		if (triangleFace != BACK && triangleFace != NONE)
 		{
-			__state.stencilCompareMode = compareMode;
 			__state.stencilPass = actionOnBothPass;
 			__state.stencilDepthFail = actionOnDepthFail;
 			__state.stencilFail = actionOnDepthPassStencilFail;
@@ -2118,7 +2121,6 @@ import lime.math.Vector2;
 
 		if (triangleFace != FRONT && triangleFace != NONE)
 		{
-			__state.stencilBackCompareMode = compareMode;
 			__state.stencilBackPass = actionOnBothPass;
 			__state.stencilBackDepthFail = actionOnDepthFail;
 			__state.stencilBackFail = actionOnDepthPassStencilFail;

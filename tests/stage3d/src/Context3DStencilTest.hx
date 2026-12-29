@@ -83,6 +83,20 @@ class Context3DStencilTest extends Test
 		], flush());
 	}
 
+	// AIR leaves all as it is, but in 9.6 this took back a comparison of both faces
+	public function test_noFace()
+	{
+		var gl = stub.gl;
+		context.setStencilActions(FRONT_AND_BACK, EQUAL, INCREMENT_SATURATE);
+		flush();
+
+		context.setStencilActions(NONE);
+		Assert.same(['stencilFunc(${gl.ALWAYS}, 0, 255)'], flush());
+
+		context.setStencilActions(NONE, NEVER, ZERO, ZERO, ZERO);
+		Assert.same(['stencilFunc(${gl.NEVER}, 0, 255)'], flush());
+	}
+
 	public function test_compareModeOfOneFace()
 	{
 		var gl = stub.gl;
