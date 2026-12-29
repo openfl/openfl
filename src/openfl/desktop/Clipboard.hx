@@ -1,10 +1,14 @@
 package openfl.desktop;
 
 #if !flash
+import openfl.Vector;
 import openfl.display.BitmapData;
 import openfl.geom.Point;
 import openfl.utils.ByteArray;
+import openfl.utils.Function;
 import openfl.utils.Object;
+import openfl.utils._internal.AMFReader;
+import openfl.utils._internal.AMFWriter;
 #if (lime && sys && (!flash_doc_gen || air_doc_gen))
 import openfl.filesystem.File;
 #end
@@ -740,6 +744,8 @@ class Clipboard
 /**
 	The data a Clipboard object holds in one format.
 **/
+@:access(openfl.utils._internal.AMFReader)
+@:access(openfl.utils._internal.AMFWriter)
 @:noCompletion private class ClipboardItem
 {
 	public var format(default, null):ClipboardFormats;
@@ -900,7 +906,8 @@ class Clipboard
 	#end
 
 	// The copy AIR makes by writing the object as AMF and reading it again: functions are lost, and an object that
-	// refers to itself does so in the copy too. Null for what holds an object of a class, as that would lose its class
+	// refers to itself does so in the copy too. Null for what holds an object of a class of the program, as that would
+	// lose its class
 	private static function cloneObject(value:Dynamic, originals:Array<Dynamic>, copies:Array<Dynamic>):Dynamic
 	{
 		switch (Type.typeof(value))
@@ -932,6 +939,11 @@ class Clipboard
 				if (type == cast String) return value;
 				if (type == cast Date) return Date.fromTime((value : Date).getTime());
 				if (isOfType(value, ByteArrayData)) return copyBytes(value);
+				if (AMFWriter.__isNamed(type, "openfl.xml._internal.E4XNode"))
+				{
+					return AMFReader.__toXML(Reflect.callMethod(value, Reflect.field(value, "toXMLString"), []));
+				}
+				if (AMFWriter.__isVector(value, type)) return cloneVector(value, originals, copies);
 				if (type != cast Array) return null;
 
 				var index = originals.indexOf(value);
@@ -949,6 +961,69 @@ class Clipboard
 					copy.push(memberCopy);
 				}
 
+				return copy;
+
+			default:
+				return null;
+		}
+	}
+
+	private static function cloneVector(value:Dynamic, originals:Array<Dynamic>, copies:Array<Dynamic>):Dynamic
+	{
+		var index = originals.indexOf(value);
+		if (index > -1) return copies[index];
+		var plain = copyPlainVector(value);
+		if (plain != null)
+		{
+			originals.push(value);
+			copies.push(plain);
+			return plain;
+		}
+		var vector:Vector<Dynamic> = cast value;
+		var copy = vector.concat();
+		originals.push(value);
+		copies.push(copy);
+		for (i in 0...vector.length)
+		{
+			// Where a Vector is an Array, one of numbers or of Bools comes here too, and takes nothing else
+			var member:Dynamic = vector[i];
+			if (member == null || Type.getClass(member) == null && !Reflect.isObject(member)) continue;
+			var memberCopy:Dynamic = cloneObject(member, originals, copies);
+			if (memberCopy == null && !Reflect.isFunction(member)) return null;
+			copy[i] = memberCopy;
+		}
+		copy.fixed = vector.fixed;
+		return copy;
+	}
+
+	// Null for a Vector of objects. The others are classes of their own, and in C++ and HashLink none of them can be taken
+	// for a Vector of objects
+	private static function copyPlainVector(value:Dynamic):Dynamic
+	{
+		switch (Type.getClassName(Type.getClass(value)))
+		{
+			case "openfl._Vector.IntVector":
+				var vector:Vector<Int> = cast value;
+				var copy = vector.concat();
+				copy.fixed = vector.fixed;
+				return copy;
+
+			case "openfl._Vector.FloatVector":
+				var vector:Vector<Float> = cast value;
+				var copy = vector.concat();
+				copy.fixed = vector.fixed;
+				return copy;
+
+			case "openfl._Vector.BoolVector":
+				var vector:Vector<Bool> = cast value;
+				var copy = vector.concat();
+				copy.fixed = vector.fixed;
+				return copy;
+
+			case "openfl._Vector.FunctionVector":
+				var vector:Vector<Function> = cast value;
+				var copy = vector.concat();
+				copy.fixed = vector.fixed;
 				return copy;
 
 			default:
