@@ -708,6 +708,13 @@ private typedef NativeResultSet = Dynamic;
 				var last = text.tokens[column.typeToken].text;
 				var end = column.isTypeQuoted ? last.length - 1 : last.length;
 				types[column.typeToken] = last.substr(0, end) + SQLAffinity.getSuffix(column.type) + last.substr(end);
+				var value = text.kind == "ALTER" ? __getConstantDefault(text, column) : null;
+				if (value == null) continue;
+				for (i in column.defaultValue.start...column.defaultValue.end)
+				{
+					types[i] = "";
+				}
+				types[column.defaultValue.start] = value;
 			}
 			return text.render(function(i) return types.exists(i) ? types[i] : replace(i));
 		}
@@ -715,6 +722,36 @@ private typedef NativeResultSet = Dynamic;
 		var assignments = text.getAssignments();
 		var result = assignments == null ? null : __getConverted(text, assignments, values, replace);
 		return result == null ? text.render(replace) : result;
+	}
+
+	/**
+		The default of a column that is added to a table, as AIR stores it, or
+		`null` if SQLite does so by itself: the rows that are there get it too.
+	**/
+	private function __getConstantDefault(text:SQLText, column:SQLColumnText):String
+	{
+		if (column.defaultValue == null) return null;
+		var value = text.render(function(_) return null, column.defaultValue.start, column.defaultValue.end);
+		// SQLite refuses what is not constant
+		var converted = ~/^\(|^current_/i.match(value) ? null : __getDefault(value, SQLAffinity.fromType(column.type));
+		return converted == null ? null : __select("SELECT quote(" + converted + ")", 1)[0][0];
+	}
+
+	/**
+		The expression that gives the default of a column as AIR stores it, or
+		`null` if SQLite does so by itself.
+	**/
+	private function __getDefault(value:String, affinity:Int):String
+	{
+		if (value == null || ~/^([-+]?[0-9.]+|null)$/i.match(value) && (affinity != SQLAffinity.BOOLEAN || ~/^([01]|null)$/i.match(value))) return null;
+		var conversion = switch (affinity)
+		{
+			case SQLAffinity.BOOLEAN: __convert("v", affinity);
+			// AIR refuses to store text that is no date, and only then
+			case SQLAffinity.DATE: "CASE typeof(v) WHEN 'text' THEN coalesce(julianday(v), v) ELSE v END";
+			default: return null;
+		}
+		return "(SELECT " + conversion + " FROM (SELECT " + value + " AS v))";
 	}
 
 	private function __getColumnSchemas(database:String, table:String, sql:String):Array<SQLColumnSchema>
@@ -757,9 +794,26 @@ private typedef NativeResultSet = Dynamic;
 			if (conversion != null) hasConversion = true;
 		}
 
+		// What an INSERT gives no value for, which SQLite would store unconverted
+		var others:Array<String> = [];
+		var defaults:Array<String> = [];
+		if (!isUpdate && assignments.columns != null)
+		{
+			for (column in __readTable(assignments.database, assignments.table))
+			{
+				var value = columns.indexOf(column) == -1 ? __getDefault(column.defaultValue, column.affinity) : null;
+				if (value == null) continue;
+				others.push(__quote(column.name));
+				defaults.push(value);
+			}
+		}
+		var hasDefaults = defaults.length > 0;
+		var head = text.render(replace, 0, assignments.next);
+		if (hasDefaults && columns.length > 0) head = text.render(replace, 0, assignments.next - 1) + ", " + others.join(", ") + ")";
+
 		if (assignments.isSelect)
 		{
-			if (!hasConversion) return null;
+			if (!hasConversion && !hasDefaults) return null;
 			for (token in text.tokens)
 			{
 				if (token.word == "CONFLICT" || token.word == "RETURNING") return null;
@@ -767,9 +821,9 @@ private typedef NativeResultSet = Dynamic;
 			// The second part of the union keeps SQLite from putting the
 			// SELECT's expressions into those of the conversions, where one such as
 			// random() would be another value each time
-			return text.render(replace, 0, assignments.next) + " WITH " + PREFIX + "v(" + names.join(", ") + ") AS (SELECT * FROM ("
+			return head + " WITH " + PREFIX + "v(" + names.join(", ") + ") AS (SELECT * FROM ("
 				+ text.render(replace, assignments.next) + "\n) UNION ALL SELECT " + [for (name in names) "0"].join(", ") + " WHERE 0) SELECT "
-				+ __getConversions(names, conversions) + " FROM " + PREFIX + "v";
+				+ [__getConversions(names, conversions)].concat(defaults).join(", ") + " FROM " + PREFIX + "v";
 		}
 
 		if (isUpdate)
@@ -786,17 +840,20 @@ private typedef NativeResultSet = Dynamic;
 			return buffer;
 		}
 
+		// DEFAULT VALUES
+		if (columns.length == 0) return hasDefaults ? head + "(" + others.join(", ") + ") VALUES (" + defaults.join(", ") + ")" : null;
+
 		var rows = [];
 		for (row in assignments.rows)
 		{
-			rows.push("(" + [for (i in 0...row.length) __getValueText(text, row[i], columns[i], values, replace)].join(", ") + "\n)");
+			var texts = [for (i in 0...row.length) __getValueText(text, row[i], columns[i], values, replace)];
+			rows.push("(" + (hasConversion ? texts : texts.concat(defaults)).join(", ") + "\n)");
 		}
-		var head = text.render(replace, 0, assignments.next);
 		var tail = " " + text.render(replace, assignments.end);
 		if (!hasConversion) return head + " VALUES " + rows.join(", ") + tail;
 		// WHERE, since SQLite takes ON after a table for that of a join
 		return head + " WITH " + PREFIX + "v(" + names.join(", ") + ") AS (VALUES " + rows.join(", ") + ") SELECT "
-			+ __getConversions(names, conversions) + " FROM " + PREFIX + "v WHERE 1" + tail;
+			+ [__getConversions(names, conversions)].concat(defaults).join(", ") + " FROM " + PREFIX + "v WHERE 1" + tail;
 	}
 
 	private function __getConversions(names:Array<String>, conversions:Array<String>):String
@@ -1351,6 +1408,7 @@ private typedef NativeResultSet = Dynamic;
 				affinity: isRowID ? SQLAffinity.NONE : SQLAffinity.fromType(type),
 				isKey: row.pk != 0,
 				isNotNull: row.notnull != 0,
+				defaultValue: row.dflt_value,
 				isRowID: isRowID
 			});
 		}
@@ -1548,6 +1606,12 @@ private typedef SQLTableColumn =
 	var affinity:Int;
 	var isKey:Bool;
 	var isNotNull:Bool;
+
+	/**
+		The expression in the declaration, or `null`.
+	**/
+	var defaultValue:String;
+
 	var isRowID:Bool;
 }
 #end

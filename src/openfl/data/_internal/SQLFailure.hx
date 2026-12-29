@@ -90,6 +90,7 @@ import openfl.errors.SQLError;
 		[~/^Cannot add a PRIMARY KEY column$/, null, 2046],
 		[~/^Cannot add a UNIQUE column$/, null, 2047],
 		[~/^Cannot add a NOT NULL column with default value NULL$/, null, 2048],
+		[~/^Cannot add a column with non-constant default$/, null, 2049],
 		[~/^Cannot add a column to a view$/, null, 2050],
 		[
 			~/^(view|trigger) (.*) cannot reference objects in database (.*)$/,

@@ -453,6 +453,14 @@ package openfl.data._internal;
 			if (tokens[i].word == "AUTOINCREMENT") isAutoIncrement = true;
 			if (tokens[i - 1].word == "COLLATE") collation = tokens[i].getName();
 		}
+		var defaultValue:SQLSpan = null;
+		for (i in end...to - 1)
+		{
+			if (tokens[i].word != "DEFAULT" || tokens[i].depth != tokens[from].depth) continue;
+			var last = tokens[i + 1].text == "(" ? __findClose(i + 1) : tokens[i + 1].text == "-" || tokens[i + 1].text == "+" ? i + 2 : i + 1;
+			defaultValue = {start: i + 1, end: last + 1};
+			break;
+		}
 		var type = "";
 		var typeToken = -1;
 		var isTypeQuoted = end > from + 1 && tokens[from + 1].isQuoted();
@@ -473,7 +481,8 @@ package openfl.data._internal;
 			typeToken: typeToken,
 			isTypeQuoted: isTypeQuoted,
 			isAutoIncrement: isAutoIncrement,
-			collation: collation
+			collation: collation,
+			defaultValue: defaultValue
 		};
 	}
 
@@ -492,6 +501,11 @@ package openfl.data._internal;
 		if (__is(i, "SELECT") || __is(i, "WITH"))
 		{
 			result.isSelect = true;
+			return result;
+		}
+		if (__is(i, "DEFAULT"))
+		{
+			result.columns = [];
 			return result;
 		}
 		if (!__is(i, "VALUES")) return null;
@@ -782,6 +796,11 @@ package openfl.data._internal;
 
 	var isAutoIncrement:Bool;
 	var collation:String;
+
+	/**
+		What the column holds in a row that is given no value for it, or `null`.
+	**/
+	var defaultValue:SQLSpan;
 }
 
 @:noCompletion typedef SQLResultColumnText =
