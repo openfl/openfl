@@ -39,23 +39,17 @@ import lime.graphics.Image;
 
 	private var alphas:Bytes;
 	private var height:Int;
-	private var line:Array<Int>;
 	private var marginX:Int;
 	private var marginY:Int;
 	private var width:Int;
 
 	private function new(image:Image, blurX:Float, blurY:Float, quality:Int)
 	{
-		var passesX = BoxBlurShader.getNumPasses(blurX, quality);
-		var passesY = BoxBlurShader.getNumPasses(blurY, quality);
-
-		// what a pass moves past the edge of the image can come back in the next one
-		marginX = passesX * Math.ceil(blurX / 2);
-		marginY = passesY * Math.ceil(blurY / 2);
+		marginX = BoxBlur.getMargin(blurX, quality);
+		marginY = BoxBlur.getMargin(blurY, quality);
 		width = image.width + marginX * 2;
 		height = image.height + marginY * 2;
 		alphas = Bytes.alloc(width * height);
-		line = [];
 
 		#if (sys && !neko)
 		alphas.fill(0, alphas.length, 0);
@@ -76,21 +70,7 @@ import lime.graphics.Image;
 			}
 		}
 
-		for (i in 0...passesX)
-		{
-			for (y in 0...height)
-			{
-				__blur(y * width, 1, width, blurX);
-			}
-		}
-
-		for (i in 0...passesY)
-		{
-			for (x in 0...width)
-			{
-				__blur(x, width, height, blurY);
-			}
-		}
+		BoxBlur.blur(alphas, width, height, 1, blurX, blurY, quality);
 	}
 
 	/**
@@ -107,9 +87,8 @@ import lime.graphics.Image;
 	public static function draw(target:Image, object:Image, ramp:Array<Int>, kind:Int, blurX:Float, blurY:Float, quality:Int, strength:Float,
 			offsetX:Float, offsetY:Float, place:Int, knockout:Bool, hideObject:Bool = false):Void
 	{
-		// Flash keeps sixteenths of a pixel
-		blurX = Math.floor(blurX * 16) / 16;
-		blurY = Math.floor(blurY * 16) / 16;
+		blurX = BoxBlur.getSize(blurX);
+		blurY = BoxBlur.getSize(blurY);
 
 		var blurred = new AlphaFilterRenderer(object, blurX, blurY, quality);
 		var colors = __multiply(ramp);
@@ -117,13 +96,13 @@ import lime.graphics.Image;
 		var objectData = object.data;
 		var objectStride = object.buffer.stride;
 		var objectFirst = object.offsetY * objectStride + object.offsetX * 4;
-		var objectOrder = __getOrder(object);
+		var objectOrder = BoxBlur.getOrder(object);
 		var isObjectMultiplied = object.buffer.premultiplied;
 
 		var targetData = target.data;
 		var targetStride = target.buffer.stride;
 		var targetFirst = target.offsetY * targetStride + target.offsetX * 4;
-		var targetOrder = __getOrder(target);
+		var targetOrder = BoxBlur.getOrder(target);
 		var isTargetMultiplied = target.buffer.premultiplied;
 
 		var objectA = objectOrder[0];
@@ -297,75 +276,6 @@ import lime.graphics.Image;
 	private static inline function __divide(value:Int):Int
 	{
 		return Std.int((value + 127) / 0xFF);
-	}
-
-	// where alpha, red, green and blue are in a pixel
-	private static function __getOrder(image:Image):Array<Int>
-	{
-		return switch (image.buffer.format)
-		{
-			case ARGB32: [0, 1, 2, 3];
-			case BGRA32: [3, 2, 1, 0];
-			default: [3, 0, 1, 2];
-		}
-	}
-
-	private function __blur(first:Int, step:Int, length:Int, blur:Float):Void
-	{
-		// how many pixels on each side are all inside of the box, and the part of the next one that is
-		var count = Std.int((blur - 1) / 2);
-		var part = (blur - 1) / 2 - count;
-
-		var start = length;
-		var end = -1;
-		var at = first;
-
-		for (i in 0...length)
-		{
-			var alpha = alphas.get(at);
-			line[i] = alpha;
-
-			if (alpha != 0)
-			{
-				if (start == length) start = i;
-				end = i;
-			}
-
-			at += step;
-		}
-
-		if (end == -1) return;
-
-		// further away there is nothing
-		start -= count + 1;
-		end += count + 2;
-		if (start < 0) start = 0;
-		if (end > length) end = length;
-
-		var sum = 0;
-
-		for (i in start - count...start + count)
-		{
-			if (i >= 0 && i < length) sum += line[i];
-		}
-
-		at = first + start * step;
-
-		for (i in start...end)
-		{
-			var before = i - count - 1;
-			var after = i + count + 1;
-
-			if (after <= length) sum += line[after - 1];
-
-			var ends = (before >= 0 ? line[before] : 0) + (after < length ? line[after] : 0);
-
-			// rounded down, and the small number is for what a Float leaves out
-			alphas.set(at, Std.int((sum + ends * part) / blur + 0.000001));
-
-			if (before >= -1) sum -= line[before + 1];
-			at += step;
-		}
 	}
 
 	private function __getAlpha(x:Float, y:Float):Int

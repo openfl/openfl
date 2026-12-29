@@ -142,6 +142,7 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display.SimpleButton)
 @:access(openfl.display.Stage)
 @:access(openfl.filters.BitmapFilter)
+@:access(openfl.filters.BlurFilter)
 @:access(openfl.filters.DisplacementMapFilter)
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
@@ -398,7 +399,7 @@ class BitmapData implements IBitmapDrawable
 			throw new TypeError("Error #2007: Parameter filterObject must be non-null.", 2007);
 		}
 
-		if (sourceBitmapData != this || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
+		if (sourceBitmapData != this || (filter is BlurFilter) || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
 		{
 			__applyFilterTo(sourceBitmapData, sourceRect, destPoint, filter);
 			return;
@@ -459,6 +460,15 @@ class BitmapData implements IBitmapDrawable
 		var y = Std.int(area.y);
 		var sourceWidth = Std.int(area.width);
 		var sourceHeight = Std.int(area.height);
+
+		if ((filter is BlurFilter))
+		{
+			if (sourceWidth < 0 || sourceHeight < 0) return;
+			var blur:BlurFilter = cast filter;
+			blur.__applyTo(this, sourceBitmapData, x, y, sourceWidth, sourceHeight, Std.int(destPoint.x), Std.int(destPoint.y));
+			return;
+		}
+
 		if (sourceWidth <= 0 || sourceHeight <= 0) return;
 
 		if ((filter is DisplacementMapFilter))
