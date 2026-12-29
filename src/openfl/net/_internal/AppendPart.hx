@@ -3,8 +3,11 @@ package openfl.net._internal;
 #if (!flash && lime >= "8.4.0")
 import haxe.io.Bytes;
 import lime.media.VideoSource;
-#if (sys && (!flash_doc_gen || air_doc_gen))
-import openfl.filesystem.File;
+#if sys
+import haxe.io.Path;
+import lime.media.VideoDecoder;
+import sys.FileSystem;
+import sys.io.File;
 #end
 
 /**
@@ -13,6 +16,9 @@ import openfl.filesystem.File;
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')
 @:noDebug
+#end
+#if sys
+@:access(lime.media.VideoDecoder)
 #end
 @SuppressWarnings("checkstyle:FieldDocComment")
 class AppendPart
@@ -49,14 +55,12 @@ class AppendPart
 			return;
 		}
 
-		#if (sys && (!flash_doc_gen || air_doc_gen))
+		#if sys
 		// Lime opens a file without holding up the application, and cannot seek in a video from memory
 		try
 		{
-			__path = File.createTempFile().nativePath;
-			__deleteFile();
-			__path += ".mp4";
-			sys.io.File.saveBytes(__path, file.bytes);
+			__path = __createPath();
+			File.saveBytes(__path, file.bytes);
 		}
 		catch (e:Dynamic)
 		{
@@ -80,21 +84,39 @@ class AppendPart
 		if (source == null) return;
 
 		source.dispose();
-		#if (sys && (!flash_doc_gen || air_doc_gen))
+		#if sys
 		__deleteFile();
 		#end
 	}
 
-	#if (sys && (!flash_doc_gen || air_doc_gen))
+	#if sys
+	// The folder for temporary files is every user's on Linux, and Android may have none. Lime has one of its own for the
+	// same purpose, and tells by the beginning of a name which old files there are left from an application that crashed.
+	private static function __createPath():String
+	{
+		var directory = VideoDecoder.__getTemporaryDirectory();
+		if (directory == null) throw "There is no folder for temporary files";
+		if (!FileSystem.exists(directory)) FileSystem.createDirectory(directory);
+		VideoDecoder.__clearOldCopies(directory);
+
+		var path = null;
+		do
+		{
+			path = Path.join([directory, "video-openfl-" + Std.random(0xFFFFFF) + ".mp4"]);
+		}
+		while (FileSystem.exists(path));
+		return path;
+	}
+
 	private function __deleteFile():Void
 	{
 		try
 		{
-			sys.FileSystem.deleteFile(__path);
+			FileSystem.deleteFile(__path);
 		}
 		catch (e:Dynamic)
 		{
-			// The system cleans its folder of temporary files
+			// It is cleared later, when it is a day old
 		}
 	}
 	#end
@@ -123,7 +145,7 @@ class AppendPart
 	private function source_onError(_):Void
 	{
 		hasFailed = true;
-		#if (sys && (!flash_doc_gen || air_doc_gen))
+		#if sys
 		__deleteFile();
 		#end
 	}

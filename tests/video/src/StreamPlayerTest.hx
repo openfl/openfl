@@ -3,6 +3,8 @@ package;
 #if (sys && lime >= "8.4.0")
 import haxe.Timer;
 import haxe.io.Bytes;
+import haxe.io.Path;
+import lime.media.VideoDecoder;
 import lime.media.VideoFrame;
 import lime.media.VideoSource;
 import lime.utils.UInt8Array;
@@ -1266,8 +1268,8 @@ class StreamPlayerTest extends Test
 	public function test_partWithoutFile():Void
 	{
 		// As when there is no folder for temporary files
-		var create = Reflect.field(File, "createTempFile");
-		Reflect.setField(File, "createTempFile", function():File throw "no folder");
+		var getDirectory = Reflect.field(VideoDecoder, "__getTemporaryDirectory");
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", function() return null);
 		var part = new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(1)}, 0);
 		Assert.isTrue(part.hasFailed);
 
@@ -1277,16 +1279,60 @@ class StreamPlayerTest extends Test
 		player.__update();
 		player.__update();
 		player.__update();
-		Reflect.setField(File, "createTempFile", create);
 		Assert.equals("Play.Failed Play.Stop", news());
 
-		// Or when the disk is full, where nothing is left of the file
+		// Or the folder cannot be made, here as a file has its name
 		var folder = File.createTempDirectory();
-		Reflect.setField(File, "createTempFile", function() return folder.resolvePath("missing/file"));
+		var file = folder.resolvePath("file");
+		sys.io.File.saveContent(file.nativePath, "");
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", function() return Path.join([file.nativePath, "videos"]));
 		part = new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(1)}, 0);
-		Reflect.setField(File, "createTempFile", create);
 		Assert.isTrue(part.hasFailed);
+		file.deleteFile();
+
+		// Or when the disk is full, where nothing is left of the file
+		var written = null;
+		var saveBytes = Reflect.field(sys.io.File, "saveBytes");
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", function() return folder.nativePath);
+		Reflect.setField(sys.io.File, "saveBytes", function(path:String, bytes:Bytes)
+		{
+			sys.io.File.saveContent(path, "a part of it");
+			written = folder.getDirectoryListing().length;
+			throw "disk full";
+		});
+		part = new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(1)}, 0);
+		Reflect.setField(sys.io.File, "saveBytes", saveBytes);
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", getDirectory);
+		Assert.isTrue(part.hasFailed);
+		Assert.equals(1, written);
 		Assert.equals(0, folder.getDirectoryListing().length);
+		folder.deleteDirectory();
+	}
+
+	public function test_partInFolderOfLime():Void
+	{
+		// The folder for temporary files is every user's on Linux, and Android may have none. Lime has one that is neither,
+		// which it makes when it needs it, and clears of old files that begin with "video-".
+		var folder = File.createTempDirectory();
+		var directory = Path.join([folder.nativePath, "videos"]);
+		var getDirectory = Reflect.field(VideoDecoder, "__getTemporaryDirectory");
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", function() return directory);
+		var bytes:Bytes = SampleVideo.file();
+		var part = new AppendPart({start: 0, end: 1000, bytes: bytes}, 0);
+		var other = new AppendPart({start: 0, end: 1000, bytes: bytes}, 0);
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", getDirectory);
+
+		Assert.equals(directory, Path.directory(part.__path));
+		Assert.equals(directory, Path.directory(other.__path));
+		Assert.notEquals(part.__path, other.__path);
+		Assert.isTrue(StringTools.startsWith(Path.withoutDirectory(part.__path), "video-"));
+		Assert.equals("mp4", Path.extension(part.__path));
+		Assert.equals(0, bytes.compare(sys.io.File.getBytes(part.__path)));
+
+		part.dispose();
+		other.dispose();
+		Assert.equals(0, sys.FileSystem.readDirectory(directory).length);
+		sys.FileSystem.deleteDirectory(directory);
 		folder.deleteDirectory();
 	}
 

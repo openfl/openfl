@@ -203,6 +203,7 @@ Changelog
 - Fixed `appendBytes()` on `NetStream` reporting `NetStream.Play.Failed` for good when the first bytes hold no key frame, or only sound that cannot be played.
 - Fixed the last picture going away, and `NetStream.Buffer.Full` being reported too early, after `seek()` on a `NetStream` with `appendBytes()` on HTML5 target.
 - Fixed `seek()` and `appendBytesAction()` on `NetStream` being undone when `onSeekPoint` calls them. Calls of `appendBytes()` from there are ignored, as in Flash.
+- Fixed `appendBytes()` on `NetStream` writing its files to `/tmp` on Linux, where other users can read them, and on Android, where there may be no such folder. Files of an application that crashed are deleted a day later.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.
