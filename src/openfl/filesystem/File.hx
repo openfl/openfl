@@ -1,6 +1,7 @@
 package openfl.filesystem;
 
 #if (!flash && sys && (!flash_doc_gen || air_doc_gen))
+import haxe.io.Bytes;
 import haxe.io.Path;
 import lime.system.System;
 import openfl.desktop.Icon;
@@ -530,18 +531,12 @@ class File extends FileReference
 		HaxeFile.saveContent(path, text);
 	}
 
-	@:noCompletion private static var __driveLetters:Array<String> =
-		#if windows
-		[
-			"A:\\", "B:\\", "C:\\", "D:\\", "E:\\", "F:\\", "G:\\", "H:\\", "I:\\", "J:\\", "K:\\", "L:\\", "M:\\", "N:\\", "O:\\", "P:\\", "Q:\\", "R:\\",
-			"S:\\", "T:\\", "U:\\", "V:\\", "W:\\", "X:\\", "Y:\\", "Z:\\"
-		];
-		#else
-		[
-			"A:/", "B:/", "C:/", "D:/", "E:/", "F:/", "G:/", "H:/", "I:/", "J:/", "K:/", "L:/", "M:/", "N:/", "O:/", "P:/", "Q:/", "R:/", "S:/", "T:/", "U:/",
-			"V:/", "W:/", "X:/", "Y:/", "Z:/"
-		];
-		#end
+	#if windows
+	@:noCompletion private static var __driveLetters:Array<String> = [
+		"A:\\", "B:\\", "C:\\", "D:\\", "E:\\", "F:\\", "G:\\", "H:\\", "I:\\", "J:\\", "K:\\", "L:\\", "M:\\", "N:\\", "O:\\", "P:\\", "Q:\\", "R:\\",
+		"S:\\", "T:\\", "U:\\", "V:\\", "W:\\", "X:\\", "Y:\\", "Z:\\"
+	];
+	#end
 
 	@:noCompletion private var __fileDialog:#if (lime && !macro) FileDialog #else Dynamic #end;
 	@:noCompletion private var __fileWorker:BackgroundWorker;
@@ -583,12 +578,13 @@ class File extends FileReference
 			return;
 		}
 
-		nativePath = path;
-
-		if (name.length == 0)
+		if (~/^(file|app|app-storage):/i.match(path))
 		{
-			var dirs:Array<String> = Path.directory(__path).split(separator);
-			name = dirs[dirs.length - 1];
+			url = path;
+		}
+		else
+		{
+			nativePath = path;
 		}
 	}
 
@@ -896,57 +892,72 @@ class File extends FileReference
 	**/
 	public function canonicalize():Void
 	{
-		var segs:Array<String> = __path.split(separator);
+		__checkPath();
 
-		var cPath:String = __driveLetters[__driveLetters.indexOf(segs[0].toUpperCase() + separator)];
-		var start:Int = 1;
-		if (cPath == null)
-		{
-			// fall back to unix paths
-			var firstSeg = segs[1];
-			if (firstSeg == "." || firstSeg == "..")
-			{
-				cPath = separator;
-			}
-			else
-			{
-				cPath = separator + firstSeg + separator;
-			}
-			start = 2;
-		}
+		var parts = __splitPath(__path);
+		var path = parts.shift();
+		// a relative path, which Flash refuses
+		if (path == "") return;
 
-		var i = segs.length - 1;
-		var dotDotStack = 0;
-		while (i >= start)
+		#if windows
+		var isShare = StringTools.startsWith(path, "\\\\");
+		if (!isShare) path = path.toUpperCase();
+		#end
+
+		#if (windows || mac || ios)
+		// generally, file systems on Windows and macOS are not
+		// case-sensitive, but file systems on Linux are.
+		// technically, Windows and macOS file systems (or, sometimes,
+		// individual directories) can be configured to be
+		// case-sensitive, but that's rare.
+		// ideally, we should detect case-sensitivity, instead of
+		// assuming, but this is good enough for now.
+		var isKnown = true;
+
+		for (i in 0...parts.length)
 		{
-			var seg = segs[i];
-			if (seg == ".")
+			var items:Array<String> = null;
+
+			#if windows
+			// the shares of a server can't be listed
+			if (isShare && i == 0) items = [];
+			#end
+
+			if (isKnown && items == null)
 			{
-				segs.splice(i, 1);
-			}
-			else
-			{
-				var isDotDot = seg == "..";
-				if (dotDotStack > 0 && !isDotDot)
+				try
 				{
-					segs.splice(i, 1);
-					dotDotStack--;
+					items = FileSystem.readDirectory(path);
 				}
-				else if (isDotDot)
+				catch (e:Dynamic) {}
+			}
+
+			// the directory doesn't exist, or it may not be read, and the names from here on stay what they are
+			if (items == null) isKnown = false;
+
+			var name = parts[i];
+
+			if (isKnown && items.indexOf(name) == -1)
+			{
+				for (item in items)
 				{
-					segs.splice(i, 1);
-					dotDotStack++;
+					if (item.toLowerCase() == name.toLowerCase())
+					{
+						name = item;
+						break;
+					}
 				}
 			}
-			i--;
-		}
 
-		for (i in start...segs.length)
-		{
-			cPath += __canonicalize(cPath, segs[i]) + separator;
+			path = __joinPath([path, name]);
 		}
+		#else
+		parts.unshift(path);
+		path = __joinPath(parts);
+		#end
 
-		__path = Path.removeTrailingSlashes(cPath);
+		__updateFileStats(path);
+		__path = path;
 	}
 
 	/**
@@ -957,20 +968,9 @@ class File extends FileReference
 	**/
 	public function clone():File
 	{
-		var fileClass:Class<File> = File;
-
-		var fileClone:Dynamic = Type.createEmptyInstance(fileClass);
-
-		var fields:Array<String> = Type.getInstanceFields(fileClass);
-		for (field in fields)
-		{
-			try
-			{
-				Reflect.setProperty(fileClone, field, Reflect.getProperty(this, field));
-			}
-			catch (e:Dynamic) {}
-		}
-		return fileClone;
+		var file = new File();
+		if (__path != null) file.__setPath(__path);
+		return file;
 	}
 
 	/**
@@ -1414,7 +1414,7 @@ class File extends FileReference
 		#if windows
 		for (fileName in fileNames)
 		{
-			files.push(new File(__path + separator + fileName));
+			files.push(__fromPath(__path + separator + fileName));
 		}
 		#else
 		if (__path == separator)
@@ -1422,14 +1422,14 @@ class File extends FileReference
 			for (fileName in fileNames)
 			{
 				// avoid double // when listing unix root
-				files.push(new File(separator + fileName));
+				files.push(__fromPath(separator + fileName));
 			}
 		}
 		else
 		{
 			for (fileName in fileNames)
 			{
-				files.push(new File(__path + separator + fileName));
+				files.push(__fromPath(__path + separator + fileName));
 			}
 		}
 		#end
@@ -1510,7 +1510,7 @@ class File extends FileReference
 			#if windows
 			for (fileName in fileNames)
 			{
-				files.push(new File(__path + separator + fileName));
+				files.push(__fromPath(__path + separator + fileName));
 			}
 			#else
 			if (__path == separator)
@@ -1518,14 +1518,14 @@ class File extends FileReference
 				for (fileName in fileNames)
 				{
 					// avoid double // when listing unix root
-					files.push(new File(separator + fileName));
+					files.push(__fromPath(separator + fileName));
 				}
 			}
 			else
 			{
 				for (fileName in fileNames)
 				{
-					files.push(new File(__path + separator + fileName));
+					files.push(__fromPath(__path + separator + fileName));
 				}
 			}
 			#end
@@ -1555,103 +1555,37 @@ class File extends FileReference
 	**/
 	public function getRelativePath(ref:FileReference, useDotDot:Bool = false):String
 	{
-		// TODO: better string path and dot-dot parsing?
-
-		function breakPath(path:String):Array<String>
+		if (ref == null)
 		{
-			var dirs:Array<String> = [];
-			var lastBreak:Int = 0;
-
-			for (i in 0...path.length)
-			{
-				var char:String = path.charAt(i);
-
-				if (path.charAt(i) == "\\" || char == "/")
-				{
-					dirs.push(path.substring(lastBreak, i));
-					lastBreak = i + 1;
-				}
-			}
-
-			if (path.length != lastBreak)
-			{
-				dirs.push(path.substring(lastBreak, path.length));
-			}
-			return dirs;
+			throw new ArgumentError("Error #2007: Parameter ref must be non-null.", 2007);
 		}
 
-		var thisPath:Array<String> = breakPath(__path);
-		var refPath:Array<String> = breakPath(ref.__path);
+		__checkPath();
+		if (ref.__path == null) throw __createSequenceError();
 
-		var relatives:Array<String> = [];
+		var parts = __splitPath(__path);
+		var refParts = __splitPath(ref.__path);
+		// another drive
+		if (parts[0] != refParts[0]) return null;
 
-		if (thisPath.length >= refPath.length)
+		var same = 1;
+		while (same < parts.length && same < refParts.length && parts[same] == refParts[same]) same++;
+
+		var below = refParts.slice(same).join("/");
+
+		if (same == parts.length)
 		{
-			for (j in 0...thisPath.length)
-			{
-				if (useDotDot)
-				{
-					var thisSeg:String = thisPath[j];
-					var refSeg:String = refPath[j];
+			if (same > 1 || refParts.length == 1) return below;
 
-					if (thisSeg == refSeg)
-					{
-						continue;
-					}
-					if (j == 0)
-					{
-						break;
-					}
-
-					relatives.unshift("..");
-
-					if (refSeg != null)
-					{
-						relatives.push(refSeg);
-					}
-				}
-			}
-		}
-		else
-		{
-			for (j in 0...refPath.length)
-			{
-				var thisSeg:String = thisPath[j];
-				var refSeg:String = refPath[j];
-
-				if (thisSeg == refSeg)
-				{
-					if (thisPath.length == 1)
-					{
-						if (useDotDot)
-						{
-							relatives.push("..");
-						}
-						else
-						{
-							break;
-						}
-					}
-					continue;
-				}
-
-				if (j == 0)
-				{
-					break;
-				}
-
-				relatives.push(refSeg);
-			}
+			// As in AIR a root has no path to what is in it, and with ".." a wrong one
+			return useDotDot && parts[0] != "\\" ? "../" + below : null;
 		}
 
-		var relativePath:String = "";
+		if (!useDotDot) return null;
 
-		for (k in 0...relatives.length)
-		{
-			relativePath += relatives[k] + (k != relatives.length - 1 || refPath.length == 1 ? separator : "");
-		}
-
-		return relativePath == "" && ref.__path != __path ? null : relativePath;
+		var dots = [for (i in same...parts.length) ".."].join("/");
+		// as in AIR the path to a root ends with a slash
+		return dots + (below != "" || refParts.length == 1 ? "/" : "") + below;
 	}
 
 	/**
@@ -1918,23 +1852,21 @@ class File extends FileReference
 	**/
 	public function resolvePath(path:String):File
 	{
-		if (path != null)
+		if (path == null)
 		{
-			if (~/^(app|app-storage|file):\//.match(path))
-			{
-				var file = new File();
-				file.url = path;
-				return new File(file.nativePath);
-			}
-
-			#if windows
-			// A path that only begins with a slash is absolute in AIR, but has always been a relative one here
-			if (~/^([A-Za-z]:([\\\/]|$)|\\\\)/.match(path)) return new File(path);
-			#end
+			throw new ArgumentError("Error #2007: Parameter path must be non-null.", 2007);
 		}
 
-		var directoryPath:String = Path.removeTrailingSlashes(__path);
-		return new File('$directoryPath$separator$path');
+		if (~/^(app|app-storage|file):\//i.match(path)) return new File(path);
+
+		#if windows
+		// A path that only begins with a slash is absolute in AIR, but has always been a relative one here
+		if (~/^([A-Za-z]:([\\\/]|$)|\\\\)/.match(path)) return new File(path);
+		path = __replaceWindowsEnvVars(path);
+		#end
+
+		__checkPath();
+		return __fromPath(__path + separator + path);
 	}
 
 	/**
@@ -2026,6 +1958,7 @@ class File extends FileReference
 	**/
 	public static function getRootDirectories():Array<File>
 	{
+		#if windows
 		var rootDirs:Array<File> = [];
 		for (letter in __driveLetters)
 		{
@@ -2035,50 +1968,9 @@ class File extends FileReference
 			}
 		}
 		return rootDirs;
-	}
-
-	@:noCompletion private function __canonicalize(cpath:String, seg:String):String
-	{
-		var items:Array<String> = null;
-		try
-		{
-			items = FileSystem.readDirectory(Path.directory(cpath));
-		}
-		catch (e:Dynamic) {}
-		if (items == null)
-		{
-			// if the directory doesn't exist, or if something goes wrong, like
-			// we don't have permission to read it, use the original name.
-			return seg;
-		}
-
-		// we're using toLowerCase() for comparisons only.
-		// we'll return the original casing if the file doesn't exist.
-		var segLower = seg.toLowerCase();
-		for (item in items)
-		{
-			#if (windows || mac || ios)
-			if (item.toLowerCase() == segLower)
-			{
-				// generally, file systems on Windows and macOS are not
-				// case-sensitive, but file systems on Linux are.
-				// technically, Windows and macOS file systems (or, sometimes,
-				// individual directories) can be configured to be
-				// case-sensitive, but that's rare.
-				// ideally, we should detect case-sensitivity, instead of
-				// assuming, but this is good enough for now.
-				return item;
-			}
-			#else
-			if (item == seg)
-			{
-				// found an exact match for case-sensitive file systems
-				return item;
-			}
-			#end
-		}
-
-		return seg;
+		#else
+		return [new File(separator)];
+		#end
 	}
 
 	@:noCompletion private function __dispatchCancel():Void
@@ -2157,40 +2049,6 @@ class File extends FileReference
 			}
 		}
 		return null;
-	}
-
-	@:noCompletion private function __formatPath(path:String):String
-	{
-		var dirs:Array<String> = [];
-		var lastBreak:Int = 0;
-
-		for (i in 0...path.length)
-		{
-			var char:String = path.charAt(i);
-
-			if (path.charAt(i) == "\\" || char == "/")
-			{
-				if (lastBreak != i)
-				{
-					dirs.push(path.substring(lastBreak, i));
-				}
-				lastBreak = i + 1;
-			}
-		}
-
-		if (path.length != lastBreak)
-		{
-			dirs.push(path.substring(lastBreak, path.length));
-		}
-
-		path = "";
-
-		for (dir in dirs)
-		{
-			path += '$dir$separator';
-		}
-
-		return Path.removeTrailingSlashes(path);
 	}
 
 	@:noCompletion private function __getFilterTypes(typeFilter:Array<FileFilter>):String
@@ -2296,7 +2154,7 @@ class File extends FileReference
 			var fileInfo = FileSystem.stat(path);
 			creationDate = fileInfo.ctime;
 			modificationDate = fileInfo.mtime;
-			size = fileInfo.size;
+			size = FileSystem.isDirectory(path) ? 0 : fileInfo.size;
 		}
 		else
 		{
@@ -2307,14 +2165,96 @@ class File extends FileReference
 		extension = Path.extension(path);
 		type = extension;
 		name = Path.withoutDirectory(path);
+		#if windows
+		if (name == "" && path.charAt(1) == ":") name = path.substr(0, 2);
+		#end
 	}
 
 	@:noCompletion private function __checkPath():Void
 	{
-		if (__path == null)
+		if (__path == null) throw __createSequenceError();
+	}
+
+	@:noCompletion private static function __createSequenceError():IllegalOperationError
+	{
+		return new IllegalOperationError("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+	}
+
+	/**
+		A File for a path that is one already, in which nothing is replaced.
+	**/
+	@:noCompletion private static function __fromPath(path:String):File
+	{
+		var file = new File();
+		file.__setPath(path);
+		return file;
+	}
+
+	/**
+		The path of the parts that `__splitPath()` gives.
+	**/
+	@:noCompletion private static function __joinPath(parts:Array<String>):String
+	{
+		var root = parts[0];
+		var path = parts.slice(1).join(separator);
+		if (root == "" || parts.length == 1 || root.charAt(root.length - 1) == separator) return root + path;
+		return root + separator + path;
+	}
+
+	@:noCompletion private function __setPath(path:String):Void
+	{
+		path = __joinPath(__splitPath(path));
+		__updateFileStats(path);
+		__path = path;
+	}
+
+	/**
+		The root of a path, as "C:\", "\\server\" or "/", and the names after it, without "." and "..". The root of a
+		relative path, which Flash refuses, is empty, and what is relative in it stays.
+	**/
+	@:noCompletion private static function __splitPath(path:String):Array<String>
+	{
+		var root = "";
+
+		#if windows
+		path = path.split("\\").join("/");
+
+		if (path.charAt(1) == ":" && (path.length == 2 || path.charAt(2) == "/"))
 		{
-			throw new IllegalOperationError("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+			root = path.substr(0, 2) + separator;
+			path = path.substr(2);
 		}
+		else if (StringTools.startsWith(path, "//") && path.length > 2 && path.charAt(2) != "/")
+		{
+			var end = path.indexOf("/", 2);
+			if (end == -1) end = path.length;
+			root = "\\\\" + path.substring(2, end) + separator;
+			path = path.substr(end);
+		}
+		else
+		#end
+		if (path.charAt(0) == "/")
+		{
+			root = separator;
+		}
+
+		var parts = [root];
+
+		for (part in path.split("/"))
+		{
+			if (part == "" || (root != "" && part == ".")) continue;
+
+			if (root != "" && part == "..")
+			{
+				if (parts.length > 1) parts.pop();
+			}
+			else
+			{
+				parts.push(part);
+			}
+		}
+
+		return parts;
 	}
 
 	// Runs a program of the system, and gives what it writes, or null when it could not do it
@@ -2428,60 +2368,43 @@ class File extends FileReference
 
 	@:noCompletion private function set_nativePath(path:String):String
 	{
-		if (path != null)
+		if (path == null) return __path = null;
+
+		if (StringTools.startsWith(path, "app:"))
 		{
-			if (StringTools.startsWith(path, "app:"))
-			{
-				// TODO: Prevent writing
-				path = StringTools.replace(path, "app:", File.applicationDirectory.nativePath);
-			}
-			else if (StringTools.startsWith(path, "app-storage:"))
-			{
-				path = StringTools.replace(path, "app-storage:", File.applicationStorageDirectory.nativePath);
-			}
-
-			#if windows
-			if (path.indexOf("%") > -1)
-			{
-				path = __replaceWindowsEnvVars(path);
-			}
-			#end
-
-			if (path.charAt(path.length - 1) == ":" /*|| FileSystem.isDirectory(path)*/)
-			{
-				path = Path.addTrailingSlash(path);
-			}
-
-			if (#if !windows !StringTools.startsWith(path, "/") && #end Path.directory(path).length == 0)
-			{
-				throw new ArgumentError("One of the parameters is invalid.");
-			}
-
-			if (path.indexOf(#if windows "/" #else "\\" #end) > 0)
-			{
-				path = __formatPath(path);
-			}
-
-			// as in AIR, a directory's path does not end with a separator, unless it is a root
-			#if windows
-			if (path.charAt(path.length - 1) == ":") path += separator;
-			#end
-			var trimmed = Path.removeTrailingSlashes(path);
-			if (trimmed.length > 0 && trimmed.charAt(trimmed.length - 1) != ":")
-			{
-				path = trimmed;
-			}
-
-			__updateFileStats(path);
+			// TODO: Prevent writing
+			path = File.applicationDirectory.nativePath + separator + path.substr(4);
+		}
+		else if (StringTools.startsWith(path, "app-storage:"))
+		{
+			path = File.applicationStorageDirectory.nativePath + separator + path.substr(12);
 		}
 
-		return __path = path;
+		#if windows
+		if (path.indexOf("%") > -1)
+		{
+			path = __replaceWindowsEnvVars(path);
+		}
+		#else
+		path = path.split("\\").join("/");
+		#end
+
+		// AIR refuses every relative path
+		if (__splitPath(path)[0] == "" && Path.directory(path).length == 0)
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
+		__setPath(path);
+		return __path;
 	}
 
 	@:noCompletion private function get_url():String
 	{
+		__checkPath();
+
 		// TODO: use app: and app-storage: protocols instead of file:, when path is relative to those directories
-		var path = nativePath;
+		var path = __path;
 
 		#if windows
 		// convert to forward slashes for URLs
@@ -2492,61 +2415,85 @@ class File extends FileReference
 		}
 		#end
 
-		var encoded = StringTools.urlEncode(path);
-		// keep path separators and drive colon unescaped
-		encoded = StringTools.replace(encoded, "%2F", "/");
-		encoded = StringTools.replace(encoded, "%3A", ":");
-		return "file://" + encoded;
+		// StringTools.urlEncode() doesn't leave the same characters alone on every target
+		var bytes = Bytes.ofString(path);
+		var encoded = new StringBuf();
+		encoded.add("file://");
+
+		for (i in 0...bytes.length)
+		{
+			var code = bytes.get(i);
+
+			if ((code >= "a".code && code <= "z".code) || (code >= "A".code && code <= "Z".code) || (code >= "0".code && code <= "9".code)
+				|| "/:!'()*-._~".indexOf(String.fromCharCode(code)) != -1)
+			{
+				encoded.addChar(code);
+			}
+			else
+			{
+				encoded.add("%" + StringTools.hex(code, 2).toLowerCase());
+			}
+		}
+
+		return encoded.toString();
 	}
 
 	@:noCompletion private function set_url(value:String):String
 	{
-		if (value == null)
+		var scheme = value == null ? -1 : value.indexOf(":");
+		var directory:File = null;
+
+		switch (scheme == -1 ? "" : value.substr(0, scheme).toLowerCase())
 		{
-			throw new ArgumentError("One of the parameters is invalid.");
+			case "app":
+				directory = File.applicationDirectory;
+			case "app-storage":
+				directory = File.applicationStorageDirectory;
+			case "file":
+			default:
+				throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
 
-		var resolveFromDirectory:File = null;
-		var schemeRegex = ~/^(.+?):/;
-		if (schemeRegex.match(value))
+		value = value.substr(scheme + 1);
+
+		var slashes = 0;
+		while (value.charAt(slashes) == "/") slashes++;
+		value = value.substr(slashes);
+
+		if (directory == null && slashes == 0 && value == "")
 		{
-			var scheme = schemeRegex.matched(1);
-			if (scheme == "app")
-			{
-				resolveFromDirectory = File.applicationDirectory;
-			}
-			else if (scheme == "app-storage")
-			{
-				resolveFromDirectory = File.applicationStorageDirectory;
-			}
-			else if (scheme != "file")
-			{
-				throw new ArgumentError("One of the parameters is invalid.");
-			}
-		}
-		else
-		{
-			throw new ArgumentError("One of the parameters is invalid.");
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
 
-		value = ~/^\/{2,}/.replace(value.substr(value.indexOf(":") + 1), "/");
-		value = StringTools.urlDecode(value);
+		// a query and a fragment are no part of the path, and an escape that is none ends it
+		var end = ~/[?#]|%00|%(?![0-9A-Fa-f][0-9A-Fa-f])/;
+		if (end.match(value)) value = end.matchedLeft();
+		value = StringTools.urlDecode(StringTools.replace(value, "+", "%2B"));
+
+		if (directory != null)
+		{
+			// ".." doesn't lead out of the directory
+			var parts = __splitPath(separator + value);
+			parts[0] = directory.nativePath;
+			__setPath(__joinPath(parts));
+			return url;
+		}
 
 		#if windows
-		// the slash in file:///C:/ is not a part of the path
-		if (~/^\/[A-Za-z]:/.match(value)) value = value.substr(1);
-		#end
-
-		if (resolveFromDirectory != null)
+		if (~/^[A-Za-z][:|]([\\\/]|$)/.match(value))
 		{
-			// the slash after the scheme stands for the directory
-			nativePath = resolveFromDirectory.resolvePath(~/^\/+/.replace(value, "")).nativePath;
+			// the slash in file:///C:/ is not a part of the path
+			value = value.charAt(0) + ":" + value.substr(2);
+		}
+		else if (slashes > 3)
+		{
+			value = "\\\\" + value;
 		}
 		else
-		{
-			nativePath = value;
-		}
+		#end
+		value = separator + value;
 
+		__setPath(value);
 		return url;
 	}
 
@@ -2665,15 +2612,14 @@ class File extends FileReference
 
 	@:noCompletion private function get_parent():File
 	{
-		// TODO:Can we optimize this?
-		var path:String = Path.removeTrailingSlashes(__path);
+		__checkPath();
 
-		var lastIndex:Int = path.lastIndexOf(separator);
-		if (lastIndex == path.indexOf(separator))
-		{
-			lastIndex += 1;
-		}
-		return lastIndex > 0 ? new File(__path.substring(0, (lastIndex - path.length) + path.length)) : null;
+		var parts = __splitPath(__path);
+		// a root, or a relative path, which Flash refuses
+		if (parts.length == 1 || (parts[0] == "" && parts.length == 2)) return null;
+
+		parts.pop();
+		return __fromPath(__joinPath(parts));
 	}
 }
 #else
