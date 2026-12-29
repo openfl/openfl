@@ -215,7 +215,10 @@ Changelog
 - Fixed `serverString` on `Capabilities`, which was always empty.
 - Fixed `bind()` and `send()` on `DatagramSocket` throwing an `IOError`, or an error of the system, for a parameter that is wrong.
 - Fixed crash when `bytesAvailable` or `bytesPending` is read on a `Socket` that is not connected, and `listen()` on `ServerSocket` throwing an error of the system.
-- Fixed `ioError` of a `Socket` whose connection is refused coming only after the `timeout` of 20 seconds on Windows.
+- Fixed `ioError` of a `Socket` whose connection is refused coming only after the `timeout` of 20 seconds.
+- Fixed `socketData` of a `Socket` coming after `close` when the last data and the end of the connection arrive together, so that the data could not be read.
+- Fixed exception in `ServerSocket` when who connects breaks off at once, and from `remoteAddress` and `remotePort` on such a `Socket`.
+- Fixed `send()` on `DatagramSocket` throwing an `IOError` when `offset` is past the end and `length` is omitted.
 - Fixed `new Socket()` not connecting to port 65535.
 - Fixed `data` of `DatagramSocketDataEvent` being emptied after the event, and datagrams of more than 4096 bytes being lost.
 - Fixed exception in `load()` on `Sound` when the request is `null`.
@@ -259,6 +262,8 @@ Changelog
 - Changed `renderMode` on `NativeWindowInitOptions` to default to `AUTO` instead of `null`, like AIR.
 - Changed `MouseEvent`, `KeyboardEvent`, and `TouchEvent` constructors in the Flash externs to omit parameters that are available in AIR only.
 - Changed `AudioOutputChangeEvent`, `MediaEvent`, `ShaderEvent`, `CameraRoll`, `CameraRollBrowseOptions`, `CameraUI`, `MediaPromise`, `InterfaceAddress`, `NetworkInfo`, `NetworkInterface`, and `Geolocation` to no longer be final, like Flash.
+- Changed `decode()` on `URLVariables` to add to the variables that the object has, like Flash. Use a new `URLVariables` for each answer to start without them.
+- Changed `appendChild()` on `XMLNode` to leave a node where it is when the caller is its parent already, like Flash. This includes nodes that an `XMLDocument` held before `parseXML()` was called again. Call `removeNode()` first to append one of them.
 - Changed the error that `new Timer()` throws for a negative `delay` to a `RangeError`, like Flash.
 
 9.6.0 (??/??/2026)
