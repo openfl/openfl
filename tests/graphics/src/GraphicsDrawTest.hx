@@ -317,6 +317,81 @@ class GraphicsDrawTest extends Test
 		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0xFFFFFF, 0xFFFFFF], draw(-5));
 	}
 
+	public function test_edgesOfBitmapFills()
+	{
+		// A bitmap that is not repeated goes on with the pixels at its edges, however far the fill reaches
+		var colors = [[0xFF0000, 0x00FF00, 0x0000FF], [0xFFFF00, 0x808080, 0x00FFFF], [0xFF00FF, 0x000000, 0x804020]];
+		var picture = new BitmapData(12, 12, false);
+		for (y in 0...3)
+		{
+			for (x in 0...3)
+			{
+				picture.fillRect(new Rectangle(x * 4, y * 4, 4, 4), colors[y][x]);
+			}
+		}
+
+		for (smooth in [false, true])
+		{
+			for (scale in [0.5, 1, 2.5])
+			{
+				for (kind in 0...4)
+				{
+					var shape = new Shape();
+					shape.graphics.beginBitmapFill(picture, new Matrix(scale, 0, 0, scale, 24, 24), false, smooth);
+
+					switch (kind)
+					{
+						case 0:
+							drawPath(shape, -1, 1, 2, 57);
+						case 1:
+							shape.graphics.drawRect(1, 2, 57, 57);
+						case 2:
+							shape.graphics.moveTo(1, 2);
+							shape.graphics.curveTo(30, 2, 58, 2);
+							shape.graphics.cubicCurveTo(58, 20, 58, 40, 58, 59);
+							shape.graphics.lineTo(1, 59);
+						default:
+							shape.graphics.drawRoundRect(1, 2, 57, 57, 2, 2);
+					}
+
+					var bitmapData = drawOnBlue(shape);
+					var last = 24 + 12 * scale;
+
+					for (y in 0...3)
+					{
+						for (x in 0...3)
+						{
+							// Far from the picture, and beside it
+							for (far in [20.0, 1.0])
+							{
+								var pixelX = Std.int(x == 0 ? 24 - far : x == 1 ? 24 + 6 * scale : far == 1 ? last : 56);
+								var pixelY = Std.int(y == 0 ? 24 - far : y == 1 ? 24 + 6 * scale : far == 1 ? last : 57);
+								assertColor("kind " + kind + ", scale " + scale + (smooth ? ", smooth" : "") + " at " + pixelX + ", " + pixelY, colors[y][x],
+									bitmapData.getPixel(pixelX, pixelY));
+							}
+						}
+					}
+				}
+			}
+		}
+
+		// A row that the picture covers by half is as solid as the others
+		var shape = new Shape();
+		shape.graphics.beginBitmapFill(picture, new Matrix(1, 0, 0, 1, 10, 9.5), false, false);
+		drawPath(shape, -1, 10, 9, 12);
+		var bitmapData = drawOnBlue(shape);
+		assertColor("first row", 0xFF0000, bitmapData.getPixel(11, 9));
+		assertColor("last row", 0xFF00FF, bitmapData.getPixel(11, 20));
+
+		// and a turned one
+		shape.graphics.clear();
+		shape.graphics.beginBitmapFill(picture, new Matrix(0, 1, -1, 0, 36, 24), false, true);
+		drawPath(shape, -1, 2, 2, 56);
+		bitmapData = drawOnBlue(shape);
+		assertColor("turned, top right", 0xFF0000, bitmapData.getPixel(54, 5));
+		assertColor("turned, bottom left", 0x804020, bitmapData.getPixel(5, 54));
+	}
+
 	public function test_alphaOfBitmapFills()
 	{
 		var white = new BitmapData(20, 20, false, 0xFFFFFF);
