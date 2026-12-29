@@ -3377,20 +3377,18 @@ class BitmapData implements IBitmapDrawable
 		until it is finished.
 
 		If the source image does not equal the destination image, pixels are
-		copied from the source to the destination. Pixels whose source value
-		equals the destination value are filled with `fillColor`. This
-		process allows dissolving from a blank image into a fully populated
-		image.
+		copied from the source to the destination. This process allows
+		dissolving from a blank image into a fully populated image.
 
 		If the source and destination images are equal, pixels are filled with
 		the `fillColor` parameter. This process allows dissolving away from a
-		fully populated image. In this mode, the destination `point` parameter
-		is ignored.
+		fully populated image.
 
-		Each pixel of the source rectangle is changed exactly once before the
-		dissolve repeats. The order of the pixels for a given seed is
-		deterministic and the same on every target, but it is not the same
-		order as Flash Player.
+		The order of the pixels is the one of Flash Player. Each call changes
+		the first pixel of the source rectangle, and `numPixels` more. With the
+		value that was returned as the seed of the next call, each of these is
+		changed once before the dissolve repeats. An area of a single row or
+		column is not changed.
 
 		@param sourceBitmapData The input bitmap image to use. The source image
 								can be a different BitmapData object, or it can
@@ -3403,10 +3401,11 @@ class BitmapData implements IBitmapDrawable
 								rectangle.
 		@param randomSeed       The random seed to use to start the pixel
 								dissolve.
-		@param numPixels        The default is 1/30 of the source area (width x
-								height).
-		@param fillColor        An ARGB color value that you use to fill pixels
-								whose source value equals its destination value.
+		@param numPixels        How many pixels to change, besides the first
+								one of the source rectangle. A common value is
+								1/30 of the source area (width x height).
+		@param fillColor        An ARGB color value to fill pixels with, if the
+								source and destination images are equal.
 		@return The new random seed value to use for subsequent calls.
 		@throws TypeError The sourceBitmapData is null.
 		@throws TypeError The numPixels value is negative.

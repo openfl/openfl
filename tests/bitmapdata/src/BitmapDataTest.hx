@@ -1435,6 +1435,18 @@ class BitmapDataTest extends Test
 		Assert.equals("", getHistogram(bitmapData, new Rectangle(5, 5, 2, 1)));
 	}
 
+	public function test_hitTest_fractions()
+	{
+		// The sides of a rect are rounded to the nearest pixel
+		var bitmapData = new BitmapData(4, 4, true, 0);
+		bitmapData.setPixel32(2, 2, 0xFFFFFFFF);
+		var rects = [
+			new Rectangle(0, 0, 2.4, 2.4), new Rectangle(0, 0, 2.6, 2.6), new Rectangle(2.4, 2.4, 1, 1), new Rectangle(2.6, 2.6, 1, 1),
+			new Rectangle(0.4, 0.4, 2, 2), new Rectangle(0.6, 0.6, 2, 2)
+		];
+		Assert.same([false, true, true, false, false, true], [for (rect in rects) bitmapData.hitTest(new Point(), 1, rect)]);
+	}
+
 	public function test_hitTest()
 	{
 		// TODO: Confirm functionality
@@ -1693,6 +1705,20 @@ class BitmapDataTest extends Test
 		source = bitmapData.clone();
 		bitmapData.pixelDissolve(source, source.rect, new Point(), 1, 8, 0xFFFF0000);
 		Assert.equals("..../....", getDissolved(bitmapData));
+	}
+
+	public function test_pixelDissolve_samePicture()
+	{
+		// destPoint does not move the pixels, but what would land outside is left out
+		var expected = ["1111111111111111", "1100110011000000", "0111011101110111", "0000000000000000"];
+		var points = [new Point(), new Point(2, 1), new Point(-1, 0), new Point(9, 9)];
+
+		for (i in 0...points.length)
+		{
+			var bitmapData = new BitmapData(4, 4, false, 0xFFFFFF);
+			bitmapData.pixelDissolve(bitmapData, bitmapData.rect, points[i], 0, 16, 0);
+			Assert.equals(expected[i], [for (y in 0...4) for (x in 0...4) bitmapData.getPixel(x, y) == 0 ? "1" : "0"].join(""));
+		}
 	}
 
 	public function test_pixelDissolve_seeds()
