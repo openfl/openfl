@@ -174,6 +174,7 @@ class SQLConnection extends EventDispatcher
 	@:noCompletion private var __hasTransaction:Bool;
 	@:noCompletion private var __isAsync:Bool;
 	@:noCompletion private var __isClosing:Bool;
+	@:noCompletion private var __otherCloses:Array<Responder>;
 	@:noCompletion private var __isLocked:Bool;
 	@:noCompletion private var __schemaResults:Array<SQLSchemaResult>;
 	@:noCompletion private var __statements:Array<SQLStatement>;
@@ -341,7 +342,13 @@ class SQLConnection extends EventDispatcher
 	**/
 	public function close(responder:Responder = null):Void
 	{
-		if (__database == null || __isClosing)
+		if (__isClosing)
+		{
+			// Its event comes when the connection is closed too
+			__otherCloses.push(responder);
+			return;
+		}
+		if (__database == null)
 		{
 			__succeed(SQLEvent.CLOSE, responder);
 			return;
@@ -351,6 +358,15 @@ class SQLConnection extends EventDispatcher
 			statement.cancel();
 		}
 		__isClosing = true;
+		var others:Array<Responder> = [];
+		__otherCloses = others;
+		var succeedOthers = function()
+		{
+			for (other in others)
+			{
+				__succeed(SQLEvent.CLOSE, other);
+			}
+		}
 		var database = __database;
 		__start(SQLErrorOperation.CLOSE, function():Dynamic
 		{
@@ -360,10 +376,12 @@ class SQLConnection extends EventDispatcher
 		{
 			__reset();
 			__succeed(SQLEvent.CLOSE, responder);
+			succeedOthers();
 		}, function(error)
 		{
 			__reset();
 			__fail(error, responder, this);
+			succeedOthers();
 		});
 	}
 
