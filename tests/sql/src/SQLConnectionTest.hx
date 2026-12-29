@@ -284,6 +284,29 @@ class SQLConnectionTest extends SQLTest
 	}
 
 	/**
+		An empty file is no database yet, and is not changed when it is opened.
+	**/
+	public function test_open_empty_file():Void
+	{
+		__openFolder();
+		for (openMode in [SQLMode.READ, SQLMode.UPDATE, SQLMode.CREATE])
+		{
+			var file = folder.resolvePath("a.db");
+			__writeFile(file, "");
+			connection.open(file, openMode, false, openMode == SQLMode.READ ? 1024 : 2048);
+			__check(connection, "select 1 as n", null, "[{n: 1}] 0 0");
+			Assert.equals(0, __getSize("a.db"));
+			if (openMode != SQLMode.READ)
+			{
+				__check(connection, "create table t(a string)", null, "null 0 0");
+				Assert.isTrue(__getSize("a.db") > 0);
+				Assert.equals(2048, connection.pageSize);
+			}
+			connection.close();
+		}
+	}
+
+	/**
 		An attached file is made only if the connection may make its own.
 	**/
 	public function test_attach_in_modes():Void

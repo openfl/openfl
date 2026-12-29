@@ -126,11 +126,12 @@ private typedef NativeResultSet = Dynamic;
 	**/
 	public function open(path:String, openMode:SQLMode, autoCompact:Bool, pageSize:Int, hasKey:Bool):Void
 	{
+		var exists = false;
 		var isNew = true;
 		#if sys
 		if (path != null)
 		{
-			var exists = FileSystem.exists(path);
+			exists = FileSystem.exists(path);
 			if (exists ? FileSystem.isDirectory(path) : openMode != SQLMode.CREATE) throw __getOpenFailure();
 			isNew = !exists || FileSystem.stat(path).size == 0;
 		}
@@ -150,8 +151,8 @@ private typedef NativeResultSet = Dynamic;
 				__request("PRAGMA page_size = " + pageSize);
 				__request("PRAGMA encoding = 'UTF-16le'");
 				if (autoCompact) __request("PRAGMA auto_vacuum = 1");
-				// AIR makes the file at once
-				__request("PRAGMA user_version = 0");
+				// AIR makes the file at once, and leaves an empty one as it is
+				if (!exists) __request("PRAGMA user_version = 0");
 			}
 			var row:Dynamic = __request("PRAGMA page_size").next();
 			this.pageSize = row.page_size;
