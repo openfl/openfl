@@ -251,6 +251,21 @@ class AlphaMaskTest extends Test
 	}
 	#end
 
+	public function test_buttonAsMask()
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0, 0.5);
+		shape.graphics.drawRect(0, 0, 20, 20);
+		var button = new SimpleButton(shape, shape, shape, shape);
+		container.removeChild(mask);
+		container.addChild(button);
+		object.mask = button;
+		check("hard", [0xFF, 0xFF, 0, 0, 0, 0]);
+		object.cacheAsBitmap = true;
+		button.cacheAsBitmap = true;
+		check("soft", [0x7F, 0x7F, 0, 0, 0, 0]);
+	}
+
 	private static function isNear(a:Int, b:Int, distance:Int):Bool
 	{
 		for (shift in [16, 8, 0])

@@ -1287,6 +1287,11 @@ class BitmapData implements IBitmapDrawable
 				child.__update(false, true);
 			}
 		}
+		else if (displayObject.__drawableType == SIMPLE_BUTTON)
+		{
+			var state = (cast displayObject : SimpleButton).__currentState;
+			if (state != null) state.__update(false, true);
+		}
 	}
 
 	/**
