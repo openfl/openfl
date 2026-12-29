@@ -285,6 +285,20 @@ class SQLStatementTest extends SQLTest
 	}
 	#end
 
+	public function test_text_while_executing():Void
+	{
+		var statement = __create("select 1 as a union all select 2");
+		statement.execute(1);
+		Assert.isTrue(statement.executing);
+		// the text that it has is no change
+		statement.text = "select 1 as a union all select 2";
+		Assert.equals("IllegalOperationError Error #3106: Property cannot be changed while SQLStatement.executing is true.",
+			__getError(function() statement.text = "select 1"));
+		statement.cancel();
+		statement.text = "select 1";
+		Assert.equals("select 1", statement.text);
+	}
+
 	public function test_close_ends_statement():Void
 	{
 		var statement = __create("select 1 as a union all select 2");
