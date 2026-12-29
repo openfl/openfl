@@ -251,6 +251,33 @@ class AlphaMaskTest extends Test
 	}
 	#end
 
+	public function test_opaqueBackgroundWithFilters()
+	{
+		// AIR 32 masks the background first, and filters it with the rest
+		var object = new Shape();
+		object.graphics.beginFill(0x00FF00);
+		object.graphics.drawRect(0, 0, 5, 60);
+		object.graphics.drawRect(55, 0, 5, 60);
+		object.opaqueBackground = 0x00FF00;
+		object.filters = [new BlurFilter(4, 4, 1)];
+		var mask = new Shape();
+		mask.graphics.beginFill(0);
+		mask.graphics.drawRect(20, 20, 20, 20);
+		var container = new Sprite();
+		container.addChild(object);
+		container.addChild(mask);
+		object.mask = mask;
+
+		var bitmapData = new BitmapData(80, 80, true, 0);
+		bitmapData.draw(container);
+		var expected = [0, 0x20, 0x60, 0xA0, 0xE0, 0xFF];
+		for (i in 0...expected.length)
+		{
+			var alpha = bitmapData.getPixel32(17 + i, 30) >>> 24;
+			Assert.isTrue(Math.abs(alpha - expected[i]) <= 2, "at " + (17 + i) + ": " + alpha + " for " + expected[i]);
+		}
+	}
+
 	public function test_buttonAsMask()
 	{
 		var shape = new Shape();
