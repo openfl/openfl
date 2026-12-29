@@ -117,6 +117,84 @@ class GraphicsDrawTest extends Test
 		Assert.equals("....................", getRow(shape, 40, 1, 3, 58));
 	}
 
+	public function test_drawRoundRectComplex()
+	{
+		var draw = function(line:Float, width:Float, height:Float, radii:Array<Float>):Shape
+		{
+			var shape = new Shape();
+			if (line > 0) shape.graphics.lineStyle(line, 0xFF);
+			shape.graphics.beginFill(0xFF0000);
+			shape.graphics.drawRoundRectComplex(5, 5, width, height, radii[0], radii[1], radii[2], radii[3]);
+			return shape;
+		};
+		var getSize = function(line:Float, width:Float, height:Float, radii:Array<Float>):String
+		{
+			var shape = draw(line, width, height, radii);
+			return getEdges(shape.getBounds(shape)) + ", " + getEdges(shape.getRect(shape));
+		};
+
+		// where the two corners of a side are longer than the side, each gets half of it: first along the width
+		for (item in [
+			// the radii, and how far the left and the right end of the top, bottom, left and right side is from the corner
+			{radii: [8, 2, 2, 2], insets: [27, 5, 5, 5, 26, 5, 5, 5]},
+			{radii: [14, 2, 2, 2], insets: [49, 5, 5, 5, 48, 5, 5, 5]},
+			{radii: [15, 2, 2, 2], insets: [27, 5, 25, 5, 26, 26, 5, 5]},
+			{radii: [40, 2, 2, 2], insets: [27, 27, 25, 25, 26, 26, 26, 26]},
+			{radii: [2, 2, 2, 40], insets: [27, 27, 25, 25, 26, 26, 26, 26]},
+			{radii: [20, 0, 0, 0], insets: [27, 0, 25, 0, 26, 26, 0, 0]},
+			{radii: [40, 0, 0, 0], insets: [53, 53, 0, 0, 52, 0, 52, 0]},
+			{radii: [40, 5, 1, 0], insets: [53, 53, 2, 0, 52, 2, 52, 0]}
+		])
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0xFF0000);
+			shape.graphics.drawRoundRectComplex(0, 0, 120, 64, item.radii[0] * 4, item.radii[1] * 4, item.radii[2] * 4, item.radii[3] * 4);
+			var bitmapData = new BitmapData(120, 64, true, 0);
+			bitmapData.draw(shape);
+
+			var insets = getInsets([for (x in 0...120) bitmapData.getPixel32(x, 0)]);
+			insets = insets.concat(getInsets([for (x in 0...120) bitmapData.getPixel32(x, 63)]));
+			insets = insets.concat(getInsets([for (y in 0...64) bitmapData.getPixel32(0, y)]));
+			insets = insets.concat(getInsets([for (y in 0...64) bitmapData.getPixel32(119, y)]));
+
+			for (i in 0...8)
+			{
+				// the edges of curves differ by a pixel
+				Assert.isTrue(Math.abs(insets[i] - item.insets[i]) <= 2, item.radii.join(" ") + ": " + insets.join(" ") + " for " + item.insets.join(" "));
+			}
+			Assert.equals("0 0 120 64", getEdges(shape.getBounds(shape)));
+		}
+
+		Assert.equals("4 4 36 22, 5 5 35 21", getSize(2, 30, 16, [40, 40, 40, 40]));
+
+		// a line has bounds and is drawn
+		Assert.equals("5 5 5 15, 5 5 5 15", getSize(0, 0, 10, [0, 0, 0, 0]));
+		Assert.equals("4 4 6 16, 5 5 5 15", getSize(2, 0, 10, [0, 0, 0, 0]));
+		Assert.equals("4 4 16 6, 5 5 15 5", getSize(2, 10, 0, [0, 0, 0, 0]));
+		Assert.equals("lll", getRow(draw(2, 10, 0, [0, 0, 0, 0]), 5, 6, 3, 12));
+
+		// turned around, and corners below 0
+		Assert.equals("-5 0 5 18, -5 0 5 18", getSize(0, -10, 8, [3, 3, 3, 3]));
+		Assert.equals("-5 -3 5 5, -5 -3 5 5", getSize(0, -10, -8, [2, 2, 2, 2]));
+		Assert.equals("1 1 19 17, 2 2 18 16", getSize(2, 10, 8, [-3, -3, -3, -3]));
+	}
+
+	// How many pixels are empty at the start and at the end
+	private static function getInsets(pixels:Array<Int>):Array<Int>
+	{
+		var first = 0;
+		while (first < pixels.length && pixels[first] >>> 24 < 0x80)
+		{
+			first++;
+		}
+		var last = 0;
+		while (last < pixels.length && pixels[pixels.length - 1 - last] >>> 24 < 0x80)
+		{
+			last++;
+		}
+		return [first, last];
+	}
+
 	private static function getEdges(rectangle:Rectangle):String
 	{
 		return [rectangle.x, rectangle.y, rectangle.right, rectangle.bottom].join(" ");

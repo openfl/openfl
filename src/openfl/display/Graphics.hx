@@ -1163,19 +1163,22 @@ import js.html.CanvasRenderingContext2D;
 	public function drawRoundRectComplex(x:Float, y:Float, width:Float, height:Float, topLeftRadius:Float, topRightRadius:Float, bottomLeftRadius:Float,
 			bottomRightRadius:Float):Void
 	{
-		if (width <= 0 || height <= 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
 
-		__inflateBounds(x - __strokePadding, y - __strokePadding);
-		__inflateBounds(x + width + __strokePadding, y + height + __strokePadding);
-		__inflateLogicalBounds(x, y, x + width, y + height);
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		var xw = x + width;
 		var yh = y + height;
-		var minSize = width < height ? width * 2 : height * 2;
-		topLeftRadius = topLeftRadius < minSize ? topLeftRadius : minSize;
-		topRightRadius = topRightRadius < minSize ? topRightRadius : minSize;
-		bottomLeftRadius = bottomLeftRadius < minSize ? bottomLeftRadius : minSize;
-		bottomRightRadius = bottomRightRadius < minSize ? bottomRightRadius : minSize;
+		// where the two corners of a side are longer than the side, each gets half of it
+		if (topLeftRadius + topRightRadius > width) topLeftRadius = topRightRadius = width / 2;
+		if (bottomLeftRadius + bottomRightRadius > width) bottomLeftRadius = bottomRightRadius = width / 2;
+		if (topLeftRadius + bottomLeftRadius > height) topLeftRadius = bottomLeftRadius = height / 2;
+		if (topRightRadius + bottomRightRadius > height) topRightRadius = bottomRightRadius = height / 2;
 
 		var anchor = (1 - Math.sin(45 * (Math.PI / 180)));
 		var control = (1 - Math.tan(22.5 * (Math.PI / 180)));
