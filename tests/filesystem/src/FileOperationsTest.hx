@@ -296,6 +296,43 @@ class FileOperationsTest extends Test
 		Assert.equals("d", content(directory.resolvePath("game/data/update/data/d.txt")));
 	}
 
+	public function test_intoItself_byAnotherName():Void
+	{
+		// It was copied into itself and then deleted, with the copy in it
+		create("a/b.txt", "abc");
+		create("a/c/d.txt", "def");
+		var folder = directory.resolvePath("a");
+		var link = directory.resolvePath("link");
+		makeLink(link, folder);
+		var paths = [link.nativePath + "/new", link.nativePath + "/new/x/y", link.nativePath + "/c", link.nativePath + "/b.txt"];
+		// Windows leaves out a dot at the end of a name
+		if (isWindows()) paths.push(folder.nativePath + "./new");
+
+		for (path in paths)
+		{
+			var target = new File(path);
+			throws(IOError, 2038, function() folder.moveTo(target, true));
+			Assert.equals("b.txt c", names(folder));
+			Assert.equals("abc", content(folder.resolvePath("b.txt")));
+			Assert.equals("def", content(folder.resolvePath("c/d.txt")));
+		}
+
+		Assert.equals("a link", names(directory));
+	}
+
+	public function test_moveDirectory_whereTheCopyIsInIt():Void
+	{
+		// By its other name the directory is not seen to lie in the one it goes over, and one of its own would go over it
+		create("game/update/a.txt", "a");
+		create("game/update/update/b.txt", "b");
+		var game = directory.resolvePath("game");
+		var link = directory.resolvePath("link");
+		makeLink(link, game);
+		throws(IOError, 2038, function() link.resolvePath("update").moveTo(game, true));
+		Assert.equals("a", content(directory.resolvePath("game/update/a.txt")));
+		Assert.equals("b", content(directory.resolvePath("game/update/update/b.txt")));
+	}
+
 	public function test_copy_overFile_isStillTheSameFile():Void
 	{
 		// Windows can't write to a file and tell first that it is not the one that is read

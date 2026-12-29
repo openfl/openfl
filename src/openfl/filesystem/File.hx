@@ -1485,6 +1485,11 @@ class File extends FileReference
 		__checkCopy(newPath, overwrite);
 
 		var isNew = !FileSystem.exists(newPath);
+		var isTree = isDirectory;
+
+		// what there is already of the new path
+		var base = newPath;
+		while (base != "" && !FileSystem.exists(base)) base = Path.directory(base);
 
 		if (isNew)
 		{
@@ -1505,32 +1510,38 @@ class File extends FileReference
 			if (!exists && (isMoved || FileSystem.exists(newPath))) return;
 		}
 
-		var isTree = isDirectory;
-
-		#if windows
-		// A directory with an open file can't go. That has to be known before a part of it is deleted
 		if (isTree)
 		{
-			var otherPath = __getFreePath(__path);
+			if (FileSystem.exists(newPath) && __isSameDirectory(__path, newPath)) throw __createError(3014);
 
-			try
+			// C++ on Windows takes a link for there when what it leads to is gone, but it can't be read then
+			var isReadable = __isReadable(base);
+
+			if (!__checkWhileAway(function() return base == "" || (isReadable ? __isReadable(base) : FileSystem.exists(base))))
 			{
-				FileSystem.rename(__path, otherPath);
-			}
-			catch (e:Dynamic)
-			{
+				// The new path is in this directory, by another name of it, and the copy would be deleted with it
+				if (isNew) __deleteEmptyDirectories(Path.directory(newPath), base);
 				throw __createError(2038);
 			}
-
-			FileSystem.rename(otherPath, __path);
 		}
-		#end
 
-		__copy(newPath);
+		var names = __copy(newPath);
 		__checkCanceled();
 
 		if (isTree)
 		{
+			// nothing is deleted before it is certain that all of it is somewhere else
+			var hasAll = function():Bool
+			{
+				for (name in names)
+				{
+					if (!FileSystem.exists(__joinPath([newPath, name]))) return false;
+				}
+
+				return true;
+			};
+
+			if (!__checkWhileAway(hasAll)) throw __createError(2038);
 			deleteDirectory(true);
 			return;
 		}
@@ -2091,15 +2102,73 @@ class File extends FileReference
 		if (__path == null) throw __createSequenceError();
 	}
 
-	@:noCompletion private function __copy(newPath:String):Void
+	/**
+		Whether the `test` passes while the directory has another name, which it has back afterwards. On Windows this fails
+		for a directory with an open file, and that has to be known before a part of it is deleted.
+	**/
+	@:noCompletion private function __checkWhileAway(test:Void->Bool):Bool
 	{
-		var isOver = FileSystem.exists(newPath) && !FileSystem.isDirectory(newPath);
+		var path = __path;
+		// the way to it may lead through a link that is in it, and would be gone with it
+		if (!__isWindows()) path = __getOwnPath(path);
+		var otherPath = __getFreePath(path);
+		var result = false;
 
 		try
 		{
-			if (isOver && isDirectory) FileSystem.deleteFile(newPath);
-			if (!isOver && isDirectory && __isSameDirectory(__path, newPath)) throw __createError(3014);
-			__copyTree(__path, newPath);
+			FileSystem.rename(path, otherPath);
+		}
+		catch (e:Dynamic)
+		{
+			throw __createError(2038);
+		}
+
+		try
+		{
+			result = test();
+		}
+		catch (e:Dynamic) {}
+
+		for (i in 0...100)
+		{
+			try
+			{
+				FileSystem.rename(otherPath, path);
+				return result;
+			}
+			catch (e:Dynamic)
+			{
+				// a program that watches the directory may just look at something in it
+				Sys.sleep(0.02);
+			}
+		}
+
+		throw new IOError("Error #2038: File I/O Error. The directory is now " + otherPath, 2038);
+	}
+
+	/**
+		Copies the file or the directory, and returns the names of all that is in the directory.
+	**/
+	@:noCompletion private function __copy(newPath:String):Array<String>
+	{
+		var isOver = FileSystem.exists(newPath) && !FileSystem.isDirectory(newPath);
+		var names:Array<String> = [];
+
+		try
+		{
+			if (isDirectory)
+			{
+				if (!isOver && __isSameDirectory(__path, newPath)) throw __createError(3014);
+
+				// All names are taken before anything is changed, as the new directory may be in this one by another name
+				__addNames(names, __path, "", false);
+				if (isOver) FileSystem.deleteFile(newPath);
+				__copyTree(names, newPath);
+			}
+			else
+			{
+				__copyFile(__path, newPath);
+			}
 		}
 		catch (e:IOError)
 		{
@@ -2109,6 +2178,8 @@ class File extends FileReference
 		{
 			throw __createError(isOver ? 3012 : 2038);
 		}
+
+		return names;
 	}
 
 	@:noCompletion private function __copyFile(path:String, newPath:String):Void
@@ -2167,17 +2238,8 @@ class File extends FileReference
 		if (isSame) throw __createError(3014);
 	}
 
-	@:noCompletion private function __copyTree(path:String, newPath:String):Void
+	@:noCompletion private function __copyTree(names:Array<String>, newPath:String):Void
 	{
-		if (!FileSystem.isDirectory(path))
-		{
-			__copyFile(path, newPath);
-			return;
-		}
-
-		// All names are taken before anything is made, as the new directory may be in this one by another name
-		var names:Array<String> = [];
-		__addNames(names, path, "", false);
 		__createDirectories(newPath);
 
 		for (name in names)
@@ -2190,7 +2252,7 @@ class File extends FileReference
 			}
 			else
 			{
-				__copyFile(__joinPath([path, name]), __joinPath([newPath, name]));
+				__copyFile(__joinPath([__path, name]), __joinPath([newPath, name]));
 			}
 		}
 	}
@@ -2304,6 +2366,23 @@ class File extends FileReference
 	@:noCompletion private static function __createSequenceError():IllegalOperationError
 	{
 		return new IllegalOperationError("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+	}
+
+	/**
+		Deletes the directory and those it is in, up to the `base`, as far as there is nothing in them.
+	**/
+	@:noCompletion private static function __deleteEmptyDirectories(path:String, base:String):Void
+	{
+		while (path.length > base.length)
+		{
+			try
+			{
+				FileSystem.deleteDirectory(path);
+			}
+			catch (e:Dynamic) {}
+
+			path = Path.directory(path);
+		}
 	}
 
 	@:noCompletion private static function __deleteEmptyDirectory(path:String):Void
