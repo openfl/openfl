@@ -311,11 +311,13 @@ class FileStreamDataTest extends Test
 		throws(RangeError, 2006, function() stream.writeBytes(source, 0, 5));
 		throws(RangeError, 2006, function() stream.writeBytes(source, 3, 2));
 		throws(RangeError, 2006, function() stream.writeBytes(source, 5, 1));
+		throws(RangeError, 2006, function() stream.writeBytes(source, -1, 1));
 		Assert.equals(0, Std.int(stream.position));
 
 		stream.writeBytes(source, 3, 1);
 		stream.writeBytes(source, 4);
 		stream.writeBytes(source, 5);
+		stream.writeBytes(source, -1);
 		stream.writeBytes(source, 2);
 		stream.close();
 		Assert.equals("04 03 04", content());
@@ -355,6 +357,33 @@ class FileStreamDataTest extends Test
 		Assert.equals(0, (stream.bytesAvailable : Int));
 		stream.close();
 		Assert.equals("", content());
+	}
+
+	public function test_truncate_modes():Void
+	{
+		// a file that is only read was cut, and one that is appended to where the position was set
+		create([1, 2, 3, 4]);
+		stream.open(file, FileMode.READ);
+		throws(IOError, 2029, function() stream.truncate());
+		stream.position = 2;
+		throws(IOError, 2029, function() stream.truncate());
+		Assert.equals(3, stream.readByte());
+		stream.close();
+		Assert.equals("01 02 03 04", content());
+
+		stream.open(file, FileMode.APPEND);
+		stream.truncate();
+		stream.writeByte(5);
+		stream.truncate();
+		Assert.equals("01 02 03 04 05", content());
+		#if !flash
+		// Adobe's player has an error for the position
+		stream.position = 1;
+		stream.truncate();
+		#end
+		stream.writeByte(6);
+		stream.close();
+		Assert.equals("01 02 03 04 05 06", content());
 	}
 
 	public function test_truncate_write():Void

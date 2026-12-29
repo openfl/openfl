@@ -380,6 +380,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		if (count == 0)
 		{
+			if (!__isAsync && __getSize() < 0) throw __getFileError();
 			count = available;
 		}
 		else if (count < 0 || count > available)
@@ -625,7 +626,8 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 *
 	 * Bytes from the position specified by the position property to the end of the file are deleted.
 	 * The file must be open for writing.
-	 * @throws 		IllegalOperationError The file is not open for writing.
+	 * Nothing is deleted from a file that was opened in `FileMode.APPEND`.
+	 * @throws 		IOError The file is not open, or not for writing.
 	 */
 	public function truncate():Void
 	{
@@ -634,26 +636,37 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			throw __getClosedError();
 		}
 
-		if (__fileMode == READ || __fileMode == APPEND)
+		__checkWritable();
+
+		if (__fileMode == APPEND)
 		{
-			// Flash throws an error for a file that is only read, and doesn't let the position of one that is
-			// appended to be set. Here both have always been cut, but never at their start
-			if (__position == 0) return;
-			if (__isAsync && !__isWrite && !__task.isFinished) throw __getClosedError();
+			// as in Flash nothing is cut off a file that is appended to
+			if (!__isAsync) __output.flush();
+			return;
 		}
 
 		if (__isAsync)
 		{
-			if (!__isWrite) __setLength(__path, __position);
 			__task.truncate(__position);
 			return;
 		}
 
-		if (__isWrite) __output.flush();
+		if (__getSize() < 0) throw __getFileError();
+
+		__output.flush();
 		__closeHandles();
-		__setLength(__path, __position);
-		__openHandles(true);
-		__seek(__position);
+
+		try
+		{
+			__setLength(__path, __position);
+			__openHandles(true);
+			__seek(__position);
+		}
+		catch (e:Dynamic)
+		{
+			__isOpen = false;
+			throw __getFileError();
+		}
 	}
 
 	/**
@@ -726,7 +739,8 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		if (count == 0)
 		{
-			count = bytes.length - offset;
+			// for Flash an offset below 0 is one far behind the end
+			count = offset < 0 ? 0 : bytes.length - offset;
 			if (count < 0) count = 0;
 		}
 		else if (offset < 0 || count < 0 || offset > (bytes.length : Int) - count)
@@ -972,22 +986,9 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	{
 		if (__isAsync) return __isRead ? __task.getAvailable(__position) : 0;
 
-		var available:Int;
-
-		if (__isRead)
-		{
-			__turn(false);
-			__input.seek(0, FileSeek.SeekEnd);
-			available = __input.tell() - __position;
-			__input.seek(__position, FileSeek.SeekBegin);
-		}
-		else
-		{
-			__output.seek(0, FileSeek.SeekEnd);
-			available = __output.tell() - __position;
-			__output.seek(__position, FileSeek.SeekBegin);
-		}
-
+		var size = __getSize();
+		// all that an Int holds is left of a file with more bytes than that
+		var available = (size < 0 ? 0x7FFFFFFF : size) - __position;
 		return available > 0 ? available : 0;
 	}
 
@@ -995,6 +996,38 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	{
 		// Flash has the same text for a FileStream
 		return new IOError("Error #2029: This URLStream object does not have a stream opened.", 2029);
+	}
+
+	@:noCompletion private function __getFileError():IOError
+	{
+		return new IOError("Error #2038: File I/O Error.", 2038);
+	}
+
+	/**
+		The size of the file, or -1 if it has more bytes than an Int holds.
+	**/
+	@:noCompletion private function __getSize():Int
+	{
+		var size = -1;
+
+		try
+		{
+			if (__isRead)
+			{
+				__turn(false);
+				__input.seek(0, FileSeek.SeekEnd);
+				size = __input.tell();
+			}
+			else
+			{
+				__output.seek(0, FileSeek.SeekEnd);
+				size = __output.tell();
+			}
+		}
+		catch (e:Dynamic) {}
+
+		__seek(__position);
+		return size;
 	}
 
 	@:noCompletion private function __open(file:File, fileMode:FileMode, async:Bool):Void
@@ -1057,8 +1090,8 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 		else if (fileMode == APPEND)
 		{
-			__output.seek(0, FileSeek.SeekEnd);
-			__position = __output.tell();
+			var size = __getSize();
+			__position = size < 0 ? 0x7FFFFFFF : size;
 		}
 
 		__isOpen = true;
@@ -1082,7 +1115,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 			try
 			{
-				if (__isWrite && directory != "" && !FileSystem.exists(directory)) FileSystem.createDirectory(directory);
+				if (__isWrite && directory != "") File.__createDirectories(directory);
 			}
 			catch (e:Dynamic) {}
 
@@ -1241,9 +1274,31 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		if (length == 0) return;
 
 		__turn(true);
-		__output.writeFullBytes(bytes, offset, length);
+
+		try
+		{
+			__output.writeFullBytes(bytes, offset, length);
+		}
+		catch (e:Dynamic)
+		{
+			throw __getFileError();
+		}
+
+		if (__fileMode != APPEND)
+		{
+			__position += length;
+			return;
+		}
+
 		// what is appended goes to the end wherever the position is
-		__position = __fileMode == APPEND ? __output.tell() : __position + length;
+		try
+		{
+			__position = __output.tell();
+		}
+		catch (e:Dynamic)
+		{
+			__position = 0x7FFFFFFF;
+		}
 	}
 
 	@:noCompletion private function get_endian():Endian
@@ -1340,8 +1395,22 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		{
 			if (input != null)
 			{
-				input.seek(0, FileSeek.SeekEnd);
-				size = input.tell();
+				try
+				{
+					input.seek(0, FileSeek.SeekEnd);
+					size = input.tell();
+				}
+				catch (e:Dynamic)
+				{
+					size = -1;
+				}
+
+				if (size < 0)
+				{
+					// it has more bytes than an Int holds, and all of them would have to be loaded
+					size = 0;
+					this.error = stream.__getFileError();
+				}
 			}
 
 			loaded = new ByteArray(size);
@@ -1447,7 +1516,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		// what follows the last bytes goes with them, and Flash has one event for both
 		var last = writes.length > 0 ? writes[writes.length - 1] : null;
-		if (last == null || last.bytes == null || (fileMode != APPEND && last.position + last.length != position))
+		if (last == null || last.bytes == null || last.length >= PAGE_SIZE || (fileMode != APPEND && last.position + last.length != position))
 		{
 			last = new FileStreamWrite(position, new ByteArray());
 			writes.push(last);
@@ -1510,7 +1579,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		{
 			closeHandles();
 			FileStream.__setLength(path, write.position);
-			output = fileMode == APPEND ? HaxeFile.append(path, true) : HaxeFile.update(path, true);
+			output = HaxeFile.update(path, true);
 
 			if (isRead)
 			{
