@@ -207,6 +207,7 @@ Changelog
 - Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.
 - Fixed `save()` on `FileReference` not dispatching `Event.OPEN` and `Event.COMPLETE` on native targets, nor `Event.SELECT` and `Event.OPEN` on HTML5 target.
 - Fixed `save()` and `download()` on `FileReference` throwing an error that no program could catch when the file cannot be written. They dispatch `IOErrorEvent.IO_ERROR` now, and so does `load()` for a file that is gone, if there is a listener.
+- Fixed `download()` on `FileReference` to begin when the user has chosen where to save the file, instead of dispatching `Event.COMPLETE` before that, or after the user has canceled, and then a second time. On HTML5, it no longer dispatches `Event.CANCEL`.
 - Fixed `charCode` of the enter, minus, period, and slash keys of the number pad.
 - Fixed `Stage3D` ignoring `preserveDrawingBuffer` of the window when rendered with the DOM renderer.
 - Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.

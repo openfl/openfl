@@ -159,6 +159,87 @@ class FileReferenceTest extends Test
 		check("select, complete");
 		Assert.equals(0, file.data.length);
 	}
+
+	/**
+		Nothing is loaded before the user has chosen where to put it.
+	**/
+	public function test_download():Void
+	{
+		var path = folder + "/download.txt";
+		var file = watch(new DialogFileReference());
+		var request = new URLRequest("http://127.0.0.1:1/first");
+		request.data = "data";
+		request.requestHeaders.push(new URLRequestHeader("Name", "Value"));
+		file.download(request, "download.txt");
+		check("");
+		Assert.equals("download.txt", file.defaultFileName);
+		Assert.isNull(file.loader);
+
+		// A program may use its request for the next one
+		request.url = "http://127.0.0.1:1/second";
+		request.requestHeaders.pop();
+		file.choose(path);
+		check("select, open");
+		Assert.equals("http://127.0.0.1:1/first", file.loader.request.url);
+		Assert.equals("data", file.loader.request.data);
+		Assert.equals("Name", file.loader.request.requestHeaders[0].name);
+		Assert.isFalse(sys.FileSystem.exists(path));
+
+		file.loader.finish(bytesOf("downloaded"));
+		check("progress, complete");
+		Assert.equals("downloaded", sys.io.File.getContent(path));
+		Assert.equals("download.txt", file.name);
+	}
+
+	public function test_downloadCanceled():Void
+	{
+		var file = watch(new DialogFileReference());
+		file.download(new URLRequest("http://127.0.0.1:1/"), "download.txt");
+		file.dismiss();
+		check("cancel");
+		Assert.isNull(file.loader);
+
+		// by the program, while the dialog is open
+		file.download(new URLRequest("http://127.0.0.1:1/"), "download.txt");
+		file.cancel();
+		file.choose(folder + "/download.txt");
+		Assert.isNull(file.loader);
+
+		// and by a listener for the choice
+		file = watch(new DialogFileReference());
+		file.addEventListener(Event.SELECT, function(_) file.cancel());
+		file.download(new URLRequest("http://127.0.0.1:1/"), "download.txt");
+		file.choose(folder + "/download.txt");
+		check("select");
+		Assert.isNull(file.loader);
+	}
+
+	public function test_downloadThatCannotBeWritten():Void
+	{
+		var path = folder + "/taken.txt";
+		sys.FileSystem.createDirectory(path);
+		var file = watch(new DialogFileReference());
+		file.download(new URLRequest("http://127.0.0.1:1/"), "taken.txt");
+		file.choose(path);
+		file.loader.finish(bytesOf("downloaded"));
+		check("select, open, progress, ioError 2038 Error #2038: File I/O Error.");
+	}
+
+	public function test_downloadWithoutRequest():Void
+	{
+		var file = watch(new DialogFileReference());
+		try
+		{
+			file.download(null);
+			Assert.fail();
+		}
+		catch (e:TypeError)
+		{
+			Assert.equals(2007, e.errorID);
+		}
+		check("");
+		Assert.isNull(file.defaultFileName);
+	}
 	#end
 
 	#if (!js || !html5)

@@ -498,6 +498,8 @@ class FileReference extends EventDispatcher
 	#end
 
 	@:noCompletion private var __data:ByteArray;
+	// The download that waits for the user to choose a place
+	@:noCompletion private var __downloadRequest:URLRequest;
 	@:noCompletion private var __path:String;
 	// The upload in progress, from the call on, also while its file is read
 	@:noCompletion private var __uploadLoader:URLLoader;
@@ -677,6 +679,7 @@ class FileReference extends EventDispatcher
 	public function cancel():Void
 	{
 		__uploadLoader = null;
+		__downloadRequest = null;
 		if (__urlLoader != null)
 		{
 			__urlLoader.close();
@@ -869,24 +872,25 @@ class FileReference extends EventDispatcher
 	**/
 	public function download(request:URLRequest, defaultFileName:String = null):Void
 	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
 		__data = null;
 		__path = null;
 
-		__urlLoader = __createDownloadLoader();
-		__urlLoader.dataFormat = BINARY;
-		__urlLoader.addEventListener(Event.OPEN, urlLoader_onOpen);
-		__urlLoader.addEventListener(Event.COMPLETE, urlLoader_download_onComplete);
-		__urlLoader.addEventListener(IOErrorEvent.IO_ERROR, urlLoader_onIOError);
-		__urlLoader.addEventListener(ProgressEvent.PROGRESS, urlLoader_onProgress);
-		__urlLoader.load(request);
-
-		#if (lime && !macro)
-		__browseToSave(defaultFileName);
-		#end
-
 		#if (js && html5)
+		// A browser asks for the place, if at all, when it has the data
+		__startDownload(request);
 		__pendingDownload = true;
 		__pendingDefaultFileName = defaultFileName;
+		#elseif (lime && !macro)
+		// The request may change until the user has chosen, so what it says now is copied
+		__downloadRequest = __copyRequest(request);
+		__downloadRequest.data = request.data;
+		__downloadRequest.digest = request.digest;
+		__browseToSave(defaultFileName);
 		#end
 	}
 
@@ -1479,16 +1483,8 @@ class FileReference extends EventDispatcher
 		}
 
 		// The request may change after the call, so what it says now is copied
-		var uploadRequest = new URLRequest(request.url);
-		uploadRequest.authenticate = request.authenticate;
-		uploadRequest.contentType = request.contentType;
-		uploadRequest.followRedirects = request.followRedirects;
-		uploadRequest.idleTimeout = request.idleTimeout;
-		uploadRequest.manageCookies = request.manageCookies;
+		var uploadRequest = __copyRequest(request);
 		uploadRequest.method = request.method.toUpperCase();
-		uploadRequest.requestHeaders = request.requestHeaders != null ? request.requestHeaders.copy() : [];
-		uploadRequest.userAgent = request.userAgent;
-		uploadRequest.withCredentials = request.withCredentials;
 		__addDefaultHeader(uploadRequest, "Accept", "text/*");
 		__addDefaultHeader(uploadRequest, "Cache-Control", "no-cache");
 
@@ -1533,6 +1529,35 @@ class FileReference extends EventDispatcher
 		saveFileDialog.browse(SAVE, defaultFileName != null ? Path.extension(defaultFileName) : null, defaultFileName);
 	}
 	#end
+
+	// Without what is sent with it, as an upload has data of its own
+	@:noCompletion private function __copyRequest(request:URLRequest):URLRequest
+	{
+		var copy = new URLRequest(request.url);
+		copy.authenticate = request.authenticate;
+		copy.cacheResponse = request.cacheResponse;
+		copy.contentType = request.contentType;
+		copy.followRedirects = request.followRedirects;
+		copy.idleTimeout = request.idleTimeout;
+		copy.manageCookies = request.manageCookies;
+		copy.method = request.method;
+		copy.requestHeaders = request.requestHeaders != null ? request.requestHeaders.copy() : [];
+		copy.useCache = request.useCache;
+		copy.userAgent = request.userAgent;
+		copy.withCredentials = request.withCredentials;
+		return copy;
+	}
+
+	@:noCompletion private function __startDownload(request:URLRequest):Void
+	{
+		__urlLoader = __createDownloadLoader();
+		__urlLoader.dataFormat = BINARY;
+		__urlLoader.addEventListener(Event.OPEN, urlLoader_onOpen);
+		__urlLoader.addEventListener(Event.COMPLETE, urlLoader_download_onComplete);
+		__urlLoader.addEventListener(IOErrorEvent.IO_ERROR, urlLoader_onIOError);
+		__urlLoader.addEventListener(ProgressEvent.PROGRESS, urlLoader_onProgress);
+		__urlLoader.load(request);
+	}
 
 	@:noCompletion private function __createDownloadLoader():URLLoader
 	{
@@ -1835,6 +1860,8 @@ class FileReference extends EventDispatcher
 
 	@:noCompletion private function saveFileDialog_onCancel():Void
 	{
+		__downloadRequest = null;
+
 		#if openfl_pool_events
 		var cancelEvent = Event.__pool.get();
 		cancelEvent.type = Event.CANCEL;
@@ -1888,6 +1915,13 @@ class FileReference extends EventDispatcher
 			if (isSaved) __dispatch(Event.COMPLETE);
 			else
 				__dispatchIOError();
+		}
+		else if (__downloadRequest != null)
+		{
+			// Unless a listener for the choice called cancel()
+			var request = __downloadRequest;
+			__downloadRequest = null;
+			__startDownload(request);
 		}
 	}
 
