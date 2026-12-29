@@ -19,6 +19,7 @@ import openfl.filters.BevelFilter;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BitmapFilterType;
 import openfl.filters.BlurFilter;
+import openfl.filters.BoxBlur;
 import openfl.filters.ConvolutionFilter;
 import openfl.filters.DisplacementMapFilter;
 import openfl.filters.DisplacementMapFilterMode;
@@ -158,10 +159,6 @@ class BitmapData implements IBitmapDrawable
 	#if lime
 	@:noCompletion private static var __tempVector:Vector2 = new Vector2();
 	@:noCompletion private static var __fillRectRectangle:Rectangle = new Rectangle();
-	// How far a blur goes for each pixel of its size, for quality 1 to 15: 1.05, 1.35 and so on as Flash has them, in single precision
-	@:noCompletion private static var __blurReaches:Array<Float> = [
-		0.5, 1.04999995, 1.35000002, 1.54999995, 1.75, 1.89999998, 2, 2.0999999, 2.20000005, 2.29999995, 2.5, 3, 3, 3.5, 3.5
-	];
 	// What the shift register of pixelDissolve() is changed with, for 2 to 30 bits
 	@:noCompletion private static var __dissolveMasks:Array<Int> = [
 		0, 0, 0x3, 0x6, 0xC, 0x14, 0x30, 0x60, 0xB8, 0x110, 0x240, 0x500, 0xCA0, 0x1B00, 0x3500, 0x6000, 0xB400, 0x12000, 0x20400, 0x72000, 0x90000, 0x140000,
@@ -469,7 +466,9 @@ class BitmapData implements IBitmapDrawable
 			return;
 		}
 
-		if (sourceWidth <= 0 || sourceHeight <= 0) return;
+		var changed = area.clone();
+		var isInside = __growFilterRect(changed, filter);
+		if (sourceWidth < 0 || sourceHeight < 0 || changed.isEmpty() || (isInside && area.isEmpty())) return;
 
 		if ((filter is DisplacementMapFilter))
 		{
@@ -479,9 +478,11 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		// what lies around the rect counts for the filter too
-		var left = filter.__leftExtension;
-		var top = filter.__topExtension;
-		var part = new BitmapData(sourceWidth + left + filter.__rightExtension, sourceHeight + top + filter.__bottomExtension, true, 0);
+		var left = Std.int(Math.max(filter.__leftExtension, area.x - changed.x));
+		var top = Std.int(Math.max(filter.__topExtension, area.y - changed.y));
+		var right = Std.int(Math.max(filter.__rightExtension, changed.right - area.right));
+		var bottom = Std.int(Math.max(filter.__bottomExtension, changed.bottom - area.bottom));
+		var part = new BitmapData(sourceWidth + left + right, sourceHeight + top + bottom, true, 0);
 		if (!part.__isValid) return;
 		// only what lies in the source: Lime before 8.4 puts the pixels of a rect that starts outside in the wrong place
 		var inside = new Rectangle(x - left, y - top, part.width, part.height).intersection(sourceBitmapData.rect);
@@ -497,7 +498,16 @@ class BitmapData implements IBitmapDrawable
 
 		if (original != null) result.draw(original);
 
-		var changed = result.getColorBoundsRect(0xFF000000, 0, false).union(new Rectangle(left, top, sourceWidth, sourceHeight));
+		if (isInside)
+		{
+			changed = result.getColorBoundsRect(0xFF000000, 0, false).union(new Rectangle(left, top, sourceWidth, sourceHeight));
+		}
+		else
+		{
+			// Flash writes all of it, also where nothing is drawn
+			changed.offset(left - area.x, top - area.y);
+		}
+
 		copyPixels(result, changed, new Point(Std.int(destPoint.x) - left + changed.x, Std.int(destPoint.y) - top + changed.y));
 		#end
 	}
@@ -1821,84 +1831,10 @@ class BitmapData implements IBitmapDrawable
 		result.__setToPixels(sourceRect);
 		result = result.intersection(rect);
 
-		var left = 0;
-		var top = 0;
-		var right = 0;
-		var bottom = 0;
-		var inside = false;
-
-		if ((filter is BlurFilter))
-		{
-			var blur:BlurFilter = cast filter;
-			left = right = __getBlurReach(blur.blurX, blur.quality, false);
-			top = bottom = __getBlurReach(blur.blurY, blur.quality, false);
-		}
-		else if ((filter is GlowFilter))
-		{
-			var glow:GlowFilter = cast filter;
-			left = right = __getBlurReach(glow.blurX, glow.quality, true);
-			top = bottom = __getBlurReach(glow.blurY, glow.quality, true);
-			inside = glow.inner;
-		}
-		else if ((filter is ConvolutionFilter))
-		{
-			var convolution:ConvolutionFilter = cast filter;
-			left = right = convolution.matrixX >> 1;
-			top = bottom = convolution.matrixY >> 1;
-		}
-		else if ((filter is DisplacementMapFilter))
-		{
-			var displacement:DisplacementMapFilter = cast filter;
-			left = right = displacement.__getReach(displacement.componentX, displacement.scaleX);
-			top = bottom = displacement.__getReach(displacement.componentY, displacement.scaleY);
-			// only the color can come out around the source
-			inside = displacement.mode != DisplacementMapFilterMode.COLOR;
-		}
-		else if ((filter is DropShadowFilter))
-		{
-			var shadow:DropShadowFilter = cast filter;
-			var offset = Point.polar(shadow.distance, shadow.angle * Math.PI / 180);
-			left = right = __getBlurReach(shadow.blurX, shadow.quality, true);
-			top = bottom = __getBlurReach(shadow.blurY, shadow.quality, true);
-			// The shadow moves, and the object stays
-			left = Std.int(Math.max(0, left - __floorOffset(offset.x)));
-			top = Std.int(Math.max(0, top - __floorOffset(offset.y)));
-			right = Std.int(Math.max(0, right + __floorOffset(offset.x)));
-			bottom = Std.int(Math.max(0, bottom + __floorOffset(offset.y)));
-			inside = shadow.inner;
-		}
-		else if ((filter is GradientGlowFilter))
-		{
-			var glow:GradientGlowFilter = cast filter;
-			var offset = Point.polar(glow.distance, glow.angle * Math.PI / 180);
-			left = right = __getBlurReach(glow.blurX, glow.quality, true);
-			top = bottom = __getBlurReach(glow.blurY, glow.quality, true);
-			left = Std.int(Math.max(0, left - __floorOffset(offset.x)));
-			top = Std.int(Math.max(0, top - __floorOffset(offset.y)));
-			right = Std.int(Math.max(0, right + __floorOffset(offset.x)));
-			bottom = Std.int(Math.max(0, bottom + __floorOffset(offset.y)));
-			inside = glow.type == BitmapFilterType.INNER;
-		}
-		else if ((filter is BevelFilter))
-		{
-			var bevel:BevelFilter = cast filter;
-			var offset = Point.polar(bevel.distance, bevel.angle * Math.PI / 180);
-			left = right = __getBlurReach(bevel.blurX, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.x)));
-			top = bottom = __getBlurReach(bevel.blurY, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.y)));
-			inside = bevel.type == BitmapFilterType.INNER;
-		}
-		else if ((filter is GradientBevelFilter))
-		{
-			var bevel:GradientBevelFilter = cast filter;
-			var offset = Point.polar(bevel.distance, bevel.angle * Math.PI / 180);
-			left = right = __getBlurReach(bevel.blurX, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.x)));
-			top = bottom = __getBlurReach(bevel.blurY, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.y)));
-			inside = bevel.type == BitmapFilterType.INNER;
-		}
-
-		result.setTo(result.x - left, result.y - top, result.width + left + right, result.height + top + bottom);
+		var inside = __growFilterRect(result, filter);
 		return inside ? result.intersection(rect) : result;
 	}
+
 
 	/**
 		**BETA**
@@ -3918,13 +3854,96 @@ class BitmapData implements IBitmapDrawable
 		return false;
 	}
 
+	// Adds what the pixels of a rect reach with a filter. Returns whether Flash writes only the rect with it, or another part.
+	@:noCompletion private function __growFilterRect(rectangle:Rectangle, filter:BitmapFilter):Bool
+	{
+		var left = 0;
+		var top = 0;
+		var right = 0;
+		var bottom = 0;
+		var inside = true;
+
+		if ((filter is BlurFilter))
+		{
+			var blur:BlurFilter = cast filter;
+			left = right = __getBlurReach(blur.blurX, blur.quality, false);
+			top = bottom = __getBlurReach(blur.blurY, blur.quality, false);
+			inside = false;
+		}
+		else if ((filter is GlowFilter))
+		{
+			var glow:GlowFilter = cast filter;
+			left = right = __getBlurReach(glow.blurX, glow.quality, true);
+			top = bottom = __getBlurReach(glow.blurY, glow.quality, true);
+			inside = glow.inner;
+		}
+		else if ((filter is ConvolutionFilter))
+		{
+			var convolution:ConvolutionFilter = cast filter;
+			left = right = convolution.matrixX >> 1;
+			top = bottom = convolution.matrixY >> 1;
+			inside = false;
+		}
+		else if ((filter is DisplacementMapFilter))
+		{
+			var displacement:DisplacementMapFilter = cast filter;
+			left = right = displacement.__getReach(displacement.componentX, displacement.scaleX);
+			top = bottom = displacement.__getReach(displacement.componentY, displacement.scaleY);
+			// only the color can come out around the source
+			inside = displacement.mode != DisplacementMapFilterMode.COLOR;
+		}
+		else if ((filter is DropShadowFilter))
+		{
+			var shadow:DropShadowFilter = cast filter;
+			var offset = Point.polar(shadow.distance, shadow.angle * Math.PI / 180);
+			left = right = __getBlurReach(shadow.blurX, shadow.quality, true);
+			top = bottom = __getBlurReach(shadow.blurY, shadow.quality, true);
+			// The shadow moves, and the object stays
+			left = Std.int(Math.max(0, left - __floorOffset(offset.x)));
+			top = Std.int(Math.max(0, top - __floorOffset(offset.y)));
+			right = Std.int(Math.max(0, right + __floorOffset(offset.x)));
+			bottom = Std.int(Math.max(0, bottom + __floorOffset(offset.y)));
+			inside = shadow.inner;
+		}
+		else if ((filter is GradientGlowFilter))
+		{
+			var glow:GradientGlowFilter = cast filter;
+			var offset = Point.polar(glow.distance, glow.angle * Math.PI / 180);
+			left = right = __getBlurReach(glow.blurX, glow.quality, true);
+			top = bottom = __getBlurReach(glow.blurY, glow.quality, true);
+			left = Std.int(Math.max(0, left - __floorOffset(offset.x)));
+			top = Std.int(Math.max(0, top - __floorOffset(offset.y)));
+			right = Std.int(Math.max(0, right + __floorOffset(offset.x)));
+			bottom = Std.int(Math.max(0, bottom + __floorOffset(offset.y)));
+			inside = glow.type == BitmapFilterType.INNER;
+		}
+		else if ((filter is BevelFilter))
+		{
+			var bevel:BevelFilter = cast filter;
+			var offset = Point.polar(bevel.distance, bevel.angle * Math.PI / 180);
+			left = right = __getBlurReach(bevel.blurX, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.x)));
+			top = bottom = __getBlurReach(bevel.blurY, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.y)));
+			inside = bevel.type == BitmapFilterType.INNER;
+		}
+		else if ((filter is GradientBevelFilter))
+		{
+			var bevel:GradientBevelFilter = cast filter;
+			var offset = Point.polar(bevel.distance, bevel.angle * Math.PI / 180);
+			left = right = __getBlurReach(bevel.blurX, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.x)));
+			top = bottom = __getBlurReach(bevel.blurY, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.y)));
+			inside = bevel.type == BitmapFilterType.INNER;
+		}
+
+		rectangle.setTo(rectangle.x - left, rectangle.y - top, rectangle.width + left + right, rectangle.height + top + bottom);
+		return inside;
+	}
+
 	// How far a blur goes, for generateFilterRect(). The filters with a shadow round it in their own way.
 	@:noCompletion private static function __getBlurReach(blur:Float, quality:Int, isShadow:Bool):Int
 	{
 		if (quality <= 0) return 0;
 
-		var reach = Math.max(1, blur) * __blurReaches[quality > 15 ? 14 : quality - 1];
-		return Std.int(isShadow ? Rectangle.__roundEdge(reach + 0.5) : Math.ffloor(reach + 0.75));
+		return isShadow ? Std.int(Rectangle.__roundEdge(BoxBlur.getExactReach(blur, quality) + 0.5)) : BoxBlur.getReach(blur, quality);
 	}
 
 	@:noCompletion private static function __floorOffset(value:Float):Int

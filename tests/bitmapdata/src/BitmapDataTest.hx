@@ -132,6 +132,32 @@ class BitmapDataTest extends Test
 		Assert.isTrue(filterRect.height > 100 && filterRect.height <= 115);
 	}
 
+	public function test_applyFilter_area()
+	{
+		// the area that is written: the rect and what its pixels reach, also where nothing is drawn
+		var source = new BitmapData(40, 40, true, 0);
+		var filters:Array<BitmapFilter> = [
+			new BlurFilter(2, 2, 1), new BlurFilter(5, 5, 3), new BlurFilter(1, 1, 1), new GlowFilter(0xFF, 1, 4, 4, 2, 1),
+			new DropShadowFilter(4, 0, 0, 1, 4, 4, 1, 1), new ConvolutionFilter(3, 3, [0, 0, 0, 0, 1, 0, 0, 0, 0])
+		];
+		var check = function(x:Float, y:Float, width:Float, height:Float, expected:Array<String>)
+		{
+			for (i in 0...filters.length)
+			{
+				var bitmapData = new BitmapData(80, 80, true, 0xFFFFFFFF);
+				bitmapData.applyFilter(source, new Rectangle(x, y, width, height), new Point(30, 30), filters[i]);
+				var changed = bitmapData.getColorBoundsRect(0xFFFFFFFF, 0xFFFFFFFF, false);
+				Assert.equals(expected[i], [changed.x - 30, changed.y - 30, changed.right - 30, changed.bottom - 30].join(" "));
+			}
+		};
+		check(10, 10, 8, 8, ["-1 -1 9 9", "-7 -7 15 15", "-1 -1 9 9", "-2 -2 10 10", "0 -2 14 10", "-1 -1 9 9"]);
+		check(12, 12, 0, 0, ["-1 -1 1 1", "-7 -7 7 7", "-1 -1 1 1", "-2 -2 2 2", "0 -2 6 2", "-1 -1 1 1"]);
+		check(12, 12, 4, 0, ["-1 -1 5 1", "-7 -7 11 7", "-1 -1 5 1", "-2 -2 6 2", "0 -2 10 2", "-1 -1 5 1"]);
+		check(-5, -5, 8, 8, ["-1 -1 9 9", "-7 -7 15 15", "-1 -1 9 9", "-2 -2 10 10", "0 -2 14 10", "-1 -1 9 9"]);
+		check(36, 36, 10, 10, ["-1 -1 11 11", "-7 -7 17 17", "-1 -1 11 11", "-2 -2 12 12", "0 -2 16 12", "-1 -1 11 11"]);
+		check(50, 50, 5, 5, ["-1 -1 6 6", "-7 -7 12 12", "-1 -1 6 6", "-2 -2 7 7", "0 -2 11 7", "-1 -1 6 6"]);
+	}
+
 	public function test_applyFilter_source()
 	{
 		// The source is filtered, not the bitmap that takes the result, and only the filter's result is put into it
