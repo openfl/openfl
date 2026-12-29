@@ -17,8 +17,66 @@ import openfl.Lib;
 import utest.Assert;
 import utest.Test;
 
+@:access(openfl.display.DisplayObject)
 class DisplayObjectTest extends Test
 {
+	#if (!flash && lime && (lime_cairo || (js && html5)))
+	@:access(openfl.display.BitmapData)
+	@:access(openfl.display.CairoRenderer)
+	@:access(openfl.display.CanvasRenderer)
+	public function test_pixelRatioOfCachedBitmap()
+	{
+		// The window can move to a screen that shows each point as more or fewer pixels
+		var draw = function(object:DisplayObject, ratio:Float):BitmapData
+		{
+			var size = Std.int(60 * ratio);
+			var bitmapData = new BitmapData(size, size, true, 0);
+			#if (js && html5)
+			lime._internal.graphics.ImageCanvasUtil.convertToCanvas(bitmapData.image);
+			var renderer = new openfl.display.CanvasRenderer(bitmapData.image.buffer.__srcContext);
+			#else
+			var renderer = new openfl.display.CairoRenderer(new lime.graphics.cairo.Cairo(bitmapData.getSurface()));
+			#end
+			renderer.__pixelRatio = ratio;
+			renderer.__worldTransform = new Matrix(ratio, 0, 0, ratio);
+			#if (js && html5)
+			bitmapData.__drawCanvas(object, renderer);
+			#else
+			bitmapData.__drawCairo(object, renderer);
+			#end
+			return bitmapData;
+		}
+
+		for (kind in ["cacheAsBitmap", "filter"])
+		{
+			for (ratios in [[2.0, 1.0], [1.0, 2.0], [2.0, 2.0]])
+			{
+				var name = kind + " from " + ratios[0] + " to " + ratios[1];
+				var shape = new Shape();
+				shape.graphics.beginFill(0xFF0000);
+				shape.graphics.drawRect(0, 0, 20, 20);
+				if (kind == "filter") shape.filters = [new DropShadowFilter(0, 0, 0, 0, 0, 0)];
+				else shape.cacheAsBitmap = true;
+
+				shape.x = 10;
+				shape.__update(false, true);
+				var first = draw(shape, ratios[0]);
+				Assert.equals(20 * ratios[0], first.getColorBoundsRect(0xFFFFFFFF, 0xFFFF0000).width, name);
+
+				// as after the stage has drawn it
+				shape.__renderDirty = false;
+				shape.x = 30;
+				shape.__update(false, true);
+				var second = draw(shape, ratios[1]);
+				var bounds = second.getColorBoundsRect(0xFFFFFFFF, 0xFFFF0000);
+				Assert.equals(30 * ratios[1], bounds.x, name);
+				Assert.equals(20 * ratios[1], bounds.width, name);
+				Assert.equals(20 * ratios[1], bounds.height, name);
+			}
+		}
+	}
+	#end
+
 	public function test_getBounds()
 	{
 		var sprite = new Sprite();

@@ -555,6 +555,9 @@ class DisplayObjectRenderer extends EventDispatcher
 			var pixelRatio = __pixelRatio;
 			#end
 
+			if (!needRender && displayObject.__cacheBitmapPixelRatio != pixelRatio) needRender = true;
+			displayObject.__cacheBitmapPixelRatio = pixelRatio;
+
 			if (updateTransform || needRender)
 			{
 				rect = Rectangle.__pool.get();
