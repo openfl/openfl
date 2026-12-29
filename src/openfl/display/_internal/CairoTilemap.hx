@@ -90,7 +90,8 @@ class CairoTilemap
 			visible = tile.visible;
 			if (!visible || alpha <= 0) continue;
 
-			if (!alphaEnabled) alpha = 1;
+			// this is about the tiles: the Tilemap keeps its own
+			if (!alphaEnabled) alpha = worldAlpha;
 
 			if (blendModeEnabled)
 			{

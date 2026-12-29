@@ -3,6 +3,10 @@ package;
 import openfl.display.Tile;
 import openfl.display.TileContainer;
 import openfl.display.Tilemap;
+import openfl.display.BitmapData;
+import openfl.display.Sprite;
+import openfl.display.Tileset;
+import openfl.geom.Rectangle;
 import utest.Assert;
 import utest.Test;
 
@@ -175,4 +179,46 @@ class TilemapTest extends Test
 		tilemap.setTiles(container);
 		Assert.same([0, 2, 3], ids(tilemap));
 	}
+
+	#if lime_cffi
+	// The alpha of the red tile that the Tilemap draws in Cairo
+	private function drawAlpha(tileAlphaEnabled:Bool, tileAlpha:Float, inContainer:Bool):Int
+	{
+		var tilemap = new Tilemap(4, 4, new Tileset(new BitmapData(4, 4, true, 0xFFFF0000), [new Rectangle(0, 0, 4, 4)]));
+		tilemap.alpha = 0.5;
+		tilemap.tileAlphaEnabled = tileAlphaEnabled;
+
+		var tile = new Tile();
+		tile.alpha = tileAlpha;
+
+		if (inContainer)
+		{
+			var container = new TileContainer();
+			container.addTile(tile);
+			tilemap.addTile(container);
+		}
+		else
+		{
+			tilemap.addTile(tile);
+		}
+
+		var sprite = new Sprite();
+		sprite.addChild(tilemap);
+		var bitmapData = new BitmapData(4, 4, true, 0);
+		bitmapData.draw(sprite);
+		return bitmapData.getPixel32(1, 1) >>> 24;
+	}
+
+	public function test_alphaOfTheTilemap()
+	{
+		for (inContainer in [false, true])
+		{
+			Assert.floatEquals(128, drawAlpha(true, 1, inContainer), 1);
+			Assert.floatEquals(64, drawAlpha(true, 0.5, inContainer), 1);
+			// this is about the alpha of the tiles alone
+			Assert.floatEquals(128, drawAlpha(false, 1, inContainer), 1);
+			Assert.floatEquals(128, drawAlpha(false, 0.5, inContainer), 1);
+		}
+	}
+	#end
 }
