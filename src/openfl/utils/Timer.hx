@@ -195,7 +195,8 @@ class Timer extends EventDispatcher
 	{
 		__delay = value;
 
-		if (running)
+		// Nothing ticks while the last event is dispatched
+		if (running && __timer != null)
 		{
 			stop();
 			start();
@@ -234,8 +235,9 @@ class Timer extends EventDispatcher
 	@:noCompletion private function timer_onTimer():Void
 	{
 		currentCount++;
+		var isLast = __isComplete();
 
-		if (__isComplete())
+		if (isLast)
 		{
 			__stopTicking();
 			try
@@ -264,10 +266,12 @@ class Timer extends EventDispatcher
 			__dispatch(TimerEvent.TIMER);
 		}
 
-		// As in Flash, it runs until the listeners are through, which may change its count
-		if (__isComplete())
+		// As in Flash, it runs until the listeners are through, which may raise repeatCount. In Flash start() does nothing in the
+		// last of them, and after reset() there is no TIMER_COMPLETE. OpenFL has always begun anew after start(), and has always
+		// dispatched TIMER_COMPLETE.
+		if (__isComplete() || (isLast && (!running || __timer != null)))
 		{
-			stop();
+			if (!isLast || __timer == null) stop();
 			__dispatch(TimerEvent.TIMER_COMPLETE);
 		}
 		else if (running)

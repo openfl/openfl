@@ -235,7 +235,7 @@ Changelog
 - Fixed `URLLoader` not sending `data` that is a `String` or a number with `GET`, not escaping spaces and characters above ASCII in an address, and not setting a `Content-Type` for some data.
 - Fixed `readBytes()`, `writeBytes()`, `writeUTF()`, and `writeUTFBytes()` on `ByteArray` throwing errors of Haxe or of the target instead of `RangeError`, `MemoryError`, and `TypeError`.
 - Fixed the byte order mark at the start of a text not being left out by `readUTF()`, `readUTFBytes()`, and `toString()` on `ByteArray`, and by `URLLoader`.
-- Fixed `Timer` not running any more when its last `TIMER` event is dispatched, so that a listener could not raise `repeatCount` or start it again.
+- Fixed `Timer` not running any more when its last `TIMER` event is dispatched, so that a listener could not raise `repeatCount`.
 - Fixed `willTrigger()` of a `DisplayObject` not asking its parents.
 - Fixed `idleTimeout` on `URLRequest` not being `0` by default. The default time limit is still used until it is set.
 - Fixed `isAccessible()` on `Keyboard` returning `false`.
