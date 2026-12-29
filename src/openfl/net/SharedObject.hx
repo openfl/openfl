@@ -314,6 +314,18 @@ class SharedObject extends EventDispatcher
 	@:noCompletion private static var __sharedObjects:Map<String, SharedObject>;
 
 	/**
+		What `flush()` adds to the name of a file for the copy that it writes
+		first.
+	**/
+	@:noCompletion private static inline var COPY:String = ".saving";
+
+	/**
+		Whether the data is whole in the copy that `flush()` writes first, and
+		may not be in the file.
+	**/
+	@:noCompletion private var __hasCopy:Bool;
+
+	/**
 		Whether something is stored that could not be read: by a program without
 		a class that is in it, while another program had it open, or because it
 		is damaged. It is not for `flush()` to throw away.
@@ -346,6 +358,7 @@ class SharedObject extends EventDispatcher
 		super();
 
 		client = this;
+		__hasCopy = false;
 		__isUnreadable = false;
 		objectEncoding = defaultObjectEncoding;
 	}
@@ -539,7 +552,25 @@ class SharedObject extends EventDispatcher
 				FileSystem.rename(path, __getUnusedName(path, FileSystem.exists));
 			}
 
+			// The file is empty before it is written, so the data is in another
+			// one first, for a program that is stopped or a disk that is full
+			if (!__hasCopy)
+			{
+				try
+				{
+					File.saveBytes(path + COPY, encodedData);
+				}
+				catch (e:Dynamic)
+				{
+					__deleteFile(path + COPY);
+					throw e;
+				}
+				__hasCopy = true;
+			}
+
 			File.saveBytes(path, encodedData);
+			__deleteFile(path + COPY);
+			__hasCopy = false;
 			#end
 			__isUnreadable = false;
 		}
@@ -754,6 +785,7 @@ class SharedObject extends EventDispatcher
 		{
 			var data:Dynamic = null;
 			var isStored = false;
+			var hasCopy = false;
 
 			try
 			{
@@ -794,18 +826,23 @@ class SharedObject extends EventDispatcher
 
 				var path = __getPath(localPath, name);
 
-				if (FileSystem.exists(path))
+				isStored = FileSystem.exists(path);
+				data = __readFile(name, path);
+
+				if (data == null)
 				{
-					isStored = true;
-					data = __decode(name, File.getBytes(path));
+					// The program was stopped as it wrote the file
+					data = __readFile(name, path + COPY);
+					hasCopy = data != null;
 				}
 				#end
 			}
-			// Flash throws the error of a damaged file, and here nothing is read from it
+			// A browser may refuse its storage, which is as if it had nothing
 			catch (e:Dynamic) {}
 
 			var sharedObject = new SharedObject();
 			sharedObject.data = data != null ? data : {};
+			sharedObject.__hasCopy = hasCopy;
 			sharedObject.__isUnreadable = isStored && data == null;
 			sharedObject.__localPath = localPath;
 			sharedObject.__name = name;
@@ -969,6 +1006,31 @@ class SharedObject extends EventDispatcher
 		// other values are not what flush() writes
 		return Type.typeof(data) == TObject ? data : null;
 	}
+
+	#if !(js && html5)
+	@:noCompletion private static function __deleteFile(path:String):Void
+	{
+		try
+		{
+			if (FileSystem.exists(path)) FileSystem.deleteFile(path);
+		}
+		catch (e:Dynamic) {}
+	}
+
+	/**
+		The data in a file, or `null` if there is none that can be read.
+	**/
+	@:noCompletion private static function __readFile(name:String, path:String):Dynamic
+	{
+		try
+		{
+			if (FileSystem.exists(path)) return __decode(name, File.getBytes(path));
+		}
+		// Flash throws the error of a damaged file, and here nothing is read from it
+		catch (e:Dynamic) {}
+		return null;
+	}
+	#end
 
 	/**
 		A name for what could not be read and has to make place for new data.
@@ -1169,11 +1231,10 @@ class SharedObject extends EventDispatcher
 			}
 			#else
 			var path = __getPath(__localPath, __name);
-
-			if (FileSystem.exists(path))
-			{
-				FileSystem.deleteFile(path);
-			}
+			// The copy first, since it stands for a file that is not there
+			__deleteFile(path + COPY);
+			__hasCopy = false;
+			__deleteFile(path);
 			#end
 		}
 		catch (e:Dynamic) {}

@@ -444,6 +444,100 @@ class SharedObjectTest extends Test
 		Assert.equals(1, reopen("so3").data.a);
 	}
 
+	private function __put(name:String, bytes:Bytes):Void
+	{
+		var path = folder.nativePath + "/" + name;
+		if (FileSystem.exists(path)) FileSystem.deleteFile(path);
+		if (bytes != null) File.saveBytes(path, bytes);
+	}
+
+	/**
+		What a program that was stopped while it saved leaves on the disk: the
+		data from before, or the new data, but never none.
+	**/
+	public function test_flush_that_was_stopped()
+	{
+		for (encoding in [ObjectEncoding.HXSF, ObjectEncoding.AMF3])
+		{
+			var files:Array<Bytes> = [];
+			for (value in ["old", "new"])
+			{
+				var sharedObject = reopen("so3");
+				sharedObject.objectEncoding = encoding;
+				sharedObject.data.a = value;
+				sharedObject.flush();
+				Assert.equals("so3.sol", __getNames());
+				files.push(File.getBytes(pathOf("so3")));
+			}
+			var before = files[0];
+			var after = files[1];
+			for (length in [0, 1, after.length >> 1, after.length - 1])
+			{
+				var cut = after.sub(0, length);
+				var states:Array<Array<Dynamic>> = [
+					// file, its copy, and what is read
+					[before, cut, "old"], [before, after, "old"], [cut, after, "new"], [null, after, "new"], [after, after, "new"], [after, null, "new"],
+					[null, cut, null]
+				];
+				for (state in states)
+				{
+					for (action in ["flush", "change", "delete", "clear"])
+					{
+						__put("so3.sol", state[0]);
+						__put("so3.sol.saving", state[1]);
+						var sharedObject = reopen("so3");
+						Assert.equals(state[2], sharedObject.data.a);
+						var expected:Dynamic = state[2];
+						switch (action)
+						{
+							case "change":
+								sharedObject.data.a = expected = "newer";
+							case "delete":
+								Reflect.deleteField(sharedObject.data, "a");
+								expected = null;
+							case "clear":
+								sharedObject.clear();
+								expected = null;
+							default:
+						}
+						Assert.isTrue(sharedObject.flush() == FLUSHED);
+						Assert.equals(expected == null ? "" : "so3.sol", __getNames());
+						Assert.equals(expected, reopen("so3").data.a);
+					}
+				}
+			}
+		}
+	}
+
+	public function test_flush_that_fails()
+	{
+		var sharedObject = reopen("so3");
+		sharedObject.data.a = "old";
+		sharedObject.flush();
+		// no new file can be made, as on a disk that is full
+		FileSystem.createDirectory(pathOf("so3") + ".saving");
+		sharedObject.data.a = "new";
+		Assert.isTrue(sharedObject.flush() == PENDING);
+		Assert.equals("old", reopen("so3").data.a);
+
+		// it works again as soon as one can
+		FileSystem.deleteDirectory(pathOf("so3") + ".saving");
+		Assert.isTrue(sharedObject.flush() == FLUSHED);
+		Assert.equals("so3.sol", __getNames());
+		Assert.equals("new", reopen("so3").data.a);
+
+		// the file itself cannot be written, but its copy can
+		FileSystem.deleteFile(pathOf("so3"));
+		FileSystem.createDirectory(pathOf("so3"));
+		sharedObject.data.a = "newer";
+		Assert.isTrue(sharedObject.flush() == PENDING);
+		Assert.equals("newer", reopen("so3").data.a);
+		FileSystem.deleteDirectory(pathOf("so3"));
+		Assert.isTrue(sharedObject.flush() == FLUSHED);
+		Assert.equals("so3.sol", __getNames());
+		Assert.equals("newer", reopen("so3").data.a);
+	}
+
 	@:access(openfl.net.SharedObject)
 	public function test_exit_saves_the_others()
 	{

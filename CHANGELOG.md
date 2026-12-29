@@ -165,6 +165,7 @@ Changelog
 - Fixed `getLocal()` on `SharedObject` creating a second object when the default path is passed in as `localPath`.
 - Fixed `flush()` on `SharedObject` for data with a `ByteArray`.
 - Fixed `SharedObject` losing data that it cannot read, such as an object of a class that the application does not have any more. `flush()` now keeps the old file beside the new one, with `.unreadable` added to its name.
+- Fixed `SharedObject` losing its data when the application is stopped, or the disk becomes full, while `flush()` writes the file. `flush()` now writes a second file first, with `.saving` added to its name, and deletes it at the end.
 - Fixed `SharedObject` instances not being saved on exit when another one has a value that cannot be saved.
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
