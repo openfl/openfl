@@ -669,6 +669,14 @@ class SQLStatementTest extends SQLTest
 		]);
 	}
 
+	public function test_endian_of_bytes():Void
+	{
+		var result = __query(connection, "select cast(x'00000001' as bytearray) as y");
+		var bytes:ByteArray = cast result.data[0].y;
+		Assert.equals("bigEndian", Std.string(bytes.endian));
+		Assert.equals(1, bytes.readInt());
+	}
+
 	public function test_schema_changes():Void
 	{
 		__checkAll([
