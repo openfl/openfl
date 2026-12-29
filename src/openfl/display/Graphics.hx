@@ -2529,6 +2529,20 @@ import js.html.CanvasRenderingContext2D;
 		__dirty = true;
 	}
 
+	// What was drawn of a shape as a mask is not what is seen of it otherwise
+	@:noCompletion private function __setDrawnAsMask(value:Bool):Void
+	{
+		if (__isDrawnAsMask == value) return;
+
+		__isDrawnAsMask = value;
+		__softwareDirty = true;
+		__hardwareDirty = true;
+		// the commands of the mask may be fit for the hardware where its own are not
+		__isCompatible = null;
+
+		if (!value) __maskCommands = null;
+	}
+
 	@:noCompletion private function set___dirty(value:Bool):Bool
 	{
 		if (value && __owner != null)

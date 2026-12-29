@@ -36,7 +36,7 @@ class Context3DShape
 			renderer.__pushMaskObject(shape);
 			// renderer.filterManager.pushObject (shape);
 
-			Context3DGraphics.setDrawnAsMask(graphics, false);
+			graphics.__setDrawnAsMask(false);
 			var tinted = !Context3DGraphics.isDrawnInHardware(graphics) && renderer.__updateTint(shape);
 			Context3DGraphics.render(graphics, renderer);
 
