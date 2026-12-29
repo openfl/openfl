@@ -3926,9 +3926,6 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	#if lime
 	@:noCompletion private function __onMouseWheel(deltaX:Float, deltaY:Float, deltaMode:MouseWheelMode):Void
 	{
-		var x = __mouseX;
-		var y = __mouseY;
-
 		var stack:Array<DisplayObject> = [];
 		var target:InteractiveObject = null;
 
@@ -3944,8 +3941,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (target == null) target = this;
 		var targetPoint = Point.__pool.get();
-		targetPoint.setTo(x, y);
-		__displayMatrix.__transformInversePoint(targetPoint);
+		// These are on the stage already, whatever its scale
+		targetPoint.setTo(__mouseX, __mouseY);
 		var delta = Std.int(deltaY);
 
 		var event = MouseEvent.__create(MouseEvent.MOUSE_WHEEL, 0, 0, __mouseX, __mouseY, target.__globalToLocal(targetPoint, targetPoint), target, delta);

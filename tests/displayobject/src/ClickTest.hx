@@ -3,6 +3,7 @@ package;
 #if (!flash && lime)
 import lime.ui.KeyCode;
 import lime.ui.KeyModifier;
+import lime.ui.MouseWheelMode;
 import lime.ui.Touch;
 #end
 import openfl.Lib;
@@ -14,6 +15,7 @@ import openfl.display.Stage;
 import openfl.events.Event;
 import openfl.events.KeyboardEvent;
 import openfl.events.MouseEvent;
+import openfl.geom.Matrix;
 import utest.Assert;
 import utest.Test;
 
@@ -335,6 +337,31 @@ class ClickTest extends Test
 		press();
 		// The listener above has moved the focus before
 		Assert.equals("keyDown a, click b", said());
+	}
+
+	// The wheel
+
+	public function test_placeOfTheWheelOnAScaledStage():Void
+	{
+		if (!isSupported()) return done();
+
+		#if (!flash && lime)
+		var said = "";
+		var listener = function(event:MouseEvent)
+		{
+			said += '${event.type} ${Math.round(event.localX)},${Math.round(event.localY)} ${Math.round(event.stageX)},${Math.round(event.stageY)} ';
+		};
+		var matrix = stage.__displayMatrix;
+		stage.__displayMatrix = new Matrix(2, 0, 0, 2, 10, 20);
+		a.x = 5;
+		a.y = 3;
+		for (type in [MouseEvent.MOUSE_DOWN, MouseEvent.MOUSE_WHEEL]) a.addEventListener(type, listener);
+		stage.window.onMouseDown.dispatch(70, 60, 0);
+		stage.window.onMouseWheel.dispatch(0, 1, MouseWheelMode.LINES);
+		stage.window.onMouseUp.dispatch(70, 60, 0);
+		stage.__displayMatrix = matrix;
+		Assert.equals("mouseDown 25,17 30,20 mouseWheel 25,17 30,20 ", said);
+		#end
 	}
 
 	private function types():Array<String>
