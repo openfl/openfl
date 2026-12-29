@@ -254,8 +254,8 @@ import openfl.geom.Rectangle;
 	{
 		#if lime
 		AlphaFilterRenderer.draw(bitmapData.image, sourceBitmapData.image, AlphaFilterRenderer.getRamp(__color, __alpha),
-			__inner ? AlphaFilterRenderer.INNER_GLOW : AlphaFilterRenderer.GLOW, __blurX, __blurY, __quality, __strength, 0, 0,
-			__inner ? AlphaFilterRenderer.INNER : AlphaFilterRenderer.OUTER, __knockout);
+			__inner ? AlphaFilterRenderer.INNER_GLOW : AlphaFilterRenderer.GLOW, __scaleBlur(__blurX), __scaleBlur(__blurY), __quality, __strength, 0,
+			0, __inner ? AlphaFilterRenderer.INNER : AlphaFilterRenderer.OUTER, __knockout);
 
 		return bitmapData;
 		#else
@@ -278,7 +278,7 @@ import openfl.geom.Rectangle;
 		if (blurPass < numBlurPasses)
 		{
 			var shader = __blurAlphaShader;
-			shader.setBlur(blurPass < __horizontalPasses, __quality < 1 ? 0 : blurPass < __horizontalPasses ? blurX : blurY);
+			shader.setBlur(blurPass < __horizontalPasses, __quality < 1 ? 0 : __scaleBlur(blurPass < __horizontalPasses ? __blurX : __blurY));
 			var finalBlurPass = blurPass == (numBlurPasses - 1);
 			// The passes before the last one only use the alpha. Textures have colors multiplied by their alpha
 			var colorAlpha = finalBlurPass ? alpha : 1.0;

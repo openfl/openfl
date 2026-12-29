@@ -403,4 +403,51 @@ class FilterPixelsTest extends Test
 
 		return Math.round(most);
 	}
+
+	#if !flash
+	@:access(openfl.filters.BitmapFilter)
+	public function test_pixelRatio()
+	{
+		// On a stage that is shown larger, AIR gives the very pixels of a filter whose distance is multiplied by that, and
+		// whose blur reaches that much further past each pixel: 1 more than (blur - 1) times that, and 255 at most
+		var create = function(scale:Float):Array<BitmapFilter>
+		{
+			var blur = function(value:Float):Float return (value - 1) * scale + 1;
+			return [
+				new BlurFilter(blur(8), blur(8), 1),
+				new BlurFilter(blur(5), blur(3), 2),
+				new BlurFilter(1, 1, 1),
+				new BlurFilter(blur(200), 1, 1),
+				new GlowFilter(0xFF0000, 1, blur(6), blur(6), 2, 1),
+				new GlowFilter(0xFF0000, 1, blur(6), blur(3), 2, 2, true),
+				new DropShadowFilter(3 * scale, 90, 0, 1, blur(4), blur(4), 1, 1),
+				new DropShadowFilter(4 * scale, 0, 0, 1, 0, 0, 1, 1),
+				new DropShadowFilter(3 * scale, 180, 0, 1, blur(4), blur(4), 1, 1, true),
+				new BevelFilter(4 * scale, 45, 0xFFFFFF, 1, 0, 1, blur(4), blur(4), 1, 1),
+				new BevelFilter(4 * scale, 200, 0xFFFFFF, 1, 0, 1, blur(4), blur(4), 1, 1, "outer"),
+				new GradientGlowFilter(3 * scale, 0, [0xFF0000, 0x00FF00], [0, 1], [0, 255], blur(6), blur(6), 1, 1),
+				new GradientBevelFilter(3 * scale, 90, [0xFF0000, 0, 0x00FF00], [1, 0, 1], [0, 128, 255], blur(4), blur(4), 1, 1)
+			];
+		}
+
+		for (ratio in [0.5, 1.5, 2, 3])
+		{
+			var size = Std.int(48 * ratio);
+			var source = new BitmapData(size, size, true, 0);
+			source.fillRect(new Rectangle(Std.int(16 * ratio), Std.int(16 * ratio), Std.int(16 * ratio), Std.int(16 * ratio)), 0xFF3366CC);
+			var filters = create(1);
+			var scaledFilters = create(ratio);
+
+			for (i in 0...filters.length)
+			{
+				var expected = scaledFilters[i].__applyFilter(new BitmapData(size, size, true, 0), source, source.rect, new Point());
+
+				filters[i].__pixelRatio = ratio;
+				var actual = filters[i].__applyFilter(new BitmapData(size, size, true, 0), source, source.rect, new Point());
+
+				Assert.isTrue(expected.compare(actual) == 0, "filter " + i + " at " + ratio);
+			}
+		}
+	}
+	#end
 }

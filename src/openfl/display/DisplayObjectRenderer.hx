@@ -555,6 +555,12 @@ class DisplayObjectRenderer extends EventDispatcher
 			var pixelRatio = __pixelRatio;
 			#end
 
+			// How many pixels of the bitmap are one of a filter: BitmapData.draw() makes it with the pixels that it draws
+			var filterRatio = (__cacheBitmapsAtDrawScale && !in3D && displayObject.__cacheAsBitmapMatrix == null) ? 1 : pixelRatio;
+
+			if (!needRender && displayObject.__cacheBitmapPixelRatio != pixelRatio) needRender = true;
+			displayObject.__cacheBitmapPixelRatio = pixelRatio;
+
 			if (updateTransform || needRender)
 			{
 				rect = Rectangle.__pool.get();
@@ -924,7 +930,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						for (filter in displayObject.__filters)
 						{
 							filter.__filledRect = area;
-							filter.__pixelRatio = pixelRatio;
+							filter.__pixelRatio = filterRatio;
 
 							if (filter.__preserveObject)
 							{
@@ -1067,7 +1073,7 @@ class DisplayObjectRenderer extends EventDispatcher
 							}
 
 							filter.__filledRect = area;
-							filter.__pixelRatio = pixelRatio;
+							filter.__pixelRatio = filterRatio;
 							lastBitmap = filter.__applyFilter(bitmap2, bitmap, bitmap.rect, destPoint);
 							filter.__filledRect = null;
 							filter.__pixelRatio = 1;

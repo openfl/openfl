@@ -290,7 +290,8 @@ import openfl.geom.Rectangle;
 	{
 		#if lime
 		AlphaFilterRenderer.draw(bitmapData.image, sourceBitmapData.image, AlphaFilterRenderer.getRamp(__color, __alpha),
-			__inner ? AlphaFilterRenderer.INNER_GLOW : AlphaFilterRenderer.GLOW, __blurX, __blurY, __quality, __strength, __offsetX, __offsetY,
+			__inner ? AlphaFilterRenderer.INNER_GLOW : AlphaFilterRenderer.GLOW, __scaleBlur(__blurX), __scaleBlur(__blurY), __quality, __strength,
+			__offsetX * __pixelRatio, __offsetY * __pixelRatio,
 			__inner ? AlphaFilterRenderer.INNER : AlphaFilterRenderer.OUTER, __knockout, __hideObject);
 
 		return bitmapData;
@@ -314,7 +315,7 @@ import openfl.geom.Rectangle;
 		if (blurPass < numBlurPasses)
 		{
 			var shader = GlowFilter.__blurAlphaShader;
-			shader.setBlur(blurPass < __horizontalPasses, __quality < 1 ? 0 : blurPass < __horizontalPasses ? blurX : blurY);
+			shader.setBlur(blurPass < __horizontalPasses, __quality < 1 ? 0 : __scaleBlur(blurPass < __horizontalPasses ? __blurX : __blurY));
 			var finalBlurPass = blurPass == (numBlurPasses - 1);
 			// The passes before the last one only use the alpha. Textures have colors multiplied by their alpha
 			var colorAlpha = finalBlurPass ? alpha : 1.0;
@@ -331,14 +332,14 @@ import openfl.geom.Rectangle;
 			{
 				var shader = GlowFilter.__innerCombineKnockoutShader;
 				shader.sourceBitmap.input = sourceBitmapData;
-				shader.offset.value[0] = __offsetX;
-				shader.offset.value[1] = __offsetY;
+				shader.offset.value[0] = __offsetX * __pixelRatio;
+				shader.offset.value[1] = __offsetY * __pixelRatio;
 				return shader;
 			}
 			var shader = GlowFilter.__innerCombineShader;
 			shader.sourceBitmap.input = sourceBitmapData;
-			shader.offset.value[0] = __offsetX;
-			shader.offset.value[1] = __offsetY;
+			shader.offset.value[0] = __offsetX * __pixelRatio;
+			shader.offset.value[1] = __offsetY * __pixelRatio;
 			return shader;
 		}
 		else
@@ -347,22 +348,22 @@ import openfl.geom.Rectangle;
 			{
 				var shader = GlowFilter.__combineKnockoutShader;
 				shader.sourceBitmap.input = sourceBitmapData;
-				shader.offset.value[0] = __offsetX;
-				shader.offset.value[1] = __offsetY;
+				shader.offset.value[0] = __offsetX * __pixelRatio;
+				shader.offset.value[1] = __offsetY * __pixelRatio;
 				return shader;
 			}
 			else if (__hideObject)
 			{
 				var shader = __hideShader;
 				shader.sourceBitmap.input = sourceBitmapData;
-				shader.offset.value[0] = __offsetX;
-				shader.offset.value[1] = __offsetY;
+				shader.offset.value[0] = __offsetX * __pixelRatio;
+				shader.offset.value[1] = __offsetY * __pixelRatio;
 				return shader;
 			}
 			var shader = GlowFilter.__combineShader;
 			shader.sourceBitmap.input = sourceBitmapData;
-			shader.offset.value[0] = __offsetX;
-			shader.offset.value[1] = __offsetY;
+			shader.offset.value[0] = __offsetX * __pixelRatio;
+			shader.offset.value[1] = __offsetY * __pixelRatio;
 			return shader;
 		}
 		#else

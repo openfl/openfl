@@ -73,6 +73,13 @@ class BitmapFilter
 		return value < 0 ? 0 : value > 255 ? 255 : value;
 	}
 
+	// A blur for a stage that is shown larger. In Flash it is how far the blur reaches past each pixel that grows then, so
+	// that a blur of 1 is still none, and it is limited as it always is.
+	@:noCompletion private inline function __scaleBlur(blur:Float):Float
+	{
+		return __pixelRatio == 1 ? blur : __limitBlur((blur - 1) * __pixelRatio + 1);
+	}
+
 	@:noCompletion private static inline function __limit(value:Float, most:Float):Float
 	{
 		return value > 0 ? (value > most ? most : value) : 0;
