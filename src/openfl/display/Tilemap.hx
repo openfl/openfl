@@ -415,7 +415,7 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 		var px = point.x;
 		var py = point.y;
 
-		if (px > 0 && py > 0 && px <= __width && py <= __height)
+		if (px > 0 && py >= 0 && px <= __width && py < __height)
 		{
 			if (stack != null && !interactiveOnly)
 			{

@@ -176,7 +176,7 @@ class Bitmap extends DisplayObject
 		var px = point.x;
 		var py = point.y;
 
-		if (px > 0 && py > 0 && px <= __bitmapData.width && py <= __bitmapData.height)
+		if (px > 0 && py >= 0 && px <= __bitmapData.width && py < __bitmapData.height)
 		{
 			if (__hasClippingScrollRect() && !__scrollRect.contains(px, py))
 			{
@@ -205,7 +205,7 @@ class Bitmap extends DisplayObject
 		var px = point.x;
 		var py = point.y;
 
-		if (px > 0 && py > 0 && px <= __bitmapData.width && py <= __bitmapData.height)
+		if (px > 0 && py >= 0 && px <= __bitmapData.width && py < __bitmapData.height)
 		{
 			return true;
 		}

@@ -2407,7 +2407,7 @@ class TextField extends InteractiveObject
 		var px = point.x;
 		var py = point.y;
 
-		if (__textEngine.bounds.contains(px, py))
+		if (__isInBox(px, py))
 		{
 			if (stack != null && (!interactiveOnly || mouseEnabled))
 			{
@@ -2430,12 +2430,19 @@ class TextField extends InteractiveObject
 		var px = point.x;
 		var py = point.y;
 
-		if (__textEngine.bounds.contains(px, py))
+		if (__isInBox(px, py))
 		{
 			return true;
 		}
 
 		return false;
+	}
+
+	// All four edges are in, as in Flash
+	@:noCompletion private function __isInBox(x:Float, y:Float):Bool
+	{
+		var box = __textEngine.bounds;
+		return x >= box.x && x <= box.right && y >= box.y && y <= box.bottom;
 	}
 
 	// Whether the unit of the text at the index goes with the one before it

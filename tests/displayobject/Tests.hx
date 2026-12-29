@@ -19,6 +19,7 @@ class Tests
 		runner.addCase(new DrawCommandTest());
 		#end
 		runner.addCase(new FocusEventTest());
+		runner.addCase(new HitTestPointTest());
 		runner.addCase(new InteractiveObjectTest());
 		#if (haxe4 && !(flash || html5))
 		runner.addCase(new MacroTest());
