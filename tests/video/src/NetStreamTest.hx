@@ -888,6 +888,59 @@ class NetStreamTest extends Test
 		});
 	}
 
+	#if !flash
+	@:timeout(60000)
+	public function test_play_seekToEnd(async:Async):Void
+	{
+		var duration = 0.0;
+		stream.client = {onMetaData: function(value) duration = value.duration};
+		var file = createFile();
+		stream.play(file);
+
+		wait(function() return stream.time > 0.1, function()
+		{
+			codes = [];
+			stream.seek(duration);
+			wait(function() return has("NetStream.Buffer.Empty"), function()
+			{
+				Assert.isTrue(has("NetStream.Play.Stop"));
+				Assert.isFalse(has("NetStream.Seek.InvalidTime"));
+
+				// It does not begin again
+				wait(function() return stream.time < duration - 0.1, function()
+				{
+					Assert.floatEquals(duration, stream.time, 0.01);
+
+					// Nor when it was paused, or is at its end already
+					stream.pause();
+					stream.seek(duration);
+					codes = [];
+					stream.resume();
+					wait(function() return stream.time < duration - 0.1, function()
+					{
+						Assert.floatEquals(duration, stream.time, 0.01);
+						Assert.isTrue(has("NetStream.Play.Stop"));
+
+						// What stops the stream may close it
+						stream.play(file);
+						wait(function() return stream.time > 0.1, function()
+						{
+							stream.addEventListener(NetStatusEvent.NET_STATUS, function(event) if (event.info.code == "NetStream.Play.Stop") stream.close());
+							codes = [];
+							stream.seek(duration);
+							wait(function() return has("NetStream.Play.Stop"), function()
+							{
+								Assert.equals("NetStream.Play.Stop", codes[codes.length - 1]);
+								async.done();
+							});
+						});
+					}, 0.5);
+				}, 0.5);
+			});
+		});
+	}
+	#end
+
 	@:timeout(60000)
 	public function test_play_again(async:Async):Void
 	{

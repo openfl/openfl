@@ -195,6 +195,7 @@ Changelog
 - Fixed `setChildIndex()` on `DisplayObjectContainer` not drawing the new order until something else changes.
 - Fixed the default of `bubbles` in the constructors of `KeyboardEvent` and `FocusEvent`, which is `true` in Flash, and of `IOErrorEvent` and `GameInputEvent`, where it is `false`.
 - Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
+- Fixed `seek()` on `NetStream` to the end of a file on native targets, which played it from its start again, or threw an error when a listener closed the stream. The `duration` from `onMetaData` is always accepted.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.

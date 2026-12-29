@@ -228,6 +228,125 @@ class StreamPlayerTest extends Test
 		Assert.equals("SeekStart.Notify Seek.Failed", news());
 	}
 
+	public function test_fileSeekToEnd():Void
+	{
+		source.endsAtOnce = true;
+		var player = createPlayer(source);
+		source.hasFrame = true;
+		player.__update();
+		player.__update();
+		news();
+		source.takeLog();
+
+		// It ends, and stays at its end
+		player.seek(2);
+		Assert.equals("SeekStart.Notify Play.Stop Buffer.Empty", news());
+		Assert.equals("seek 2000", source.takeLog());
+		Assert.equals(2, stream.time);
+		Assert.equals(0, stream.bufferLength);
+		source.onSeek.dispatch();
+		player.__update();
+		Assert.equals("Seek.Notify", news());
+		player.resume();
+		Assert.equals("", source.takeLog());
+		Assert.equals("Unpause.Notify", news());
+
+		// Once more, when it does not play any longer
+		player.seek(2);
+		Assert.equals("seek 2000", source.takeLog());
+		Assert.equals(2000, source.at);
+		news();
+
+		// Back from there it plays, but not when it could not go back
+		source.error = 2000;
+		player.seek(0);
+		Assert.equals("SeekStart.Notify Seek.Failed", news());
+		player.resume();
+		Assert.equals("seek 0", source.takeLog());
+		source.error = 0;
+		player.seek(1.999);
+		Assert.equals("seek 1999, play", source.takeLog());
+	}
+
+	public function test_fileSeekToEndPaused():Void
+	{
+		source.endsAtOnce = true;
+		var player = createPlayer(source);
+		player.__update();
+		news();
+		source.takeLog();
+
+		player.pause();
+		player.seek(2);
+		Assert.equals("Pause.Notify SeekStart.Notify", news());
+		player.resume();
+		Assert.equals("Unpause.Notify Play.Stop Buffer.Empty", news());
+		Assert.equals("pause, seek 2000", source.takeLog());
+		Assert.equals(2000, source.at);
+
+		// Closed by who is told that it plays on
+		player.pause();
+		player.seek(1);
+		source.takeLog();
+		closeAt("Unpause.Notify");
+		player.resume();
+		Assert.equals("dispose", source.takeLog());
+	}
+
+	public function test_fileSeekToEndWithListeners():Void
+	{
+		// Closing the stream when it stops is what many programs do
+		source.endsAtOnce = true;
+		var player = createPlayer(source);
+		player.__update();
+		news();
+		closeAt("Play.Stop");
+		player.seek(2);
+		Assert.equals("SeekStart.Notify Play.Stop", news());
+		Assert.isTrue(source.isDisposed);
+
+		// Or playing it again
+		setup();
+		source.endsAtOnce = true;
+		player = createPlayer(source);
+		player.__update();
+		news();
+		source.takeLog();
+		stream.addEventListener(NetStatusEvent.NET_STATUS, function(event) if (event.info.code == "NetStream.Play.Stop") stream.seek(0));
+		player.seek(2);
+		Assert.equals("SeekStart.Notify Play.Stop SeekStart.Notify Buffer.Empty", news());
+		Assert.equals("seek 2000, seek 0, play", source.takeLog());
+		Assert.equals(0, source.at);
+		player.resume();
+		Assert.equals("play", source.takeLog());
+	}
+
+	public function test_fileSeekToDuration():Void
+	{
+		// 2.007 * 1000 is a little more than 2007, and 1.001 * 1000 a little less than 1001
+		for (length in [1001, 2007, 4014, 8028])
+		{
+			setup();
+			var duration = 0.0;
+			stream.client = {onMetaData: function(value) duration = value.duration};
+			source.duration = length;
+			var player = createPlayer(source);
+			player.pause();
+			player.__update();
+			news();
+			player.seek(duration);
+			Assert.equals("SeekStart.Notify", news());
+			Assert.equals(length, source.at);
+			player.seek((length + 1) / 1000);
+			Assert.equals("SeekStart.Notify Seek.InvalidTime", news());
+			player.seek(1e12);
+			Assert.equals("SeekStart.Notify Seek.InvalidTime", news());
+			player.seek(Math.POSITIVE_INFINITY);
+			Assert.equals("SeekStart.Notify Seek.InvalidTime", news());
+			Assert.equals(length, source.at);
+		}
+	}
+
 	public function test_fileBuffering():Void
 	{
 		var player = createPlayer(source);
@@ -1145,11 +1264,15 @@ private class FakeSource extends VideoSource
 	public var dropped:Int = 0;
 	public var duration:Int = 2000;
 
+	// Whether a seek to the end is over at once while it plays, as in Lime when nothing is left to decode
+	public var endsAtOnce:Bool = false;
+
 	// How far a seek misses
 	public var error:Int = 0;
 	public var frameWidth:Int = 1;
 	public var hasFrame:Bool = false;
 	public var isDisposed:Bool = false;
+	public var isPlaying:Bool = false;
 	public var isVideo:Bool = true;
 	public var onRead:Void->Void;
 	public var rateOfFrames:Float = 15;
@@ -1182,11 +1305,15 @@ private class FakeSource extends VideoSource
 	public override function pause():Void
 	{
 		log.push("pause");
+		isPlaying = false;
 	}
 
 	public override function play():Void
 	{
 		log.push("play");
+		// Lime begins again at the end
+		if (!isPlaying && duration > 0 && at >= duration) at = 0;
+		isPlaying = true;
 	}
 
 	public override function readFrame(frame:VideoFrame):Bool
@@ -1219,7 +1346,13 @@ private class FakeSource extends VideoSource
 	private override function set_currentTime(value:Int):Int
 	{
 		log.push("seek " + value);
-		return at = value + error;
+		at = value + error;
+		if (endsAtOnce && isPlaying && at >= duration)
+		{
+			isPlaying = false;
+			onComplete.dispatch();
+		}
+		return value;
 	}
 
 	private override function get_droppedFrames():Int
@@ -1255,6 +1388,11 @@ private class FakeSource extends VideoSource
 	private override function set_pan(value:Float):Float
 	{
 		return side = value;
+	}
+
+	private override function get_playing():Bool
+	{
+		return isPlaying;
 	}
 
 	private override function set_rate(value:Float):Float
