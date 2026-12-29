@@ -228,6 +228,62 @@ class GraphicsDrawTest extends Test
 	}
 	#end
 
+	public function test_gradientWithoutNumbers()
+	{
+		for (type in [GradientType.LINEAR, GradientType.RADIAL])
+		{
+			for (spreadMethod in [SpreadMethod.PAD, SpreadMethod.REFLECT, SpreadMethod.REPEAT])
+			{
+				var shape = new Shape();
+				shape.graphics.beginGradientFill(type, [0xFF0000, 0x0000FF], [1, 1], [0, 255], new Matrix(Math.NaN, 0, 0, 1, 0, 0), spreadMethod);
+				shape.graphics.drawRect(0, 0, 20, 20);
+				shape.graphics.endFill();
+				shape.graphics.beginFill(0x00FF00);
+				shape.graphics.drawRect(20, 0, 20, 20);
+
+				var bitmapData = new BitmapData(40, 20, true, 0);
+				bitmapData.draw(shape);
+				// what comes after it is drawn all the same
+				Assert.equals("FF00FF00", StringTools.hex(bitmapData.getPixel32(30, 10), 8));
+			}
+		}
+
+		var red = new BitmapData(10, 10, false, 0xFF0000);
+		for (value in [Math.NaN, Math.POSITIVE_INFINITY])
+		{
+			var shape = new Shape();
+			shape.graphics.beginBitmapFill(red, new Matrix(1, 0, 0, 1, value, 0));
+			shape.graphics.drawRect(0, 0, 20, 20);
+			shape.graphics.endFill();
+			shape.graphics.beginFill(0x00FF00);
+			shape.graphics.drawRect(20, 0, 20, 20);
+
+			var bitmapData = new BitmapData(40, 20, true, 0);
+			bitmapData.draw(shape);
+			Assert.equals("FFFF0000", StringTools.hex(bitmapData.getPixel32(10, 10), 8));
+			Assert.equals("FF00FF00", StringTools.hex(bitmapData.getPixel32(30, 10), 8));
+		}
+	}
+
+	public function test_matrixIsCopied()
+	{
+		// a program may use one matrix for all of its fills
+		var matrix = new Matrix();
+		var shape = new Shape();
+		matrix.createGradientBox(20, 20);
+		shape.graphics.beginGradientFill(LINEAR, [0xFF0000, 0xFF0000, 0x0000FF, 0x0000FF], [1, 1, 1, 1], [0, 127, 128, 255], matrix);
+		shape.graphics.drawRect(0, 0, 20, 20);
+		shape.graphics.endFill();
+		matrix.createGradientBox(20, 20, 0, 20, 0);
+		shape.graphics.beginGradientFill(LINEAR, [0xFF0000, 0xFF0000, 0x0000FF, 0x0000FF], [1, 1, 1, 1], [0, 127, 128, 255], matrix);
+		shape.graphics.drawRect(20, 0, 20, 20);
+		shape.graphics.endFill();
+
+		var bitmapData = new BitmapData(40, 20, false, 0xFFFFFF);
+		bitmapData.draw(shape);
+		Assert.same([0xFF0000, 0x0000FF, 0xFF0000, 0x0000FF], [for (x in [4, 16, 24, 36]) bitmapData.getPixel(x, 10)]);
+	}
+
 	public function test_alphaOfEachFill()
 	{
 		var shape = new Shape();

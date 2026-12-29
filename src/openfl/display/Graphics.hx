@@ -212,7 +212,7 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function beginBitmapFill(bitmap:BitmapData, matrix:Matrix = null, repeat:Bool = true, smooth:Bool = false):Void
 	{
-		__commands.beginBitmapFill(bitmap, matrix != null ? matrix.clone() : null, repeat, smooth);
+		__commands.beginBitmapFill(bitmap, __copyMatrix(matrix), repeat, smooth);
 
 		__visible = true;
 	}
@@ -360,7 +360,7 @@ import js.html.CanvasRenderingContext2D;
 
 		if (alphas.length < colors.length || ratios.length < colors.length) return;
 
-		__commands.beginGradientFill(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio);
+		__commands.beginGradientFill(type, colors, alphas, ratios, __copyMatrix(matrix), spreadMethod, interpolationMethod, focalPointRatio);
 
 		for (alpha in alphas)
 		{
@@ -1268,7 +1268,7 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function lineBitmapStyle(bitmap:BitmapData, matrix:Matrix = null, repeat:Bool = true, smooth:Bool = false):Void
 	{
-		__commands.lineBitmapStyle(bitmap, matrix != null ? matrix.clone() : null, repeat, smooth);
+		__commands.lineBitmapStyle(bitmap, __copyMatrix(matrix), repeat, smooth);
 	}
 
 	/**
@@ -1368,7 +1368,7 @@ import js.html.CanvasRenderingContext2D;
 				ratios.push(Math.ceil((i / (colors.length - 1)) * 255));
 			}
 		}
-		__commands.lineGradientStyle(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio);
+		__commands.lineGradientStyle(type, colors, alphas, ratios, __copyMatrix(matrix), spreadMethod, interpolationMethod, focalPointRatio);
 	}
 
 	/**
@@ -2508,6 +2508,17 @@ import js.html.CanvasRenderingContext2D;
 			__renderBounds.setTo(x, y, width, height);
 			__dirty = true;
 		}
+	}
+
+	// A copy, as the program may go on with the matrix. What is not a number in it counts as 0, as in Flash: with it,
+	// Cairo and a browser would stop to draw, also what comes after the fill
+	@:noCompletion private static function __copyMatrix(matrix:Matrix):Matrix
+	{
+		if (matrix == null) return null;
+
+		inline function toFinite(value:Float):Float return Math.isFinite(value) ? value : 0;
+
+		return new Matrix(toFinite(matrix.a), toFinite(matrix.b), toFinite(matrix.c), toFinite(matrix.d), toFinite(matrix.tx), toFinite(matrix.ty));
 	}
 
 	// How many pixels wide a line is on the screen. As in Flash, that is the same in all directions when the shape is
