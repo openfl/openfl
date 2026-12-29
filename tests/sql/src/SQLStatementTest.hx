@@ -1199,6 +1199,17 @@ class SQLStatementTest extends SQLTest
 		}
 	}
 
+	public function test_constraints_of_unknown_columns():Void
+	{
+		__checkAll([
+			["create table s(a, primary key(b))", "SQLError 3115 2409 table 's' has no column named 'b' [s, b]"],
+			["create table s(a, constraint c unique(a, nosuch))", "SQLError 3115 2409 table 's' has no column named 'nosuch' [s, nosuch]"],
+			["create temp table if not exists \"s t\"(a, unique(b))", "SQLError 3115 2409 table 's t' has no column named 'b' [s t, b]"],
+			["create table s as select b", "SQLError 3115 2036 no such column: 'b' [b]"],
+			["create table s(a, primary key(a), unique(a))", "null 0 0"]
+		]);
+	}
+
 	public function test_first_statement_of_text():Void
 	{
 		__run(connection, "create table c3(n integer)");

@@ -312,12 +312,25 @@ package openfl.data._internal;
 	}
 
 	/**
-		The table of a `CREATE INDEX` statement, or `null` for another one.
+		The table whose index, primary key or unique columns are to have the
+		column, or `null` if the statement makes none with it.
 	**/
-	public function getIndexedTable():String
+	public function getIndexedTable(column:String):String
 	{
-		if (kind != "CREATE" || !(__is(1, "INDEX") || __is(2, "INDEX"))) return null;
-		return tokens[__find("ON", 0) + 1].getName();
+		if (kind != "CREATE") return null;
+		if (__is(1, "INDEX") || __is(2, "INDEX")) return tokens[__find("ON", 0) + 1].getName();
+		if (!(__is(1, "TABLE") || __is(2, "TABLE")) || __find("SELECT", 0) != -1) return null;
+		var open = __find("(", 0);
+		for (part in __split(open + 1, __findClose(open)))
+		{
+			var start = tokens[part.start].word == "CONSTRAINT" ? part.start + 2 : part.start;
+			if (!__is(start, "PRIMARY") && !__is(start, "UNIQUE")) continue;
+			for (i in start...part.end)
+			{
+				if (tokens[i].depth > tokens[start].depth && tokens[i].getName() == column) return tokens[open - 1].getName();
+			}
+		}
+		return null;
 	}
 
 	/**

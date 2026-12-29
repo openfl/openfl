@@ -1328,7 +1328,7 @@ private typedef NativeResultSet = Dynamic;
 				throw SQLFailure.create("near '" + text.getLastText() + "': syntax error", 2003, [text.getLastText()]);
 			}
 			var column = ~/^no such column: (.*)$/;
-			var table = column.match(message) ? text.getIndexedTable() : null;
+			var table = column.match(message) ? text.getIndexedTable(column.matched(1)) : null;
 			if (table != null)
 			{
 				throw SQLFailure.create("table '" + table + "' has no column named '" + column.matched(1) + "'", 2409, [table, column.matched(1)]);
