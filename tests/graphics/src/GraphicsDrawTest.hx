@@ -2,17 +2,22 @@ package;
 
 import openfl.display.BitmapData;
 import openfl.display.CapsStyle;
+import openfl.display.DisplayObject;
 import openfl.display.GradientType;
 import openfl.display.JointStyle;
 import openfl.display.LineScaleMode;
 import openfl.display.Shape;
+import openfl.display.SimpleButton;
 import openfl.display.SpreadMethod;
 import openfl.display.Sprite;
 import openfl.display.TriangleCulling;
 #if !flash
 import openfl.display._internal.GraphicsTint;
 #end
+import openfl.filters.BitmapFilter;
 import openfl.filters.ColorMatrixFilter;
+import openfl.filters.DropShadowFilter;
+import openfl.filters.GlowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
@@ -492,5 +497,88 @@ class GraphicsDrawTest extends Test
 		shape.transform.colorTransform = new ColorTransform(1, 0.5, 0);
 
 		assertColor("filtered, then tinted", 0x643200, drawOnBlue(shape).getPixel(15, 15));
+	}
+
+	// How many pixels of a column or a row through (50, 50) a line covers
+	private static function measureLine(scaleMode:LineScaleMode, isUpright:Bool, matrix:Matrix):Float
+	{
+		var shape = new Shape();
+		shape.graphics.lineStyle(10, 0, 1, false, scaleMode, CapsStyle.NONE);
+		shape.graphics.moveTo(isUpright ? 0 : -30, isUpright ? -30 : 0);
+		shape.graphics.lineTo(isUpright ? 0 : 30, isUpright ? 30 : 0);
+
+		var bitmapData = new BitmapData(100, 100, false, 0xFFFFFF);
+		bitmapData.draw(shape, matrix);
+		var covered = 0.0;
+		for (i in 0...100) covered += 255 - (bitmapData.getPixel(isUpright ? i : 50, isUpright ? 50 : i) & 0xFF);
+		return covered / 255;
+	}
+
+	private static function assertWidth(expected:Float, scaleMode:LineScaleMode, isUpright:Bool, matrix:Matrix, ?pos:haxe.PosInfos):Void
+	{
+		var width = measureLine(scaleMode, isUpright, matrix);
+		Assert.isTrue(Math.abs(width - expected) <= 0.6, scaleMode + " " + matrix + ": " + width + " for " + expected, pos);
+	}
+
+	public function test_lineOfSkewedShape()
+	{
+		// thickness * Math.sqrt(((a + c) * (a + c) + (b + d) * (b + d)) / 2), the same in all directions on the screen
+		assertWidth(15.8, NORMAL, false, new Matrix(1, 0, 1, 1, 50, 50));
+		assertWidth(7.1, NORMAL, false, new Matrix(1, 0, -1, 1, 50, 50));
+		assertWidth(22.4, NORMAL, false, new Matrix(1, 0, 2, 1, 50, 50));
+		assertWidth(29.2, NORMAL, false, new Matrix(2, 0, 2, 1, 50, 50));
+		assertWidth(14.1, NORMAL, false, new Matrix(1, 0.5, 0, 1, 50, 50));
+		// a line at 45 degrees covers more of a row than it is wide
+		assertWidth(22.4, NORMAL, true, new Matrix(1, 0, 1, 1, 50, 50));
+		assertWidth(10, NORMAL, true, new Matrix(1, 0, -1, 1, 50, 50));
+		assertWidth(10, NONE, false, new Matrix(2, 0, 2, 1, 50, 50));
+
+		// and as before without a skew
+		assertWidth(10, NORMAL, false, new Matrix(1, 0, 0, 1, 50, 50));
+		assertWidth(15.8, NORMAL, false, new Matrix(2, 0, 0, 1, 50, 50));
+		assertWidth(20, NORMAL, false, new Matrix(1, 1, -1, 1, 50, 50));
+	}
+
+	public function test_lineScaledInOneDirection()
+	{
+		// b + d of the matrix counts for HORIZONTAL, and a + c for VERTICAL
+		assertWidth(10, HORIZONTAL, false, new Matrix(2, 0, 0, 1, 50, 50));
+		assertWidth(20, VERTICAL, false, new Matrix(2, 0, 0, 1, 50, 50));
+		assertWidth(10, HORIZONTAL, false, new Matrix(1, 0, 1, 1, 50, 50));
+		assertWidth(20, HORIZONTAL, false, new Matrix(1, 0, 2, 2, 50, 50));
+		assertWidth(20, VERTICAL, false, new Matrix(1, 0, 1, 1, 50, 50));
+		assertWidth(30, VERTICAL, false, new Matrix(1, 0, 2, 2, 50, 50));
+
+		// a quarter turn: HORIZONTAL is as thick as before, and VERTICAL has only the least width
+		for (scaleMode in [HORIZONTAL, VERTICAL])
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(10, 0, 1, false, scaleMode, CapsStyle.NONE);
+			shape.graphics.moveTo(-30, 0);
+			shape.graphics.lineTo(30, 0);
+			var bitmapData = new BitmapData(100, 100, false, 0xFFFFFF);
+			bitmapData.draw(shape, new Matrix(0, 1, -1, 0, 50, 50));
+			Assert.equals(scaleMode == HORIZONTAL ? 10 : 1, bitmapData.getColorBoundsRect(0xFFFFFF, 0xFFFFFF, false).width);
+		}
+	}
+
+	public function test_lineOfSkewedShapeIsNotCut()
+	{
+		// the edges in AIR 32, give or take what is hardly seen of how they are smoothed
+		function check(expected:Array<Int>, matrix:Matrix)
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(10, 0);
+			shape.graphics.drawRect(0, 0, 20, 20);
+			var bitmapData = new BitmapData(120, 120, false, 0xFFFFFF);
+			bitmapData.draw(shape, matrix);
+			var rect = bitmapData.getColorBoundsRect(0xFFFFFF, 0xFFFFFF, false);
+			var edges = [rect.x, rect.y, rect.right, rect.bottom];
+			for (i in 0...4) Assert.isTrue(Math.abs(edges[i] - expected[i]) <= 2, matrix + ": " + edges + " for " + expected);
+		}
+
+		check([42, 42, 98, 78], new Matrix(1, 0, 1, 1, 50, 50));
+		check([26, 46, 74, 74], new Matrix(1, 0, -1, 1, 50, 50));
+		check([42, 42, 88, 88], new Matrix(1, 0.5, 0.5, 1, 50, 50));
 	}
 }

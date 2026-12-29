@@ -108,6 +108,12 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __strokePadding:Float;
 	// how far the widest line reaches from its middle, 0 without one, and the scale modes of all, a bit for each
 	@:noCompletion private var __strokeReach:Float;
+	// From the pixels of the shape's bitmap to those of the screen
+	@:noCompletion private var __screenTransform:Matrix;
+	// Where the shape's axes point to on the screen, as far as the width of its lines depends on it
+	@:noCompletion private var __strokeAxes:Matrix;
+	// With a skewed shape, the pen that lines are drawn with in its bitmap to be round on the screen, or null
+	@:noCompletion private var __strokePen:Matrix;
 	@:noCompletion private var __strokeScaleModes:Int;
 	@:noCompletion private var __pixelRatio:Float;
 	// For a program that enlarges what it shows by the scale of the window: how many pixels of the screen lines count as
@@ -150,6 +156,7 @@ import js.html.CanvasRenderingContext2D;
 		__strokePadding = 0;
 		__strokeReach = 0;
 		__strokeScaleModes = 0;
+		__strokeAxes = new Matrix();
 		__logicalStrokePadding = 0;
 		__positionX = 0;
 		__positionY = 0;
@@ -2441,6 +2448,7 @@ import js.html.CanvasRenderingContext2D;
 		#end
 
 		__pixelRatio = __linePixelRatio > 0 ? __linePixelRatio : pixelRatio;
+		__updateStrokeAxes(parentTransform, displayMatrix);
 		__updateRenderBounds(Math.abs(scaleX), Math.abs(scaleY));
 
 		var width = Math.abs(__renderBounds.width * scaleX);
@@ -2563,6 +2571,48 @@ import js.html.CanvasRenderingContext2D;
 		__height = newHeight;
 	}
 
+	@:noCompletion private function __updateStrokeAxes(parentTransform:Matrix, displayMatrix:Matrix):Void
+	{
+		if (__strokeScaleModes == 0) return;
+
+		var transform = Matrix.__pool.get();
+		transform.copyFrom(parentTransform);
+		if (displayMatrix != null) transform.concat(displayMatrix);
+
+		var lengthX = Math.sqrt(transform.a * transform.a + transform.b * transform.b);
+		var lengthY = Math.sqrt(transform.c * transform.c + transform.d * transform.d);
+		var hasAxes = lengthX > 0 && lengthY > 0 && Math.isFinite(lengthX) && Math.isFinite(lengthY) && __owner.__worldScale9Grid == null;
+		var a = hasAxes ? transform.a / lengthX : 1;
+		var b = hasAxes ? transform.b / lengthX : 0;
+		var c = hasAxes ? transform.c / lengthY : 0;
+		var d = hasAxes ? transform.d / lengthY : 1;
+		Matrix.__pool.release(transform);
+
+		var axes = __strokeAxes;
+		var skew = a * c + b * d;
+		var isTurned = Math.abs(a - axes.a) > 0.001 || Math.abs(b - axes.b) > 0.001 || Math.abs(c - axes.c) > 0.001 || Math.abs(d - axes.d) > 0.001;
+
+		// How a shape is turned matters only to the lines that are scaled in one direction
+		if (!isTurned || (__strokeScaleModes & 12 == 0 && Math.abs(skew - axes.a * axes.c - axes.b * axes.d) <= 0.001)) return;
+
+		axes.setTo(a, b, c, d, 0, 0);
+		__dirty = true;
+
+		if (Math.abs(skew) <= 0.001)
+		{
+			__strokePen = null;
+		}
+		else
+		{
+			// The bitmap of a shape is drawn without its skew. So that a line has the same width in all directions on the
+			// screen all the same, as in Flash, its pen is skewed the other way. Where nearly nothing is left of the shape,
+			// the pen would be too large for the bitmap.
+			skew = Math.max(-0.99, Math.min(0.99, skew));
+			var sine = Math.sqrt(1 - skew * skew);
+			__strokePen = new Matrix(1, 0, -skew / sine, 1 / sine);
+		}
+	}
+
 	// The room of a line in __bounds is that of its thickness, but it may be wider on the screen
 	@:noCompletion private function __updateRenderBounds(scaleX:Float, scaleY:Float):Void
 	{
@@ -2576,6 +2626,9 @@ import js.html.CanvasRenderingContext2D;
 			if (__strokeScaleModes & 2 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, NONE, scaleX, scaleY));
 			if (__strokeScaleModes & 4 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, HORIZONTAL, scaleX, scaleY));
 			if (__strokeScaleModes & 8 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, VERTICAL, scaleX, scaleY));
+
+			// a pen that is round on the screen is as much wider both ways in the bitmap of a skewed shape
+			if (__strokePen != null) width *= __strokePen.d;
 
 			// StrokeSnapping moves a line by up to half a pixel
 			left = Math.max(0, (width + 1) / 2 / scaleX - __strokePadding);
@@ -2619,15 +2672,18 @@ import js.html.CanvasRenderingContext2D;
 	}
 
 	// How many pixels wide a line is on the screen. As in Flash, that is the same in all directions when the shape is
-	// stretched, and never less than one.
+	// stretched or skewed, and never less than one.
 	@:noCompletion private function __getLineWidth(thickness:Float, scaleMode:LineScaleMode, scaleX:Float, scaleY:Float):Float
 	{
+		// Flash looks at what comes out of the point (1, 1), also where that is less than 0
+		var axes = __strokeAxes;
 		var scale = switch (scaleMode)
 		{
 			case NONE: __pixelRatio;
-			case HORIZONTAL: scaleY;
-			case VERTICAL: scaleX;
-			default: scaleX == scaleY ? scaleX : Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2);
+			case HORIZONTAL: axes.b * scaleX + axes.d * scaleY;
+			case VERTICAL: axes.a * scaleX + axes.c * scaleY;
+			default: scaleX == scaleY && __strokePen == null ? scaleX : Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2
+				+ (axes.a * axes.c + axes.b * axes.d) * scaleX * scaleY);
 		}
 
 		return Math.max(thickness * scale, __pixelRatio);

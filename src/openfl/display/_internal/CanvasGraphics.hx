@@ -112,7 +112,9 @@ class CanvasGraphics
 		{
 			// The path keeps the space it was set in. What a line is drawn with would not, so only a colour is drawn like this.
 			context.save();
-			context.setTransform(1, 0, 0, 1, 0, 0);
+			var pen = graphics.__strokePen;
+			if (pen == null) context.setTransform(1, 0, 0, 1, 0, 0);
+			else context.setTransform(pen.a, pen.b, pen.c, pen.d, 0, 0);
 			context.lineWidth = strokeWidth;
 			context.stroke();
 			context.restore();
@@ -140,7 +142,7 @@ class CanvasGraphics
 		var wholeWidth = StrokeSnapping.getWholeWidth(strokeWidth);
 		if (wholeWidth > 0) strokeWidth = wholeWidth;
 
-		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001;
+		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001 || graphics.__strokePen != null;
 		context.lineWidth = strokeWidth / Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2);
 	}
 	#end

@@ -185,7 +185,8 @@ class CairoGraphics
 		{
 			// The path and the source keep the space they were set in
 			var matrix = cairo.matrix;
-			cairo.identityMatrix();
+			if (graphics.__strokePen == null) cairo.identityMatrix();
+			else cairo.matrix = graphics.__strokePen.__toMatrix3();
 			cairo.strokePreserve();
 			cairo.matrix = matrix;
 		}
@@ -210,7 +211,7 @@ class CairoGraphics
 		var wholeWidth = StrokeSnapping.getWholeWidth(width);
 		if (wholeWidth > 0) width = wholeWidth;
 
-		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001;
+		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001 || graphics.__strokePen != null;
 		cairo.lineWidth = strokeStretched ? width : width / scaleX;
 		return width;
 	}
