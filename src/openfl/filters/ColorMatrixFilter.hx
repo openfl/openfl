@@ -212,6 +212,9 @@ import lime.math.RGBA;
 						Math.min((__values[15] * sourcePixel.r) + (__values[16] * sourcePixel.g) + (__values[17] * sourcePixel.b)
 							+ (__values[18] * sourcePixel.a) + __values[19],
 							255)));
+
+					// a pixel without alpha has no color, also in an image that keeps the two apart
+					if (destPixel.a == 0) destPixel = 0;
 				}
 
 				destPixel.writeUInt8(destData, destOffset, destFormat, destPremultiplied);
