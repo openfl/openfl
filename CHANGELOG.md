@@ -190,6 +190,7 @@ Changelog
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
 - Fixed `Loader` never dispatching `Event.INIT` and `HTTPStatusEvent.HTTP_STATUS`, `loadBytes()` never dispatching `ProgressEvent.PROGRESS`, and `bytesLoaded` and `bytesTotal` on `LoaderInfo` staying at `0`.
 - Fixed `load()` and `loadBytes()` on `Loader` not ending an earlier load that is still in progress, so that the content was that of the one that finished last.
+- Fixed `unload()`, or another `load()`, on a `Loader` that is still loading a _.bundle_ or an asset manifest replacing the default asset library of the program.
 - Fixed `loadBytes()` on `Loader` dispatching `Event.COMPLETE` for data that is not an image on HTML5 target.
 - Fixed `contentType` on `LoaderInfo` for an image whose file name or request has the type of another one.
 - Fixed `bytesLoaded` and `bytesTotal` on `URLLoader`, which were always 0.

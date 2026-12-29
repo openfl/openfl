@@ -33,6 +33,13 @@ class AssetManifestLoader implements IDisplayObjectLoader
 
 			var loader = new URLLoader();
 			loader.dataFormat = URLLoaderDataFormat.TEXT;
+			@:privateAccess contentLoaderInfo.__addRequest(loader);
+
+			// What the library holds still loads after the manifest. close() and another load take the requests away, and
+			// unload() takes the URL.
+			var requests = @:privateAccess contentLoaderInfo.__requests;
+			var url = contentLoaderInfo.url;
+
 			loader.addEventListener(Event.COMPLETE, function(event)
 			{
 				var path = request.url;
@@ -63,8 +70,15 @@ class AssetManifestLoader implements IDisplayObjectLoader
 					library.load().onComplete(function(_)
 					{
 						var library:AssetLibrary = cast library;
+
+						if (@:privateAccess contentLoaderInfo.__requests != requests)
+						{
+							library.unload();
+							return;
+						}
+
 						@:privateAccess contentLoaderInfo.assetLibrary = cast library;
-						Assets.registerLibrary(contentLoaderInfo.url, library);
+						Assets.registerLibrary(url, library);
 
 						if (manifest.name != null && !Assets.hasLibrary(manifest.name))
 						{
@@ -92,7 +106,6 @@ class AssetManifestLoader implements IDisplayObjectLoader
 			{
 				promise.progress(Std.int(event.bytesLoaded), Std.int(event.bytesTotal));
 			});
-			@:privateAccess contentLoaderInfo.__addRequest(loader);
 			loader.load(request);
 
 			return promise.future;
