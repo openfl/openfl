@@ -13,6 +13,7 @@ import openfl.events.Event;
 import openfl.events.HTTPStatusEvent;
 import openfl.events.IOErrorEvent;
 import openfl.net.URLRequest;
+import openfl.utils.ByteArray;
 import utest.Async;
 #end
 
@@ -201,6 +202,29 @@ class URLLoaderTest extends Test
 		loader.load(new URLRequest("missing.bin"));
 		loader.close();
 		return loader;
+	}
+
+	public function test_data_ofError()
+	{
+		// What the server says with an error has the format that was asked for
+		var loader = answered(BINARY);
+		var request:Dynamic = @:privateAccess loader.__httpRequest;
+		request.responseData = haxe.io.Bytes.ofString("gone");
+		var text:String = null;
+		loader.addEventListener(IOErrorEvent.IO_ERROR, function(_)
+		{
+			var bytes:ByteArray = loader.data;
+			text = bytes.length + " " + bytes.position + " " + bytes.readUTFBytes(bytes.length);
+		});
+		@:privateAccess loader.httpRequest_onError(404, request);
+		Assert.equals("4 0 gone", text);
+		Assert.isTrue((loader.data is ByteArrayData));
+
+		request.responseData = null;
+		loader = answered(BINARY);
+		request = @:privateAccess loader.__httpRequest;
+		@:privateAccess loader.httpRequest_onError("none", request);
+		Assert.isNull(loader.data);
 	}
 
 	#if openfl_flash_strict

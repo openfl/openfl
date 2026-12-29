@@ -661,7 +661,9 @@ class URLLoader extends EventDispatcher
 		if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (httpRequest, _HTTPRequest_Bytes))
 		{
 			var bytesRequest:_HTTPRequest_Bytes<Bytes> = cast httpRequest;
-			data = bytesRequest.responseData;
+			// Lime gives what comes with an error as it is
+			var bytes:Bytes = bytesRequest.responseData;
+			data = bytes != null ? ByteArray.fromBytes(bytes) : null;
 		}
 		else if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (httpRequest, _HTTPRequest_String))
 		{

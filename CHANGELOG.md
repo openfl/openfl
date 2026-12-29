@@ -144,6 +144,7 @@ Changelog
 - Fixed `resolvePath()` on `File` appending a path that is absolute already: `app:/`, `app-storage:/`, and `file:/` URLs, and on Windows paths with a drive letter and network paths.
 - Fixed `url` on `File` keeping the slash before the drive letter of a `file:///C:/` URL, and reading `app-storage:/` URLs wrong. A value that is not a URL throws an `ArgumentError`, like in AIR.
 - Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
+- Fixed `data` on `URLLoader` not being a `ByteArray` when `dataFormat` is `BINARY` and the server answers with an error.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
 - Fixed `TextField` losing its selection when it loses focus. The selection is no longer highlighted then, but it is still there, like in Flash.
 - Fixed arrow keys, backspace, and delete in `TextField` splitting characters that are stored as surrogate pairs, such as emoji.
