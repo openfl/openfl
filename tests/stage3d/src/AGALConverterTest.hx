@@ -105,6 +105,21 @@ class AGALConverterTest extends Test
 	#if flash
 	@Ignored
 	#end
+	public function test_convertToGLSL_wrap()
+	{
+		#if !flash
+		for (wrap in ["clamp", "repeat", "clamp_u_repeat_v", "repeat_u_clamp_v"])
+		{
+			var samplerStates = new Array<SamplerState>();
+			convertFragment("tex oc, v0, fs0 <2d, linear, " + wrap + ">", false, samplerStates);
+			Assert.equals(wrap, (samplerStates[0].wrap : String));
+		}
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
 	public function test_convertToGLSL_instanceID()
 	{
 		#if !flash

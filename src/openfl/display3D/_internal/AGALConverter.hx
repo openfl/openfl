@@ -986,7 +986,7 @@ private class SamplerRegister
 	public var s:Int; // special flags bit
 	public var t:Int; // texture format (0=none, dxt1=1, dxt5=2)
 	public var type:RegisterType;
-	public var w:Int; // wrap (0=clamp 1=repeat)
+	public var w:Int; // wrap (0=clamp 1=repeat 2=clamp u, repeat v 3=repeat u, clamp v)
 
 	public function new() {}
 
@@ -1053,8 +1053,6 @@ private class SamplerRegister
 				throw new IllegalOperationError();
 		}
 
-		// TODO: Clamp + repeat modes?
-
 		// translate wrapping mode
 		switch (w)
 		{
@@ -1062,6 +1060,10 @@ private class SamplerRegister
 				wrap = CLAMP;
 			case 1:
 				wrap = REPEAT;
+			case 2:
+				wrap = CLAMP_U_REPEAT_V;
+			case 3:
+				wrap = REPEAT_U_CLAMP_V;
 			default:
 				throw new IllegalOperationError();
 		}
