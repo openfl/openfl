@@ -126,6 +126,7 @@ Changelog
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed `vsyncEnabled` on `Stage` having no effect on native targets (requires Lime 8.4). `VsyncStateChangeAvailabilityEvent` is dispatched too.
 - Fixed `<window transparent="true" />` in _project.xml_ having no effect on the first window (requires Lime 8.4). `NativeWindow.transparent` and `systemChrome` tell when it is transparent and borderless.
+- Fixed `close()` on `NativeWindow` in a listener for `Event.CLOSING`, after `preventDefault()`, leaving the window open and without its stage.
 - Fixed red and blue of bitmaps and textures being swapped on native targets where OpenGL doesn't have the BGRA extension, such as some Android emulators.
 - Fixed `Context3D` losing vertex buffers when the display list or another `Stage3D` is drawn. Like in Flash, they are kept until `setVertexBufferAt()` is called again, and don't need to be set in every frame. Disposing a `VertexBuffer3D` that is still set no longer stops WebGL from drawing the display list.
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
