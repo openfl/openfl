@@ -5,6 +5,7 @@ import haxe.CallStack;
 import haxe.ds.ArraySort;
 import openfl.utils._internal.Log;
 import openfl.utils._internal.GestureRecognizer;
+import openfl.utils._internal.SpriteDrag;
 import openfl.utils._internal.TouchData;
 import openfl.accessibility.AccessibilityImplementation;
 import openfl.accessibility.AccessibilityProperties;
@@ -978,10 +979,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __displayMatrix:Matrix;
 	@:noCompletion private var __displayRect:Rectangle;
 	@:noCompletion private var __displayState:StageDisplayState;
-	@:noCompletion private var __dragBounds:Rectangle;
-	@:noCompletion private var __dragObject:Sprite;
-	@:noCompletion private var __dragOffsetX:Float;
-	@:noCompletion private var __dragOffsetY:Float;
+	@:noCompletion private var __drag:SpriteDrag;
 	@:noCompletion private var __focus:InteractiveObject;
 	@:noCompletion private var __focusTrigger:SoftKeyboardTrigger;
 	@:noCompletion private var __forceRender:Bool;
@@ -1800,45 +1798,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 	}
 
-	@:noCompletion private function __drag(mouse:Point):Void
+	@:noCompletion private function __updateDrag():Void
 	{
-		__dragTo(__dragObject, mouse, __dragOffsetX, __dragOffsetY, __dragBounds);
-	}
-
-	@:noCompletion private function __dragTo(object:Sprite, point:Point, offsetX:Float, offsetY:Float, bounds:Rectangle):Void
-	{
-		var parent = object.parent;
-		if (parent != null)
-		{
-			parent.__getWorldTransform().__transformInversePoint(point);
-		}
-
-		var x = point.x + offsetX;
-		var y = point.y + offsetY;
-
-		if (bounds != null)
-		{
-			if (x < bounds.x)
-			{
-				x = bounds.x;
-			}
-			else if (x > bounds.right)
-			{
-				x = bounds.right;
-			}
-
-			if (y < bounds.y)
-			{
-				y = bounds.y;
-			}
-			else if (y > bounds.bottom)
-			{
-				y = bounds.bottom;
-			}
-		}
-
-		object.x = x;
-		object.y = y;
+		__drag.moveTo(__mouseX, __mouseY);
+		__drag.object.dropTarget = __getDropTarget(__drag.object, __mouseX, __mouseY);
 	}
 
 	@:noCompletion private function __getDropTarget(object:Sprite, stageX:Float, stageY:Float):DisplayObject
@@ -1853,20 +1816,6 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		object.__visible = visible;
 		return stack.length > 0 ? stack[0] : null;
-	}
-
-	@:noCompletion private function __normalizeDragBounds(bounds:Rectangle):Rectangle
-	{
-		if (bounds == null) return null;
-
-		var result = new Rectangle();
-		var right = bounds.right;
-		var bottom = bounds.bottom;
-		result.x = right < bounds.x ? right : bounds.x;
-		result.y = bottom < bounds.y ? bottom : bounds.y;
-		result.width = Math.abs(bounds.width);
-		result.height = Math.abs(bounds.height);
-		return result;
 	}
 
 	@:noCompletion private override function __getInteractive(stack:Array<DisplayObject>):Bool
@@ -2873,6 +2822,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		Context3DStats.resetDrawCalls();
 		#end
 
+		// An object that is dragged goes to the mouse at once, even when that rests
+		if (__drag != null && __drag.waiting) __updateDrag();
+
 		var event:Event = null;
 
 		#if openfl_pool_events
@@ -3403,6 +3355,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__mouseX = targetPoint.x;
 		__mouseY = targetPoint.y;
 
+		// The object is where the mouse is before the listeners hear of it. Without a type the mouse rests
+		if (__drag != null && type != null) __updateDrag();
+
 		var stack:Array<DisplayObject> = [];
 		var target:InteractiveObject = null;
 
@@ -3862,12 +3817,6 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			#end
 		}
 
-		if (__dragObject != null)
-		{
-			__drag(targetPoint);
-			__dragObject.dropTarget = __getDropTarget(__dragObject, __mouseX, __mouseY);
-		}
-
 		Point.__pool.release(targetPoint);
 		Point.__pool.release(localPoint);
 
@@ -4249,12 +4198,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			touchData.touchOverTarget = target;
 		}
 
-		if (touchData.dragObject != null)
+		if (touchData.drag != null)
 		{
-			var dragObject = touchData.dragObject;
-			localPoint.setTo(touchX, touchY);
-			__dragTo(dragObject, localPoint, touchData.dragOffsetX, touchData.dragOffsetY, touchData.dragBounds);
-			dragObject.dropTarget = __getDropTarget(dragObject, touchX, touchY);
+			var dragged = touchData.drag.object;
+			touchData.drag.moveTo(touchX, touchY);
+			dragged.dropTarget = __getDropTarget(dragged, touchX, touchY);
 		}
 
 		Point.__pool.release(targetPoint);
@@ -4475,38 +4423,16 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 	@:noCompletion private function __startDrag(sprite:Sprite, lockCenter:Bool, bounds:Rectangle):Void
 	{
-		__dragBounds = __normalizeDragBounds(bounds);
-		__dragObject = sprite;
-
-		if (__dragObject != null)
-		{
-			if (lockCenter)
-			{
-				__dragOffsetX = 0;
-				__dragOffsetY = 0;
-			}
-			else
-			{
-				var mouse = Point.__pool.get();
-				mouse.setTo(mouseX, mouseY);
-				var parent = __dragObject.parent;
-
-				if (parent != null)
-				{
-					parent.__getWorldTransform().__transformInversePoint(mouse);
-				}
-
-				__dragOffsetX = __dragObject.x - mouse.x;
-				__dragOffsetY = __dragObject.y - mouse.y;
-				Point.__pool.release(mouse);
-			}
-		}
+		__drag = new SpriteDrag(sprite, __mouseX, __mouseY, lockCenter, bounds);
 	}
 
-	@:noCompletion private function __stopDrag(sprite:Sprite):Void
+	@:noCompletion private function __stopDrag():Void
 	{
-		__dragBounds = null;
-		__dragObject = null;
+		if (__drag == null) return;
+
+		var object = __drag.object;
+		__drag = null;
+		object.dropTarget = __getDropTarget(object, __mouseX, __mouseY);
 	}
 
 	@:noCompletion private function __startTouchDrag(sprite:Sprite, touchPointID:Int, lockCenter:Bool, bounds:Rectangle):Void
@@ -4518,29 +4444,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		// A sprite follows one touch point at a time
 		__stopAllTouchDrags(sprite);
 
-		touchData.dragObject = sprite;
-		touchData.dragBounds = __normalizeDragBounds(bounds);
-
-		if (lockCenter)
-		{
-			touchData.dragOffsetX = 0;
-			touchData.dragOffsetY = 0;
-		}
-		else
-		{
-			var point = Point.__pool.get();
-			__getTouchStagePoint(touchData.touch, point);
-
-			var parent = sprite.parent;
-			if (parent != null)
-			{
-				parent.__getWorldTransform().__transformInversePoint(point);
-			}
-
-			touchData.dragOffsetX = sprite.x - point.x;
-			touchData.dragOffsetY = sprite.y - point.y;
-			Point.__pool.release(point);
-		}
+		var point = Point.__pool.get();
+		__getTouchStagePoint(touchData.touch, point);
+		touchData.drag = new SpriteDrag(sprite, point.x, point.y, lockCenter, bounds);
+		Point.__pool.release(point);
 		#end
 	}
 
@@ -4548,9 +4455,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	{
 		for (touchData in __touchData)
 		{
-			if (touchData.dragObject == sprite)
+			if (touchData.drag != null && touchData.drag.object == sprite)
 			{
-				__clearTouchDrag(touchData);
+				touchData.drag = null;
 			}
 		}
 	}
@@ -4558,18 +4465,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __stopTouchDrag(sprite:Sprite, touchPointID:Int):Void
 	{
 		var touchData = __touchData.get(touchPointID);
-		if (touchData != null && touchData.dragObject == sprite)
+		if (touchData != null && touchData.drag != null && touchData.drag.object == sprite)
 		{
-			__clearTouchDrag(touchData);
+			touchData.drag = null;
 		}
-	}
-
-	@:noCompletion private function __clearTouchDrag(touchData:TouchData):Void
-	{
-		touchData.dragObject = null;
-		touchData.dragBounds = null;
-		touchData.dragOffsetX = 0;
-		touchData.dragOffsetY = 0;
 	}
 
 	@:noCompletion private function __unregisterLimeModule(application:Application):Void

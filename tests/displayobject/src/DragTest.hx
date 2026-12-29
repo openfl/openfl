@@ -8,12 +8,14 @@ import openfl.display.Graphics;
 import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.display.Stage;
+import openfl.events.MouseEvent;
+import openfl.geom.Rectangle;
 import openfl.text.TextField;
 import utest.Assert;
 import utest.Test;
 
 /**
-	The `dropTarget` of what is dragged.
+	`startDrag()`, `stopDrag()` and `dropTarget`.
 	A test can't move the mouse in Flash. All that is expected here is what AIR 32 said to the same
 	objects, with the mouse moved by the system.
 **/
@@ -45,6 +47,191 @@ class DragTest extends Test
 
 		dragged.stopDrag();
 		if (root.parent != null) Lib.current.removeChild(root);
+	}
+
+	public function test_mouseMoveSeesTheNewPlace():Void
+	{
+		if (!isSupported()) return done();
+
+		var said = "";
+		var below = put(new Sprite(), "below", 100, 0);
+		draw(below.graphics, 80);
+		root.addChild(dragged);
+		var listener = function(event:MouseEvent) said = place() + " " + (event.target == dragged) + " " + nameOf(dragged.dropTarget);
+		stage.addEventListener(MouseEvent.MOUSE_MOVE, listener);
+		dragged.startDrag();
+		move(140, 40);
+		stage.removeEventListener(MouseEvent.MOUSE_MOVE, listener);
+		Assert.equals("130,30 true below", said);
+	}
+
+	public function test_mouseUpElsewhere():Void
+	{
+		if (!isSupported()) return done();
+
+		var said = "";
+		var listener = function(_) said = place();
+		stage.addEventListener(MouseEvent.MOUSE_UP, listener);
+		dragged.startDrag();
+		#if (!flash && lime)
+		stage.window.onMouseUp.dispatch(50, 60, 0);
+		#end
+		stage.removeEventListener(MouseEvent.MOUSE_UP, listener);
+		Assert.equals("40,50", said);
+	}
+
+	public function test_lockCenter():Void
+	{
+		if (!isSupported()) return done();
+
+		dragged.startDrag(true);
+		Assert.equals("10,10", place());
+		// It doesn't wait for the mouse to move
+		frame();
+		Assert.equals("20,20", place());
+
+		dragged.x = 100;
+		frame();
+		Assert.equals("100,20", place());
+		move(22, 22);
+		Assert.equals("22,22", place());
+
+		root.x = 50;
+		frame();
+		Assert.equals("22,22", place());
+		move(21, 21);
+		Assert.equals("-29,21", place());
+	}
+
+	public function test_bounds():Void
+	{
+		if (!isSupported()) return done();
+
+		dragged.startDrag(false, new Rectangle(0, 0, 50, 50));
+		move(120, 20);
+		Assert.equals("50,10", place());
+		move(100, 20);
+		Assert.equals("50,10", place());
+		move(40, 20);
+		Assert.equals("30,10", place());
+
+		dragged.x = 90;
+		move(45, 20);
+		Assert.equals("50,10", place());
+		dragged.stopDrag();
+
+		dragged.startDrag(true, new Rectangle(150, 105, -100, -60));
+		frame();
+		Assert.equals("50,45", place());
+		move(60, 40);
+		Assert.equals("60,45", place());
+	}
+
+	public function test_placeSetWhileDragged():Void
+	{
+		if (!isSupported()) return done();
+
+		dragged.startDrag();
+		dragged.x = 200;
+		frame();
+		Assert.equals("200,10", place());
+		move(25, 20);
+		Assert.equals("205,10", place());
+	}
+
+	public function test_parentChangesWhileDragged():Void
+	{
+		if (!isSupported()) return done();
+
+		dragged.x = 200;
+		dragged.startDrag();
+		root.x = 50;
+		move(30, 20);
+		Assert.equals("210,10", place());
+		root.scaleX = 2;
+		move(40, 20);
+		Assert.equals("215,10", place());
+		root.scaleX = 1;
+		move(50, 20);
+		Assert.equals("225,10", place());
+	}
+
+	public function test_turnedParent():Void
+	{
+		if (!isSupported()) return done();
+
+		var turned = turn();
+		turned.addChild(dragged);
+		dragged.x = 10;
+		dragged.y = -20;
+		dragged.startDrag();
+		move(60, 20);
+		Assert.equals("10,-60", place());
+		move(60, 60);
+		Assert.equals("30,-60", place());
+	}
+
+	public function test_otherParent():Void
+	{
+		if (!isSupported()) return done();
+
+		var turned = turn();
+		dragged.startDrag();
+		turned.addChild(dragged);
+		move(30, 30);
+		Assert.equals("15,0", place());
+		root.addChild(dragged);
+		move(40, 40);
+		Assert.equals("25,10", place());
+
+		// In another container that moves to another parent
+		var holder = new Sprite();
+		root.addChild(holder);
+		holder.addChild(dragged);
+		Lib.current.addChild(holder);
+		move(50, 50);
+		Assert.equals("35,20", place());
+		Lib.current.removeChild(holder);
+	}
+
+	public function test_removed():Void
+	{
+		if (!isSupported()) return done();
+
+		dragged.startDrag();
+		root.removeChild(dragged);
+		move(70, 70);
+		root.addChild(dragged);
+		move(80, 80);
+		Assert.equals("10,10", place());
+
+		root.removeChild(dragged);
+		dragged.startDrag();
+		root.addChild(dragged);
+		move(90, 90);
+		Assert.equals("10,10", place());
+	}
+
+	public function test_oneAtATime():Void
+	{
+		if (!isSupported()) return done();
+
+		var other = put(new Sprite(), "other", 100, 100);
+		dragged.startDrag();
+		other.startDrag();
+		move(30, 30);
+		Assert.equals("10,10", place());
+		Assert.equals("110,110", place(other));
+
+		// Any object ends the drag, on the stage or not
+		dragged.stopDrag();
+		move(40, 40);
+		Assert.equals("110,110", place(other));
+
+		other.startDrag();
+		new Sprite().stopDrag();
+		move(50, 50);
+		Assert.equals("110,110", place(other));
 	}
 
 	public function test_dropTarget():Void
@@ -96,6 +283,32 @@ class DragTest extends Test
 		Assert.equals("sprite", nameOf(dragged.dropTarget));
 	}
 
+	public function test_dropTargetOfAMouseThatRests():Void
+	{
+		if (!isSupported()) return done();
+
+		var below = shape("below", 200, 100);
+		root.addChild(dragged);
+		move(240, 140);
+		Assert.isNull(dragged.dropTarget);
+		dragged.startDrag();
+		Assert.isNull(dragged.dropTarget);
+		frame();
+		Assert.equals("below", nameOf(dragged.dropTarget));
+
+		below.x = 300;
+		dragged.stopDrag();
+		Assert.isNull(dragged.dropTarget);
+	}
+
+	private function turn():Sprite
+	{
+		var turned = put(new Sprite(), "turned", 0, 0);
+		turned.rotation = 90;
+		turned.scaleX = 2;
+		return turned;
+	}
+
 	private function targetAt(x:Int, y:Int):String
 	{
 		move(x, y);
@@ -105,6 +318,12 @@ class DragTest extends Test
 	private function nameOf(object:DisplayObject):String
 	{
 		return object == null ? "null" : object.name;
+	}
+
+	private function place(object:DisplayObject = null):String
+	{
+		if (object == null) object = dragged;
+		return Math.round(object.x) + "," + Math.round(object.y);
 	}
 
 	private function draw(graphics:Graphics, size:Int = 80):Void
@@ -135,6 +354,15 @@ class DragTest extends Test
 		stage.window.onMouseMove.dispatch(x, y);
 		// The stage keeps moves back until then
 		stage.application.onUpdate.dispatch(0);
+		#end
+	}
+
+	private function frame():Void
+	{
+		#if (!flash && lime)
+		// The stage also looks again at what is under a mouse that rests
+		stage.application.onUpdate.dispatch(0);
+		stage.window.onRender.dispatch(stage.window.context);
 		#end
 	}
 
