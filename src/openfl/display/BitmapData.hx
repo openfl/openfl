@@ -482,6 +482,10 @@ class BitmapData implements IBitmapDrawable
 		var top = Std.int(Math.max(filter.__topExtension, area.y - changed.y));
 		var right = Std.int(Math.max(filter.__rightExtension, changed.right - area.right));
 		var bottom = Std.int(Math.max(filter.__bottomExtension, changed.bottom - area.bottom));
+
+		// What is as far away on the one side as the filter reaches to the other one shows in the area too
+		left = right = left + right;
+		top = bottom = top + bottom;
 		var part = new BitmapData(sourceWidth + left + right, sourceHeight + top + bottom, true, 0);
 		if (!part.__isValid) return;
 		// only what lies in the source: Lime before 8.4 puts the pixels of a rect that starts outside in the wrong place
@@ -498,14 +502,12 @@ class BitmapData implements IBitmapDrawable
 
 		if (original != null) result.draw(original);
 
+		// Flash writes all of it, also where nothing is drawn, but not for a filter that stays inside of what is there
+		changed.offset(left - area.x, top - area.y);
+
 		if (isInside)
 		{
-			changed = result.getColorBoundsRect(0xFF000000, 0, false).union(new Rectangle(left, top, sourceWidth, sourceHeight));
-		}
-		else
-		{
-			// Flash writes all of it, also where nothing is drawn
-			changed.offset(left - area.x, top - area.y);
+			changed = changed.intersection(result.getColorBoundsRect(0xFF000000, 0, false)).union(new Rectangle(left, top, sourceWidth, sourceHeight));
 		}
 
 		copyPixels(result, changed, new Point(Std.int(destPoint.x) - left + changed.x, Std.int(destPoint.y) - top + changed.y));

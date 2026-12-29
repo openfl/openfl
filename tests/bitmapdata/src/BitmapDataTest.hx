@@ -158,6 +158,34 @@ class BitmapDataTest extends Test
 		check(50, 50, 5, 5, ["-1 -1 6 6", "-7 -7 12 12", "-1 -1 6 6", "-2 -2 7 7", "0 -2 11 7", "-1 -1 6 6"]);
 	}
 
+	public function test_applyFilter_reach()
+	{
+		// What lies beside the rect of the source counts in all of the area that is written, as in AIR 32
+		function getChanged(source:BitmapData, rect:Rectangle, filter:BitmapFilter):String
+		{
+			var bitmapData = new BitmapData(60, 1, true, 0xFF00FF00);
+			bitmapData.applyFilter(source, rect, new Point(rect.x, 0), filter);
+			var parts = [];
+			var from = 0;
+			for (x in 1...61)
+			{
+				if (x < 60 && bitmapData.getPixel32(x, 0) == bitmapData.getPixel32(from, 0)) continue;
+				if (bitmapData.getPixel32(from, 0) != 0xFF00FF00) parts.push(from + "-" + (x - 1) + " " + hex(bitmapData.getPixel32(from, 0)));
+				from = x;
+			}
+			return parts.join(", ");
+		}
+
+		var red = new BitmapData(60, 1, true, 0xFFFF0000);
+		Assert.equals("30-59 FF000000", getChanged(red, new Rectangle(30, 0, 10, 1), new DropShadowFilter(20, 0, 0, 1, 0, 0, 1, 1, false, false, true)));
+		Assert.equals("4-12 FF0000FF", getChanged(red, new Rectangle(10, 0, 3, 1), new DropShadowFilter(5, 180, 0x0000FF, 1, 0, 0, 1, 1, false, false, true)));
+		Assert.equals("10-19 FFFF0000", getChanged(red, new Rectangle(10, 0, 3, 1), new DropShadowFilter(5, 0, 0x0000FF, 1, 2, 2, 1, 1)));
+
+		var part = new BitmapData(60, 1, true, 0);
+		part.fillRect(new Rectangle(8, 0, 22, 1), 0xFFFF0000);
+		Assert.equals("10-12 FF0000FF, 13-21 FFFF0000", getChanged(part, new Rectangle(10, 0, 6, 1), new DropShadowFilter(5, 0, 0x0000FF, 1, 0, 0, 1, 1, true)));
+	}
+
 	public function test_applyFilter_source()
 	{
 		// The source is filtered, not the bitmap that takes the result, and only the filter's result is put into it
