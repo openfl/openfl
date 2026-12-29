@@ -114,6 +114,7 @@ Changelog
 - Fixed `NativeProcess` never dispatching `NativeProcessExitEvent.EXIT` after an attempt to read more data than available from `standardOutput` or `standardError`.
 - Fixed `NativeProcess` dispatching no events once the main window is closed.
 - Fixed `start()` on `NativeProcess` starting a second process that could not be ended while the first one still ran. It throws an `IllegalOperationError` then, like AIR.
+- Fixed `start()` on `NativeProcess` leaving the application in `workingDirectory` when the process could not be started, and throwing a `String`. It throws an `ArgumentError` or an `Error` now, like AIR.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.

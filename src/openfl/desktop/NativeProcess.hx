@@ -7,6 +7,7 @@ import haxe.Timer;
 import haxe.io.Bytes;
 import haxe.io.Eof;
 import haxe.io.Output;
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.IOError;
@@ -16,6 +17,7 @@ import openfl.events.EventType;
 import openfl.events.IOErrorEvent;
 import openfl.events.NativeProcessExitEvent;
 import openfl.events.ProgressEvent;
+import openfl.filesystem.File;
 import openfl.net.ObjectEncoding;
 import openfl.utils._internal.AMFWriter;
 import openfl.utils._internal.FrameLoop;
@@ -296,7 +298,6 @@ class NativeProcess extends EventDispatcher
 			throw new IllegalOperationError("Error #3213: Cannot perform operation while NativeProcess is running.", 3213);
 		}
 
-		var cmd = info.executable.nativePath;
 		var args:Array<String> = [];
 		var vectorArgs = info.arguments;
 		if (vectorArgs != null)
@@ -306,25 +307,20 @@ class NativeProcess extends EventDispatcher
 				args.push(vectorArgs[i]);
 			}
 		}
-		var cwdToRestore:String = null;
 		var workingDirectory = info.workingDirectory;
-		if (workingDirectory != null)
+		if (workingDirectory != null && !workingDirectory.isDirectory)
 		{
-			cwdToRestore = Sys.getCwd();
-			Sys.setCwd(info.workingDirectory.nativePath);
+			throw new ArgumentError("Error #3215: NativeProcessStartupInfo.workingDirectory does not specify a valid directory.", 3215);
 		}
+		var newProcess = __createProcess(info.executable, args, workingDirectory);
 		__processKilled = false;
 		__inputClosed = false;
-		__process = new Process(cmd, args, false);
+		__process = newProcess;
 		var process = __process;
 		var standardOutput = __standardOutput.buffer = new PipeBuffer();
 		var standardError = __standardError.buffer = new PipeBuffer();
 		__standardInput.output = #if hl new HashLinkStdin(__process) #else __process.stdin #end;
 		__standardInput.forgetWrites();
-		if (cwdToRestore != null)
-		{
-			Sys.setCwd(cwdToRestore);
-		}
 
 		var pendingExitCode:Null<Float> = null;
 		var pendingExitCodeMutex = new Mutex();
@@ -465,6 +461,42 @@ class NativeProcess extends EventDispatcher
 			return #if hl HashLinkProcess.readStderr(process, bytes) #else process.stderr.readBytes(bytes, 0, bytes.length) #end;
 		});
 		createExitThread();
+	}
+
+	@:noCompletion private function __createProcess(executable:File, args:Array<String>, workingDirectory:File):Process
+	{
+		var process:Process = null;
+		var error:Dynamic = null;
+		var folder:String = null;
+
+		try
+		{
+			if (workingDirectory != null)
+			{
+				folder = Sys.getCwd();
+				Sys.setCwd(workingDirectory.nativePath);
+			}
+			process = new Process(executable.nativePath, args, false);
+		}
+		catch (e:Dynamic)
+		{
+			error = e;
+		}
+
+		// The new process has it, and this one goes on in its own, whatever happened
+		if (folder != null) Sys.setCwd(folder);
+
+		if (process == null)
+		{
+			// Asked only now, as the system also finds programs by their name alone
+			if (executable == null || !executable.exists || executable.isDirectory)
+			{
+				throw new ArgumentError("Error #3214: NativeProcessStartupInfo.executable does not specify a valid executable file.", 3214);
+			}
+			throw new Error("Error #3219: The NativeProcess could not be started. '" + error + "'", 3219);
+		}
+
+		return process;
 	}
 }
 

@@ -5,6 +5,7 @@ import openfl.Lib;
 import openfl.Vector;
 import openfl.desktop.NativeProcess;
 import openfl.desktop.NativeProcessStartupInfo;
+import openfl.errors.ArgumentError;
 import openfl.errors.EOFError;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
@@ -141,6 +142,57 @@ class NativeProcessTest extends Test
 			Assert.isFalse(process.running);
 		});
 	}
+
+	#if !flash
+	private function errorOfStart(executable:String, workingDirectory:String):String
+	{
+		var process = new NativeProcess();
+		var folder = Sys.getCwd();
+		var error = "none";
+		try
+		{
+			var info = new NativeProcessStartupInfo();
+			if (executable != null) info.executable = new File(executable);
+			if (workingDirectory != null) info.workingDirectory = new File(workingDirectory);
+			process.start(info);
+		}
+		catch (e:ArgumentError)
+		{
+			error = "ArgumentError " + e.errorID;
+		}
+		catch (e:Error)
+		{
+			error = "Error " + e.errorID;
+		}
+		// Every relative path of the program depends on it
+		Assert.equals(folder, Sys.getCwd());
+		if (folder != Sys.getCwd()) Sys.setCwd(folder);
+		Assert.equals(error == "none", process.running);
+		return error;
+	}
+
+	public function test_startThatFails():Void
+	{
+		var temporary = Sys.getEnv("TEMP");
+		if (temporary == null) temporary = "/tmp";
+		var path = temporary + "/openfl-nativeprocess-" + Std.random(0x3FFFFFFF);
+		var hostname = programPath("hostname", "/bin/ls");
+		sys.io.File.saveContent(path, "text");
+		Assert.equals("ArgumentError 3215", errorOfStart(hostname, path));
+		Assert.equals("ArgumentError 3215", errorOfStart(hostname, path + "-missing"));
+		Assert.equals("ArgumentError 3214", errorOfStart(null, temporary));
+		// Other systems start a copy of this program first, which then cannot become the other one
+		if (Sys.systemName() == "Windows")
+		{
+			Assert.equals("ArgumentError 3214", errorOfStart(path + "-missing.exe", temporary));
+			Assert.equals("ArgumentError 3214", errorOfStart(path + "-missing.exe", null));
+			Assert.equals("ArgumentError 3214", errorOfStart(temporary, temporary));
+			Assert.equals("Error 3219", errorOfStart(path, temporary));
+		}
+		Assert.equals("none", errorOfStart(hostname, temporary));
+		sys.FileSystem.deleteFile(path);
+	}
+	#end
 
 	@:timeout(20000)
 	public function test_unreadData_untilExit(async:Async):Void
