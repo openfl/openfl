@@ -114,6 +114,50 @@ class NativeProcessTest extends Test
 	}
 	#end
 
+	public function test_start_failures():Void
+	{
+		if (!NativeProcess.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+		var process = new NativeProcess();
+		var info = function(executable:String, workingDirectory:String = null)
+		{
+			var result = new NativeProcessStartupInfo();
+			if (executable != null) result.executable = new File(executable);
+			if (workingDirectory != null) result.workingDirectory = new File(workingDirectory);
+			return result;
+		}
+		var getError = function(method:Void->Void)
+		{
+			try
+			{
+				method();
+			}
+			catch (e:Error)
+			{
+				return Type.getClassName(Type.getClass(e)).split(".").pop() + " " + e.errorID;
+			}
+			return "no error";
+		}
+		var program = programPath("hostname", "/bin/ls");
+		Assert.equals("TypeError 1009", getError(function() process.start(null)));
+		Assert.equals("ArgumentError 3214", getError(function() process.start(info(null))));
+		Assert.equals("ArgumentError 3215", getError(function() process.start(info(program, program + "nosuch"))));
+		#if !flash
+		if (Sys.systemName() != "Windows") return;
+		var folder = Sys.getCwd();
+		#end
+		Assert.equals("ArgumentError 3214", getError(function() process.start(info(program + "nosuch"))));
+		Assert.equals("ArgumentError 3214", getError(function() process.start(info(program + "nosuch", "C:\\Windows"))));
+		#if !flash
+		// The folder of the application is what it was
+		Assert.equals(folder, Sys.getCwd());
+		#end
+		Assert.isFalse(process.running);
+	}
+
 	@:timeout(20000)
 	public function test_exitByItself(async:Async):Void
 	{

@@ -7,8 +7,10 @@ import haxe.Timer;
 import haxe.io.Bytes;
 import haxe.io.Eof;
 import haxe.io.Output;
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IOError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventType;
@@ -192,6 +194,11 @@ class NativeProcess extends EventDispatcher
 		dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
 	}
 
+	@:noCompletion private static function __getExecutableError():ArgumentError
+	{
+		return new ArgumentError("Error #3214: NativeProcessStartupInfo.executable does not specify a valid executable file.", 3214);
+	}
+
 	// Data is sent while it is written, which may be in the middle of something else, or in another thread
 	@:noCompletion private function __dispatchInputProgress():Void
 	{
@@ -290,6 +297,8 @@ class NativeProcess extends EventDispatcher
 	**/
 	public function start(info:NativeProcessStartupInfo):Void
 	{
+		if (info == null) throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
+		if (info.executable == null) throw __getExecutableError();
 		var cmd = info.executable.nativePath;
 		var args:Array<String> = [];
 		var vectorArgs = info.arguments;
@@ -305,20 +314,33 @@ class NativeProcess extends EventDispatcher
 		if (workingDirectory != null)
 		{
 			cwdToRestore = Sys.getCwd();
-			Sys.setCwd(info.workingDirectory.nativePath);
+			try
+			{
+				Sys.setCwd(info.workingDirectory.nativePath);
+			}
+			catch (e:Dynamic)
+			{
+				throw new ArgumentError("Error #3215: NativeProcessStartupInfo.workingDirectory does not specify a valid directory.", 3215);
+			}
 		}
-		__processKilled = false;
-		__inputClosed = false;
-		__process = new Process(cmd, args, false);
-		var process = __process;
-		var standardOutput = __standardOutput.buffer = new PipeBuffer();
-		var standardError = __standardError.buffer = new PipeBuffer();
-		__standardInput.output = #if hl new HashLinkStdin(__process) #else __process.stdin #end;
-		__standardInput.forgetWrites();
+		var process:Process = null;
+		try
+		{
+			process = new Process(cmd, args, false);
+		}
+		catch (e:Dynamic) {}
 		if (cwdToRestore != null)
 		{
 			Sys.setCwd(cwdToRestore);
 		}
+		if (process == null) throw __getExecutableError();
+		__processKilled = false;
+		__inputClosed = false;
+		__process = process;
+		var standardOutput = __standardOutput.buffer = new PipeBuffer();
+		var standardError = __standardError.buffer = new PipeBuffer();
+		__standardInput.output = #if hl new HashLinkStdin(__process) #else __process.stdin #end;
+		__standardInput.forgetWrites();
 
 		var pendingExitCode:Null<Float> = null;
 		var pendingExitCodeMutex = new Mutex();
