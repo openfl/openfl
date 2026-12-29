@@ -37,6 +37,7 @@ class Tests
 		runner.addCase(new OpenGLRendererTest());
 		runner.addCase(new Program3DSourcesTest());
 		runner.addCase(new Program3DTest());
+		runner.addCase(new ProgramStateTest());
 		runner.addCase(new RectangleTextureTest());
 		runner.addCase(new Stage3DIdleTest());
 		runner.addCase(new Stage3DTest());

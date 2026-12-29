@@ -425,6 +425,9 @@ import lime.utils.BytePointer;
 		__uploadFromGLSL(glslVertex, glslFragment);
 		__buildAGALUniformList();
 
+		// If this program is set, the next draw has to put its new shaders in use, as in Flash
+		if (__context.__contextState.program == this) __context.__contextState.program = null;
+
 		for (i in 0...samplerStates.length)
 		{
 			__samplerStates[i] = samplerStates[i];
