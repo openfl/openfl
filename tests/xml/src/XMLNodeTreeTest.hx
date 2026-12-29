@@ -238,6 +238,35 @@ class XMLNodeTreeTest extends Test
 		Assert.isNull(root.firstChild.namespaceURI);
 	}
 
+	/**
+		A node of what the document held before keeps the document as its parent,
+		so it can't be appended again before it is removed.
+	**/
+	public function test_document_parsedAgain()
+	{
+		var document = new XMLDocument("<a/><c/>");
+		var a = document.firstChild;
+		var c = document.lastChild;
+		document.parseXML("<b/>");
+		Assert.equals("<b />", document.toString());
+		Assert.equals(1, document.childNodes.length);
+		Assert.isTrue(a.parentNode == document);
+		Assert.isTrue(a.nextSibling == c && c.previousSibling == a);
+
+		document.appendChild(a);
+		Assert.equals("<b />", document.toString());
+		Assert.equals(1, document.childNodes.length);
+		Assert.isTrue(document.firstChild == document.lastChild);
+
+		// In another document it is one node
+		var other = new XMLDocument();
+		other.appendChild(c);
+		Assert.equals("<c />", other.toString());
+		Assert.isTrue(c.parentNode == other);
+		Assert.isNull(c.previousSibling);
+		Assert.isNull(a.nextSibling);
+	}
+
 	public function test_attributes_null()
 	{
 		node = element("a");
