@@ -2520,7 +2520,15 @@ import js.html.CanvasRenderingContext2D;
 		__worldTransform.ty = ty;
 		#else
 		// round the world position for crisp graphics rendering
-		if (pixelRatio > 1.0)
+		if (displayMatrix != null && displayMatrix.a * displayMatrix.d - displayMatrix.b * displayMatrix.c != 0)
+		{
+			// to the nearest pixel of what is drawn into, which may have more of them than the stage or fewer
+			var screenX = Math.fround(displayMatrix.__transformX(tx, ty));
+			var screenY = Math.fround(displayMatrix.__transformY(tx, ty));
+			__worldTransform.tx = displayMatrix.__transformInverseX(screenX, screenY);
+			__worldTransform.ty = displayMatrix.__transformInverseY(screenX, screenY);
+		}
+		else if (pixelRatio > 1.0)
 		{
 			// on HiDPI screens, we can round to the nearest device pixel
 			// instead of the nearest stage pixel because device pixels have
@@ -2551,6 +2559,10 @@ import js.html.CanvasRenderingContext2D;
 			height += 1;
 		}
 		#end
+
+		if (__screenTransform == null) __screenTransform = new Matrix();
+		__screenTransform.copyFrom(__worldTransform);
+		if (displayMatrix != null) __screenTransform.concat(displayMatrix);
 
 		// Calculate the size to contain the graphics and an extra subpixel
 		// We used to add tx and ty from __renderTransform instead of 1.0

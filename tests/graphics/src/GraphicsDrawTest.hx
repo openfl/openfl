@@ -581,4 +581,25 @@ class GraphicsDrawTest extends Test
 		check([26, 46, 74, 74], new Matrix(1, 0, -1, 1, 50, 50));
 		check([42, 42, 88, 88], new Matrix(1, 0.5, 0.5, 1, 50, 50));
 	}
+
+	public function test_lineOnWholePixelsWhenScaled()
+	{
+		function drawScaled(scale:Float, y:Float):String
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(1, 0, 1, false, NORMAL, CapsStyle.NONE);
+			shape.graphics.moveTo(2, y);
+			shape.graphics.lineTo(20, y);
+			var bitmapData = new BitmapData(80, 80, false, 0xFFFFFF);
+			bitmapData.draw(shape, new Matrix(scale, 0, 0, scale));
+			var rows = [for (i in 0...30) if (bitmapData.getPixel(12, i) == 0) i];
+			return rows.join(" ");
+		}
+
+		Assert.equals("5", drawScaled(1, 5.3));
+		Assert.equals("9 10", drawScaled(2, 5));
+		Assert.equals("10 11", drawScaled(2, 5.3));
+		Assert.equals("14 15 16", drawScaled(3, 5));
+		Assert.equals("15 16 17", drawScaled(3, 5.3));
+	}
 }
