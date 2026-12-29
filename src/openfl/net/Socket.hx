@@ -1272,6 +1272,40 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 			}
 		}
 
+		// What came last is given before the end is said, as in Flash
+		if (bLength > 0)
+		{
+			var socket = __socket;
+			var newData = b.getBytes();
+
+			var rl = __input.length - __input.position;
+			if (rl < 0) rl = 0;
+
+			var newInput = Bytes.alloc(rl + newData.length);
+			if (rl > 0) newInput.blit(0, __input, __input.position, rl);
+			newInput.blit(rl, newData, 0, newData.length);
+			__input = newInput;
+			__input.endian = __endian;
+
+			#if openfl_pool_events
+			var socketDataEvent = ProgressEvent.__pool.get();
+			socketDataEvent.type = ProgressEvent.SOCKET_DATA;
+			socketDataEvent.bytesLoaded = newData.length;
+			socketDataEvent.bytesTotal = 0;
+			#else
+			var socketDataEvent = new ProgressEvent(ProgressEvent.SOCKET_DATA, false, false, newData.length, 0);
+			#end
+
+			dispatchEvent(socketDataEvent);
+
+			#if openfl_pool_events
+			ProgressEvent.__pool.release(socketDataEvent);
+			#end
+
+			// A listener may have closed it, or connected again
+			if (__socket != socket) return;
+		}
+
 		if (doClose && connected)
 		{
 			__cleanSocket();
@@ -1310,35 +1344,6 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 
 			#if openfl_pool_events
 			Event.__pool.release(connectEvent);
-			#end
-		}
-
-		if (bLength > 0)
-		{
-			var newData = b.getBytes();
-
-			var rl = __input.length - __input.position;
-			if (rl < 0) rl = 0;
-
-			var newInput = Bytes.alloc(rl + newData.length);
-			if (rl > 0) newInput.blit(0, __input, __input.position, rl);
-			newInput.blit(rl, newData, 0, newData.length);
-			__input = newInput;
-			__input.endian = __endian;
-
-			#if openfl_pool_events
-			var socketDataEvent = ProgressEvent.__pool.get();
-			socketDataEvent.type = ProgressEvent.SOCKET_DATA;
-			socketDataEvent.bytesLoaded = newData.length;
-			socketDataEvent.bytesTotal = 0;
-			#else
-			var socketDataEvent = new ProgressEvent(ProgressEvent.SOCKET_DATA, false, false, newData.length, 0);
-			#end
-
-			dispatchEvent(socketDataEvent);
-
-			#if openfl_pool_events
-			ProgressEvent.__pool.release(socketDataEvent);
 			#end
 		}
 
