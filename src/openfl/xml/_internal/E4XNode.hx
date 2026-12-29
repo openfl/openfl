@@ -1341,11 +1341,24 @@ class E4XNode implements IE4XObject
 			return;
 		}
 
-		var i = 0;
-		while (i < __children.length)
+		if (__watched)
 		{
-			if (name.matchesChild(__children[i])) __removeChild(i);
-			else i++;
+			// Flash Player tells of the first one first
+			var i = 0;
+			while (i < __children.length)
+			{
+				if (name.matchesChild(__children[i])) __removeChild(i);
+				else i++;
+			}
+			return;
+		}
+
+		// From the end, where the fewest have to move up
+		var i = __children.length - 1;
+		while (i >= 0)
+		{
+			if (name.matchesChild(__children[i])) __deleteByIndex(i);
+			i--;
 		}
 	}
 
