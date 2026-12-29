@@ -1524,7 +1524,7 @@ class FileReference extends EventDispatcher
 		copy.authenticate = request.authenticate;
 		copy.contentType = request.contentType;
 		copy.followRedirects = request.followRedirects;
-		@:privateAccess copy.__idleTimeout = request.__idleTimeout;
+		copy.idleTimeout = request.idleTimeout;
 		copy.manageCookies = request.manageCookies;
 		copy.method = request.method;
 		copy.requestHeaders = request.requestHeaders != null ? request.requestHeaders.copy() : [];
