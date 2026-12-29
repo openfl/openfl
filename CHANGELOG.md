@@ -87,6 +87,7 @@ Changelog
 - Added code completion for the metadata of `Shader`, such as `@:glFragmentSource`, with Haxe 4.3 or newer.
 - Added `fscommand()` on `Lib` for targets other than Flash.
 - Added `CharCodeStrings` to `Keyboard`, and `processCPUUsage` to `System`.
+- Added `setNotification()` and `notification()` to `XML`, which call a function for each change of an XML object and of what is below it.
 - Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.
 - Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.
 - Improved performance of `Graphics` by reducing allocations.

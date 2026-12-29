@@ -1,6 +1,7 @@
 package openfl.xml;
 
 #if !flash
+import openfl.utils.Function;
 import openfl.utils.Namespace;
 import openfl.utils.QName;
 import openfl.xml._internal.E4XList;
@@ -617,6 +618,15 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	}
 
 	/**
+		Returns the function that `setNotification()` was given for this XML
+		object, or `null`.
+	**/
+	public inline function notification():Function
+	{
+		return this.notification();
+	}
+
+	/**
 		Returns the parent of the XML object. If the XML object has no parent,
 		the method returns `null`.
 	**/
@@ -755,6 +765,38 @@ abstract XML(E4XNode) from E4XNode to E4XNode
 	public inline function setNamespace(ns:Dynamic):Void
 	{
 		this.setNamespace(ns);
+	}
+
+	/**
+		Sets a function that is called each time this XML object, or anything
+		below it, changes. The function of the object that changed is called
+		first, then that of its parent, and so on up. A copy has no function,
+		and neither has an XML object that is not an element.
+
+		The function is given five arguments: the XML object it was set on, the
+		kind of change, the XML object that changed, and a value and a detail
+		that depend on the kind.
+
+		| Kind | Value | Detail |
+		| --- | --- | --- |
+		| `"attributeAdded"` | the name | the value |
+		| `"attributeChanged"` | the name | the value it had |
+		| `"attributeRemoved"` | the name | the value it had |
+		| `"nameSet"` | the new name | the name it had |
+		| `"namespaceAdded"` | the Namespace | `null` |
+		| `"namespaceRemoved"` | the Namespace | `null` |
+		| `"namespaceSet"` | the Namespace | `null` |
+		| `"nodeAdded"` | the new child, or an XMLList object | `null` |
+		| `"nodeChanged"` | the new child, or an XMLList object | the child that was in its place |
+		| `"nodeRemoved"` | the child it had | `null` |
+		| `"textSet"` | the new text | the text it had, or the child that was in its place |
+
+		@param f The function, or `null` to take away the one that is set.
+		@return `null`
+	**/
+	public inline function setNotification(f:Function):Dynamic
+	{
+		return this.setNotification(f);
 	}
 
 	/**

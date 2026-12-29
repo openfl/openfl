@@ -536,11 +536,12 @@ class E4XList implements IE4XObject
 		{
 			if (node.__kind == E4XNode.ATTRIBUTE)
 			{
-				if (parent.__attributes.remove(node)) node.__parent = null;
+				var position = parent.__attributes.indexOf(node);
+				if (position != -1) parent.__removeAttribute(position);
 			}
 			else
 			{
-				parent.__deleteByIndex(parent.__children.indexOf(node));
+				parent.__removeChild(parent.__children.indexOf(node));
 			}
 		}
 		__nodes.splice(index, 1);
@@ -645,7 +646,8 @@ class E4XList implements IE4XObject
 			}
 		}
 
-		if (index >= __nodes.length)
+		var isNew = index >= __nodes.length;
+		if (isNew)
 		{
 			if (base != null && base.__kind != E4XNode.ELEMENT) return;
 
@@ -714,6 +716,7 @@ class E4XList implements IE4XObject
 			}
 			else if (base != null)
 			{
+				if (E4XNode.__watched) base.__notify("attributeAdded", created.__localName);
 				base.__attributes.push(created);
 			}
 			__nodes.push(created);
@@ -749,7 +752,13 @@ class E4XList implements IE4XObject
 			{
 				string = Std.string(content);
 			}
+			var old = current.__value;
 			current.__value = string;
+			if (E4XNode.__watched && parent != null)
+			{
+				if (isNew) parent.__notify("attributeAdded", current.__localName, string);
+				else parent.__notify("attributeChanged", current.__localName, old);
+			}
 		}
 		else if ((content is E4XList))
 		{
@@ -769,6 +778,14 @@ class E4XList implements IE4XObject
 			{
 				__nodes.insert(index + j, nodes[j]);
 			}
+			if (E4XNode.__watched && position != -1)
+			{
+				for (j in 0...nodes.length)
+				{
+					if (j == 0) parent.__notify("nodeChanged", nodes[j], current);
+					else parent.__notify("nodeAdded", nodes[j]);
+				}
+			}
 		}
 		else if ((content is E4XNode) || current.__kind != E4XNode.ELEMENT)
 		{
@@ -776,7 +793,13 @@ class E4XList implements IE4XObject
 			if (position != -1)
 			{
 				parent.__replace(position, content);
-				__nodes[index] = parent.__children[position];
+				var node = parent.__children[position];
+				__nodes[index] = node;
+				if (E4XNode.__watched)
+				{
+					if (!(content is E4XNode)) node.__notifyText(isNew ? null : current);
+					parent.__notify("nodeAdded", node);
+				}
 			}
 			else if ((content is E4XNode))
 			{
