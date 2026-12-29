@@ -327,14 +327,14 @@ class FileOperationsTest extends Test
 		return names.join(" ");
 	}
 
-	// Lime does it on Windows since 8.4. Without it a link that leads nowhere, or back, can't be deleted there
+	// Lime does it on Windows since 8.4. Without it a link that leads back is followed until the path is too long
 	private function canTellLinks():Bool
 	{
-		#if (!flash && windows && lime < "8.4.0")
-		Assert.pass();
-		return false;
-		#else
+		#if (lime >= "8.4.0")
 		return true;
+		#else
+		if (isWindows()) Assert.pass();
+		return !isWindows();
 		#end
 	}
 
@@ -354,7 +354,6 @@ class FileOperationsTest extends Test
 
 	public function test_toItself_link():Void
 	{
-		if (!canTellLinks()) return;
 		var file = create("a/a.txt", "abc");
 		var folder = directory.resolvePath("a");
 		var other = directory.resolvePath("other");
@@ -387,7 +386,7 @@ class FileOperationsTest extends Test
 		var link = directory.resolvePath("a/link");
 		makeLink(link, directory.resolvePath("a"));
 
-		if (link.exists && (!isWindows() || link.isSymbolicLink))
+		if (link.exists)
 		{
 			var target = directory.resolvePath("c");
 			directory.resolvePath("a").copyTo(target);
@@ -411,7 +410,6 @@ class FileOperationsTest extends Test
 
 	public function test_deleteDirectory_linkToNothing():Void
 	{
-		if (!canTellLinks()) return;
 		create("a/b.txt", "abc");
 		var target = directory.resolvePath("target");
 		target.createDirectory();
@@ -433,12 +431,10 @@ class FileOperationsTest extends Test
 				other.deleteDirectory();
 				Assert.isFalse(other.exists);
 			}
-
-			directory.resolvePath("a").deleteDirectory(true);
-			Assert.isFalse(directory.resolvePath("a").exists);
 		}
 
-		Assert.pass();
+		directory.resolvePath("a").deleteDirectory(true);
+		Assert.isFalse(directory.resolvePath("a").exists);
 	}
 
 	public function test_deleteDirectory_isLink():Void
@@ -446,11 +442,13 @@ class FileOperationsTest extends Test
 		var kept = create("target/kept.txt", "abc");
 		var link = directory.resolvePath("link");
 		makeLink(link, kept.parent);
-		if (link.exists && (!isWindows() || link.isSymbolicLink))
+
+		if (link.exists)
 		{
 			link.deleteDirectory(true);
 			Assert.isFalse(link.exists);
 		}
+
 		Assert.equals("abc", content(kept));
 	}
 
@@ -530,8 +528,7 @@ class FileOperationsTest extends Test
 		var link = folder.resolvePath("link");
 		makeLink(link, kept.parent);
 
-		// without Lime's help a link can't be told on Windows
-		if (link.exists && (!isWindows() || link.isSymbolicLink))
+		if (link.exists)
 		{
 			folder.deleteDirectory(true);
 			Assert.isFalse(folder.exists);

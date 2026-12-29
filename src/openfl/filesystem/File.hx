@@ -1183,6 +1183,10 @@ class File extends FileReference
 		{
 			__deleteLink(__path);
 		}
+		else if (__deleteUntold(__path))
+		{
+			return;
+		}
 		else if (deleteDirectoryContents)
 		{
 			try
@@ -2371,11 +2375,42 @@ class File extends FileReference
 
 			// what a link stands for is somewhere else, and stays. It may also be gone
 			if (__isLink(child)) __deleteLink(child);
+			else if (__deleteUntold(child)) continue;
 			else if (FileSystem.isDirectory(child)) __deleteTree(child);
 			else __deleteFile(child);
 		}
 
 		__deleteEmptyDirectory(path);
+	}
+
+	/**
+		Deletes a link that `__isLink()` can't tell with this version of Lime. Windows takes away the link to a directory as
+		it does an empty directory, and refuses one with something in it.
+	**/
+	@:noCompletion private static function __deleteUntold(path:String):Bool
+	{
+		#if (lime >= "8.4.0")
+		return false;
+		#else
+		if (!__isWindows() || (FileSystem.exists(path) && !FileSystem.isDirectory(path))) return false;
+
+		try
+		{
+			FileSystem.deleteDirectory(path);
+		}
+		catch (e:Dynamic) {}
+
+		if (FileSystem.exists(path)) return false;
+
+		try
+		{
+			// or it was the link to a file that is gone
+			FileSystem.deleteFile(path);
+		}
+		catch (e:Dynamic) {}
+
+		return true;
+		#end
 	}
 
 	/**
@@ -2407,6 +2442,15 @@ class File extends FileReference
 
 		if (newLocation.__path == null) throw __createSequenceError();
 		return newLocation.__path;
+	}
+
+	/**
+		The path without links on the way to it, but not followed where it is a link itself.
+	**/
+	@:noCompletion private static function __getOwnPath(path:String):String
+	{
+		var directory = Path.directory(path);
+		return __joinPath([FileSystem.fullPath(directory == "" ? separator : directory), Path.withoutDirectory(path)]);
 	}
 
 	/**
@@ -2460,12 +2504,17 @@ class File extends FileReference
 	{
 		#if (lime >= "8.4.0")
 		return System.isSymbolicLink(path);
-		#elseif windows
-		return false;
 		#else
-		// This may be a build for Neko that is not made for Windows but runs there
-		if (Sys.systemName() == "Windows") return false;
-		return FileSystem.fullPath(path) != __joinPath([FileSystem.fullPath(Path.directory(path)), Path.withoutDirectory(path)]);
+		if (__isWindows()) return false;
+
+		try
+		{
+			return FileSystem.fullPath(path) != __getOwnPath(path);
+		}
+		catch (e:Dynamic) {}
+
+		// Neko has no full path of a link that leads nowhere
+		return true;
 		#end
 	}
 
