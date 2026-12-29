@@ -172,12 +172,16 @@ class ContentElement
 
 	/**
 		Tells the text block that the text or the look has changed from this element on.
-		Nothing of an element without text shows, so that lines stay valid then.
+		Nothing of an element without text shows, so that lines stay valid then, also where the
+		element had text before.
 	**/
 	@:noCompletion private function __changed():Void
 	{
 		var block = textBlock;
-		if (block != null && __rawLength() > 0) block.__contentChanged(textBlockBeginIndex);
+		if (block == null) return;
+		if (__rawLength() > 0) block.__contentChanged(textBlockBeginIndex);
+		else
+			block.__textRemoved(textBlockBeginIndex);
 	}
 
 	/**

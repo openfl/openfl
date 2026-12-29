@@ -161,6 +161,10 @@ import openfl.Vector;
 	@:noCompletion private var __lastLine:TextLine;
 	@:noCompletion private var __lineRotation:TextRotation;
 	@:noCompletion private var __paragraph:TextParagraph;
+
+	// where the paragraph has text that is no longer in the content, or -1
+	@:noCompletion private var __removedIndex:Int = -1;
+
 	@:noCompletion private var __result:TextLineCreationResult;
 
 	// the elements that have text, as the paragraph has their styles
@@ -451,6 +455,14 @@ import openfl.Vector;
 		}
 	}
 
+	// Called when an element at the index may have lost its text. As in AIR 32 all lines stay valid, and the result too
+	@:noCompletion private function __textRemoved(index:Int):Void
+	{
+		__units = null;
+		__elements = null;
+		if (__paragraph != null && (__removedIndex == -1 || index < __removedIndex)) __removedIndex = index;
+	}
+
 	@:noCompletion private function __createLine(line:TextLine, previousLine:TextLine, width:Float, lineOffset:Float, fitSomething:Bool):TextLine
 	{
 		// AIR 32 does not even set the result without content, nor look at the width
@@ -460,8 +472,11 @@ import openfl.Vector;
 		// nor here
 		if (line == null && width == 0 && !fitSomething) return null;
 
-		var paragraph = __getParagraph();
 		var begin = previousLine == null ? 0 : previousLine.__beginIndex + previousLine.__rawLength;
+		// AIR 32 goes on with the text that was removed. Here only a line that follows one with that text does, since the
+		// indexes of the new text don't fit it, and the end of the text would be lost
+		if (begin <= __removedIndex) __paragraph = null;
+		var paragraph = __getParagraph();
 
 		if (line != null && line.__isLinked) line.__owner.releaseLines(line, line);
 
@@ -581,6 +596,7 @@ import openfl.Vector;
 			begins.push(begin);
 			begin += length;
 		}
+		__removedIndex = -1;
 		return __paragraph = new TextParagraph(__units, styles, begins, __bidiLevel);
 	}
 

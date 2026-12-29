@@ -253,8 +253,10 @@ import openfl.text.engine._internal.EngineError;
 			for (element in __elements) element.__group = null;
 			__elements = [];
 			__isEmptied = false;
-			if (value == null) return;
-			for (element in value) __elements.push(element);
+			if (value != null)
+			{
+				for (element in value) __elements.push(element);
+			}
 		}
 		__changed();
 	}

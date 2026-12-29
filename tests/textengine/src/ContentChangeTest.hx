@@ -74,6 +74,64 @@ class ContentChangeTest extends EngineTest
 		if (expected == NOTHING) Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE, "result", pos);
 		else
 			Assert.isNull(block.textLineCreationResult, pos);
+		#if !flash
+		// all of the text that is there now, and no other
+		line = block.createTextLine();
+		Assert.equals(openfl.text._internal.TextUnicode.getUnits(content.rawText).length, line == null ? 0 : line.rawTextLength, pos);
+		#end
+	}
+
+	private function getLines(block:TextBlock, line:TextLine):String
+	{
+		var result = [];
+		line = block.createTextLine(line);
+		while (line != null)
+		{
+			result.push(line.textBlockBeginIndex + "+" + line.rawTextLength);
+			line = block.createTextLine(line);
+		}
+		return result.join(" ") + " " + block.textLineCreationResult;
+	}
+
+	public function test_textRemoved()
+	{
+		var edits:Array<GroupElement->Void> = [function(group) group.setElements(list([text("")])), function(group) group.setElements(null)];
+		for (edit in edits)
+		{
+			var group = new GroupElement(list([text("mm ")]));
+			var block = new TextBlock(new GroupElement(list([text("mm mm "), group, text("mm mm")])));
+			var line = block.createTextLine(null, 60);
+			Assert.equals(6, line.rawTextLength);
+			edit(group);
+			Assert.isTrue(line.validity == "valid");
+			Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.SUCCESS);
+			Assert.equals(11, block.content.rawText.length);
+			// the text of the content
+			Assert.equals(8, block.findNextWordBoundary(6));
+			Assert.equals(11, block.findNextAtomBoundary(10));
+			assertError(openfl.errors.RangeError, 2006, function() block.findNextAtomBoundary(11));
+			assertError(openfl.errors.RangeError, 2006, function() block.findPreviousAtomBoundary(11));
+			// AIR 32 makes lines of the text that is gone, until something else changes
+			Assert.equals(#if flash "6+8 complete" #else "6+5 complete" #end, getLines(block, line));
+			Assert.equals(#if flash "0+14 complete" #else "0+11 complete" #end, getLines(block, null));
+
+			// a line that has the text itself is still followed by the end of the text
+			group = new GroupElement(list([text("mm mm ")]));
+			block = new TextBlock(new GroupElement(list([group, text("mm mm")])));
+			line = block.createTextLine(null, 60);
+			Assert.equals(6, line.rawTextLength);
+			edit(group);
+			Assert.equals("6+5 complete", getLines(block, line));
+
+			// all of it
+			group = new GroupElement(list([text("mm ")]));
+			block = new TextBlock(group);
+			line = block.createTextLine(null, 60);
+			edit(group);
+			Assert.isTrue(line.validity == "valid");
+			Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.SUCCESS);
+			Assert.equals(#if flash "0+3 complete" #else " complete" #end, getLines(block, null));
+		}
 	}
 
 	public function test_properties()
