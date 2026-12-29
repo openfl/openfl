@@ -216,8 +216,8 @@ class TilemapTest extends Test
 		Assert.same([0, 1, 2, 3], ids(tilemap));
 	}
 
-	#if lime_cffi
-	// The alpha of the red tile that the Tilemap draws in Cairo
+	#if (lime_cffi || (js && html5))
+	// The alpha of the red tile that the Tilemap draws in Cairo or Canvas
 	private function drawAlpha(tileAlphaEnabled:Bool, tileAlpha:Float, inContainer:Bool):Int
 	{
 		var tilemap = new Tilemap(4, 4, new Tileset(new BitmapData(4, 4, true, 0xFFFF0000), [new Rectangle(0, 0, 4, 4)]));
