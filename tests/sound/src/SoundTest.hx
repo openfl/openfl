@@ -5,6 +5,8 @@ import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.events.ProgressEvent;
 import openfl.media.Sound;
+import openfl.media.SoundChannel;
+import openfl.media.SoundMixer;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import utest.Assert;
@@ -22,6 +24,9 @@ import lime.utils.UInt8Array;
 	of a SWF; no build for AIR can make them, so those tests are not run there.
 **/
 @:access(lime.media.AudioBuffer)
+@:access(openfl.media.Sound)
+@:access(openfl.media.SoundChannel)
+@:access(openfl.media.SoundMixer)
 class SoundTest extends Test
 {
 	public function test_bytesLoaded()
@@ -137,6 +142,124 @@ class SoundTest extends Test
 		sound.close();
 		Assert.equals("open", log.join(" "));
 	}
+
+	#if sys
+	// A sound whose file is on its way until AudioBuffer_onURLLoad() is called
+	private function loading(log:Array<String>):Sound
+	{
+		var sound = new Sound();
+		sound.__urlLoading = true;
+		for (type in ["progress", "complete", "ioError"])
+		{
+			sound.addEventListener(type, function(event:Dynamic) log.push(event.type));
+		}
+		return sound;
+	}
+
+	private function second():AudioBuffer
+	{
+		var buffer = new AudioBuffer();
+		buffer.bitsPerSample = 16;
+		buffer.channels = 1;
+		buffer.sampleRate = 44100;
+		buffer.data = UInt8Array.fromBytes(Bytes.alloc(88200));
+		return buffer;
+	}
+
+	public function test_closeInListener()
+	{
+		var before = SoundMixer.__soundChannels.length;
+		for (type in ["progress", "complete"])
+		{
+			var log = [];
+			var sound = loading(log);
+			var channel = sound.play();
+			sound.addEventListener(type, function(_) sound.close());
+			sound.AudioBuffer_onURLLoad(second());
+			Assert.equals(type == "progress" ? "progress" : "progress complete", log.join(" "));
+			Assert.isFalse(channel.__isValid == true);
+			Assert.isNull(sound.__buffer);
+			Assert.equals(before, SoundMixer.__soundChannels.length);
+		}
+	}
+
+	public function test_loadInListener()
+	{
+		// What waits for the second load doesn't play the first one
+		var log = [];
+		var sound = loading(log);
+		var first = sound.play();
+		var other:SoundChannel = null;
+		sound.addEventListener("complete", function(_)
+		{
+			if (other != null) return;
+			sound.close();
+			sound.__urlLoading = true;
+			other = sound.play();
+		});
+		sound.AudioBuffer_onURLLoad(second());
+		Assert.isFalse(first.__isValid == true);
+		Assert.isFalse(other.__isValid == true);
+		var buffer = second();
+		sound.AudioBuffer_onURLLoad(buffer);
+		Assert.isFalse(first.__isValid == true);
+		Assert.isTrue(other.__isValid);
+		Assert.equals(buffer, other.__audioSource.buffer);
+		other.stop();
+	}
+
+	public function test_stopWhileLoading()
+	{
+		var before = SoundMixer.__soundChannels.length;
+		for (all in [false, true])
+		{
+			var log = [];
+			var sound = loading(log);
+			var channel = sound.play();
+			var other = sound.play();
+			if (all) SoundMixer.stopAll();
+			else
+				channel.stop();
+			sound.AudioBuffer_onURLLoad(second());
+			Assert.equals("progress complete", log.join(" "));
+			Assert.isFalse(channel.__isValid == true);
+			Assert.isNull(channel.__audioSource);
+			Assert.equals(!all, other.__isValid == true);
+			other.stop();
+			Assert.equals(before, SoundMixer.__soundChannels.length);
+		}
+	}
+
+	public function test_playTwiceWhileLoading()
+	{
+		var sound = loading([]);
+		var first = sound.play();
+		var second = sound.play(250);
+		sound.AudioBuffer_onURLLoad(this.second());
+		Assert.isTrue(first.__isValid);
+		Assert.isTrue(second.__isValid);
+		Assert.equals(0, first.__audioSource.offset);
+		Assert.equals(250, second.__audioSource.offset);
+		first.stop();
+		second.stop();
+	}
+
+	public function test_loadFails()
+	{
+		// No channel is used up, however often it happens
+		var before = SoundMixer.__soundChannels.length;
+		for (i in 0...SoundMixer.MAX_ACTIVE_CHANNELS + 1)
+		{
+			var log = [];
+			var sound = loading(log);
+			Assert.notNull(sound.play());
+			Assert.notNull(sound.play());
+			sound.AudioBuffer_onURLLoad(null);
+			Assert.equals("ioError", log.join(" "));
+			Assert.equals(before, SoundMixer.__soundChannels.length);
+		}
+	}
+	#end
 
 	#if (js && html5)
 	@:timeout(10000)

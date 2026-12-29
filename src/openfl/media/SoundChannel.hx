@@ -99,6 +99,8 @@ import lime.utils.Int16Array;
 	@:noCompletion private var __soundTransform:SoundTransform;
 	#if lime
 	@:noCompletion private var __audioSource:AudioSource;
+	// What becomes the one above when the sound has loaded
+	@:noCompletion private var __pendingAudioSource:AudioSource;
 	#end
 
 	#if (lime_openal || (js && html5))
@@ -181,6 +183,12 @@ import lime.utils.Int16Array;
 	public function stop():Void
 	{
 		SoundMixer.__unregisterSoundChannel(this);
+
+		#if lime
+		// The sound still loads, and would play it at the end
+		__sound.__pendingSoundChannels.remove(this);
+		__pendingAudioSource = null;
+		#end
 
 		if (!__isValid) return;
 

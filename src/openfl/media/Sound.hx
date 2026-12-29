@@ -267,8 +267,8 @@ class Sound extends EventDispatcher
 	@:noCompletion private var __urlLoading:Bool = false;
 
 	#if lime
-	@:noCompletion private var __pendingSoundChannel:SoundChannel;
-	@:noCompletion private var __pendingAudioSource:AudioSource;
+	// Those that wait for the end of the load
+	@:noCompletion private var __pendingSoundChannels:Array<SoundChannel> = [];
 	@:noCompletion private var __buffer:AudioBuffer;
 	#end
 
@@ -367,15 +367,11 @@ class Sound extends EventDispatcher
 	public function close():Void
 	{
 		#if lime
-		if (__urlLoading)
-		{
-			// What still arrives of the file is not for this sound anymore
-			__closedLoads++;
-			__urlLoading = false;
-			if (__pendingSoundChannel != null) __pendingSoundChannel.stop();
-			__pendingSoundChannel = null;
-			__pendingAudioSource = null;
-		}
+		// What still arrives of the file is not for this sound anymore. The listeners who hear of the end of a load can call
+		// this too, when channels still wait.
+		__closedLoads++;
+		__urlLoading = false;
+		__stopPendingSoundChannels();
 
 		if (__buffer != null)
 		{
@@ -575,6 +571,7 @@ class Sound extends EventDispatcher
 		stream.__checkDigest();
 		url = stream.url;
 		__urlLoading = true;
+		var closedLoads = __closedLoads;
 
 		#if lime
 		#if openfl_pool_events
@@ -590,10 +587,9 @@ class Sound extends EventDispatcher
 		Event.__pool.release(openEvent);
 		#end
 
-		// A listener of the open event may have closed it
-		if (!__urlLoading) return;
+		// A listener of the open event may have closed it, and even loaded something else
+		if (closedLoads != __closedLoads) return;
 
-		var closedLoads = __closedLoads;
 		var onProgress = function(bytesLoaded:Int, bytesTotal:Int):Void
 		{
 			if (closedLoads == __closedLoads) AudioBuffer_onURLProgress(bytesLoaded, bytesTotal);
@@ -971,8 +967,8 @@ class Sound extends EventDispatcher
 		var soundChannel = new SoundChannel(this, __urlLoading ? null : audioSource, sndTransform);
 		if (__urlLoading)
 		{
-			__pendingAudioSource = audioSource;
-			__pendingSoundChannel = soundChannel;
+			soundChannel.__pendingAudioSource = audioSource;
+			__pendingSoundChannels.push(soundChannel);
 		}
 		else if (__buffer == null)
 		{
@@ -1279,11 +1275,15 @@ class Sound extends EventDispatcher
 		__urlLoading = false;
 		if (buffer == null)
 		{
+			// They would keep their places among all channels for ever
+			__stopPendingSoundChannels();
 			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR));
 		}
 		else
 		{
 			__buffer = buffer;
+			var closedLoads = __closedLoads;
+			var waiting = __pendingSoundChannels.copy();
 			var byteLength = 1;
 			if (__buffer.data != null)
 			{
@@ -1305,6 +1305,9 @@ class Sound extends EventDispatcher
 			ProgressEvent.__pool.release(progressEvent);
 			#end
 
+			// A listener may have closed it
+			if (closedLoads != __closedLoads) return;
+
 			#if openfl_pool_events
 			var completeEvent = Event.__pool.get();
 			completeEvent.type = Event.COMPLETE;
@@ -1318,17 +1321,29 @@ class Sound extends EventDispatcher
 			Event.__pool.release(completeEvent);
 			#end
 
-			if (__pendingSoundChannel != null)
+			for (soundChannel in waiting)
 			{
-				__pendingAudioSource.buffer = __buffer;
+				// Those that were stopped since then, by a listener as well, are gone
+				if (!__pendingSoundChannels.remove(soundChannel)) continue;
+
+				var audioSource = soundChannel.__pendingAudioSource;
+				soundChannel.__pendingAudioSource = null;
+				audioSource.buffer = buffer;
 				// ideally, Lime would call init() when setting buffer,
 				// similar to how it does in the AudioSource constructor
-				@:privateAccess __pendingAudioSource.init();
-				__pendingSoundChannel.__initAudioSource(__pendingAudioSource);
+				@:privateAccess audioSource.init();
+				soundChannel.__initAudioSource(audioSource);
 			}
 		}
-		__pendingSoundChannel = null;
-		__pendingAudioSource = null;
+	}
+
+	@:noCompletion private function __stopPendingSoundChannels():Void
+	{
+		// stop() takes each out of the list
+		for (soundChannel in __pendingSoundChannels.copy())
+		{
+			soundChannel.stop();
+		}
 	}
 
 	@:noCompletion private function AudioBuffer_onURLProgress(bytesLoaded:Int, bytesTotal:Int)

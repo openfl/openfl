@@ -188,6 +188,7 @@ Changelog
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
+- Fixed `play()` on a `Sound` that is still loading. Only the last channel played, one that was stopped played all the same, and when the load failed each kept its place among the 32 sounds that can play at once.
 - Fixed `Loader` never dispatching `Event.INIT` and `HTTPStatusEvent.HTTP_STATUS`, `loadBytes()` never dispatching `ProgressEvent.PROGRESS`, and `bytesLoaded` and `bytesTotal` on `LoaderInfo` staying at `0`.
 - Fixed `load()` and `loadBytes()` on `Loader` not ending an earlier load that is still in progress, so that the content was that of the one that finished last.
 - Fixed `unload()`, or another `load()`, on a `Loader` that is still loading a _.bundle_ or an asset manifest replacing the default asset library of the program.

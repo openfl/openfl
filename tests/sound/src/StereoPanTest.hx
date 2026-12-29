@@ -260,7 +260,7 @@ class StereoPanTest extends Test
 				var transform = new SoundTransform(0.5, 1);
 				var channel = sound.play(0, 0, setLater ? null : transform);
 				if (setLater) channel.soundTransform = transform;
-				var source = sound.__pendingAudioSource;
+				var source = channel.__pendingAudioSource;
 				source.__backend = new FakeSource(source, output, true);
 				sound.AudioBuffer_onURLLoad(buffer(channels));
 				Assert.equals(channels == 2 ? "0 141" : "0 283", output.heardAtStart);
