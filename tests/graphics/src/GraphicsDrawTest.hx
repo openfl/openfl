@@ -392,6 +392,74 @@ class GraphicsDrawTest extends Test
 		assertColor("turned, bottom left", 0x804020, bitmapData.getPixel(5, 54));
 	}
 
+	public function test_edgesOfSmallBitmapFills()
+	{
+		// A pixel that is covered by a quarter shows a quarter, also when it is as wide as many pixels of the bitmap
+		var picture = new BitmapData(90, 90, false, 0xFF0000);
+
+		for (smooth in [false, true])
+		{
+			for (size in [0.45, 0.25, 0.05])
+			{
+				for (turned in [false, true])
+				{
+					var from = 10.75;
+					var to = from + 90 * size;
+					var shape = new Shape();
+					shape.graphics.beginBitmapFill(picture, turned ? new Matrix(0, size, -size, 0, to, from) : new Matrix(size, 0, 0, size, from, from),
+						false, smooth);
+					drawPath(shape, -1, from, from, 90 * size);
+					var bitmapData = drawOnBlue(shape);
+					var last = Std.int(to);
+					var middle = 13;
+					var text = "size " + size + (turned ? ", turned" : "") + (smooth ? ", smooth" : "");
+
+					assertColor(text + ", left", 0x573048, bitmapData.getPixel(10, middle), 6);
+					assertColor(text + ", top", 0x573048, bitmapData.getPixel(middle, 10), 6);
+					assertColor(text + ", right", 0x573048, bitmapData.getPixel(last, middle), 6);
+					assertColor(text + ", bottom", 0x573048, bitmapData.getPixel(middle, last), 6);
+				}
+			}
+		}
+	}
+
+	public function test_edgesOfBitmapFillsThatChange()
+	{
+		var picture = new BitmapData(10, 10, false, 0xFF0000);
+		var other = new BitmapData(10, 10, false, 0x00FF00);
+
+		// Drawn again and again, also with another bitmap between, further out and after the pixels have changed
+		for (step in [[20, 0xFF0000], [5, 0xFF0000], [20, 0xFFFF00], [2, 0xFFFF00], [5, 0xFF00FF]])
+		{
+			picture.fillRect(picture.rect, step[1]);
+
+			for (bitmap in [picture, other, picture])
+			{
+				var shape = new Shape();
+				shape.graphics.beginBitmapFill(bitmap, new Matrix(1, 0, 0, 1, 25, 25), false, false);
+				drawPath(shape, -1, step[0], step[0], 58 - step[0]);
+				var bitmapData = drawOnBlue(shape);
+				var color = bitmap == other ? 0x00FF00 : step[1];
+
+				for (place in [step[0], 30, 57])
+				{
+					assertColor("from " + step[0] + " at " + place, color, bitmapData.getPixel(place, place));
+				}
+			}
+		}
+
+		// Not when it is gone
+		var shape = new Shape();
+		shape.graphics.beginBitmapFill(other, new Matrix(1, 0, 0, 1, 25, 25), false, false);
+		drawPath(shape, -1, 5, 5, 40);
+		assertColor("before", 0x00FF00, drawOnBlue(shape).getPixel(10, 10));
+		other.setPixel(0, 0, 0xFF0000);
+		shape.graphics.clear();
+		shape.graphics.beginBitmapFill(other, new Matrix(1, 0, 0, 1, 25, 25), false, false);
+		drawPath(shape, -1, 5, 5, 40);
+		assertColor("one pixel changed", 0xFF0000, drawOnBlue(shape).getPixel(10, 10));
+	}
+
 	public function test_alphaOfBitmapFills()
 	{
 		var white = new BitmapData(20, 20, false, 0xFFFFFF);
