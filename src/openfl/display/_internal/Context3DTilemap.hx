@@ -401,12 +401,13 @@ class Context3DTilemap
 	}
 
 	// The shader takes the alpha from here only, so the multiplier of the tile's color transform is a part of it.
-	// That of the tilemap is in its world alpha already.
+	// That of the tilemap is in its world alpha already. An offset belongs behind the multiplier, but the shader adds it
+	// before it takes the alpha, so a tile that has one is drawn without its multiplier.
 	private static function getAlpha(tile:Tile, worldAlpha:Float, useColorTransform:Bool):Float
 	{
 		var alpha = tile.alpha * worldAlpha;
 
-		if (useColorTransform && tile.colorTransform != null)
+		if (useColorTransform && tile.colorTransform != null && tile.colorTransform.alphaOffset == 0)
 		{
 			var multiplier = tile.colorTransform.alphaMultiplier;
 

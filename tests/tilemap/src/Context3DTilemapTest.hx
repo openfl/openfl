@@ -157,6 +157,26 @@ class Context3DTilemapTest extends Test
 		Assert.same([0.1], alphas());
 	}
 
+	// The shader adds the offset before it takes the alpha, so these are drawn as in 9.6
+	public function test_alphaMultiplierBesideAnAlphaOffset()
+	{
+		addTile(null, new ColorTransform(0, 0, 0, 0, 255, 0, 0, 255));
+		addTile(null, new ColorTransform(1, 1, 1, 0.5, 0, 0, 0, 127), 0.5);
+		addTile(null, new ColorTransform(1, 1, 1, 0.5, 0, 0, 0, -51));
+		addTile(null, new ColorTransform(1, 1, 1, 0.5, 10, 0, 0, 0));
+		Assert.same([1, 0.5, 1, 0.5], alphas());
+
+		// the alphaMultiplier goes to the shader too
+		Assert.same([1.0, 0, 0, 0, 0, 255, 0, 0, 255], build()[0]);
+
+		var container = new TileContainer();
+		container.colorTransform = new ColorTransform(1, 1, 1, 0, 0, 0, 0, 255);
+		tilemap.removeTiles();
+		tilemap.addTile(container);
+		addTile(container, null);
+		Assert.same([1], alphas());
+	}
+
 	public function test_alphaMultiplierNeedsColorTransformAndAlpha()
 	{
 		addTile(null, new ColorTransform(1, 1, 1, 0.5));
