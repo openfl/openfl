@@ -2053,26 +2053,20 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function __getFilterBounds(rect:Rectangle, matrix:Matrix):Void
 	{
 		__getRenderBounds(rect, matrix);
+		__addFilterReach(rect);
+	}
 
-		if (__filters != null)
+	// Each filter draws what the ones before it have made, so that they reach further together
+	@:noCompletion private function __addFilterReach(rect:Rectangle):Void
+	{
+		if (__filters == null) return;
+
+		for (filter in __filters)
 		{
-			var extension = Rectangle.__pool.get();
-
-			for (filter in __filters)
-			{
-				extension.__expand(-filter.__leftExtension,
-					-filter.__topExtension, filter.__leftExtension
-					+ filter.__rightExtension,
-					filter.__topExtension
-					+ filter.__bottomExtension);
-			}
-
-			rect.width += extension.width;
-			rect.height += extension.height;
-			rect.x += extension.x;
-			rect.y += extension.y;
-
-			Rectangle.__pool.release(extension);
+			rect.x -= filter.__leftExtension;
+			rect.y -= filter.__topExtension;
+			rect.width += filter.__leftExtension + filter.__rightExtension;
+			rect.height += filter.__topExtension + filter.__bottomExtension;
 		}
 	}
 

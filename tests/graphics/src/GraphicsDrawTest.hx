@@ -602,4 +602,43 @@ class GraphicsDrawTest extends Test
 		Assert.equals("14 15 16", drawScaled(3, 5));
 		Assert.equals("15 16 17", drawScaled(3, 5.3));
 	}
+
+	public function test_filtersReachFurtherTogether()
+	{
+		function getShape(filters:Array<BitmapFilter>):Shape
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0x808080);
+			shape.graphics.drawRect(40, 40, 20, 20);
+			shape.filters = filters;
+			return shape;
+		}
+
+		function check(expected:String, object:DisplayObject)
+		{
+			var bitmapData = new BitmapData(120, 100, false, 0xFFFFFF);
+			bitmapData.draw(object);
+			Assert.equals(expected, getEdges(bitmapData.getColorBoundsRect(0xFFFFFF, 0xFFFFFF, false)));
+		}
+
+		var right = new DropShadowFilter(10, 0, 0xFF0000, 1, 0, 0, 1, 1);
+		var left = new DropShadowFilter(10, 180, 0x00FF00, 1, 0, 0, 1, 1);
+		var glow = new GlowFilter(0x0000FF, 1, 10, 10, 8, 1);
+
+		// one filter after the other
+		check("40 40 70 60", getShape([right]));
+		check("30 40 80 60", getShape([right, right, left]));
+		check("35 35 65 65", getShape([glow]));
+		check("30 30 70 70", getShape([glow, glow]));
+
+		// and one round what another has filtered
+		var sprite = new Sprite();
+		sprite.addChild(getShape([right]));
+		sprite.filters = [right];
+		check("40 40 80 60", sprite);
+
+		var button = new SimpleButton(getShape([right]));
+		button.filters = [right];
+		check("40 40 80 60", button);
+	}
 }

@@ -868,11 +868,15 @@ class DisplayObjectContainer extends InteractiveObject
 
 	@:noCompletion private override function __getFilterBounds(rect:Rectangle, matrix:Matrix):Void
 	{
-		super.__getFilterBounds(rect, matrix);
-		if (__scrollRect != null) return;
+		__getRenderBounds(rect, matrix);
+		if (__scrollRect == null && __children.length > 0) __addFilterBoundsOfChildren(rect, matrix);
 
-		if (__children.length == 0) return;
+		// They are filtered with what their own filters have added to them
+		__addFilterReach(rect);
+	}
 
+	@:noCompletion private function __addFilterBoundsOfChildren(rect:Rectangle, matrix:Matrix):Void
+	{
 		var childWorldTransform = Matrix.__pool.get();
 
 		for (child in __children)
