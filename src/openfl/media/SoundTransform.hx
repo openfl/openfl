@@ -55,7 +55,7 @@ package openfl.media;
 
 		@see [Controlling sound volume and panning](https://books.openfl.org/openfl-developers-guide/working-with-sound/controlling-sound-volume-and-panning.html)
 	**/
-	public var pan(get, set):Float;
+	#if !openfljs @:isVar #end public var pan(get, set):Float;
 
 	/**
 		A value, from 0 (none) to 1 (all), specifying how much of the right
@@ -93,6 +93,11 @@ package openfl.media;
 	**/
 	public var volume:Float;
 
+	#if !openfljs
+	// The pan that the levels were last set from
+	@:noCompletion private var __pan:Float;
+	#end
+
 	#if openfljs
 	@:noCompletion private static function __init__()
 	{
@@ -120,7 +125,8 @@ package openfl.media;
 	@SuppressWarnings("checkstyle:FieldDocComment")
 	@:noCompletion @:dox(hide) public function clone():SoundTransform
 	{
-		var transform = new SoundTransform(volume);
+		// Reading the pan makes the levels follow one that was set by name
+		var transform = new SoundTransform(volume, pan);
 		transform.leftToLeft = leftToLeft;
 		transform.leftToRight = leftToRight;
 		transform.rightToLeft = rightToLeft;
@@ -131,11 +137,20 @@ package openfl.media;
 	// Get & Set Methods
 	@:noCompletion private function get_pan():Float
 	{
+		#if !openfljs
+		// Reflect.setField(), with which tween libraries set it, writes to the variable and calls no set_pan()
+		if (pan != __pan && !(Math.isNaN(pan) && Math.isNaN(__pan))) set_pan(pan);
+		#end
+
 		return leftToRight == 0 && rightToLeft == 0 ? 1 - leftToLeft * leftToLeft : 0;
 	}
 
 	@:noCompletion private function set_pan(value:Float):Float
 	{
+		#if !openfljs
+		pan = value;
+		__pan = value;
+		#end
 		leftToLeft = Math.sqrt(1 - value);
 		leftToRight = 0;
 		rightToLeft = 0;
