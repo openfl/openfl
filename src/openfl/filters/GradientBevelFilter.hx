@@ -227,8 +227,8 @@ import openfl.geom.Rectangle;
 		#if lime
 		var place = __type == "inner" ? AlphaFilterRenderer.INNER : __type == "outer" ? AlphaFilterRenderer.OUTER : AlphaFilterRenderer.FULL;
 
-		AlphaFilterRenderer.draw(bitmapData.image, sourceBitmapData.image, __gradient.getRamp(), AlphaFilterRenderer.GRADIENT_BEVEL, __blurX, __blurY,
-			__quality, __strength, __offsetX, __offsetY, place, __knockout);
+		AlphaFilterRenderer.draw(bitmapData.image, sourceBitmapData.image, __gradient.getRamp(), AlphaFilterRenderer.GRADIENT_BEVEL, __scaleBlur(__blurX),
+			__scaleBlur(__blurY), __quality, __strength, __offsetX * __pixelRatio, __offsetY * __pixelRatio, place, __knockout);
 
 		return bitmapData;
 		#else
@@ -243,15 +243,15 @@ import openfl.geom.Rectangle;
 		{
 			var isHorizontal = pass < __horizontalPasses;
 			var blurShader = BlurFilter.__blurShader;
-			blurShader.setBlur(isHorizontal, isHorizontal ? __blurX : __blurY);
+			blurShader.setBlur(isHorizontal, __scaleBlur(isHorizontal ? __blurX : __blurY));
 			return blurShader;
 		}
 
 		var shader = __gradientShader;
 		shader.sourceBitmap.input = sourceBitmapData;
 		shader.gradient.input = __gradient.getBitmapData();
-		shader.uOffset.value[0] = __offsetX;
-		shader.uOffset.value[1] = __offsetY;
+		shader.uOffset.value[0] = __offsetX * __pixelRatio;
+		shader.uOffset.value[1] = __offsetY * __pixelRatio;
 		shader.uStrength.value[0] = __strength;
 		shader.uPlace.value[0] = __type == "inner" ? 1 : __type == "outer" ? 0 : 2;
 		shader.uIsBevel.value[0] = true;

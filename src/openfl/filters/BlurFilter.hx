@@ -184,7 +184,7 @@ import openfl.geom.Rectangle;
 		if (__quality < 1) return sourceBitmapData;
 
 		#if lime
-		BoxBlur.draw(bitmapData.image, sourceBitmapData.image, __blurX, __blurY, __quality, false);
+		BoxBlur.draw(bitmapData.image, sourceBitmapData.image, __scaleBlur(__blurX), __scaleBlur(__blurY), __quality, false);
 		return bitmapData;
 		#else
 		return sourceBitmapData;
@@ -251,7 +251,7 @@ import openfl.geom.Rectangle;
 	@:noCompletion private override function __initShader(renderer:DisplayObjectRenderer, pass:Int, sourceBitmapData:BitmapData):Shader
 	{
 		#if !macro
-		__blurShader.setBlur(pass < __horizontalPasses, pass < __horizontalPasses ? blurX : blurY);
+		__blurShader.setBlur(pass < __horizontalPasses, __scaleBlur(pass < __horizontalPasses ? __blurX : __blurY));
 		#end
 
 		return __blurShader;

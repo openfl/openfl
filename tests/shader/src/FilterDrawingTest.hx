@@ -11,15 +11,23 @@ import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
 import openfl.filters.ConvolutionFilter;
 import openfl.filters.DisplacementMapFilter;
+import openfl.filters.DisplacementMapFilterMode;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.filters.GradientBevelFilter;
 import openfl.filters.GradientGlowFilter;
+import openfl.geom.Matrix;
 import openfl.geom.Point;
+import openfl.geom.Rectangle;
+import openfl.Lib;
 import openfl.text.TextField;
 import openfl.text.TextFormat;
 import utest.Assert;
 import utest.Test;
+#if !flash
+import openfl.display.OpenGLRenderer;
+import openfl.display._internal.Context3DShaderRunner;
+#end
 
 /**
 	What filters give with the renderer that draws them with shaders. AIR blurs with other weights, but as evenly.
@@ -430,4 +438,129 @@ class FilterDrawingTest extends Test
 		TestDrawing.equalPixels("ffffff00", bitmapData, 5, 5);
 		TestDrawing.equalPixels("00000000", bitmapData, 12, 12);
 	}
+
+	#if (!flash && lime)
+	private static function createFilters(scale:Float):Array<BitmapFilter>
+	{
+		var blur = function(value:Float):Float return (value - 1) * scale + 1;
+		var size = Std.int(24 * scale);
+		var map = new BitmapData(size, size, false, 0x808080);
+		map.fillRect(new Rectangle(0, 0, size / 2, size), 0xC08080);
+
+		return [
+			new BlurFilter(blur(8), blur(8), 1),
+			new BlurFilter(blur(6), blur(3), 3),
+			new GlowFilter(0xFF0000, 1, blur(8), blur(8), 1, 1),
+			new GlowFilter(0xFF0000, 1, blur(8), blur(8), 1, 1, true),
+			new DropShadowFilter(8 * scale, 0, 0, 1, blur(6), blur(6), 1, 1),
+			new DropShadowFilter(8 * scale, 90, 0, 1, blur(6), blur(6), 1, 1, true),
+			new BevelFilter(8 * scale, 0, 0xFFFFFF, 1, 0, 1, blur(6), blur(6), 1, 1),
+			new GradientGlowFilter(8 * scale, 0, [0xFF0000, 0x00FF00], [0, 1], [0, 255], blur(6), blur(6), 1, 1),
+			new GradientBevelFilter(8 * scale, 0, [0xFF0000, 0, 0x00FF00], [1, 0, 1], [0, 128, 255], blur(6), blur(6), 1, 1),
+			new DisplacementMapFilter(map, null, 1, 2, 32 * scale, 0, DisplacementMapFilterMode.COLOR)
+		];
+	}
+
+	private static function getDifference(first:BitmapData, second:BitmapData):Float
+	{
+		var most = 0.0;
+
+		for (y in 0...first.height)
+		{
+			for (x in 0...first.width)
+			{
+				var pixel = first.getPixel32(x, y);
+				var other = second.getPixel32(x, y);
+				if (pixel == other) continue;
+
+				for (shift in [0, 8, 16, 24])
+				{
+					most = Math.max(most, Math.abs(TestDrawing.getChannel(pixel, shift) - TestDrawing.getChannel(other, shift)));
+				}
+			}
+		}
+
+		return most;
+	}
+
+	@:access(lime.ui.Window)
+	@:access(openfl.display.BitmapData)
+	@:access(openfl.display.DisplayObject)
+	@:access(openfl.display.OpenGLRenderer)
+	public function test_pixelRatio()
+	{
+		if (TestDrawing.skip()) return;
+
+		// A window that shows each point as two pixels shows what an object and filters twice as large are
+		var context = Lib.current.stage.context3D;
+		var window = Lib.current.stage.window;
+		var scale = window.__scale;
+		var draw = function(filter:BitmapFilter, size:Int, ratio:Float):BitmapData
+		{
+			var container = new Sprite();
+			var square = createSquare(size, size, size, 0x3366CC);
+			square.filters = [filter];
+			container.addChild(square);
+			container.__update(false, true);
+
+			var texture = context.createRectangleTexture(144, 144, BGRA, true);
+			context.setRenderToTexture(texture);
+			context.clear(0, 0, 0, 0);
+			context.setRenderToBackBuffer();
+			var target = BitmapData.fromTexture(texture);
+
+			var renderer = new OpenGLRenderer(context, target);
+			renderer.__pixelRatio = ratio;
+			renderer.__worldTransform = new Matrix(ratio, 0, 0, ratio);
+			renderer.__resize(144, 144);
+			window.__scale = ratio;
+			target.__drawGL(container, renderer);
+			window.__scale = scale;
+
+			var result = BitmapData.fromImage(Context3DShaderRunner.readImage(context, texture, 144, 144, true));
+			texture.dispose();
+			return result;
+		};
+
+		var filters = createFilters(1);
+		var largeFilters = createFilters(2);
+
+		for (i in 0...filters.length)
+		{
+			var expected = draw(largeFilters[i], 48, 1);
+			Assert.notEquals(0, expected.getPixel32(72, 72) >>> 24, "filter " + i);
+			var difference = getDifference(expected, draw(filters[i], 24, 2));
+			Assert.isTrue(difference <= 2, "filter " + i + ": " + difference);
+		}
+	}
+
+	@:access(lime.ui.Window)
+	public function test_pixelRatioOfWindow()
+	{
+		if (TestDrawing.skip()) return;
+
+		// BitmapData.draw() draws the same into its pixels in every window
+		var window = Lib.current.stage.window;
+		var scale = window.__scale;
+		var draw = function(filter:BitmapFilter, ratio:Float):BitmapData
+		{
+			window.__scale = ratio;
+			var container = new Sprite();
+			var square = createSquare(24, 24, 24, 0x3366CC);
+			square.filters = [filter];
+			container.addChild(square);
+			var bitmapData = TestDrawing.draw(container, 72, 72);
+			window.__scale = scale;
+			return bitmapData;
+		}
+
+		var filters = createFilters(1);
+
+		for (i in 0...filters.length)
+		{
+			var difference = getDifference(draw(filters[i], 1), draw(filters[i], 2));
+			Assert.isTrue(difference <= 2, "filter " + i + ": " + difference);
+		}
+	}
+	#end
 }

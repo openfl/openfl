@@ -158,9 +158,9 @@ import openfl.filters.BitmapFilterType;
 		var place = __type == "inner" ? AlphaFilterRenderer.INNER : __type == "outer" ? AlphaFilterRenderer.OUTER : AlphaFilterRenderer.FULL;
 
 		AlphaFilterRenderer.draw(bitmapData.image, sourceBitmapData.image,
-			AlphaFilterRenderer.getBevelRamp(__shadowColor, __shadowAlpha, __highlightColor, __highlightAlpha), AlphaFilterRenderer.BEVEL, __blurX, __blurY,
-			__quality, __strength, DropShadowFilter.__getOffset(__distance * Math.cos(radians)), DropShadowFilter.__getOffset(__distance * Math.sin(radians)),
-			place, __knockout);
+			AlphaFilterRenderer.getBevelRamp(__shadowColor, __shadowAlpha, __highlightColor, __highlightAlpha), AlphaFilterRenderer.BEVEL, __scaleBlur(__blurX),
+			__scaleBlur(__blurY), __quality, __strength, DropShadowFilter.__getOffset(__distance * __pixelRatio * Math.cos(radians)),
+			DropShadowFilter.__getOffset(__distance * __pixelRatio * Math.sin(radians)), place, __knockout);
 
 		return bitmapData;
 		#else
@@ -176,10 +176,11 @@ import openfl.filters.BitmapFilterType;
 		if (blurPass < numBlurPasses)
 		{
 			var shader = BlurFilter.__blurShader;
-			shader.setBlur(pass < __horizontalPasses, pass < __horizontalPasses ? blurX : blurY);
+			shader.setBlur(pass < __horizontalPasses, __scaleBlur(pass < __horizontalPasses ? __blurX : __blurY));
 			return shader;
 		}
 
+		__updateTransform();
 		__bevelShader.sourceBitmap.input = sourceBitmapData;
 		#end
 
@@ -412,8 +413,8 @@ import openfl.filters.BitmapFilterType;
 	{
 		#if !macro
 		var rad:Float = __angle * Math.PI / 180;
-		__bevelShader.uTransformX.value[0] = (__distance * Math.cos(rad));
-		__bevelShader.uTransformY.value[0] = (__distance * Math.sin(rad));
+		__bevelShader.uTransformX.value[0] = __distance * __pixelRatio * Math.cos(rad);
+		__bevelShader.uTransformY.value[0] = __distance * __pixelRatio * Math.sin(rad);
 		#end
 	}
 
