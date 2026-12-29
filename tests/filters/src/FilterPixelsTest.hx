@@ -3,6 +3,7 @@ package;
 import openfl.display.BitmapData;
 import openfl.filters.BevelFilter;
 import openfl.filters.BitmapFilter;
+import openfl.filters.BlurFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.filters.GradientBevelFilter;
@@ -17,6 +18,253 @@ import utest.Test;
 **/
 class FilterPixelsTest extends Test
 {
+	// the bitmap as text, with one string for each row
+	private static function getRows(bitmapData:BitmapData, shift:Int = 0):Array<String>
+	{
+		return [
+			for (y in 0...bitmapData.height)
+				[
+					for (x in 0...bitmapData.width) StringTools.hex(bitmapData.getPixel32(x, y) >>> shift).toLowerCase()
+				].join(" ")
+		];
+	}
+
+	public function test_blur()
+	{
+		// the alpha of a bar of 8 pixels
+		var source = new BitmapData(20, 1, true, 0);
+		source.fillRect(new Rectangle(6, 0, 8, 1), 0xFFFF0000);
+		var bitmapData = new BitmapData(20, 1, true, 0);
+		var getRow = function(blur:Float, quality:Int):String
+		{
+			bitmapData.applyFilter(source, source.rect, new Point(), new BlurFilter(blur, 0, quality));
+			return getRows(bitmapData, 24)[0];
+		}
+
+		Assert.equals("0 0 0 0 0 3f bf ff ff ff ff ff ff bf 3f 0 0 0 0 0", getRow(2, 1));
+		Assert.equals("0 0 0 0 f 4f af ef ff ff ff ff ef af 4f f 0 0 0 0", getRow(2, 2));
+		Assert.equals("0 0 0 9 25 5e a0 d9 f5 ff ff f5 d9 a0 5e 25 9 0 0 0", getRow(3, 3));
+		Assert.equals("0 0 0 0 1f 5f 9f df ff ff ff ff df 9f 5f 1f 0 0 0 0", getRow(4, 1));
+		Assert.equals("0 3 b 1e 3e 68 96 c0 df ef ef df c0 96 68 3e 1e b 3 0", getRow(4, 3));
+		Assert.equals("1 8 16 2c 48 6b 92 b6 d0 de de d0 b6 92 6b 48 2c 16 8 1", getRow(6, 2));
+		Assert.equals("1b 26 34 46 5a 6f 82 93 a0 a7 a7 a0 93 82 6f 5a 46 34 26 1b", getRow(8, 3));
+
+		// every color is blurred, multiplied by its alpha
+		source = new BitmapData(12, 12, true, 0);
+		source.fillRect(new Rectangle(4, 4, 4, 4), 0xC0FF8040);
+		source.setPixel32(5, 5, 0xFF0000FF);
+		bitmapData = new BitmapData(12, 12, true, 0);
+		bitmapData.applyFilter(source, source.rect, new Point(), new BlurFilter(5, 3.5, 2));
+		assertRows([
+			"0 0 0 0 0 0 0 0 0 0 0 0",
+			"0 0 27f0000 3ff5500 4ff7f40 5ff6633 5ff6633 4ff7f40 3ff5500 27f0000 0 0",
+			"0 3ff5500 7db6d49 cea6a40 11f0694b 14e5734c 14e5734c 11f0784b cff6a40 7ff6d24 3ff5500 0",
+			"2ff0000 8df4040 11d2694b 1ce46d52 28df6c53 2ede6953 2ee36f4e 28e56c4c 1ced6d49 10ef7040 7ff6d24 2ff0000",
+			"3ff5500 ec85b49 1cdb6452 30df6a50 44dd6d52 4edb6c55 4de46d53 43e8724c 30e4704a 1ce46d49 dff7627 3ff5500",
+			"5ff3300 11e1694b 24dc6a55 3dde6d4f 56de6e53 63db6c55 62e26d51 55e76f4e 3cea7348 23e97549 10ff7f30 5ff3300",
+			"5ff3300 11e1693c 24dc6a4e 3ce56e4c 55e76f4e 62e27051 61ea714c 55ea724b 3cee7348 23f07542 10ff7f30 5ff3300",
+			"3ff5500 deb623b 1ce46d49 2fef7246 43ec7248 4de8704c 4cee754a 43f07244 2ff47741 1ced6d40 dff7627 3ff5500",
+			"2ff0000 7ff6d24 10ef7040 1cf67640 27f87641 2df47744 2df47744 27f87641 1cf67637 10ff7030 7ff6d24 2ff0000",
+			"0 3ff5500 7ff6d24 cff6a2a 11ff783c 14f27340 14ff7333 11ff783c cff6a2a 7ff6d24 3ff5500 0",
+			"0 0 2ff0000 3ff5500 4ff7f00 5ff6633 5ff6633 4ff7f00 3ff5500 2ff0000 0 0",
+			"0 0 0 0 0 0 0 0 0 0 0 0"
+		], bitmapData);
+	}
+
+	public function test_blurInPlace()
+	{
+		// A bitmap that is blurred into itself: outside is what is at its edges, and no blur is larger than half of it. With
+		// one pass and a larger blur than the bitmap it is as with another bitmap.
+		var getRow = function(blur:Float, quality:Int, width:Int):String
+		{
+			var bitmapData = new BitmapData(width, 1, true, 0);
+			bitmapData.setPixel32(Std.int(width / 3), 0, 0xFFFF0000);
+			bitmapData.setPixel32(width - 1, 0, 0x80FF0000);
+			bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), new BlurFilter(blur, 0, quality));
+			return [for (x in 0...width) bitmapData.getPixel32(x, 0) >>> 24].join(" ");
+		}
+
+		Assert.equals("42 191 149", getRow(3, 1, 3));
+		Assert.equals("0 28 56 85 56 28 14 42 70", getRow(3, 2, 9));
+		Assert.equals("76 76 76", getRow(5, 1, 3));
+		Assert.equals("76 102 76 38 89", getRow(5, 1, 5));
+		Assert.equals("31 31 39 47 47 47 31", getRow(8, 1, 7));
+		Assert.equals("31 63 63 63 31 16 48 80", getRow(8, 1, 8));
+		Assert.equals("0 36 36 36 36 36 36 36 0 0 18 36 54 73", getRow(8, 1, 14));
+		Assert.equals("0 0 0 0 0 15 31 31 31 31 31 31 31 15 0 0 0 0 0 0 0 0 8 24 40 56 72", getRow(8, 1, 27));
+		Assert.equals("255 128", getRow(8, 2, 2));
+		Assert.equals("37 52 64 57 52 55 67", getRow(8, 2, 7));
+		Assert.equals("7 11 15 19 23 27 29 27 23 19 15 12 10 10 13 20 29 38 47 56", getRow(8, 2, 20));
+		Assert.equals("5 7 8 10 11 13 14 16 17 19 17 16 14 13 12 12 13 14 17 20 23 27 31 36 41 47 52", getRow(13, 2, 27));
+
+		var check = function(width:Int, height:Int, blurX:Float, blurY:Float, quality:Int, rows:Array<String>)
+		{
+			var bitmapData = new BitmapData(width, height, true, 0);
+			bitmapData.setPixel32(0, 0, 0xFFFF0000);
+			bitmapData.setPixel32(width - 1, height - 1, 0x800000FF);
+			bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), new BlurFilter(blurX, blurY, quality));
+			assertRows(rows, bitmapData);
+		}
+		check(4, 12, 8, 4, 1, [
+			"7ff0000 7ff0000 7ff0000 7ff0000",
+			"7ff0000 7ff0000 7ff0000 7ff0000",
+			"3ff0000 3ff0000 3ff0000 3ff0000",
+			"0 0 0 0",
+			"0 0 0 0",
+			"0 0 0 0",
+			"0 0 0 0",
+			"0 0 0 0",
+			"0 0 0 0",
+			"20000ff 20000ff 20000ff 20000ff",
+			"40000ff 40000ff 40000ff 40000ff",
+			"40000ff 40000ff 40000ff 40000ff"
+		]);
+		check(12, 4, 4, 8, 1, [
+			"7ff0000 7ff0000 3ff0000 0 0 0 0 0 0 20000ff 40000ff 40000ff",
+			"7ff0000 7ff0000 3ff0000 0 0 0 0 0 0 20000ff 40000ff 40000ff",
+			"7ff0000 7ff0000 3ff0000 0 0 0 0 0 0 20000ff 40000ff 40000ff",
+			"7ff0000 7ff0000 3ff0000 0 0 0 0 0 0 20000ff 40000ff 40000ff"
+		]);
+		check(4, 12, 8, 4, 2, [
+			"4fff0000 27ff0000 7ff0000 0",
+			"38ff0000 1bff0000 4ff0000 0",
+			"1fff0000 fff0000 2ff0000 0",
+			"cff0000 5ff0000 0 0",
+			"2ff0000 1ff0000 0 0",
+			"0 0 0 0",
+			"0 0 0 0",
+			"0 0 0 10000ff",
+			"0 0 30000ff 60000ff",
+			"0 10000ff 80000ff 100000ff",
+			"0 20000ff e0000ff 1c0000ff",
+			"0 40000ff 140000ff 280000ff"
+		]);
+		check(4, 4, 8, 8, 1, [
+			"5990066 5990066 5990066 5990066",
+			"5990066 5990066 5990066 5990066",
+			"5990066 5990066 5990066 5990066",
+			"5990066 5990066 5990066 5990066"
+		]);
+
+		// the edges of an opaque bitmap stay opaque
+		var bitmapData = new BitmapData(24, 1, false, 0x336699);
+		bitmapData.setPixel(3, 0, 0xFF0000);
+		bitmapData.setPixel(0, 0, 0xFF00FF);
+		bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), new BlurFilter(5, 0, 1));
+		Assert.equals("ffad28d6 ffad28a3 ff843d8e ff5b517a ff5b517a ff5b517a ff336699", getRows(bitmapData)[0].substr(0, 62));
+
+		// also with a rect that is larger
+		for (rect in [new Rectangle(-3, -3, 30, 30), new Rectangle(0, 0, 40, 40)])
+		{
+			bitmapData = new BitmapData(12, 2, true, 0xFFFF0000);
+			bitmapData.applyFilter(bitmapData, rect, rect.topLeft, new BlurFilter(5, 0, 1));
+			Assert.equals(0xFFFF0000, bitmapData.getPixel32(0, 0));
+			Assert.equals(0xFFFF0000, bitmapData.getPixel32(11, 1));
+		}
+
+		// but not where only a part of it is blurred
+		bitmapData = new BitmapData(24, 1, true, 0xFF336699);
+		bitmapData.applyFilter(bitmapData, new Rectangle(0, 0, 12, 1), new Point(), new BlurFilter(5, 0, 1));
+		Assert.equals(0x99, bitmapData.getPixel32(0, 0) >>> 24);
+		Assert.equals(0xCC, bitmapData.getPixel32(1, 0) >>> 24);
+		Assert.equals(0xFF, bitmapData.getPixel32(2, 0) >>> 24);
+	}
+
+	public function test_blurOfAWholeBitmap()
+	{
+		// Where all of the target is written, it does not get fainter at its edges, also if the source is another bitmap
+		var getRow = function(isFull:Bool, blur:Float, quality:Int, width:Int):String
+		{
+			var source = new BitmapData(width, 1, true, isFull ? 0xFFFF0000 : 0);
+			source.setPixel32(2, 0, isFull ? 0 : 0xFFFF0000);
+			var bitmapData = new BitmapData(width, 1, true, 0);
+			bitmapData.applyFilter(source, source.rect, new Point(), new BlurFilter(blur, 0, quality));
+			return [for (x in 0...width) bitmapData.getPixel32(x, 0) >>> 24].join(" ");
+		}
+
+		Assert.equals("204 204 204 204 204 255 255 255 255 255 255 255", getRow(true, 5, 1, 12));
+		Assert.equals("204 206 210 216 224 234 242 248 252 255 255 255", getRow(true, 5, 3, 12));
+		Assert.equals("212 212 212 212 212 233 255 255 255 255 255 255", getRow(true, 8, 1, 12));
+		Assert.equals("223 223 224 227 231 235 239 243 247 251 254 255 255 255 255 255 255 255 255 255", getRow(true, 8, 2, 20));
+		Assert.equals("51 51 51 51 51 0 0 0 0 0 0 0", getRow(false, 5, 1, 12));
+		Assert.equals("51 48 44 38 30 20 12 6 2 0 0 0", getRow(false, 5, 3, 12));
+		Assert.equals("42 42 42 42 42 21 0 0 0 0 0 0", getRow(false, 8, 1, 12));
+		Assert.equals("31 31 30 27 23 19 15 11 7 3 0 0 0 0 0 0 0 0 0 0", getRow(false, 8, 2, 20));
+	}
+
+	public function test_blurOfAPart()
+	{
+		// what lies around the rect counts, and what the blur reaches is written: "-" is what is left as it was
+		var source = new BitmapData(40, 1, true, 0);
+		for (i in 0...8) source.fillRect(new Rectangle(i * 5, 0, 3, 1), 0xFFFF0000);
+		var getRow = function(quality:Int, x:Int, width:Int, destX:Int):String
+		{
+			var bitmapData = new BitmapData(20, 1, true, 0xFF00FF00);
+			bitmapData.applyFilter(source, new Rectangle(x, 0, width, 1), new Point(destX, 0), new BlurFilter(5, 0, quality));
+			var row = [];
+			for (i in 0...20)
+			{
+				var pixel = bitmapData.getPixel32(i, 0);
+				row.push(pixel == 0xFF00FF00 ? "-" : Std.string(pixel >>> 24));
+			}
+			return row.join(" ");
+		}
+
+		Assert.equals("255 204 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 102 51", getRow(1, 0, 40, 0));
+		Assert.equals("- - - 0 51 102 153 153 153 153 153 153 153 153 153 153 153 153 153 153", getRow(1, 0, 40, 6));
+		Assert.equals("255 204 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 102 51", getRow(1, 0, 20, 0));
+		Assert.equals("- - - 0 51 102 153 153 153 153 153 153 153 153 153 153 153 153 153 153", getRow(1, 0, 20, 6));
+		Assert.equals("51 102 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 204 255", getRow(1, 8, 20, 0));
+		Assert.equals("- - - 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153", getRow(1, 8, 20, 6));
+		Assert.equals("153 153 153 153 153 153 153 153 153 - - - - - - - - - - -", getRow(1, 8, 6, 0));
+		Assert.equals("- - - 153 153 153 153 153 153 153 153 153 153 153 153 - - - - -", getRow(1, 8, 6, 6));
+		Assert.equals("224 204 183 163 153 153 153 153 153 153 153 153 153 153 153 153 142 122 102 81", getRow(2, 0, 40, 0));
+		Assert.equals("- 0 10 30 61 91 122 142 153 153 153 153 153 153 153 153 153 153 153 153", getRow(2, 0, 40, 6));
+		Assert.equals("224 204 183 163 153 153 153 153 153 153 153 153 153 153 153 153 142 122 102 81", getRow(2, 0, 20, 0));
+		Assert.equals("- 0 10 30 61 91 122 142 153 153 153 153 153 153 153 153 153 153 153 153", getRow(2, 0, 20, 6));
+		Assert.equals("81 102 122 142 153 153 153 153 153 153 153 153 153 153 153 153 163 183 204 224", getRow(2, 8, 20, 0));
+		Assert.equals("- 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153", getRow(2, 8, 20, 6));
+		Assert.equals("153 153 153 153 153 153 153 153 153 153 153 - - - - - - - - -", getRow(2, 8, 6, 0));
+		Assert.equals("- 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 - - -", getRow(2, 8, 6, 6));
+		Assert.equals("211 199 185 171 161 155 153 153 153 153 153 153 153 153 150 144 134 120 105 93", getRow(3, 0, 40, 0));
+		Assert.equals("2 8 20 38 62 89 113 132 144 150 153 153 153 153 153 150 146 140 134 128", getRow(3, 0, 40, 6));
+		Assert.equals("211 199 185 171 161 155 153 153 153 153 153 153 153 153 150 144 134 120 105 93", getRow(3, 0, 20, 0));
+		Assert.equals("2 8 20 38 62 89 113 132 144 150 153 153 153 153 153 150 146 140 134 128", getRow(3, 0, 20, 6));
+		Assert.equals("93 105 120 134 144 150 153 153 153 153 153 153 153 153 155 161 171 185 199 211", getRow(3, 8, 20, 0));
+		Assert.equals("153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 155 159 165 171 177", getRow(3, 8, 20, 6));
+		Assert.equals("153 153 153 153 153 153 153 153 153 153 153 153 153 - - - - - - -", getRow(3, 8, 6, 0));
+		Assert.equals("144 150 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 153 -", getRow(3, 8, 6, 6));
+
+		// also with an empty rect
+		var bitmapData = new BitmapData(20, 1, true, 0xFF00FF00);
+		bitmapData.applyFilter(source, new Rectangle(8, 0, 0, 0), new Point(8, 0), new BlurFilter(5, 0, 1));
+		Assert.equals(0xFF00FF00, bitmapData.getPixel32(4, 0));
+		Assert.equals(0x99, bitmapData.getPixel32(5, 0) >>> 24);
+		Assert.equals(0x99, bitmapData.getPixel32(10, 0) >>> 24);
+		Assert.equals(0xFF00FF00, bitmapData.getPixel32(11, 0));
+	}
+
+	// A color with little alpha is not kept exactly, so what is compared is what it is drawn with
+	private static function assertRows(expected:Array<String>, bitmapData:BitmapData):Void
+	{
+		for (y in 0...expected.length)
+		{
+			var colors = expected[y].split(" ");
+			for (x in 0...colors.length)
+			{
+				var color = Std.parseInt("0x" + colors[x]);
+				var pixel = bitmapData.getPixel32(x, y);
+				var alpha = color >>> 24;
+				var isSame = alpha == pixel >>> 24;
+				for (shift in [16, 8, 0])
+				{
+					if (Math.abs(((color >> shift) & 0xFF) - ((pixel >> shift) & 0xFF)) * alpha > 0xFF) isSame = false;
+				}
+				Assert.isTrue(isSame, x + " " + y + ": " + StringTools.hex(pixel, 8) + " for " + colors[x]);
+			}
+		}
+	}
+
 	public function test_glow()
 	{
 		check(new GlowFilter(0x3366CC, 0.7, 4, 2, 2, 2), [

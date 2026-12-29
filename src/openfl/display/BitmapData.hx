@@ -15,6 +15,7 @@ import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.TypeError;
 import openfl.filters.BitmapFilter;
+import openfl.filters.BlurFilter;
 import openfl.filters.DisplacementMapFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
@@ -132,6 +133,7 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display.SimpleButton)
 @:access(openfl.display.Stage)
 @:access(openfl.filters.BitmapFilter)
+@:access(openfl.filters.BlurFilter)
 @:access(openfl.filters.DisplacementMapFilter)
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
@@ -366,7 +368,7 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || sourceBitmapData == null || !sourceBitmapData.readable) return;
 
-		if (sourceBitmapData != this || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
+		if (sourceBitmapData != this || (filter is BlurFilter) || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
 		{
 			__applyFilterTo(sourceBitmapData, sourceRect, destPoint, filter);
 			return;
@@ -425,6 +427,15 @@ class BitmapData implements IBitmapDrawable
 		var y = Math.floor(sourceRect.y);
 		var sourceWidth = Math.ceil(sourceRect.right) - x;
 		var sourceHeight = Math.ceil(sourceRect.bottom) - y;
+
+		if ((filter is BlurFilter))
+		{
+			if (sourceWidth < 0 || sourceHeight < 0) return;
+			var blur:BlurFilter = cast filter;
+			blur.__applyTo(this, sourceBitmapData, x, y, sourceWidth, sourceHeight, Std.int(destPoint.x), Std.int(destPoint.y));
+			return;
+		}
+
 		if (sourceWidth <= 0 || sourceHeight <= 0) return;
 
 		if ((filter is DisplacementMapFilter))
