@@ -587,13 +587,22 @@ abstract Vector<T>(IVector<T>)
 	public inline function splice(startIndex:Int, deleteCount:Int #if (haxe_ver >= 4.2), ...items #end):Vector<T>
 	{
 		#if (haxe_ver >= 4.2)
-		@:privateAccess this.__tempIndex = startIndex;
+		// A place that is counted from the end moves with each new element
+		@:privateAccess this.__tempIndex = startIndex >= 0 ? startIndex : startIndex + this.length > 0 ? startIndex + this.length : 0;
 
+		#if openfl_vector_range_errors
+		// Flash lets this method change the length of a fixed Vector
+		var wasFixed = this.fixed;
+		this.fixed = false;
+		#end
 		for (item in items)
 		{
 			this.insertAt(@:privateAccess this.__tempIndex, cast item);
 			@:privateAccess this.__tempIndex++;
 		}
+		#if openfl_vector_range_errors
+		this.fixed = wasFixed;
+		#end
 		return cast this.splice(@:privateAccess this.__tempIndex, deleteCount);
 		#else
 		return cast this.splice(startIndex, deleteCount);

@@ -119,6 +119,7 @@ Changelog
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.
 - Fixed the default element of `Vector` to be `null` when its type is `Object`, `Dynamic`, or `Any`.
+- Fixed `splice()` on `Vector` removing the wrong elements when the start is negative and new elements are given.
 - Fixed volume and pan of `SoundChannel` and `SoundMixer` to match Flash. Volumes above `1.0` now make sounds louder.
 - Fixed exception when a `SampleDataEvent.SAMPLE_DATA` listener provides fewer than 2048 samples. The sound ends after playing them, like in Flash.
 - Fixed `play()` on `Sound` throwing an error on HashLink when `SampleDataEvent.SAMPLE_DATA` generates the audio and there is no audio device.
