@@ -236,6 +236,13 @@ class NativeProcess extends EventDispatcher
 		__process.kill();
 	}
 
+	// What the system gives for a program that was ended is no code of the program's: -1 on Windows, which C++ may take
+	// for a number without a sign, and 128 and the number of the signal elsewhere. Neko throws an error there.
+	@:noCompletion private static function __isCodeOfKill(exitCode:Float):Bool
+	{
+		return exitCode == -1 || exitCode == 4294967295. || exitCode == 128 + 9 || exitCode == 128 + 15;
+	}
+
 	/**
 		Starts the native process identified by the start up info specified.
 		Once the process starts, all of the input and output streams will be
@@ -409,6 +416,8 @@ class NativeProcess extends EventDispatcher
 					dispatchEvent(new Event(Event.STANDARD_ERROR_CLOSE));
 				}
 				if (!__inputClosed) dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
+				// One that had ended by itself before exit() keeps its own
+				if (__processKilled && __isCodeOfKill(exitCode)) exitCode = Math.NaN;
 				dispatchEvent(new NativeProcessExitEvent(NativeProcessExitEvent.EXIT, false, false, exitCode));
 
 				// One of the listeners of these events may have called start() again

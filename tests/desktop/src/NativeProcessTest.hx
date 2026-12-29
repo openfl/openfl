@@ -171,8 +171,46 @@ class NativeProcessTest extends Test
 	public function test_exit(async:Async):Void
 	{
 		if (!start("sort", "/usr/bin/sort", async)) return;
+		var exitCode = 0.0;
+		process.addEventListener(NativeProcessExitEvent.EXIT, function(event:NativeProcessExitEvent) exitCode = event.exitCode);
 		process.exit(true);
-		wait(async, function() Assert.equals("standardInputClose,exit", log.join(",")));
+		wait(async, function()
+		{
+			Assert.equals("standardInputClose,exit", log.join(","));
+			Assert.isTrue(Math.isNaN(exitCode));
+		});
+	}
+
+	@:timeout(20000)
+	public function test_exit_afterTheEnd(async:Async):Void
+	{
+		checkExitAfterTheEnd(0, "hostname", "/bin/ls", null, async);
+	}
+
+	@:timeout(20000)
+	public function test_exit_afterTheEnd_withAnError(async:Async):Void
+	{
+		checkExitAfterTheEnd(1, "where", "/bin/sh", isWindows() ? ["nosuch"] : ["-c", "exit 1"], async);
+	}
+
+	// A program that has ended by itself has its own code, whatever exit() does afterwards
+	private function checkExitAfterTheEnd(code:Int, windowsProgram:String, program:String, arguments:Array<String>, async:Async):Void
+	{
+		if (!start(windowsProgram, program, async, arguments)) return;
+		var exitCode = -2.0;
+		process.addEventListener(NativeProcessExitEvent.EXIT, function(event:NativeProcessExitEvent) exitCode = event.exitCode);
+		#if flash
+		var end = openfl.Lib.getTimer() + 1000;
+		while (openfl.Lib.getTimer() < end) {}
+		process.exit();
+		#else
+		var end = Sys.time() + 15;
+		while (@:privateAccess process.__process != null && Sys.time() < end)
+			Sys.sleep(0.01);
+		// As exit() leaves it when it comes a moment before it is known that the program has ended
+		@:privateAccess process.__processKilled = true;
+		#end
+		wait(async, function() Assert.equals(code, exitCode));
 	}
 
 	public function test_streams_beforeStart():Void
@@ -215,7 +253,7 @@ class NativeProcessTest extends Test
 	{
 		process = null;
 		var endian = Endian.BIG_ENDIAN;
-		if (!start("hostname", "/bin/ls", async, function(process) process.standardOutput.endian = endian)) return;
+		if (!start("hostname", "/bin/ls", async, null, function(process) process.standardOutput.endian = endian)) return;
 		wait(async, function()
 		{
 			// What was not read is still there
@@ -912,7 +950,8 @@ class NativeProcessTest extends Test
 		return log.filter(function(line) return line != "standardOutputData").join(",");
 	}
 
-	private function start(windowsProgram:String, program:String, async:Async, prepare:NativeProcess->Void = null):Bool
+	private function start(windowsProgram:String, program:String, async:Async, arguments:Array<String> = null,
+			prepare:NativeProcess->Void = null):Bool
 	{
 		log = [];
 		if (!NativeProcess.isSupported)
@@ -941,15 +980,24 @@ class NativeProcessTest extends Test
 
 		var info = new NativeProcessStartupInfo();
 		info.executable = new File(programPath(windowsProgram, program));
+		if (arguments != null)
+		{
+			for (argument in arguments)
+				info.arguments.push(argument);
+		}
 		if (prepare != null) prepare(process);
 		process.start(info);
 		return true;
 	}
 
+	private function isWindows():Bool
+	{
+		return #if flash File.separator == "\\" #else Sys.systemName() == "Windows" #end;
+	}
+
 	private function programPath(windowsProgram:String, program:String):String
 	{
-		var isWindows = #if flash File.separator == "\\" #else Sys.systemName() == "Windows" #end;
-		return isWindows ? "C:\\Windows\\System32\\" + windowsProgram + ".exe" : program;
+		return isWindows() ? "C:\\Windows\\System32\\" + windowsProgram + ".exe" : program;
 	}
 
 	private function wait(async:Async, check:Void->Void):Void
