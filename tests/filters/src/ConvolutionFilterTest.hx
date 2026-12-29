@@ -67,6 +67,19 @@ class ConvolutionFilterTest extends Test
 		Assert.equals("3,1", clone.matrix.join(","));
 	}
 
+	public function test_applyFilterWithoutTransparency()
+	{
+		// AIR 32: there is no alpha that could be filtered, so that nothing shows through
+		var bitmapData = new BitmapData(4, 4, false, 0xFF0000);
+		bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), new ConvolutionFilter(1, 1, [0.5], 1, 0, false));
+		Assert.isFalse(bitmapData.transparent);
+		Assert.equals("FF7F0000", StringTools.hex(bitmapData.getPixel32(1, 1), 8));
+
+		var target = new BitmapData(4, 4, false, 0x00FF00);
+		target.applyFilter(new BitmapData(4, 4, false, 0xFF0000), target.rect, new Point(), new ConvolutionFilter(1, 1, [0.5], 1, 0, false));
+		Assert.equals("FF7F0000", StringTools.hex(target.getPixel32(1, 1), 8));
+	}
+
 	public function test_applyFilter()
 	{
 		// AIR 32 gives these pixels

@@ -2,6 +2,9 @@ package openfl.filters;
 
 #if (!flash && lime)
 import haxe.io.Bytes;
+#if (js && html5)
+import lime._internal.graphics.ImageCanvasUtil;
+#end
 import lime.graphics.Image;
 
 /**
@@ -89,6 +92,12 @@ import lime.graphics.Image;
 	{
 		blurX = BoxBlur.getSize(blurX);
 		blurY = BoxBlur.getSize(blurY);
+
+		#if (js && html5)
+		// An image that was shown is a canvas, which hides what is written into its data
+		ImageCanvasUtil.convertToData(object);
+		ImageCanvasUtil.convertToData(target);
+		#end
 
 		var blurred = new AlphaFilterRenderer(object, blurX, blurY, quality);
 		var colors = __multiply(ramp);

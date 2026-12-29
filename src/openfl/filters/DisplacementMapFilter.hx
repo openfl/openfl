@@ -63,6 +63,8 @@ import lime._internal.graphics.ImageCanvasUtil;
 @:access(openfl.geom.Rectangle)
 @:final class DisplacementMapFilter extends BitmapFilter
 {
+	// More would make bitmaps that are larger than textures can be
+	@:noCompletion private static inline var MAX_ROOM:Int = 2048;
 	@:noCompletion private static var __displacementMapShader:DisplacementMapShader = new DisplacementMapShader();
 
 	/**
@@ -216,7 +218,13 @@ import lime._internal.graphics.ImageCanvasUtil;
 
 	public override function clone():BitmapFilter
 	{
-		return new DisplacementMapFilter(__mapBitmap, __mapPoint.clone(), __componentX, __componentY, __scaleX, __scaleY, __mode, __color, __alpha);
+		var filter = new DisplacementMapFilter(null, __mapPoint.clone(), __componentX, __componentY, __scaleX, __scaleY, __mode, __color, __alpha);
+		// so that it need not look at each pixel of the map again
+		filter.__distances = __distances;
+		filter.__distancesVersion = __distancesVersion;
+		filter.__mapBitmap = __mapBitmap;
+		filter.__updateSize();
+		return filter;
 	}
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
@@ -321,7 +329,8 @@ import lime._internal.graphics.ImageCanvasUtil;
 		__displacementMapShader.mapTexture.input = __mapBitmap;
 		__displacementMapShader.uMapPoint.value = __mapPoint != null ? [__mapPoint.x, __mapPoint.y] : [0, 0];
 		__displacementMapShader.uMapSize.value = [__mapBitmap.width, __mapBitmap.height];
-		__displacementMapShader.uScale.value = [__scaleX * 0xFF / 0x100, __scaleY * 0xFF / 0x100];
+		__displacementMapShader.uPixelRatio.value = [__pixelRatio];
+		__displacementMapShader.uScale.value = [__scaleX * __pixelRatio * 0xFF / 0x100, __scaleY * __pixelRatio * 0xFF / 0x100];
 		__displacementMapShader.uComponentX.value = __getSelection(__componentX);
 		__displacementMapShader.uComponentY.value = __getSelection(__componentY);
 		__displacementMapShader.uMode.value = [__mode == CLAMP ? 1 : __mode == IGNORE ? 2 : __mode == COLOR ? 3 : 0];
@@ -363,7 +372,7 @@ import lime._internal.graphics.ImageCanvasUtil;
 
 		var renderer = new DisplacementMapRenderer(source.image, x, y, width, height, __mode, __color, Std.int(__alpha * 0xFF));
 		renderer.draw(target.image, __mapBitmap != null && __mapBitmap.readable ? __mapBitmap.image : null, __mapPoint != null ? Std.int(__mapPoint.x) : 0, __mapPoint != null ? Std.int(__mapPoint.y) : 0,
-			__componentX, __componentY, __scaleX, __scaleY, left, top, right, bottom, toX, toY);
+			__componentX, __componentY, __scaleX * __pixelRatio, __scaleY * __pixelRatio, left, top, right, bottom, toX, toY, __pixelRatio);
 		#end
 	}
 
@@ -382,8 +391,14 @@ import lime._internal.graphics.ImageCanvasUtil;
 	@:noCompletion private function __updateSize():Void
 	{
 		__numShaderPasses = __mapBitmap == null ? 0 : 1;
-		__leftExtension = __rightExtension = __mode == COLOR ? __getReach(__componentX, __scaleX) : 0;
-		__topExtension = __bottomExtension = __mode == COLOR ? __getReach(__componentY, __scaleY) : 0;
+		__leftExtension = __rightExtension = __mode == COLOR ? __getRoom(__componentX, __scaleX) : 0;
+		__topExtension = __bottomExtension = __mode == COLOR ? __getRoom(__componentY, __scaleY) : 0;
+	}
+
+	@:noCompletion private function __getRoom(component:Int, scale:Float):Int
+	{
+		var reach = __getReach(component, scale);
+		return reach < MAX_ROOM ? reach : MAX_ROOM;
 	}
 
 	// Get & Set Methods
@@ -539,6 +554,7 @@ private class DisplacementMapShader extends BitmapFilterShader
 		uniform vec2 uMapPoint;
 		uniform vec2 uMapSize;
 		uniform float uMode;
+		uniform float uPixelRatio;
 		uniform vec2 uScale;
 
 		// The color of a whole pixel, that may lie outside of the object
@@ -561,7 +577,7 @@ private class DisplacementMapShader extends BitmapFilterShader
 
 			vec2 size = uArea.zw - uArea.xy;
 			vec2 place = floor(openfl_TextureCoordv * openfl_TextureSize) - uArea.xy;
-			vec2 mapPlace = (place - uMapPoint + 0.5) / uMapSize;
+			vec2 mapPlace = (floor((place + 0.5) / uPixelRatio) - uMapPoint + 0.5) / uMapSize;
 			vec2 move = vec2(0.0);
 
 			if (mapPlace.x > 0.0 && mapPlace.y > 0.0 && mapPlace.x < 1.0 && mapPlace.y < 1.0)

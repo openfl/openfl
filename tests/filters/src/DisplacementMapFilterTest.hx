@@ -4,6 +4,7 @@ import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.Sprite;
 import openfl.filters.DisplacementMapFilter;
+import openfl.filters.DisplacementMapFilterMode;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import utest.Assert;
@@ -252,6 +253,72 @@ class DisplacementMapFilterTest extends Test
 			Assert.isTrue(isEqual, "row " + y + " is " + [for (pixel in pixels) StringTools.hex(pixel, 8).toLowerCase()].join(" "), pos);
 		}
 	}
+
+	#if !flash
+	@:access(openfl.filters.BitmapFilter)
+	public function test_pixelRatio()
+	{
+		// On a screen with two pixels for each one of the stage, all of it is twice as large: the map, and how far it moves
+		var map = new BitmapData(4, 2, false, 0x808080);
+		map.setPixel(1, 0, 0xC08080);
+		map.setPixel(2, 1, 0x80C080);
+		var source = new BitmapData(6, 4, true, 0);
+		var largeSource = new BitmapData(12, 8, true, 0);
+
+		for (y in 0...8)
+		{
+			for (x in 0...12)
+			{
+				var color = 0xFF000000 | (Std.int(x / 2) * 40 << 16) | (Std.int(y / 2) * 60 << 8);
+				source.setPixel32(Std.int(x / 2), Std.int(y / 2), color);
+				largeSource.setPixel32(x, y, color);
+			}
+		}
+
+		for (mode in [DisplacementMapFilterMode.WRAP, DisplacementMapFilterMode.CLAMP, DisplacementMapFilterMode.COLOR])
+		{
+			var filter = new DisplacementMapFilter(map, new Point(1, 1), 1, 2, 8, 4, mode, 0xFF8000, 1);
+			var target = new BitmapData(6, 4, true, 0);
+			filter.__applyFilter(target, source, source.rect, new Point());
+
+			filter.__pixelRatio = 2;
+			var largeTarget = new BitmapData(12, 8, true, 0);
+			filter.__applyFilter(largeTarget, largeSource, largeSource.rect, new Point());
+
+			var different = 0;
+			var moved = 0;
+			for (y in 0...8)
+			{
+				for (x in 0...12)
+				{
+					var pixel = largeTarget.getPixel32(x, y);
+					if (pixel != target.getPixel32(Std.int(x / 2), Std.int(y / 2))) different++;
+					if (pixel != largeSource.getPixel32(x, y)) moved++;
+				}
+			}
+			Assert.equals(0, different);
+			Assert.equals(8, moved);
+		}
+	}
+
+	@:access(openfl.filters.DisplacementMapFilter)
+	public function test_room()
+	{
+		var map = new BitmapData(10, 10, false, 0x000000);
+		Assert.equals(50, new DisplacementMapFilter(map, null, 1, 1, 100, 100, COLOR).__leftExtension);
+		// not more than a texture can hold
+		Assert.equals(2048, new DisplacementMapFilter(map, null, 1, 1, 60000, 60000, COLOR).__leftExtension);
+		Assert.equals(0, new DisplacementMapFilter(map, null, 1, 1, 60000, 60000, WRAP).__leftExtension);
+
+		var filter = new DisplacementMapFilter(map, null, 1, 1, 100, 100, COLOR);
+		var clone:DisplacementMapFilter = cast filter.clone();
+		Assert.equals(50, clone.__leftExtension);
+		Assert.isTrue(clone.mapBitmap == map);
+		clone.mapBitmap = new BitmapData(10, 10, false, 0x808080);
+		Assert.equals(0, clone.__leftExtension);
+		Assert.equals(50, filter.__leftExtension);
+	}
+	#end
 
 	private static function getValues(filter:DisplacementMapFilter):String
 	{

@@ -6,6 +6,7 @@ import openfl.display.DisplayObject;
 import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
+import openfl.filters.BevelFilter;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
 import openfl.filters.ConvolutionFilter;
@@ -15,6 +16,8 @@ import openfl.filters.GlowFilter;
 import openfl.filters.GradientBevelFilter;
 import openfl.filters.GradientGlowFilter;
 import openfl.geom.Point;
+import openfl.text.TextField;
+import openfl.text.TextFormat;
 import utest.Assert;
 import utest.Test;
 
@@ -97,6 +100,17 @@ class FilterDrawingTest extends Test
 		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", new GlowFilter(0x0000FF, 0.5, 0, 0, 1));
 		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", new GlowFilter(0x0000FF, 0.5, 0, 0, 1, 1, true));
 		check("7f0000ff ffff0000 ffff0000 ffff0000", new GlowFilter(0x0000FF, 0.5, 8, 8, 100));
+	}
+
+	public function test_bevelWithoutStrength()
+	{
+		if (TestDrawing.skip()) return;
+
+		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", new BevelFilter(4, 45, 0xFFFFFF, 1, 0x000000, 1, 4, 4, 0));
+
+		var bevel = new BevelFilter(4, 45, 0xFFFFFF, 1, 0x000000, 1, 4, 4, 1);
+		bevel.strength = 0;
+		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", bevel);
 	}
 
 	public function test_innerSetLater()
@@ -333,6 +347,63 @@ class FilterDrawingTest extends Test
 			TestDrawing.equalPixels(pixels[i], bitmapData, places[i], places[i], false, 1.5, pos);
 		}
 	}
+
+	#if !flash
+	@:access(openfl.display.DisplayObject)
+	public function test_filtersOfTextField()
+	{
+		if (TestDrawing.skip()) return;
+
+		function create():TextField
+		{
+			var textField = new TextField();
+			textField.defaultTextFormat = new TextFormat("_sans", 24, 0xFFFF00);
+			textField.text = "Glow";
+			textField.width = 90;
+			textField.height = 40;
+			return textField;
+		}
+
+		// the same as with the filter on a parent, and with shaders as well
+		var filters:Array<BitmapFilter> = [new GlowFilter(0x0000FF, 1, 6, 6, 4), new DropShadowFilter(4, 45, 0x000000, 0.5, 2, 2)];
+		var parent = new Sprite();
+		parent.addChild(create());
+		parent.filters = filters;
+		var expected = new Sprite();
+		expected.addChild(parent);
+
+		var textField = create();
+		textField.filters = filters;
+		var container = new Sprite();
+		container.addChild(textField);
+
+		var expectedPixels = TestDrawing.draw(expected, 120, 60, 0xFFFFFF);
+		var pixels = TestDrawing.draw(container, 120, 60, 0xFFFFFF);
+		var different = 0;
+		var colored = 0;
+
+		for (y in 0...60)
+		{
+			for (x in 0...120)
+			{
+				var pixel = pixels.getPixel(x, y);
+				var expectedPixel = expectedPixels.getPixel(x, y);
+				if (pixel != 0xFFFFFF) colored++;
+				for (shift in [16, 8, 0])
+				{
+					if (Math.abs(((pixel >> shift) & 0xFF) - ((expectedPixel >> shift) & 0xFF)) > 8)
+					{
+						different++;
+						break;
+					}
+				}
+			}
+		}
+
+		Assert.equals(0, different);
+		Assert.isTrue(colored > 500);
+	}
+	#end
 
 	public function test_filtersOfButton()
 	{
