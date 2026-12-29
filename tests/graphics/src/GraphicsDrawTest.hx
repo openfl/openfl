@@ -1,5 +1,6 @@
 package;
 
+import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.CapsStyle;
 import openfl.display.DisplayObject;
@@ -883,5 +884,33 @@ class GraphicsDrawTest extends Test
 		sprite.addChild(textField);
 		textField.x = 2.5;
 		assertRow("text in a sprite", [255, 255, 255, 0, 0], drawAt(sprite, 0));
+	}
+
+	// Black, white, black and black again
+	private function getColumns():BitmapData
+	{
+		var bitmapData = new BitmapData(4, 10, false, 0);
+		bitmapData.fillRect(new Rectangle(1, 0, 1, 10), 0xFFFFFF);
+		return bitmapData;
+	}
+
+	public function test_drawBitmapOnWholePixels()
+	{
+		var bitmap = new Bitmap(getColumns());
+
+		for (smoothing in [false, true])
+		{
+			bitmap.smoothing = smoothing;
+			assertRow("at 3.25", [255, 255, 255, 0, 255, 0, 0, 255, 255], drawAt(bitmap, 3.25));
+			assertRow("at 3.5", [255, 255, 255, 255, 0, 255, 0, 0, 255], drawAt(bitmap, 3.5));
+			assertRow("at 4.5", [255, 255, 255, 255, 255, 0, 255, 0, 0, 255], drawAt(bitmap, 4.5));
+			assertRow("at 2.75", [255, 255, 255, 0, 255, 0, 0, 255, 255], drawAt(bitmap, 2.75));
+		}
+
+		// for a scaled one only where it is asked for
+		bitmap.smoothing = false;
+		bitmap.pixelSnapping = ALWAYS;
+		var bitmapData = drawAt(bitmap, 3.5, 2);
+		assertRow("always", [255, 255, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 255], bitmapData);
 	}
 }

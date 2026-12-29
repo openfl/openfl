@@ -334,6 +334,20 @@ class DisplayObjectRenderer extends EventDispatcher
 		bitmap.__renderProjectionBase = displayObject.__renderProjectionBase;
 	}
 
+	@:noCompletion private function __snapToPixels(matrix:Matrix, pixelSnapping:PixelSnapping):Void
+	{
+		if (pixelSnapping == ALWAYS
+			|| (pixelSnapping == AUTO
+				&& matrix.b == 0
+				&& matrix.c == 0
+				&& (matrix.a < 1.001 && matrix.a > 0.999)
+				&& (matrix.d < 1.001 && matrix.d > 0.999)))
+		{
+			matrix.tx = Math.round(matrix.tx);
+			matrix.ty = Math.round(matrix.ty);
+		}
+	}
+
 	/**
 		The matrix a cache bitmap is made with. As in Flash, `BitmapData.draw()` makes it at the scale of
 		the matrix it is given, beyond the pixel ratio that the cache bitmap already gets, and filters keep

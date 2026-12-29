@@ -3,6 +3,7 @@ package openfl.display._internal;
 #if !flash
 import openfl.display.Bitmap;
 import openfl.display.CairoRenderer;
+import openfl.display.PixelSnapping;
 import openfl.geom.Matrix;
 #if lime
 import lime.graphics.cairo.CairoExtend;
@@ -21,7 +22,8 @@ import lime.graphics.cairo.CairoPattern;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class CairoBitmap
 {
-	public static inline function render(bitmap:Bitmap, renderer:CairoRenderer):Void
+	// `pixelSnapping` is left out for what `cacheAsBitmap` and filters keep
+	public static inline function render(bitmap:Bitmap, renderer:CairoRenderer, pixelSnapping:PixelSnapping = null):Void
 	{
 		#if lime
 		if (!bitmap.__renderable) return;
@@ -46,7 +48,7 @@ class CairoBitmap
 			}
 			else if (surface != null)
 			{
-				renderer.applyMatrix(bitmap.__renderTransform, cairo);
+				renderer.__applyMatrix(bitmap.__renderTransform, cairo, pixelSnapping);
 
 				var pattern = CairoPattern.createForSurface(surface);
 				pattern.filter = (renderer.__allowSmoothing && bitmap.smoothing) ? CairoFilter.GOOD : CairoFilter.NEAREST;
@@ -101,7 +103,7 @@ class CairoBitmap
 		else
 		{
 			CairoDisplayObject.render(bitmap, renderer);
-			CairoBitmap.render(bitmap, renderer);
+			CairoBitmap.render(bitmap, renderer, bitmap.pixelSnapping);
 		}
 
 		renderer.__renderEvent(bitmap);

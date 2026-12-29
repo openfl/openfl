@@ -77,6 +77,12 @@ class CairoRenderer extends DisplayObjectRenderer
 	@SuppressWarnings("checkstyle:Dynamic")
 	public function applyMatrix(transform:Matrix, cairo:#if lime Cairo #else Dynamic #end = null):Void
 	{
+		__applyMatrix(transform, cairo, NEVER);
+	}
+
+	@SuppressWarnings("checkstyle:Dynamic")
+	@:noCompletion private function __applyMatrix(transform:Matrix, cairo:#if lime Cairo #else Dynamic #end, pixelSnapping:PixelSnapping):Void
+	{
 		if (cairo == null) cairo = this.cairo;
 
 		__matrix.copyFrom(transform);
@@ -85,6 +91,8 @@ class CairoRenderer extends DisplayObjectRenderer
 		{
 			__matrix.concat(__worldTransform);
 		}
+
+		__snapToPixels(__matrix, pixelSnapping);
 
 		__matrix3.a = __matrix.a;
 		__matrix3.b = __matrix.b;

@@ -3,6 +3,7 @@ package openfl.display._internal;
 #if !flash
 import openfl.display.Bitmap;
 import openfl.display.CanvasRenderer;
+import openfl.display.PixelSnapping;
 import openfl.geom.Matrix;
 #if lime
 import lime._internal.graphics.ImageCanvasUtil; // TODO
@@ -14,7 +15,8 @@ import lime._internal.graphics.ImageCanvasUtil; // TODO
 @SuppressWarnings("checkstyle:FieldDocComment")
 class CanvasBitmap
 {
-	public static inline function render(bitmap:Bitmap, renderer:CanvasRenderer):Void
+	// `pixelSnapping` is left out for what `cacheAsBitmap` and filters keep
+	public static inline function render(bitmap:Bitmap, renderer:CanvasRenderer, pixelSnapping:PixelSnapping = null):Void
 	{
 		#if (js && html5 && lime)
 		if (!bitmap.__renderable) return;
@@ -42,7 +44,7 @@ class CanvasBitmap
 				context.globalAlpha = alpha;
 				var scrollRect = bitmap.__scrollRect;
 
-				renderer.setTransform(bitmap.__renderTransform, context);
+				renderer.__setTransform(bitmap.__renderTransform, context, pixelSnapping);
 
 				if (!renderer.__allowSmoothing || !bitmap.smoothing)
 				{
@@ -86,7 +88,7 @@ class CanvasBitmap
 		else
 		{
 			CanvasDisplayObject.render(bitmap, renderer);
-			CanvasBitmap.render(bitmap, renderer);
+			CanvasBitmap.render(bitmap, renderer, bitmap.pixelSnapping);
 		}
 
 		renderer.__renderEvent(bitmap);

@@ -77,6 +77,12 @@ class CanvasRenderer extends DisplayObjectRenderer
 	@SuppressWarnings("checkstyle:Dynamic")
 	public function setTransform(transform:Matrix, context:#if lime Canvas2DRenderContext #else Dynamic #end = null):Void
 	{
+		__setTransform(transform, context, NEVER);
+	}
+
+	@SuppressWarnings("checkstyle:Dynamic")
+	@:noCompletion private function __setTransform(transform:Matrix, context:#if lime Canvas2DRenderContext #else Dynamic #end, pixelSnapping:PixelSnapping):Void
+	{
 		if (context == null)
 		{
 			context = this.context;
@@ -85,6 +91,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 		{
 			__tempMatrix.copyFrom(transform);
 			__tempMatrix.concat(__worldTransform);
+			__snapToPixels(__tempMatrix, pixelSnapping);
 			transform = __tempMatrix;
 		}
 
