@@ -353,7 +353,7 @@ class Font #if lime extends LimeFont #end
 		instance.__embedded = true;
 		instance.fontType = EMBEDDED;
 		if (__registeredFonts.indexOf(instance) == -1) __registeredFonts.push(instance);
-		__fontByName[instance.fontName] = instance;
+		if (instance.fontName != null) __fontByName[instance.fontName] = instance;
 	}
 
 	@:noCompletion private static function __asFont(value:Dynamic):Font

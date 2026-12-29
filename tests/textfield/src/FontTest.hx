@@ -7,6 +7,11 @@ import openfl.text.Font;
 import openfl.text.FontType;
 import openfl.text.TextField;
 import openfl.text.TextFormat;
+#if !flash
+import openfl.text.engine.FontDescription;
+import openfl.text.engine.FontPosture;
+import openfl.text.engine.FontWeight;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -138,6 +143,18 @@ class FontTest extends Test
 	}
 
 	#if !flash
+	#if !flash
+	// Tools for the web make such fonts
+	public function test_registerFont_withoutName()
+	{
+		var length = Font.enumerateFonts().length, font = new Font();
+		Font.registerFont(font);
+		Assert.equals(font, Font.enumerateFonts()[length]);
+		Assert.isFalse(FontDescription.isFontCompatible("No Such Font", FontWeight.NORMAL, FontPosture.NORMAL));
+		@:privateAccess Font.__registeredFonts.remove(font);
+	}
+	#end
+
 	public function test_registerFont_wrong()
 	{
 		// OpenFL's externs of Flash catch these
