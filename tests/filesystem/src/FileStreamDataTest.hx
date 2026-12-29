@@ -123,13 +123,60 @@ class FileStreamDataTest extends Test
 		stream.position = 1;
 
 		var target = bytes([9]);
+		#if flash
 		throws(EOFError, 2030, function() stream.readBytes(target, 0, 3));
 		Assert.equals("09", hex(target));
 		Assert.equals(1, Std.int(stream.position));
+		#end
 		stream.readBytes(target, 0, 2);
 		Assert.equals("02 03", hex(target));
+		throws(EOFError, 2030, function() stream.readBytes(target, 0, 1));
+		throws(EOFError, 2030, function() stream.readBytes(target, 5, 1));
+		Assert.equals("02 03", hex(target));
+		Assert.equals(3, Std.int(stream.position));
 		throws(TypeError, 2007, function() stream.readBytes(null));
 	}
+
+	#if !flash
+	public function test_readBytes_lastPart():Void
+	{
+		// Adobe's player throws an error for the last part. Here programs could always read a file in parts of one length
+		create([1, 2, 3, 4, 5]);
+		stream.open(file, FileMode.READ);
+		var parts = [];
+		var part = new ByteArray();
+
+		while (stream.bytesAvailable > 0)
+		{
+			part.clear();
+			stream.readBytes(part, 0, 3);
+			parts.push(hex(part));
+		}
+
+		Assert.equals("01 02 03,04 05 00", parts.join(","));
+		Assert.equals(5, Std.int(stream.position));
+
+		// only what the file doesn't have is filled with zeros
+		stream.position = 4;
+		part = bytes([9, 9, 9, 9, 9]);
+		stream.readBytes(part, 1, 2);
+		Assert.equals("09 05 00 09 09", hex(part));
+
+		// the file can be written after its end was met
+		stream.open(file, FileMode.UPDATE);
+		stream.position = 3;
+		stream.readBytes(part, 0, 5);
+		Assert.equals("04 05 00 00 00", hex(part));
+		stream.writeByte(6);
+		stream.position = 4;
+		Assert.equals(5, stream.readByte());
+		Assert.equals(6, stream.readByte());
+		throws(EOFError, 2030, function() stream.readBytes(part, 0, 5));
+		stream.writeByte(7);
+		stream.close();
+		Assert.equals("01 02 03 04 05 06 07", content());
+	}
+	#end
 
 	public function test_readPastTheEnd():Void
 	{

@@ -157,6 +157,12 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	// In Haxe's own files both sides of a file have one handle, so that what was written can be read back
 	@:noCompletion private static inline var __SHARES_HANDLE:Bool = #if ((neko || cpp || hl) && !macro) true #else false #end;
 
+	// As much as is read at once, so that a length that is a mistake in the file does not fill the memory
+	@:noCompletion private static inline var __MAX_PART:Int = 0x100000;
+
+	// The position in a file with more bytes than an Int holds, from there on
+	@:noCompletion private static inline var __MAX_POSITION:Int = 0x7FFFFFFF;
+
 	@:noCompletion private var __bufferEndian:Endian;
 	@:noCompletion private var __endian:Endian;
 	@:noCompletion private var __fileMode:FileMode;
@@ -378,17 +384,24 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			throw new TypeError("Error #2007: Parameter bytes must be non-null.", 2007);
 		}
 
-		var available = __getAvailable();
 		var count:Int = length;
+
+		if (!__isAsync && count != 0)
+		{
+			__readPart(bytes, offset, count);
+			return;
+		}
+
+		var available = __getAvailable();
 
 		if (count == 0)
 		{
-			if (!__isAsync && __getSize() < 0) throw __getFileError();
+			if (!__isAsync && (__position == __MAX_POSITION || __getSize() < 0)) throw __getFileError();
 			count = available;
 		}
 		else if (count < 0 || count > available)
 		{
-			throw new EOFError("Error #2030: End of file was encountered.", 2030);
+			throw __createEndError();
 		}
 
 		(bytes : ByteArrayData).__resize(offset + count);
@@ -654,7 +667,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			return;
 		}
 
-		if (__getSize() < 0) throw __getFileError();
+		if (__position == __MAX_POSITION || __getSize() < 0) throw __getFileError();
 
 		__output.flush();
 		__closeHandles();
@@ -975,6 +988,11 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		__output = null;
 	}
 
+	@:noCompletion private static function __createEndError():EOFError
+	{
+		return new EOFError("Error #2030: End of file was encountered.", 2030);
+	}
+
 	@:noCompletion private function __dispatchClose():Void
 	{
 		#if openfl_pool_events
@@ -995,10 +1013,16 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	{
 		if (__isAsync) return __isRead ? __task.getAvailable(__position) : 0;
 
-		var size = __getSize();
-		// all that an Int holds is left of a file with more bytes than that
-		var available = (size < 0 ? 0x7FFFFFFF : size) - __position;
-		return available > 0 ? available : 0;
+		if (__position < __MAX_POSITION)
+		{
+			var size = __getSize();
+			// all that an Int holds is left of a file with more bytes than that
+			var available = (size < 0 ? __MAX_POSITION : size) - __position;
+			if (available > 0) return available;
+		}
+
+		// The size of a file that is so long can look like that of a short one
+		return __isRead && __hasMore() ? __MAX_POSITION : 0;
 	}
 
 	@:noCompletion private function __getClosedError():IOError
@@ -1046,6 +1070,28 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		__seek(__position);
 		return size;
+	}
+
+	/**
+		Whether there is another byte to read.
+	**/
+	@:noCompletion private function __hasMore():Bool
+	{
+		__turn(false);
+
+		try
+		{
+			__input.readByte();
+		}
+		catch (e:Eof)
+		{
+			// C goes on telling the end otherwise, when the file has become longer
+			__input.seek(0, FileSeek.SeekCur);
+			return false;
+		}
+
+		__input.seek(-1, FileSeek.SeekCur);
+		return true;
 	}
 
 	@:noCompletion private function __open(file:File, fileMode:FileMode, async:Bool):Void
@@ -1110,7 +1156,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		else if (fileMode == APPEND)
 		{
 			var size = __getSize();
-			__position = size < 0 ? 0x7FFFFFFF : size;
+			__position = size < 0 ? __MAX_POSITION : size;
 		}
 
 		__isOpen = true;
@@ -1185,17 +1231,39 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	{
 		__checkReadable();
 
-		// A small number is read without asking for the length of the file first
-		if (length < 0 || ((length > 8 || __isAsync) && length > __getAvailable()))
-		{
-			throw new EOFError("Error #2030: End of file was encountered.", 2030);
-		}
+		if (length < 0 || (__isAsync && length > __getAvailable())) throw __createEndError();
 
-		var bytes = length > 8 ? new ByteArray(length) : __scratch;
+		var bytes = length > 8 ? new ByteArray(length > __MAX_PART ? __MAX_PART : length) : __scratch;
 		bytes.endian = __getEndian();
 		bytes.position = 0;
 		__readInto(bytes, 0, length);
 		return bytes;
+	}
+
+	/**
+		Reads until the bytes are all there or the file ends, without asking for its size, and tells how many there were.
+	**/
+	@:noCompletion private function __fill(bytes:ByteArray, offset:Int, length:Int):Int
+	{
+		__turn(false);
+		var count = 0;
+
+		try
+		{
+			while (count < length)
+			{
+				var part = length - count > __MAX_PART ? __MAX_PART : length - count;
+				if ((bytes.length : Int) < offset + count + part) (bytes : ByteArrayData).__resize(offset + count + part);
+				count += __input.readBytes(bytes, offset + count, part);
+			}
+		}
+		catch (e:Eof)
+		{
+			// Haxe has the same error for the end of a file and for one that can't be read
+			if (!__input.eof()) throw __getFileError();
+		}
+
+		return count;
 	}
 
 	@:noCompletion private function __readInto(bytes:ByteArray, offset:Int, length:Int):Void
@@ -1209,19 +1277,42 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			return;
 		}
 
-		__turn(false);
+		var count = __fill(bytes, offset, length);
 
-		try
+		if (count < length)
 		{
-			__input.readFullBytes(bytes, offset, length);
-		}
-		catch (e:Eof)
-		{
-			__input.seek(__position, FileSeek.SeekBegin);
-			throw new EOFError("Error #2030: End of file was encountered.", 2030);
+			__input.seek(-count, FileSeek.SeekCur);
+			throw __createEndError();
 		}
 
-		__position += length;
+		__advance(length);
+	}
+
+	/**
+		In Flash there has to be as much left as is asked for. Here a program could always read a file in parts of one
+		length to its end, and has zeros after the last bytes.
+	**/
+	@:noCompletion private function __readPart(bytes:ByteArray, offset:Int, length:Int):Void
+	{
+		if (length < 0) throw __createEndError();
+
+		var lengthBefore:Int = bytes.length;
+		var count = __fill(bytes, offset, length);
+
+		if (count == 0)
+		{
+			__input.seek(0, FileSeek.SeekCur);
+			bytes.length = lengthBefore;
+			throw __createEndError();
+		}
+
+		if (count < length)
+		{
+			(bytes : ByteArrayData).__resize(offset + length);
+			(bytes : ByteArrayData).fill(offset + count, length - count, 0);
+		}
+
+		__advance(count);
 	}
 
 	@:noCompletion private function __seek(value:Int):Void
@@ -1259,6 +1350,11 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 	}
 
+	@:noCompletion private function __advance(length:Int):Void
+	{
+		__position = __MAX_POSITION - __position < length ? __MAX_POSITION : __position + length;
+	}
+
 	@:noCompletion private function __setPosition(value:Int):Void
 	{
 		__position = value;
@@ -1274,7 +1370,11 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		if (__lastWasWrite) __output.flush();
 		__lastWasWrite = toWrite;
-		__seek(__position);
+
+		// The place is not known in a very long file, but both have one
+		if (__position == __MAX_POSITION && __SHARES_HANDLE) __input.seek(0, FileSeek.SeekCur);
+		else
+			__seek(__position);
 	}
 
 	@:noCompletion private function __write(bytes:ByteArray, offset:Int, length:Int):Void
@@ -1305,7 +1405,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		if (__fileMode != APPEND)
 		{
-			__position += length;
+			__advance(length);
 			return;
 		}
 
@@ -1316,7 +1416,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 		catch (e:Dynamic)
 		{
-			__position = 0x7FFFFFFF;
+			__position = __MAX_POSITION;
 		}
 	}
 

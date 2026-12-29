@@ -216,7 +216,8 @@ Changelog
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Fixed `FileStream` taking an error while a file is read for the end of the file. `openAsync()` dispatches `IOErrorEvent.IO_ERROR`, and `copyTo()` and `moveTo()` on `File` throw an `IOError`.
-- Changed the errors of `File` and `FileStream` to have the classes and the `errorID` values of AIR, like `IOError` with `3003` for a missing file. Previously, many were an `Error` without a number.
+- Changed `readBytes()` on `FileStream` to write at `offset` in the `ByteArray`, like in AIR. Previously, it wrote at the `position` of the `ByteArray` and moved it. To add to what is in a `ByteArray`, pass its `length` as the `offset`.
+- Changed the errors of `File` and `FileStream` to have the classes and the `errorID` values of AIR, like `IOError` with `3003` for a missing file. Previously, many were an `Error` without a number. The end of a file is an `openfl.errors.EOFError`, where `open()` had a `haxe.io.Eof`.
 - Changed `clone()` on `File` to no longer copy the event listeners and the `data` of the original, like in AIR.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
 - Changed default `PerspectiveProjection` values to a `fieldOfView` of `55.0` degrees, like Flash. Reading `fieldOfView` now returns degrees instead of radians.
