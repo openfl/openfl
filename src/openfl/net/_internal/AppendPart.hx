@@ -20,6 +20,9 @@ class AppendPart
 	// Whether it cannot be played
 	public var hasFailed(default, null):Bool = false;
 
+	// Whether it has pictures, which browsers find out some time after they opened it
+	public var hasVideo(get, never):Bool;
+
 	// The times where it begins and ends, in milliseconds on the timeline of the stream
 	public var end(default, null):Int;
 	public var start(default, null):Int;
@@ -27,13 +30,15 @@ class AppendPart
 	// It is `null` until the video is open
 	public var source(default, null):VideoSource;
 
+	private var __hasVideo:Bool;
 	private var __isDisposed:Bool = false;
 	private var __path:String;
 	private var __time:Int;
 
 	// Opens the video, to play from a time on
-	public function new(file:{start:Int, end:Int, bytes:Bytes}, time:Int)
+	public function new(file:{start:Int, end:Int, bytes:Bytes, ?hasVideo:Bool}, time:Int)
 	{
+		__hasVideo = file.hasVideo == true;
 		start = file.start;
 		end = file.end;
 		__time = time;
@@ -107,6 +112,11 @@ class AppendPart
 		source.onError.add(source_onError);
 		// Decoders start at a key frame, which may be before the time
 		if (__time > start) source.currentTime = __time - start;
+	}
+
+	private function get_hasVideo():Bool
+	{
+		return #if (js && html5) __hasVideo && !hasFailed #else source != null && source.hasVideo #end;
 	}
 
 	// Event Handlers

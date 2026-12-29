@@ -205,7 +205,7 @@ class AppendPlayer extends StreamPlayer
 		// Who shows the picture may have closed the stream, or gone to another time
 		if (__source == null) return;
 
-		if (__previous != null && (hasFrame || !__source.hasVideo))
+		if (__previous != null && (hasFrame || !__current.hasVideo))
 		{
 			__previous.dispose();
 			__previous = null;
@@ -219,7 +219,7 @@ class AppendPlayer extends StreamPlayer
 		__stream.time = __position / 1000;
 		__updateBuffer();
 
-		if (__needsFrame && (hasFrame || !__source.hasVideo))
+		if (__needsFrame && (hasFrame || !__current.hasVideo))
 		{
 			__needsFrame = false;
 			if (__sendCodes(["NetStream.Buffer.Full"])) __updateFlush();

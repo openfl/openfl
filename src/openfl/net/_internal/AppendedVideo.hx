@@ -144,7 +144,7 @@ class AppendedVideo
 
 	// Makes a file to play from a time on, and drops what is before it. It can start earlier, as decoders can only start
 	// at a key frame. The result is `null` when there is nothing to play.
-	public function write(time:Int):{start:Int, end:Int, time:Int, bytes:Bytes}
+	public function write(time:Int):{start:Int, end:Int, time:Int, hasVideo:Bool, bytes:Bytes}
 	{
 		var first = 0;
 		for (i in 0...__video.length)
@@ -189,11 +189,17 @@ class AppendedVideo
 		var last = limit - 1;
 		if (video.length > 0 && video[video.length - 1].time > last) last = video[video.length - 1].time;
 		if (audio.length > 0 && audio[audio.length - 1].time > last) last = audio[audio.length - 1].time;
-		return {start: start, end: last, time: time > start ? time : start, bytes: MP4Writer.write(video, audio, start)};
+		return {
+			start: start,
+			end: last,
+			time: time > start ? time : start,
+			hasVideo: video.length > 0,
+			bytes: MP4Writer.write(video, audio, start)
+		};
 	}
 
 	// Makes a file of what comes after the last one
-	public function writeNext():{start:Int, end:Int, time:Int, bytes:Bytes}
+	public function writeNext():{start:Int, end:Int, time:Int, hasVideo:Bool, bytes:Bytes}
 	{
 		for (samples in [__video, __audio])
 		{

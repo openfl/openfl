@@ -574,6 +574,46 @@ class NetStreamTest extends Test
 		});
 	}
 
+	#if (js && html5)
+	@:timeout(60000)
+	public function test_appendBytes_seekKeepsPicture(async:Async):Void
+	{
+		var bytes = SampleVideo.video();
+		stream.play(null);
+		stream.appendBytes(bytes);
+
+		wait(function() return stream.time > 0.2, function()
+		{
+			var picture = @:privateAccess stream.__picture;
+			var old = picture.element;
+			var frames = stream.decodedFrames;
+			stream.seek(0.5);
+			stream.appendBytesAction(NetStreamAppendBytesAction.RESET_BEGIN);
+			stream.appendBytes(bytes);
+			codes = [];
+
+			// In each frame there is something to draw, and the buffer is full with the first new picture
+			var checked = 0;
+			wait(function()
+			{
+				if (picture.element == old)
+				{
+					checked++;
+					Assert.isTrue(old.readyState >= 2, "no picture in frame " + checked);
+					Assert.isFalse(has("NetStream.Buffer.Full"));
+				}
+				return stream.decodedFrames > frames;
+			}, function()
+			{
+				Assert.isTrue(checked > 0);
+				Assert.isTrue(picture.element != old);
+				Assert.isTrue(picture.element.readyState >= 2);
+				async.done();
+			});
+		});
+	}
+	#end
+
 	@:timeout(60000)
 	public function test_appendBytes_badSeek(async:Async):Void
 	{
