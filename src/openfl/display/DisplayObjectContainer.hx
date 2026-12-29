@@ -254,6 +254,20 @@ class DisplayObjectContainer extends InteractiveObject
 			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 
+		var ancestor = parent;
+
+		while (ancestor != null)
+		{
+			if (ancestor == child)
+			{
+				var error = new ArgumentError("Error #2150: An object cannot be added as a child to one of it's children (or children's children, etc.).");
+				error.errorID = 2150;
+				throw error;
+			}
+
+			ancestor = ancestor.parent;
+		}
+
 		if (child.parent == this)
 		{
 			if (__children[index] != child)

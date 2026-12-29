@@ -2118,6 +2118,50 @@ class DisplayObjectContainerTest extends Test
 		Assert.equals(added, container.getChildAt(1));
 	}
 
+	// AIR 32: nothing changes, and the index is looked at first
+	public function test_addChildOfAnAncestor()
+	{
+		var outer = new Sprite();
+		var middle = new Sprite();
+		var inner = new Sprite();
+		outer.addChild(middle);
+		middle.addChild(inner);
+		var removed = 0;
+		middle.addEventListener(Event.REMOVED, function(_) removed++);
+
+		Assert.equals(2150, errorOf(function() inner.addChild(middle)));
+		Assert.equals(2150, errorOf(function() inner.addChild(outer)));
+		Assert.equals(2150, errorOf(function() inner.addChildAt(outer, 0)));
+		Assert.equals(2006, errorOf(function() inner.addChildAt(outer, 1)));
+		Assert.equals(2024, errorOf(function() inner.addChildAt(inner, 1)));
+		Assert.isTrue(middle.parent == outer);
+		Assert.equals(0, inner.numChildren);
+		Assert.equals(0, removed);
+
+		// Not one any more
+		outer.removeChild(middle);
+		Assert.equals(0, errorOf(function() inner.addChild(outer)));
+		Assert.isTrue(outer.parent == inner);
+		// The parent of the parent, and a child that is there already
+		Assert.equals(0, errorOf(function() middle.addChild(outer)));
+		Assert.isTrue(outer.parent == middle);
+		Assert.equals(0, errorOf(function() middle.addChild(outer)));
+	}
+
+	private function errorOf(call:Void->Void):Int
+	{
+		try
+		{
+			call();
+		}
+		catch (e:Error)
+		{
+			return e.errorID;
+		}
+
+		return 0;
+	}
+
 	private function assertError(expected:String, call:Void->Void, ?pos:haxe.PosInfos):Void
 	{
 		var message = "nothing thrown";
