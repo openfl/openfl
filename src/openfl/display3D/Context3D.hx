@@ -1649,8 +1649,10 @@ import lime.math.Vector2;
 				if (__state.samplerStates[i] == null)
 				{
 					__state.samplerStates[i] = programSamplerState.clone();
+					// The program keeps its flag, or a texture would not follow this state
+					__state.samplerStates[i].ignoreSampler = false;
 				}
-				else
+				else if (!programSamplerState.ignoreSampler)
 				{
 					__state.samplerStates[i].copyFrom(programSamplerState);
 				}

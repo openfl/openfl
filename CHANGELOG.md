@@ -172,6 +172,7 @@ Changelog
 - Fixed exception from `dispose()` on `Texture`, `RectangleTexture`, `CubeTexture`, `IndexBuffer3D`, `VertexBuffer3D`, and `Program3D` after `dispose()` on their `Context3D`.
 - Fixed a second `dispose()` on `IndexBuffer3D` or `VertexBuffer3D` deleting another buffer on native targets.
 - Fixed `upload()` on `Program3D` drawing with the old shaders when the program is already set on its `Context3D`.
+- Fixed `setSamplerStateAt()` on `Context3D` having no effect on a texture after the first change, when an AGAL program with `ignoresampler` was the first to use its sampler.
 - Fixed the last mip levels of ATF textures that are not square, which made them black on HTML5 and mobile targets with `mipnearest` and `miplinear`.
 - Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
 - Fixed `present()` on `Context3D` showing an empty picture when nothing was drawn since the last call.

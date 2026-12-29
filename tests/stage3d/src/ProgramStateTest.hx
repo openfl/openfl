@@ -73,6 +73,51 @@ class ProgramStateTest extends Test
 		Assert.notEquals(first[0], calls[calls.length - 1]);
 		Assert.notEquals("useProgram(null)", calls[calls.length - 1]);
 	}
+
+	// The filter that OpenGL gets for the texture at each draw, with a program that is the first to use the sampler
+	private function filters(ignoreSampler:Bool):Array<String>
+	{
+		var texture = context.createTexture(8, 8, BGRA, false);
+		context.setProgram(stub.upload(context.createProgram(), "tex oc, v0, fs0 <2d, " + (ignoreSampler ? "ignoresampler" : "clamp, linear, mipnone") + ">"));
+		context.setTextureAt(0, texture);
+		return [
+			for (filter in ["linear", "nearest", "linear"])
+			{
+				context.setSamplerStateAt(0, CLAMP, filter, MIPNONE);
+				stub.gl.calls = [];
+				context.__flushGLTextures();
+				var calls = stub.gl.named("texParameteri");
+				var gl = stub.gl;
+				var last = "none";
+				for (call in calls)
+				{
+					if (call == 'texParameteri(${gl.TEXTURE_2D}, ${gl.TEXTURE_MAG_FILTER}, ${gl.LINEAR})') last = "linear";
+					if (call == 'texParameteri(${gl.TEXTURE_2D}, ${gl.TEXTURE_MAG_FILTER}, ${gl.NEAREST})') last = "nearest";
+				}
+				last;
+			}
+		];
+	}
+
+	public function test_samplerStateOfATexture()
+	{
+		Assert.same(["linear", "nearest", "linear"], filters(false));
+	}
+
+	public function test_samplerStateOfATextureWithIgnoreSampler()
+	{
+		Assert.same(["linear", "nearest", "linear"], filters(true));
+	}
+
+	public function test_ignoreSamplerKeepsTheStateThatIsSet()
+	{
+		context.setSamplerStateAt(0, REPEAT, LINEAR, MIPLINEAR);
+		context.setProgram(stub.upload(context.createProgram(), "tex oc, v0, fs0 <2d, clamp, nearest, ignoresampler>"));
+		Assert.equals("linear", (context.__state.samplerStates[0].filter : String));
+
+		context.setProgram(stub.upload(context.createProgram(), "tex oc, v0, fs0 <2d, clamp, nearest>"));
+		Assert.equals("nearest", (context.__state.samplerStates[0].filter : String));
+	}
 	#else
 	@Ignored
 	public function test_state() {}
