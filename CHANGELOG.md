@@ -200,6 +200,7 @@ Changelog
 - Fixed `appendBytes()` on `NetStream` throwing an error in each frame, or freezing the application, when the configuration of the video is broken or a temporary file cannot be written.
 - Fixed a few bytes of `AMF0` data using gigabytes of memory in `readObject()` on `ByteArray` and in `appendBytes()` on `NetStream`. Values that are nested more than 1500 times throw a `StackOverflowError`, instead of ending the application.
 - Fixed sound and pictures from `appendBytes()` on `NetStream` running apart when they do not begin together or the sound has a gap, and the last part playing forever, or without sound, after the settings of either change.
+- Fixed `appendBytes()` on `NetStream` playing the same part again and again when the times in the bytes go back, as in a file that was joined from several. The rest plays after what is before.
 - Fixed `appendBytes()` on `NetStream` reporting `NetStream.Play.Failed` for good when the first bytes hold no key frame, or only sound that cannot be played.
 - Fixed the last picture going away, and `NetStream.Buffer.Full` being reported too early, after `seek()` on a `NetStream` with `appendBytes()` on HTML5 target.
 - Fixed `seek()` and `appendBytesAction()` on `NetStream` being undone when `onSeekPoint` calls them. Calls of `appendBytes()` from there are ignored, as in Flash.

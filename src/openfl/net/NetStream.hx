@@ -1296,6 +1296,10 @@ class NetStream extends EventDispatcher
 		says that nothing follows. After `seek()` all bytes are ignored until
 		`appendBytesAction()` says where the next ones are from.
 
+		The times of the tags have to go up. Where they go back by more than a
+		second, as in a file that was joined from several, OpenFL plays the rest
+		after what is before, while Flash ends early.
+
 		_OpenFL target support:_ This needs Lime 8.4 or later. OpenFL plays H.264
 		video and AAC sound this way. Other video in an FLV file, such as
 		Sorenson Spark or On2 VP6, and other sound, such as MP3, has no decoder:

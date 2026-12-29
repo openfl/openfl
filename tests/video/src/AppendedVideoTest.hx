@@ -697,6 +697,101 @@ class AppendedVideoTest extends Test
 		Assert.equals(40, video.end);
 	}
 
+	// The files one after the other, of which there can be no more than there are samples
+	private function writeAll():String
+	{
+		var result = [];
+		var file = writeNext();
+		while (file != "null" && result.length < 20)
+		{
+			result.push(file);
+			file = writeNext();
+		}
+		return result.join(", ");
+	}
+
+	public function test_timesThatGoBack():Void
+	{
+		// More than a second back, all begins anew, as in a file that was made of several, and goes on like another file
+		append([
+			avcConfig(0, "config"),
+			aacConfig(0, CONFIG),
+			avc(0, true, "[K"),
+			aac(0, "0"),
+			aac(700, "1"),
+			avc(1900, false, "a"),
+			script(0, ["second", 2]),
+			avcConfig(0, "config"),
+			avc(0, true, "[L"),
+			aacConfig(0, CONFIG),
+			aac(0, "2"),
+			avc(40, false, "b"),
+			aac(23, "3")
+		]);
+		Assert.equals("0 58, 0 196", points.join(", "));
+		Assert.equals(1940, video.end);
+		Assert.isNull(video.getScript(1899));
+		Assert.equals("second", video.getScript(1900).name);
+		var file = video.writeNext();
+		Assert.equals("0 1940", file.start + " " + file.end);
+		// Both begin again at the same time, also where the sound was over before
+		Assert.equals("3 1 1900 1 0 2 40", table(file.bytes, "stts"));
+		var data = box(file.bytes, "mdat");
+		Assert.equals("23", data.sub(data.length - 2, 2).toString());
+		Assert.isNull(video.writeNext());
+
+		// A little back is only the order of the tags, and there is no time before the last one
+		for (step in [1, 1000])
+		{
+			setup();
+			append([avcConfig(0, "config"), avc(0, true, "[K"), avc(1500, false, "a"), avc(1500 - step, false, "b"), avc(1540, false, "c")]);
+			Assert.equals(1540, video.end);
+			Assert.equals("3 1 1500 1 0 2 40", table(video.write(0).bytes, "stts"));
+		}
+		setup();
+		append([avcConfig(0, "config"), avc(0, true, "[K"), avc(1500, false, "a"), avc(499, false, "b"), avc(539, false, "c")]);
+		Assert.equals(1540, video.end);
+		Assert.equals("3 1 1500 1 0 2 40", table(video.write(0).bytes, "stts"));
+
+		// Nor before the first tag of a file
+		setup();
+		append([aacConfig(50, CONFIG), aac(50, "0"), avcConfig(20, "config"), avc(20, true, "[K"), avc(60, false, "a")]);
+		Assert.equals("0-10 from 0 [Ka0", writeAll());
+	}
+
+	public function test_filesOfTimesThatGoBack():Void
+	{
+		// Other settings begin at a time before the last one
+		append([aacConfig(0, CONFIG), aac(0, "a"), aac(500, "b"), aacConfig(100, OTHER_CONFIG), aac(100, "c")]);
+		Assert.equals("0-500 from 0 a", writeNext().substr(0, 14));
+		Assert.equals("500-500 from 500 c", writeNext());
+		Assert.equals("null", writeNext());
+
+		setup();
+		append([avcConfig(0, "one"), avc(0, true, "[K"), avc(500, false, "a"), avcConfig(100, "two"), avc(100, true, "[L"), avc(600, false, "b")]);
+		Assert.equals("0-500 from 0 [Ka, 500-600 from 500 [Lb", writeAll());
+
+		// The largest time of all
+		setup();
+		append([aacConfig(0, CONFIG), aac(-1, "a"), aac(0x7FFFFFFE, "b"), aac(10, "c")]);
+		Assert.equals("0-2147483646 from 0 abc", writeAll());
+	}
+
+	public function test_soundThatComesLate():Void
+	{
+		append([avcConfig(0, "config"), avc(0, true, "[K"), avc(2000, false, "a")]);
+		Assert.equals("0-2000 from 0 [Ka", writeNext());
+		// Its settings change where all pictures are in a file already
+		var more = join([
+			for (item in [aacConfig(0, CONFIG), aac(0, "0"), aacConfig(1000, OTHER_CONFIG), aac(1000, "1"), avc(2040, false, "b")])
+				join([bytesOf([0, 0, 0, 0]), item])
+		]);
+		video.append(more, more.length);
+		var file = video.writeNext();
+		Assert.equals("0 2040 2040", [file.start, file.end, file.time].join(" "));
+		Assert.isNull(video.writeNext());
+	}
+
 	public function test_nextFile():Void
 	{
 		append([

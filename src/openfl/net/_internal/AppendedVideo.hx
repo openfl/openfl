@@ -27,6 +27,11 @@ class AppendedVideo
 	private static inline var AUDIO_AAC:Int = 10;
 	private static inline var VIDEO_AVC:Int = 7;
 
+	// A file ends a millisecond after its last tag, and that has to be a number, too
+	private static inline var MAX_TIME:Int = 0x7FFFFFFE;
+	// How far sound or pictures can go back when it is only the order of the tags, in milliseconds, as in Lime
+	private static inline var RESTART:Int = 1000;
+
 	public var audioCodec:Int = NO_AUDIO_CODEC;
 
 	// The time of the last tag
@@ -38,6 +43,7 @@ class AppendedVideo
 
 	private var __audio:Array<MediaSample> = [];
 	private var __audioConfig:Bytes;
+	private var __audioEnd:Int = 0;
 
 	// How many of `__audio` are in a file already
 	private var __audioTaken:Int = 0;
@@ -57,6 +63,7 @@ class AppendedVideo
 	private var __startsAnew:Bool = true;
 	private var __video:Array<MediaSample> = [];
 	private var __videoConfig:Bytes;
+	private var __videoEnd:Int = 0;
 
 	public function new(onSeekPoint:Float->Int->Void)
 	{
@@ -168,6 +175,8 @@ class AppendedVideo
 		{
 			next++;
 		}
+		// Without sound from there on, that of the last settings is what goes with the pictures from the key frame on
+		if (next > 0 && next == __audio.length) next--;
 		first = 0;
 		while (first < __audio.length
 			&& (__audio[first].time < start || (first < next && next < __audio.length && __audio[first].config != __audio[next].config)))
@@ -260,7 +269,8 @@ class AppendedVideo
 
 		if (type == FLVReader.SCRIPT)
 		{
-			__addScript(__startsAnew ? end : time + __offset, data);
+			var at = time + __offset;
+			__addScript(__startsAnew || at < end - RESTART ? end : at, data);
 			return;
 		}
 
@@ -270,15 +280,33 @@ class AppendedVideo
 		{
 			// Another file begins at the time of the last tag before
 			__offset = end - time;
+			__audioEnd = end;
+			__videoEnd = end;
 			__startsAnew = false;
 		}
 
-		var at = time + __offset;
+		// JavaScript has larger numbers than those of a tag
+		var at = (time + __offset) | 0;
+		var offset = __offset;
+		var last = type == FLVReader.VIDEO ? __videoEnd : __audioEnd;
+		if (at < last - RESTART)
+		{
+			// The file was made of several, and the next one begins here
+			offset = end - time;
+			at = end;
+		}
+		else if (at < last) at = last;
+		if (at > MAX_TIME) at = MAX_TIME;
+
 		var isConfig = type == FLVReader.VIDEO ? __addVideo(at, data) : __addAudio(at, data);
 		if (isConfig) return;
 
 		if (type == FLVReader.VIDEO && data.get(0) >> 4 == 1) __seekPoints.push({time: time / 1000, position: position});
 		if (at > end) end = at;
+		if (type == FLVReader.VIDEO) __videoEnd = at;
+		else
+			__audioEnd = at;
+		__offset = offset;
 	}
 
 	private function __addAudio(time:Int, data:Bytes):Bool
