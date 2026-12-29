@@ -261,6 +261,32 @@ class TextFaceTest extends Test
 		return Font.fromBytes(openfl.utils.ByteArray.fromBytes(bytes));
 	}
 
+	/** A table that is not all in the file is left out, and the others are read. **/
+	public function test_falseLengthOfATable()
+	{
+		for (length in [0x7FFFFFFF, 0x10000000, -1])
+		{
+			makeFont(function(bytes, entry, table)
+			{
+				bytes.set(table + 68, 750 >> 8);
+				bytes.set(table + 69, 750 & 0xFF);
+				// the one before it
+				entry -= 16;
+				Assert.isTrue(entry >= 12);
+				bytes.blit(entry, Bytes.ofString("VDMX"), 0, 4);
+				for (i in 0...4) bytes.set(entry + 12 + i, (length >>> (24 - i * 8)) & 0xFF);
+
+				var path = "false-length.ttf";
+				sys.io.File.saveBytes(path, bytes);
+				var font = Font.fromFile(path);
+				var face = new TextFace(font, "Test", false, false, true);
+				Assert.equals(0.75, face.ascent);
+				Assert.isNull(face.__fieldHeights);
+				try sys.FileSystem.deleteFile(path) catch (e:Dynamic) {}
+			});
+		}
+	}
+
 	/** What a font does not tell is that of the serif font of Flash. **/
 	public function test_withoutMetrics()
 	{
@@ -467,7 +493,7 @@ class TextFaceTest extends Test
 		var file = getBytes(bytes), result = new TextFace(null, "Test", false, false, embedded);
 		result.font = face.font;
 		result.unitsPerEM = 1000;
-		result.__parseTables(function(position, length) return file.sub(position, length));
+		result.__parseTables(function(position, length) return file.sub(position, length), file.length);
 		return result;
 	}
 
