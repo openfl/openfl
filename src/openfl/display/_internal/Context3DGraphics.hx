@@ -1319,7 +1319,7 @@ class Context3DGraphics
 		var commands = graphics.__commands;
 		var visible = graphics.__visible;
 
-		if (!graphics.__isDrawnAsMask || graphics.__softwareDirty || graphics.__hardwareDirty || graphics.__maskCommands == null)
+		if (graphics.__maskCommands == null)
 		{
 			graphics.__maskCommands = new DrawCommandBuffer();
 			graphics.__maskCommands.appendShape(commands);

@@ -2557,6 +2557,7 @@ import js.html.CanvasRenderingContext2D;
 			__hitTestRectsLength = -1;
 			__coverage = null;
 			__isCompatible = null;
+			__maskCommands = null;
 			__layers = -1;
 		}
 

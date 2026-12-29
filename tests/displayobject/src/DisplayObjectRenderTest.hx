@@ -230,6 +230,34 @@ class DisplayObjectRenderTest extends Test
 		Assert.isTrue((pixel >> 16) >= 0xFD && Math.abs((pixel & 0xFF) - 0x80) <= 3, StringTools.hex(pixel, 6));
 	}
 
+	@:access(openfl.display.Graphics)
+	public function test_maskCommandsAreKept()
+	{
+		if (Lib.current.stage == null || Lib.current.stage.context3D == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		var content = box(0xFF0000, 0, 0, 100, 100);
+		var mask = box(0x000000, 30, 30, 30, 30);
+		root.addChild(content);
+		root.addChild(mask);
+		content.mask = mask;
+		check("mask", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF]]);
+		content.x = 2;
+		check("second frame", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF]]);
+		var commands = mask.graphics.__maskCommands;
+		content.x = 1;
+		check("next frame", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF]]);
+		Assert.notNull(commands);
+		Assert.isTrue(mask.graphics.__maskCommands == commands);
+
+		mask.graphics.beginFill(0);
+		mask.graphics.drawRect(0, 0, 20, 20);
+		check("drawn on", [[45, 45, 0xFF0000], [15, 15, 0xFF0000], [25, 15, 0xFFFFFF]]);
+	}
+
 	@:access(openfl.display.DisplayObject)
 	public function test_clippingLayers()
 	{
