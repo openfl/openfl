@@ -770,7 +770,7 @@ private class LargeConvolutionShader extends BitmapFilterShader
 
 					vec2 place = vec2(float(column), float(row));
 					vec4 value = texture2D(matrix, (place + 0.5) / 16.0);
-					float factor = (value.g * 65280.0 + value.b * 255.0) / 65535.0;
+					float factor = (value.g * 256.0 + value.b) / 257.0;
 					if (value.r > 0.5) factor = -factor;
 					sum += getColor(openfl_TextureCoordv + (place - middle) / openfl_TextureSize) * factor;
 				}
