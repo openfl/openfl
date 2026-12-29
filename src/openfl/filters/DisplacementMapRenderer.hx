@@ -101,9 +101,10 @@ import openfl.Vector;
 		@param map   The image with the map, or null if nothing is moved.
 		@param mapX  Where the map starts in the source.
 		@param toX   Where the target gets the first pixel of the source.
+		@param pixelRatio  How many pixels of the source are one pixel of the map.
 	**/
 	public function draw(target:Image, map:Image, mapX:Int, mapY:Int, componentX:Int, componentY:Int, scaleX:Float, scaleY:Float, left:Int, top:Int,
-			right:Int, bottom:Int, toX:Int, toY:Int):Void
+			right:Int, bottom:Int, toX:Int, toY:Int, pixelRatio:Float = 1):Void
 	{
 		if (sourceWidth <= 0 || sourceHeight <= 0) return;
 
@@ -134,11 +135,13 @@ import openfl.Vector;
 			{
 				var moveX = 0;
 				var moveY = 0;
+				var atX = pixelRatio == 1 ? x : Math.floor((x + 0.5) / pixelRatio);
+				var atY = pixelRatio == 1 ? y : Math.floor((y + 0.5) / pixelRatio);
 
-				if (x >= mapX && y >= mapY && x < mapRight && y < mapBottom)
+				if (atX >= mapX && atY >= mapY && atX < mapRight && atY < mapBottom)
 				{
-					if (mapOffsetX >= 0) moveX = Math.floor((getValue(map, x - mapX, y - mapY, mapOffsetX) - 128) * scaleX + 1e-6);
-					if (mapOffsetY >= 0) moveY = Math.floor((getValue(map, x - mapX, y - mapY, mapOffsetY) - 128) * scaleY + 1e-6);
+					if (mapOffsetX >= 0) moveX = Math.floor((getValue(map, atX - mapX, atY - mapY, mapOffsetX) - 128) * scaleX + 1e-6);
+					if (mapOffsetY >= 0) moveY = Math.floor((getValue(map, atX - mapX, atY - mapY, mapOffsetY) - 128) * scaleY + 1e-6);
 				}
 
 				// 256 are one pixel

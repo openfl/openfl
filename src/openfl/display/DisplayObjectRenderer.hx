@@ -923,6 +923,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						for (filter in displayObject.__filters)
 						{
 							filter.__filledRect = area;
+							filter.__pixelRatio = pixelRatio;
 
 							if (filter.__preserveObject)
 							{
@@ -943,6 +944,7 @@ class DisplayObjectRenderer extends EventDispatcher
 							}
 
 							filter.__filledRect = null;
+							filter.__pixelRatio = 1;
 							__extendFilterArea(area, filter, pixelRatio);
 							filter.__renderDirty = false;
 						}
@@ -1064,8 +1066,10 @@ class DisplayObjectRenderer extends EventDispatcher
 							}
 
 							filter.__filledRect = area;
+							filter.__pixelRatio = pixelRatio;
 							lastBitmap = filter.__applyFilter(bitmap2, bitmap, bitmap.rect, destPoint);
 							filter.__filledRect = null;
+							filter.__pixelRatio = 1;
 							__extendFilterArea(area, filter, pixelRatio);
 
 							if (filter.__preserveObject && !filter.__drawsObject)

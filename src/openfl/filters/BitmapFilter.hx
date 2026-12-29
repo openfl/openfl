@@ -32,6 +32,8 @@ class BitmapFilter
 	@:noCompletion private var __leftExtension:Int;
 	@:noCompletion private var __needSecondBitmapData:Bool;
 	@:noCompletion private var __numShaderPasses:Int;
+	// How many pixels of what a filter gets are one pixel of the stage
+	@:noCompletion private var __pixelRatio:Float;
 	@:noCompletion private var __preserveObject:Bool;
 	@:noCompletion private var __renderDirty:Bool;
 	@:noCompletion private var __rightExtension:Int;
@@ -46,6 +48,7 @@ class BitmapFilter
 		__leftExtension = 0;
 		__needSecondBitmapData = true;
 		__numShaderPasses = 0;
+		__pixelRatio = 1;
 		__preserveObject = false;
 		__rightExtension = 0;
 		__shaderBlendMode = NORMAL;
