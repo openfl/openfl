@@ -235,10 +235,34 @@ class Timer extends EventDispatcher
 	{
 		currentCount++;
 
-		// A listener may throw an error, and then nothing after it runs
-		if (__isComplete()) __stopTicking();
-
-		__dispatch(TimerEvent.TIMER);
+		if (__isComplete())
+		{
+			__stopTicking();
+			try
+			{
+				__dispatch(TimerEvent.TIMER);
+			}
+			catch (e:Dynamic)
+			{
+				// Nothing after this runs, but the program may go on, and start the timer again
+				running = __timer != null;
+				#if js
+				js.Lib.rethrow();
+				#elseif cpp
+				cpp.Lib.rethrow(e);
+				#elseif neko
+				neko.Lib.rethrow(e);
+				#elseif hl
+				hl.Api.rethrow(e);
+				#else
+				throw e;
+				#end
+			}
+		}
+		else
+		{
+			__dispatch(TimerEvent.TIMER);
+		}
 
 		// As in Flash, it runs until the listeners are through, which may change its count
 		if (__isComplete())

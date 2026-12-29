@@ -168,6 +168,53 @@ class TimerTest extends Test
 	}
 	#end
 
+	#if !flash
+	/**
+		Without a listener for `uncaughtError` the error goes on to who called.
+	**/
+	public function test_running_afterAnError()
+	{
+		var timer = new Timer(100000, 2);
+		var ends = 0;
+		var runs = [];
+		timer.addEventListener(TimerEvent.TIMER, function(event:TimerEvent)
+		{
+			runs.push(timer.running);
+			throw "error of the test";
+		});
+		timer.addEventListener(TimerEvent.TIMER_COMPLETE, function(event:TimerEvent) ends++);
+		timer.start();
+		var tick = function():String
+		{
+			try
+			{
+				@:privateAccess timer.timer_onTimer();
+			}
+			catch (e:Dynamic)
+			{
+				return Std.string(e);
+			}
+			return null;
+		}
+		// Without a stage nobody else takes the error either
+		var stage = openfl.Lib.current != null ? openfl.Lib.current.stage : null;
+		if (stage != null) Assert.isFalse(@:privateAccess stage.__uncaughtErrorEvents.__enabled);
+
+		Assert.equals("error of the test", tick());
+		Assert.isTrue(timer.running);
+		Assert.equals("error of the test", tick());
+		Assert.isFalse(timer.running);
+		Assert.equals("true,true", runs.join(","));
+		Assert.equals(0, ends);
+
+		timer.repeatCount = 4;
+		timer.start();
+		Assert.isTrue(timer.running);
+		Assert.isTrue(@:privateAccess timer.__timer != null);
+		timer.stop();
+	}
+	#end
+
 	public function test_delay()
 	{
 		var timer = new Timer(123);
