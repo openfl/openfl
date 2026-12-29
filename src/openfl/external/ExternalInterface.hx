@@ -239,9 +239,15 @@ import openfl.utils._internal.Lib;
 	public static function call(functionName:String, p1:Dynamic = null, p2:Dynamic = null, p3:Dynamic = null, p4:Dynamic = null, p5:Dynamic = null):Dynamic
 	{
 		#if (js && html5)
-		var callResponse:Dynamic = null;
+		var text = StringTools.trim(functionName);
 
-		if (!~/^\(.+\)$/.match(functionName))
+		if ((StringTools.startsWith(text, "(") && StringTools.endsWith(text, ")")) || ~/^function\b/.match(text))
+		{
+			// The text of a function. Without the brackets it would be a statement, and a comment at its end takes the rest
+			// of the line.
+			functionName = "(" + text + "\n)";
+		}
+		else
 		{
 			var thisArg = functionName.split(".").slice(0, -1).join(".");
 			if (thisArg.length > 0)
@@ -267,32 +273,14 @@ import openfl.utils._internal.Lib;
 			return null;
 		}
 
-		if (p1 == null)
+		// Those that were left out are null, as others may be that come before one that is not
+		var parameters:Array<Dynamic> = [p1, p2, p3, p4, p5];
+		while (parameters.length > 0 && parameters[parameters.length - 1] == null)
 		{
-			callResponse = fn();
-		}
-		else if (p2 == null)
-		{
-			callResponse = fn(p1);
-		}
-		else if (p3 == null)
-		{
-			callResponse = fn(p1, p2);
-		}
-		else if (p4 == null)
-		{
-			callResponse = fn(p1, p2, p3);
-		}
-		else if (p5 == null)
-		{
-			callResponse = fn(p1, p2, p3, p4);
-		}
-		else
-		{
-			callResponse = fn(p1, p2, p3, p4, p5);
+			parameters.pop();
 		}
 
-		return callResponse;
+		return Reflect.callMethod(null, fn, parameters);
 		#else
 		return null;
 		#end
