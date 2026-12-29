@@ -198,7 +198,8 @@ class DisplayObjectRenderer extends EventDispatcher
 				return value;
 
 			case TEXT_FIELD:
-				return value == true ? true : false;
+				// Its text is drawn in software in any case, but filters are much faster with shaders
+				return value == true || displayObject.__filters != null;
 
 			case TILEMAP:
 				return true;
