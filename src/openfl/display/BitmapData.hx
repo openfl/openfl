@@ -807,12 +807,20 @@ class BitmapData implements IBitmapDrawable
 			default: return;
 		}
 
+		// Lime before 8.4.0 puts the pixels in the wrong place where the rectangle goes past an edge
+		var from = Rectangle.__pool.get();
+		var to = Rectangle.__pool.get();
+
+		if (!__clip(sourceBitmapData, sourceRect, destPoint, from, to))
+		{
+			Rectangle.__pool.release(from);
+			Rectangle.__pool.release(to);
+			return;
+		}
+
 		if (sourceChannel == null)
 		{
 			// A channel that there is not has nothing in it
-			var from = Rectangle.__pool.get();
-			var to = Rectangle.__pool.get();
-			__clip(sourceBitmapData, sourceRect, destPoint, from, to);
 			var mask = switch (destChannel)
 			{
 				case RED: 0xFF00FFFF;
@@ -828,16 +836,18 @@ class BitmapData implements IBitmapDrawable
 					setPixel32(x, y, getPixel32(x, y) & mask);
 				}
 			}
-
-			Rectangle.__pool.release(from);
-			Rectangle.__pool.release(to);
-			return;
+		}
+		else
+		{
+			var point = new Vector2(to.x, to.y);
+			image.copyChannel(sourceBitmapData.image, from.__toLimeRectangle(), point, sourceChannel, destChannel);
+			#if (js && html5)
+			__removeColorsWithoutAlpha(to.x, to.y, to.width, to.height);
+			#end
 		}
 
-		image.copyChannel(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(), sourceChannel, destChannel);
-		#if (js && html5)
-		__removeColorsWithoutAlpha(destPoint.x, destPoint.y, sourceRect.width, sourceRect.height);
-		#end
+		Rectangle.__pool.release(from);
+		Rectangle.__pool.release(to);
 		#end
 	}
 
@@ -1653,7 +1663,12 @@ class BitmapData implements IBitmapDrawable
 	{
 		#if lime
 		if (!readable) return;
-		image.floodFill(x, y, __withoutColorIfClear(color), ARGB32);
+		if (x < 0 || y < 0 || x >= width || y >= height) return;
+
+		color = __withoutColorIfClear(color);
+		image.floodFill(x, y, color, ARGB32);
+		// Lime before 8.4.0 leaves out a pixel that has none of its color beside it
+		image.setPixel32(x, y, color, ARGB32);
 		#end
 	}
 
@@ -2628,7 +2643,14 @@ class BitmapData implements IBitmapDrawable
 		#if lime
 		if (!readable) return null;
 		if (rect == null) rect = this.rect;
-		var byteArray = ByteArray.fromBytes(image.getPixels(rect.__toLimeRectangle(), ARGB32));
+
+		// Lime before 8.4.0 gives pixels for what lies outside of the image as well
+		var area = Rectangle.__pool.get();
+		area.__setToPixels(rect);
+		area.__contract(0, 0, width, height);
+		var byteArray = ByteArray.fromBytes(area.isEmpty() ? haxe.io.Bytes.alloc(0) : image.getPixels(area.__toLimeRectangle(), ARGB32));
+		Rectangle.__pool.release(area);
+
 		// TODO: System endian order
 		byteArray.endian = Endian.BIG_ENDIAN;
 		return byteArray;

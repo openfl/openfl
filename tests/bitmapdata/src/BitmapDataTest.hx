@@ -1055,12 +1055,20 @@ class BitmapDataTest extends Test
 
 	public function test_floodFill()
 	{
-		// TODO: Confirm functionality
+		var bitmapData = new BitmapData(3, 3, true, 0xFF000000);
+		bitmapData.setPixel32(1, 1, 0xFF112233);
 
-		var bitmapData = new BitmapData(100, 100);
-		var exists = bitmapData.floodFill;
+		// a pixel that has none of its color beside it
+		bitmapData.floodFill(1, 1, 0xFF445566);
+		Assert.equals("ff000000 ff000000 ff000000\nff000000 ff445566 ff000000\nff000000 ff000000 ff000000", getColors(bitmapData));
 
-		Assert.notNull(exists);
+		bitmapData.floodFill(2, 0, 0xFFFF0000);
+		Assert.equals("ffff0000 ffff0000 ffff0000\nffff0000 ff445566 ffff0000\nffff0000 ffff0000 ffff0000", getColors(bitmapData));
+
+		// outside of the image
+		bitmapData.floodFill(-1, 0, 0xFF00FF00);
+		bitmapData.floodFill(0, 3, 0xFF00FF00);
+		Assert.equals("ffff0000 ffff0000 ffff0000\nffff0000 ff445566 ffff0000\nffff0000 ffff0000 ffff0000", getColors(bitmapData));
 	}
 
 	private static function getFilterRect(filter:BitmapFilter, x:Float = 15, y:Float = 15, width:Float = 6, height:Float = 6):String
@@ -1691,10 +1699,12 @@ class BitmapDataTest extends Test
 		bitmapData.perlinNoise(10, 7, 2, 5, false, true, 15);
 		Assert.equals("ff7f7f7f ff9d7997 ffb76dad ffc364b7 ffc061b5 ffb566ac ffad749c ffa58289\nff895983 ffa6599a ffc256af ffd255bb ffd559bc ffd061b5 ffcb6ea8 ffc67c99", getColors(bitmapData));
 
-		// an alpha that is smaller than the other colors
+		#if (flash || (lime >= "8.4.0"))
+		// an alpha that is smaller than the other colors, which Lime rounded another way before 8.4.0
 		bitmapData = new BitmapData(8, 2, true, 0);
 		bitmapData.perlinNoise(10, 7, 2, 5, false, true, 15);
 		Assert.equals("7fffffff 72ffffff 72fff4ff 79ffd3ff 80ffc1ff 80ffcbff 76fffbff 6dffffff\n6affd6ff 61ffeaff 61ffe2ff 67ffd2ff 6dffd0ff 6fffdfff 6cffffff 6bffffff", getColors(bitmapData));
+		#end
 
 		bitmapData = new BitmapData(8, 2, true, 0);
 		bitmapData.perlinNoise(10, 7, 2, 5, false, false, 15, true);
