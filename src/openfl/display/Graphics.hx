@@ -1693,7 +1693,7 @@ import js.html.CanvasRenderingContext2D;
 			// Flash's bounds take half the thickness rounded to a whole pixel, half to even, whatever the joints
 			var rounded = Math.fround(thickness);
 			if (rounded - thickness == 0.5 && rounded % 2 != 0) rounded--;
-			__logicalStrokePadding = (rounded < 255 ? rounded : 255) / 2;
+			__logicalStrokePadding = rounded > 0 ? Math.min(rounded, 255) / 2 : 0;
 		}
 		else
 		{
