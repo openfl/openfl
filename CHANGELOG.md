@@ -199,6 +199,7 @@ Changelog
 - Fixed error when a listener for `Event.TEXTURE_READY` detaches another `VideoTexture` that shows the same `NetStream` or `Camera`.
 - Fixed `appendBytes()` on `NetStream` throwing an error in each frame, or freezing the application, when the configuration of the video is broken or a temporary file cannot be written.
 - Fixed a few bytes of `AMF0` data using gigabytes of memory in `readObject()` on `ByteArray` and in `appendBytes()` on `NetStream`. Values that are nested more than 1500 times throw a `StackOverflowError`, instead of ending the application.
+- Fixed sound and pictures from `appendBytes()` on `NetStream` running apart when they do not begin together or the sound has a gap, and the last part playing forever, or without sound, after the settings of either change.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.

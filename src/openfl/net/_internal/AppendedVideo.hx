@@ -38,6 +38,12 @@ class AppendedVideo
 
 	private var __audio:Array<MediaSample> = [];
 	private var __audioConfig:Bytes;
+
+	// How many of `__audio` are in a file already
+	private var __audioTaken:Int = 0;
+
+	// Where the next file goes on
+	private var __limit:Int = 0;
 	private var __needsAction:Bool = false;
 	private var __offset:Int = 0;
 	private var __onSeekPoint:Float->Int->Void;
@@ -86,6 +92,8 @@ class AppendedVideo
 		__audio = [];
 		__video = [];
 		__scripts = [];
+		__audioTaken = 0;
+		__limit = 0;
 		end = 0;
 		isEnded = false;
 	}
@@ -127,7 +135,7 @@ class AppendedVideo
 
 	// Makes a file to play from a time on, and drops what is before it. It can start earlier, as decoders can only start
 	// at a key frame. The result is `null` when there is nothing to play.
-	public function write(time:Int):{start:Int, end:Int, bytes:Bytes}
+	public function write(time:Int):{start:Int, end:Int, time:Int, bytes:Bytes}
 	{
 		var first = 0;
 		for (i in 0...__video.length)
@@ -135,25 +143,62 @@ class AppendedVideo
 			if (__video[i].isKey && __video[i].time <= time) first = i;
 		}
 		__video.splice(0, first);
+		var start = __video.length > 0 && __video[0].time < time ? __video[0].time : time;
 
-		// A decoder can only take one configuration
-		var video = __takeAlike(__video);
-		var start = video.length > 0 && video[0].time < time ? video[0].time : time;
-		while (__audio.length > 0 && __audio[0].time < start)
+		// Another file of a playlist begins at the time of the last sound before, so the time alone does not say what is over
+		var next = __audioTaken;
+		while (next < __audio.length && __audio[next].time < time)
 		{
-			__audio.shift();
+			next++;
 		}
+		first = 0;
+		while (first < __audio.length
+			&& (__audio[first].time < start || (first < next && next < __audio.length && __audio[first].config != __audio[next].config)))
+		{
+			first++;
+		}
+		__audio.splice(0, first);
+		__audioTaken = 0;
 
-		var limit = video.length < __video.length ? __video[video.length].time : end + 1;
-		var audio = [for (sample in __takeAlike(__audio)) if (sample.time < limit) sample];
+		// A decoder can only take one configuration, so the file ends where that of the pictures or of the sound changes
+		var video = __takeAlike(__video);
+		var audio = __takeAlike(__audio);
+		var videoLimit = video.length < __video.length ? __video[video.length].time : end + 1;
+		var audioLimit = audio.length < __audio.length ? __audio[audio.length].time : end + 1;
+		var limit = videoLimit < audioLimit ? videoLimit : audioLimit;
+		if (videoLimit > limit) __cut(video, limit);
+		if (audioLimit > limit) __cut(audio, limit);
 		if (video.length == 0 && audio.length == 0) return null;
 
-		if (video.length > 0) start = video[0].time;
-		else start = audio[0].time;
+		__audioTaken = audio.length;
+		__limit = limit;
 
+		start = video.length > 0 ? video[0].time : audio[0].time;
+		if (audio.length > 0 && audio[0].time < start) start = audio[0].time;
+
+		// Two files can have the same time where one ends and the other begins
 		var last = limit - 1;
-		if (audio.length < __audio.length && video.length == 0) last = __audio[audio.length].time - 1;
-		return {start: start, end: last, bytes: MP4Writer.write(video, audio)};
+		if (video.length > 0 && video[video.length - 1].time > last) last = video[video.length - 1].time;
+		if (audio.length > 0 && audio[audio.length - 1].time > last) last = audio[audio.length - 1].time;
+		return {start: start, end: last, time: time > start ? time : start, bytes: MP4Writer.write(video, audio, start)};
+	}
+
+	// Makes a file of what comes after the last one
+	public function writeNext():{start:Int, end:Int, time:Int, bytes:Bytes}
+	{
+		for (samples in [__video, __audio])
+		{
+			if (samples.length > 0 && samples[samples.length - 1].time >= __limit) return write(getNextTime(__limit - 1));
+		}
+		return null;
+	}
+
+	private static function __cut(samples:Array<MediaSample>, limit:Int):Void
+	{
+		while (samples.length > 0 && samples[samples.length - 1].time >= limit)
+		{
+			samples.pop();
+		}
 	}
 
 	private static function __takeAlike(samples:Array<MediaSample>):Array<MediaSample>
@@ -227,7 +272,9 @@ class AppendedVideo
 		if (kind != 1) return true;
 
 		var isKey = data.get(0) >> 4 == 1;
-		if (__videoConfig == null || (__video.length == 0 && !isKey)) return false;
+		var last = __video.length > 0 ? __video[__video.length - 1] : null;
+		// A decoder starts at a key frame, also after another configuration
+		if (__videoConfig == null || (!isKey && (last == null || last.config != __videoConfig))) return false;
 
 		var offset = (data.get(2) << 16) | (data.get(3) << 8) | data.get(4);
 		if (offset >= 0x800000) offset -= 0x1000000;

@@ -99,11 +99,10 @@ class AppendPlayer extends StreamPlayer
 	// Makes a video of what comes after those there are
 	private function __open():Void
 	{
-		var time = __data.getNextTime(__end);
 		var file = null;
 		try
 		{
-			file = __data.write(time);
+			file = __data.writeNext();
 		}
 		catch (e:Dynamic)
 		{
@@ -116,7 +115,7 @@ class AppendPlayer extends StreamPlayer
 			return;
 		}
 
-		__next = new AppendPart(file, time);
+		__next = new AppendPart(file, file.time);
 		__end = file.end;
 	}
 
