@@ -982,6 +982,7 @@ class FileReference extends EventDispatcher
 		if (__path != null)
 		{
 			data = Bytes.fromFile(__path);
+			if (data == null) data = __readEmptyFile();
 
 			// Without a listener it completes with no data, as it has always done
 			if (data == null && hasEventListener(IOErrorEvent.IO_ERROR))
@@ -1583,6 +1584,22 @@ class FileReference extends EventDispatcher
 		return false;
 		#end
 	}
+
+	#if sys
+	/**
+		Lime gives nothing for an empty file before version 8.4.0, as for one that
+		cannot be read.
+	**/
+	@:noCompletion private function __readEmptyFile():ByteArray
+	{
+		try
+		{
+			if (!sys.FileSystem.isDirectory(__path) && sys.FileSystem.stat(__path).size == 0) return sys.io.File.getBytes(__path);
+		}
+		catch (e:Dynamic) {}
+		return null;
+	}
+	#end
 
 	/**
 		Reads the file for an upload, which `cancel()` may end before it was read.
