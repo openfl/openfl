@@ -42,6 +42,8 @@ class AppendedVideo
 	// How many of `__audio` are in a file already
 	private var __audioTaken:Int = 0;
 
+	private var __isInSeekPoint:Bool = false;
+
 	// Where the next file goes on
 	private var __limit:Int = 0;
 	private var __needsAction:Bool = false;
@@ -49,6 +51,9 @@ class AppendedVideo
 	private var __onSeekPoint:Float->Int->Void;
 	private var __reader:FLVReader;
 	private var __scripts:Array<{time:Int, name:String, value:Dynamic}> = [];
+
+	// Those in the bytes that are being read
+	private var __seekPoints:Array<{time:Float, position:Int}> = [];
 	private var __startsAnew:Bool = true;
 	private var __video:Array<MediaSample> = [];
 	private var __videoConfig:Bytes;
@@ -61,10 +66,13 @@ class AppendedVideo
 
 	public function append(bytes:Bytes, length:Int):Void
 	{
-		if (__needsAction) return;
+		// The documentation of onSeekPoint has it that calls from within it are ignored
+		if (__needsAction || __isInSeekPoint) return;
 
 		isEnded = false;
+		__seekPoints = [];
 		__reader.add(bytes, length);
+		__callSeekPoints();
 	}
 
 	public function setAction(action:NetStreamAppendBytesAction):Void
@@ -208,6 +216,25 @@ class AppendedVideo
 		return null;
 	}
 
+	// Only when all bytes are read, as the application can seek or give an action there, which is not for the rest of them
+	private function __callSeekPoints():Void
+	{
+		__isInSeekPoint = true;
+		try
+		{
+			for (point in __seekPoints)
+			{
+				__onSeekPoint(point.time, point.position);
+			}
+		}
+		catch (e:Dynamic)
+		{
+			__isInSeekPoint = false;
+			throw e;
+		}
+		__isInSeekPoint = false;
+	}
+
 	private static function __cut(samples:Array<MediaSample>, limit:Int):Void
 	{
 		while (samples.length > 0 && samples[samples.length - 1].time >= limit)
@@ -250,7 +277,7 @@ class AppendedVideo
 		var isConfig = type == FLVReader.VIDEO ? __addVideo(at, data) : __addAudio(at, data);
 		if (isConfig) return;
 
-		if (type == FLVReader.VIDEO && data.get(0) >> 4 == 1) __onSeekPoint(time / 1000, position);
+		if (type == FLVReader.VIDEO && data.get(0) >> 4 == 1) __seekPoints.push({time: time / 1000, position: position});
 		if (at > end) end = at;
 	}
 

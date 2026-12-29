@@ -821,6 +821,78 @@ class AppendedVideoTest extends Test
 		Assert.equals("0 39, 0.4 0", points.join(", "));
 	}
 
+	// Bytes with two key frames, and what is called at the first one
+	private function appendWithCall(call:Void->Void):Void
+	{
+		var isCalled = false;
+		video = new AppendedVideo(function(time, position)
+		{
+			points.push(time + " " + position);
+			if (isCalled) return;
+			isCalled = true;
+			call();
+		});
+		append([
+			avcConfig(0, "config"),
+			avc(0, true, "[K"),
+			avc(40, false, "a"),
+			avc(80, true, "[L"),
+			avc(120, false, "b")
+		]);
+	}
+
+	public function test_seekInSeekPoint():Void
+	{
+		// As NetStream.seek() and then appendBytesAction() do
+		appendWithCall(function()
+		{
+			video.ignore();
+			video.clear();
+			video.setAction(NetStreamAppendBytesAction.RESET_BEGIN);
+		});
+		// Nothing of the bytes before is left
+		Assert.equals(0, video.end);
+		Assert.equals("null", write(0));
+
+		append([avcConfig(500, "config"), avc(500, true, "[X"), avc(540, false, "c")]);
+		Assert.equals(40, video.end);
+		Assert.equals("0-40 [Xc", write(0));
+	}
+
+	public function test_actionInSeekPoint():Void
+	{
+		// It is for the bytes that follow, and those before keep their times
+		appendWithCall(function() video.setAction(NetStreamAppendBytesAction.RESET_BEGIN));
+		Assert.equals(120, video.end);
+
+		append([avcConfig(500, "config"), avc(500, true, "[X"), avc(540, false, "c")]);
+		Assert.equals(160, video.end);
+		Assert.equals("0-160 [Ka[Lb[Xc", write(0));
+	}
+
+	public function test_appendInSeekPoint():Void
+	{
+		// Adobe's documentation of onSeekPoint: calls to appendBytes() from within it are ignored
+		var more = join([bytesOf([0, 0, 0, 0]), avc(160, false, "c")]);
+		appendWithCall(function() video.append(more, more.length));
+		Assert.equals(120, video.end);
+		Assert.equals(2, points.length);
+		Assert.equals("0-120 [Ka[Lb", write(0));
+
+		// The same bytes are taken once it is over
+		video.append(more, more.length);
+		Assert.equals(160, video.end);
+	}
+
+	public function test_errorInSeekPoint():Void
+	{
+		Assert.raises(function() appendWithCall(function() throw "mine"), String);
+		// What follows is not taken for a call from within it
+		var more = join([bytesOf([0, 0, 0, 0]), avc(160, false, "c")]);
+		video.append(more, more.length);
+		Assert.equals(160, video.end);
+	}
+
 	public function test_clear():Void
 	{
 		append([
