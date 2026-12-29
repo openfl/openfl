@@ -428,6 +428,8 @@ class SQLStatementTest extends SQLTest
 			["select cast", "SQLError 3115 2003 near 'cast': syntax error [cast]"],
 			["select cast(1 as text", "SQLError 3115 2003 near 'text': syntax error [text]"],
 			["select cast(1)", "SQLError 3115 2003 near ')': syntax error [)]"],
+			// Newer versions of SQLite take it
+			["select cast(1 as)", #if flash "SQLError 3115 2003 near ')': syntax error [)]" #else "[{cast(1 as): 1}] 0 0" #end],
 			["select 1)", "SQLError 3115 2003 near ')': syntax error [)]"],
 			["select x'41''42' as a", "SQLError 3115 2003 near 'as': syntax error [as]"],
 			["select X'0403' as a", "[{a: 3}] 0 0"],

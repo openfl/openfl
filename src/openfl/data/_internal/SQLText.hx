@@ -276,7 +276,8 @@ package openfl.data._internal;
 			{
 				if (tokens[j].word == "AS") valueEnd = j;
 			}
-			if (valueEnd == -1) continue;
+			// Without a type, it is SQLite that tells of the error
+			if (valueEnd == -1 || valueEnd == end - 1) continue;
 			casts.push({
 				start: i,
 				value: i + 2,
