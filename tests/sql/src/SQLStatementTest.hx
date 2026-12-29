@@ -655,6 +655,20 @@ class SQLStatementTest extends SQLTest
 		]);
 	}
 
+	/**
+		Two names that differ in upper and lower case only are two properties.
+	**/
+	public function test_names_that_differ_in_case():Void
+	{
+		__checkAll([
+			["create table t(id integer primary key, a)", "null 0 0"],
+			["insert into t values(1, 'x')", "null 1 1"],
+			["select 1 as a, 2 as A", "[{A: 2, a: 1}] 0 0"],
+			["select id, a as Id from t", "[{Id: 'x', id: 1}] 0 0"],
+			["select a, a as A, id as a from t", "[{A: 'x', a: 1}] 0 0"]
+		]);
+	}
+
 	public function test_schema_changes():Void
 	{
 		__checkAll([

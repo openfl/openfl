@@ -1246,10 +1246,10 @@ private typedef NativeResultSet = Dynamic;
 		for (row in rows)
 		{
 			var name = row.name;
-			// SQLite numbers the names that a view has twice
+			// SQLite numbers the names that a view has twice, for which `a` and `A` are one
 			var numbered = ~/^(.*):[0-9]+$/;
-			if (numbered.match(name) && names.indexOf(numbered.matched(1)) != -1 && text.getText().indexOf(name) == -1) name = numbered.matched(1);
-			names.push(name);
+			if (numbered.match(name) && names.indexOf(numbered.matched(1).toLowerCase()) != -1 && text.getText().indexOf(name) == -1) name = numbered.matched(1);
+			names.push(name.toLowerCase());
 			var isRaw = row.type == "RAWBYTES";
 			columns.push({name: name, affinity: isRaw || !hasTypes ? SQLAffinity.NONE : row.affinity, isRaw: isRaw});
 		}
