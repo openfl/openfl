@@ -394,6 +394,12 @@ class Sprite extends DisplayObjectContainer
 		return __graphics;
 	}
 
+	@:noCompletion private override function __isInTabOrder():Bool
+	{
+		// A tabIndex is enough, unless the program turned it off
+		return tabEnabled || (__tabEnabled == null && tabIndex > -1);
+	}
+
 	@:noCompletion private override function get_tabEnabled():Bool
 	{
 		return (__tabEnabled == null ? __buttonMode : __tabEnabled);
