@@ -461,6 +461,46 @@ class AppendedVideoTest extends Test
 		Assert.isNull(video.getScript(0));
 	}
 
+	public function test_scriptsThatAskForMemory():Void
+	{
+		// An array of names that says it has 1048575 elements, and one with an element of that number, take 8 and 19 bytes
+		var holes = bytesOf([8, 0, 0xF, 0xFF, 0xFF, 0, 0, 9]);
+		var last = join([bytesOf([8, 0, 0, 0, 0, 0, 7]), text("1048575"), bytesOf([1, 1, 0, 0, 9])]);
+		var name = join([bytesOf([2, 0, 1]), text("a")]);
+		append([tag(18, 0, join([name, holes])), tag(18, 0, join([name, last]))]);
+		for (i in 0...2)
+		{
+			var array:Array<Dynamic> = video.getScript(0).value;
+			Assert.equals(0, array.length);
+		}
+
+		// As many as a tag has bytes, which are 17 here, for all of its arrays together
+		var ten = bytesOf([8, 0, 0, 0, 10, 0, 0, 9]);
+		appendNext([tag(18, 0, join([name, bytesOf([10, 0, 0, 0, 1]), ten]))]);
+		Assert.equals(10, video.getScript(0).value[0].length);
+		appendNext([tag(18, 0, join([name, bytesOf([10, 0, 0, 0, 3]), ten, ten, ten]))]);
+		var arrays:Array<Dynamic> = video.getScript(0).value;
+		Assert.equals("10 10 10", [for (array in arrays) array.length].join(" "));
+		appendNext([tag(18, 0, join([name, bytesOf([10, 0, 0, 0, 2]), bytesOf([8, 0, 0, 0, 16, 0, 0, 9]), ten]))]);
+		arrays = video.getScript(0).value;
+		Assert.equals("16 0", [for (array in arrays) array.length].join(" "));
+
+		// Arrays in arrays, some thousand times. The next tag is read as ever.
+		appendNext([tag(18, 0, join([name].concat([for (i in 0...50000) bytesOf([10, 0, 0, 0, 1])]))), script(0, ["b", 1])]);
+		Assert.equals("b", video.getScript(0).name);
+	}
+
+	public function test_scriptsInOtherEndian():Void
+	{
+		var endian = ByteArray.defaultEndian;
+		ByteArray.defaultEndian = Endian.LITTLE_ENDIAN;
+		append([tag(18, 0, join([bytesOf([2, 0, 1]), text("a"), bytesOf([0, 0x3F, 0xF0, 0, 0, 0, 0, 0, 0])]))]);
+		ByteArray.defaultEndian = endian;
+		var item = video.getScript(0);
+		Assert.equals("a", item.name);
+		Assert.equals(1, item.value);
+	}
+
 	public function test_actions():Void
 	{
 		var bytes = file([avcConfig(0, "config"), avc(0, true, "[K"), avc(40, false, "a")]);

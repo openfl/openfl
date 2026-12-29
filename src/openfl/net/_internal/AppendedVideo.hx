@@ -3,9 +3,10 @@ package openfl.net._internal;
 #if !flash
 import haxe.io.Bytes;
 import openfl.net.NetStreamAppendBytesAction;
-import openfl.net.ObjectEncoding;
 import openfl.net._internal.MP4Writer.MediaSample;
 import openfl.utils.ByteArray;
+import openfl.utils.Endian;
+import openfl.utils._internal.AMF0Reader;
 
 /**
 	What `NetStream.appendBytes()` was given: the tags of one or more FLV files
@@ -237,12 +238,14 @@ class AppendedVideo
 	private function __addScript(time:Int, data:Bytes):Void
 	{
 		var bytes:ByteArray = ByteArray.fromBytes(data);
-		bytes.objectEncoding = ObjectEncoding.AMF0;
+		bytes.endian = Endian.BIG_ENDIAN;
+		// Its arrays get no more elements than it has bytes, as many small tags could ask for all memory there is
+		var reader = new AMF0Reader(bytes, data.length);
 
 		try
 		{
-			var name:String = bytes.readObject();
-			var value:Dynamic = bytes.bytesAvailable > 0 ? bytes.readObject() : null;
+			var name:String = reader.read();
+			var value:Dynamic = bytes.bytesAvailable > 0 ? reader.read() : null;
 			__scripts.push({time: time, name: name, value: value});
 		}
 		catch (e:Dynamic)
