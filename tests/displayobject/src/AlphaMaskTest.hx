@@ -1,10 +1,17 @@
 package;
 
+import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BlendMode;
 import openfl.display.DisplayObject;
 import openfl.display.Shape;
+import openfl.display.SimpleButton;
 import openfl.display.Sprite;
+#if !flash
+import openfl.display.Tile;
+import openfl.display.Tilemap;
+import openfl.display.Tileset;
+#end
 import openfl.filters.BlurFilter;
 import openfl.filters.ColorMatrixFilter;
 import openfl.filters.DropShadowFilter;
@@ -24,6 +31,7 @@ class AlphaMaskTest extends Test
 	private static var HALF:Array<Int> = [0, 0x1F, 0x3F, 0x5E, 0x7F, 0];
 	private static var HARD:Array<Int> = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0];
 
+	private var background:Shape;
 	private var container:Sprite;
 	private var mask:Sprite;
 	private var object:Sprite;
@@ -84,39 +92,114 @@ class AlphaMaskTest extends Test
 		var stage = Lib.current.stage;
 		if (stage == null || stage.context3D == null || stage.window == null) return;
 
-		var background = new Shape();
+		showOnStage();
+		// also in the second frame, where nothing has changed
+		checkFrame(name + ", first frame", expected, places, color, distance, true);
+		checkFrame(name + ", second frame", expected, places, color, distance, true);
+		hideFromStage();
+		#end
+	}
+
+	#if (!flash && lime)
+	private function showOnStage():Bool
+	{
+		var stage = Lib.current.stage;
+		if (stage == null || stage.context3D == null || stage.window == null)
+		{
+			Assert.pass("No window");
+			return false;
+		}
+
+		background = new Shape();
 		background.graphics.beginFill(0xFFFFFF);
 		background.graphics.drawRect(0, 0, 100, 60);
 		stage.addChild(background);
 		stage.addChild(root);
+		return true;
+	}
 
-		// also in the second frame, where nothing has changed
-		for (frame in ["first", "second"])
-		{
-			var image = DisplayObject3DRenderTest.render(stage);
-			actual = [];
-			isSame = true;
-
-			for (i in 0...places.length)
-			{
-				var pixel = image.getPixel32(places[i], 10, ARGB32);
-				var left = 0xFF - expected[i];
-				var mixed = 0;
-				for (shift in [16, 8, 0])
-				{
-					mixed |= Math.round((((color >> shift) & 0xFF) * expected[i] + 0xFF * left) / 0xFF) << shift;
-				}
-				actual.push(StringTools.hex(pixel & 0xFFFFFF, 6));
-				if (!isNear(pixel, mixed, distance + 1)) isSame = false;
-			}
-
-			Assert.isTrue(isSame, name + ", " + frame + " frame: " + actual.join(" ") + " for " + [for (alpha in expected) StringTools.hex(alpha)].join(" "));
-		}
-
+	private function hideFromStage():Void
+	{
+		var stage = Lib.current.stage;
 		stage.removeChild(root);
 		stage.removeChild(background);
-		#end
 	}
+
+	// What the stage shows in its next frame. Unless `isForced`, it has to notice by itself that something has changed.
+	private function checkFrame(name:String, expected:Array<Int>, places:Array<Int> = null, color:Int = 0xFF0000, distance:Int = 2,
+			isForced:Bool = false):Void
+	{
+		if (places == null) places = [4, 12, 20, 28, 36, 44];
+
+		var stage = Lib.current.stage;
+		var image = isForced ? DisplayObject3DRenderTest.render(stage) : DisplayObject3DRenderTest.renderNext(stage);
+		var actual = [];
+		var isSame = true;
+
+		for (i in 0...places.length)
+		{
+			var pixel = image.getPixel32(places[i], 10, ARGB32);
+			var left = 0xFF - expected[i];
+			var mixed = 0;
+			for (shift in [16, 8, 0])
+			{
+				mixed |= Math.round((((color >> shift) & 0xFF) * expected[i] + 0xFF * left) / 0xFF) << shift;
+			}
+			actual.push(StringTools.hex(pixel & 0xFFFFFF, 6));
+			if (!isNear(pixel, mixed, distance + 1)) isSame = false;
+		}
+
+		Assert.isTrue(isSame, name + ": " + actual.join(" ") + " for " + [for (alpha in expected) StringTools.hex(alpha)].join(" "));
+	}
+
+	public function test_maskBelowTheObject()
+	{
+		// The mask comes first in the display list, and nothing but the stage draws it
+		for (kind in ["sprite", "bitmap"])
+		{
+			setup();
+			cache();
+			var steps:DisplayObject = mask;
+
+			if (kind == "bitmap")
+			{
+				var bitmapData = new BitmapData(40, 20, true, 0);
+				for (i in 0...5) bitmapData.fillRect(new Rectangle(i * 8, 0, 8, 20), (Std.int(i * 0xFF / 4) << 24) | 0x00FF00);
+				steps = new Bitmap(bitmapData);
+				steps.cacheAsBitmap = true;
+				container.addChild(steps);
+				object.mask = steps;
+				container.removeChild(mask);
+			}
+
+			container.setChildIndex(steps, 0);
+			if (!showOnStage()) return;
+			checkFrame(kind, SOFT);
+			steps.scaleX = 0.5;
+			checkFrame(kind + " scaled", [0, 0x3E, 0x7E, 0xBE, 0xFF, 0], [2, 6, 10, 14, 18, 28]);
+			steps.scaleX = 1;
+			checkFrame(kind + " scaled back", SOFT);
+			steps.x = 8;
+			checkFrame(kind + " moved", [0, 0, 0x3E, 0x7E, 0xBE, 0xFF]);
+			steps.alpha = 0.5;
+			checkFrame(kind + " half as strong", [0, 0, 0x1F, 0x3F, 0x5E, 0x7F]);
+			hideFromStage();
+		}
+	}
+
+	@:access(openfl.display.Stage)
+	public function test_stageRests()
+	{
+		cache();
+		if (!showOnStage()) return;
+		checkFrame("first", SOFT);
+		checkFrame("second", SOFT);
+		var stage = Lib.current.stage;
+		stage.__enterFrame(16);
+		Assert.isFalse(stage.__renderDirty);
+		hideFromStage();
+	}
+	#end
 
 	private static function isNear(a:Int, b:Int, distance:Int):Bool
 	{

@@ -313,6 +313,14 @@ class DisplayObjectRenderer extends EventDispatcher
 		if (displayObject == null) return false;
 		var renderer = this;
 
+		// A mask is not drawn where it is in the display list. Its bitmap would be empty then, but the object with the mask
+		// may need it: it is updated where its alpha is used.
+		if (displayObject.__isMask)
+		{
+			if (displayObject.__cacheBitmap != null) displayObject.__cacheBitmap.__renderable = false;
+			return false;
+		}
+
 		#if lime
 		// A hardware cache belongs to the context it was drawn with. Drop it
 		// after a context loss, so that it is drawn again with the new one.
