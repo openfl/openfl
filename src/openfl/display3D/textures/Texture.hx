@@ -250,6 +250,13 @@ import openfl.utils.ByteArray;
 	public function uploadFromByteArray(data:ByteArray, byteArrayOffset:UInt, miplevel:UInt = 0):Void
 	{
 		#if lime
+		var width = __width >> miplevel;
+		var height = __height >> miplevel;
+
+		if (width == 0 && height == 0) return;
+
+		__checkByteArray(data, byteArrayOffset, width == 0 ? 1 : width, height == 0 ? 1 : height);
+
 		#if (js && !display)
 		if (byteArrayOffset == 0)
 		{

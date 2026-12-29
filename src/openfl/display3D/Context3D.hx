@@ -1680,7 +1680,7 @@ import lime.math.Vector2;
 			byteArrayOffset:UInt):Void
 	{
 		#if lime
-		if (numRegisters == 0 || __state.program == null) return;
+		if (numRegisters == 0) return;
 
 		if (__state.program != null && __state.program.__format == GLSL)
 		{
@@ -1690,9 +1690,16 @@ import lime.math.Vector2;
 		{
 			// TODO: Cleanup?
 
+			var available:Int = data.length - byteArrayOffset;
+
 			if (numRegisters == -1)
 			{
-				numRegisters = ((data.length >> 2) - byteArrayOffset);
+				if (available < 16) return;
+				numRegisters = available >> 4;
+			}
+			else if (numRegisters * 16 > available)
+			{
+				throw new RangeError("Error #3669: Bad input size.", 3669);
 			}
 
 			var isVertex = (programType == VERTEX);

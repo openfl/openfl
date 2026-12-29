@@ -124,9 +124,10 @@ class OpenGLStub extends NativeOpenGLRenderContext
 		return pname == VERSION ? "2.1" : 1024;
 	}
 
+	// Each program is linked, and none has a uniform
 	public override function getProgramParameter(program:GLProgram, pname:Int):Dynamic
 	{
-		return 1;
+		return pname == LINK_STATUS ? 1 : 0;
 	}
 
 	public override function getShaderParameter(shader:GLShader, pname:Int):Dynamic

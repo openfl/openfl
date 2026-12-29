@@ -114,6 +114,8 @@ import openfl.utils.ByteArray;
 	public function uploadFromByteArray(data:ByteArray, byteArrayOffset:UInt):Void
 	{
 		#if lime
+		__checkByteArray(data, byteArrayOffset, __width, __height);
+
 		#if (js && !display)
 		if (byteArrayOffset == 0)
 		{

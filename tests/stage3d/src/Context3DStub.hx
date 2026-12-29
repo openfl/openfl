@@ -6,7 +6,10 @@ import lime.ui.Window;
 import openfl.display.Stage;
 import openfl.display.Stage3D;
 import openfl.display3D.Context3D;
+import openfl.display3D.Program3D;
+import openfl.display3D._internal.AGALConverter;
 import openfl.display3D.textures.TextureBase;
+import openfl.utils.AGALMiniAssembler;
 
 /**
 	A `Context3D` with its own window and stage that aren't there, and an `OpenGLStub` that notes what it calls. What
@@ -17,6 +20,7 @@ import openfl.display3D.textures.TextureBase;
 @:access(openfl.display.Stage)
 @:access(openfl.display.Stage3D)
 @:access(openfl.display3D.Context3D)
+@:access(openfl.display3D._internal.AGALConverter)
 @:access(openfl.display3D.textures.TextureBase)
 class Context3DStub
 {
@@ -39,6 +43,10 @@ class Context3DStub
 			if (!Reflect.isFunction(Reflect.field(TextureBase, name))) keep(TextureBase, name);
 		}
 
+		// it would ask the OpenGL of the window
+		keep(AGALConverter, "limitedProfile");
+		AGALConverter.limitedProfile = true;
+
 		gl = new OpenGLStub();
 		var renderContext:RenderContext = Type.createEmptyInstance(RenderContext);
 		renderContext.webgl = cast gl;
@@ -58,6 +66,13 @@ class Context3DStub
 
 		context = new Context3D(stage, null, isStage3D ? Type.createEmptyInstance(Stage3D) : null);
 		gl.calls = [];
+	}
+
+	public function upload(program:Program3D, fragment:String):Program3D
+	{
+		var assembler = new AGALMiniAssembler();
+		program.upload(assembler.assemble("vertex", "mov op, va0\nmov v0, va0"), assembler.assemble("fragment", fragment));
+		return program;
 	}
 
 	private function keep(owner:Class<Dynamic>, name:String):Void

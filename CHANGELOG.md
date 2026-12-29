@@ -167,6 +167,8 @@ Changelog
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
 - Fixed `setScissorRectangle()` on `Context3D` being scaled like the back buffer inside a render texture, with `wantsBestResolution` on a screen with a high resolution.
+- Fixed `uploadFromByteArray()` on `Texture`, `RectangleTexture`, and `CubeTexture`, and `setProgramConstantsFromByteArray()` on `Context3D`, reading past the end of a `ByteArray` that is too short. They throw a `RangeError` now, like Flash.
+- Fixed `setProgramConstantsFromByteArray()` on `Context3D` setting too many registers when `numRegisters` is `-1`, and none when no program is set yet.
 - Fixed the last mip levels of ATF textures that are not square, which made them black on HTML5 and mobile targets with `mipnearest` and `miplinear`.
 - Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
 - Fixed `present()` on `Context3D` showing an empty picture when nothing was drawn since the last call.

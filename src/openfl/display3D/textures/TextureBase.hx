@@ -494,19 +494,25 @@ class TextureBase extends EventDispatcher
 		Timer.delay(function() dispatchEvent(event), 1);
 	}
 
-	@:noCompletion private function __uploadFromByteArrayAsync(data:ByteArray, byteArrayOffset:UInt, upload:Void->Void):Void
+	// OpenGL would read past the end of the bytes
+	@:noCompletion private function __checkByteArray(data:ByteArray, byteArrayOffset:UInt, width:Int, height:Int):Void
 	{
 		if (data == null)
 		{
 			throw new TypeError("Error #2007: Parameter data must be non-null.", 2007);
 		}
 
-		var size = __width * __height * 4;
+		var size = width * height * 4;
 
 		if (data.length < size || byteArrayOffset > data.length - size)
 		{
 			throw new RangeError("Error #3669: Bad input size.", 3669);
 		}
+	}
+
+	@:noCompletion private function __uploadFromByteArrayAsync(data:ByteArray, byteArrayOffset:UInt, upload:Void->Void):Void
+	{
+		__checkByteArray(data, byteArrayOffset, __width, __height);
 
 		if (__textureID == null) return;
 

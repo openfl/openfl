@@ -31,6 +31,7 @@ class Tests
 		runner.addCase(new CubeTextureTest());
 		runner.addCase(new DrawToBitmapDataTest());
 		runner.addCase(new IndexBuffer3DTest());
+		runner.addCase(new InputSizeTest());
 		runner.addCase(new InstancedDrawingTest());
 		runner.addCase(new OpenGLRendererTest());
 		runner.addCase(new Program3DSourcesTest());
