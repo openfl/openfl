@@ -184,7 +184,7 @@ class CanvasGraphics
 			#else
 			// no scale9Grid for masks
 			// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-			var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+			var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 			#end
 
 			if (bitmapStrokeMatrix != null || (hasScale9Grid && strokeScale9Bounds != null && bitmapStroke != null))
@@ -354,7 +354,7 @@ class CanvasGraphics
 				#else
 				// no scale9Grid for masks
 				// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 				#end
 				if (hasScale9Grid)
 				{
@@ -439,7 +439,7 @@ class CanvasGraphics
 				#else
 				// no scale9Grid for masks
 				// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 				#end
 				if (hasScale9Grid)
 				{
@@ -926,7 +926,7 @@ class CanvasGraphics
 			#else
 			// no scale9Grid for masks
 			// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-			var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+			var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 			#end
 			if (hasScale9Grid)
 			{
@@ -1257,7 +1257,7 @@ class CanvasGraphics
 		#else
 		// no scale9Grid for masks
 		// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 		#end
 		if (!hasScale9Grid)
 		{
@@ -2396,7 +2396,7 @@ class CanvasGraphics
 		#else
 		// no scale9Grid for masks
 		// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 		#end
 		if (hasScale9Grid)
 		{

@@ -3648,6 +3648,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return value;
 	}
 
+	// Flash uses the scale9Grid only of an object that is not turned, skewed or mirrored. Less than 0.02 degrees are allowed.
+	@:noCompletion private function __isUpright():Bool
+	{
+		return Math.abs(__rotation) < 0.02 && Math.abs(__skew) < 0.02 * Math.PI / 180 && __scaleX > 0 && __scaleY > 0;
+	}
+
 	// Reads the rotation, the scales and the skew from a matrix as Flash does. The rotation is the angle of the x axis, and
 	// a mirrored matrix has a scaleY below 0.
 	@:noCompletion private function __setAxes(a:Float, b:Float, c:Float, d:Float):Void

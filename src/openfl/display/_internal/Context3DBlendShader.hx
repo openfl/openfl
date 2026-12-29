@@ -413,6 +413,8 @@ class Context3DBlendShader
 		shape.__scale9Grid = object.__scale9Grid;
 		shape.__scaleX = object.__scaleX;
 		shape.__scaleY = object.__scaleY;
+		shape.__skew = object.__skew;
+		shape.__skew = object.__skew;
 		shape.__worldScale9Grid = object.__worldScale9Grid;
 		renderCoverage(shape, object);
 	}
