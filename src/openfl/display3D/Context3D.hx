@@ -2699,7 +2699,9 @@ import lime.math.Vector2;
 			var scissorWidth = Std.int(__state.scissorRectangle.width);
 			var scissorHeight = Std.int(__state.scissorRectangle.height);
 			#if !openfl_dpi_aware
-			if (__backBufferWantsBestResolution)
+			// A texture that a Stage3D draws to has no pixels of the screen. The display list has divided by the scale
+			// before, also for a texture.
+			if (__backBufferWantsBestResolution && (__stage3D == null || __state.renderToTexture == null))
 			{
 				scissorX = Std.int(__state.scissorRectangle.x * __stage.window.scale);
 				scissorY = Std.int(__state.scissorRectangle.y * __stage.window.scale);
