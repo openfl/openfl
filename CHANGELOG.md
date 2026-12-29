@@ -164,6 +164,8 @@ Changelog
 - Fixed `Assets` not using a cached `BitmapData` that exists on the GPU only.
 - Fixed `getLocal()` on `SharedObject` creating a second object when the default path is passed in as `localPath`.
 - Fixed `flush()` on `SharedObject` for data with a `ByteArray`.
+- Fixed `SharedObject` losing data that it cannot read, such as an object of a class that the application does not have any more. `flush()` now keeps the old file beside the new one, with `.unreadable` added to its name.
+- Fixed `SharedObject` instances not being saved on exit when another one has a value that cannot be saved.
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
 - Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
