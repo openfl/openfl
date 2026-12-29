@@ -180,8 +180,7 @@ package openfl.data._internal;
 	}
 
 	/**
-		Whether the statement joins the rows of several `SELECT`s, whose
-		columns have no declared type.
+		Whether the statement joins the rows of several `SELECT`s.
 	**/
 	public function isCompound():Bool
 	{
@@ -190,6 +189,23 @@ package openfl.data._internal;
 			if (token.depth == 0 && (token.word == "UNION" || token.word == "INTERSECT" || token.word == "EXCEPT")) return true;
 		}
 		return false;
+	}
+
+	/**
+		Whether the columns have the types that the first `SELECT` gives them.
+		AIR loses these when it has to put the rows of several `SELECT`s aside,
+		to sort or to compare them.
+	**/
+	public function keepsTypes():Bool
+	{
+		if (!isCompound()) return true;
+		for (i in 0...tokens.length)
+		{
+			if (tokens[i].depth != 0) continue;
+			if (tokens[i].word == "INTERSECT" || tokens[i].word == "EXCEPT" || tokens[i].word == "ORDER") return false;
+			if (tokens[i].word == "UNION" && !__is(i + 1, "ALL")) return false;
+		}
+		return true;
 	}
 
 	/**

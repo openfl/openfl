@@ -574,6 +574,32 @@ class SQLStatementTest extends SQLTest
 		]);
 	}
 
+	/**
+		All the rows have the types of the first `SELECT`, unless they are sorted
+		or compared.
+	**/
+	public function test_types_of_union():Void
+	{
+		__checkAll([
+			["create table t(d date, b boolean, x xml, s string)", "null 0 0"],
+			["insert into t values('2020-01-02', 1, '<a/>', '007')", "null 1 1"],
+			[
+				"select d, b, x, s from t union all select d, b, x, s from t",
+				"[{b: true, d: Date(2020-01-02 00:00:00), s: '007', x: XML(<a/>)}, {b: true, d: Date(2020-01-02 00:00:00), s: '007', x: XML(<a/>)}] 0 0"
+			],
+			["select b from t union all select 5 union all select 0", "[{b: true}, {b: true}, {b: false}] 0 0"],
+			["select b from t union all select b from t limit 1", "[{b: true}] 0 0"],
+			["select b from (select b from t union all select b from t)", "[{b: true}, {b: true}] 0 0"],
+			["select 5 as b union all select b from t", "[{b: 5}, {b: 1}] 0 0"],
+			["select b from t union select 5", "[{b: 1}, {b: 5}] 0 0"],
+			["select b from t union all select 5 order by 1", "[{b: 1}, {b: 5}] 0 0"],
+			["select b from t intersect select 1", "[{b: 1}] 0 0"],
+			["select b from t except select 5", "[{b: 1}] 0 0"],
+			["select b from t union all select 5 union select 0", "[{b: 0}, {b: 1}, {b: 5}] 0 0"],
+			["select b from t order by b", "[{b: true}] 0 0"]
+		]);
+	}
+
 	public function test_schema_changes():Void
 	{
 		__checkAll([

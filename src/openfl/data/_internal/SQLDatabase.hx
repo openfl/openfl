@@ -1183,7 +1183,7 @@ private typedef NativeResultSet = Dynamic;
 			throw e;
 		}
 
-		var isCompound = text.isCompound();
+		var hasTypes = text.keepsTypes();
 		var columns:Array<SQLResultColumn> = [];
 		var names:Array<String> = [];
 		for (row in rows)
@@ -1194,7 +1194,7 @@ private typedef NativeResultSet = Dynamic;
 			if (numbered.match(name) && names.indexOf(numbered.matched(1)) != -1 && text.getText().indexOf(name) == -1) name = numbered.matched(1);
 			names.push(name);
 			var isRaw = row.type == "RAWBYTES";
-			columns.push({name: name, affinity: isRaw || isCompound ? SQLAffinity.NONE : row.affinity, isRaw: isRaw});
+			columns.push({name: name, affinity: isRaw || !hasTypes ? SQLAffinity.NONE : row.affinity, isRaw: isRaw});
 		}
 		__setNames(text, columns, function(i) return replaced[i]);
 		for (column in columns)
