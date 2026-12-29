@@ -264,6 +264,38 @@ class FileOperationsTest extends Test
 		return File.separator == "\\";
 	}
 
+	public function test_overTheDirectoryItIsIn_merged():Void
+	{
+		// Adobe's player has the error of the test above. Here a program can lay an update that is in it over itself
+		create("game/a.txt", "old");
+		create("game/kept.txt", "kept");
+		create("game/data/update/a.txt", "new");
+		create("game/data/update/b/c.txt", "c");
+		var game = directory.resolvePath("game");
+		var update = directory.resolvePath("game/data/update");
+		throws(IOError, 3014, function() update.copyTo(game));
+		update.copyTo(game, true);
+		Assert.equals("new", content(directory.resolvePath("game/a.txt")));
+		Assert.equals("kept", content(directory.resolvePath("game/kept.txt")));
+		Assert.equals("c", content(directory.resolvePath("game/b/c.txt")));
+		Assert.equals("new", content(directory.resolvePath("game/data/update/a.txt")));
+
+		create("game/data/update/a.txt", "newer");
+		update.moveTo(game, true);
+		Assert.isFalse(update.exists);
+		Assert.equals("newer", content(directory.resolvePath("game/a.txt")));
+		Assert.equals("c", content(directory.resolvePath("game/b/c.txt")));
+		Assert.equals(0, directory.resolvePath("game/data").getDirectoryListing().length);
+
+		// not where it has something with the first name on the way to it
+		create("game/data/update/a.txt", "a");
+		create("game/data/update/data/d.txt", "d");
+		throws(IOError, 3014, function() update.copyTo(game, true));
+		throws(IOError, 3014, function() update.moveTo(game, true));
+		Assert.equals("a", content(directory.resolvePath("game/data/update/a.txt")));
+		Assert.equals("d", content(directory.resolvePath("game/data/update/data/d.txt")));
+	}
+
 	// Lime does it on Windows since 8.4. Without it a link that leads nowhere, or back, can't be deleted there
 	private function canTellLinks():Bool
 	{

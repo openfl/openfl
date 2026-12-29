@@ -2021,8 +2021,21 @@ class File extends FileReference
 		if (from == to) throw __createError(3014);
 		if (!exists) throw __createError(3003);
 
-		// what is moved over the directory it is in may meet something with its own name there, and be deleted with it
-		if (StringTools.startsWith(from, __joinPath([to, ""]))) throw __createError(3014);
+		// In Flash nothing goes over the directory it is in. Here a directory has always been merged with it, as programs
+		// do with an update, and only one that has something with the first name on the way to it would meet itself
+		var start = __joinPath([to, ""]);
+
+		if (StringTools.startsWith(from, start))
+		{
+			if (!overwrite || !isDirectory) throw __createError(3014);
+			if (!__isReadable(__path)) throw __createError(2038);
+			var firstName = from.substr(start.length).split(separator)[0];
+
+			for (name in FileSystem.readDirectory(__path))
+			{
+				if (__getComparable(__joinPath([to, name])) == __joinPath([to, firstName])) throw __createError(3014);
+			}
+		}
 
 		// In Flash a file takes the place of a directory, and a directory that of another one. Here directories have
 		// always been merged, and nothing in the one that is there is deleted
