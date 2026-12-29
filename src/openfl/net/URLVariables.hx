@@ -73,7 +73,7 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 			var value = eq == -1 ? "" : PercentEncoding.unescape(__plusToSpace(pair.substr(eq + 1)));
 
 			// A name that is there more than once has an array of its values
-			var previous:Dynamic = Reflect.field(this, name);
+			var previous:Dynamic = Reflect.hasField(this, name) ? Reflect.field(this, name) : null;
 			if (eq == -1 || previous == null)
 			{
 				Reflect.setField(this, name, value);

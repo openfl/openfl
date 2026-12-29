@@ -65,6 +65,25 @@ class URLVariablesTest extends Test
 		Assert.equals("7", Reflect.field(variables, "c"));
 	}
 
+	#if !flash
+	/**
+		Flash joins `constructor` with the class of the object, and has an error
+		for the names of its methods.
+	**/
+	public function test_decode_namesOfEveryObject()
+	{
+		for (name in ["constructor", "toString", "valueOf", "hasOwnProperty"])
+		{
+			var variables = new URLVariables(name + "=a");
+			Assert.equals("a", Reflect.field(variables, name));
+			Assert.equals(name + "=a", variables.toString());
+			variables.decode(name + "=b");
+			Assert.same(["a", "b"], Reflect.field(variables, name));
+			Assert.equals(name + "=a&" + name + "=b", variables.toString());
+		}
+	}
+	#end
+
 	public function test_decode_null()
 	{
 		var variables = new URLVariables("a=1");
