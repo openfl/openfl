@@ -129,6 +129,12 @@ class AppendPlayer extends StreamPlayer
 			__fail();
 	}
 
+	private override function __play():Void
+	{
+		// Lime would play a video that is over from its beginning
+		if (!__isCompleted) super.__play();
+	}
+
 	private override function __seek(time:Float):Void
 	{
 		__data.clear();

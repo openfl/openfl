@@ -746,6 +746,29 @@ class StreamPlayerTest extends Test
 		Assert.equals("play", source.takeLog());
 	}
 
+	public function test_partPausedAtItsEnd():Void
+	{
+		var player = createAppendPlayer(100);
+		var second = new FakeSource();
+		player.parts = [createPart(source, 0, 100), createPart(second, 101, 300)];
+		player.__update();
+		source.at = 100;
+		source.hasFrame = true;
+		player.__update();
+		source.onComplete.dispatch();
+		player.__update();
+		Assert.equals("Buffer.Full Buffer.Empty", news());
+		source.takeLog();
+
+		// It waits for more, and does not play the last bytes again
+		player.pause();
+		player.resume();
+		Assert.equals("pause", source.takeLog());
+		player.__data.end = 300;
+		player.__update();
+		Assert.equals("play", second.takeLog());
+	}
+
 	public function test_partSeek():Void
 	{
 		var player = createAppendPlayer(1000);
