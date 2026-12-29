@@ -912,10 +912,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	{
 		__checkWritable();
 
-		if (value == null)
-		{
-			throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
-		}
+		value = __checkText(value);
 
 		var bytes = new ByteArray();
 		bytes.endian = __getEndian();
@@ -939,10 +936,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	{
 		__checkWritable();
 
-		if (value == null)
-		{
-			throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
-		}
+		value = __checkText(value);
 
 		var bytes = new ByteArray();
 		bytes.endian = __getEndian();
@@ -953,6 +947,18 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	@:noCompletion private function __checkReadable():Void
 	{
 		if (!__isOpen || !__isRead) throw __getClosedError();
+	}
+
+	@:noCompletion private static function __checkText(value:String):String
+	{
+		if (value != null) return value;
+
+		#if cpp
+		// It has always been an empty text there. Programs save texts that were never set
+		return "";
+		#else
+		throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
+		#end
 	}
 
 	@:noCompletion private function __checkWritable():Void

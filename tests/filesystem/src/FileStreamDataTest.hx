@@ -326,10 +326,16 @@ class FileStreamDataTest extends Test
 	public function test_writeText_null():Void
 	{
 		stream.open(file, FileMode.WRITE);
+		#if cpp
+		// it has always been an empty text there
+		stream.writeUTFBytes(null);
+		stream.writeUTF(null);
+		#else
 		throws(TypeError, 2007, function() stream.writeUTF(null));
 		throws(TypeError, 2007, function() stream.writeUTFBytes(null));
 		stream.writeUTFBytes("");
 		stream.writeUTF("");
+		#end
 		stream.close();
 		Assert.equals("00 00", content());
 	}
