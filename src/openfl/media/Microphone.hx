@@ -506,9 +506,7 @@ import lime.media.AudioInputDevice;
 		}
 
 		data.position = 0;
-		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
-		event.data = data;
-		event.position = __position;
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, false, false, __position, data);
 		__position += count;
 		dispatchEvent(event);
 	}

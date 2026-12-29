@@ -134,7 +134,8 @@ class SampleDataEvent extends Event
 						   canceled.
 		@param theposition The position of the data in the audio stream.
 		@param thedata     A byte array of data. A Sound gives its listeners
-						   one that is empty.
+						   one that is empty, and so does an event that is made
+						   without one, where Flash gives `null`.
 	**/
 	#if (js && html5)
 	private var tempBuffer:Float32Array;
@@ -150,6 +151,14 @@ class SampleDataEvent extends Event
 	{
 		super(type, bubbles, cancelable);
 
+		// Flash leaves it null, which has to wait for OpenFL 10. Until 9.6 an event always had data, and a program that sends
+		// one to its listeners itself, to get the samples they make, counts on it.
+		if (thedata == null)
+		{
+			thedata = new ByteArray();
+			thedata.endian = LITTLE_ENDIAN;
+		}
+
 		data = thedata;
 		position = theposition;
 	}
@@ -157,6 +166,7 @@ class SampleDataEvent extends Event
 	public override function clone():SampleDataEvent
 	{
 		var event = new SampleDataEvent(type, bubbles, cancelable, position, data);
+		event.data = data;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;

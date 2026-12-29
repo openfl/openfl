@@ -244,7 +244,7 @@ Changelog
 - Fixed `appendChild()`, `prependChild()`, `insertChildAfter()`, and `insertChildBefore()` on `XML` leaving a node in the parent it had. Like Flash, they move it.
 - Fixed ActionScript code such as `x.b = y.@k` on `XML` replacing the element with the text instead of setting its text.
 - Fixed a `QName` whose name starts with `@` not finding attributes in `XML`.
-- Fixed the constructor of `SampleDataEvent` not taking the position and the data, and making data that was not asked for. A `Sound` still gives its listeners data.
+- Fixed the constructor of `SampleDataEvent` not taking the position and the data.
 - Fixed `data`, `srcAddress`, `srcPort`, `dstAddress`, and `dstPort` on `DatagramSocketDataEvent` being read only.
 - Fixed `FileListEvent` not being possible to make without `files`.
 - Fixed `load()` on `URLLoader`, `upload()` and `download()` on `FileReference`, and `sendToURL()` and `navigateToURL()` on `Lib` throwing an error of the target for a request that is `null`. They throw a `TypeError`, like Flash.
