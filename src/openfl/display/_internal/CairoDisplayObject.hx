@@ -7,6 +7,7 @@ import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 #if lime
 import lime.math.ARGB;
+import lime.math.Matrix3;
 #end
 
 #if !openfl_debug
@@ -25,14 +26,11 @@ class CairoDisplayObject
 		if (displayObject.opaqueBackground == null && displayObject.__graphics == null) return;
 		if (!displayObject.__renderable || !displayObject.__hasWorldAlpha()) return;
 
-		if (displayObject.opaqueBackground != null
-			&& !displayObject.__isCacheBitmapRender
-			&& displayObject.width > 0
-			&& displayObject.height > 0)
+		if (displayObject.opaqueBackground != null)
 		{
 			var cairo = renderer.cairo;
 
-			renderer.__setBlendMode(displayObject.__worldBlendMode);
+			renderer.__setBlendMode(NORMAL);
 			renderer.__pushMaskObject(displayObject);
 
 			if (displayObject.__renderTransform3D != null)
@@ -45,12 +43,19 @@ class CairoDisplayObject
 			}
 			else
 			{
-				renderer.applyMatrix(displayObject.__renderTransform, cairo);
+				var transform = Matrix.__pool.get();
 
-				var color:ARGB = (displayObject.opaqueBackground : ARGB);
-				cairo.setSourceRGB(color.r / 0xFF, color.g / 0xFF, color.b / 0xFF);
-				cairo.rectangle(0, 0, displayObject.width, displayObject.height);
-				cairo.fill();
+				if (renderer.__getBackgroundTransform(displayObject, transform))
+				{
+					var color:ARGB = (displayObject.opaqueBackground : ARGB);
+					cairo.matrix = new Matrix3(transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty);
+					cairo.setSourceRGB(color.r / 0xFF, color.g / 0xFF, color.b / 0xFF);
+					cairo.newPath();
+					cairo.rectangle(0, 0, 1, 1);
+					cairo.fill();
+				}
+
+				Matrix.__pool.release(transform);
 			}
 
 			renderer.__popMaskObject(displayObject);

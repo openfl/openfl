@@ -155,6 +155,8 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
+		if (__quality < 1) return sourceBitmapData;
+
 		#if lime
 		var time = Timer.stamp();
 		var finalImage = ImageDataUtil.gaussianBlur(bitmapData.image, sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(),
@@ -555,7 +557,7 @@ private class BevelShader extends BitmapFilterShader
 		uShadowColor.value = [0, 0, 0, 0];
 		uBevelType.value = [0.0];
 		uKnockout.value = [false];
-		uStrength.value = [1];
+		uStrength.value = [0];
 		#end
 	}
 

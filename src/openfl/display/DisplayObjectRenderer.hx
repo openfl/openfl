@@ -79,6 +79,53 @@ class DisplayObjectRenderer extends EventDispatcher
 
 	@:noCompletion private function __clear():Void {}
 
+	// As in Flash, the opaqueBackground of an object fills the box of its content, or its scrollRect, in its own space.
+	// Gives that box where it is drawn: `transform` takes a square of 1 there. Without a turn it has whole pixels.
+	@:noCompletion private function __getBackgroundTransform(object:DisplayObject, transform:Matrix):Bool
+	{
+		var rect = Rectangle.__pool.get();
+
+		if (object.__scrollRect != null)
+		{
+			rect.copyFrom(object.__scrollRect);
+		}
+		else
+		{
+			object.__getBounds(rect, Matrix.__identity);
+		}
+
+		var isDrawn = rect.width > 0 && rect.height > 0;
+
+		if (isDrawn)
+		{
+			var matrix = Matrix.__pool.get();
+			matrix.copyFrom(object.__renderTransform);
+			if (__worldTransform != null) matrix.concat(__worldTransform);
+
+			// Turned into a bitmap of its own and back, a matrix has small errors
+			if (Math.abs(matrix.b) < 1e-6 && Math.abs(matrix.c) < 1e-6)
+			{
+				var left = Math.min(rect.x * matrix.a, rect.right * matrix.a) + matrix.tx;
+				var right = Math.max(rect.x * matrix.a, rect.right * matrix.a) + matrix.tx;
+				var top = Math.min(rect.y * matrix.d, rect.bottom * matrix.d) + matrix.ty;
+				var bottom = Math.max(rect.y * matrix.d, rect.bottom * matrix.d) + matrix.ty;
+				left = Math.floor(left + 0.001);
+				top = Math.floor(top + 0.001);
+				transform.setTo(Math.ceil(right - 0.001) - left, 0, 0, Math.ceil(bottom - 0.001) - top, left, top);
+			}
+			else
+			{
+				transform.setTo(rect.width, 0, 0, rect.height, rect.x, rect.y);
+				transform.concat(matrix);
+			}
+
+			Matrix.__pool.release(matrix);
+		}
+
+		Rectangle.__pool.release(rect);
+		return isDrawn;
+	}
+
 	@:noCompletion private function __getAlpha(value:Float):Float
 	{
 		return value * __worldAlpha;
@@ -110,7 +157,22 @@ class DisplayObjectRenderer extends EventDispatcher
 	// Nothing draws the parts of a mask by themselves, and an object tells of a change only when it was clean
 	@:noCompletion private function __setMaskClean(object:DisplayObject):Void
 	{
-		if (object.__renderDirty)
+		var isChanged = object.__renderDirty;
+
+		if (object.__drawableType == BITMAP)
+		{
+			// else it says in each frame that its image is a new one
+			var bitmap:Bitmap = cast object;
+			if (bitmap.__bitmapData != null
+				&& bitmap.__bitmapData.image != null
+				&& bitmap.__imageVersion != bitmap.__bitmapData.image.version)
+			{
+				bitmap.__imageVersion = bitmap.__bitmapData.image.version;
+				isChanged = true;
+			}
+		}
+
+		if (isChanged)
 		{
 			object.__renderDirty = false;
 			// its own bitmap was not drawn with the changes
@@ -426,7 +488,7 @@ class DisplayObjectRenderer extends EventDispatcher
 			|| tilemapIn3D
 			|| (renderer.__type != OPENGL
 				&& !colorTransform.__isDefault(false)
-				&& !GraphicsTint.isSupported(displayObject) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
+				&& (renderer.__type == DOM || !GraphicsTint.isSupported(displayObject)) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
 					|| (renderer.__type == OPENGL && displayObject.scale9Grid != null) #end))
 		{
 			var rect:Rectangle = null;
@@ -586,8 +648,8 @@ class DisplayObjectRenderer extends EventDispatcher
 				filterWidth = rect.width > 0 ? Math.ceil((rect.width + 1) * pixelRatio) : 0;
 				filterHeight = rect.height > 0 ? Math.ceil((rect.height + 1) * pixelRatio) : 0;
 
-				offsetX = rect.x > 0 ? Math.ceil(rect.x) : Math.floor(rect.x);
-				offsetY = rect.y > 0 ? Math.ceil(rect.y) : Math.floor(rect.y);
+				offsetX = Math.floor(rect.x);
+				offsetY = Math.floor(rect.y);
 
 				// A shader is given the size of the whole texture, which has to be the size of what is drawn then
 				if (hasShaderFilter
@@ -628,17 +690,13 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				if (filterWidth >= 0.5 && filterHeight >= 0.5)
 				{
-					var needsFill = (displayObject.opaqueBackground != null
-						&& (bitmapWidth != filterWidth || bitmapHeight != filterHeight));
-					var fillColor = displayObject.opaqueBackground != null ? (0xFF << 24) | displayObject.opaqueBackground : 0;
-					var bitmapColor = needsFill ? 0 : fillColor;
 					var allowFramebuffer = (renderType == OPENGL);
 
 					if (displayObject.__cacheBitmapData == null
 						|| bitmapWidth > displayObject.__cacheBitmapData.width
 						|| bitmapHeight > displayObject.__cacheBitmapData.height)
 					{
-						displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, bitmapColor);
+						displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 
 						if (displayObject.__cacheBitmap == null) displayObject.__cacheBitmap = new Bitmap();
 						displayObject.__cacheBitmap.__bitmapData = displayObject.__cacheBitmapData;
@@ -656,13 +714,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						}
 						#end
 
-						displayObject.__cacheBitmapData.__fillRect(displayObject.__cacheBitmapData.rect, bitmapColor, allowFramebuffer);
-					}
-
-					if (needsFill)
-					{
-						rect.setTo(0, 0, filterWidth, filterHeight);
-						displayObject.__cacheBitmapData.__fillRect(rect, fillColor, allowFramebuffer);
+						displayObject.__cacheBitmapData.__fillRect(displayObject.__cacheBitmapData.rect, 0, allowFramebuffer);
 					}
 				}
 				else
@@ -777,8 +829,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					{
 						if (displayObject.__cacheBitmapData.image == null)
 						{
-							var color = displayObject.opaqueBackground != null ? (0xFF << 24) | displayObject.opaqueBackground : 0;
-							displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, color);
+							displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							displayObject.__cacheBitmap.__bitmapData = displayObject.__cacheBitmapData;
 						}
 

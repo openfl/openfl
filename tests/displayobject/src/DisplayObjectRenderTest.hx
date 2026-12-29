@@ -3,10 +3,12 @@ package;
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
+import openfl.display.Graphics;
 import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
+import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 import openfl.Lib;
 import utest.Assert;
@@ -337,6 +339,126 @@ class DisplayObjectRenderTest extends Test
 		return bitmapData.getPixel32(30, 30);
 	}
 
+	// Used as a mask and then not, it looks as it did before
+	private function checkAfterMask(name:String, shape:Shape, expected:Array<Array<Int>>):Void
+	{
+		var content = box(0x00FF00, 100, 0, 20, 20);
+		root.addChild(content);
+		root.addChild(shape);
+		check(name + " before", expected);
+		content.mask = shape;
+		check(name + " as a mask", [[110, 10, 0xFFFFFF]]);
+		content.mask = null;
+		check(name + " after", expected);
+		// a frame later nothing has changed
+		check(name + " later", expected);
+		root.removeChild(content);
+		root.removeChild(shape);
+	}
+
+	public function test_shapeAfterMask()
+	{
+		// Without its line, the first one can be drawn in hardware
+		var lined = new Shape();
+		lined.graphics.lineStyle(10, 0x0000FF);
+		lined.graphics.beginFill(0xFF0000);
+		lined.graphics.drawRect(10, 10, 50, 50);
+		lined.graphics.endFill();
+		checkAfterMask("line", lined, [[10, 30, 0x0000FF], [35, 35, 0xFF0000]]);
+
+		var matrix = new Matrix();
+		matrix.createGradientBox(50, 50, 0, 10, 10);
+		var gradient = new Shape();
+		gradient.graphics.beginGradientFill(LINEAR, [0xFF0000, 0xFF0000, 0x0000FF, 0x0000FF], [1, 1, 1, 1], [0, 127, 128, 255], matrix);
+		gradient.graphics.drawRect(10, 10, 50, 50);
+		gradient.graphics.endFill();
+		checkAfterMask("gradient", gradient, [[20, 30, 0xFF0000], [50, 30, 0x0000FF]]);
+
+		var bitmapData = new BitmapData(20, 20, false, 0xFF0000);
+		bitmapData.fillRect(new Rectangle(10, 0, 10, 20), 0x0000FF);
+		var bitmap = new Shape();
+		bitmap.graphics.beginBitmapFill(bitmapData, new Matrix(2, 0, 0, 2, 10, 10));
+		bitmap.graphics.drawRect(10, 10, 40, 40);
+		bitmap.graphics.endFill();
+		checkAfterMask("bitmap", bitmap, [[15, 30, 0xFF0000], [45, 30, 0x0000FF]]);
+	}
+
+	public function test_bitmapDataDrawAfterMask()
+	{
+		var content = box(0x00FF00, 0, 0, 60, 60);
+		var mask = circle(0xFF0000, 0.5);
+		mask.graphics.endFill();
+		mask.graphics.lineStyle(4, 0x0000FF);
+		mask.graphics.moveTo(0, 30);
+		mask.graphics.lineTo(60, 30);
+		root.addChild(content);
+		root.addChild(mask);
+		content.mask = mask;
+		check("mask", [[30, 15, 0x00FF00], [30, 30, 0x00FF00]]);
+		content.mask = null;
+
+		var bitmapData = new BitmapData(60, 60, false, 0xFFFFFF);
+		bitmapData.draw(mask);
+		Assert.equals("0000FF", StringTools.hex(bitmapData.getPixel(30, 30), 6));
+		var pixel = bitmapData.getPixel(30, 15);
+		Assert.isTrue((pixel >> 16) >= 0xFD && Math.abs((pixel & 0xFF) - 0x80) <= 3, StringTools.hex(pixel, 6));
+	}
+
+	@:access(openfl.display.Graphics)
+	public function test_shapeLargerThanATexture()
+	{
+		var maxWidth = Graphics.maxTextureWidth;
+		var maxHeight = Graphics.maxTextureHeight;
+		if (maxWidth == null || maxHeight == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		// curves keep it out of the hardware
+		var shape = circle(0xFF0000);
+		shape.scaleX = shape.scaleY = 4;
+		root.addChild(shape);
+
+		Graphics.maxTextureWidth = Graphics.maxTextureHeight = 100;
+		check("circle", [[120, 120, 0xFF0000], [20, 120, 0xFF0000], [120, 20, 0xFF0000], [10, 10, 0xFFFFFF]]);
+		var width = shape.graphics.__width;
+		var height = shape.graphics.__height;
+		Graphics.maxTextureWidth = maxWidth;
+		Graphics.maxTextureHeight = maxHeight;
+
+		Assert.equals(100, width);
+		Assert.equals(100, height);
+	}
+
+	@:access(openfl.display.Graphics)
+	public function test_maskCommandsAreKept()
+	{
+		if (Lib.current.stage == null || Lib.current.stage.context3D == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		var content = box(0xFF0000, 0, 0, 100, 100);
+		var mask = box(0x000000, 30, 30, 30, 30);
+		root.addChild(content);
+		root.addChild(mask);
+		content.mask = mask;
+		check("mask", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF]]);
+		content.x = 2;
+		check("second frame", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF]]);
+		var commands = mask.graphics.__maskCommands;
+		content.x = 1;
+		check("next frame", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF]]);
+		Assert.notNull(commands);
+		Assert.isTrue(mask.graphics.__maskCommands == commands);
+
+		mask.graphics.beginFill(0);
+		mask.graphics.drawRect(0, 0, 20, 20);
+		check("drawn on", [[45, 45, 0xFF0000], [15, 15, 0xFF0000], [25, 15, 0xFFFFFF]]);
+	}
+
 	@:access(openfl.display.DisplayObject)
 	public function test_clippingLayers()
 	{
@@ -350,6 +472,71 @@ class DisplayObjectRenderTest extends Test
 		inner.clippingLayer = outer;
 		content.clippingLayer = inner;
 		check("clipping layers", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF], [75, 75, 0xFFFFFF]]);
+	}
+
+	public function test_opaqueBackground()
+	{
+		for (isCached in [false, true])
+		{
+			var name = isCached ? "cached" : "background";
+			var parent = new Sprite();
+			var object = new Sprite();
+			object.graphics.beginFill(0xFF0000);
+			object.graphics.drawRect(20, 20, 10, 10);
+			object.graphics.drawRect(50, 40, 10, 10);
+			object.opaqueBackground = 0x00FF00;
+			object.cacheAsBitmap = isCached;
+			parent.addChild(object);
+			root.addChild(parent);
+			check(name, [
+				[10, 10, 0xFFFFFF], [25, 25, 0xFF0000], [40, 25, 0x00FF00], [25, 45, 0x00FF00], [62, 40, 0xFFFFFF], [40, 52, 0xFFFFFF], [21, 48, 0x00FF00], [58, 21, 0x00FF00]
+			]);
+
+			// in its own plane, with the angle of the object
+			object.rotation = 45;
+			object.x = 60;
+			check(name + " turned", [[60, 52, 0x00FF00], [55, 62, 0x00FF00], [35, 45, 0xFFFFFF], [85, 45, 0xFFFFFF], [85, 78, 0xFFFFFF]]);
+			object.rotation = object.x = 0;
+
+			// and in all parts of a mask, but not between them
+			var mask = new Shape();
+			mask.graphics.beginFill(0);
+			mask.graphics.drawRect(20, 20, 40, 5);
+			mask.graphics.drawRect(20, 40, 40, 5);
+			parent.addChild(mask);
+			object.mask = mask;
+			check(name + " with a mask", [[40, 22, 0x00FF00], [40, 32, 0xFFFFFF], [40, 42, 0x00FF00], [40, 48, 0xFFFFFF]]);
+			root.removeChild(parent);
+		}
+	}
+
+	@:access(openfl.display.Stage)
+	public function test_stageRestsWithABitmapInAMask()
+	{
+		var stage = Lib.current.stage;
+		if (stage == null || stage.context3D == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		var content = box(0xFF0000, 0, 0, 100, 100);
+		var bitmap = new Bitmap(new BitmapData(30, 30, false, 0));
+		var mask = new Sprite();
+		mask.addChild(bitmap);
+		root.addChild(content);
+		root.addChild(mask);
+		content.mask = mask;
+		check("mask", [[15, 15, 0xFF0000], [45, 45, 0xFFFFFF]]);
+
+		// with nothing changed, the next frame has nothing to draw
+		check("next frame", [[15, 15, 0xFF0000], [45, 45, 0xFFFFFF]]);
+		stage.__enterFrame(16);
+		Assert.isFalse(stage.__renderDirty);
+
+		bitmap.bitmapData.setPixel(0, 0, 0xFFFFFF);
+		stage.__enterFrame(16);
+		Assert.isTrue(stage.__renderDirty);
 	}
 
 	@:access(openfl.display.Graphics)

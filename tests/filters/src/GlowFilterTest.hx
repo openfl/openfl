@@ -1,7 +1,9 @@
 package;
 
 import openfl.display.BitmapData;
+import openfl.display.Shape;
 import openfl.filters.BitmapFilter;
+import openfl.filters.BlurFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.geom.ColorTransform;
@@ -129,6 +131,26 @@ class GlowFilterTest extends Test
 		var exists = glowFilter.knockout;
 
 		Assert.notNull(exists);
+	}
+
+	public function test_quality0()
+	{
+		// Without a pass there is no blur, but the color is there. A square from 20 to 40 in AIR 32
+		function draw(filter:BitmapFilter, from:Int):Array<Int>
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0x000000);
+			shape.graphics.drawRect(20, 20, 20, 20);
+			shape.filters = [filter];
+
+			var bitmapData = new BitmapData(60, 60, false, 0xFFFFFF);
+			bitmapData.draw(shape);
+			return [for (x in from...from + 6) bitmapData.getPixel(x, 30)];
+		}
+
+		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0x000000, 0x000000], draw(new BlurFilter(10, 10, 0), 17));
+		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0x000000, 0x000000], draw(new GlowFilter(0xFF0000, 1, 10, 10, 2, 0), 17));
+		Assert.same([0x000000, 0xFF0000, 0xFF0000, 0xFF0000, 0xFF0000, 0xFFFFFF], draw(new DropShadowFilter(4, 0, 0xFF0000, 1, 10, 10, 2, 0), 39));
 	}
 
 	public function test_quality()

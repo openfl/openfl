@@ -10,6 +10,7 @@ import openfl.filters.BitmapFilter;
 import openfl.filters.ColorMatrixFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
+import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
@@ -82,6 +83,38 @@ class DisplayObjectTest extends Test
 		Assert.equals(100, bounds.width);
 		Assert.equals(100, bounds.height);
 	}
+
+	#if !flash
+	public function test_getRectAfterAnError()
+	{
+		var shape = new Shape();
+		shape.graphics.lineStyle(10, 0);
+		shape.graphics.drawRect(0, 0, 100, 100);
+		Assert.equals(110, shape.getBounds(shape).width);
+
+		var failing = new FailingBounds();
+		var message:Dynamic = null;
+
+		try
+		{
+			failing.getRect(failing);
+		}
+		catch (e:Dynamic)
+		{
+			message = e;
+		}
+
+		Assert.equals("no bounds", Std.string(message));
+		Assert.equals(110, shape.getBounds(shape).width);
+
+		// one that asks for a rect itself still leaves its own lines out
+		var asking = new AskingBounds(shape);
+		asking.graphics.lineStyle(10, 0);
+		asking.graphics.drawRect(0, 0, 50, 50);
+		Assert.equals(50, asking.getRect(asking).width);
+		Assert.equals(60, asking.getBounds(asking).width);
+	}
+	#end
 
 	public function test_getRect()
 	{
@@ -915,6 +948,65 @@ class DisplayObjectTest extends Test
 	}
 	#end
 
+	public function test_opaqueBackgroundFillsTheBox()
+	{
+		// As in AIR 32, it lies behind the content, wherever that is, and stays opaque
+		checkBackground("plain", "50 50 20 15", 250, function(object, parent) {});
+		checkBackground("quarter turn", "15 50 15 20", 250, function(object, parent) object.rotation = 90);
+		checkBackground("half turn", "10 15 20 15", 250, function(object, parent) object.rotation = 180);
+		checkBackground("mirrored", "10 50 20 15", 250, function(object, parent) parent.scaleX = -1);
+		checkBackground("alpha", "50 50 20 15", 250, function(object, parent) object.alpha = 0.5, false);
+		checkBackground("color transform", "50 50 20 15", 250, function(object, parent)
+		{
+			object.transform.colorTransform = new ColorTransform(0, 1, 1, 1, 0, 0, 255);
+		}, false);
+		checkBackground("scrollRect", "40 40 10 10", 91, function(object, parent) object.scrollRect = new Rectangle(12, 12, 10, 10));
+		checkBackground("mask", "52 52 10 10", 91, function(object, parent)
+		{
+			var mask = new Shape();
+			mask.graphics.beginFill(0);
+			mask.graphics.drawRect(12, 12, 10, 10);
+			parent.addChild(mask);
+			object.mask = mask;
+			// AIR 32 masks a cached object one pixel farther to the right and below
+		}, #if flash false #else true #end);
+		checkBackground("empty", "0 0 0 0", 0, function(object, parent) (cast object : Sprite).graphics.clear());
+	}
+
+	private function checkBackground(name:String, box:String, count:Int, change:DisplayObject->Sprite->Void, isCached:Bool = true):Void
+	{
+		for (cached in (isCached ? [false, true] : [false]))
+		{
+			var object = new Sprite();
+			object.graphics.beginFill(0xFF0000);
+			object.graphics.drawRect(10, 10, 5, 5);
+			object.graphics.drawRect(25, 20, 5, 5);
+			object.opaqueBackground = 0x00FF00;
+			var parent = new Sprite();
+			parent.x = parent.y = 40;
+			parent.addChild(object);
+			var container = new Sprite();
+			container.addChild(parent);
+			change(object, parent);
+			object.cacheAsBitmap = cached;
+
+			var bitmapData = new BitmapData(80, 80, true, 0);
+			bitmapData.draw(container);
+			var bounds = bitmapData.getColorBoundsRect(0xFF000000, 0, false);
+			Assert.equals(box, [bounds.x, bounds.y, bounds.width, bounds.height].join(" "), name + (cached ? ", cached" : ""));
+
+			var green = 0;
+			for (y in 0...80)
+			{
+				for (x in 0...80)
+				{
+					if (bitmapData.getPixel32(x, y) == 0xFF00FF00) green++;
+				}
+			}
+			Assert.equals(count, green, name + (cached ? ", cached: " : ": ") + green + " pixels");
+		}
+	}
+
 	public function test_parent()
 	{
 		var sprite = new Sprite();
@@ -1459,3 +1551,35 @@ class DisplayObjectTest extends Test
 
 	// public function test_z() {}
 }
+
+#if !flash
+private class FailingBounds extends Sprite
+{
+	public function new()
+	{
+		super();
+	}
+
+	public override function getBounds(targetCoordinateSpace:DisplayObject):Rectangle
+	{
+		throw "no bounds";
+	}
+}
+
+private class AskingBounds extends Sprite
+{
+	private var other:DisplayObject;
+
+	public function new(other:DisplayObject)
+	{
+		super();
+		this.other = other;
+	}
+
+	public override function getBounds(targetCoordinateSpace:DisplayObject):Rectangle
+	{
+		other.getRect(other);
+		return super.getBounds(targetCoordinateSpace);
+	}
+}
+#end

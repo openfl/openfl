@@ -1319,13 +1319,13 @@ class Context3DGraphics
 		var commands = graphics.__commands;
 		var visible = graphics.__visible;
 
-		if (!graphics.__isDrawnAsMask || graphics.__softwareDirty || graphics.__hardwareDirty || graphics.__maskCommands == null)
+		if (graphics.__maskCommands == null)
 		{
 			graphics.__maskCommands = new DrawCommandBuffer();
 			graphics.__maskCommands.appendShape(commands);
 		}
 
-		setDrawnAsMask(graphics, true);
+		graphics.__setDrawnAsMask(true);
 		graphics.__commands = graphics.__maskCommands;
 		graphics.__visible = true;
 
@@ -1335,18 +1335,6 @@ class Context3DGraphics
 
 		graphics.__commands = commands;
 		graphics.__visible = visible;
-	}
-
-	// What was drawn of a shape as a mask is not what is seen of it otherwise
-	public static function setDrawnAsMask(graphics:Graphics, value:Bool):Void
-	{
-		if (graphics.__isDrawnAsMask == value) return;
-
-		graphics.__isDrawnAsMask = value;
-		graphics.__softwareDirty = true;
-		graphics.__hardwareDirty = true;
-
-		if (!value) graphics.__maskCommands = null;
 	}
 
 	private static function resizeIndexBuffer(graphics:Graphics, isQuad:Bool, length:Int):Void

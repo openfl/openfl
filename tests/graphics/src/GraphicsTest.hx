@@ -2,6 +2,7 @@ package;
 
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
+import openfl.display.DisplayObject;
 import openfl.display.GradientType;
 import openfl.display.Graphics;
 import openfl.display.GraphicsBitmapFill;
@@ -448,6 +449,64 @@ class GraphicsTest extends Test
 			g.lineStyle(300);
 			g.lineTo(10, 0);
 		}));
+
+		// without a thickness above 0 a line takes no room
+		for (thickness in [Math.NaN, -5, -300, 0])
+		{
+			Assert.equals("0 0 10 10", getBounds(function(g:Graphics)
+			{
+				g.lineStyle(thickness);
+				g.drawRect(0, 0, 10, 10);
+			}));
+		}
+		Assert.equals("-0.5 -0.5 11 11", getBounds(function(g:Graphics)
+		{
+			g.lineStyle(1);
+			g.drawRect(0, 0, 10, 10);
+		}));
+	}
+
+	public function test_getBounds_shapesWithoutSize()
+	{
+		// AIR 32: a drawing without a size counts as a point, and so does a Bitmap without an image, but nothing else does.
+		// The order of the children makes no difference.
+		var empty = new Shape();
+		empty.graphics.beginFill(0);
+		empty.graphics.drawRect(0, 0, 0, 0);
+		Assert.equals("0 0 60 60", getBoundsOfBoth(empty));
+
+		var bitmap = new Bitmap();
+		bitmap.x = bitmap.y = 5;
+		Assert.equals("5 5 55 55", getBoundsOfBoth(bitmap));
+
+		var line = new Shape();
+		line.graphics.beginFill(0);
+		line.graphics.moveTo(5, 0);
+		line.graphics.lineTo(20, 0);
+		Assert.equals("5 0 55 60", getBoundsOfBoth(line));
+
+		var pen = new Shape();
+		pen.graphics.moveTo(5, 5);
+		for (object in [pen, new Shape(), new Sprite()]) Assert.equals("50 50 10 10", getBoundsOfBoth(object));
+	}
+
+	private function getBoundsOfBoth(object:DisplayObject):String
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0);
+		shape.graphics.drawRect(50, 50, 10, 10);
+		var results = [];
+
+		for (children in [[object, shape], [shape, object]])
+		{
+			var parent = new Sprite();
+			for (child in children) parent.addChild(child);
+			var bounds = parent.getBounds(parent);
+			results.push([bounds.x, bounds.y, bounds.width, bounds.height].join(" "));
+		}
+
+		Assert.equals(results[0], results[1]);
+		return results[0];
 	}
 
 	public function test_drawNegativeSize()
