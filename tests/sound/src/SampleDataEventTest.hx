@@ -1,7 +1,9 @@
 package;
 
 import openfl.events.SampleDataEvent;
+import openfl.media.Sound;
 import openfl.utils.ByteArray;
+import openfl.utils.Endian;
 import utest.Assert;
 import utest.Test;
 
@@ -9,13 +11,21 @@ class SampleDataEventTest extends Test
 {
 	public function test_new_()
 	{
-		// what a Sound gives its listeners has data, an event that a program makes has none
 		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
 		Assert.equals(0.0, event.position);
-		Assert.isNull(event.data);
 		Assert.isFalse(event.bubbles);
 		Assert.isFalse(event.cancelable);
+		#if flash
+		Assert.isNull(event.data);
 		Assert.equals('[SampleDataEvent type="sampleData" bubbles=false cancelable=false eventPhase=2 position=0 data=null]', event.toString());
+		#else
+		// Flash gives an event that a program makes no data. A program that ran with 9.6 may write to what it had there.
+		Assert.notNull(event.data);
+		Assert.equals(0, event.data.length);
+		Assert.equals(Endian.LITTLE_ENDIAN, event.data.endian);
+		Assert.isFalse(event.data == new SampleDataEvent(SampleDataEvent.SAMPLE_DATA).data);
+		Assert.equals('[SampleDataEvent type="sampleData" bubbles=false cancelable=false eventPhase=2 position=0 data=]', event.toString());
+		#end
 
 		var data = new ByteArray();
 		event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, true, true, 2.5, data);
@@ -29,7 +39,7 @@ class SampleDataEventTest extends Test
 	{
 		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, false, true, 3);
 		var copy = event.clone();
-		Assert.isNull(copy.data);
+		Assert.isTrue(copy.data == event.data);
 		Assert.equals(3.0, copy.position);
 		Assert.isTrue(copy.cancelable);
 
@@ -41,5 +51,25 @@ class SampleDataEventTest extends Test
 		Assert.equals(4.0, copy.position);
 		event.data = null;
 		Assert.isNull(event.data);
+		Assert.isNull(event.clone().data);
 	}
+
+	#if !flash
+	public function test_dispatchedByProgram()
+	{
+		// As a program for 9.6 gets the samples of a generated sound, to write them to a file
+		var sound = new Sound();
+		sound.addEventListener(SampleDataEvent.SAMPLE_DATA, function(event:SampleDataEvent)
+		{
+			event.data.writeFloat(0.5);
+			event.data.writeFloat(-0.25);
+		});
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+		sound.dispatchEvent(event);
+		Assert.equals(8, event.data.length);
+		event.data.position = 0;
+		Assert.equals(0.5, event.data.readFloat());
+		Assert.equals(-0.25, event.data.readFloat());
+	}
+	#end
 }
