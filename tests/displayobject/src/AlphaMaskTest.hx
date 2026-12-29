@@ -187,6 +187,40 @@ class AlphaMaskTest extends Test
 		}
 	}
 
+	public function test_kindsOfObjects()
+	{
+		// The same for whatever is masked, or masks, also where only the stage draws it
+		var solid = new BitmapData(60, 20, false, 0xFF0000);
+		var textField = new TextField();
+		textField.width = 60;
+		textField.height = 20;
+		textField.background = true;
+		textField.backgroundColor = 0xFF0000;
+		var tilemap = new Tilemap(60, 20, new Tileset(solid, [solid.rect]));
+		tilemap.addTile(new Tile(0));
+		var state = new Shape();
+		state.graphics.beginFill(0xFF0000);
+		state.graphics.drawRect(0, 0, 60, 20);
+		var objects:Array<DisplayObject> = [new Bitmap(solid), textField, tilemap, new SimpleButton(state, state, state, state)];
+
+		for (item in objects)
+		{
+			setup();
+			container.removeChild(object);
+			container.addChild(item);
+			item.mask = mask;
+			if (!showOnStage()) return;
+			var name = Type.getClassName(Type.getClass(item));
+			checkFrame(name, HARD);
+			item.cacheAsBitmap = true;
+			mask.cacheAsBitmap = true;
+			checkFrame(name + " cached", SOFT);
+			mask.x = 8;
+			checkFrame(name + " with a moved mask", [0, 0, 0x3E, 0x7E, 0xBE, 0xFF]);
+			hideFromStage();
+		}
+	}
+
 	@:access(openfl.display.Stage)
 	public function test_stageRests()
 	{

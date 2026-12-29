@@ -223,8 +223,11 @@ class CacheBitmapMask
 		object.__cacheBitmapMask = null;
 	}
 
-	// Whether the mask masks by its alpha, as it does in Flash where it and the object are both drawn through a bitmap
-	private static function hasAlpha(object:DisplayObject, parent:DisplayObjectRenderer):Bool
+	/**
+		Whether the mask masks by its alpha, as it does in Flash where it and the
+		object are both drawn through a bitmap.
+	**/
+	public static function hasAlpha(object:DisplayObject, parent:DisplayObjectRenderer):Bool
 	{
 		var mask = object.__mask;
 		if (mask == null || !object.cacheAsBitmap || !mask.cacheAsBitmap || !isSupported(object, parent)) return false;
