@@ -27,6 +27,7 @@ import openfl.events.TimerEvent;
 import openfl.events.TouchEvent;
 import openfl.events.UncaughtErrorEvent;
 import openfl.net.URLRequestHeader;
+import openfl.utils.ByteArray;
 import utest.Assert;
 import utest.Test;
 #if (!flash || air)
@@ -225,6 +226,32 @@ class EventValuesTest extends Test
 		var event = new DNSResolverEvent(DNSResolverEvent.LOOKUP);
 		event.host = null;
 		Assert.isNull(cast(event.clone(), DNSResolverEvent).host);
+	}
+	#end
+
+	#if (sys || air)
+	public function test_DatagramSocketDataEvent_canBeChanged()
+	{
+		var event = new DatagramSocketDataEvent(DatagramSocketDataEvent.DATA);
+		Assert.isNull(event.data);
+		var data = new ByteArray();
+		event.data = data;
+		event.srcAddress = "1.2.3.4";
+		event.srcPort = 70000;
+		event.dstAddress = null;
+		event.dstPort = -1;
+		Assert.isTrue(event.data == data);
+		Assert.equals("1.2.3.4", event.srcAddress);
+		Assert.equals(70000, event.srcPort);
+		Assert.isNull(event.dstAddress);
+		Assert.equals(-1, event.dstPort);
+
+		var copy:DatagramSocketDataEvent = cast event.clone();
+		Assert.isTrue(copy.data == data);
+		Assert.equals("1.2.3.4", copy.srcAddress);
+		Assert.equals(70000, copy.srcPort);
+		Assert.isNull(copy.dstAddress);
+		Assert.equals(-1, copy.dstPort);
 	}
 	#end
 
