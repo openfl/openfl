@@ -111,5 +111,13 @@ class BlurFilterTest extends Test
 		blur.quality = 0;
 		Assert.equals(0, @:privateAccess blur.__numShaderPasses);
 	}
+
+	@:access(openfl.filters.BitmapFilter)
+	public function test_room()
+	{
+		var reach = [for (quality in [0, 1, 2, 3, 15]) new BlurFilter(255, 10, quality).__leftExtension];
+		Assert.same([0, 257, 385, 513, 857], reach);
+		Assert.equals(35, new BlurFilter(10, 10, 15).__leftExtension);
+	}
 	#end
 }
