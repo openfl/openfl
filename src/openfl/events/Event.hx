@@ -1044,7 +1044,11 @@ class Event
 	@:noCompletion private var __dispatching:Bool;
 	@:noCompletion private var __isCanceled:Bool;
 	@:noCompletion private var __isCanceledNow:Bool;
+	// Whether one of its listeners is being called
+	@:noCompletion private var __isHeard:Bool;
 	@:noCompletion private var __preventDefault:Bool;
+	// Whether dispatchEvent() was called with it, and is through
+	@:noCompletion private var __wasDispatched:Bool;
 
 	/**
 		Creates an Event object to pass as a parameter to event listeners.
@@ -1067,6 +1071,8 @@ class Event
 		__isCanceledNow = false;
 		__preventDefault = false;
 		__dispatching = false;
+		__isHeard = false;
+		__wasDispatched = false;
 	}
 
 	/**
@@ -1228,6 +1234,17 @@ class Event
 		return event != null && Type.getClass(event) == Type.getClass(this) ? event : this;
 	}
 
+	// What its listeners stopped or prevented when it was dispatched before must not count when it is dispatched again.
+	// Flash dispatches a clone then. OpenFL has always dispatched the event itself, which the program can ask afterwards.
+	@:noCompletion private function __startAnew():Void
+	{
+		if (!__wasDispatched || __isHeard) return;
+
+		__isCanceled = false;
+		__isCanceledNow = false;
+		__preventDefault = false;
+	}
+
 	// The last parameters are given in words, where the type of the property keeps a number for each of its words
 	@:noCompletion private function __formatToString(className:String, parameters:Array<String>, words:Array<String> = null):String
 	{
@@ -1269,6 +1286,8 @@ class Event
 		__isCanceledNow = false;
 		__preventDefault = false;
 		__dispatching = false;
+		__isHeard = false;
+		__wasDispatched = false;
 	}
 }
 #else

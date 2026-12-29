@@ -253,19 +253,21 @@ class EventDispatcher implements IEventDispatcher
 		// an event that nobody listens for stays as it is
 		if (__eventMap == null || !__eventMap.exists(event.type)) return true;
 
-		if (event.target != null)
+		if (event.__dispatching)
 		{
 			// if the event is already dispatching, it may still need to be
 			// passed to more of the original listeners. to redispatch without
 			// affecting the state of the event object that is passed those
 			// remaining original listeners, we need to create a clone that has
-			// its own distinct state. if it was dispatched before, what its
-			// listeners stopped or prevented then must not count now.
+			// its own distinct state.
 			var clone = event.__cloneToRedispatch();
-			if (clone == event) return __redispatchEvent(event);
-			event = clone;
+			return clone == event ? __redispatchEvent(event) : __dispatchEventToTarget(clone);
 		}
 
+		// One of OpenFL's own, such as that of a key, on its way through the display list
+		if (event.__isHeard) return __redispatchEvent(event);
+
+		event.__startAnew();
 		return __dispatchEventToTarget(event);
 	}
 
@@ -385,10 +387,12 @@ class EventDispatcher implements IEventDispatcher
 
 		var result = __dispatchEvent(event);
 		event.__dispatching = false;
+		event.__wasDispatched = true;
 		return result;
 	}
 
-	// For an event that has no clone() of its own
+	// For an event that has listeners to come, and is dispatched to others itself. Whether it was stopped is no matter to
+	// them, but what they stop or prevent has always counted for the event.
 	@:noCompletion private function __redispatchEvent(event:Event):Bool
 	{
 		var target = event.target;
@@ -396,26 +400,19 @@ class EventDispatcher implements IEventDispatcher
 		var eventPhase = event.eventPhase;
 		var isCanceled = event.__isCanceled;
 		var isCanceledNow = event.__isCanceledNow;
-		var preventDefault = event.__preventDefault;
 		var dispatching = event.__dispatching;
 
 		event.__isCanceled = false;
 		event.__isCanceledNow = false;
-		event.__preventDefault = false;
 
 		var result = __dispatchEventToTarget(event);
 
-		if (dispatching)
-		{
-			// The listeners that come after this one get it as it was
-			event.target = target;
-			event.currentTarget = currentTarget;
-			event.eventPhase = eventPhase;
-			event.__isCanceled = isCanceled;
-			event.__isCanceledNow = isCanceledNow;
-			event.__preventDefault = preventDefault;
-			event.__dispatching = true;
-		}
+		event.target = target;
+		event.currentTarget = currentTarget;
+		event.eventPhase = eventPhase;
+		if (isCanceled) event.__isCanceled = true;
+		if (isCanceledNow) event.__isCanceledNow = true;
+		event.__dispatching = dispatching;
 		return result;
 	}
 
@@ -461,6 +458,8 @@ class EventDispatcher implements IEventDispatcher
 		}
 
 		iterator.start();
+		var wasHeard = event.__isHeard;
+		event.__isHeard = true;
 
 		for (listener in iterator)
 		{
@@ -544,6 +543,7 @@ class EventDispatcher implements IEventDispatcher
 			}
 		}
 
+		event.__isHeard = wasHeard;
 		iterator.stop();
 
 		if (iterator != iterators[0])

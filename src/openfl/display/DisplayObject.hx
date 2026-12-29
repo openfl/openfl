@@ -1340,6 +1340,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			// its own distinct state.
 			event = event.__cloneToRedispatch();
 		}
+		else
+		{
+			event.__startAnew();
+		}
 		event.__dispatching = true;
 
 		if ((event is MouseEvent))
@@ -1359,6 +1363,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		var result = __dispatchWithCapture(event);
 		event.__dispatching = false;
+		event.__wasDispatched = true;
 		return result;
 	}
 
