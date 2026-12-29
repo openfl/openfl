@@ -10,7 +10,7 @@ class CanvasDisplayObjectContainer
 		displayObjectContainer.__cleanupRemovedChildren();
 
 		if (!displayObjectContainer.__renderable
-			|| displayObjectContainer.__worldAlpha <= 0
+			|| !displayObjectContainer.__hasWorldAlpha()
 			|| (displayObjectContainer.mask != null
 				&& (displayObjectContainer.mask.width <= 0 || displayObjectContainer.mask.height <= 0))) return;
 
@@ -55,6 +55,7 @@ class CanvasDisplayObjectContainer
 
 		for (child in displayObjectContainer.__children)
 		{
+			renderer.setTransform(child.__renderTransform, renderer.context);
 			renderer.__renderDrawableMask(child);
 		}
 	}

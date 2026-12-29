@@ -7,6 +7,9 @@ import openfl.events.ContextMenuEvent;
 import openfl.events.Event;
 import openfl.events.MouseEvent;
 import openfl.geom.Rectangle;
+#if (!flash_doc_gen || air_doc_gen)
+import openfl.text.SoftKeyboardType;
+#end
 
 /**
 	The InteractiveObject class is the abstract base class for all display
@@ -1164,6 +1167,17 @@ class InteractiveObject extends DisplayObject
 	**/
 	public var needsSoftKeyboard:Bool;
 
+	#if (!flash_doc_gen || air_doc_gen)
+	/**
+		Controls the appearance of the soft keyboard.
+
+		OpenFL shows the keyboard that the system chooses, as AIR does on a
+		desktop: the value is always `SoftKeyboardType.DEFAULT`, and setting
+		it to another one changes nothing.
+	**/
+	public var softKeyboard(get, set):SoftKeyboardType;
+	#end
+
 	/**
 		Defines the area that should remain on-screen when a soft keyboard is
 		displayed.
@@ -1250,6 +1264,10 @@ class InteractiveObject extends DisplayObject
 			"contextMenu": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_contextMenu (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_contextMenu (v); }")
+			},
+			"softKeyboard": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_softKeyboard (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_softKeyboard (v); }")
 			},
 			"tabEnabled": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_tabEnabled (); }"),
@@ -1367,13 +1385,6 @@ class InteractiveObject extends DisplayObject
 		return true;
 	}
 
-	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
-			hitObject:DisplayObject):Bool
-	{
-		if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled)) return false;
-		return super.__hitTest(x, y, shapeFlag, stack, interactiveOnly, hitObject);
-	}
-
 	@:noCompletion private function __tabTest(stack:Array<InteractiveObject>):Void
 	{
 		if (tabEnabled)
@@ -1402,6 +1413,18 @@ class InteractiveObject extends DisplayObject
 	{
 		return __contextMenu = value;
 	}
+
+	#if (!flash_doc_gen || air_doc_gen)
+	@:noCompletion private function get_softKeyboard():SoftKeyboardType
+	{
+		return DEFAULT;
+	}
+
+	@:noCompletion private function set_softKeyboard(value:SoftKeyboardType):SoftKeyboardType
+	{
+		return value;
+	}
+	#end
 
 	@:noCompletion private function get_tabEnabled():Bool
 	{

@@ -14,7 +14,7 @@ class Context3DDisplayObjectContainer
 	{
 		displayObjectContainer.__cleanupRemovedChildren();
 
-		if (!displayObjectContainer.__renderable || displayObjectContainer.__worldAlpha <= 0)
+		if (!displayObjectContainer.__renderable || !displayObjectContainer.__hasWorldAlpha())
 		{
 			displayObjectContainer.__drawsNothing = false;
 			return;

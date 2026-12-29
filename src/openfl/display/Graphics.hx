@@ -12,6 +12,7 @@ import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
 import openfl.errors.ArgumentError;
 import openfl.errors.TypeError;
+import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 import openfl.utils._internal.Float32Array;
@@ -79,8 +80,16 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __isCompatible:Null<Bool> = null;
 	// Whether the hardware renderer has drawn the commands themselves, and not `__bitmap`, which there may be as
 	// well for `draw()` on a BitmapData that is not in hardware
+	@:noCompletion private var __isDrawnAsMask:Bool;
+	@:noCompletion private var __joinedFills:Int = 0;
 	@:noCompletion private var __isDrawnInHardware:Bool = false;
+	// see GraphicsTint: less than 0 while it is not known
+	@:noCompletion private var __layers:Int = -1;
+	@:noCompletion private var __hasMixedColors:Bool;
 	@:noCompletion private var __logicalBounds:Rectangle;
+	// The same without the width of the lines, for getRect()
+	@:noCompletion private var __logicalRect:Rectangle;
+	@:noCompletion private static var __withoutLines:Bool = false;
 	@:noCompletion private var __logicalStrokePadding:Float;
 	@:noCompletion private var __managed:Bool;
 	@:noCompletion private var __positionX:Float;
@@ -94,7 +103,18 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __renderTransform:Matrix;
 	@:noCompletion private var __shaderBufferPool:ObjectPool<ShaderBuffer>;
 	@:noCompletion private var __softwareDirty:Bool;
+	// __bounds with the room that lines need beyond it at the size on the screen
+	@:noCompletion private var __renderBounds:Rectangle;
 	@:noCompletion private var __strokePadding:Float;
+	// how far the widest line reaches from its middle, 0 without one, and the scale modes of all, a bit for each
+	@:noCompletion private var __strokeReach:Float;
+	@:noCompletion private var __strokeScaleModes:Int;
+	@:noCompletion private var __pixelRatio:Float;
+	// For a program that enlarges what it shows by the scale of the window: how many pixels of the screen lines count as
+	// one, for hairlines and lines that are not scaled. 0 means the scale of the window.
+	@:keep @:noCompletion private static var __linePixelRatio:Float = 0;
+	// the alpha and the colors that `__bitmap` is drawn with, null for its own
+	@:noCompletion private var __tint:ColorTransform;
 	@:noCompletion private var __transformDirty:Bool;
 	@:noCompletion private var __triangleIndexBuffer:IndexBuffer3D;
 	@:noCompletion private var __triangleIndexBufferCount:Int;
@@ -106,6 +126,7 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __vertexBufferData:Float32Array;
 	@:noCompletion private var __vertexBufferDataUVT:Float32Array;
 	@:noCompletion private var __vertexBufferUVT:VertexBuffer3D;
+	@:noCompletion private var __maskCommands:DrawCommandBuffer;
 	@:noCompletion private var __visible:Bool;
 	// private var __cachedTexture:RenderTexture;
 	@:noCompletion private var __owner:DisplayObject;
@@ -127,6 +148,8 @@ import js.html.CanvasRenderingContext2D;
 
 		__commands = new DrawCommandBuffer();
 		__strokePadding = 0;
+		__strokeReach = 0;
+		__strokeScaleModes = 0;
 		__logicalStrokePadding = 0;
 		__positionX = 0;
 		__positionY = 0;
@@ -192,7 +215,7 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function beginBitmapFill(bitmap:BitmapData, matrix:Matrix = null, repeat:Bool = true, smooth:Bool = false):Void
 	{
-		__commands.beginBitmapFill(bitmap, matrix != null ? matrix.clone() : null, repeat, smooth);
+		__commands.beginBitmapFill(bitmap, __copyMatrix(matrix), repeat, smooth);
 
 		__visible = true;
 	}
@@ -340,7 +363,7 @@ import js.html.CanvasRenderingContext2D;
 
 		if (alphas.length < colors.length || ratios.length < colors.length) return;
 
-		__commands.beginGradientFill(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio);
+		__commands.beginGradientFill(type, colors, alphas, ratios, __copyMatrix(matrix), spreadMethod, interpolationMethod, focalPointRatio);
 
 		for (alpha in alphas)
 		{
@@ -447,8 +470,11 @@ import js.html.CanvasRenderingContext2D;
 
 		__commands.clear();
 		__strokePadding = 0;
+		__strokeReach = 0;
+		__strokeScaleModes = 0;
 		__logicalStrokePadding = 0;
 		__logicalBounds = null;
+		__logicalRect = null;
 
 		if (__bounds != null)
 		{
@@ -458,6 +484,7 @@ import js.html.CanvasRenderingContext2D;
 		}
 
 		__visible = false;
+		__joinedFills = 0;
 		__positionX = 0;
 		__positionY = 0;
 
@@ -475,16 +502,26 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function copyFrom(sourceGraphics:Graphics):Void
 	{
+		if (sourceGraphics == null)
+		{
+			clear();
+			return;
+		}
+
 		__bounds = sourceGraphics.__bounds != null ? sourceGraphics.__bounds.clone() : null;
 		__logicalBounds = sourceGraphics.__logicalBounds != null ? sourceGraphics.__logicalBounds.clone() : null;
+		__logicalRect = sourceGraphics.__logicalRect != null ? sourceGraphics.__logicalRect.clone() : null;
 		__commands = sourceGraphics.__commands.copy();
 		__dirty = true;
 		__strokePadding = sourceGraphics.__strokePadding;
+		__strokeReach = sourceGraphics.__strokeReach;
+		__strokeScaleModes = sourceGraphics.__strokeScaleModes;
 		__logicalStrokePadding = sourceGraphics.__logicalStrokePadding;
 		__positionX = sourceGraphics.__positionX;
 		__positionY = sourceGraphics.__positionY;
 		__transformDirty = true;
 		__visible = sourceGraphics.__visible;
+		__joinedFills = sourceGraphics.__joinedFills;
 	}
 
 	/**
@@ -530,6 +567,13 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function cubicCurveTo(controlX1:Float, controlY1:Float, controlX2:Float, controlY2:Float, anchorX:Float, anchorY:Float):Void
 	{
+		if (Math.isNaN(controlX1)) controlX1 = 0;
+		if (Math.isNaN(controlY1)) controlY1 = 0;
+		if (Math.isNaN(controlX2)) controlX2 = 0;
+		if (Math.isNaN(controlY2)) controlY2 = 0;
+		if (Math.isNaN(anchorX)) anchorX = 0;
+		if (Math.isNaN(anchorY)) anchorY = 0;
+
 		var xs = __findExtrema(__positionX, controlX1, controlX2, anchorX);
 		var ys = __findExtrema(__positionY, controlY1, controlY2, anchorY);
 
@@ -581,6 +625,11 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function curveTo(controlX:Float, controlY:Float, anchorX:Float, anchorY:Float):Void
 	{
+		if (Math.isNaN(controlX)) controlX = 0;
+		if (Math.isNaN(controlY)) controlY = 0;
+		if (Math.isNaN(anchorX)) anchorX = 0;
+		if (Math.isNaN(anchorY)) anchorY = 0;
+
 		__inflateBounds(__positionX - __strokePadding, __positionY - __strokePadding);
 		__inflateBounds(__positionX + __strokePadding, __positionY + __strokePadding);
 		__inflateLogicalBounds(__positionX, __positionY, __positionX, __positionY);
@@ -630,7 +679,16 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawCircle(x:Float, y:Float, radius:Float):Void
 	{
-		if (radius <= 0) return;
+		if (radius < 0) radius = -radius;
+		// It is the edge that counts as 0
+		if (Math.isNaN(x)) x = radius;
+		if (Math.isNaN(y)) y = radius;
+
+		if (radius == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		__inflateBounds(x - radius - __strokePadding, y - radius - __strokePadding);
 		__inflateBounds(x + radius + __strokePadding, y + radius + __strokePadding);
@@ -661,7 +719,26 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawEllipse(x:Float, y:Float, width:Float, height:Float):Void
 	{
-		if (width <= 0 || height <= 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		if (width < 0)
+		{
+			x += width;
+			width = -width;
+		}
+
+		if (height < 0)
+		{
+			y += height;
+			height = -height;
+		}
+
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		__inflateBounds(x - __strokePadding, y - __strokePadding);
 		__inflateBounds(x + width + __strokePadding, y + height + __strokePadding);
@@ -824,6 +901,8 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawPath(commands:Vector<Int>, data:Vector<Float>, winding:GraphicsPathWinding = GraphicsPathWinding.EVEN_ODD):Void
 	{
+		if (commands == null || data == null) return;
+
 		var dataIndex = 0;
 
 		if (winding == GraphicsPathWinding.NON_ZERO) __commands.windingNonZero();
@@ -842,12 +921,10 @@ import js.html.CanvasRenderingContext2D;
 
 				case GraphicsPathCommand.WIDE_MOVE_TO:
 					moveTo(data[dataIndex + 2], data[dataIndex + 3]);
-					break;
 					dataIndex += 4;
 
 				case GraphicsPathCommand.WIDE_LINE_TO:
 					lineTo(data[dataIndex + 2], data[dataIndex + 3]);
-					break;
 					dataIndex += 4;
 
 				case GraphicsPathCommand.CURVE_TO:
@@ -1008,7 +1085,14 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawRect(x:Float, y:Float, width:Float, height:Float):Void
 	{
-		if (width == 0 && height == 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		var xSign = width < 0 ? -1 : 1;
 		var ySign = height < 0 ? -1 : 1;
@@ -1052,7 +1136,14 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawRoundRect(x:Float, y:Float, width:Float, height:Float, ellipseWidth:Float, ellipseHeight:Null<Float> = null):Void
 	{
-		if (width == 0 && height == 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		var xSign = width < 0 ? -1 : 1;
 		var ySign = height < 0 ? -1 : 1;
@@ -1072,19 +1163,22 @@ import js.html.CanvasRenderingContext2D;
 	public function drawRoundRectComplex(x:Float, y:Float, width:Float, height:Float, topLeftRadius:Float, topRightRadius:Float, bottomLeftRadius:Float,
 			bottomRightRadius:Float):Void
 	{
-		if (width <= 0 || height <= 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
 
-		__inflateBounds(x - __strokePadding, y - __strokePadding);
-		__inflateBounds(x + width + __strokePadding, y + height + __strokePadding);
-		__inflateLogicalBounds(x, y, x + width, y + height);
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		var xw = x + width;
 		var yh = y + height;
-		var minSize = width < height ? width * 2 : height * 2;
-		topLeftRadius = topLeftRadius < minSize ? topLeftRadius : minSize;
-		topRightRadius = topRightRadius < minSize ? topRightRadius : minSize;
-		bottomLeftRadius = bottomLeftRadius < minSize ? bottomLeftRadius : minSize;
-		bottomRightRadius = bottomRightRadius < minSize ? bottomRightRadius : minSize;
+		// where the two corners of a side are longer than the side, each gets half of it
+		if (topLeftRadius + topRightRadius > width) topLeftRadius = topRightRadius = width / 2;
+		if (bottomLeftRadius + bottomRightRadius > width) bottomLeftRadius = bottomRightRadius = width / 2;
+		if (topLeftRadius + bottomLeftRadius > height) topLeftRadius = bottomLeftRadius = height / 2;
+		if (topRightRadius + bottomRightRadius > height) topRightRadius = bottomRightRadius = height / 2;
 
 		var anchor = (1 - Math.sin(45 * (Math.PI / 180)));
 		var control = (1 - Math.tan(22.5 * (Math.PI / 180)));
@@ -1184,9 +1278,9 @@ import js.html.CanvasRenderingContext2D;
 			if (maxY < y) maxY = y;
 		}
 
-		__inflateBounds(minX, minY);
-		__inflateBounds(maxX, maxY);
-		__inflateLogicalBounds(minX, minY, maxX, maxY, false);
+		__inflateBounds(minX - __strokePadding, minY - __strokePadding);
+		__inflateBounds(maxX + __strokePadding, maxY + __strokePadding);
+		__inflateLogicalBounds(minX, minY, maxX, maxY);
 
 		__commands.drawTriangles(vertices != null ? vertices.copy() : null, indices != null ? indices.copy() : null, uvtData != null ? uvtData.copy() : null,
 			culling);
@@ -1242,7 +1336,7 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function lineBitmapStyle(bitmap:BitmapData, matrix:Matrix = null, repeat:Bool = true, smooth:Bool = false):Void
 	{
-		__commands.lineBitmapStyle(bitmap, matrix != null ? matrix.clone() : null, repeat, smooth);
+		__commands.lineBitmapStyle(bitmap, __copyMatrix(matrix), repeat, smooth);
 	}
 
 	/**
@@ -1342,7 +1436,7 @@ import js.html.CanvasRenderingContext2D;
 				ratios.push(Math.ceil((i / (colors.length - 1)) * 255));
 			}
 		}
-		__commands.lineGradientStyle(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio);
+		__commands.lineGradientStyle(type, colors, alphas, ratios, __copyMatrix(matrix), spreadMethod, interpolationMethod, focalPointRatio);
 	}
 
 	/**
@@ -1562,6 +1656,12 @@ import js.html.CanvasRenderingContext2D;
 	public function lineStyle(thickness:Null<Float> = null, color:Int = 0, alpha:Float = 1, pixelHinting:Bool = false,
 			scaleMode:LineScaleMode = LineScaleMode.NORMAL, caps:CapsStyle = null, joints:JointStyle = null, miterLimit:Float = 3):Void
 	{
+		// In Flash, NaN stands for no line
+		if (thickness != null && Math.isNaN(thickness))
+		{
+			thickness = null;
+		}
+
 		if (caps == null)
 		{
 			caps = CapsStyle.ROUND;
@@ -1583,10 +1683,27 @@ import js.html.CanvasRenderingContext2D;
 				if (thickness / 2 > __strokePadding) __strokePadding = Math.ceil(thickness / 2);
 			}
 
+			// The thinnest line is still a pixel wide
+			if (__strokePadding < 1) __strokePadding = 1;
+
+			var reach = joints == JointStyle.MITER ? thickness : thickness / 2;
+			if (reach > __strokeReach) __strokeReach = reach;
+			__strokeScaleModes |= switch (scaleMode)
+			{
+				case NONE: 2;
+				case HORIZONTAL: 4;
+				case VERTICAL: 8;
+				default: 1;
+			}
+
 			// Flash's bounds take half the thickness rounded to a whole pixel, half to even, whatever the joints
 			var rounded = Math.fround(thickness);
 			if (rounded - thickness == 0.5 && rounded % 2 != 0) rounded--;
-			if (rounded / 2 > __logicalStrokePadding) __logicalStrokePadding = rounded / 2;
+			__logicalStrokePadding = rounded > 0 ? Math.min(rounded, 255) / 2 : 0;
+		}
+		else
+		{
+			__logicalStrokePadding = 0;
 		}
 
 		__commands.lineStyle(thickness, color, alpha, pixelHinting, scaleMode, caps, joints, miterLimit);
@@ -1614,6 +1731,9 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function lineTo(x:Float, y:Float):Void
 	{
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
 		if (!Math.isFinite(x) || !Math.isFinite(y))
 		{
 			return;
@@ -1649,6 +1769,9 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function moveTo(x:Float, y:Float):Void
 	{
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
 		__positionX = x;
 		__positionY = y;
 
@@ -1770,10 +1893,16 @@ import js.html.CanvasRenderingContext2D;
 		#end
 	}
 
+	// What Flash reports: __bounds also holds the padding a stroke needs to render whole
+	@:noCompletion private function __getLogicalBounds():Rectangle
+	{
+		if (__withoutLines && __logicalRect != null) return __logicalRect;
+		return __logicalBounds != null ? __logicalBounds : __bounds;
+	}
+
 	@:noCompletion private function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
-		// What Flash reports: __bounds also holds the padding a stroke needs to render whole
-		var logical = __logicalBounds != null ? __logicalBounds : __bounds;
+		var logical = __getLogicalBounds();
 		if (logical == null) return;
 
 		var bounds = Rectangle.__pool.get();
@@ -1799,7 +1928,8 @@ import js.html.CanvasRenderingContext2D;
 		var px = matrix.__transformInverseX(x, y);
 		var py = matrix.__transformInverseY(x, y);
 
-		if (px > __bounds.x && py > __bounds.y && __bounds.contains(px, py))
+		// As in Flash, the left edge is out and the right one in, the top one in and the bottom one out
+		if (px > __bounds.x && px <= __bounds.right && py >= __bounds.y && py < __bounds.bottom)
 		{
 			if (shapeFlag)
 			{
@@ -2012,39 +2142,52 @@ import js.html.CanvasRenderingContext2D;
 	{
 		var padding = stroked ? __logicalStrokePadding : 0;
 		// a size that is NaN counts for nothing, as in __inflateBounds()
-		__inflateLogicalPoint((maxX < minX ? maxX : minX) - padding, (maxY < minY ? maxY : minY) - padding);
-		__inflateLogicalPoint((maxX > minX ? maxX : minX) + padding, (maxY > minY ? maxY : minY) + padding);
-	}
+		var left = maxX < minX ? maxX : minX;
+		var top = maxY < minY ? maxY : minY;
+		var right = maxX > minX ? maxX : minX;
+		var bottom = maxY > minY ? maxY : minY;
 
-	@:noCompletion private function __inflateLogicalPoint(x:Float, y:Float):Void
-	{
 		if (__logicalBounds == null)
 		{
-			__logicalBounds = new Rectangle(x, y, 0, 0);
-			return;
+			__logicalBounds = new Rectangle(left - padding, top - padding, 0, 0);
+			__logicalRect = new Rectangle(left, top, 0, 0);
 		}
 
-		if (x < __logicalBounds.x)
+		__inflateToPoint(__logicalBounds, left - padding, top - padding);
+		__inflateToPoint(__logicalBounds, right + padding, bottom + padding);
+		__inflateToPoint(__logicalRect, left, top);
+		__inflateToPoint(__logicalRect, right, bottom);
+	}
+
+	@:noCompletion private static function __inflateToPoint(rect:Rectangle, x:Float, y:Float):Void
+	{
+		if (x < rect.x)
 		{
-			__logicalBounds.width += __logicalBounds.x - x;
-			__logicalBounds.x = x;
+			rect.width += rect.x - x;
+			rect.x = x;
 		}
 
-		if (y < __logicalBounds.y)
+		if (y < rect.y)
 		{
-			__logicalBounds.height += __logicalBounds.y - y;
-			__logicalBounds.y = y;
+			rect.height += rect.y - y;
+			rect.y = y;
 		}
 
-		if (x > __logicalBounds.x + __logicalBounds.width)
+		if (x > rect.x + rect.width)
 		{
-			__logicalBounds.width = x - __logicalBounds.x;
+			rect.width = x - rect.x;
 		}
 
-		if (y > __logicalBounds.y + __logicalBounds.height)
+		if (y > rect.y + rect.height)
 		{
-			__logicalBounds.height = y - __logicalBounds.y;
+			rect.height = y - rect.y;
 		}
+	}
+
+	// A shape without a size draws nothing, but the bounds go to where it is
+	@:noCompletion private function __addPoint(x:Float, y:Float):Void
+	{
+		__inflateLogicalBounds(x, y, x, y);
 	}
 
 	@:noCompletion private function __inflateBounds(x:Float, y:Float):Void
@@ -2298,10 +2441,14 @@ import js.html.CanvasRenderingContext2D;
 		}
 		#end
 
-		var width = Math.abs(__bounds.width * scaleX);
-		var height = Math.abs(__bounds.height * scaleY);
+		__pixelRatio = __linePixelRatio > 0 ? __linePixelRatio : pixelRatio;
+		__updateRenderBounds(Math.abs(scaleX), Math.abs(scaleY));
 
-		if (width < 1 || height < 1)
+		var width = Math.abs(__renderBounds.width * scaleX);
+		var height = Math.abs(__renderBounds.height * scaleY);
+
+		// Flash does not show what is thinner than about an eighth of a pixel
+		if (width < 0.125 || height < 0.125)
 		{
 			if (__width >= 1 || __height >= 1) __dirty = true;
 			__width = 0;
@@ -2309,16 +2456,17 @@ import js.html.CanvasRenderingContext2D;
 			return;
 		}
 
-		if (maxTextureWidth != null && width > maxTextureWidth)
+		// with room for the two pixels that are added below
+		if (maxTextureWidth != null && width > maxTextureWidth - 2)
 		{
-			width = maxTextureWidth;
-			scaleX = maxTextureWidth / __bounds.width;
+			width = maxTextureWidth - 2;
+			scaleX = width / __renderBounds.width;
 		}
 
-		if (maxTextureWidth != null && height > maxTextureHeight)
+		if (maxTextureHeight != null && height > maxTextureHeight - 2)
 		{
-			height = maxTextureHeight;
-			scaleY = maxTextureHeight / __bounds.height;
+			height = maxTextureHeight - 2;
+			scaleY = height / __renderBounds.height;
 		}
 
 		var inverseA:Float;
@@ -2343,8 +2491,8 @@ import js.html.CanvasRenderingContext2D;
 		}
 		else
 		{
-			__renderTransform.a = width / __bounds.width;
-			__renderTransform.d = height / __bounds.height;
+			__renderTransform.a = width / __renderBounds.width;
+			__renderTransform.d = height / __renderBounds.height;
 			inverseA = (1 / __renderTransform.a);
 			inverseD = (1 / __renderTransform.d);
 		}
@@ -2355,8 +2503,8 @@ import js.html.CanvasRenderingContext2D;
 		__worldTransform.c = inverseD * parentTransform.c;
 		__worldTransform.d = inverseD * parentTransform.d;
 
-		var x = __bounds.x;
-		var y = __bounds.y;
+		var x = __renderBounds.x;
+		var y = __renderBounds.y;
 		var tx = x * parentTransform.a + y * parentTransform.c + parentTransform.tx;
 		var ty = x * parentTransform.b + y * parentTransform.d + parentTransform.ty;
 
@@ -2384,6 +2532,17 @@ import js.html.CanvasRenderingContext2D;
 		// Offset the rendering with the subpixel offset removed by Math.round above
 		__renderTransform.tx = __worldTransform.__transformInverseX(tx, ty);
 		__renderTransform.ty = __worldTransform.__transformInverseY(tx, ty);
+
+		// That may be less than 0, so without a pixel more the left and the top edge would be cut
+		if (__owner.__worldScale9Grid == null)
+		{
+			__renderTransform.tx += 1;
+			__renderTransform.ty += 1;
+			__worldTransform.tx -= __worldTransform.a + __worldTransform.c;
+			__worldTransform.ty -= __worldTransform.b + __worldTransform.d;
+			width += 1;
+			height += 1;
+		}
 		#end
 
 		// Calculate the size to contain the graphics and an extra subpixel
@@ -2405,7 +2564,101 @@ import js.html.CanvasRenderingContext2D;
 		__height = newHeight;
 	}
 
+	// The room of a line in __bounds is that of its thickness, but it may be wider on the screen
+	@:noCompletion private function __updateRenderBounds(scaleX:Float, scaleY:Float):Void
+	{
+		var left = 0.0;
+		var top = 0.0;
+
+		if (__strokeScaleModes != 0 && scaleX > 0 && scaleY > 0 && __owner.__worldScale9Grid == null)
+		{
+			var width = 0.0;
+			if (__strokeScaleModes & 1 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, NORMAL, scaleX, scaleY));
+			if (__strokeScaleModes & 2 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, NONE, scaleX, scaleY));
+			if (__strokeScaleModes & 4 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, HORIZONTAL, scaleX, scaleY));
+			if (__strokeScaleModes & 8 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, VERTICAL, scaleX, scaleY));
+
+			// StrokeSnapping moves a line by up to half a pixel
+			left = Math.max(0, (width + 1) / 2 / scaleX - __strokePadding);
+			top = Math.max(0, (width + 1) / 2 / scaleY - __strokePadding);
+		}
+
+		if (left == 0 && top == 0)
+		{
+			if (__renderBounds != null && __renderBounds != __bounds) __dirty = true;
+			__renderBounds = __bounds;
+			return;
+		}
+
+		var x = __bounds.x - left;
+		var y = __bounds.y - top;
+		var width = __bounds.width + left * 2;
+		var height = __bounds.height + top * 2;
+
+		if (__renderBounds == null || __renderBounds == __bounds)
+		{
+			__renderBounds = new Rectangle();
+		}
+
+		if (__renderBounds.x != x || __renderBounds.y != y || __renderBounds.width != width || __renderBounds.height != height)
+		{
+			// the shape's bitmap starts at the corner of these bounds
+			__renderBounds.setTo(x, y, width, height);
+			__dirty = true;
+		}
+	}
+
+	// A copy, as the program may go on with the matrix. What is not a number in it counts as 0, as in Flash: with it,
+	// Cairo and a browser would stop to draw, also what comes after the fill
+	@:noCompletion private static function __copyMatrix(matrix:Matrix):Matrix
+	{
+		if (matrix == null) return null;
+
+		inline function toFinite(value:Float):Float return Math.isFinite(value) ? value : 0;
+
+		return new Matrix(toFinite(matrix.a), toFinite(matrix.b), toFinite(matrix.c), toFinite(matrix.d), toFinite(matrix.tx), toFinite(matrix.ty));
+	}
+
+	// How many pixels wide a line is on the screen. As in Flash, that is the same in all directions when the shape is
+	// stretched, and never less than one.
+	@:noCompletion private function __getLineWidth(thickness:Float, scaleMode:LineScaleMode, scaleX:Float, scaleY:Float):Float
+	{
+		var scale = switch (scaleMode)
+		{
+			case NONE: __pixelRatio;
+			case HORIZONTAL: scaleY;
+			case VERTICAL: scaleX;
+			default: scaleX == scaleY ? scaleX : Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2);
+		}
+
+		return Math.max(thickness * scale, __pixelRatio);
+	}
+
 	// Get & Set Methods
+	/**
+		Tells that the first fills do not overlap, like those of a shape in a SWF. A pixel on an edge between two of
+		them is covered by both together then, so that nothing of what is behind shows between them.
+	**/
+	@:keep @:noCompletion private function __joinFills(count:Int):Void
+	{
+		__joinedFills = count;
+		__dirty = true;
+	}
+
+	// What was drawn of a shape as a mask is not what is seen of it otherwise
+	@:noCompletion private function __setDrawnAsMask(value:Bool):Void
+	{
+		if (__isDrawnAsMask == value) return;
+
+		__isDrawnAsMask = value;
+		__softwareDirty = true;
+		__hardwareDirty = true;
+		// the commands of the mask may be fit for the hardware where its own are not
+		__isCompatible = null;
+
+		if (!value) __maskCommands = null;
+	}
+
 	@:noCompletion private function set___dirty(value:Bool):Bool
 	{
 		if (value && __owner != null)
@@ -2420,6 +2673,8 @@ import js.html.CanvasRenderingContext2D;
 			__hitTestRectsLength = -1;
 			__coverage = null;
 			__isCompatible = null;
+			__maskCommands = null;
+			__layers = -1;
 		}
 
 		return __dirty = value;

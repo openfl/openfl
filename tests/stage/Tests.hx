@@ -18,6 +18,9 @@ class Tests
 		runner.addCase(new StageScaleModeTest());
 		runner.addCase(new StageTest());
 		runner.addCase(new StageVsyncTest());
+		#if (!flash && lime)
+		runner.addCase(new TouchTargetTest());
+		#end
 		Report.create(runner);
 		runner.run();
 	}

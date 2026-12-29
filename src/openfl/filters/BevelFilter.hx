@@ -155,6 +155,8 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
+		if (__quality < 1) return sourceBitmapData;
+
 		#if lime
 		var time = Timer.stamp();
 		var finalImage = ImageDataUtil.gaussianBlur(bitmapData.image, sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(),
@@ -174,18 +176,7 @@ import lime._internal.graphics.ImageDataUtil;
 		if (blurPass < numBlurPasses)
 		{
 			var shader = BlurFilter.__blurShader;
-			if (pass < __horizontalPasses)
-			{
-				var scale = Math.pow(0.5, pass >> 1);
-				shader.uRadius.value[0] = blurX * scale;
-				shader.uRadius.value[1] = 0;
-			}
-			else
-			{
-				var scale = Math.pow(0.5, (pass - __horizontalPasses) >> 1);
-				shader.uRadius.value[0] = 0;
-				shader.uRadius.value[1] = blurY * scale;
-			}
+			shader.setBlur(pass < __horizontalPasses, pass < __horizontalPasses ? blurX : blurY);
 			return shader;
 		}
 
@@ -203,8 +194,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_blurX(value:Float):Float
 	{
-		value = value < 0 ? 0 : value;
-		value = value > 255 ? 255 : value;
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurX)
 		{
 			__blurX = value;
@@ -238,6 +228,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_angle(value:Float):Float
 	{
+		value = value % 360;
 		if (value != __angle)
 		{
 			__angle = value;
@@ -255,7 +246,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_highlightColor(value:UInt):UInt
 	{
-		value = value > 0xFFFFFF ? 0xFFFFFF : value;
+		value = value & 0xFFFFFF;
 		if (value != __highlightColor)
 		{
 			__highlightColor = value;
@@ -272,8 +263,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_highlightAlpha(value:Float):Float
 	{
-		value = value < 0 ? 0 : value;
-		value = value > 1 ? 1 : value;
+		value = BitmapFilter.__limit(value, 1);
 		if (value != __highlightAlpha)
 		{
 			__highlightAlpha = value;
@@ -290,7 +280,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_shadowColor(value:UInt):UInt
 	{
-		value = value > 0xFFFFFF ? 0xFFFFFF : value;
+		value = value & 0xFFFFFF;
 		if (value != __shadowColor)
 		{
 			__shadowColor = value;
@@ -307,8 +297,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_shadowAlpha(value:Float):Float
 	{
-		value = value < 0 ? 0 : value;
-		value = value > 1 ? 1 : value;
+		value = BitmapFilter.__limit(value, 1);
 		if (value != __shadowAlpha)
 		{
 			__shadowAlpha = value;
@@ -325,8 +314,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_blurY(value:Float):Float
 	{
-		value = value < 0 ? 0 : value;
-		value = value > 255 ? 255 : value;
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurY)
 		{
 			__blurY = value;
@@ -343,16 +331,15 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_quality(value:Int):Int
 	{
-		value = value < 1 ? 1 : value;
-		value = value > 15 ? 15 : value;
+		value = BitmapFilter.__limitQuality(value);
 
-		__horizontalPasses = (__blurX <= 0) ? 0 : Math.round(__blurX * (value / 4));
-		__verticalPasses = (__blurY <= 0) ? 0 : Math.round(__blurY * (value / 4));
-
-		__numShaderPasses = __horizontalPasses + __verticalPasses + 1;
-
-		if (value != __quality) __renderDirty = true;
-		return __quality = value;
+		if (value != __quality)
+		{
+			__quality = value;
+			__renderDirty = true;
+			__updateSize();
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_strength():Float
@@ -362,10 +349,9 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private function set_strength(value:Float):Float
 	{
+		value = BitmapFilter.__limit(value, 255);
 		if (value != __strength)
 		{
-			value = value > 255 ? 255 : value;
-			value = value < 1 ? 1 : value;
 			__strength = value;
 			#if !macro
 			__bevelShader.uStrength.value[0] = __strength;
@@ -455,10 +441,16 @@ import lime._internal.graphics.ImageDataUtil;
 	{
 		var offsetX:Int = __type != "inner" ? Math.ceil(__distance * Math.cos(__angle * Math.PI / 180)) : 0;
 		var offsetY:Int = __type != "inner" ? Math.ceil(__distance * Math.sin(__angle * Math.PI / 180)) : 0;
-		__topExtension = Math.ceil((offsetY < 0 ? -offsetY : 0) + __blurY);
-		__bottomExtension = Math.ceil((offsetY > 0 ? offsetY : 0) + __blurY);
-		__leftExtension = Math.ceil((offsetX < 0 ? -offsetX : 0) + __blurX);
-		__rightExtension = Math.ceil((offsetX > 0 ? offsetX : 0) + __blurX);
+		var reachX = BoxBlurShader.getReach(__blurX, __quality);
+		var reachY = BoxBlurShader.getReach(__blurY, __quality);
+
+		// the highlight is on one side of the object, and the shadow on the other
+		__topExtension = __bottomExtension = Std.int(Math.abs(offsetY)) + reachY;
+		__leftExtension = __rightExtension = Std.int(Math.abs(offsetX)) + reachX;
+
+		__horizontalPasses = BoxBlurShader.getNumPasses(__blurX, __quality);
+		__verticalPasses = BoxBlurShader.getNumPasses(__blurY, __quality);
+		__numShaderPasses = __horizontalPasses + __verticalPasses + 1;
 	}
 }
 
@@ -565,7 +557,7 @@ private class BevelShader extends BitmapFilterShader
 		uShadowColor.value = [0, 0, 0, 0];
 		uBevelType.value = [0.0];
 		uKnockout.value = [false];
-		uStrength.value = [1];
+		uStrength.value = [0];
 		#end
 	}
 

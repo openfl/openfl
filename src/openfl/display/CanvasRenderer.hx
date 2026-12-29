@@ -149,6 +149,14 @@ class CanvasRenderer extends DisplayObjectRenderer
 	{
 		context.save();
 
+		__clipToMask(mask);
+	}
+
+	@:noCompletion private function __clipToMask(mask:DisplayObject):Void
+	{
+		// A clipping layer in the range of another one is clipped by it as well
+		if (mask.__hasClippingLayer && mask.__mask != null) __clipToMask(mask.__mask);
+
 		setTransform(mask.__renderTransform, context);
 
 		context.beginPath();
@@ -178,6 +186,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 		if (!object.__isCacheBitmapRender && object.__mask != null)
 		{
 			__pushMask(object.__mask);
+			if (__stage != null) __setMaskClean(object.__mask);
 		}
 	}
 
