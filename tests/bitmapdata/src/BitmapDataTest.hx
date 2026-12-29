@@ -364,6 +364,17 @@ class BitmapDataTest extends Test
 		Assert.equals(hex(0xFF00CC44), hex(bitmapData2.getPixel32(0, 0)));
 		Assert.equals(hex(0xFF0000FF), hex(bitmapData2.getPixel32(10, 10)));
 		Assert.equals(hex(0xFF00CC44), hex(bitmapData2.getPixel32(30, 30)));
+
+		// what is copied into an image without transparency mixes with the color there, a part or the whole of it
+		bitmapData = new BitmapData(4, 4, true, 0x80FF0000);
+		bitmapData2 = new BitmapData(4, 4, false, 0x00FF00);
+		bitmapData2.copyPixels(bitmapData, new Rectangle(0, 0, 2, 4), new Point());
+		Assert.equals("FF807F00", hex(bitmapData2.getPixel32(1, 1)));
+		Assert.equals("FF00FF00", hex(bitmapData2.getPixel32(2, 1)));
+
+		bitmapData2 = new BitmapData(4, 4, false, 0x00FF00);
+		bitmapData2.copyPixels(bitmapData, bitmapData.rect, new Point());
+		Assert.equals("FF807F00", hex(bitmapData2.getPixel32(1, 1)));
 	}
 
 	public function test_dispose()

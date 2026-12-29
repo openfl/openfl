@@ -840,6 +840,9 @@ class BitmapData implements IBitmapDrawable
 			__tempVector.y = alphaPoint.y;
 		}
 
+		// Lime does so by itself, but before 8.4.0 not where the whole of an image is copied
+		if (!transparent && sourceBitmapData.transparent) mergeAlpha = true;
+
 		image.copyPixels(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(),
 			alphaBitmapData != null ? alphaBitmapData.image : null, alphaPoint != null ? __tempVector : null, mergeAlpha);
 		#end
