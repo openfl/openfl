@@ -120,6 +120,14 @@ class ColorMatrixFilterTest extends Test
 		#end
 	}
 
+	public function test_matrixIsCopied()
+	{
+		var matrix = [for (i in 0...20) i % 6 == 0 ? 1.0 : 0.0];
+		var filter = new ColorMatrixFilter(matrix);
+		matrix[18] = 0.5;
+		Assert.equals(1, filter.matrix[18]);
+	}
+
 	public function test_shortMatrix()
 	{
 		// the values that are missing are 0
