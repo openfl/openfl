@@ -264,6 +264,17 @@ class FileOperationsTest extends Test
 		return File.separator == "\\";
 	}
 
+	// Lime does it on Windows since 8.4. Without it a link that leads nowhere, or back, can't be deleted there
+	private function canTellLinks():Bool
+	{
+		#if (!flash && windows && lime < "8.4.0")
+		Assert.pass();
+		return false;
+		#else
+		return true;
+		#end
+	}
+
 	private function makeLink(link:File, target:File):Void
 	{
 		var paths = '"' + link.nativePath + '" "' + target.nativePath + '"';
@@ -280,6 +291,7 @@ class FileOperationsTest extends Test
 
 	public function test_toItself_link():Void
 	{
+		if (!canTellLinks()) return;
 		var file = create("a/a.txt", "abc");
 		var folder = directory.resolvePath("a");
 		var other = directory.resolvePath("other");
@@ -306,6 +318,7 @@ class FileOperationsTest extends Test
 
 	public function test_copy_linkThatLeadsBack():Void
 	{
+		if (!canTellLinks()) return;
 		// it was copied into itself until the path was too long. AIR leaves an empty directory for each link
 		create("a/b.txt", "abc");
 		var link = directory.resolvePath("a/link");
@@ -335,6 +348,7 @@ class FileOperationsTest extends Test
 
 	public function test_deleteDirectory_linkToNothing():Void
 	{
+		if (!canTellLinks()) return;
 		create("a/b.txt", "abc");
 		var target = directory.resolvePath("target");
 		target.createDirectory();
