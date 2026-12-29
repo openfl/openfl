@@ -2120,7 +2120,19 @@ class File extends FileReference
 		if (FileSystem.isDirectory(newPath)) throw __createError(3012);
 
 		// The two may be one file with two names, by a link, a drive of the network or a short name. It must not be
-		// emptied then, so that the copy is made beside it first
+		// emptied then
+		if (!__isWindows())
+		{
+			var stat = FileSystem.stat(path);
+			var newStat = FileSystem.stat(newPath);
+			if (stat.ino == newStat.ino && stat.dev == newStat.dev) throw __createError(3014);
+
+			// it keeps its rights, and a link still leads to it
+			__writeCopy(path, newPath);
+			return;
+		}
+
+		// Windows doesn't tell it, so that the copy is made beside it first
 		var copyPath = __getFreePath(newPath);
 		__writeCopy(path, copyPath);
 
@@ -2490,6 +2502,12 @@ class File extends FileReference
 		var isSame = FileSystem.exists(__joinPath([path, Path.withoutDirectory(probePath)]));
 		FileSystem.deleteDirectory(probePath);
 		return isSame;
+	}
+
+	@:noCompletion private static function __isWindows():Bool
+	{
+		// a build for Neko need not be made for Windows to run there
+		return #if windows true #else Sys.systemName() == "Windows" #end;
 	}
 
 	/**

@@ -296,6 +296,37 @@ class FileOperationsTest extends Test
 		Assert.equals("d", content(directory.resolvePath("game/data/update/data/d.txt")));
 	}
 
+	public function test_copy_overFile_isStillTheSameFile():Void
+	{
+		// Windows can't write to a file and tell first that it is not the one that is read
+		if (isWindows())
+		{
+			Assert.pass();
+			return;
+		}
+
+		var file = create("a.txt", "abcdef");
+		var program = create("program", "old");
+		var link = directory.resolvePath("link");
+		makeLink(link, program);
+		Sys.command("chmod", ["750", program.nativePath]);
+		file.copyTo(program, true);
+		Assert.equals("abcdef", content(program));
+		Assert.equals(488, sys.FileSystem.stat(program.nativePath).mode & 511);
+		create("a.txt", "xyz").moveTo(link, true);
+		Assert.isTrue(link.isSymbolicLink || !program.isSymbolicLink);
+		Assert.equals("xyz", content(program));
+		Assert.equals(488, sys.FileSystem.stat(program.nativePath).mode & 511);
+		Assert.equals("link program", names(directory));
+	}
+
+	private function names(folder:File):String
+	{
+		var names = [for (file in folder.getDirectoryListing()) file.name];
+		names.sort(Reflect.compare);
+		return names.join(" ");
+	}
+
 	// Lime does it on Windows since 8.4. Without it a link that leads nowhere, or back, can't be deleted there
 	private function canTellLinks():Bool
 	{
