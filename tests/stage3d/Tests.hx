@@ -44,6 +44,7 @@ class Tests
 		runner.addCase(new Stage3DTest());
 		runner.addCase(new TextureBaseTest());
 		runner.addCase(new TextureTest());
+		runner.addCase(new UniformMapTest());
 		runner.addCase(new VertexBuffer3DTest());
 		Report.create(runner);
 		runner.run();

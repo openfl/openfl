@@ -175,6 +175,7 @@ Changelog
 - Fixed `setSamplerStateAt()` on `Context3D` having no effect on a texture after the first change, when an AGAL program with `ignoresampler` was the first to use its sampler.
 - Fixed `setStencilActions()` on `Context3D` for the front and the back of triangles, where only the last call before `drawTriangles()` had an effect.
 - Fixed exception from `upload()` on `Program3D` when an AGAL program reads the same constant as a vector and as a matrix or an array.
+- Fixed new values of constants not reaching AGAL programs that also read them through an array, like `vc[va0.x+4]` beside `vc6`.
 - Fixed AGAL programs that use `m34` with a matrix in constants, or `m44` with less than all four components of the destination, which drew nothing.
 - Fixed exception from `upload()` on `Program3D` when an AGAL program uses `clamp_u_repeat_v` or `repeat_u_clamp_v`.
 - Fixed the last mip levels of ATF textures that are not square, which made them black on HTML5 and mobile targets with `mipnearest` and `miplinear`.
