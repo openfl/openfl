@@ -190,6 +190,7 @@ Changelog
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
 - Fixed `Event.SOUND_COMPLETE` never being dispatched on native targets for a sound that is played from its end, or whose `position` is set to it.
+- Fixed `soundTransform` on `Sprite` and `SimpleButton` losing `leftToLeft`, `leftToRight`, `rightToLeft`, and `rightToRight`.
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
 - Fixed `play()` on a `Sound` that is still loading. Only the last channel played, one that was stopped played all the same, and when the load failed each kept its place among the 32 sounds that can play at once.
 - Fixed `Loader` never dispatching `Event.INIT` and `HTTPStatusEvent.HTTP_STATUS`, `loadBytes()` never dispatching `ProgressEvent.PROGRESS`, and `bytesLoaded` and `bytesTotal` on `LoaderInfo` staying at `0`.
@@ -247,6 +248,7 @@ Changelog
 - Fixed `appendChild()`, `prependChild()`, `insertChildAfter()`, and `insertChildBefore()` on `XML` leaving a node in the parent it had. Like Flash, they move it.
 - Fixed ActionScript code such as `x.b = y.@k` on `XML` replacing the element with the text instead of setting its text.
 - Fixed a `QName` whose name starts with `@` not finding attributes in `XML`.
+- Fixed `XML` not taking two references such as `&#xD83D;&#xDE00;` as the one character that they are the halves of. HashLink threw an error for them.
 - Fixed the constructor of `SampleDataEvent` not taking the position and the data.
 - Fixed `call()` on `ExternalInterface` leaving out all arguments after one that is `null`, and taking the text of a function only in brackets and on one line.
 - Fixed `data`, `srcAddress`, `srcPort`, `dstAddress`, and `dstPort` on `DatagramSocketDataEvent` being read only.
