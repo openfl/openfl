@@ -63,6 +63,26 @@ class ServerSocketTest extends Test
 		Assert.equals(0, server.localPort);
 	}
 
+	#if !flash
+	/**
+		A socket that nobody is connected to is what is left when who connects
+		breaks off at once.
+	**/
+	@:timeout(10000)
+	public function test_connect_brokenOff(async:Async):Void
+	{
+		serverSocket = new ServerSocket();
+		var socket = @:privateAccess serverSocket.__fromSocket(new sys.net.Socket());
+		Assert.isNull(socket.remoteAddress);
+		Assert.equals(0, socket.remotePort);
+		socket.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			Assert.isFalse(socket.connected);
+			async.done();
+		});
+	}
+	#end
+
 	public function test_errors():Void
 	{
 		var port = "RangeError 2003 Error #2003: Invalid socket port number specified.";

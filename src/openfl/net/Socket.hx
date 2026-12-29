@@ -1423,20 +1423,14 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 
 	@:noCompletion private function get_remoteAddress():String
 	{
-		if (__connected)
-		{
-			return __socket.peer().host.host;
-		}
-		return null;
+		var peer = __connected ? __getPeer(__socket) : null;
+		return peer != null ? peer.host.host : null;
 	}
 
 	@:noCompletion private function get_remotePort():Int
 	{
-		if (__connected)
-		{
-			return __socket.peer().port;
-		}
-		return 0;
+		var peer = __connected ? __getPeer(__socket) : null;
+		return peer != null ? peer.port : 0;
 	}
 	#end
 

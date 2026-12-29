@@ -260,8 +260,13 @@ class ServerSocket extends EventDispatcher
 		oflSocket.__connected = true;
 		oflSocket.__timestamp = Sys.time();
 
-		oflSocket.__host = socket.peer().host.host;
-		oflSocket.__port = socket.peer().port;
+		// Who connects may have broken off already
+		var peer = OFLSocket.__getPeer(socket);
+		if (peer != null)
+		{
+			oflSocket.__host = peer.host.host;
+			oflSocket.__port = peer.port;
+		}
 
 		oflSocket.__output = new ByteArray();
 		oflSocket.__output.endian = oflSocket.__endian;
