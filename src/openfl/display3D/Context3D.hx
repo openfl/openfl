@@ -1709,7 +1709,8 @@ import lime.math.Vector2;
 			var isVertex = (programType == VERTEX);
 			var dest = isVertex ? __vertexConstants : __fragmentConstants;
 
-			var floatData = Float32Array.fromBytes(data, 0);
+			// Without a length it refuses bytes that aren't whole numbers. On HTML5 those are of the buffer, which is longer.
+			var floatData = Float32Array.fromBytes(data, 0, data.length >> 2);
 			var outOffset = firstRegister * 4;
 			var inOffset = Std.int(byteArrayOffset / 4);
 

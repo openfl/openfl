@@ -1,14 +1,15 @@
 package;
 
-#if lime_cffi
 import openfl.display3D.Context3D;
 import openfl.display3D.Context3DProgramType;
-import openfl.display3D.Context3DTextureFormat;
-import openfl.errors.RangeError;
-import openfl.errors.TypeError;
+import openfl.display3D._internal.Context3DState;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils._internal.Float32Array;
+#if lime_cffi
+import openfl.display3D.Context3DTextureFormat;
+import openfl.errors.RangeError;
+import openfl.errors.TypeError;
 #end
 import utest.Assert;
 import utest.Test;
@@ -17,9 +18,7 @@ import utest.Test;
 	How many bytes a texture and the constants of a program need, and what happens with less: a program that went on in 9.6
 	still does, while AIR 32 has an error for it.
 **/
-#if lime_cffi
 @:access(openfl.display3D.Context3D)
-#end
 class InputSizeTest extends Test
 {
 	#if lime_cffi
@@ -203,6 +202,14 @@ class InputSizeTest extends Test
 			Assert.same(getExpected(4, countTo(1, 7)), setConstants(2, getFloats(7), 0));
 			Assert.same(getExpected(0, []), setConstants(1, getFloats(8), 32));
 			Assert.same(getExpected(0, []), setConstants(1, getFloats(8), 100));
+
+			// a part of a number at the end
+			for (length in [30, 33])
+			{
+				var bytes = getFloats(9);
+				bytes.length = length;
+				Assert.same(getExpected(4, countTo(1, length >> 2)), setConstants(2, bytes, 0));
+			}
 		}
 	}
 
@@ -243,7 +250,26 @@ class InputSizeTest extends Test
 		context.__vertexConstants = constants;
 	}
 	#else
-	@Ignored
-	public function test_size() {}
+	// The buffer behind a ByteArray is longer than what was written, and its length isn't always that of whole numbers
+	public function test_constants()
+	{
+		// there is no OpenGL, and without a program nothing is sent
+		var context:Context3D = Type.createEmptyInstance(Context3D);
+		context.__state = new Context3DState();
+
+		for (length in 1...40)
+		{
+			var bytes = new ByteArray();
+			bytes.endian = Endian.LITTLE_ENDIAN;
+			for (i in 0...length) bytes.writeFloat(i + 1);
+
+			for (numRegisters in [-1, 10])
+			{
+				context.__vertexConstants = new Float32Array(4 * 256);
+				context.setProgramConstantsFromByteArray(Context3DProgramType.VERTEX, 0, numRegisters, bytes, 0);
+				Assert.same([for (i in 0...44) i < length ? i + 1.0 : 0.0], [for (i in 0...44) context.__vertexConstants[i]]);
+			}
+		}
+	}
 	#end
 }
