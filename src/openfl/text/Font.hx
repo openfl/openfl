@@ -483,8 +483,8 @@ class Font #if lime extends LimeFont #end
 		{
 			fontStyle = REGULAR;
 		}
-		fontType = __embedded ? EMBEDDED : DEVICE;
 		#end
+		fontType = __embedded ? EMBEDDED : DEVICE;
 	}
 	#end
 
