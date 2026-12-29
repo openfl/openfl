@@ -153,8 +153,6 @@ import openfl.filters.BitmapFilterType;
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
-		if (__quality < 1) return sourceBitmapData;
-
 		#if lime
 		var radians = __angle * Math.PI / 180;
 		var place = __type == "inner" ? AlphaFilterRenderer.INNER : __type == "outer" ? AlphaFilterRenderer.OUTER : AlphaFilterRenderer.FULL;

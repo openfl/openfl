@@ -2,6 +2,7 @@ package;
 
 import openfl.display.BitmapData;
 import openfl.display.Shape;
+import openfl.filters.BevelFilter;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
 import openfl.filters.DropShadowFilter;
@@ -130,6 +131,9 @@ class GlowFilterTest extends Test
 		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0x000000, 0x000000], draw(new BlurFilter(10, 10, 0), 17));
 		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0x000000, 0x000000], draw(new GlowFilter(0xFF0000, 1, 10, 10, 2, 0), 17));
 		Assert.same([0x000000, 0xFF0000, 0xFF0000, 0xFF0000, 0xFF0000, 0xFFFFFF], draw(new DropShadowFilter(4, 0, 0xFF0000, 1, 10, 10, 2, 0), 39));
+		// a bevel of four pixels, light on the one side and dark on the other
+		Assert.same([0xFFFFFF, 0x00FF00, 0x00FF00, 0x00FF00, 0x00FF00, 0x000000], draw(new BevelFilter(4, 0, 0x00FF00, 1, 0, 1, 10, 10, 1, 0), 19));
+		Assert.same([0x000000, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0xFFFFFF], draw(new BevelFilter(4, 0, 0, 1, 0x0000FF, 1, 10, 10, 1, 0), 35));
 	}
 
 	public function test_quality()
