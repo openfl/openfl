@@ -11,6 +11,7 @@ import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.RangeError;
 import openfl.events.Event;
+import openfl.events.IOErrorEvent;
 import openfl.events.NativeProcessExitEvent;
 import openfl.events.ProgressEvent;
 import openfl.filesystem.File;
@@ -167,7 +168,8 @@ class NativeProcessTest extends Test
 		// Every relative path of the program depends on it
 		Assert.equals(folder, Sys.getCwd());
 		if (folder != Sys.getCwd()) Sys.setCwd(folder);
-		Assert.equals(error == "none", process.running);
+		// One that was started may have ended by now
+		if (error != "none") Assert.isFalse(process.running);
 		return error;
 	}
 
@@ -191,6 +193,65 @@ class NativeProcessTest extends Test
 		}
 		Assert.equals("none", errorOfStart(hostname, temporary));
 		sys.FileSystem.deleteFile(path);
+	}
+	#end
+
+	#if !flash
+	/**
+		A program that ends takes no more, which this one cannot know before it writes.
+	**/
+	@:timeout(20000)
+	public function test_writeThatFails(async:Async):Void
+	{
+		if (!start("sort", "/usr/bin/sort", async)) return;
+		process.addEventListener(IOErrorEvent.STANDARD_INPUT_IO_ERROR, function(event:IOErrorEvent) log.push(event.type + " " + event.errorID));
+		var input:Dynamic = process.standardInput;
+		var output = input.output;
+		input.output = new BrokenOutput();
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes("text");
+		process.standardInput.writeBytes(bytes);
+		process.standardInput.writeByte(1);
+		process.standardInput.writeUTFBytes("text");
+		process.standardInput.writeUTF("text");
+		Assert.equals("", events());
+		Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+		Assert.equals("standardInputIoError 3218", events());
+		Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+		Assert.equals("standardInputIoError 3218", events());
+		input.output = output;
+		process.exit(true);
+		wait(async, function() Assert.equals("standardInputIoError 3218,standardInputClose,exit", events()));
+	}
+
+	public function test_standardInput_writeBytes_range():Void
+	{
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes("hello");
+		for (range in [[0, 100], [0, 6], [2, 4], [6, 0], [6, 1], [-1, 2]])
+		{
+			var process = new NativeProcess();
+			var output = new BytesOutput();
+			(process.standardInput : Dynamic).output = output;
+			try
+			{
+				process.standardInput.writeBytes(bytes, range[0], range[1]);
+				Assert.fail(range.join(" "));
+			}
+			catch (e:RangeError)
+			{
+				Assert.equals(2006, e.errorID);
+			}
+			Assert.equals(0, output.getBytes().length);
+		}
+		for (range in [[0, 5, 5], [5, 0, 0], [2, 3, 3], [2, 0, 3]])
+		{
+			var process = new NativeProcess();
+			var output = new BytesOutput();
+			(process.standardInput : Dynamic).output = output;
+			process.standardInput.writeBytes(bytes, range[0], range[1]);
+			Assert.equals(range[2], output.getBytes().length);
+		}
 	}
 	#end
 
@@ -965,6 +1026,16 @@ class NativeProcessTest extends Test
 }
 
 #if !flash
+private class BrokenOutput extends haxe.io.Output
+{
+	public function new() {}
+
+	public override function writeByte(value:Int):Void
+	{
+		throw new haxe.io.Eof();
+	}
+}
+
 private class CountingProcess extends NativeProcess
 {
 	public var count:Int = 0;

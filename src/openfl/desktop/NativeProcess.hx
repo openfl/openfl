@@ -11,6 +11,7 @@ import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.IOError;
+import openfl.errors.RangeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventType;
@@ -321,6 +322,7 @@ class NativeProcess extends EventDispatcher
 		var standardError = __standardError.buffer = new PipeBuffer();
 		__standardInput.output = #if hl new HashLinkStdin(__process) #else __process.stdin #end;
 		__standardInput.forgetWrites();
+		__standardInput.takeFailure();
 
 		var pendingExitCode:Null<Float> = null;
 		var pendingExitCodeMutex = new Mutex();
@@ -368,6 +370,11 @@ class NativeProcess extends EventDispatcher
 		function update():Void
 		{
 			__dispatchInputProgress();
+			if (__standardInput.takeFailure())
+			{
+				dispatchEvent(new IOErrorEvent(IOErrorEvent.STANDARD_INPUT_IO_ERROR, false, false,
+					"Error #3218: Error while writing data to NativeProcess.standardInput.", 3218));
+			}
 
 			// Asked first: when there is one, all that the process has written is there too, and is dispatched before it
 			pendingExitCodeMutex.acquire();
@@ -1001,6 +1008,50 @@ private class OutboundPipe implements IDataOutput
 		writesMutex.release();
 	}
 
+	// Whether a write has failed since it was last asked. It is told in an event, as nobody can know before a write that the
+	// process has ended
+	public function takeFailure():Bool
+	{
+		var result = hasFailed;
+		hasFailed = false;
+		return result;
+	}
+
+	private var hasFailed:Bool = false;
+
+	private function getOutput():Output
+	{
+		// The thread that waits for the end of the process takes it away
+		var output = this.output;
+		if (output == null)
+		{
+			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+		}
+		return output;
+	}
+
+	private function send(write:Output->Void, length:Int):Void
+	{
+		var output = getOutput();
+
+		try
+		{
+			write(output);
+		}
+		catch (e:Dynamic)
+		{
+			hasFailed = true;
+			return;
+		}
+
+		addWrite(length);
+	}
+
+	private function sendBytes(bytes:ByteArray, offset:Int, length:Int):Void
+	{
+		send(function(output) output.writeFullBytes(bytes, offset, length), length);
+	}
+
 	public var endian(get, set):Endian;
 
 	private function get_endian():Endian
@@ -1026,137 +1077,84 @@ private class OutboundPipe implements IDataOutput
 
 	public function writeBoolean(value:Bool):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeByte(value ? 1 : 0);
-		addWrite(1);
+		send(function(output) output.writeByte(value ? 1 : 0), 1);
 	}
 
 	public function writeByte(value:Int):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeByte(value);
-		addWrite(1);
+		send(function(output) output.writeByte(value), 1);
 	}
 
 	public function writeDouble(value:Float):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeDouble(value);
-		addWrite(8);
+		send(function(output) output.writeDouble(value), 8);
 	}
 
 	public function writeFloat(value:Float):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeFloat(value);
-		addWrite(4);
+		send(function(output) output.writeFloat(value), 4);
 	}
 
 	public function writeInt(value:Int):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeInt32(value);
-		addWrite(4);
+		send(function(output) output.writeInt32(value), 4);
 	}
 
 	public function writeShort(value:Int):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
 		// writeInt16() refuses the values that need more than 15 bits
-		output.writeUInt16(value & 0xFFFF);
-		addWrite(2);
+		send(function(output) output.writeUInt16(value & 0xFFFF), 2);
 	}
 
 	public function writeUnsignedInt(value:UInt):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeInt32(value);
-		addWrite(4);
+		send(function(output) output.writeInt32(value), 4);
 	}
 
 	public function writeBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
 	{
-		if (output == null)
+		getOutput();
+		var available:Int = bytes.length;
+		if (offset < 0 || offset > available || length < 0 || length > available - offset)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 		if (length == 0)
 		{
-			length = bytes.length - offset;
+			length = available - offset;
 		}
-		output.writeBytes(bytes, offset, length);
-		addWrite(length);
+		sendBytes(bytes, offset, length);
 	}
 
 	public function writeUTF(value:String):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
 		// a string that is too long throws here, before anything is written
 		var bytes = new ByteArray();
 		bytes.endian = endian;
 		bytes.writeUTF(value);
-		output.writeFullBytes(bytes, 0, bytes.length);
-		addWrite(bytes.length);
+		sendBytes(bytes, 0, bytes.length);
 	}
 
 	public function writeUTFBytes(value:String):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeString(value);
-		addWrite(Bytes.ofString(value).length);
+		send(function(output) output.writeString(value), Bytes.ofString(value).length);
 	}
 
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
 		var bytes = new ByteArray();
 		bytes.writeMultiByte(value, charSet);
-		output.writeBytes(bytes, 0, bytes.length);
-		addWrite(bytes.length);
+		sendBytes(bytes, 0, bytes.length);
 	}
 
 	public function writeObject(object:Dynamic):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
+		getOutput();
 		switch (objectEncoding)
 		{
 			case AMF0, AMF3:
 				var bytes = AMFWriter.encode(objectEncoding, object);
-				output.writeBytes(bytes, 0, bytes.length);
-				addWrite(bytes.length);
+				sendBytes(bytes, 0, bytes.length);
 
 			case HXSF:
 				var value = Serializer.run(object);
