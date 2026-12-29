@@ -20,11 +20,13 @@ class Tests
 		runner.addCase(new DrawCommandTest());
 		#end
 		runner.addCase(new FocusEventTest());
+		runner.addCase(new HitTestPointTest());
 		runner.addCase(new InteractiveObjectTest());
 		#if (haxe4 && !(flash || html5))
 		runner.addCase(new MacroTest());
 		#end
 		runner.addCase(new MorphShapeTest());
+		runner.addCase(new MouseTargetTest());
 		runner.addCase(new PixelSnappingTest());
 		runner.addCase(new Plane3DTest());
 		runner.addCase(new ShapeTest());

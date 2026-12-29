@@ -7,7 +7,9 @@ import openfl.events.ContextMenuEvent;
 import openfl.events.Event;
 import openfl.events.MouseEvent;
 import openfl.geom.Rectangle;
+#if (!flash_doc_gen || air_doc_gen)
 import openfl.text.SoftKeyboardType;
+#end
 
 /**
 	The InteractiveObject class is the abstract base class for all display
@@ -1165,6 +1167,7 @@ class InteractiveObject extends DisplayObject
 	**/
 	public var needsSoftKeyboard:Bool;
 
+	#if (!flash_doc_gen || air_doc_gen)
 	/**
 		Controls the appearance of the soft keyboard.
 
@@ -1173,6 +1176,7 @@ class InteractiveObject extends DisplayObject
 		it to another one changes nothing.
 	**/
 	public var softKeyboard(get, set):SoftKeyboardType;
+	#end
 
 	/**
 		Defines the area that should remain on-screen when a soft keyboard is
@@ -1381,13 +1385,6 @@ class InteractiveObject extends DisplayObject
 		return true;
 	}
 
-	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
-			hitObject:DisplayObject):Bool
-	{
-		if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled)) return false;
-		return super.__hitTest(x, y, shapeFlag, stack, interactiveOnly, hitObject);
-	}
-
 	@:noCompletion private function __tabTest(stack:Array<InteractiveObject>):Void
 	{
 		if (tabEnabled)
@@ -1417,6 +1414,7 @@ class InteractiveObject extends DisplayObject
 		return __contextMenu = value;
 	}
 
+	#if (!flash_doc_gen || air_doc_gen)
 	@:noCompletion private function get_softKeyboard():SoftKeyboardType
 	{
 		return DEFAULT;
@@ -1426,6 +1424,7 @@ class InteractiveObject extends DisplayObject
 	{
 		return value;
 	}
+	#end
 
 	@:noCompletion private function get_tabEnabled():Bool
 	{
