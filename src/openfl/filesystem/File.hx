@@ -2429,6 +2429,8 @@ class File extends FileReference
 		#elseif windows
 		return false;
 		#else
+		// This may be a build for Neko that is not made for Windows but runs there
+		if (Sys.systemName() == "Windows") return false;
 		return FileSystem.fullPath(path) != __joinPath([FileSystem.fullPath(Path.directory(path)), Path.withoutDirectory(path)]);
 		#end
 	}
