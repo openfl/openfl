@@ -208,6 +208,20 @@ class DatagramSocketTest extends Test
 		#end
 	}
 
+	public function test_send_outOfBounds()
+	{
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes("HELLO");
+		var bounds = "RangeError 2006 Error #2006: The supplied index is out of bounds.";
+		sockA = new DatagramSocket();
+		// Without a length it is what is left, if anything
+		for (offset in [4, 5, 6, -1])
+			Assert.isNull(errorOf(function() sockA.send(bytes, offset, 0, "127.0.0.1", 9)));
+		for (range in [[4, 2], [5, 1], [6, 1], [6, -1], [1, -1], [-1, 2], [-1, 7], [0, 6]])
+			Assert.equals(bounds, errorOf(function() sockA.send(bytes, range[0], range[1], "127.0.0.1", 9)));
+		Assert.isNull(errorOf(function() sockA.send(bytes, 4, 1, "127.0.0.1", 9)));
+	}
+
 	public function test_send_errors()
 	{
 		var bytes = new ByteArray();

@@ -409,10 +409,11 @@ class DatagramSocket extends EventDispatcher
 
 		if (length == 0)
 		{
+			// Past the end there is nothing to send, which is no error in AIR
+			if (offset > bytes.length) offset = bytes.length;
 			length = bytes.length - offset;
 		}
-
-		if (offset + length > bytes.length)
+		else if (offset > bytes.length || length > bytes.length - offset)
 		{
 			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
