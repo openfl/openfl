@@ -225,7 +225,7 @@ Changelog
 - Fixed exception in `load()` on `Sound` when the request is `null`.
 - Fixed `muted` on `Accelerometer` being `false` where there is no accelerometer, and the `ArgumentError` of `setRequestedUpdateInterval()` having no message.
 - Fixed `localAddress` and `localPort` of a `DatagramSocket` that connects or sends without `bind()`, and of one or a `ServerSocket` that is closed.
-- Fixed `localX`, `localY`, `screenX`, `screenY`, `sizeX`, `sizeY`, `pressure`, and `timestamp` of mouse and touch events being `0` when they are not given. They are `NaN`, like Flash.
+- Fixed `screenX`, `screenY`, `sizeX`, `sizeY`, `pressure`, and `timestamp` of mouse and touch events being `0` when they are not given. They are `NaN`, like Flash.
 - Fixed `toString()` on `PermissionEvent`, `SoftKeyboardEvent`, `NativeWindowDisplayStateEvent`, and `StageOrientationEvent` writing a number for a word, and on `PermissionError` leaving out the quotes.
 - Fixed `clone()` on events replacing a text that is `null` with an empty one.
 - Fixed `pan`, `leftToLeft`, `leftToRight`, `rightToLeft`, and `rightToRight` on `SoundTransform` not following each other.

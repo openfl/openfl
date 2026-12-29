@@ -669,9 +669,9 @@ class MouseEvent extends Event
 							 values. This parameter is used only for the
 							 `MouseEvent.mouseWheel` event.
 	**/
-	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, localX:Null<Float> = null, localY:Null<Float> = null,
-			relatedObject:InteractiveObject = null, ctrlKey:Bool = false, altKey:Bool = false, shiftKey:Bool = false, buttonDown:Bool = false,
-			delta:Int = 0, commandKey:Bool = false, controlKey:Bool = false, clickCount:Int = 0)
+	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, localX:Float = 0, localY:Float = 0, relatedObject:InteractiveObject = null,
+			ctrlKey:Bool = false, altKey:Bool = false, shiftKey:Bool = false, buttonDown:Bool = false, delta:Int = 0, commandKey:Bool = false,
+			controlKey:Bool = false, clickCount:Int = 0)
 	{
 		super(type, bubbles, cancelable);
 
@@ -681,8 +681,8 @@ class MouseEvent extends Event
 		this.bubbles = bubbles;
 		this.relatedObject = relatedObject;
 		this.delta = delta;
-		this.localX = localX != null ? localX : Math.NaN;
-		this.localY = localY != null ? localY : Math.NaN;
+		this.localX = localX;
+		this.localY = localY;
 		this.buttonDown = buttonDown;
 		this.commandKey = commandKey;
 		this.controlKey = controlKey;
@@ -776,8 +776,8 @@ class MouseEvent extends Event
 		ctrlKey = false;
 		relatedObject = null;
 		delta = 0;
-		localX = Math.NaN;
-		localY = Math.NaN;
+		localX = 0;
+		localY = 0;
 		buttonDown = false;
 		commandKey = false;
 		controlKey = false;

@@ -275,17 +275,30 @@ class EventValuesTest extends Test
 			Assert.isTrue(Math.isNaN(values[i]), "value " + i + " is " + values[i]);
 	}
 
+	// Where an event is that a program makes without a place. In OpenFL it has always been that of the object that gets it.
+	private function noPlace(values:Array<Float>):Void
+	{
+		#if flash
+		notNumbers(values);
+		#else
+		Assert.same([for (value in values) 0.0], values);
+		#end
+	}
+
 	public function test_noPosition()
 	{
 		var mouse = new MouseEvent(MouseEvent.CLICK);
-		notNumbers([mouse.localX, mouse.localY, mouse.stageX, mouse.stageY]);
+		noPlace([mouse.localX, mouse.localY]);
+		notNumbers([mouse.stageX, mouse.stageY]);
 		mouse = cast mouse.clone();
-		notNumbers([mouse.localX, mouse.localY]);
+		noPlace([mouse.localX, mouse.localY]);
 
 		var touch = new TouchEvent(TouchEvent.TOUCH_BEGIN);
-		notNumbers([touch.localX, touch.localY, touch.sizeX, touch.sizeY, touch.pressure, touch.stageX, touch.stageY]);
+		noPlace([touch.localX, touch.localY]);
+		notNumbers([touch.sizeX, touch.sizeY, touch.pressure, touch.stageX, touch.stageY]);
 		touch = cast touch.clone();
-		notNumbers([touch.localX, touch.localY, touch.sizeX, touch.sizeY, touch.pressure]);
+		noPlace([touch.localX, touch.localY]);
+		notNumbers([touch.sizeX, touch.sizeY, touch.pressure]);
 		// Haxe's types for Flash don't have this one
 		notNumbers([Reflect.getProperty(touch, "timestamp")]);
 	}
@@ -297,7 +310,7 @@ class EventValuesTest extends Test
 		Assert.equals(-2.5, mouse.localY);
 		mouse = new MouseEvent(MouseEvent.CLICK, true, false, 3);
 		Assert.equals(3, mouse.localX);
-		notNumbers([mouse.localY]);
+		noPlace([mouse.localY]);
 
 		var touch = new TouchEvent(TouchEvent.TOUCH_BEGIN, true, false, 1, false, 0, 1, 2, 0, 0.5);
 		Assert.same([0, 1, 2, 0, 0.5], [touch.localX, touch.localY, touch.sizeX, touch.sizeY, touch.pressure]);
@@ -311,9 +324,18 @@ class EventValuesTest extends Test
 		sprite.scaleX = 2;
 		var places:Array<Float> = [];
 		sprite.addEventListener(MouseEvent.CLICK, function(event:MouseEvent) places = [event.stageX, event.stageY]);
-		sprite.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
-		notNumbers(places);
-		Assert.equals(2, places.length);
+		sprite.addEventListener(TouchEvent.TOUCH_TAP, function(event:TouchEvent) places = [event.stageX, event.stageY]);
+		for (event in ([new MouseEvent(MouseEvent.CLICK), new TouchEvent(TouchEvent.TOUCH_TAP)] : Array<Event>))
+		{
+			places = [];
+			sprite.dispatchEvent(event);
+			#if flash
+			notNumbers(places);
+			Assert.equals(2, places.length);
+			#else
+			Assert.same([10, 20], places);
+			#end
+		}
 		sprite.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true, false, 3, 4));
 		Assert.same([16, 24], places);
 	}
