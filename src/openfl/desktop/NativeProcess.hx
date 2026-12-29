@@ -10,6 +10,7 @@ import haxe.io.Output;
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IOError;
+import openfl.errors.IllegalOperationError;
 import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
@@ -337,9 +338,9 @@ class NativeProcess extends EventDispatcher
 		__processKilled = false;
 		__inputClosed = false;
 		__process = process;
-		var standardOutput = __standardOutput.buffer = new PipeBuffer();
-		var standardError = __standardError.buffer = new PipeBuffer();
-		__standardInput.output = #if hl new HashLinkStdin(__process) #else __process.stdin #end;
+		var standardOutput = __standardOutput.open();
+		var standardError = __standardError.open();
+		__standardInput.open(#if hl new HashLinkStdin(__process) #else __process.stdin #end);
 		__standardInput.forgetWrites();
 
 		var pendingExitCode:Null<Float> = null;
@@ -410,9 +411,9 @@ class NativeProcess extends EventDispatcher
 				if (!__inputClosed) dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
 				dispatchEvent(new NativeProcessExitEvent(NativeProcessExitEvent.EXIT, false, false, exitCode));
 
-				// What was not read may still be read by the listeners of these events, one of which may have called start() again
-				if (__standardOutput.buffer == standardOutput) __standardOutput.buffer = null;
-				if (__standardError.buffer == standardError) __standardError.buffer = null;
+				// One of the listeners of these events may have called start() again
+				if (__standardOutput.buffer == standardOutput) __standardOutput.ended = true;
+				if (__standardError.buffer == standardError) __standardError.ended = true;
 			}
 		}
 		Lib.current.addEventListener(Event.ENTER_FRAME, onEnterFrame);
@@ -595,14 +596,6 @@ private class PipeBuffer
 		#else
 		throw error;
 		#end
-	}
-
-	public function getEndian():Endian
-	{
-		inputMutex.acquire();
-		var result = input.endian;
-		inputMutex.release();
-		return result;
 	}
 
 	public function setEndian(value:Endian):Void
@@ -828,15 +821,26 @@ private class InboundPipe implements IDataInput
 {
 	public function new() {}
 
-	// Null while no process runs
+	// Null before the first process runs
 	public var buffer:PipeBuffer;
+	// Whether the process has ended. What it wrote may still be read.
+	public var ended:Bool = true;
+	private var chosenEndian:Endian = new ByteArray().endian;
+
+	public function open():PipeBuffer
+	{
+		buffer = new PipeBuffer();
+		buffer.setEndian(chosenEndian);
+		ended = false;
+		return buffer;
+	}
 
 	private function getBuffer():PipeBuffer
 	{
 		var buffer = this.buffer;
-		if (buffer == null)
+		if (buffer == null || (ended && bytesAvailable == 0))
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		return buffer;
 	}
@@ -845,20 +849,22 @@ private class InboundPipe implements IDataInput
 
 	private function get_bytesAvailable():Int
 	{
-		return getBuffer().read(function(input) return input.bytesAvailable);
+		var buffer = this.buffer;
+		return buffer == null ? 0 : buffer.read(function(input) return input.bytesAvailable);
 	}
 
 	public var endian(get, set):Endian;
 
 	private function get_endian():Endian
 	{
-		return getBuffer().getEndian();
+		return chosenEndian;
 	}
 
 	private function set_endian(value:Endian):Endian
 	{
-		getBuffer().setEndian(value);
-		return value;
+		var buffer = this.buffer;
+		if (buffer != null) buffer.setEndian(value);
+		return chosenEndian = value;
 	}
 
 	public var objectEncoding:ObjectEncoding = ObjectEncoding.DEFAULT;
@@ -948,9 +954,16 @@ private class OutboundPipe implements IDataOutput
 
 	public var output:Output;
 
+	private var chosenEndian:Endian = LITTLE_ENDIAN;
 	// How many bytes each write sent that no event has told of
 	private var writes:List<Int> = new List();
 	private var writesMutex:Mutex = new Mutex();
+
+	public function open(output:Output):Void
+	{
+		output.bigEndian = chosenEndian == BIG_ENDIAN;
+		this.output = output;
+	}
 
 	/**
 		Takes the length of the oldest write, or -1 if there is none.
@@ -989,21 +1002,15 @@ private class OutboundPipe implements IDataOutput
 
 	private function get_endian():Endian
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		return output.bigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+		return chosenEndian;
 	}
 
 	private function set_endian(value:Endian):Endian
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.bigEndian = value == BIG_ENDIAN;
-		return value;
+		// Another thread takes it away when the process has ended
+		var output = this.output;
+		if (output != null) output.bigEndian = value == BIG_ENDIAN;
+		return chosenEndian = value;
 	}
 
 	public var objectEncoding:ObjectEncoding = ObjectEncoding.DEFAULT;
@@ -1012,7 +1019,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeByte(value ? 1 : 0);
 		addWrite(1);
@@ -1022,7 +1029,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeByte(value);
 		addWrite(1);
@@ -1032,7 +1039,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeDouble(value);
 		addWrite(8);
@@ -1042,7 +1049,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeFloat(value);
 		addWrite(4);
@@ -1052,7 +1059,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeInt32(value);
 		addWrite(4);
@@ -1062,7 +1069,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		// writeInt16() refuses the values that need more than 15 bits
 		output.writeUInt16(value & 0xFFFF);
@@ -1073,7 +1080,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeInt32(value);
 		addWrite(4);
@@ -1083,7 +1090,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		if (length == 0)
 		{
@@ -1097,7 +1104,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		// a string that is too long throws here, before anything is written
 		var bytes = new ByteArray();
@@ -1111,7 +1118,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		output.writeString(value);
 		addWrite(Bytes.ofString(value).length);
@@ -1121,7 +1128,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		var bytes = new ByteArray();
 		bytes.writeMultiByte(value, charSet);
@@ -1133,7 +1140,7 @@ private class OutboundPipe implements IDataOutput
 	{
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		switch (objectEncoding)
 		{

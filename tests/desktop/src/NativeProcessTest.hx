@@ -7,6 +7,7 @@ import openfl.desktop.NativeProcess;
 import openfl.desktop.NativeProcessStartupInfo;
 import openfl.errors.EOFError;
 import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
 import openfl.errors.RangeError;
 import openfl.events.Event;
 import openfl.events.NativeProcessExitEvent;
@@ -14,6 +15,7 @@ import openfl.events.ProgressEvent;
 import openfl.filesystem.File;
 import openfl.system.System;
 import openfl.utils.ByteArray;
+import openfl.utils.Endian;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -171,6 +173,60 @@ class NativeProcessTest extends Test
 		if (!start("sort", "/usr/bin/sort", async)) return;
 		process.exit(true);
 		wait(async, function() Assert.equals("standardInputClose,exit", log.join(",")));
+	}
+
+	public function test_streams_beforeStart():Void
+	{
+		if (!NativeProcess.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+		var process = new NativeProcess();
+		Assert.equals(0, process.standardOutput.bytesAvailable);
+		Assert.equals(0, process.standardError.bytesAvailable);
+		for (endian in [Endian.BIG_ENDIAN, Endian.LITTLE_ENDIAN])
+		{
+			process.standardOutput.endian = endian;
+			process.standardInput.endian = endian;
+			Assert.equals(endian, process.standardOutput.endian);
+			Assert.equals(endian, process.standardInput.endian);
+		}
+		for (method in [
+			function() process.standardOutput.readByte(),
+			function() process.standardError.readUTFBytes(0),
+			function() process.standardInput.writeByte(1)
+		])
+		{
+			try
+			{
+				method();
+				Assert.fail("no error");
+			}
+			catch (e:IllegalOperationError)
+			{
+				Assert.equals(3212, e.errorID);
+			}
+		}
+	}
+
+	@:timeout(20000)
+	public function test_streams_afterExit(async:Async):Void
+	{
+		process = null;
+		var endian = Endian.BIG_ENDIAN;
+		if (!start("hostname", "/bin/ls", async, function(process) process.standardOutput.endian = endian)) return;
+		wait(async, function()
+		{
+			// What was not read is still there
+			Assert.isFalse(process.running);
+			Assert.equals(endian, process.standardOutput.endian);
+			var length:Int = process.standardOutput.bytesAvailable;
+			Assert.isTrue(length > 0);
+			Assert.equals(length, process.standardOutput.readUTFBytes(length).length);
+			Assert.equals(0, process.standardOutput.bytesAvailable);
+			Assert.raises(function() process.standardOutput.readByte(), IllegalOperationError);
+		});
 	}
 
 	@:timeout(20000)
@@ -856,7 +912,7 @@ class NativeProcessTest extends Test
 		return log.filter(function(line) return line != "standardOutputData").join(",");
 	}
 
-	private function start(windowsProgram:String, program:String, async:Async):Bool
+	private function start(windowsProgram:String, program:String, async:Async, prepare:NativeProcess->Void = null):Bool
 	{
 		log = [];
 		if (!NativeProcess.isSupported)
@@ -885,6 +941,7 @@ class NativeProcessTest extends Test
 
 		var info = new NativeProcessStartupInfo();
 		info.executable = new File(programPath(windowsProgram, program));
+		if (prepare != null) prepare(process);
 		process.start(info);
 		return true;
 	}
