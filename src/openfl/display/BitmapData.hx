@@ -16,6 +16,7 @@ import openfl.errors.Error;
 import openfl.errors.TypeError;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
+import openfl.filters.ConvolutionFilter;
 import openfl.filters.DisplacementMapFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
@@ -368,7 +369,10 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || sourceBitmapData == null || !sourceBitmapData.readable) return;
 
-		if (sourceBitmapData != this || (filter is BlurFilter) || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
+		// In an image without transparency, what a filter leaves out shows the color that is there
+		var isMixed = !transparent && filter.__needSecondBitmapData;
+
+		if (sourceBitmapData != this || isMixed || (filter is BlurFilter) || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
 		{
 			__applyFilterTo(sourceBitmapData, sourceRect, destPoint, filter);
 			return;
@@ -443,6 +447,14 @@ class BitmapData implements IBitmapDrawable
 			var displacement:DisplacementMapFilter = cast filter;
 			displacement.__applyTo(this, sourceBitmapData, x, y, sourceWidth, sourceHeight, Std.int(destPoint.x), Std.int(destPoint.y));
 			return;
+		}
+
+		if (!transparent && !sourceBitmapData.transparent && (filter is ConvolutionFilter))
+		{
+			// there is no alpha to filter
+			var convolution:ConvolutionFilter = cast filter.clone();
+			convolution.preserveAlpha = true;
+			filter = convolution;
 		}
 
 		// what lies around the rect counts for the filter too

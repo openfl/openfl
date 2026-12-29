@@ -122,6 +122,26 @@ class BitmapDataTest extends Test
 		Assert.isTrue(filterRect.height > 100 && filterRect.height <= 115);
 	}
 
+	public function test_applyFilter_withoutTransparency()
+	{
+		// What is clear in the filter's result shows the color that is there, as in AIR 32
+		var half = new BitmapData(20, 20, true, 0x80FF0000);
+		var bitmapData = new BitmapData(20, 20, false, 0x00FF00);
+		bitmapData.applyFilter(half, half.rect, new Point(), new BlurFilter(4, 4));
+		Assert.equals("FF807F00", hex(bitmapData.getPixel32(10, 10)));
+
+		#if !flash
+		// AIR 32 refuses filters that hide the object here
+		bitmapData = new BitmapData(20, 20, false, 0xFF0000);
+		bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), new DropShadowFilter(5, 0, 0x0000FF, 1, 0, 0, 1, 1, false, false, true));
+		Assert.equals("FFFF0000", hex(bitmapData.getPixel32(2, 10)));
+		Assert.equals("FF0000FF", hex(bitmapData.getPixel32(10, 10)));
+		var copy = new BitmapData(20, 20, true, 0);
+		copy.draw(bitmapData);
+		Assert.equals("FFFF0000", hex(copy.getPixel32(2, 10)));
+		#end
+	}
+
 	public function test_applyFilter_source()
 	{
 		// The source is filtered, not the bitmap that takes the result, and only the filter's result is put into it
