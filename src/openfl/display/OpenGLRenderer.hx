@@ -817,6 +817,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		if (object.__mask != null)
 		{
 			__pushMask(object.__mask);
+			if (__stage != null) __setMaskClean(object.__mask);
 		}
 	}
 

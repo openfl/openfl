@@ -2268,6 +2268,14 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			renderParent.__renderDirty = true;
 			renderParent.__setParentRenderDirty();
 		}
+
+		if (__isMask) __setMaskTargetDirty();
+	}
+
+	// What an object shows changes with its mask, wherever the mask is
+	@:noCompletion private function __setMaskTargetDirty():Void
+	{
+		if (__maskTarget != null) __maskTarget.__setParentRenderDirty();
 	}
 
 	#if (openfl_enable_experimental_update_queue && !dom)
@@ -2297,6 +2305,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		{
 			__renderDirty = true;
 			__setParentRenderDirty();
+		}
+		else if (__isMask)
+		{
+			__setMaskTargetDirty();
 		}
 		#if (openfl_enable_experimental_update_queue && !dom)
 		__setUpdateQueueFlag();

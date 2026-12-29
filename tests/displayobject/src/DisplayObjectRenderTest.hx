@@ -31,7 +31,8 @@ class DisplayObjectRenderTest extends Test
 		if (Lib.current.stage != null) Lib.current.stage.removeChild(root);
 	}
 
-	private function check(name:String, expected:Array<Array<Int>>):Void
+	// With `isNext` the stage draws only what it finds changed
+	private function check(name:String, expected:Array<Array<Int>>, isNext:Bool = false):Void
 	{
 		var stage = Lib.current.stage;
 
@@ -41,7 +42,7 @@ class DisplayObjectRenderTest extends Test
 			return;
 		}
 
-		var image = DisplayObject3DRenderTest.render(stage);
+		var image = isNext ? DisplayObject3DRenderTest.renderNext(stage) : DisplayObject3DRenderTest.render(stage);
 
 		for (item in expected)
 		{
@@ -164,6 +165,68 @@ class DisplayObjectRenderTest extends Test
 		// It is drawn in full again once it is no mask any more
 		content.mask = null;
 		check("lines without a mask", [[45, 45, 0x000000], [25, 45, 0x000000], [50, 80, 0x000000], [5, 5, 0xFF0000]]);
+	}
+
+	public function test_changesOfMasks()
+	{
+		// A mask counts wherever it is, so what shows the object is drawn again, also what keeps it in a bitmap
+		for (isListed in [true, false])
+		{
+			var name = isListed ? "mask on the stage" : "mask in no list";
+			var parent = new Sprite();
+			var content = box(0xFF0000, 0, 0, 100, 100);
+			var mask = new Sprite();
+			var inner = new Sprite();
+			var child = box(0, 0, 0, 40, 100);
+			parent.addChild(content);
+			inner.addChild(child);
+			mask.addChild(inner);
+			content.mask = mask;
+			parent.cacheAsBitmap = true;
+			root.addChild(parent);
+			if (isListed) root.addChild(mask);
+			check(name, [[30, 30, 0xFF0000], [50, 30, 0xFFFFFF], [90, 30, 0xFFFFFF]], true);
+
+			mask.x = 40;
+			check(name + " moved", [[30, 30, 0xFFFFFF], [50, 30, 0xFF0000], [90, 30, 0xFFFFFF]], true);
+			child.x = 40;
+			check(name + ", child moved", [[30, 30, 0xFFFFFF], [50, 30, 0xFFFFFF], [90, 30, 0xFF0000]], true);
+			for (i in 0...2)
+			{
+				child.graphics.clear();
+				child.graphics.beginFill(0);
+				child.graphics.drawRect(-80, 0, 40, 100);
+				check(name + ", child drawn on the left", [[30, 30, 0xFF0000], [50, 30, 0xFFFFFF], [90, 30, 0xFFFFFF]], true);
+				child.graphics.clear();
+				child.graphics.beginFill(0);
+				child.graphics.drawRect(-40, 0, 40, 100);
+				check(name + ", child drawn in the middle", [[30, 30, 0xFFFFFF], [50, 30, 0xFF0000], [90, 30, 0xFFFFFF]], true);
+			}
+			mask.removeChild(inner);
+			mask.graphics.beginFill(0);
+			mask.graphics.drawRect(40, 0, 40, 100);
+			check(name + ", child removed", [[30, 30, 0xFFFFFF], [50, 30, 0xFFFFFF], [90, 30, 0xFF0000]], true);
+
+			root.removeChild(parent);
+			if (isListed) root.removeChild(mask);
+		}
+	}
+
+	public function test_cachedObjectAsMask()
+	{
+		// An object that was shown from its bitmap is shown again after it was a mask and changed
+		var content = box(0xFF0000, 0, 0, 100, 100);
+		var object = new Sprite();
+		object.addChild(box(0x0000FF, 0, 0, 40, 40));
+		object.cacheAsBitmap = true;
+		root.addChild(content);
+		root.addChild(object);
+		check("object", [[10, 30, 0x0000FF], [30, 30, 0x0000FF], [60, 30, 0xFF0000]], true);
+		content.mask = object;
+		object.getChildAt(0).width = 20;
+		check("mask", [[10, 30, 0xFF0000], [30, 30, 0xFFFFFF], [60, 30, 0xFFFFFF]], true);
+		content.mask = null;
+		check("object again", [[10, 30, 0x0000FF], [30, 30, 0xFF0000], [60, 30, 0xFF0000]], true);
 	}
 
 	public function test_drawOfCachedObjects()

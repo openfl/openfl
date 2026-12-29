@@ -106,6 +106,34 @@ class DisplayObjectRenderer extends EventDispatcher
 
 	@:noCompletion private function __pushMask(mask:DisplayObject):Void {}
 
+	// Nothing draws the parts of a mask by themselves, and an object tells of a change only when it was clean
+	@:noCompletion private function __setMaskClean(object:DisplayObject):Void
+	{
+		if (object.__renderDirty)
+		{
+			object.__renderDirty = false;
+			// its own bitmap was not drawn with the changes
+			object.__cacheBitmap = null;
+			object.__cacheBitmapData = null;
+			object.__cacheBitmapData2 = null;
+			object.__cacheBitmapData3 = null;
+			object.__cacheBitmapRenderer = null;
+		}
+
+		if (object.__children != null)
+		{
+			for (child in object.__children)
+			{
+				__setMaskClean(child);
+			}
+		}
+		else if (object.__drawableType == SIMPLE_BUTTON)
+		{
+			var state = (cast object : SimpleButton).__currentState;
+			if (state != null) __setMaskClean(state);
+		}
+	}
+
 	@:noCompletion private function __pushMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void {}
 
 	@:noCompletion private function __pushMaskRect(rect:Rectangle, transform:Matrix):Void {}
