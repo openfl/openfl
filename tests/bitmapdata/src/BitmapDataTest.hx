@@ -1398,6 +1398,73 @@ class BitmapDataTest extends Test
 		return StringTools.replace(StringTools.replace(StringTools.replace(getColors(bitmapData), "ff0000", ""), "\n", "/"), "00", "0");
 	}
 
+	public function test_colorWithoutAlpha()
+	{
+		// a pixel without alpha has no color either, however it is set
+		var color = 0x00112233;
+		var point = new Point();
+		var clear = new BitmapData(1, 1, true, color);
+		Assert.equals(0, clear.getPixel32(0, 0), "constructor");
+
+		function check(name:String, change:BitmapData->Void)
+		{
+			var bitmapData = new BitmapData(1, 1, true, 0xFF445566);
+			change(bitmapData);
+			Assert.equals(0, bitmapData.getPixel32(0, 0), name + ": " + StringTools.hex(bitmapData.getPixel32(0, 0), 8));
+			Assert.equals(0, bitmapData.getPixel(0, 0), name);
+			Assert.equals(0, bitmapData.getVector(bitmapData.rect)[0], name);
+			// nor does it come back with the alpha
+			bitmapData.copyChannel(new BitmapData(1, 1, true, 0xFF000000), bitmapData.rect, point, BitmapDataChannel.ALPHA, BitmapDataChannel.ALPHA);
+			Assert.equals(0xFF000000, bitmapData.getPixel32(0, 0), name + " with alpha again: " + StringTools.hex(bitmapData.getPixel32(0, 0), 8));
+		}
+
+		check("setPixel32", function(bitmapData) bitmapData.setPixel32(0, 0, color));
+		check("setPixels", function(bitmapData)
+		{
+			var bytes = new ByteArray();
+			bytes.writeUnsignedInt(color);
+			bytes.position = 0;
+			bitmapData.setPixels(bitmapData.rect, bytes);
+		});
+		check("setVector", function(bitmapData)
+		{
+			var vector = new Vector<UInt>(1);
+			vector[0] = color;
+			bitmapData.setVector(bitmapData.rect, vector);
+		});
+		check("fillRect", function(bitmapData) bitmapData.fillRect(bitmapData.rect, color));
+		check("floodFill", function(bitmapData) bitmapData.floodFill(0, 0, color));
+		check("threshold", function(bitmapData) bitmapData.threshold(bitmapData, bitmapData.rect, point, "==", 0xFF445566, color));
+		check("colorTransform", function(bitmapData) bitmapData.colorTransform(bitmapData.rect, new ColorTransform(1, 1, 1, 0)));
+		check("copyChannel", function(bitmapData)
+		{
+			bitmapData.copyChannel(clear, bitmapData.rect, point, BitmapDataChannel.ALPHA, BitmapDataChannel.ALPHA);
+		});
+		check("copyPixels", function(bitmapData) bitmapData.copyPixels(clear, bitmapData.rect, point));
+		check("applyFilter", function(bitmapData)
+		{
+			var matrix:Array<Float> = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+			bitmapData.applyFilter(bitmapData, bitmapData.rect, point, new ColorMatrixFilter(matrix));
+		});
+		check("paletteMap", function(bitmapData)
+		{
+			var none = [for (i in 0...256) 0];
+			bitmapData.paletteMap(new BitmapData(1, 1, false, color), bitmapData.rect, point, null, null, null, none);
+		});
+		check("merge", function(bitmapData) bitmapData.merge(clear, bitmapData.rect, point, 256, 256, 256, 256));
+
+		// what has no alpha takes no color
+		var bitmapData = new BitmapData(1, 1, true, 0);
+		bitmapData.setPixel(0, 0, 0x112233);
+		Assert.equals(0, bitmapData.getPixel32(0, 0), "setPixel");
+		bitmapData.copyChannel(new BitmapData(1, 1, true, 0xFFFF0000), bitmapData.rect, point, BitmapDataChannel.RED, BitmapDataChannel.RED);
+		Assert.equals(0, bitmapData.getPixel32(0, 0), "red of copyChannel");
+		bitmapData.colorTransform(bitmapData.rect, new ColorTransform(1, 1, 1, 1, 255));
+		Assert.equals(0, bitmapData.getPixel32(0, 0), "red of colorTransform");
+		bitmapData.colorTransform(bitmapData.rect, new ColorTransform(1, 1, 1, 1, 100, 0, 0, 255));
+		Assert.equals(0, bitmapData.getPixel32(0, 0), "red and alpha of colorTransform");
+	}
+
 	public function test_outside()
 	{
 		// only the pixels that both images have are copied

@@ -590,6 +590,9 @@ class BitmapData implements IBitmapDrawable
 
 		#if lime
 		image.colorTransform(rect.__toLimeRectangle(), colorTransform.__toLimeColorMatrix());
+		#if (js && html5)
+		__removeColorsWithoutAlpha(rect.x, rect.y, rect.width, rect.height);
+		#end
 		#end
 	}
 
@@ -832,6 +835,9 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		image.copyChannel(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(), sourceChannel, destChannel);
+		#if (js && html5)
+		__removeColorsWithoutAlpha(destPoint.x, destPoint.y, sourceRect.width, sourceRect.height);
+		#end
 		#end
 	}
 
@@ -1647,7 +1653,7 @@ class BitmapData implements IBitmapDrawable
 	{
 		#if lime
 		if (!readable) return;
-		image.floodFill(x, y, color, ARGB32);
+		image.floodFill(x, y, __withoutColorIfClear(color), ARGB32);
 		#end
 	}
 
@@ -3529,6 +3535,10 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable) return;
 		#if lime
+		#if (js && html5)
+		// what has no alpha takes no color
+		if (transparent && (image.getPixel32(x, y, ARGB32) >>> 24) == 0) return;
+		#end
 		image.setPixel(x, y, color, ARGB32);
 		#end
 	}
@@ -3569,10 +3579,8 @@ class BitmapData implements IBitmapDrawable
 	public function setPixel32(x:Int, y:Int, color:Int):Void
 	{
 		if (!readable) return;
-		// a pixel without alpha has no color. The image of a canvas is not premultiplied, and would keep it
-		if (transparent && (color >>> 24) == 0) color = 0;
 		#if lime
-		image.setPixel32(x, y, color, ARGB32);
+		image.setPixel32(x, y, __withoutColorIfClear(color), ARGB32);
 		#end
 	}
 
@@ -3608,6 +3616,9 @@ class BitmapData implements IBitmapDrawable
 
 		#if lime
 		image.setPixels(rect.__toLimeRectangle(), byteArray, ARGB32, byteArray.endian);
+		#if (js && html5)
+		__removeColorsWithoutAlpha(rect.x, rect.y, rect.width, rect.height);
+		#end
 		#end
 	}
 
@@ -3638,8 +3649,7 @@ class BitmapData implements IBitmapDrawable
 
 		for (color in inputVector)
 		{
-			var argb:Int = color;
-			byteArray.writeUnsignedInt(transparent && (argb >>> 24) == 0 ? 0 : argb);
+			byteArray.writeUnsignedInt(color);
 		}
 
 		byteArray.position = 0;
@@ -3709,8 +3719,8 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		#if lime
-		return image.threshold(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(), operation, threshold, color, mask,
-			copySource, ARGB32);
+		return image.threshold(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(), operation, threshold,
+			__withoutColorIfClear(color), mask, copySource, ARGB32);
 		#else
 		return 0;
 		#end
@@ -4152,6 +4162,40 @@ class BitmapData implements IBitmapDrawable
 	// 	}
 	// 	return __framebuffer;
 	// }
+	// A pixel without alpha has no color in Flash. The pixels of a canvas are not multiplied by their alpha, and would keep it.
+	@:noCompletion private inline function __withoutColorIfClear(color:Int):Int
+	{
+		return transparent && (color >>> 24) == 0 ? 0 : color;
+	}
+
+	#if (lime && js && html5)
+	@:noCompletion private function __removeColorsWithoutAlpha(x:Float, y:Float, width:Float, height:Float):Void
+	{
+		var buffer = image.buffer;
+		var data = buffer.data;
+
+		if (!transparent || data == null || buffer.premultiplied || buffer.format != RGBA32) return;
+
+		var left = Std.int(Math.max(x, 0));
+		var top = Std.int(Math.max(y, 0));
+		var right = Std.int(Math.min(Math.ceil(x + width), this.width));
+		var bottom = Std.int(Math.min(Math.ceil(y + height), this.height));
+		if (right <= left) return;
+
+		var pixels = new lime.utils.Int32Array(data.buffer, data.byteOffset, buffer.width * buffer.height);
+
+		for (row in top...bottom)
+		{
+			var start = (row + image.offsetY) * buffer.width + image.offsetX;
+
+			for (i in start + left...start + right)
+			{
+				if (pixels[i] >>> 24 == 0) pixels[i] = 0;
+			}
+		}
+	}
+	#end
+
 	@:noCompletion private inline function __loadFromBase64(base64:String, type:String):Future<BitmapData>
 	{
 		#if lime
