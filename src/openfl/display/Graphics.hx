@@ -105,6 +105,11 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private var __softwareDirty:Bool;
 	// __bounds with the room that lines need beyond it at the size on the screen
 	@:noCompletion private var __renderBounds:Rectangle;
+	// All of these bounds, while only a part of them is drawn, which is __renderBounds then
+	@:noCompletion private var __wholeBounds:Rectangle;
+	@:noCompletion private var __shownBounds:Rectangle;
+	// What the shape is drawn on, in its pixels, or null where all of the shape is to be drawn
+	@:noCompletion private var __shownOn:Rectangle;
 	@:noCompletion private var __strokePadding:Float;
 	// how far the widest line reaches from its middle, 0 without one, and the scale modes of all, a bit for each
 	@:noCompletion private var __strokeReach:Float;
@@ -2449,7 +2454,9 @@ import js.html.CanvasRenderingContext2D;
 
 		__pixelRatio = __linePixelRatio > 0 ? __linePixelRatio : pixelRatio;
 		__updateStrokeAxes(parentTransform, displayMatrix);
+		if (__shownBounds != null) __renderBounds = __wholeBounds;
 		__updateRenderBounds(Math.abs(scaleX), Math.abs(scaleY));
+		__updateShownBounds(parentTransform, displayMatrix, Math.abs(scaleX), Math.abs(scaleY));
 
 		var width = Math.abs(__renderBounds.width * scaleX);
 		var height = Math.abs(__renderBounds.height * scaleY);
@@ -2670,6 +2677,73 @@ import js.html.CanvasRenderingContext2D;
 			__renderBounds.setTo(x, y, width, height);
 			__dirty = true;
 		}
+	}
+
+	// A program may enlarge a shape until it is many times as large as the stage. Then only what is near the stage is
+	// drawn, as a bitmap of all of it would be larger than a texture may be, and take long in each frame. It is cut in steps
+	// of 256 pixels, so that a shape that moves is not drawn again each time.
+	@:noCompletion private function __updateShownBounds(transform:Matrix, displayMatrix:Matrix, scaleX:Float, scaleY:Float):Void
+	{
+		var before = __shownBounds;
+		var width = __renderBounds.width * scaleX;
+		var height = __renderBounds.height * scaleY;
+
+		if (__shownOn == null
+			|| __renderIn3D
+			|| __owner.__worldScale9Grid != null
+			|| width * height <= 4 * __shownOn.width * __shownOn.height)
+		{
+			__shownBounds = null;
+			if (before != null) __dirty = true;
+			return;
+		}
+
+		var matrix = Matrix.__pool.get();
+		matrix.copyFrom(transform);
+		if (displayMatrix != null) matrix.concat(displayMatrix);
+
+		var shown = Rectangle.__pool.get();
+
+		if (matrix.a * matrix.d - matrix.b * matrix.c == 0)
+		{
+			shown.copyFrom(__renderBounds);
+		}
+		else
+		{
+			matrix.invert();
+			__shownOn.__transform(shown, matrix);
+		}
+
+		Matrix.__pool.release(matrix);
+
+		var step = 256;
+		var left = Math.max(0, Math.ffloor((shown.x - __renderBounds.x) * scaleX / step) * step);
+		var top = Math.max(0, Math.ffloor((shown.y - __renderBounds.y) * scaleY / step) * step);
+		// nothing of it may be on the stage
+		var right = Math.max(left, Math.min(width, Math.fceil((shown.right - __renderBounds.x) * scaleX / step) * step));
+		var bottom = Math.max(top, Math.min(height, Math.fceil((shown.bottom - __renderBounds.y) * scaleY / step) * step));
+
+		Rectangle.__pool.release(shown);
+
+		var x = __renderBounds.x + left / scaleX;
+		var y = __renderBounds.y + top / scaleY;
+		var shownWidth = (right - left) / scaleX;
+		var shownHeight = (bottom - top) / scaleY;
+
+		__wholeBounds = __renderBounds;
+		if (__shownBounds == null) __shownBounds = new Rectangle();
+
+		if (before == null
+			|| __shownBounds.x != x
+			|| __shownBounds.y != y
+			|| __shownBounds.width != shownWidth
+			|| __shownBounds.height != shownHeight)
+		{
+			__shownBounds.setTo(x, y, shownWidth, shownHeight);
+			__dirty = true;
+		}
+
+		__renderBounds = __shownBounds;
 	}
 
 	// A copy, as the program may go on with the matrix. What is not a number in it counts as 0, as in Flash: with it,
