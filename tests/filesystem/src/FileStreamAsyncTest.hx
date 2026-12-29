@@ -152,6 +152,52 @@ class FileStreamAsyncTest extends Test
 		stream.close();
 	}
 
+	#if !flash
+	@:timeout(60000)
+	public function test_read_locked(async:Async):Void
+	{
+		// The file can be opened but not read. It looked like an empty one
+		if (File.separator != "\\")
+		{
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		create(5);
+		var script = "$f = [IO.File]::Open('" + file.nativePath + "', 'Open', 'ReadWrite', 'ReadWrite'); $f.Lock(0, 5); 'locked'; [Console]::ReadLine()";
+		var other = new sys.io.Process("powershell", ["-NoProfile", "-Command", script]);
+		Assert.equals("locked", other.stdout.readLine());
+		stream.openAsync(file, FileMode.READ);
+
+		when(function() return events.length > 0, function()
+		{
+			Assert.equals("ioError 2038", events.join(","));
+			var copy = directory.resolvePath("copy.bin");
+			var ids = [];
+			for (work in [function() file.copyTo(copy), function() file.moveTo(copy, true)])
+			{
+				try
+				{
+					work();
+				}
+				catch (e:IOError)
+				{
+					ids.push(e.errorID);
+				}
+			}
+			Assert.equals("2038,2038", ids.join(","));
+			Assert.isTrue(file.exists);
+			Assert.isFalse(copy.exists);
+			other.stdin.writeString("\n");
+			other.stdin.close();
+			other.exitCode();
+			other.close();
+			async.done();
+		});
+	}
+	#end
+
 	@:timeout(60000)
 	public function test_read(async:Async):Void
 	{

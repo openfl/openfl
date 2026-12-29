@@ -1564,6 +1564,9 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		}
 		catch (e:Eof)
 		{
+			// Haxe has the same error for one that can't be read any more
+			if (!input.eof()) throw e;
+
 			// the file has become shorter
 			size = start + count;
 		}

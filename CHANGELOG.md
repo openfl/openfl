@@ -215,6 +215,7 @@ Changelog
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
+- Fixed `FileStream` taking an error while a file is read for the end of the file. `openAsync()` dispatches `IOErrorEvent.IO_ERROR`, and `copyTo()` and `moveTo()` on `File` throw an `IOError`.
 - Changed the errors of `File` and `FileStream` to have the classes and the `errorID` values of AIR, like `IOError` with `3003` for a missing file. Previously, many were an `Error` without a number.
 - Changed `clone()` on `File` to no longer copy the event listeners and the `data` of the original, like in AIR.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.

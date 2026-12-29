@@ -2191,10 +2191,11 @@ class File extends FileReference
 	}
 
 	/**
-		Copies to a file that isn't there yet, and leaves none that isn't whole.
+		Copies what is in the file, and leaves no new one that isn't whole.
 	**/
 	@:noCompletion private function __writeCopy(path:String, newPath:String):Void
 	{
+		var isNew = !FileSystem.exists(newPath);
 		var input = HaxeFile.read(path, true);
 		var output = null;
 
@@ -2215,6 +2216,8 @@ class File extends FileReference
 				}
 				catch (e:Eof)
 				{
+					// Haxe has the same error for the end of a file and for one that can't be read
+					if (!input.eof()) throw e;
 					break;
 				}
 
@@ -2224,9 +2227,11 @@ class File extends FileReference
 
 			// a full drive may tell it only here
 			output.flush();
+			output.close();
 
-			// Haxe has the same error for the end of a file and for one that can't be read
-			if (length < __getFileSize(path)) throw __createError(2038);
+			// and not each version of hxcpp tells it at all
+			var size = __getFileSize(newPath);
+			if (size >= 0 && length < 0x7FFFFFFF && length != size) throw __createError(2038);
 		}
 		catch (e:Dynamic)
 		{
@@ -2234,14 +2239,18 @@ class File extends FileReference
 
 			if (output != null)
 			{
-				output.close();
-				FileSystem.deleteFile(newPath);
+				try
+				{
+					output.close();
+				}
+				catch (e:Dynamic) {}
+
+				if (isNew) FileSystem.deleteFile(newPath);
 			}
 
 			throw e;
 		}
 
-		output.close();
 		input.close();
 	}
 
