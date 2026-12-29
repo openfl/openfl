@@ -83,6 +83,9 @@ class AGALConverter
 				if (sr.d != 0)
 				{
 					usage[sr.o] = RegisterUsage.VECTOR_4_ARRAY;
+
+					// The index is a vector
+					if (sr.itype == RegisterType.CONSTANT && !usage.exists(sr.n)) usage[sr.n] = RegisterUsage.VECTOR_4;
 				}
 				else if (sr == sr2 && opcode >= 0x17 && opcode <= 0x19) // m33, m44, m34
 				{

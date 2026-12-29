@@ -196,6 +196,29 @@ class AGALConverterTest extends Test
 	#if flash
 	@Ignored
 	#end
+	public function test_convertToGLSL_constantAsIndexAndMatrix()
+	{
+		#if !flash
+		for (source in ["mov vt0, vc[vc0.x+4]\nm44 op, va0, vc0\nmov v0, vt0", "m44 op, va0, vc0\nmov vt0, vc[vc0.x+4]\nmov v0, vt0"])
+		{
+			var glsl = convertVertex(source);
+			var uniforms = getUniforms(glsl);
+			uniforms.sort(Reflect.compare);
+			Assert.same(["vec4 vc0", "vec4 vc1", "vec4 vc2", "vec4 vc3", "vec4 vc4[128]"], uniforms);
+			Assert.isTrue(getLines(glsl).indexOf("gl_Position = vec4(dot(va0,vc0), dot(va0,vc1), dot(va0,vc2), dot(va0,vc3))") > -1);
+			Assert.isTrue(getLines(glsl).indexOf("vt0 = vc4[ int(vc0.x) +0]") > -1);
+		}
+
+		// one that is the index alone has nothing to do with the matrix
+		var uniforms = getUniforms(convertVertex("mov vt0, vc[vc9.x+4]\nm44 op, va0, vc0\nmov v0, vt0"));
+		uniforms.sort(Reflect.compare);
+		Assert.same(["mat4 vc0", "vec4 vc4[128]", "vec4 vc9"], uniforms);
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
 	public function test_convertToGLSL_wrap()
 	{
 		#if !flash
