@@ -317,13 +317,12 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 	**/
 	public function setTiles(group:TileContainer):Void
 	{
-		for (tile in __group.__tiles)
-		{
-			removeTile(tile);
-		}
+		removeTiles();
 
 		for (tile in group.__tiles)
 		{
+			// The container keeps its list, so that it may be changed and set again
+			if (tile.parent == group) tile.parent = null;
 			addTile(tile);
 		}
 	}

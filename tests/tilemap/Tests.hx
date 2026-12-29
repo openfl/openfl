@@ -6,6 +6,7 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		runner.addCase(new TileContainerTest());
 		runner.addCase(new TilemapTest());
 		runner.addCase(new TilesetTest());
 		runner.addCase(new TileTest());

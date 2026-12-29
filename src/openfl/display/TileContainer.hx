@@ -59,6 +59,10 @@ class TileContainer extends Tile implements ITileContainer
 			__tiles.remove(tile);
 			__length--;
 		}
+		else if (tile.parent != null)
+		{
+			tile.parent.removeTile(tile);
+		}
 
 		__tiles[numTiles] = tile;
 		tile.parent = this;
@@ -94,6 +98,10 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			__tiles.remove(tile);
 			__length--;
+		}
+		else if (tile.parent != null)
+		{
+			tile.parent.removeTile(tile);
 		}
 
 		__tiles.insert(index, tile);
@@ -217,10 +225,10 @@ class TileContainer extends Tile implements ITileContainer
 	**/
 	public function removeTile(tile:Tile):Tile
 	{
-		if (tile != null && tile.parent == this)
+		if (tile != null && __tiles.remove(tile))
 		{
-			tile.parent = null;
-			__tiles.remove(tile);
+			// The tiles of setTiles() on Tilemap stay in this list, but have the tilemap as their parent
+			if (tile.parent == this) tile.parent = null;
 			__length--;
 			__setRenderDirty();
 		}
@@ -260,7 +268,7 @@ class TileContainer extends Tile implements ITileContainer
 		var removed = __tiles.splice(beginIndex, endIndex - beginIndex + 1);
 		for (tile in removed)
 		{
-			tile.parent = null;
+			if (tile.parent == this) tile.parent = null;
 		}
 		__length = __tiles.length;
 
