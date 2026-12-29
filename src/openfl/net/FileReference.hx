@@ -1490,16 +1490,8 @@ class FileReference extends EventDispatcher
 		}
 
 		// The request may change after the call, so what it says now is copied
-		var uploadRequest = new URLRequest(request.url);
-		uploadRequest.authenticate = request.authenticate;
-		uploadRequest.contentType = request.contentType;
-		uploadRequest.followRedirects = request.followRedirects;
-		@:privateAccess uploadRequest.__idleTimeout = request.__idleTimeout;
-		uploadRequest.manageCookies = request.manageCookies;
+		var uploadRequest = __copyRequest(request);
 		uploadRequest.method = request.method.toUpperCase();
-		uploadRequest.requestHeaders = request.requestHeaders != null ? request.requestHeaders.copy() : [];
-		uploadRequest.userAgent = request.userAgent;
-		uploadRequest.withCredentials = request.withCredentials;
 		__addDefaultHeader(uploadRequest, "Accept", "text/*");
 		__addDefaultHeader(uploadRequest, "Cache-Control", "no-cache");
 
@@ -1524,6 +1516,21 @@ class FileReference extends EventDispatcher
 			if (header.name != null && header.name.toLowerCase() == name.toLowerCase()) return;
 		}
 		request.requestHeaders.push(new URLRequestHeader(name, value));
+	}
+
+	@:noCompletion private static function __copyRequest(request:URLRequest):URLRequest
+	{
+		var copy = new URLRequest(request.url);
+		copy.authenticate = request.authenticate;
+		copy.contentType = request.contentType;
+		copy.followRedirects = request.followRedirects;
+		@:privateAccess copy.__idleTimeout = request.__idleTimeout;
+		copy.manageCookies = request.manageCookies;
+		copy.method = request.method;
+		copy.requestHeaders = request.requestHeaders != null ? request.requestHeaders.copy() : [];
+		copy.userAgent = request.userAgent;
+		copy.withCredentials = request.withCredentials;
+		return copy;
 	}
 
 	@:noCompletion private function __createUploadLoader():URLLoader
@@ -1690,58 +1697,53 @@ class FileReference extends EventDispatcher
 
 	private function __uploadFileBytes(urlLoader:URLLoader, request:URLRequest, uploadDataFieldName:String, fileBytes:ByteArray):Void
 	{
-		var hasUrlVars = Type.typeof(request.data) == Type.ValueType.TObject;
-		if (hasUrlVars && request.method == URLRequestMethod.GET)
-		{
-			var getVariables = "";
-			var fields = Reflect.fields(request.data);
-			var startsWith = (request.url.lastIndexOf("?") == -1) ? "?" : "&";
-			for (field in fields)
-			{
-				var value = Reflect.field(request.data, field);
-				getVariables += (getVariables.length == 0) ? startsWith : "&";
-				getVariables += field + "=" + value;
-			}
-			request.url += getVariables;
-		}
+		// The request stays as it is, but for its method, as in Flash
+		var uploadRequest = __copyRequest(request);
+		uploadRequest.url = @:privateAccess URLLoader.__getAddress(request);
+
 		var boundary = "----------KM7GI3GI3ae0GI3ae0cH2KM7Ef1cH2";
 
 		var requestData = new ByteArray();
-		if (hasUrlVars && request.method == URLRequestMethod.POST)
+		var writeField = function(name:String, value:String):Void
 		{
-			var fields = Reflect.fields(request.data);
-			for (field in fields)
+			requestData.writeUTFBytes("--" + boundary + "\r\n");
+			requestData.writeUTFBytes("Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n");
+			requestData.writeUTFBytes(value + "\r\n");
+		};
+		writeField("Filename", name);
+		if (request.method == URLRequestMethod.POST)
+		{
+			var variables:Dynamic = (request.data is String) ? new URLVariables(request.data) : request.data;
+			if (Type.typeof(variables) == Type.ValueType.TObject)
 			{
-				var value = Reflect.field(request.data, field);
-				requestData.writeUTFBytes("--" + boundary + "\r\n");
-				requestData.writeUTFBytes("Content-Disposition: form-data; name=\"" + field + "\"\r\n\r\n");
-				requestData.writeUTFBytes(Std.string(value));
-				requestData.writeUTFBytes("\r\n");
+				for (field in Reflect.fields(variables))
+				{
+					var value:Dynamic = Reflect.field(variables, field);
+					var values:Array<Dynamic> = (value is Array) ? value : [value];
+					for (value in values)
+					{
+						writeField(field, Std.string(value));
+					}
+				}
 			}
 		}
-		requestData.writeUTFBytes("--" + boundary + "\r\n");
-		requestData.writeUTFBytes("Content-Disposition: form-data; name=\"Filename\"\r\n\r\n");
-		requestData.writeUTFBytes(name);
-		requestData.writeUTFBytes("\r\n");
 		requestData.writeUTFBytes("--" + boundary + "\r\n");
 		requestData.writeUTFBytes("Content-Disposition: form-data; name=\"" + uploadDataFieldName + "\"; ");
 		requestData.writeUTFBytes("filename=\"" + name + "\"\r\n");
 		requestData.writeUTFBytes("Content-Type: application/octet-stream\r\n\r\n");
 		requestData.writeBytes(fileBytes);
 		requestData.writeUTFBytes("\r\n");
-		requestData.writeUTFBytes("--" + boundary + "\r\n");
-		requestData.writeUTFBytes("Content-Disposition: form-data; name=\"Upload\"\r\n\r\n");
-		requestData.writeUTFBytes("Submit Query");
-		requestData.writeUTFBytes("\r\n");
+		writeField("Upload", "Submit Query");
 		requestData.writeUTFBytes("--" + boundary + "--\r\n");
-		request.data = requestData;
 
 		request.method = URLRequestMethod.POST;
-		request.contentType = "multipart/form-data; boundary=" + boundary;
-		request.requestHeaders = [
-			new URLRequestHeader("Accept", "text/*"),
-			new URLRequestHeader("Cache-Control", "no-cache")
-		];
+		uploadRequest.data = requestData;
+		uploadRequest.method = URLRequestMethod.POST;
+		uploadRequest.contentType = "multipart/form-data; boundary=" + boundary;
+		uploadRequest.requestHeaders = uploadRequest.requestHeaders.filter(function(header) return header.name == null
+			|| header.name.toLowerCase() != "content-type");
+		__addDefaultHeader(uploadRequest, "Accept", "text/*");
+		__addDefaultHeader(uploadRequest, "Cache-Control", "no-cache");
 
 		urlLoader.dataFormat = BINARY;
 		urlLoader.addEventListener(Event.OPEN, urlLoader_onOpen);
@@ -1750,7 +1752,7 @@ class FileReference extends EventDispatcher
 		urlLoader.addEventListener(HTTPStatusEvent.HTTP_STATUS, urlLoader_upload_onHttpStatus);
 		urlLoader.addEventListener(ProgressEvent.PROGRESS, urlLoader_onProgress);
 		urlLoader.addEventListener(IOErrorEvent.IO_ERROR, urlLoader_onIOError);
-		urlLoader.load(request);
+		urlLoader.load(uploadRequest);
 	}
 
 	// Event Handlers

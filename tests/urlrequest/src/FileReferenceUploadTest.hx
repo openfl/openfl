@@ -13,6 +13,7 @@ import openfl.net.URLRequest;
 import openfl.net.URLRequestDefaults;
 import openfl.net.URLRequestHeader;
 import openfl.net.URLRequestMethod;
+import openfl.net.URLVariables;
 import openfl.utils.ByteArray;
 import utest.Assert;
 import utest.Async;
@@ -514,6 +515,87 @@ class FileReferenceUploadTest extends Test
 		}, 100);
 	}
 	#end
+
+	@:timeout(60000)
+	public function test_upload_getVariables(async:Async):Void
+	{
+		if (!start(async)) return;
+		server.answer("200 OK", "the answer");
+		var data:Dynamic = new URLVariables();
+		Reflect.setField(data, "a b&", ["c d&", "\u00e4+%"]);
+		var request = new URLRequest(server.url);
+		request.data = data;
+		request.requestHeaders = [new URLRequestHeader("X-Mine", "1")];
+		watch(createFile(TEXT)).upload(request);
+		wait(function() return has("complete"), async, function()
+		{
+			Assert.equals("POST /upload?a%20b%26=c%20d%26&a%20b%26=%C3%A4%2B%25", server.requests.join(","));
+			// The request belongs to the caller, who may use it again. Only its method changes
+			Assert.equals(server.url, request.url);
+			Assert.equals("POST", request.method);
+			Assert.isNull(request.contentType);
+			Assert.equals(1, request.requestHeaders.length);
+			Assert.isTrue(request.data == data);
+		});
+	}
+
+	// The name of each part of the body, and what it holds
+	private function parts():String
+	{
+		var boundary = server.body.substr(0, server.body.indexOf("\r\n"));
+		var result = [];
+		for (part in server.body.split(boundary))
+		{
+			var start = part.indexOf("name=\"");
+			if (start == -1) continue;
+			start += 6;
+			var name = part.substring(start, part.indexOf("\"", start));
+			var value = StringTools.trim(part.substr(part.indexOf("\r\n\r\n")));
+			result.push(name == "Filename" ? name : name + "=" + value);
+		}
+		return result.join(",");
+	}
+
+	@:timeout(60000)
+	public function test_upload_postVariables(async:Async):Void
+	{
+		if (!start(async)) return;
+		server.answer("200 OK", "the answer");
+		var data:Dynamic = new URLVariables();
+		Reflect.setField(data, "a b&", ["c d&", 2]);
+		var request = new URLRequest(server.url);
+		request.data = data;
+		request.method = URLRequestMethod.POST;
+		request.contentType = "text/own";
+		request.requestHeaders = [new URLRequestHeader("X-Mine", "1"), new URLRequestHeader("Accept", "text/plain")];
+		watch(createFile(TEXT)).upload(request);
+		wait(function() return has("complete"), async, function()
+		{
+			Assert.equals("POST /upload", server.requests.join(","));
+			Assert.equals("Filename,a b&=c d&,a b&=2,Filedata=" + TEXT + ",Upload=Submit Query", parts());
+			Assert.equals("1", server.headers.get("x-mine"));
+			Assert.equals("text/plain", server.headers.get("accept"));
+			Assert.equals("no-cache", server.headers.get("cache-control"));
+			Assert.isTrue(StringTools.startsWith(server.headers.get("content-type"), "multipart/form-data; boundary="));
+			Assert.equals("text/own", request.contentType);
+			Assert.equals(2, request.requestHeaders.length);
+		});
+	}
+
+	@:timeout(60000)
+	public function test_upload_postText(async:Async):Void
+	{
+		if (!start(async)) return;
+		server.answer("200 OK", "the answer");
+		var request = new URLRequest(server.url);
+		request.data = "a=b c&d=e";
+		request.method = URLRequestMethod.POST;
+		watch(createFile(TEXT)).upload(request);
+		wait(function() return has("complete"), async, function()
+		{
+			Assert.equals("Filename,a=b c,d=e,Filedata=" + TEXT + ",Upload=Submit Query", parts());
+		});
+	}
 
 	@:timeout(60000)
 	public function test_upload_emptyAnswer(async:Async):Void
