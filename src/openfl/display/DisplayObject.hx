@@ -1428,11 +1428,30 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function getRect(targetCoordinateSpace:DisplayObject):Rectangle
 	{
+		// getBounds() may be a program's own, which can throw, or ask for the rect of something else
+		var withoutLines = Graphics.__withoutLines;
 		Graphics.__withoutLines = true;
-		var rect = getBounds(targetCoordinateSpace);
-		Graphics.__withoutLines = false;
 
-		return rect;
+		try
+		{
+			var rect = getBounds(targetCoordinateSpace);
+			Graphics.__withoutLines = withoutLines;
+			return rect;
+		}
+		catch (e:Dynamic)
+		{
+			Graphics.__withoutLines = withoutLines;
+			#if cpp
+			cpp.Lib.rethrow(e);
+			#elseif neko
+			neko.Lib.rethrow(e);
+			#elseif js
+			js.Lib.rethrow();
+			#else
+			throw e;
+			#end
+			return null;
+		}
 	}
 
 	/**
