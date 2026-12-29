@@ -147,6 +147,27 @@ class GraphicsDrawTest extends Test
 		return bitmapData;
 	}
 
+	public function test_lineWithoutThickness()
+	{
+		function draw(thickness:Float):Array<Int>
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(6, 0x0000FF);
+			shape.graphics.lineStyle(thickness, 0);
+			shape.graphics.moveTo(2, 10);
+			shape.graphics.lineTo(18, 10);
+
+			var bitmapData = new BitmapData(20, 20, false, 0xFFFFFF);
+			bitmapData.draw(shape);
+			return [for (y in 7...13) bitmapData.getPixel(10, y)];
+		}
+
+		// a line that is not a number thick is none, also in place of the one before
+		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF], draw(Math.NaN));
+		// one below 0 is as thin as it can be
+		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0xFFFFFF, 0xFFFFFF], draw(-5));
+	}
+
 	public function test_alphaOfBitmapFills()
 	{
 		var white = new BitmapData(20, 20, false, 0xFFFFFF);

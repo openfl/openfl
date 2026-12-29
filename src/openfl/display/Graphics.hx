@@ -1588,6 +1588,12 @@ import js.html.CanvasRenderingContext2D;
 	public function lineStyle(thickness:Null<Float> = null, color:Int = 0, alpha:Float = 1, pixelHinting:Bool = false,
 			scaleMode:LineScaleMode = LineScaleMode.NORMAL, caps:CapsStyle = null, joints:JointStyle = null, miterLimit:Float = 3):Void
 	{
+		// In Flash, NaN stands for no line
+		if (thickness != null && Math.isNaN(thickness))
+		{
+			thickness = null;
+		}
+
 		if (caps == null)
 		{
 			caps = CapsStyle.ROUND;
