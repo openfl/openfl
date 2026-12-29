@@ -3437,6 +3437,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		var eventTarget = target;
 		var eventStack = stack;
 		var clickType:String = null;
+		var releasedOutside:InteractiveObject = null;
 		var supportsClickCount = false;
 
 		if (type != null)
@@ -3491,35 +3492,17 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 					{
 						MouseEvent.__buttonDown = false;
 
-						if (__mouseDownLeft == target)
+						var pressed = __mouseDownLeft;
+						__mouseDownLeft = null;
+
+						if (pressed == target)
 						{
 							clickType = MouseEvent.CLICK;
 						}
 						else
 						{
-							var event:MouseEvent = null;
-
-							#if openfl_pool_events
-							event = MouseEvent.__pool.get();
-							event.type = MouseEvent.RELEASE_OUTSIDE;
-							event.stageX = __mouseX;
-							event.stageY = __mouseY;
-							event.localX = __mouseX;
-							event.localY = __mouseY;
-							event.target = this;
-							event.clickCount = 0;
-							#else
-							event = MouseEvent.__create(MouseEvent.RELEASE_OUTSIDE, 1, 0, __mouseX, __mouseY, new Point(__mouseX, __mouseY), this);
-							#end
-
-							__mouseDownLeft.dispatchEvent(event);
-
-							#if openfl_pool_events
-							MouseEvent.__pool.release(event);
-							#end
+							releasedOutside = pressed;
 						}
-
-						__mouseDownLeft = null;
 					}
 					supportsClickCount = true;
 
@@ -3598,6 +3581,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			#if openfl_pool_events
 			MouseEvent.__pool.release(event);
 			#end
+		}
+
+		if (releasedOutside != null)
+		{
+			var releasedStack:Array<DisplayObject> = [];
+			releasedOutside.__getInteractive(releasedStack);
+			releasedStack.reverse();
+			__sendMouseEvent(MouseEvent.RELEASE_OUTSIDE, releasedOutside, releasedStack, null, targetPoint, button);
 		}
 
 		if (clickType != null)
@@ -3753,29 +3744,29 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			var lastStack:Array<DisplayObject> = [];
 			lastTarget.__getInteractive(lastStack);
 			lastStack.reverse();
-			__sendMouseOver(MouseEvent.MOUSE_OUT, lastTarget, lastStack, newObject, stagePoint, button);
+			__sendMouseEvent(MouseEvent.MOUSE_OUT, lastTarget, lastStack, newObject, stagePoint, button);
 		}
 
 		// These don't bubble. Flash tells the innermost object first
 		rolledOut.reverse();
 		for (item in rolledOut)
 		{
-			__sendMouseOver(MouseEvent.ROLL_OUT, cast item, null, newObject, stagePoint, button);
+			__sendMouseEvent(MouseEvent.ROLL_OUT, cast item, null, newObject, stagePoint, button);
 		}
 
 		rolledOver.reverse();
 		for (item in rolledOver)
 		{
-			__sendMouseOver(MouseEvent.ROLL_OVER, cast item, null, lastObject, stagePoint, button);
+			__sendMouseEvent(MouseEvent.ROLL_OVER, cast item, null, lastObject, stagePoint, button);
 		}
 
 		if (newObject != null)
 		{
-			__sendMouseOver(MouseEvent.MOUSE_OVER, target, stack, lastObject, stagePoint, button);
+			__sendMouseEvent(MouseEvent.MOUSE_OVER, target, stack, lastObject, stagePoint, button);
 		}
 	}
 
-	@:noCompletion private function __sendMouseOver(type:String, target:InteractiveObject, stack:Array<DisplayObject>, relatedObject:InteractiveObject,
+	@:noCompletion private function __sendMouseEvent(type:String, target:InteractiveObject, stack:Array<DisplayObject>, relatedObject:InteractiveObject,
 			stagePoint:Point, button:Int):Void
 	{
 		// Without a stack, only the listeners of the target hear of it

@@ -434,6 +434,54 @@ class MouseOverTest extends Test
 		return true;
 	}
 
+	public function test_releaseOutside():Void
+	{
+		if (skip()) return;
+
+		var heard = [];
+		var last:MouseEvent = null;
+		var types = [MouseEvent.MOUSE_UP, MouseEvent.RELEASE_OUTSIDE, MouseEvent.CLICK];
+		var object_onRelease = function(event:MouseEvent):Void
+		{
+			heard.push(event.type + " " + nameOf(event.currentTarget) + "<" + nameOf(event.target));
+			if (event.type == MouseEvent.RELEASE_OUTSIDE) last = event;
+		};
+		for (type in types)
+		{
+			for (object in watched) object.addEventListener(type, object_onRelease);
+		}
+
+		holder.x = 5;
+		move(X, Y);
+		#if (!flash && lime)
+		stage.window.onMouseDown.dispatch(X, Y, 0);
+		stage.window.onMouseMove.dispatch(200, 200);
+		stage.window.onMouseUp.dispatch(200, 200, 0);
+		#end
+
+		Assert.equals("mouseUp stage<stage,releaseOutside a<a,releaseOutside holder<a,releaseOutside root<a,releaseOutside stage<a", heard.join(","));
+		Assert.isFalse(last.buttonDown);
+		Assert.isNull(last.relatedObject);
+		Assert.equals(200.0, last.stageX);
+		Assert.equals(200.0, last.stageY);
+		Assert.equals(195.0, last.localX);
+		Assert.equals(200.0, last.localY);
+
+		// The Stage hears of it if it was pressed itself
+		heard = [];
+		#if (!flash && lime)
+		stage.window.onMouseDown.dispatch(200, 200, 0);
+		stage.window.onMouseMove.dispatch(X, Y);
+		stage.window.onMouseUp.dispatch(X, Y, 0);
+		#end
+		Assert.equals("mouseUp a<a,mouseUp holder<a,mouseUp root<a,mouseUp stage<a,releaseOutside stage<stage", heard.join(","));
+
+		for (type in types)
+		{
+			for (object in watched) object.removeEventListener(type, object_onRelease);
+		}
+	}
+
 	private function check(change:Void->Void, expected:Array<String>, ?pos:haxe.PosInfos):Void
 	{
 		if (skip()) return;
