@@ -4,13 +4,9 @@ package openfl.filters;
 import openfl.display.BitmapData;
 import openfl.display.DisplayObjectRenderer;
 import openfl.display.Shader;
-import openfl.geom.ColorTransform;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
-#if lime
-import lime._internal.graphics.ImageDataUtil; // TODO
 
-#end
 /**
 	The GlowFilter class lets you apply a glow effect to display objects. You
 	have several options for the style of the glow, including inner or outer
@@ -62,7 +58,6 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
 @:final class GlowFilter extends BitmapFilter
@@ -244,6 +239,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 		__updateSize();
 
+		__drawsObject = true;
 		__needSecondBitmapData = true;
 		__preserveObject = true;
 		__renderDirty = true;
@@ -256,21 +252,15 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
-		// TODO: Support knockout, inner
-
 		#if lime
-		var r = (__color >> 16) & 0xFF;
-		var g = (__color >> 8) & 0xFF;
-		var b = __color & 0xFF;
+		AlphaFilterRenderer.draw(bitmapData.image, sourceBitmapData.image, AlphaFilterRenderer.getRamp(__color, __alpha),
+			__inner ? AlphaFilterRenderer.INNER_GLOW : AlphaFilterRenderer.GLOW, __blurX, __blurY, __quality, __strength, 0, 0,
+			__inner ? AlphaFilterRenderer.INNER : AlphaFilterRenderer.OUTER, __knockout);
 
-		var finalImage = ImageDataUtil.gaussianBlur(bitmapData.image, sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(),
-			__blurX, __blurY, __quality, __strength #if (lime >= "8.4.0"), null, true #end);
-		// the color transform gives every pixel the filter's color: only the alpha had to be blurred
-		finalImage.colorTransform(finalImage.rect, new ColorTransform(0, 0, 0, __alpha, r, g, b, 0).__toLimeColorMatrix());
-
-		if (finalImage == bitmapData.image) return bitmapData;
-		#end
+		return bitmapData;
+		#else
 		return sourceBitmapData;
+		#end
 	}
 
 	@:noCompletion private override function __initShader(renderer:DisplayObjectRenderer, pass:Int, sourceBitmapData:BitmapData):Shader

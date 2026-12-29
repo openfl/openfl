@@ -16,6 +16,8 @@ import openfl.errors.EOFError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
 import openfl.filters.BitmapFilter;
+import openfl.filters.BlurFilter;
+import openfl.filters.DisplacementMapFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -132,6 +134,8 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display.SimpleButton)
 @:access(openfl.display.Stage)
 @:access(openfl.filters.BitmapFilter)
+@:access(openfl.filters.BlurFilter)
+@:access(openfl.filters.DisplacementMapFilter)
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Point)
@@ -378,7 +382,7 @@ class BitmapData implements IBitmapDrawable
 			throw new TypeError("Error #2007: Parameter filterObject must be non-null.", 2007);
 		}
 
-		if (sourceBitmapData != this || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
+		if (sourceBitmapData != this || (filter is BlurFilter) || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
 		{
 			__applyFilterTo(sourceBitmapData, sourceRect, destPoint, filter);
 			return;
@@ -387,7 +391,7 @@ class BitmapData implements IBitmapDrawable
 		// TODO: Ways to optimize this?
 
 		var needSecondBitmapData = filter.__needSecondBitmapData;
-		var needCopyOfOriginal = filter.__preserveObject;
+		var needCopyOfOriginal = filter.__preserveObject && !filter.__drawsObject;
 
 		var bitmapData2:BitmapData = null;
 		var bitmapData3:BitmapData = null;
@@ -406,14 +410,14 @@ class BitmapData implements IBitmapDrawable
 			bitmapData3 = new BitmapData(width, height, true, 0);
 		}
 
-		if (filter.__preserveObject)
+		if (needCopyOfOriginal)
 		{
 			bitmapData3.copyPixels(this, rect, destPoint);
 		}
 
 		var lastBitmap = filter.__applyFilter(bitmapData2, this, sourceRect, destPoint);
 
-		if (filter.__preserveObject)
+		if (needCopyOfOriginal)
 		{
 			lastBitmap.draw(bitmapData3, null, null);
 		}
@@ -437,7 +441,23 @@ class BitmapData implements IBitmapDrawable
 		var y = Math.floor(sourceRect.y);
 		var sourceWidth = Math.ceil(sourceRect.right) - x;
 		var sourceHeight = Math.ceil(sourceRect.bottom) - y;
+
+		if ((filter is BlurFilter))
+		{
+			if (sourceWidth < 0 || sourceHeight < 0) return;
+			var blur:BlurFilter = cast filter;
+			blur.__applyTo(this, sourceBitmapData, x, y, sourceWidth, sourceHeight, Std.int(destPoint.x), Std.int(destPoint.y));
+			return;
+		}
+
 		if (sourceWidth <= 0 || sourceHeight <= 0) return;
+
+		if ((filter is DisplacementMapFilter))
+		{
+			var displacement:DisplacementMapFilter = cast filter;
+			displacement.__applyTo(this, sourceBitmapData, x, y, sourceWidth, sourceHeight, Std.int(destPoint.x), Std.int(destPoint.y));
+			return;
+		}
 
 		// what lies around the rect counts for the filter too
 		var left = filter.__leftExtension;
@@ -448,8 +468,10 @@ class BitmapData implements IBitmapDrawable
 		var inside = new Rectangle(x - left, y - top, part.width, part.height).intersection(sourceBitmapData.rect);
 		part.copyPixels(sourceBitmapData, inside, new Point(inside.x - x + left, inside.y - y + top));
 
-		var original = filter.__preserveObject ? part.clone() : null;
+		var original = filter.__preserveObject && !filter.__drawsObject ? part.clone() : null;
+		filter.__filledRect = new Rectangle(inside.x - x + left, inside.y - y + top, inside.width, inside.height);
 		var result = filter.__applyFilter(new BitmapData(part.width, part.height, true, 0), part, part.rect, new Point());
+		filter.__filledRect = null;
 
 		// a filter that only has a shader
 		if (result == part) return;
