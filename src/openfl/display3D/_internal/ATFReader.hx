@@ -131,7 +131,8 @@ class ATFReader
 				{
 					var blockLength = (version == 0) ? __readUInt24(data) : __readUInt32(data);
 
-					if ((data.position + blockLength) > data.length)
+					// The sum with the position could be too big for an Int
+					if (blockLength > data.length - data.position)
 					{
 						throw new IllegalOperationError("Block length exceeds ATF file length");
 					}
