@@ -587,8 +587,8 @@ class DisplayObjectRenderer extends EventDispatcher
 				filterWidth = rect.width > 0 ? Math.ceil((rect.width + 1) * pixelRatio) : 0;
 				filterHeight = rect.height > 0 ? Math.ceil((rect.height + 1) * pixelRatio) : 0;
 
-				offsetX = rect.x > 0 ? Math.ceil(rect.x) : Math.floor(rect.x);
-				offsetY = rect.y > 0 ? Math.ceil(rect.y) : Math.floor(rect.y);
+				offsetX = Math.floor(rect.x);
+				offsetY = Math.floor(rect.y);
 
 				// A shader is given the size of the whole texture, which has to be the size of what is drawn then
 				if (hasShaderFilter
