@@ -965,6 +965,25 @@ class BitmapDataTest extends Test
 		Assert.notNull(exists);
 	}
 
+	public function test_copyPixels_alphaPoint()
+	{
+		// The fraction of the point is cut in AIR 32, while the corner of the rect is rounded
+		var source = new BitmapData(6, 1, true, 0xFFFF0000);
+		var alpha = new BitmapData(6, 1, true, 0);
+		for (i in 0...6) alpha.setPixel32(i, 0, (0x20 * (i + 1)) << 24);
+
+		for (item in [[0.4, 0], [0.5, 0], [0.6, 0], [1.4, 1], [1.5, 1], [1.6, 1], [-0.6, 0]])
+		{
+			var bitmapData = new BitmapData(6, 1, true, 0);
+			bitmapData.copyPixels(source, new Rectangle(0, 0, 2, 1), new Point(), alpha, new Point(item[0], 0));
+			for (x in 0...2)
+			{
+				var expected = 0x20 * (x + 1 + Std.int(item[1]));
+				Assert.isTrue(Math.abs((bitmapData.getPixel32(x, 0) >>> 24) - expected) <= 1, "for " + item[0] + " at " + x);
+			}
+		}
+	}
+
 	public function test_fillRect()
 	{
 		var bitmapData = new BitmapData(100, 100);

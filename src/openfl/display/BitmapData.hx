@@ -880,8 +880,9 @@ class BitmapData implements IBitmapDrawable
 		#if lime
 		if (alphaPoint != null)
 		{
-			__tempVector.x = alphaPoint.x;
-			__tempVector.y = alphaPoint.y;
+			// Flash cuts the fraction, as it does with that of destPoint
+			__tempVector.x = Std.int(alphaPoint.x);
+			__tempVector.y = Std.int(alphaPoint.y);
 		}
 
 		image.copyPixels(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(),
