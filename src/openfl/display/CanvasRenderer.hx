@@ -11,6 +11,7 @@ import openfl.display._internal.CanvasTextField;
 import openfl.display._internal.CanvasTilemap;
 import openfl.display._internal.CanvasVideo;
 import openfl.display._internal.Plane3D;
+import openfl.display._internal.SoftwareBlendMode;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 #if lime
@@ -252,6 +253,16 @@ class CanvasRenderer extends DisplayObjectRenderer
 	{
 		if (object == null) return;
 
+		__renderWithBlendMode(object);
+	}
+
+	@:noCompletion private override function __renderBlended(displayObject:DisplayObject):Bool
+	{
+		return SoftwareBlendMode.render(displayObject, this);
+	}
+
+	@:noCompletion private override function __renderDrawableObject(object:IBitmapDrawable):Void
+	{
 		switch (object.__drawableType)
 		{
 			case BITMAP_DATA:
@@ -381,11 +392,15 @@ class CanvasRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __setBlendMode(value:BlendMode):Void
 	{
-		if (__overrideBlendMode != null) value = __overrideBlendMode;
+		if (value == null || value == NORMAL) value = __containerBlendMode;
+		if (value == null) value = NORMAL;
 		if (__blendMode == value) return;
 
 		__blendMode = value;
 		__setBlendModeContext(context, value);
+
+		// A tile, as objects are left out before. This draws nothing over what is opaque.
+		if (value == ERASE && __isOpaque()) context.globalCompositeOperation = "destination-over";
 	}
 
 	@SuppressWarnings("checkstyle:Dynamic")
@@ -396,30 +411,17 @@ class CanvasRenderer extends DisplayObjectRenderer
 			case ADD:
 				context.globalCompositeOperation = "lighter";
 
-			// case ALPHA:
-
-			// 	context.globalCompositeOperation = "";
-
 			case DARKEN:
 				context.globalCompositeOperation = "darken";
 
 			case DIFFERENCE:
 				context.globalCompositeOperation = "difference";
 
-			// case ERASE:
-
-			// context.globalCompositeOperation = "";
+			case ERASE:
+				context.globalCompositeOperation = "destination-out";
 
 			case HARDLIGHT:
 				context.globalCompositeOperation = "hard-light";
-
-			// case INVERT:
-
-			// context.globalCompositeOperation = "";
-
-			// case LAYER:
-
-			// 	context.globalCompositeOperation = "source-over";
 
 			case LIGHTEN:
 				context.globalCompositeOperation = "lighten";
@@ -433,14 +435,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 			case SCREEN:
 				context.globalCompositeOperation = "screen";
 
-			// case SHADER:
-
-			// context.globalCompositeOperation = "";
-
-			// case SUBTRACT:
-
-			// context.globalCompositeOperation = "";
-
+			// Objects with ALPHA, INVERT or SUBTRACT are drawn by SoftwareBlendMode
 			default:
 				context.globalCompositeOperation = "source-over";
 		}

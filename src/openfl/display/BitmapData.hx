@@ -1041,6 +1041,23 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (source == null) return;
 
+		if (blendMode == null || blendMode == SHADER) blendMode = NORMAL;
+
+		if (blendMode != NORMAL)
+		{
+			DisplayObject.__hasBlendModes = true;
+
+			if (source.__drawableType == BITMAP_DATA)
+			{
+				// As in Flash, these do nothing with a BitmapData, but they do with a Bitmap of it
+				if (blendMode == ALPHA || blendMode == ERASE) return;
+
+				var bitmapData:BitmapData = cast source;
+				if (bitmapData == this) bitmapData = clone();
+				source = new Bitmap(bitmapData, null, smoothing);
+			}
+		}
+
 		var wasVisible = true;
 		var sourceAsDisplayObject:DisplayObject = null;
 		if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (source, DisplayObject))
@@ -1077,6 +1094,8 @@ class BitmapData implements IBitmapDrawable
 			// Its color transform and alpha, and those of its parents, do not apply either.
 			__setColorTransformToDraw(source, colorTransform);
 			__updateTransformsInOwnSpace(sourceAsDisplayObject);
+			// Nor does its blend mode
+			sourceAsDisplayObject.__worldBlendMode = blendMode;
 			transform.identity();
 		}
 		else
@@ -1124,8 +1143,8 @@ class BitmapData implements IBitmapDrawable
 			var renderer = new OpenGLRenderer(context3D, this);
 			renderer.__allowSmoothing = smoothing;
 			renderer.__pixelRatio = #if openfl_disable_hdpi 1 #else context3D.__stage.window.scale #end;
-			renderer.__overrideBlendMode = blendMode;
 			renderer.__cacheBitmapsAtDrawScale = true;
+			renderer.__drawnSource = source;
 
 			renderer.__worldTransform = transform;
 
@@ -1163,8 +1182,8 @@ class BitmapData implements IBitmapDrawable
 			#end
 
 			renderer.__allowSmoothing = smoothing;
-			renderer.__overrideBlendMode = blendMode;
 			renderer.__cacheBitmapsAtDrawScale = true;
+			renderer.__drawnSource = source;
 
 			renderer.__worldTransform = transform;
 
