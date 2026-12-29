@@ -249,7 +249,8 @@ import lime.math.RGBA;
 		}
 
 		__values = [for (i in 0...20) i < value.length ? value[i] : 0];
-		return __matrix = value;
+		__matrix = value.copy();
+		return value;
 	}
 }
 

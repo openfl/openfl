@@ -558,7 +558,7 @@ private class BevelShader extends BitmapFilterShader
 		uShadowColor.value = [0, 0, 0, 0];
 		uBevelType.value = [0.0];
 		uKnockout.value = [false];
-		uStrength.value = [1];
+		uStrength.value = [0];
 		#end
 	}
 

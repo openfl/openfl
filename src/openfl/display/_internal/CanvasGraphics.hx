@@ -2765,6 +2765,7 @@ class CanvasGraphics
 			}
 
 			data.destroy();
+			GraphicsTint.release();
 
 			if (graphics.__bitmap == null)
 			{

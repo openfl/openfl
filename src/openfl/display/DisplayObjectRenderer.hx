@@ -198,7 +198,8 @@ class DisplayObjectRenderer extends EventDispatcher
 				return value;
 
 			case TEXT_FIELD:
-				return value == true ? true : false;
+				// Its text is drawn in software in any case, but filters are much faster with shaders
+				return value == true || displayObject.__filters != null;
 
 			case TILEMAP:
 				return true;
@@ -418,7 +419,7 @@ class DisplayObjectRenderer extends EventDispatcher
 			|| tilemapIn3D
 			|| (renderer.__type != OPENGL
 				&& !colorTransform.__isDefault(false)
-				&& !GraphicsTint.isSupported(displayObject) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
+				&& (renderer.__type == DOM || !GraphicsTint.isSupported(displayObject)) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
 					|| (renderer.__type == OPENGL && displayObject.scale9Grid != null) #end))
 		{
 			var rect:Rectangle = null;
@@ -923,6 +924,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						for (filter in displayObject.__filters)
 						{
 							filter.__filledRect = area;
+							filter.__pixelRatio = pixelRatio;
 
 							if (filter.__preserveObject)
 							{
@@ -943,6 +945,7 @@ class DisplayObjectRenderer extends EventDispatcher
 							}
 
 							filter.__filledRect = null;
+							filter.__pixelRatio = 1;
 							__extendFilterArea(area, filter, pixelRatio);
 							filter.__renderDirty = false;
 						}
@@ -1064,8 +1067,10 @@ class DisplayObjectRenderer extends EventDispatcher
 							}
 
 							filter.__filledRect = area;
+							filter.__pixelRatio = pixelRatio;
 							lastBitmap = filter.__applyFilter(bitmap2, bitmap, bitmap.rect, destPoint);
 							filter.__filledRect = null;
+							filter.__pixelRatio = 1;
 							__extendFilterArea(area, filter, pixelRatio);
 
 							if (filter.__preserveObject && !filter.__drawsObject)

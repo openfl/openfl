@@ -3,6 +3,9 @@ package openfl.filters;
 #if !flash
 import haxe.io.Bytes;
 #if lime
+#if (js && html5)
+import lime._internal.graphics.ImageCanvasUtil;
+#end
 import lime.graphics.Image;
 #end
 
@@ -67,6 +70,12 @@ import lime.graphics.Image;
 	{
 		blurX = getSize(blurX);
 		blurY = getSize(blurY);
+
+		#if (js && html5)
+		// An image that was shown is a canvas, which hides what is written into its data
+		ImageCanvasUtil.convertToData(source);
+		ImageCanvasUtil.convertToData(target);
+		#end
 
 		var width = source.width;
 		var height = source.height;
