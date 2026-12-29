@@ -73,7 +73,8 @@ class SimpleButtonTest extends Test
 		Lib.current.stage.removeChild(button);
 		return hitTest;
 		#else
-		return button.__hitTest(x, y, shapeFlag, objects, false, button);
+		if (objects != null) button.__hitTest(x, y, true, objects, false, button);
+		return button.__hitTestPoint(x, y, shapeFlag);
 		#end
 	}
 

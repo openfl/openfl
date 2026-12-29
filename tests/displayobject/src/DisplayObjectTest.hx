@@ -310,16 +310,6 @@ class DisplayObjectTest extends Test
 		Assert.isFalse(other.hitTestObject(shape));
 	}
 
-	public function test_hitTestPoint()
-	{
-		// TODO: Confirm functionality
-
-		var sprite = new Sprite();
-		var exists = sprite.hitTestPoint;
-
-		Assert.notNull(exists);
-	}
-
 	public function test_localToGlobal()
 	{
 		var sprite = new Sprite();

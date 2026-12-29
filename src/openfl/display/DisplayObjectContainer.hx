@@ -837,7 +837,7 @@ class DisplayObjectContainer extends InteractiveObject
 
 			DisplayObject.__calculateAbsoluteTransform(child.__transform, matrix, childWorldTransform);
 
-			child.__getBounds(rect, childWorldTransform);
+			child.__getShownBounds(rect, childWorldTransform);
 		}
 
 		Matrix.__pool.release(childWorldTransform);
@@ -945,7 +945,7 @@ class DisplayObjectContainer extends InteractiveObject
 				}
 			}
 
-			if (!hitTest && __hitTestContent(x, y, shapeFlag, stack))
+			if (!hitTest && __hitTestContent(x, y, shapeFlag))
 			{
 				hitTest = true;
 				if (stack != null) stack.push(hitObject);
@@ -986,7 +986,7 @@ class DisplayObjectContainer extends InteractiveObject
 			}
 		}
 
-		if (!hitTest) hitTest = __hitTestContent(x, y, shapeFlag, null);
+		if (!hitTest) hitTest = __hitTestContent(x, y, shapeFlag);
 
 		if (mouseEnabled && __isMouseTarget(x, y, shapeFlag, hitTest, hitObject))
 		{
@@ -998,7 +998,7 @@ class DisplayObjectContainer extends InteractiveObject
 	}
 
 	// Whether something that the container shows itself, beside its children, is at a point of the Stage
-	@:noCompletion private function __hitTestContent(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>):Bool
+	@:noCompletion private function __hitTestContent(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
 		return false;
 	}

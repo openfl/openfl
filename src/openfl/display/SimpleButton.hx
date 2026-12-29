@@ -203,7 +203,7 @@ class SimpleButton extends InteractiveObject
 
 		DisplayObject.__calculateAbsoluteTransform(__currentState.__transform, matrix, childWorldTransform);
 
-		__currentState.__getBounds(rect, childWorldTransform);
+		__currentState.__getShownBounds(rect, childWorldTransform);
 
 		Matrix.__pool.release(childWorldTransform);
 	}

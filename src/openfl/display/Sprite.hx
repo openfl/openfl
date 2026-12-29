@@ -317,9 +317,9 @@ class Sprite extends DisplayObjectContainer
 		return (__buttonMode && useHandCursor) ? BUTTON : null;
 	}
 
-	@:noCompletion private override function __hitTestContent(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>):Bool
+	@:noCompletion private override function __hitTestContent(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
-		return __graphics != null && __hitTestGraphics(x, y, shapeFlag, stack);
+		return __graphics != null && __hitTestGraphics(x, y, shapeFlag);
 	}
 
 	// As in Flash, the hitArea counts instead of what the sprite shows, hidden or not, but only on the stage

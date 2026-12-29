@@ -522,7 +522,7 @@ import openfl.Vector;
 		}
 	}
 
-	@:noCompletion private override function __hitTestContent(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>):Bool
+	@:noCompletion private override function __hitTestContent(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
 		// all of the box counts, also between the letters
 		return __isInBox(x, y);
