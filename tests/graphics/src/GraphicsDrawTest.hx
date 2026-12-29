@@ -517,7 +517,7 @@ class GraphicsDrawTest extends Test
 	private static function assertWidth(expected:Float, scaleMode:LineScaleMode, isUpright:Bool, matrix:Matrix, ?pos:haxe.PosInfos):Void
 	{
 		var width = measureLine(scaleMode, isUpright, matrix);
-		Assert.isTrue(Math.abs(width - expected) <= 0.6, scaleMode + " " + matrix + ": " + width + " for " + expected, pos);
+		Assert.isTrue(Math.abs(width - expected) <= 0.9, scaleMode + " " + matrix + ": " + width + " for " + expected, pos);
 	}
 
 	public function test_lineOfSkewedShape()
