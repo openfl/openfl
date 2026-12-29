@@ -492,6 +492,9 @@ private typedef NativeResultSet = Dynamic;
 				if (SQLAffinity.fromType(column.type) == SQLAffinity.TEXT) condition += " OR typeof(" + __quote(column.name) + ") IN ('integer', 'real')";
 			}
 			if (__select("SELECT 1 FROM " + __quote(database) + "." + __quote(row[2]) + " WHERE " + condition + " LIMIT 1", 1).length > 0) continue;
+			// SQLite looks at the text only when it opens the file again, and
+			// opens none that has one it cannot read
+			if (!__canRun(sql)) continue;
 			changes.push("UPDATE " + __getMaster(database) + " SET sql = " + SQLValue.fromString(sql) + " WHERE rowid = " + row[0]);
 		}
 		if (changes.length == 0) return false;
@@ -518,6 +521,34 @@ private typedef NativeResultSet = Dynamic;
 		}
 		__request("PRAGMA writable_schema = 0");
 		return true;
+	}
+
+	/**
+		Whether SQLite takes the text of a new table, which is made in a
+		database of its own that is thrown away.
+	**/
+	private function __canRun(sql:String):Bool
+	{
+		#if (cpp || neko)
+		var other = sys.db.Sqlite.open(":memory:");
+		var result = true;
+		try
+		{
+			other.request(sql);
+		}
+		catch (e:Dynamic)
+		{
+			result = false;
+		}
+		try
+		{
+			other.close();
+		}
+		catch (e:Dynamic) {}
+		return result;
+		#else
+		return false;
+		#end
 	}
 
 	/**
@@ -705,6 +736,11 @@ private typedef NativeResultSet = Dynamic;
 			for (column in columns)
 			{
 				if (column.typeToken == -1) continue;
+				if (column.lengthToken != -1)
+				{
+					types[column.lengthToken] = SQLAffinity.getSuffix(column.type) + "(";
+					continue;
+				}
 				var last = text.tokens[column.typeToken].text;
 				var end = column.isTypeQuoted ? last.length - 1 : last.length;
 				types[column.typeToken] = last.substr(0, end) + SQLAffinity.getSuffix(column.type) + last.substr(end);
@@ -1440,7 +1476,7 @@ private typedef NativeResultSet = Dynamic;
 		for (column in columns)
 		{
 			if (SQLAffinity.removeSuffix(column.type) == column.type) continue;
-			var end = text.tokens[column.typeToken].end;
+			var end = column.lengthToken == -1 ? text.tokens[column.typeToken].end : text.tokens[column.lengthToken].start;
 			if (column.isTypeQuoted) end--;
 			sql = sql.substr(0, end - SQLAffinity.SUFFIX_LENGTH) + sql.substr(end);
 		}
