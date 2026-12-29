@@ -162,7 +162,7 @@ abstract Dictionary<K, V>(IMap<K, V>)
 
 	@:to private static function toBoolMap<K:Bool, V>(t:IMap<K, V>, weakKeys:Bool):IMap<K, V>
 	{
-		return new AnyKeyMap<K, V>(weakKeys);
+		return new AnyKeyMap<K, V>(weakKeys, true);
 	}
 
 	@:to private static function toStringMap<K:String, V>(t:IMap<K, V>, weakKeys:Bool):StringMap<V>
@@ -249,7 +249,8 @@ abstract Dictionary<K, V>(IMap<K, V>)
 
 	A key that is not an object comes back as the Int or the String it was set
 	with first. In Flash Player it is the Int for "1" too, on which a program that
-	uses its own key as a String would fail here.
+	uses its own key as a String would fail here. A Bool comes back as its text, as
+	in Flash Player, unless `hasBools` says that all the keys are Bools.
 
 	A function is not held weakly, unlike in Flash Player: a method that is read
 	for a key is an object that nothing else holds, and would go at once.
@@ -266,16 +267,18 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	// the functions, and the value of each at the same index
 	@:noCompletion private var functions:Array<Dynamic>;
 	@:noCompletion private var functionValues:Array<V>;
+	@:noCompletion private var hasBools:Bool;
 	// the keys of `texts` that were set as an Int
 	@:noCompletion private var ints:StringMap<Int>;
 	@:noCompletion private var objects:UtilsObjectMap<Dynamic, V>;
 	@:noCompletion private var texts:StringMap<V>;
 
-	public function new(weakKeys:Bool)
+	public function new(weakKeys:Bool, hasBools:Bool = false)
 	{
 		enums = new EnumValueMap<Dynamic, V>();
 		functions = [];
 		functionValues = [];
+		this.hasBools = hasBools;
 		ints = new StringMap<Int>();
 		objects = new UtilsObjectMap<Dynamic, V>(weakKeys);
 		texts = new StringMap<V>();
@@ -326,7 +329,7 @@ abstract Dictionary<K, V>(IMap<K, V>)
 
 	public function copy():AnyKeyMap<K, V>
 	{
-		var copied = new AnyKeyMap<K, V>(#if cpp @:privateAccess objects.weakMap != null #else false #end);
+		var copied = new AnyKeyMap<K, V>(#if cpp @:privateAccess objects.weakMap != null #else false #end, hasBools);
 		for (key in keys())
 			copied.set(key, get(key));
 		return copied;
@@ -372,7 +375,10 @@ abstract Dictionary<K, V>(IMap<K, V>)
 		// a list, so that a loop may remove the keys it comes to
 		var keys:Array<Dynamic> = [];
 		for (text in texts.keys())
-			keys.push(ints.exists(text) ? ints.get(text) : text);
+		{
+			if (hasBools && text != "null") keys.push(text == "true");
+			else keys.push(ints.exists(text) ? ints.get(text) : text);
+		}
 		for (key in enums.keys())
 			keys.push(key);
 		for (key in functions)

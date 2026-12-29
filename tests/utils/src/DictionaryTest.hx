@@ -446,6 +446,39 @@ class DictionaryTest extends Test
 		Assert.isFalse(dictionary.exists(true));
 	}
 
+	#if !flash
+	/**
+		Flash gives the texts "true" and "false", which are both true here.
+	**/
+	public function test_bools_as_keys_iteration()
+	{
+		var dictionary = new Dictionary<Bool, String>();
+		dictionary[true] = "yes";
+		dictionary[false] = "no";
+		var log = [];
+		for (key in dictionary)
+		{
+			Assert.isTrue((key is Bool));
+			log.push((key ? "on " : "off ") + dictionary[key]);
+		}
+		log.sort(Reflect.compare);
+		Assert.equals("off no, on yes", log.join(", "));
+
+		#if (haxe_ver >= "4.0.0")
+		log = [];
+		for (key => value in dictionary)
+			log.push((key ? "on " : "off ") + value);
+		log.sort(Reflect.compare);
+		Assert.equals("off no, on yes", log.join(", "));
+		#end
+
+		for (key in dictionary)
+			if (key) dictionary.remove(key);
+		Assert.isFalse(dictionary.exists(true));
+		Assert.equals("no", dictionary[false]);
+	}
+	#end
+
 	public function test_NaN_as_key()
 	{
 		var dictionary = new Dictionary<Float, String>();
