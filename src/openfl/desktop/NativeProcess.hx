@@ -8,6 +8,7 @@ import haxe.io.Bytes;
 import haxe.io.Eof;
 import haxe.io.Output;
 import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
 import openfl.errors.IOError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
@@ -290,6 +291,11 @@ class NativeProcess extends EventDispatcher
 	**/
 	public function start(info:NativeProcessStartupInfo):Void
 	{
+		if (__process != null)
+		{
+			throw new IllegalOperationError("Error #3213: Cannot perform operation while NativeProcess is running.", 3213);
+		}
+
 		var cmd = info.executable.nativePath;
 		var args:Array<String> = [];
 		var vectorArgs = info.arguments;

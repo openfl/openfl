@@ -7,6 +7,7 @@ import openfl.desktop.NativeProcess;
 import openfl.desktop.NativeProcessStartupInfo;
 import openfl.errors.EOFError;
 import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
 import openfl.errors.RangeError;
 import openfl.events.Event;
 import openfl.events.NativeProcessExitEvent;
@@ -112,6 +113,33 @@ class NativeProcessTest extends Test
 		if (!start("sort", "/usr/bin/sort", async)) return;
 		process.exit(true);
 		wait(async, function() Assert.equals("standardInputClose,exit", log.join(",")));
+	}
+
+	@:timeout(20000)
+	public function test_startWhileRunning(async:Async):Void
+	{
+		if (!start("sort", "/usr/bin/sort", async)) return;
+		var info = new NativeProcessStartupInfo();
+		// one that ends by itself, if it is started after all
+		info.executable = new File(programPath("hostname", "/bin/ls"));
+		try
+		{
+			process.start(info);
+			Assert.fail();
+		}
+		catch (e:IllegalOperationError)
+		{
+			Assert.equals(3213, e.errorID);
+		}
+		Assert.isTrue(process.running);
+		// The first one still has its input
+		process.standardInput.writeUTFBytes("a\n");
+		process.exit(true);
+		wait(async, function()
+		{
+			Assert.equals("standardInputClose,exit", log.filter(function(line) return line.indexOf("Progress") == -1).join(","));
+			Assert.isFalse(process.running);
+		});
 	}
 
 	@:timeout(20000)
