@@ -93,6 +93,9 @@ package openfl.media;
 	**/
 	public var volume:Float;
 
+	// The pan that the levels were last set from
+	@:noCompletion private var __pan:Float;
+
 	#if openfljs
 	@:noCompletion private static function __init__()
 	{
@@ -120,7 +123,7 @@ package openfl.media;
 	@SuppressWarnings("checkstyle:FieldDocComment")
 	@:noCompletion @:dox(hide) public function clone():SoundTransform
 	{
-		var transform = new SoundTransform(volume);
+		var transform = new SoundTransform(volume, pan);
 		transform.leftToLeft = leftToLeft;
 		transform.leftToRight = leftToRight;
 		transform.rightToLeft = rightToLeft;
@@ -131,16 +134,27 @@ package openfl.media;
 	// Get & Set Methods
 	@:noCompletion private function get_pan():Float
 	{
-		return leftToRight == 0 && rightToLeft == 0 ? 1 - leftToLeft * leftToLeft : 0;
+		if (leftToRight != 0 || rightToLeft != 0) return 0;
+
+		// The square of the root isn't always the number that was set, which a program may compare it with
+		return leftToLeft == __getLevel(1 - __pan) ? __pan : 1 - leftToLeft * leftToLeft;
 	}
 
 	@:noCompletion private function set_pan(value:Float):Float
 	{
-		leftToLeft = Math.sqrt(1 - value);
+		__pan = value;
+		leftToLeft = __getLevel(1 - value);
 		leftToRight = 0;
 		rightToLeft = 0;
-		rightToRight = Math.sqrt(1 + value);
+		rightToRight = __getLevel(1 + value);
 		return value;
+	}
+
+	// Flash has NaN on the one side for a pan beyond the other, and then as the pan. A program that adds to the pan and
+	// sets it back to 1 afterwards has to find a number.
+	@:noCompletion private static inline function __getLevel(square:Float):Float
+	{
+		return square < 0 ? 0 : Math.sqrt(square);
 	}
 }
 #else

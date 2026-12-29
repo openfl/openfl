@@ -5,7 +5,8 @@ import utest.Assert;
 import utest.Test;
 
 /**
-	The expected values are those of AIR 32.
+	The expected values are those of AIR 32. `pan` is worked out from
+	`leftToLeft` there, so it is a little beside the number that was set.
 **/
 class SoundTransformTest extends Test
 {
@@ -41,7 +42,8 @@ class SoundTransformTest extends Test
 		{
 			transform.pan = pan;
 			levels([Math.sqrt(1 - pan), 0, Math.sqrt(1 + pan), 0], transform);
-			Assert.floatEquals(pan, transform.pan, 1e-12);
+			Assert.floatEquals(pan, transform.pan, #if flash 1e-12 #else 0 #end);
+			Assert.floatEquals(pan, transform.clone().pan, #if flash 1e-12 #else 0 #end);
 			Assert.equals(0.3, transform.volume);
 		}
 
@@ -54,17 +56,28 @@ class SoundTransformTest extends Test
 
 	public function test_pan_beyond()
 	{
+		var none = #if flash Math.NaN #else 0 #end;
 		var transform = new SoundTransform(1, 1.5);
-		levels([Math.NaN, 0, Math.sqrt(2.5), 0], transform);
+		levels([none, 0, Math.sqrt(2.5), 0], transform);
+		#if flash
 		Assert.isTrue(Math.isNaN(transform.pan));
+		#else
+		Assert.equals(1.5, transform.pan);
+		// As a program does that turns it further and further
+		transform.pan = 0.95;
+		transform.pan += 0.1;
+		if (transform.pan > 1) transform.pan = 1;
+		Assert.equals(1, transform.pan);
+		levels([0, 0, Math.sqrt(2), 0], transform);
+		#end
 		transform.pan = -3;
-		levels([2, 0, Math.NaN, 0], transform);
+		levels([2, 0, none, 0], transform);
 		Assert.equals(-3, transform.pan);
 		transform.pan = Math.NaN;
 		levels([Math.NaN, 0, Math.NaN, 0], transform);
 		Assert.isTrue(Math.isNaN(transform.pan));
 		transform.pan = Math.POSITIVE_INFINITY;
-		levels([Math.NaN, 0, Math.POSITIVE_INFINITY, 0], transform);
+		levels([none, 0, Math.POSITIVE_INFINITY, 0], transform);
 	}
 
 	public function test_pan_takesCrossedLevelsBack()
