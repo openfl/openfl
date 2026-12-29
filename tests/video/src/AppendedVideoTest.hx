@@ -198,6 +198,32 @@ class AppendedVideoTest extends Test
 		Assert.equals("9@0 x 13, 8@5  29", readTags([file([tag(0x29, 0, text("x")), tag(8, 5, text(""))])]));
 	}
 
+	public function test_readerOfWrongHeader():Void
+	{
+		// The last four bytes of a header say how long it is, which is 9 at least
+		var next = file([tag(8, 0, text("x"))]);
+		for (size in [[0, 0, 0, 0], [0, 0, 0, 8], [0, 0, 4, 1], [0x7F, 0xFF, 0xFF, 0xFF], [0xFF, 0xFF, 0xFF, 0xFF]])
+		{
+			var bytes = file([tag(8, 0, text("x"))]);
+			for (i in 0...4)
+				bytes.set(5 + i, size[i]);
+			var reader = new FLVReader(null);
+			Assert.equals("", readTags([bytes, Bytes.alloc(2000), next], reader));
+			// It keeps nothing of what it cannot read
+			Assert.equals(0, @:privateAccess reader.__pending.length);
+			reader.reset(true);
+			Assert.equals("8@0 x 13", readTags([next], reader));
+		}
+
+		// The longest that is read
+		var long = join([bytesOf([0x46, 0x4C, 0x56, 1, 5, 0, 0, 4, 0]), Bytes.alloc(1015 + 4), tag(8, 0, text("x"))]);
+		Assert.equals("8@0 x 1028", readTags([long.sub(0, 900), long.sub(900, long.length - 900)]));
+
+		var reader = new FLVReader(null);
+		readTags([text("no FLV file at all")], reader);
+		Assert.equals(0, @:privateAccess reader.__pending.length);
+	}
+
 	public function test_readerOfOtherFiles():Void
 	{
 		var bytes = file([tag(8, 0, text("x"))]);
