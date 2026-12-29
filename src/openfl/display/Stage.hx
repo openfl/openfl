@@ -1841,31 +1841,18 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		object.y = y;
 	}
 
-	@:noCompletion private function __getDropTarget(object:Sprite, stageX:Float, stageY:Float, overTarget:InteractiveObject):DisplayObject
+	@:noCompletion private function __getDropTarget(object:Sprite, stageX:Float, stageY:Float):DisplayObject
 	{
-		var dropTarget:DisplayObject = null;
+		// What is dragged does not cover what is below it
+		var visible = object.__visible;
+		object.__visible = false;
 
-		if (object.contains(overTarget))
-		{
-			// What is dragged does not cover what is below it
-			var visible = object.__visible;
-			object.__visible = false;
+		// Not only what takes the mouse
+		var stack:Array<DisplayObject> = [];
+		__hitTest(stageX, stageY, true, stack, false, this);
 
-			var stack:Array<DisplayObject> = [];
-
-			if (__hitTest(stageX, stageY, true, stack, true, this) && stack.length > 0)
-			{
-				dropTarget = stack[stack.length - 1];
-			}
-
-			object.__visible = visible;
-		}
-		else if (overTarget != this)
-		{
-			dropTarget = overTarget;
-		}
-
-		return dropTarget;
+		object.__visible = visible;
+		return stack.length > 0 ? stack[0] : null;
 	}
 
 	@:noCompletion private function __normalizeDragBounds(bounds:Rectangle):Rectangle
@@ -3878,7 +3865,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		if (__dragObject != null)
 		{
 			__drag(targetPoint);
-			__dragObject.dropTarget = __getDropTarget(__dragObject, __mouseX, __mouseY, __mouseOverTarget);
+			__dragObject.dropTarget = __getDropTarget(__dragObject, __mouseX, __mouseY);
 		}
 
 		Point.__pool.release(targetPoint);
@@ -4267,7 +4254,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			var dragObject = touchData.dragObject;
 			localPoint.setTo(touchX, touchY);
 			__dragTo(dragObject, localPoint, touchData.dragOffsetX, touchData.dragOffsetY, touchData.dragBounds);
-			dragObject.dropTarget = __getDropTarget(dragObject, touchX, touchY, target);
+			dragObject.dropTarget = __getDropTarget(dragObject, touchX, touchY);
 		}
 
 		Point.__pool.release(targetPoint);
