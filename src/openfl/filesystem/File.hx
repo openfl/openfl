@@ -1133,42 +1133,13 @@ class File extends FileReference
 	**/
 	public function copyToAsync(newLocation:FileReference, overwrite:Bool = false):Void
 	{
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
-		{
-			__fileWorker = null;
-			throw e;
-		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				copyTo(newLocation, overwrite);
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
+		__checkPath();
 
-		__fileWorker.run();
+		__runAsync(function():Event
+		{
+			copyTo(newLocation, overwrite);
+			return new Event(Event.COMPLETE);
+		});
 	}
 
 	/**
@@ -1196,7 +1167,31 @@ class File extends FileReference
 	**/
 	public function createDirectory():Void
 	{
-		FileSystem.createDirectory(__path);
+		__checkPath();
+
+		try
+		{
+			FileSystem.createDirectory(__path);
+		}
+		catch (e:Dynamic)
+		{
+			var parts = __splitPath(__path);
+			var isInFile = false;
+
+			while (parts.length > 1)
+			{
+				parts.pop();
+				var path = __joinPath(parts);
+
+				if (path != "" && FileSystem.exists(path))
+				{
+					isInFile = !FileSystem.isDirectory(path);
+					break;
+				}
+			}
+
+			throw __createError(isInFile ? 3002 : 2038);
+		}
 	}
 
 	/**
@@ -1225,30 +1220,32 @@ class File extends FileReference
 	**/
 	public function deleteDirectory(deleteDirectoryContents:Bool = false):Void
 	{
-		if (deleteDirectoryContents)
-		{
-			var files:Array<File> = getDirectoryListing();
+		__checkPath();
+		if (!exists) throw __createError(3003);
+		if (!isDirectory) throw __createError(3007);
 
-			for (file in files)
+		if (__isLink(__path))
+		{
+			__deleteLink(__path);
+		}
+		else if (deleteDirectoryContents)
+		{
+			try
 			{
-				if (file.isDirectory)
-				{
-					file.deleteDirectory(deleteDirectoryContents);
-				}
-				else
-				{
-					file.deleteFile();
-				}
+				__deleteTree(__path);
+			}
+			catch (e:Dynamic)
+			{
+				throw __createError(2038);
 			}
 		}
-
-		try
+		else if (FileSystem.readDirectory(__path).length > 0)
 		{
-			FileSystem.deleteDirectory(__path);
+			throw __createError(3010);
 		}
-		catch (e:Dynamic)
+		else
 		{
-			throw new Error("Folder is not empty.", 3010);
+			__deleteEmptyDirectory(__path);
 		}
 	}
 
@@ -1267,42 +1264,13 @@ class File extends FileReference
 	**/
 	public function deleteDirectoryAsync(deleteDirectoryContents:Bool = false):Void
 	{
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
-		{
-			__fileWorker = null;
-			throw e;
-		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				deleteDirectory(deleteDirectoryContents);
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
+		__checkPath();
 
-		__fileWorker.run();
+		__runAsync(function():Event
+		{
+			deleteDirectory(deleteDirectoryContents);
+			return new Event(Event.COMPLETE);
+		});
 	}
 
 	/**
@@ -1327,7 +1295,8 @@ class File extends FileReference
 	**/
 	public function deleteFile():Void
 	{
-		FileSystem.deleteFile(__path);
+		__checkPath();
+		__deleteFile(__path);
 	}
 
 	/**
@@ -1342,42 +1311,13 @@ class File extends FileReference
 	**/
 	public function deleteFileAsync():Void
 	{
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
-		{
-			__fileWorker = null;
-			throw e;
-		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				deleteFile();
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
+		__checkPath();
 
-		__fileWorker.run();
+		__runAsync(function():Event
+		{
+			deleteFile();
+			return new Event(Event.COMPLETE);
+		});
 	}
 
 	/**
@@ -1403,38 +1343,11 @@ class File extends FileReference
 	**/
 	public function getDirectoryListing():Array<File>
 	{
-		if (!isDirectory)
-		{
-			throw new Error("Not a directory.", 3007);
-		}
+		__checkPath();
+		if (!exists) throw __createError(3003);
+		if (!isDirectory) throw __createError(3007);
 
-		var fileNames:Array<String> = FileSystem.readDirectory(__path);
-		var files:Array<File> = [];
-
-		#if windows
-		for (fileName in fileNames)
-		{
-			files.push(__fromPath(__path + separator + fileName));
-		}
-		#else
-		if (__path == separator)
-		{
-			for (fileName in fileNames)
-			{
-				// avoid double // when listing unix root
-				files.push(__fromPath(separator + fileName));
-			}
-		}
-		else
-		{
-			for (fileName in fileNames)
-			{
-				files.push(__fromPath(__path + separator + fileName));
-			}
-		}
-		#end
-
-		return files;
+		return __list();
 	}
 
 	/**
@@ -1469,72 +1382,20 @@ class File extends FileReference
 	**/
 	public function getDirectoryListingAsync():Void
 	{
-		if (!isDirectory)
+		__checkPath();
+
+		// programs that catch what this throws have no listener
+		if (!isDirectory && !hasEventListener(IOErrorEvent.IO_ERROR))
 		{
-			throw new Error("Not a directory.", 3007);
+			throw __createError(exists ? 3007 : 3003);
 		}
 
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
+		__runAsync(function():Event
 		{
-			__fileWorker = null;
-			throw e;
+			if (!exists) throw __createError(3003);
+			// in Flash the listing of a file is an empty one here
+			return new FileListEvent(FileListEvent.DIRECTORY_LISTING, isDirectory ? __list() : []);
 		});
-		__fileWorker.onComplete.add(function(event:FileListEvent):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			var fileNames:Array<String> = null;
-			try
-			{
-				fileNames = FileSystem.readDirectory(__path);
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			var files:Array<File> = [];
-
-			#if windows
-			for (fileName in fileNames)
-			{
-				files.push(__fromPath(__path + separator + fileName));
-			}
-			#else
-			if (__path == separator)
-			{
-				for (fileName in fileNames)
-				{
-					// avoid double // when listing unix root
-					files.push(__fromPath(separator + fileName));
-				}
-			}
-			else
-			{
-				for (fileName in fileNames)
-				{
-					files.push(__fromPath(__path + separator + fileName));
-				}
-			}
-			#end
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new FileListEvent(FileListEvent.DIRECTORY_LISTING, files));
-		});
-
-		__fileWorker.run();
 	}
 
 	/**
@@ -1586,6 +1447,24 @@ class File extends FileReference
 		var dots = [for (i in same...parts.length) ".."].join("/");
 		// as in AIR the path to a root ends with a slash
 		return dots + (below != "" || refParts.length == 1 ? "/" : "") + below;
+	}
+
+	/**
+		Reads the file into the `data` property.
+
+		@event complete	The data is there.
+		@event ioError	The file does not exist, or is a directory.
+	**/
+	override public function load():Void
+	{
+		// without a listener it completes with no data, as it has always done
+		if (__path != null && (!exists || isDirectory) && hasEventListener(IOErrorEvent.IO_ERROR))
+		{
+			dispatchEvent(__createIoErrorEvent(__createError(2038)));
+			return;
+		}
+
+		super.load();
 	}
 
 	/**
@@ -1702,42 +1581,13 @@ class File extends FileReference
 	**/
 	public function moveToAsync(newLocation:FileReference, overwrite:Bool = false):Void
 	{
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
-		{
-			__fileWorker = null;
-			throw e;
-		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				moveTo(newLocation, overwrite);
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
+		__checkPath();
 
-		__fileWorker.run();
+		__runAsync(function():Event
+		{
+			moveTo(newLocation, overwrite);
+			return new Event(Event.COMPLETE);
+		});
 	}
 
 	/**
@@ -1754,8 +1604,8 @@ class File extends FileReference
 	public function moveToTrash():Void
 	{
 		__checkPath();
-		if (!exists) throw new IOError("Error #3003: File or directory does not exist.", 3003);
-		if (!#if (lime >= "8.4.0") System.moveToTrash(__path) #else false #end) throw new IOError("Error #2038: File I/O Error.", 2038);
+		if (!exists) throw __createError(3003);
+		if (!#if (lime >= "8.4.0") System.moveToTrash(__path) #else false #end) throw __createError(2038);
 	}
 
 	/**
@@ -1773,42 +1623,11 @@ class File extends FileReference
 	{
 		__checkPath();
 
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
+		__runAsync(function():Event
 		{
-			__fileWorker = null;
-			throw e;
+			moveToTrash();
+			return new Event(Event.COMPLETE);
 		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				moveToTrash();
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
-
-		__fileWorker.run();
 	}
 
 	/**
@@ -2175,9 +1994,95 @@ class File extends FileReference
 		if (__path == null) throw __createSequenceError();
 	}
 
+	@:noCompletion private static function __createError(id:Int):IOError
+	{
+		var text = switch (id)
+		{
+			case 3001: "File or directory access denied.";
+			case 3002: "File or directory exists.";
+			case 3003: "File or directory does not exist.";
+			case 3007: "Not a directory.";
+			case 3010: "Directory is not empty.";
+			case 3012: "Cannot delete file or directory.";
+			case 3013: "File or directory is in use.";
+			case 3014: "Cannot copy or move a file or directory to overwrite a containing directory.";
+			default: "File I/O Error.";
+		}
+
+		return new IOError("Error #" + id + ": " + text, id);
+	}
+
 	@:noCompletion private static function __createSequenceError():IllegalOperationError
 	{
 		return new IllegalOperationError("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+	}
+
+	@:noCompletion private static function __deleteEmptyDirectory(path:String):Void
+	{
+		try
+		{
+			FileSystem.deleteDirectory(path);
+		}
+		catch (e:Dynamic) {}
+
+		// C++ doesn't tell that it could not
+		if (FileSystem.exists(path)) throw __createError(3001);
+	}
+
+	@:noCompletion private static function __deleteFile(path:String):Void
+	{
+		try
+		{
+			FileSystem.deleteFile(path);
+		}
+		catch (e:Dynamic)
+		{
+			if (!FileSystem.exists(path)) throw __createError(3003);
+
+			#if windows
+			if (!FileSystem.isDirectory(path))
+			{
+				var isWritable = true;
+
+				try
+				{
+					HaxeFile.append(path, true).close();
+				}
+				catch (e:Dynamic)
+				{
+					isWritable = false;
+				}
+
+				if (isWritable) throw __createError(3013);
+			}
+			#end
+
+			throw __createError(3001);
+		}
+	}
+
+	@:noCompletion private static function __deleteLink(path:String):Void
+	{
+		#if windows
+		__deleteEmptyDirectory(path);
+		#else
+		__deleteFile(path);
+		#end
+	}
+
+	@:noCompletion private static function __deleteTree(path:String):Void
+	{
+		for (name in FileSystem.readDirectory(path))
+		{
+			var child = __joinPath([path, name]);
+
+			if (!FileSystem.exists(child) || !FileSystem.isDirectory(child)) __deleteFile(child);
+			// what a link stands for is somewhere else, and stays
+			else if (__isLink(child)) __deleteLink(child);
+			else __deleteTree(child);
+		}
+
+		__deleteEmptyDirectory(path);
 	}
 
 	/**
@@ -2190,6 +2095,17 @@ class File extends FileReference
 		return file;
 	}
 
+	@:noCompletion private static function __isLink(path:String):Bool
+	{
+		#if (lime >= "8.4.0")
+		return System.isSymbolicLink(path);
+		#elseif windows
+		return false;
+		#else
+		return FileSystem.fullPath(path) != __joinPath([FileSystem.fullPath(Path.directory(path)), Path.withoutDirectory(path)]);
+		#end
+	}
+
 	/**
 		The path of the parts that `__splitPath()` gives.
 	**/
@@ -2199,6 +2115,57 @@ class File extends FileReference
 		var path = parts.slice(1).join(separator);
 		if (root == "" || parts.length == 1 || root.charAt(root.length - 1) == separator) return root + path;
 		return root + separator + path;
+	}
+
+	@:noCompletion private function __list():Array<File>
+	{
+		return [for (name in FileSystem.readDirectory(__path)) __fromPath(__joinPath([__path, name]))];
+	}
+
+	/**
+		Does the work on another thread and dispatches the event it returns, or `ioError` for what it throws.
+	**/
+	@:noCompletion private function __runAsync(work:Void->Event):Void
+	{
+		// Another one may be started before this one ends
+		var worker = new BackgroundWorker();
+		__fileWorker = worker;
+
+		worker.onError.add(function(e:Dynamic):Void
+		{
+			if (__fileWorker == worker) __fileWorker = null;
+			throw e;
+		});
+		worker.onComplete.add(function(event:Event):Void
+		{
+			if (__fileWorker == worker) __fileWorker = null;
+			dispatchEvent(event);
+		});
+		worker.doWork.add(function(_)
+		{
+			var event:Event = null;
+
+			try
+			{
+				event = work();
+			}
+			catch (e:Dynamic)
+			{
+				event = __createIoErrorEvent(e);
+
+				if (event == null)
+				{
+					worker.sendError(e);
+					return;
+				}
+			}
+
+			// don't dispatch events directly from doWork because the listeners
+			// will be called in the wrong thread
+			worker.sendComplete(event);
+		});
+
+		worker.run();
 	}
 
 	@:noCompletion private function __setPath(path:String):Void
@@ -2587,7 +2554,8 @@ class File extends FileReference
 
 	@:noCompletion private function get_exists():Bool
 	{
-		return FileSystem.exists(__path);
+		// Flash throws an error for a file without a path
+		return __path != null && FileSystem.exists(__path);
 	}
 
 	@:noCompletion private function get_isHidden():Bool
@@ -2607,7 +2575,7 @@ class File extends FileReference
 	@:noCompletion private function get_isDirectory():Bool
 	{
 		// isDirectory throws an exception if the file doesn't exist
-		return FileSystem.exists(__path) && FileSystem.isDirectory(__path);
+		return exists && FileSystem.isDirectory(__path);
 	}
 
 	@:noCompletion private function get_parent():File

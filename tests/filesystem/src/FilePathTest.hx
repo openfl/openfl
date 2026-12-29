@@ -3,6 +3,7 @@ package;
 import openfl.errors.ArgumentError;
 #if (sys || air)
 import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
 import openfl.filesystem.File;
 #end
 import utest.Assert;
@@ -291,6 +292,38 @@ class FilePathTest extends Test
 		}
 
 		throws(ArgumentError, 2007, function() new File(native("/a")).getRelativePath(null));
+	}
+
+	public function test_withoutPath():Void
+	{
+		var file = new File();
+		var other = new File(native("/a"));
+		var calls:Array<Void->Void> = [
+			function() Assert.isNull(file.url),
+			function() Assert.isNull(file.parent),
+			function() file.canonicalize(),
+			function() file.resolvePath("a"),
+			function() file.getRelativePath(other),
+			function() other.getRelativePath(file),
+			function() file.createDirectory(),
+			function() file.deleteFile(),
+			function() file.deleteFileAsync(),
+			function() file.deleteDirectory(),
+			function() file.deleteDirectoryAsync(),
+			function() file.getDirectoryListing(),
+			function() file.getDirectoryListingAsync()
+		];
+
+		for (call in calls) throws(IllegalOperationError, 2037, call);
+
+		// an absolute path needs none
+		Assert.equals(native("/a"), file.resolvePath(isWindows ? "C:\\a" : "file:///a").nativePath);
+
+		#if !flash
+		// OpenFL throws no error for these, as on most targets it never has
+		Assert.isFalse(file.exists);
+		Assert.isFalse(file.isDirectory);
+		#end
 	}
 	#else
 	public function test_test():Void

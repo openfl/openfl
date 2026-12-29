@@ -12,6 +12,7 @@ class Tests
 		runner.addCase(new FileModeTest());
 		runner.addCase(new FileTest());
 		runner.addCase(new FilePathTest());
+		runner.addCase(new FileOperationsTest());
 		runner.addCase(new FileStreamTest());
 		runner.addCase(new FileStreamDataTest());
 		runner.addCase(new FileStreamAsyncTest());
