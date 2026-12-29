@@ -45,7 +45,7 @@ class FileListEvent extends Event
 		OpenFL uses this class to create FileListEvent objects. You will not use
 		this constructor directly in your code.
 	**/
-	public function new(type:String, files:Array<File>, bubbles:Bool = false, cancelable:Bool = false)
+	public function new(type:String, files:Array<File> = null, bubbles:Bool = false, cancelable:Bool = false)
 	{
 		super(type, bubbles, cancelable);
 		this.files = files;

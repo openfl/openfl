@@ -42,6 +42,7 @@ import openfl.permissions.PermissionStatus;
 import openfl.events.DNSResolverEvent;
 import openfl.events.DatagramSocketDataEvent;
 import openfl.events.DeviceRotationEvent;
+import openfl.events.FileListEvent;
 import openfl.display.NativeWindowDisplayState;
 import openfl.events.NativeWindowDisplayStateEvent;
 import openfl.events.OutputProgressEvent;
@@ -252,6 +253,19 @@ class EventValuesTest extends Test
 		Assert.equals(70000, copy.srcPort);
 		Assert.isNull(copy.dstAddress);
 		Assert.equals(-1, copy.dstPort);
+	}
+
+	public function test_FileListEvent_withoutFiles()
+	{
+		var event = new FileListEvent("ab");
+		Assert.isNull(event.files);
+		Assert.isFalse(event.bubbles);
+		Assert.equals("ab", event.clone().type);
+		#if !flash
+		// the copy that AIR makes is an Event
+		var copy:FileListEvent = cast event.clone();
+		Assert.isNull(copy.files);
+		#end
 	}
 	#end
 
