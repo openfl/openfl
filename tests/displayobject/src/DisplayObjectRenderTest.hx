@@ -324,6 +324,8 @@ class DisplayObjectRenderTest extends Test
 				if (stage == null || stage.context3D == null || stage.window == null) continue;
 
 				var bitmap = new Bitmap(BitmapData.fromTexture(stage.context3D.createRectangleTexture(100, 100, BGRA, true)));
+				// OpenGL doesn't clear a new texture, and on macOS it holds what was there before
+				bitmap.bitmapData.fillRect(bitmap.bitmapData.rect, 0);
 				root.addChild(bitmap);
 				bitmap.bitmapData.draw(object);
 				check(name + " in hardware", expected);
