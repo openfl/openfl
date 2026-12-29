@@ -1073,6 +1073,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __scaleX:Float;
 	@:noCompletion private var __scaleY:Float;
 	@:noCompletion private var __scaleZ:Float;
+	// The angle in radians from where the rotation puts the y axis to where a skewed matrix has it, 0 without a skew
+	@:noCompletion private var __skew:Float;
 	@:noCompletion private var __scrollRect:Rectangle;
 	@:noCompletion private var __shader:Shader;
 	@:noCompletion private var __tempPoint:Point;
@@ -1256,6 +1258,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		__scaleX = 1;
 		__scaleY = 1;
 		__scaleZ = 1;
+		__skew = 0;
 
 		__worldAlpha = 1;
 		__worldBlendMode = NORMAL;
@@ -3520,8 +3523,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			var scaleY = Math.isNaN(__scaleY) ? 0 : __scaleY;
 			__transform.a = __rotationCosine * scaleX;
 			__transform.b = __rotationSine * scaleX;
-			__transform.c = -__rotationSine * scaleY;
-			__transform.d = __rotationCosine * scaleY;
+			__setYAxis(scaleY);
 
 			__setTransformDirty();
 		}
@@ -3646,6 +3648,69 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return value;
 	}
 
+	// Reads the rotation, the scales and the skew from a matrix as Flash does. The rotation is the angle of the x axis, and
+	// a mirrored matrix has a scaleY below 0.
+	@:noCompletion private function __setAxes(a:Float, b:Float, c:Float, d:Float):Void
+	{
+		__skew = 0;
+
+		// The sine of half a turn isn't quite 0
+		if (Math.abs(b) < 1e-9 && Math.abs(c) < 1e-9)
+		{
+			// The only one where Flash mirrors x is a matrix that isn't turned
+			var isTurned = a < 0 && d <= 0;
+			__scaleX = isTurned ? -a : a;
+			__scaleY = isTurned ? -d : d;
+			__rotation = isTurned ? 180 : 0;
+			__rotationSine = 0;
+			__rotationCosine = isTurned ? -1 : 1;
+			return;
+		}
+
+		__scaleX = Math.sqrt(a * a + b * b);
+		__scaleY = Math.sqrt(c * c + d * d);
+
+		var radians:Float;
+		if (__scaleX == 0)
+		{
+			// Without an x axis the y axis has the rotation. In Flash it is 0 then, and the y axis turns when scaleX is set.
+			radians = Math.atan2(-c, d);
+			__rotationSine = -c / __scaleY;
+			__rotationCosine = d / __scaleY;
+		}
+		else
+		{
+			// Of b, -0 would give half a turn the other way
+			radians = b == 0 ? (a < 0 ? Math.PI : 0) : Math.atan2(b, a);
+			__rotationSine = b / __scaleX;
+			__rotationCosine = a / __scaleX;
+
+			if (a * d - b * c < 0) __scaleY = -__scaleY;
+			if (__scaleY != 0 && Math.abs(a * c + b * d) > 1e-9 * __scaleX * Math.abs(__scaleY))
+			{
+				__skew = (__scaleY < 0 ? Math.atan2(c, -d) : Math.atan2(-c, d)) - radians;
+			}
+		}
+		__rotation = radians * (180 / Math.PI);
+	}
+
+	// As in Flash, the angle between the axes of a skewed matrix stays when the rotation or a scale is set
+	@:noCompletion private function __setYAxis(scale:Float):Void
+	{
+		var sine = __rotationSine;
+		var cosine = __rotationCosine;
+		if (__skew != 0)
+		{
+			var skewSine = Math.sin(__skew);
+			var skewCosine = Math.cos(__skew);
+			sine = __rotationSine * skewCosine + __rotationCosine * skewSine;
+			cosine = __rotationCosine * skewCosine - __rotationSine * skewSine;
+		}
+
+		__transform.c = -sine * scale;
+		__transform.d = cosine * scale;
+	}
+
 	@:keep @:noCompletion private function get_scaleY():Float
 	{
 		if (__transform3D != null) __syncTransform3D();
@@ -3667,23 +3732,21 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__scaleY = value;
 			var scale = Math.isNaN(value) ? 0 : value;
 
-			if (__rotation == 0)
+			if (__rotation == 0 && __skew == 0)
 			{
 				if (scale != __transform.d) __setTransformDirty();
 				__transform.d = scale;
 			}
 			else
 			{
-				var c = -__rotationSine * scale;
-				var d = __rotationCosine * scale;
+				var c = __transform.c;
+				var d = __transform.d;
+				__setYAxis(scale);
 
 				if (__transform.d != d || __transform.c != c)
 				{
 					__setTransformDirty();
 				}
-
-				__transform.c = c;
-				__transform.d = d;
 			}
 		}
 
