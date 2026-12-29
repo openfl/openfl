@@ -284,6 +284,32 @@ class NativeProcessTest extends Test
 		}
 	}
 
+	#if lime
+	/**
+		An application can close its first window and go on with another one, or
+		without any. No ENTER_FRAME comes to `Lib.current` then.
+	**/
+	public function test_events_withoutMainWindow():Void
+	{
+		var before = lime.app.Application.current;
+		var application = Type.createEmptyInstance(lime.app.Application);
+		application.onUpdate = new lime.app.Event<Int->Void>();
+		@:privateAccess lime.app.Application.current = application;
+		var process = startProgram(Sys.systemName() == "Windows" ? system32("hostname.exe") : "/bin/ls", []);
+		var end = Sys.time() + 20;
+		while (exitCode == null && Sys.time() < end)
+		{
+			Sys.sleep(0.01);
+			(application.onUpdate : Dynamic).dispatch(16);
+		}
+		@:privateAccess lime.app.Application.current = before;
+		Assert.equals(0, exitCode);
+		Assert.isTrue(standardOutput.length > 0);
+		Assert.isFalse(process.running);
+		Assert.equals(0, application.onUpdate.__listeners.length);
+	}
+	#end
+
 	private function splitLines(text:String):Array<String>
 	{
 		return StringTools.trim(StringTools.replace(text, "\r", "")).split("\n");

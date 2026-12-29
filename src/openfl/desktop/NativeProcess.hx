@@ -12,12 +12,12 @@ import openfl.errors.IOError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventType;
-import openfl.events.IEventDispatcher;
 import openfl.events.IOErrorEvent;
 import openfl.events.NativeProcessExitEvent;
 import openfl.events.ProgressEvent;
 import openfl.net.ObjectEncoding;
 import openfl.utils._internal.AMFWriter;
+import openfl.utils._internal.FrameLoop;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils.IDataInput;
@@ -363,7 +363,7 @@ class NativeProcess extends EventDispatcher
 			if (error != null) dispatchEvent(new IOErrorEvent(type, false, false, error.message, error.errorID));
 		}
 
-		function onEnterFrame(event:Event):Void
+		function update():Void
 		{
 			__dispatchInputProgress();
 
@@ -379,7 +379,7 @@ class NativeProcess extends EventDispatcher
 
 			if (exitCode != null)
 			{
-				cast(event.currentTarget, IEventDispatcher).removeEventListener(Event.ENTER_FRAME, onEnterFrame);
+				FrameLoop.remove(update);
 				if (!__processKilled)
 				{
 					dispatchEvent(new Event(Event.STANDARD_OUTPUT_CLOSE));
@@ -393,7 +393,7 @@ class NativeProcess extends EventDispatcher
 				if (__standardError.buffer == standardError) __standardError.buffer = null;
 			}
 		}
-		Lib.current.addEventListener(Event.ENTER_FRAME, onEnterFrame);
+		FrameLoop.add(update);
 
 		var readersDone = new Lock();
 		function createReaderThread(buffer:PipeBuffer, read:Bytes->Int):Void

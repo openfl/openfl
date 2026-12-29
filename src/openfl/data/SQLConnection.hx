@@ -12,7 +12,6 @@ import openfl.errors.SQLError;
 import openfl.errors.SQLErrorOperation;
 import openfl.errors.TypeError;
 import openfl.events.ErrorEvent;
-import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventType;
 import openfl.events.SQLErrorEvent;
@@ -22,6 +21,7 @@ import openfl.events.UncaughtErrorEvent;
 import openfl.net.Responder;
 import openfl.utils.ByteArray;
 import openfl.utils.Object;
+import openfl.utils._internal.FrameLoop;
 import openfl.utils._internal.Log;
 #if sys
 import openfl.filesystem.File;
@@ -863,7 +863,7 @@ class SQLConnection extends EventDispatcher
 		if (isAsync)
 		{
 			__worker = new SQLWorker(database);
-			Lib.current.addEventListener(Event.ENTER_FRAME, __onEnterFrame);
+			FrameLoop.add(__update);
 		}
 		__start(SQLErrorOperation.OPEN, function():Dynamic
 		{
@@ -914,7 +914,7 @@ class SQLConnection extends EventDispatcher
 		{
 			__worker.stop();
 			__worker = null;
-			Lib.current.removeEventListener(Event.ENTER_FRAME, __onEnterFrame);
+			FrameLoop.remove(__update);
 		}
 	}
 
@@ -946,8 +946,10 @@ class SQLConnection extends EventDispatcher
 		}
 	}
 
-	// Event Handlers
-	@:noCompletion private function __onEnterFrame(event:Event):Void
+	/**
+		Tells what came of the operations that the connection's thread has done.
+	**/
+	@:noCompletion private function __update():Void
 	{
 		// A listener can close the connection, and open another
 		while (__worker != null)

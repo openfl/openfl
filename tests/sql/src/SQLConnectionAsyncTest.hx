@@ -800,6 +800,63 @@ class SQLConnectionAsyncTest extends SQLTest
 		connection.openAsync();
 	}
 
+	#if lime
+	/**
+		An application can close its first window and go on with another one, or
+		without any. No ENTER_FRAME comes to `Lib.current` then.
+	**/
+	public function test_results_without_main_window():Void
+	{
+		var before = lime.app.Application.current;
+		var application = Type.createEmptyInstance(lime.app.Application);
+		application.onUpdate = new lime.app.Event<Int->Void>();
+		@:privateAccess lime.app.Application.current = application;
+		try
+		{
+			__waitForUpdates(application, function() connection.openAsync());
+			Assert.isTrue(connection.connected);
+			var statement:SQLStatement = null;
+			__waitForUpdates(application, function()
+			{
+				statement = __add("select 1 as a");
+				statement.execute();
+			});
+			Assert.isFalse(statement.executing);
+			__waitForUpdates(application, function() connection.detach("nosuch"));
+			__waitForUpdates(application, function() connection.close());
+			Assert.isFalse(connection.connected);
+			Assert.equals("open, 0: [{a: 1}] 0 0 true, error detach SQLError 3115 2408 no such database: 'nosuch' [nosuch], close", log.join(", "));
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail(Std.string(e));
+		}
+		Assert.equals(0, application.onUpdate.__listeners.length);
+
+		// an error that a responder throws is the application's to know of
+		connection.openAsync(null, SQLMode.CREATE, new Responder(function(_) throw "thrown"));
+		Assert.raises(function() __waitForUpdates(application, function() {}));
+		connection.close();
+		__waitForUpdates(application, function() {});
+		@:privateAccess lime.app.Application.current = before;
+	}
+
+	/**
+		Lets the frames of an application pass until something is told.
+	**/
+	private function __waitForUpdates(application:lime.app.Application, start:Void->Void):Void
+	{
+		var count = log.length;
+		start();
+		var end = Sys.time() + 5;
+		while (log.length == count && Sys.time() < end)
+		{
+			(application.onUpdate : Dynamic).dispatch(16);
+			Sys.sleep(0.01);
+		}
+	}
+	#end
+
 	/**
 		A connection that fails to close is closed for the program.
 	**/
