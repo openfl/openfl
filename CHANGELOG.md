@@ -167,6 +167,7 @@ Changelog
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
 - Fixed `setScissorRectangle()` on `Context3D` being scaled like the back buffer inside a render texture, with `wantsBestResolution` on a screen with a high resolution.
+- Fixed the last mip levels of ATF textures that are not square, which made them black on HTML5 and mobile targets with `mipnearest` and `miplinear`.
 - Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
 - Fixed `present()` on `Context3D` showing an empty picture when nothing was drawn since the last call.
 - Fixed `drawToBitmapData()` on `Context3D` giving colors that are too dark where the back buffer is not opaque, and mixing them with the old pixels of an opaque `BitmapData`.
