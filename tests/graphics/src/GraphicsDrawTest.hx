@@ -913,4 +913,31 @@ class GraphicsDrawTest extends Test
 		var bitmapData = drawAt(bitmap, 3.5, 2);
 		assertRow("always", [255, 255, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 255], bitmapData);
 	}
+
+	public function test_drawWithSmoothing()
+	{
+		var smooth = [255, 255, 255, 0, 0x3F, 0xBF, 0xBF, 0x3F, 0, 0, 0, 255];
+		var sharp = [255, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 255];
+
+		for (smoothing in [false, true])
+		{
+			for (parameter in [false, true])
+			{
+				var expected = smoothing ? smooth : sharp;
+				var name = "smoothing " + smoothing + ", draw() with " + parameter;
+				var matrix = new Matrix(2, 0, 0, 1, 3, 0);
+
+				var bitmapData = new BitmapData(16, 16, false, 0xFFFFFF);
+				bitmapData.draw(new Bitmap(getColumns(), AUTO, smoothing), matrix, null, null, null, parameter);
+				assertRow("Bitmap, " + name, expected, bitmapData);
+
+				var shape = new Shape();
+				shape.graphics.beginBitmapFill(getColumns(), null, true, smoothing);
+				shape.graphics.drawRect(0, 0, 4, 10);
+				bitmapData = new BitmapData(16, 16, false, 0xFFFFFF);
+				bitmapData.draw(shape, matrix, null, null, null, parameter);
+				assertRow("fill, " + name, expected, bitmapData);
+			}
+		}
+	}
 }

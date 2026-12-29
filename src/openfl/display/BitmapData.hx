@@ -1055,6 +1055,8 @@ class BitmapData implements IBitmapDrawable
 
 		source.__update(false, true);
 
+		// As in Flash only a BitmapData is drawn with `smoothing`, and a display object as it is on the stage
+		var allowSmoothing = smoothing || sourceAsDisplayObject != null;
 		var hardware = (!readable && Lib.current.stage.context3D != null);
 		var transform = Matrix.__pool.get();
 
@@ -1122,7 +1124,7 @@ class BitmapData implements IBitmapDrawable
 			}
 
 			var renderer = new OpenGLRenderer(context3D, this);
-			renderer.__allowSmoothing = smoothing;
+			renderer.__allowSmoothing = allowSmoothing;
 			renderer.__pixelRatio = #if openfl_disable_hdpi 1 #else context3D.__stage.window.scale #end;
 			renderer.__overrideBlendMode = blendMode;
 			renderer.__cacheBitmapsAtDrawScale = true;
@@ -1163,7 +1165,7 @@ class BitmapData implements IBitmapDrawable
 			var renderer = new CairoRenderer(new Cairo(getSurface()));
 			#end
 
-			renderer.__allowSmoothing = smoothing;
+			renderer.__allowSmoothing = allowSmoothing;
 			renderer.__overrideBlendMode = blendMode;
 			renderer.__cacheBitmapsAtDrawScale = true;
 			renderer.__inDraw = true;
