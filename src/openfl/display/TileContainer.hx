@@ -172,6 +172,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(targetCoordinateSpace);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);
@@ -393,6 +394,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(this);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);
@@ -420,6 +422,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(this);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);
@@ -449,6 +452,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(this);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);
@@ -476,6 +480,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(this);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);
