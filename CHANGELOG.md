@@ -204,6 +204,7 @@ Changelog
 - Fixed `Stage3D` ignoring `preserveDrawingBuffer` of the window when rendered with the DOM renderer.
 - Fixed `setTiles()` on `Tilemap` leaving every second one of the old tiles in place.
 - Fixed a `Tile` that is added to a second `TileContainer` or `Tilemap` staying in the first one too, where it was drawn again and could not be removed.
+- Fixed color transforms of the tiles in a `TileContainer` with a `colorTransform` adding up from one tile to the next, and `alphaMultiplier` of a tile's `colorTransform` having no effect, when rendered in hardware.
 - Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.
 - Fixed touch and gamepad events being dispatched twice in the npm version.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.

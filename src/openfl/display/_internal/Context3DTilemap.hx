@@ -6,6 +6,7 @@ import openfl.display.BitmapData;
 import openfl.display.BlendMode;
 import openfl.display.OpenGLRenderer;
 import openfl.display.Shader;
+import openfl.display.Tile;
 import openfl.display.TileContainer;
 import openfl.display.Tilemap;
 import openfl.display.Tileset;
@@ -37,7 +38,6 @@ import openfl.display._internal.stats.DrawCallContext;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class Context3DTilemap
 {
-	private static var cacheColorTransform:ColorTransform;
 	private static var context:Context3D;
 	private static var dataPerVertex:Int;
 	private static var currentBitmapData:BitmapData;
@@ -102,6 +102,7 @@ class Context3DTilemap
 		var alpha:Float;
 		var visible:Bool;
 		var colorTransform:ColorTransform = null;
+		var combinedColorTransform:ColorTransform = null;
 		var id:Int;
 		var tileData:TileData;
 		var tileRect:Rectangle;
@@ -139,7 +140,7 @@ class Context3DTilemap
 
 			tileset = tile.tileset != null ? tile.tileset : defaultTileset;
 
-			alpha = tile.alpha * worldAlpha;
+			alpha = getAlpha(tile, worldAlpha, alphaEnabled && colorTransformEnabled);
 			visible = tile.visible;
 			tile.__dirty = false;
 
@@ -155,12 +156,13 @@ class Context3DTilemap
 					}
 					else
 					{
-						if (cacheColorTransform == null)
+						// One for each container, as it is the parent's for the tiles of a container in this one
+						if (combinedColorTransform == null)
 						{
-							cacheColorTransform = new ColorTransform();
+							combinedColorTransform = ColorTransform.__pool.get();
 						}
 
-						colorTransform = cacheColorTransform;
+						colorTransform = combinedColorTransform;
 						colorTransform.redMultiplier = defaultColorTransform.redMultiplier * tile.colorTransform.redMultiplier;
 						colorTransform.greenMultiplier = defaultColorTransform.greenMultiplier * tile.colorTransform.greenMultiplier;
 						colorTransform.blueMultiplier = defaultColorTransform.blueMultiplier * tile.colorTransform.blueMultiplier;
@@ -299,6 +301,7 @@ class Context3DTilemap
 
 		group.__dirty = false;
 		Matrix.__pool.release(tileTransform);
+		if (combinedColorTransform != null) ColorTransform.__pool.release(combinedColorTransform);
 	}
 
 	private static function flush(tilemap:Tilemap, renderer:OpenGLRenderer, blendMode:BlendMode):Void
@@ -395,6 +398,28 @@ class Context3DTilemap
 
 		lastUsedBitmapData = currentBitmapData;
 		lastUsedShader = currentShader;
+	}
+
+	// The shader takes the alpha from here only, so the multiplier of the tile's color transform is a part of it.
+	// That of the tilemap is in its world alpha already.
+	private static function getAlpha(tile:Tile, worldAlpha:Float, useColorTransform:Bool):Float
+	{
+		var alpha = tile.alpha * worldAlpha;
+
+		if (useColorTransform && tile.colorTransform != null)
+		{
+			var multiplier = tile.colorTransform.alphaMultiplier;
+
+			// The shader would make the colors brighter with an alpha above 1
+			if (multiplier > 1 && alpha * multiplier > 1)
+			{
+				return Math.max(alpha, 1);
+			}
+
+			alpha *= multiplier;
+		}
+
+		return alpha;
 	}
 
 	private static function getRecursiveLength(tileContainer:TileContainer):Int
@@ -523,7 +548,7 @@ class Context3DTilemap
 		{
 			tileset = tile.tileset != null ? tile.tileset : defaultTileset;
 
-			alpha = tile.alpha * worldAlpha;
+			alpha = getAlpha(tile, worldAlpha, tilemap.tileAlphaEnabled && tilemap.tileColorTransformEnabled);
 			visible = tile.visible;
 			if (!visible || alpha <= 0) continue;
 
