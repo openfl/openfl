@@ -317,7 +317,8 @@ class AppendedVideo
 		var content = data.sub(2, data.length - 2);
 		if (data.get(1) == 0)
 		{
-			if (content.length >= 2 && (__audioConfig == null || __audioConfig.compare(content) != 0)) __audioConfig = content;
+			var isValid = content.length >= 2 && content.length <= MP4Writer.MAX_SOUND_CONFIG;
+			if (isValid && (__audioConfig == null || __audioConfig.compare(content) != 0)) __audioConfig = content;
 			return true;
 		}
 

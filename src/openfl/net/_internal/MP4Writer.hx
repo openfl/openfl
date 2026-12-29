@@ -15,6 +15,9 @@ import haxe.io.BytesOutput;
 @SuppressWarnings("checkstyle:FieldDocComment")
 class MP4Writer
 {
+	// The longest configuration of sound that a file can hold, as the sizes around it have seven bits. No AAC needs as many bytes.
+	public static inline var MAX_SOUND_CONFIG:Int = 104;
+
 	private static inline var AAC_FRAME_SIZE:Int = 1024;
 	// How many frames of silence a file gets, which is an hour or more. Tags can have any time.
 	private static inline var MAX_SILENCE:Int = 200000;

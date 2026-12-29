@@ -351,6 +351,18 @@ class AppendedVideoTest extends Test
 		Assert.equals("46-69 cd", write(46));
 	}
 
+	public function test_soundWithLongConfiguration():Void
+	{
+		// The size of each descriptor around it has seven bits in the file
+		var longest = join([CONFIG, Bytes.alloc(102)]);
+		var longer = join([OTHER_CONFIG, Bytes.alloc(103)]);
+		append([aacConfig(0, longest), aac(0, "a"), aacConfig(23, longer), aac(23, "b")]);
+		var file = video.write(0);
+		Assert.equals("0 23", file.start + " " + file.end);
+		var entry = box(file.bytes, "moov/trak/mdia/minf/stbl/stsd");
+		Assert.equals("037f0000000477", box(entry.sub(8 + 8 + 28, entry.length - 44), "esds").sub(4, 7).toHex());
+	}
+
 	public function test_soundWithVideo():Void
 	{
 		append([
