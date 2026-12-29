@@ -8,6 +8,7 @@ class Tests
 		var runner = new Runner();
 		runner.addCase(new BitmapTest());
 		runner.addCase(new BlendModeTest());
+		runner.addCase(new BroadcastEventTest());
 		runner.addCase(new DisplayObjectContainerTest());
 		runner.addCase(new DisplayObjectTest());
 		runner.addCase(new DisplayObject3DTest());
