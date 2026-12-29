@@ -14,7 +14,9 @@ import openfl.net.NetStream;
 import openfl.text._internal.UTF8String;
 import openfl.text.AntiAliasType;
 import openfl.text.GridFitType;
+#if !flash
 import openfl.text.SoftKeyboardType;
+#end
 import openfl.text.StaticText;
 import openfl.text.StyleSheet;
 import openfl.text.TextField;
@@ -419,10 +421,12 @@ abstract ChildAccess<T:DisplayObject>(T) from T to T
 	**/
 	public var smoothing(get, set):Bool;
 
+	#if !flash
 	/**
 		Accesses the `softKeyboard` property (for InteractiveObject instances only).
 	**/
 	public var softKeyboard(get, set):SoftKeyboardType;
+	#end
 
 	/**
 		Accesses the `softKeyboardInputAreaOfInterest` property (for InteractiveObject instances only).
@@ -1885,6 +1889,7 @@ abstract ChildAccess<T:DisplayObject>(T) from T to T
 		}
 	}
 
+	#if !flash
 	private inline function get_softKeyboard():SoftKeyboardType
 	{
 		return cast(this, InteractiveObject).softKeyboard;
@@ -1894,6 +1899,7 @@ abstract ChildAccess<T:DisplayObject>(T) from T to T
 	{
 		return cast(this, InteractiveObject).softKeyboard = value;
 	}
+	#end
 
 	private inline function get_softKeyboardInputAreaOfInterest():Rectangle
 	{
