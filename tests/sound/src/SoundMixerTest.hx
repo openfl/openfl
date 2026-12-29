@@ -362,6 +362,39 @@ class SoundMixerTest extends Test
 		Assert.same([for (i in 0...256) 8820 + i * 2], wave().left);
 	}
 
+	public function test_dataOfListeners()
+	{
+		// the event has no data of its own, and a listener may take away what it is given
+		var sound = new Sound();
+		var channel = new SoundChannel(sound);
+		var count = 2048;
+		var log = [];
+		var own = SoundChannel.__createSampleData();
+		for (i in 0...10)
+			own.writeFloat(0.25);
+		sound.addEventListener(SampleDataEvent.SAMPLE_DATA, function(event:SampleDataEvent)
+		{
+			log.push(event.position + " " + event.data.length + " " + event.data.endian);
+			for (i in 0...count * 2)
+				event.data.writeFloat(0.5);
+			if (count == 1) event.data = null;
+			if (count == 3) event.data = own;
+		});
+		Assert.isTrue(channel.__requestSamples());
+		Assert.isFalse(channel.__hasEnded);
+		count = 1;
+		Assert.isFalse(channel.__requestSamples());
+		Assert.isTrue(channel.__hasEnded);
+		// or put data of its own in its place
+		count = 3;
+		Assert.isTrue(channel.__requestSamples());
+		Assert.isTrue(channel.__sampleDataEvent.data == own);
+		count = 2;
+		Assert.isTrue(channel.__requestSamples());
+		Assert.equals(40, own.length);
+		Assert.equals("0 0 littleEndian, 2048 0 littleEndian, 2048 0 littleEndian, 2053 0 littleEndian", log.join(", "));
+	}
+
 	/**
 		The samples that sampleData listeners gave, of which a channel keeps
 		those that play. The numbers are the samples themselves.
@@ -371,7 +404,7 @@ class SoundMixerTest extends Test
 		var channel = new SoundChannel(new Sound());
 		for (first in [1, 11])
 		{
-			var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+			var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, false, false, 0, SoundChannel.__createSampleData());
 			for (i in 0...4)
 			{
 				event.data.writeFloat(first + i);
@@ -413,7 +446,7 @@ class SoundMixerTest extends Test
 		sound.__alAudioContext = context;
 		var channel = new SoundChannel(sound, null, new SoundTransform(0.5));
 		channel.__alSource = cast 1;
-		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, false, false, 0, SoundChannel.__createSampleData());
 		for (i in 0...2048)
 		{
 			event.data.writeFloat(i * 2 / 32768);
@@ -477,7 +510,7 @@ class SoundMixerTest extends Test
 		sound.__webAudioContext = cast {currentTime: 10 + 3.5 / 48000, sampleRate: 48000};
 		var channel = new SoundChannel(sound);
 		channel.__playingSince = 10;
-		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, false, false, 0, SoundChannel.__createSampleData());
 		for (i in 0...2048)
 		{
 			event.data.writeFloat(i / 32768);

@@ -7,6 +7,7 @@ import openfl.events.SampleDataEvent;
 import openfl.media.Microphone;
 import openfl.media.MicrophoneEnhancedMode;
 import openfl.media.MicrophoneEnhancedOptions;
+import openfl.media.SoundChannel;
 import openfl.media.SoundCodec;
 import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
@@ -32,6 +33,7 @@ import openfl.Lib;
 **/
 @:access(lime.media.AudioInput)
 @:access(openfl.media.Microphone)
+@:access(openfl.media.SoundChannel)
 @:access(openfl.media.SoundMixer)
 class MicrophoneTest extends Test
 {
@@ -326,7 +328,7 @@ class MicrophoneTest extends Test
 
 		function played():Array<Int>
 		{
-			var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+			var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, false, false, 0, SoundChannel.__createSampleData());
 			microphone.loopBack_onSampleData(event);
 			Assert.equals(2048 * 8, event.data.length);
 			event.data.position = 0;
@@ -493,7 +495,7 @@ class MicrophoneTest extends Test
 		microphone.rate = 44;
 		microphone.setSilenceLevel(0);
 		hear(microphone, [10000]);
-		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, false, false, 0, SoundChannel.__createSampleData());
 		microphone.loopBack_onSampleData(event);
 		event.data.position = 0;
 		Assert.equals(10000, Math.round(event.data.readFloat() * 32768));

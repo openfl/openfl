@@ -3,7 +3,6 @@ package openfl.events;
 #if !flash
 // import openfl.utils.ObjectPool;
 import openfl.utils.ByteArray;
-import openfl.utils.Endian;
 #if (js && html5)
 import js.html.audio.AudioProcessingEvent;
 import haxe.io.Float32Array;
@@ -134,7 +133,8 @@ class SampleDataEvent extends Event
 		@param cancelable  Determines whether the Event object can be
 						   canceled.
 		@param theposition The position of the data in the audio stream.
-		@param thedata     A byte array of data.
+		@param thedata     A byte array of data. A Sound gives its listeners
+						   one that is empty.
 	**/
 	#if (js && html5)
 	private var tempBuffer:Float32Array;
@@ -146,23 +146,20 @@ class SampleDataEvent extends Event
 	private var rightChannel:Int;
 	#end
 
-	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false)
+	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, theposition:Float = 0, thedata:ByteArray = null)
 	{
 		super(type, bubbles, cancelable);
 
-		data = new ByteArray();
-		data.endian = Endian.LITTLE_ENDIAN;
-		position = 0.0;
+		data = thedata;
+		position = theposition;
 	}
 
 	public override function clone():SampleDataEvent
 	{
-		var event = new SampleDataEvent(type, bubbles, cancelable);
+		var event = new SampleDataEvent(type, bubbles, cancelable, position, data);
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;
-		event.data = data;
-		event.position = position;
 		return event;
 	}
 
@@ -174,8 +171,7 @@ class SampleDataEvent extends Event
 	@:noCompletion private override function __init():Void
 	{
 		super.__init();
-		data = new ByteArray();
-		data.endian = Endian.LITTLE_ENDIAN;
+		data = null;
 		position = 0.0;
 	}
 
