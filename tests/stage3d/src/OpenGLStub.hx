@@ -55,6 +55,9 @@ class OpenGLStub
 			case "Float": macro 0.0;
 			case "Bool": macro false;
 			case "String": macro "";
+			// null is no value for these where types are static
+			case "lime.utils.DataPointer": macro 0;
+			case "haxe.Int64": macro haxe.Int64.ofInt(0);
 			case type if (StringTools.startsWith(type, "Array")): macro [];
 			default: macro null;
 		}
@@ -131,7 +134,9 @@ class OpenGLStub extends NativeOpenGLRenderContext
 
 	public override function getParameter(pname:Int):Dynamic
 	{
-		return pname == VERSION ? "2.1" : 1024;
+		if (pname == VERSION) return "2.1";
+		if (pname == VENDOR || pname == RENDERER || pname == SHADING_LANGUAGE_VERSION) return "";
+		return 1024;
 	}
 
 	// Each program is linked, and none has a uniform
