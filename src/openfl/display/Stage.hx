@@ -988,7 +988,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __fullscreen:Bool;
 	@:noCompletion private var __fullScreenSourceRect:Rectangle;
 	@:noCompletion private var __invalidated:Bool;
+	@:noCompletion private var __lastClickCount:Int;
 	@:noCompletion private var __lastClickTime:Int;
+	@:noCompletion private var __lastClickX:Float;
+	@:noCompletion private var __lastClickY:Float;
+	@:noCompletion private var __mouseDownByTouch:Bool;
 	@:noCompletion private var __lastClickTarget:InteractiveObject;
 	@:noCompletion private var __logicalWidth:Int;
 	@:noCompletion private var __logicalHeight:Int;
@@ -1138,7 +1142,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__mouseY = 0;
 		__untransformedMouseX = 0;
 		__untransformedMouseY = 0;
+		__lastClickCount = 0;
 		__lastClickTime = 0;
+		__lastClickX = 0;
+		__lastClickY = 0;
+		__mouseDownByTouch = false;
 		__logicalWidth = 0;
 		__logicalHeight = 0;
 		__displayMatrix = new Matrix();
@@ -3405,6 +3413,41 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		return __hitTest(point.x, point.y, true, stack, true, this) ? stack : [this];
 	}
 
+	@:noCompletion private function __isDoubleClick(target:InteractiveObject, x:Float, y:Float):Bool
+	{
+		if (!target.doubleClickEnabled)
+		{
+			// if the current target can't be double-clicked, clear the
+			// old value so that it doesn't become a memory leak
+			__lastClickTarget = null;
+			__lastClickTime = 0;
+			return false;
+		}
+
+		var currentTime = Lib.getTimer();
+		// A finger never comes down on the same pixel again, but a mouse that rests does
+		var byTouch = __mouseDownByTouch #if lime || __primaryTouch != null #end;
+		var distance = window != null ? Math.max(window.scale, 1) : 1;
+		var isNear = byTouch || (Math.abs(x - __lastClickX) <= distance && Math.abs(y - __lastClickY) <= distance);
+
+		if (target == __lastClickTarget && isNear && currentTime - __lastClickTime < 500)
+		{
+			__lastClickCount++;
+		}
+		else
+		{
+			__lastClickCount = 1;
+		}
+
+		__lastClickTarget = target;
+		__lastClickTime = currentTime;
+		__lastClickX = x;
+		__lastClickY = y;
+
+		// Those that follow the second one as fast are clicks again
+		return __lastClickCount == 2;
+	}
+
 	@:noCompletion private function __onMouse(type:String, x:Float, y:Float, button:Int):Void
 	{
 		if (button > 2) return;
@@ -3468,6 +3511,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 					}
 
 					__mouseDownLeft = target;
+					#if lime
+					__mouseDownByTouch = __primaryTouch != null;
+					#end
 					if (__lastClickTarget != target)
 					{
 						// the target has changed since the previous click
@@ -3493,7 +3539,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 						if (__mouseDownLeft == target)
 						{
-							clickType = MouseEvent.CLICK;
+							clickType = __isDoubleClick(target, x, y) ? MouseEvent.DOUBLE_CLICK : MouseEvent.CLICK;
 						}
 						else
 						{
@@ -3631,55 +3677,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 			if (type == MouseEvent.MOUSE_UP)
 			{
-				if (target.doubleClickEnabled)
-				{
-					var currentTime = Lib.getTimer();
-					if (currentTime - __lastClickTime < 500 && target == __lastClickTarget)
-					{
-						#if openfl_pool_events
-						event = MouseEvent.__pool.get();
-						event.type = MouseEvent.DOUBLE_CLICK;
-						event.stageX = __mouseX;
-						event.stageY = __mouseY;
-						var local = target.__globalToLocal(targetPoint, localPoint);
-						event.localX = local.x;
-						event.localY = local.y;
-						event.target = target;
-						event.clickCount = 0;
-						#else
-						event = MouseEvent.__create(MouseEvent.DOUBLE_CLICK, button, 0, __mouseX, __mouseY, target.__globalToLocal(targetPoint, localPoint),
-							target);
-						#end
-
-						__dispatchStack(event, stack);
-
-						if (event.__updateAfterEventFlag)
-						{
-							__renderAfterEvent();
-						}
-
-						#if openfl_pool_events
-						MouseEvent.__pool.release(event);
-						#end
-
-						__lastClickTime = 0;
-						__lastClickTarget = null;
-					}
-					else
-					{
-						// it's been too long since the previous click,
-						// or the target has changed since the previous click
-						__lastClickTarget = target;
-						__lastClickTime = currentTime;
-					}
-				}
-				else
-				{
-					// if the current target can't be double-clicked, clear the
-					// old value so that it doesn't become a memory leak
-					__lastClickTarget = null;
-					__lastClickTime = 0;
-				}
+				// The time that the listeners took doesn't count
+				__lastClickTime = Lib.getTimer();
 			}
 		}
 
