@@ -1,5 +1,6 @@
 package openfl.display;
 
+import openfl.errors.ArgumentError;
 import openfl.geom.Rectangle;
 
 /**
@@ -53,6 +54,7 @@ class TileContainer extends Tile implements ITileContainer
 	public function addTile(tile:Tile):Tile
 	{
 		if (tile == null) return null;
+		__checkAncestors(tile);
 
 		if (tile.parent == this)
 		{
@@ -93,6 +95,7 @@ class TileContainer extends Tile implements ITileContainer
 	public function addTileAt(tile:Tile, index:Int):Tile
 	{
 		if (tile == null) return null;
+		__checkAncestors(tile);
 
 		if (tile.parent == this)
 		{
@@ -373,12 +376,31 @@ class TileContainer extends Tile implements ITileContainer
 	**/
 	public function swapTilesAt(index1:Int, index2:Int):Void
 	{
+		if (index1 < 0 || index2 < 0 || index1 >= __length || index2 >= __length) return;
+
 		var swap = __tiles[index1];
 		__tiles[index1] = __tiles[index2];
 		__tiles[index2] = swap;
 		swap = null;
 
 		__setRenderDirty();
+	}
+
+	// A container inside of itself has no end when it is drawn
+	@:noCompletion private function __checkAncestors(tile:Tile):Void
+	{
+		var ancestor:Tile = this;
+
+		while (ancestor != null)
+		{
+			if (ancestor == tile)
+			{
+				if (tile == this) throw new ArgumentError("Error #2024: An object cannot be added as a child of itself.", 2024);
+				throw new ArgumentError("Error #2150: An object cannot be added as a child to one of it's children (or children's children, etc.).", 2150);
+			}
+
+			ancestor = ancestor.parent;
+		}
 	}
 
 	// Event Handlers

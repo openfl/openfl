@@ -5,6 +5,7 @@ import openfl.display.Tile;
 import openfl.display.TileContainer;
 import openfl.display.Tilemap;
 import openfl.display.Tileset;
+import openfl.errors.ArgumentError;
 import openfl.geom.ColorTransform;
 import utest.Assert;
 import utest.Test;
@@ -182,5 +183,45 @@ class TileContainerTest extends Test
 		var tiles = tilemap.getTiles();
 		Assert.same([1], ids(tiles));
 		Assert.isNull(tiles.tileset);
+	}
+
+	public function test_addTile_intoItself()
+	{
+		var outer = new TileContainer();
+		var middle = new TileContainer();
+		var inner = new TileContainer();
+		outer.addTile(middle);
+		middle.addTile(inner);
+
+		for (container in [outer, middle, inner])
+		{
+			Assert.raises(function() inner.addTile(container), ArgumentError);
+			Assert.raises(function() inner.addTileAt(container, 0), ArgumentError);
+		}
+
+		// nothing has moved
+		Assert.equals(0, inner.numTiles);
+		Assert.isNull(outer.parent);
+		Assert.equals(outer, middle.parent);
+		Assert.equals(middle, inner.parent);
+
+		outer.addTile(inner);
+		Assert.equals(outer, inner.parent);
+	}
+
+	public function test_swapTilesAt()
+	{
+		var container = new TileContainer();
+		for (id in 0...3) container.addTile(new Tile(id));
+
+		container.swapTilesAt(0, 2);
+		Assert.same([2, 1, 0], ids(container));
+
+		// there is no tile to swap with
+		container.swapTilesAt(0, 3);
+		container.swapTilesAt(3, 0);
+		container.swapTilesAt(-1, 0);
+		container.swapTilesAt(0, -1);
+		Assert.same([2, 1, 0], ids(container));
 	}
 }
