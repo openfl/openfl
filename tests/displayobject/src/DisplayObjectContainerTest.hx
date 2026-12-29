@@ -2093,6 +2093,9 @@ class DisplayObjectContainerTest extends Test
 		assertError("Error #2007: Parameter child must be non-null.", function() container.setChildIndex(null, 0));
 		assertError("Error #2007: Parameter child must be non-null.", function() container.swapChildren(null, child));
 		assertError("Error #2007: Parameter child must be non-null.", function() container.swapChildren(child, null));
+		// but not with an object that is not in it, where AIR 32 throws another error
+		new Sprite().swapChildren(child, null);
+		Assert.equals(container, child.parent);
 
 		Assert.equals(1, container.numChildren);
 	}

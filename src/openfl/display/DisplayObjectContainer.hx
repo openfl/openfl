@@ -741,12 +741,14 @@ class DisplayObjectContainer extends InteractiveObject
 			throw new TypeError("Error #2007: Parameter child must be non-null.", 2007);
 		}
 
+		if (child1.parent != this) return;
+
 		if (child2 == null)
 		{
 			throw new TypeError("Error #2007: Parameter child must be non-null.", 2007);
 		}
 
-		if (child1.parent == this && child2.parent == this)
+		if (child2.parent == this)
 		{
 			var index1 = __children.indexOf(child1);
 			var index2 = __children.indexOf(child2);
