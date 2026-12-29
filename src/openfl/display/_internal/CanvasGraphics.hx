@@ -17,6 +17,7 @@ import openfl.geom.Rectangle;
 import openfl.Vector;
 #if lime
 import lime._internal.graphics.ImageCanvasUtil; // TODO
+import lime.graphics.Image;
 #end
 #if (js && html5)
 import js.html.CanvasElement;
@@ -86,8 +87,11 @@ class CanvasGraphics
 	private static var hitTestContext:CanvasRenderingContext2D;
 	private static var extendedCanvas:CanvasElement;
 	private static var extendedContext:CanvasRenderingContext2D;
+	// the copies made last, the oldest first, and how many pixels all of them have
+	private static var extendedFills:Array<ExtendedBitmapFill> = [];
+	private static var extendedFillsSize:Int = 0;
 	private static var fillBoundsReader:DrawCommandReader = new DrawCommandReader(null);
-	// how many pixels the copy of a bitmap with more of its edges may have
+	// how many pixels the copy of a bitmap with more of its edges may have, and all that are kept together
 	private static inline var MAX_EXTENDED_SIZE:Int = 8388608;
 	#end
 
@@ -263,29 +267,34 @@ class CanvasGraphics
 		ImageCanvasUtil.convertToCanvas(bitmap.image);
 		setSmoothing(smooth);
 
+		var image = bitmap.image;
 		var width = bitmap.width;
 		var height = bitmap.height;
-		var area = getFillBounds(commands);
 
-		if (matrix != null)
-		{
-			var inverse = Matrix.__pool.get();
-			inverse.copyFrom(matrix);
-			inverse.invert();
-			area.__transform(area, inverse);
-			Matrix.__pool.release(inverse);
-		}
+		// From the shape to the bitmap
+		var inverse = Matrix.__pool.get();
+		if (matrix != null) inverse.copyFrom(matrix);
+		else inverse.identity();
+		inverse.invert();
+		var area = getFillBounds(commands, inverse);
 
-		// Half a pixel more, as smoothing mixes a pixel with the next one
-		var left = Math.max(0, Math.ceil(0.5 - area.x));
-		var top = Math.max(0, Math.ceil(0.5 - area.y));
-		var right = Math.max(0, Math.ceil(area.right + 0.5 - width));
-		var bottom = Math.max(0, Math.ceil(area.bottom + 0.5 - height));
+		// The middle of a pixel that the shape covers in part is up to half a pixel outside, which can be many pixels of the
+		// bitmap. Smoothing mixes a pixel with the next one, which is half a pixel of the bitmap more.
+		var transform = graphics.__renderTransform;
+		var pixelWidth = transform.a != 0 ? Math.abs(1 / transform.a) : 1;
+		var pixelHeight = transform.d != 0 ? Math.abs(1 / transform.d) : 1;
+		var marginX = 0.5 + (Math.abs(inverse.a) * pixelWidth + Math.abs(inverse.c) * pixelHeight) / 2;
+		var marginY = 0.5 + (Math.abs(inverse.b) * pixelWidth + Math.abs(inverse.d) * pixelHeight) / 2;
+		Matrix.__pool.release(inverse);
+
+		var left = Math.max(0, Math.ceil(marginX - area.x));
+		var top = Math.max(0, Math.ceil(marginY - area.y));
+		var right = Math.max(0, Math.ceil(area.right + marginX - width));
+		var bottom = Math.max(0, Math.ceil(area.bottom + marginY - height));
 		Rectangle.__pool.release(area);
 
-		var source = bitmap.image.src;
 		// Nor is there anything to draw with a matrix that is not a number
-		if (!(left + top + right + bottom > 0)) return context.createPattern(source, "no-repeat");
+		if (!(left + top + right + bottom > 0)) return context.createPattern(image.src, "no-repeat");
 
 		if ((width + left + right) * (height + top + bottom) > MAX_EXTENDED_SIZE)
 		{
@@ -294,6 +303,43 @@ class CanvasGraphics
 			right = Math.min(right, 1);
 			bottom = Math.min(bottom, 1);
 		}
+
+		// A shape is often drawn again and again with a bitmap that stays the same
+		for (fill in extendedFills)
+		{
+			if (fill.image != image) continue;
+
+			extendedFills.remove(fill);
+
+			if (fill.version == image.version)
+			{
+				if (fill.left >= left && fill.top >= top && fill.right >= right && fill.bottom >= bottom)
+				{
+					extendedFills.push(fill);
+					return fill.pattern;
+				}
+
+				// Large enough for the shapes before as well, or two of them would take turns in making it anew. A shape that
+				// moves over its bitmap needs more each time, so there is some to spare.
+				var moreLeft = extendEdge(fill.left, left);
+				var moreTop = extendEdge(fill.top, top);
+				var moreRight = extendEdge(fill.right, right);
+				var moreBottom = extendEdge(fill.bottom, bottom);
+
+				if ((width + moreLeft + moreRight) * (height + moreTop + moreBottom) <= MAX_EXTENDED_SIZE)
+				{
+					left = moreLeft;
+					top = moreTop;
+					right = moreRight;
+					bottom = moreBottom;
+				}
+			}
+
+			extendedFillsSize -= fill.size;
+			break;
+		}
+
+		var source = image.src;
 
 		if (extendedCanvas == null)
 		{
@@ -321,11 +367,38 @@ class CanvasGraphics
 
 		var pattern = context.createPattern(extendedCanvas, "no-repeat");
 		pattern.setTransform(cast new DOMMatrix([1, 0, 0, 1, -left, -top]));
+
+		var size = extendedCanvas.width * extendedCanvas.height;
+		extendedFillsSize += size;
+
+		while (extendedFillsSize > MAX_EXTENDED_SIZE && extendedFills.length > 0)
+		{
+			extendedFillsSize -= extendedFills.shift().size;
+		}
+
+		extendedFills.push({
+			image: image,
+			version: image.version,
+			left: left,
+			top: top,
+			right: right,
+			bottom: bottom,
+			size: size,
+			pattern: pattern
+		});
+
 		return pattern;
 	}
 
-	// All that the path of a fill can reach
-	private static function getFillBounds(commands:DrawCommandBuffer):Rectangle
+	private static function extendEdge(before:Float, needed:Float):Float
+	{
+		if (needed <= before) return before;
+		return needed <= 2 ? needed : Math.ceil(needed / 32) * 32;
+	}
+
+	// All that the path of a fill can reach, in the space that the matrix leads to. Each point is taken there by itself, as
+	// the bounds of a path reach much further than the path once they are turned.
+	private static function getFillBounds(commands:DrawCommandBuffer, matrix:Matrix):Rectangle
 	{
 		var data = fillBoundsReader;
 		data.buffer = commands;
@@ -335,12 +408,37 @@ class CanvasGraphics
 		var right = Math.NEGATIVE_INFINITY;
 		var bottom = Math.NEGATIVE_INFINITY;
 
-		inline function add(x:Float, y:Float):Void
+		// Where the fill before ended, and where it began: that matters only to a path that goes on from there
+		var goesOn = false;
+		var moveX = 0.0;
+		var moveY = 0.0;
+		var fillX = 0.0;
+		var fillY = 0.0;
+
+		function add(pathX:Float, pathY:Float):Void
 		{
+			var x = matrix.__transformX(pathX, pathY);
+			var y = matrix.__transformY(pathX, pathY);
 			if (x < left) left = x;
 			if (x > right) right = x;
 			if (y < top) top = y;
 			if (y > bottom) bottom = y;
+		}
+
+		function addRectangle(x:Float, y:Float, width:Float, height:Float):Void
+		{
+			add(x, y);
+			add(x + width, y);
+			add(x, y + height);
+			add(x + width, y + height);
+		}
+
+		function goOn():Void
+		{
+			if (!goesOn) return;
+			goesOn = false;
+			add(moveX, moveY);
+			add(fillX, fillY);
 		}
 
 		for (type in commands.types)
@@ -349,48 +447,50 @@ class CanvasGraphics
 			{
 				case MOVE_TO:
 					var c = data.readMoveTo();
+					goesOn = false;
 					add(c.x, c.y);
 
 				case LINE_TO:
 					var c = data.readLineTo();
+					goOn();
 					add(c.x, c.y);
 
 				case CURVE_TO:
 					var c = data.readCurveTo();
+					goOn();
 					add(c.controlX, c.controlY);
 					add(c.anchorX, c.anchorY);
 
 				case CUBIC_CURVE_TO:
 					var c = data.readCubicCurveTo();
+					goOn();
 					add(c.controlX1, c.controlY1);
 					add(c.controlX2, c.controlY2);
 					add(c.anchorX, c.anchorY);
 
 				case DRAW_RECT:
 					var c = data.readDrawRect();
-					add(c.x, c.y);
-					add(c.x + c.width, c.y + c.height);
+					addRectangle(c.x, c.y, c.width, c.height);
 
 				case DRAW_ROUND_RECT:
 					var c = data.readDrawRoundRect();
-					add(c.x, c.y);
-					add(c.x + c.width, c.y + c.height);
+					addRectangle(c.x, c.y, c.width, c.height);
 
 				case DRAW_ELLIPSE:
 					var c = data.readDrawEllipse();
-					add(c.x, c.y);
-					add(c.x + c.width, c.y + c.height);
+					addRectangle(c.x, c.y, c.width, c.height);
 
 				case DRAW_CIRCLE:
 					var c = data.readDrawCircle();
-					add(c.x - c.radius, c.y - c.radius);
-					add(c.x + c.radius, c.y + c.radius);
+					addRectangle(c.x - c.radius, c.y - c.radius, c.radius * 2, c.radius * 2);
 
 				case MOVE_TO_INTERNAL:
-					// the path goes on from where the one before it ended
 					var c = data.readMoveToInternal();
-					add(c.moveX, c.moveY);
-					add(c.fillX, c.fillY);
+					goesOn = true;
+					moveX = c.moveX;
+					moveY = c.moveY;
+					fillX = c.fillX;
+					fillY = c.fillY;
 
 				default:
 					data.skip(type);
@@ -3194,5 +3294,19 @@ private class Scale9GridBounds
 			scale9MaxY = value;
 		}
 	}
+}
+#end
+
+#if (js && html5)
+private typedef ExtendedBitmapFill =
+{
+	image:Image,
+	version:Int,
+	left:Float,
+	top:Float,
+	right:Float,
+	bottom:Float,
+	size:Int,
+	pattern:CanvasPattern
 }
 #end
