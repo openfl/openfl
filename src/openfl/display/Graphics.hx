@@ -2352,16 +2352,17 @@ import js.html.CanvasRenderingContext2D;
 			return;
 		}
 
-		if (maxTextureWidth != null && width > maxTextureWidth)
+		// with room for the two pixels that are added below
+		if (maxTextureWidth != null && width > maxTextureWidth - 2)
 		{
-			width = maxTextureWidth;
-			scaleX = maxTextureWidth / __renderBounds.width;
+			width = maxTextureWidth - 2;
+			scaleX = width / __renderBounds.width;
 		}
 
-		if (maxTextureWidth != null && height > maxTextureHeight)
+		if (maxTextureHeight != null && height > maxTextureHeight - 2)
 		{
-			height = maxTextureHeight;
-			scaleY = maxTextureHeight / __renderBounds.height;
+			height = maxTextureHeight - 2;
+			scaleY = height / __renderBounds.height;
 		}
 
 		var inverseA:Float;

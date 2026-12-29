@@ -1,6 +1,7 @@
 package;
 
 import openfl.display.BitmapData;
+import openfl.display.Graphics;
 import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.filters.BlurFilter;
@@ -228,6 +229,33 @@ class DisplayObjectRenderTest extends Test
 		Assert.equals("0000FF", StringTools.hex(bitmapData.getPixel(30, 30), 6));
 		var pixel = bitmapData.getPixel(30, 15);
 		Assert.isTrue((pixel >> 16) >= 0xFD && Math.abs((pixel & 0xFF) - 0x80) <= 3, StringTools.hex(pixel, 6));
+	}
+
+	@:access(openfl.display.Graphics)
+	public function test_shapeLargerThanATexture()
+	{
+		var maxWidth = Graphics.maxTextureWidth;
+		var maxHeight = Graphics.maxTextureHeight;
+		if (maxWidth == null || maxHeight == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		// curves keep it out of the hardware
+		var shape = circle(0xFF0000);
+		shape.scaleX = shape.scaleY = 4;
+		root.addChild(shape);
+
+		Graphics.maxTextureWidth = Graphics.maxTextureHeight = 100;
+		check("circle", [[120, 120, 0xFF0000], [20, 120, 0xFF0000], [120, 20, 0xFF0000], [10, 10, 0xFFFFFF]]);
+		var width = shape.graphics.__width;
+		var height = shape.graphics.__height;
+		Graphics.maxTextureWidth = maxWidth;
+		Graphics.maxTextureHeight = maxHeight;
+
+		Assert.equals(100, width);
+		Assert.equals(100, height);
 	}
 
 	@:access(openfl.display.Graphics)
