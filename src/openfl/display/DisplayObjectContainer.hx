@@ -463,7 +463,7 @@ class DisplayObjectContainer extends InteractiveObject
 	public function getObjectsUnderPoint(point:Point):Array<DisplayObject>
 	{
 		var stack = new Array<DisplayObject>();
-		__hitTest(point.x, point.y, false, stack, false, this);
+		__hitTest(point.x, point.y, true, stack, false, this);
 		stack.reverse();
 		return stack;
 	}
@@ -945,7 +945,7 @@ class DisplayObjectContainer extends InteractiveObject
 				}
 			}
 
-			if (!hitTest && __hitTestContent(x, y, shapeFlag))
+			if (__hitTestContent(x, y, shapeFlag))
 			{
 				hitTest = true;
 				if (stack != null) stack.push(hitObject);
