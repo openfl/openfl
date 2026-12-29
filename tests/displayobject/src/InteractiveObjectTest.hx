@@ -193,6 +193,8 @@ class InteractiveObjectTest extends Test
 		}
 
 		var stage = Lib.current.stage;
+		// ensure that the mouse is not over an object of an earlier test
+		stage.application.onUpdate.dispatch(0);
 
 		var sprite = new Sprite();
 		sprite.graphics.beginFill(0xff0000);
@@ -499,7 +501,7 @@ class InteractiveObjectTest extends Test
 			Assert.isFalse(event.ctrlKey);
 			Assert.isFalse(event.controlKey);
 			Assert.isFalse(event.commandKey);
-			Assert.isNull(event.relatedObject);
+			Assert.equals(Lib.current, event.relatedObject);
 			Assert.equals(0, event.delta);
 			Assert.equals(0, event.clickCount);
 		});
@@ -830,7 +832,7 @@ class InteractiveObjectTest extends Test
 			Assert.isFalse(event.ctrlKey);
 			Assert.isFalse(event.controlKey);
 			Assert.isFalse(event.commandKey);
-			Assert.isNull(event.relatedObject);
+			Assert.equals(spriteParent, event.relatedObject);
 			Assert.equals(0, event.delta);
 			Assert.equals(0, event.clickCount);
 		});
@@ -1368,6 +1370,8 @@ class InteractiveObjectTest extends Test
 		}
 
 		var stage = Lib.current.stage;
+		// ensure that the mouse is not over an object of an earlier test
+		stage.application.onUpdate.dispatch(0);
 
 		var sprite = new Sprite();
 		sprite.graphics.beginFill(0xff0000);
@@ -1606,7 +1610,7 @@ class InteractiveObjectTest extends Test
 			Assert.isFalse(event.ctrlKey);
 			Assert.isFalse(event.controlKey);
 			Assert.isFalse(event.commandKey);
-			Assert.isNull(event.relatedObject);
+			Assert.equals(Lib.current, event.relatedObject);
 			Assert.equals(0, event.delta);
 			Assert.equals(0, event.clickCount);
 		});
@@ -1943,7 +1947,7 @@ class InteractiveObjectTest extends Test
 			Assert.isFalse(event.ctrlKey);
 			Assert.isFalse(event.controlKey);
 			Assert.isFalse(event.commandKey);
-			Assert.isNull(event.relatedObject);
+			Assert.equals(spriteParent, event.relatedObject);
 			Assert.equals(0, event.delta);
 			Assert.equals(0, event.clickCount);
 		});
