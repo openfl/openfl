@@ -474,6 +474,42 @@ class DisplayObjectRenderTest extends Test
 		check("clipping layers", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF], [75, 75, 0xFFFFFF]]);
 	}
 
+	public function test_opaqueBackground()
+	{
+		for (isCached in [false, true])
+		{
+			var name = isCached ? "cached" : "background";
+			var parent = new Sprite();
+			var object = new Sprite();
+			object.graphics.beginFill(0xFF0000);
+			object.graphics.drawRect(20, 20, 10, 10);
+			object.graphics.drawRect(50, 40, 10, 10);
+			object.opaqueBackground = 0x00FF00;
+			object.cacheAsBitmap = isCached;
+			parent.addChild(object);
+			root.addChild(parent);
+			check(name, [
+				[10, 10, 0xFFFFFF], [25, 25, 0xFF0000], [40, 25, 0x00FF00], [25, 45, 0x00FF00], [62, 40, 0xFFFFFF], [40, 52, 0xFFFFFF], [21, 48, 0x00FF00], [58, 21, 0x00FF00]
+			]);
+
+			// in its own plane, with the angle of the object
+			object.rotation = 45;
+			object.x = 60;
+			check(name + " turned", [[60, 52, 0x00FF00], [55, 62, 0x00FF00], [35, 45, 0xFFFFFF], [85, 45, 0xFFFFFF], [85, 78, 0xFFFFFF]]);
+			object.rotation = object.x = 0;
+
+			// and in all parts of a mask, but not between them
+			var mask = new Shape();
+			mask.graphics.beginFill(0);
+			mask.graphics.drawRect(20, 20, 40, 5);
+			mask.graphics.drawRect(20, 40, 40, 5);
+			parent.addChild(mask);
+			object.mask = mask;
+			check(name + " with a mask", [[40, 22, 0x00FF00], [40, 32, 0xFFFFFF], [40, 42, 0x00FF00], [40, 48, 0xFFFFFF]]);
+			root.removeChild(parent);
+		}
+	}
+
 	@:access(openfl.display.Stage)
 	public function test_stageRestsWithABitmapInAMask()
 	{

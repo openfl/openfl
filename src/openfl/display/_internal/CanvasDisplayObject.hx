@@ -21,12 +21,9 @@ class CanvasDisplayObject
 		if (displayObject.opaqueBackground == null && displayObject.__graphics == null) return;
 		if (!displayObject.__renderable || !displayObject.__hasWorldAlpha()) return;
 
-		if (displayObject.opaqueBackground != null
-			&& !displayObject.__isCacheBitmapRender
-			&& displayObject.width > 0
-			&& displayObject.height > 0)
+		if (displayObject.opaqueBackground != null)
 		{
-			renderer.__setBlendMode(displayObject.__worldBlendMode);
+			renderer.__setBlendMode(NORMAL);
 			renderer.__pushMaskObject(displayObject);
 
 			var context = renderer.context;
@@ -41,12 +38,19 @@ class CanvasDisplayObject
 			}
 			else
 			{
-				renderer.setTransform(displayObject.__renderTransform, context);
-
 				#if lime
-				var color:ARGB = (displayObject.opaqueBackground : ARGB);
-				context.fillStyle = 'rgb(${color.r},${color.g},${color.b})';
-				context.fillRect(0, 0, displayObject.width, displayObject.height);
+				var transform = Matrix.__pool.get();
+
+				if (renderer.__getBackgroundTransform(displayObject, transform))
+				{
+					var color:ARGB = (displayObject.opaqueBackground : ARGB);
+					context.setTransform(transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty);
+					context.globalAlpha = 1;
+					context.fillStyle = 'rgb(${color.r},${color.g},${color.b})';
+					context.fillRect(0, 0, 1, 1);
+				}
+
+				Matrix.__pool.release(transform);
 				#end
 			}
 
