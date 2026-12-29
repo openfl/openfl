@@ -1835,6 +1835,9 @@ class NativeWindow extends EventDispatcher
 			NativeApplication.nativeApplication.__openedWindows.splice(index, 1);
 		}
 		__order.remove(this);
+		// The system takes the focus from it only after this, when nothing listens any more
+		__active = false;
+		if (NativeApplication.nativeApplication.__activeWindow == this) NativeApplication.nativeApplication.__activeWindow = null;
 
 		#if openfl_pool_events
 		var closeEvent = Event.__pool.get();

@@ -175,6 +175,28 @@ class NativeWindowCloseTest extends Test
 		check("a close");
 		Assert.isTrue(window.closed);
 	}
+
+	public function test_activeWindow():Void
+	{
+		var nativeApplication = NativeApplication.nativeApplication;
+		var first = open("first");
+		var second = open("second");
+		first.__window.onFocusIn.dispatch();
+		Assert.equals(first, nativeApplication.activeWindow);
+
+		// another one that closes changes nothing
+		second.close();
+		Assert.equals(first, nativeApplication.activeWindow);
+
+		first.close();
+		Assert.isNull(nativeApplication.activeWindow);
+		// from the menu of a tray icon, with no window that has the focus
+		Assert.isFalse(nativeApplication.copy());
+		Assert.isFalse(nativeApplication.cut());
+		Assert.isFalse(nativeApplication.paste());
+		Assert.isFalse(nativeApplication.clear());
+		Assert.isFalse(nativeApplication.selectAll());
+	}
 }
 
 private class NotedApplication extends Application
