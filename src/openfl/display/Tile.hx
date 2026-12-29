@@ -449,8 +449,6 @@ class Tile
 		tile.matrix = __matrix.clone();
 		tile.__shader = __shader;
 		tile.tileset = __tileset;
-		tile.visible = __visible;
-		tile.data = data;
 
 		if (__colorTransform != null)
 		{

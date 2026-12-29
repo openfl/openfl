@@ -193,17 +193,6 @@ class TileTest extends Test
 		Assert.isFalse(tile.visible);
 	}
 
-	public function test_clone_visibleAndData()
-	{
-		var tile = new Tile(1);
-		tile.visible = false;
-		tile.data = "data";
-
-		var clone = tile.clone();
-		Assert.isFalse(clone.visible);
-		Assert.equals("data", clone.data);
-	}
-
 	public function test_x()
 	{
 		var tile = new Tile();

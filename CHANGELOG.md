@@ -176,7 +176,7 @@ Changelog
 - Fixed `width` and `height` on `Tilemap` not drawing it again.
 - Fixed `alpha` on `Tilemap` having no effect in Canvas and Cairo when `tileAlphaEnabled` is `false`.
 - Fixed crashes after `addTile()` on `TileContainer` with the container itself or one that it is in, which now gives a warning, and after `swapTilesAt()` with an index that has no tile.
-- Fixed `clone()` on `TileContainer` losing the position, alpha, visibility and other properties of the container, and `clone()` on `Tile` losing `visible` and `data`.
+- Fixed `clone()` on `TileContainer` losing the position, scale, rotation, origin, alpha, blend mode, color transform, shader and tileset of the container.
 - Fixed `getBounds()`, `hitTestTile()`, `width` and `height` of `Tile` and `TileContainer` for tiles with an origin or a `rect` of their own, and for containers with an empty container inside.
 - Fixed `setStencilActions()` on `Context3D` for the front and the back of triangles, where only the last call before `drawTriangles()` had an effect.
 - Fixed exception from `upload()` on `Program3D` when an AGAL program reads the same constant as a vector and as a matrix or an array.

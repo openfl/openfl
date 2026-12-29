@@ -169,9 +169,7 @@ class TileContainerTest extends Test
 		container.alpha = 0.5;
 		container.blendMode = ADD;
 		container.colorTransform = new ColorTransform(0.25);
-		container.data = "data";
 		container.tileset = new Tileset(null);
-		container.visible = false;
 
 		var inner = new TileContainer(7);
 		inner.addTile(new Tile(8));
@@ -186,9 +184,7 @@ class TileContainerTest extends Test
 		Assert.equals(BlendMode.ADD, clone.blendMode);
 		Assert.equals(0.25, clone.colorTransform.redMultiplier);
 		Assert.notEquals(container.colorTransform, clone.colorTransform);
-		Assert.equals("data", clone.data);
 		Assert.equals(container.tileset, clone.tileset);
-		Assert.isFalse(clone.visible);
 		Assert.isNull(clone.parent);
 
 		Assert.equals(1, clone.numTiles);
@@ -196,6 +192,18 @@ class TileContainerTest extends Test
 		Assert.notEquals(inner, innerClone);
 		Assert.equals(7.0, innerClone.x);
 		Assert.same([8], ids(innerClone));
+	}
+
+	// A program may keep a hidden one to make others from, each with data of its own
+	public function test_clone_isVisibleAndHasNoData()
+	{
+		for (tile in [new Tile(1), new TileContainer()])
+		{
+			tile.visible = false;
+			tile.data = "data";
+			Assert.isTrue(tile.clone().visible);
+			Assert.isNull(tile.clone().data);
+		}
 	}
 
 	// The copy goes by the tileset of the Tilemap that it is added to
