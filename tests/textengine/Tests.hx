@@ -5,6 +5,9 @@ class Tests
 {
 	public static function main()
 	{
+		#if !flash
+		TestFonts.initialize();
+		#end
 		var runner = new Runner();
 		runner.addCase(new ContentChangeTest());
 		runner.addCase(new ContentElementTest());

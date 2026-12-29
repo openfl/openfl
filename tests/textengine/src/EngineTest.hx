@@ -37,6 +37,9 @@ class EngineTest extends Test
 	{
 		#if html5
 		return js.Browser.navigator.userAgent.indexOf("Windows") > -1;
+		#elseif (!flash && lime_cffi && !windows && lime < "8.4.0")
+		// OpenFL finds none of them then
+		return false;
 		#elseif sys
 		// Capabilities.os is empty in a build without Lime's tools
 		return Sys.systemName() == "Windows";
