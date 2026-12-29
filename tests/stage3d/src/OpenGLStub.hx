@@ -65,6 +65,7 @@ import lime._internal.backend.native.NativeOpenGLRenderContext;
 import lime.graphics.opengl.GL.GLObject;
 import lime.graphics.opengl.GLProgram;
 import lime.graphics.opengl.GLShader;
+import lime.utils.Bytes;
 
 /**
 	Lime's OpenGL without a driver behind it, for tests of which calls are made. It needs no window.
@@ -76,8 +77,10 @@ class OpenGLStub extends NativeOpenGLRenderContext
 {
 	public var calls:Array<String> = [];
 
-	private var lastID:Int = 0;
+	// The 4 bytes of each pixel that a texture got last
+	public var lastPixels:haxe.io.Bytes;
 
+	private var lastID:Int = 0;
 
 	public function new()
 	{
@@ -93,6 +96,13 @@ class OpenGLStub extends NativeOpenGLRenderContext
 
 	private function note(name:String, values:Array<Dynamic>):Void
 	{
+		if (name == "texImage2D")
+		{
+			// Lime gives the address alone, so this is what OpenGL would read
+			var width:Int = values[3];
+			var height:Int = values[4];
+			lastPixels = values[8] == 0 ? null : Bytes.__fromNativePointer(values[8], width * height * 4);
+		}
 		if (calls != null) calls.push(name + "(" + [for (value in values) describe(value)].join(", ") + ")");
 	}
 

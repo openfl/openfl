@@ -42,6 +42,7 @@ import openfl.utils.ByteArray;
 		__size = size;
 		__width = __height = __size;
 		// __format = format;
+		__isPacked = (format == Context3DTextureFormat.BGR_PACKED || format == Context3DTextureFormat.BGRA_PACKED);
 		__optimizeForRenderToTexture = optimizeForRenderToTexture;
 		__streamingLevels = streamingLevels;
 
@@ -208,17 +209,8 @@ import openfl.utils.ByteArray;
 		var size = __size >> miplevel;
 		if (size == 0) return;
 
-		__checkByteArray(data, byteArrayOffset, size, size);
-
-		#if (js && !display)
-		if (byteArrayOffset == 0)
-		{
-			uploadFromTypedArray(@:privateAccess (data : ByteArrayData).b, side, miplevel);
-			return;
-		}
-		#end
-
-		uploadFromTypedArray(new UInt8Array(data.toArrayBuffer(), byteArrayOffset), side, miplevel);
+		var pixels = __getPixelsFromByteArray(data, byteArrayOffset, size, size);
+		if (pixels != null) uploadFromTypedArray(pixels, side, miplevel);
 		#end
 	}
 

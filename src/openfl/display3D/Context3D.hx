@@ -24,6 +24,7 @@ import openfl.geom.Matrix3D;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.utils._internal.Float32Array;
+import openfl.utils._internal.Log;
 import openfl.utils._internal.UInt16Array;
 import openfl.utils._internal.UInt8Array;
 import openfl.utils.AGALMiniAssembler;
@@ -1682,7 +1683,7 @@ import lime.math.Vector2;
 			byteArrayOffset:UInt):Void
 	{
 		#if lime
-		if (numRegisters == 0) return;
+		if (numRegisters == 0 || (data == null && __state.program == null)) return;
 
 		if (__state.program != null && __state.program.__format == GLSL)
 		{
@@ -1693,15 +1694,16 @@ import lime.math.Vector2;
 			// TODO: Cleanup?
 
 			var available:Int = data.length - byteArrayOffset;
+			var count = available > 0 ? available >> 2 : 0;
 
 			if (numRegisters == -1)
 			{
-				if (available < 16) return;
-				numRegisters = available >> 4;
+				numRegisters = (count + 3) >> 2;
 			}
-			else if (numRegisters * 16 > available)
+			else if (numRegisters * 4 > count)
 			{
-				throw new RangeError("Error #3669: Bad input size.", 3669);
+				// TODO: Throw RangeError 3669 in OpenFL 10, like Flash
+				Log.warn('setProgramConstantsFromByteArray() needs ${numRegisters * 16} bytes behind byteArrayOffset, and there are not as many');
 			}
 
 			var isVertex = (programType == VERTEX);
@@ -1711,7 +1713,11 @@ import lime.math.Vector2;
 			var outOffset = firstRegister * 4;
 			var inOffset = Std.int(byteArrayOffset / 4);
 
-			for (i in 0...(numRegisters * 4))
+			// No more than there are in the data, and than there are registers
+			if (count > numRegisters * 4) count = numRegisters * 4;
+			if (count > dest.length - outOffset) count = dest.length - outOffset;
+
+			for (i in 0...count)
 			{
 				dest[outOffset + i] = floatData[inOffset + i];
 			}

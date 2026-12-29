@@ -56,6 +56,8 @@ class TextureBase extends EventDispatcher
 	@:noCompletion private var __glStencilRenderbuffer:GLRenderbuffer;
 	@:noCompletion private var __height:Int;
 	@:noCompletion private var __internalFormat:Int;
+	// Whether Flash has 2 bytes for each pixel in its format
+	@:noCompletion private var __isPacked:Bool = false;
 	@:noCompletion private var __levelMemory:Array<Int>;
 	@:noCompletion private var __memoryUsage:Int = 0;
 	@:noCompletion private var __optimizeForRenderToTexture:Bool;
@@ -495,25 +497,65 @@ class TextureBase extends EventDispatcher
 		Timer.delay(function() dispatchEvent(event), 1);
 	}
 
-	// OpenGL would read past the end of the bytes
-	@:noCompletion private function __checkByteArray(data:ByteArray, byteArrayOffset:UInt, width:Int, height:Int):Void
+	// Whether there are enough bytes behind the offset
+	@:noCompletion private function __hasBytes(data:ByteArray, byteArrayOffset:UInt, size:Int):Bool
 	{
 		if (data == null)
 		{
 			throw new TypeError("Error #2007: Parameter data must be non-null.", 2007);
 		}
 
-		var size = width * height * 4;
-
-		if (data.length < size || byteArrayOffset > data.length - size)
-		{
-			throw new RangeError("Error #3669: Bad input size.", 3669);
-		}
+		return data.length >= size && byteArrayOffset <= data.length - size;
 	}
+
+	#if lime
+	// The pixels for `uploadFromByteArray()`, or null when there are none. It takes 4 bytes for each pixel in all formats.
+	@:noCompletion private function __getPixelsFromByteArray(data:ByteArray, byteArrayOffset:UInt, width:Int, height:Int):ArrayBufferView
+	{
+		var size = width * height * 4;
+		var isComplete = __hasBytes(data, byteArrayOffset, size);
+
+		if (!isComplete)
+		{
+			// TODO: Throw RangeError 3669 in OpenFL 10, like Flash
+			Log.warn('uploadFromByteArray() needs $size bytes behind byteArrayOffset for ${width}x$height pixels, and there are not as many');
+		}
+
+		#if (js && !display)
+		if (byteArrayOffset == 0)
+		{
+			return @:privateAccess (data : ByteArrayData).b;
+		}
+		#end
+
+		if (byteArrayOffset > data.length) return null;
+
+		#if !js
+		// A browser refuses too few bytes, but OpenGL would read on behind their end
+		if (!isComplete)
+		{
+			var pixels = new UInt8Array(size);
+			var available:Int = data.length - byteArrayOffset;
+
+			for (i in 0...size)
+			{
+				pixels[i] = i < available ? data[byteArrayOffset + i] : 0;
+			}
+
+			return pixels;
+		}
+		#end
+
+		return new UInt8Array(data.toArrayBuffer(), byteArrayOffset);
+	}
+	#end
 
 	@:noCompletion private function __uploadFromByteArrayAsync(data:ByteArray, byteArrayOffset:UInt, upload:Void->Void):Void
 	{
-		__checkByteArray(data, byteArrayOffset, __width, __height);
+		if (!__hasBytes(data, byteArrayOffset, __width * __height * (__isPacked ? 2 : 4)))
+		{
+			throw new RangeError("Error #3669: Bad input size.", 3669);
+		}
 
 		if (__textureID == null) return;
 

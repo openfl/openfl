@@ -4,7 +4,6 @@ package openfl.display3D.textures;
 import openfl.display._internal.SamplerState;
 import openfl.display.BitmapData;
 import openfl.utils._internal.ArrayBufferView;
-import openfl.utils._internal.UInt8Array;
 import openfl.utils.ByteArray;
 
 /**
@@ -31,6 +30,7 @@ import openfl.utils.ByteArray;
 		__width = width;
 		__height = height;
 		// __format = format;
+		__isPacked = (format == Context3DTextureFormat.BGR_PACKED || format == Context3DTextureFormat.BGRA_PACKED);
 		__optimizeForRenderToTexture = optimizeForRenderToTexture;
 
 		__textureTarget = __context.gl.TEXTURE_2D;
@@ -114,17 +114,8 @@ import openfl.utils.ByteArray;
 	public function uploadFromByteArray(data:ByteArray, byteArrayOffset:UInt):Void
 	{
 		#if lime
-		__checkByteArray(data, byteArrayOffset, __width, __height);
-
-		#if (js && !display)
-		if (byteArrayOffset == 0)
-		{
-			uploadFromTypedArray(@:privateAccess (data : ByteArrayData).b);
-			return;
-		}
-		#end
-
-		uploadFromTypedArray(new UInt8Array(data.toArrayBuffer(), byteArrayOffset));
+		var pixels = __getPixelsFromByteArray(data, byteArrayOffset, __width, __height);
+		if (pixels != null) uploadFromTypedArray(pixels);
 		#end
 	}
 

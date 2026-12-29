@@ -167,8 +167,8 @@ Changelog
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
 - Fixed `setScissorRectangle()` on `Context3D` being scaled like the back buffer inside a render texture, with `wantsBestResolution` on a screen with a high resolution.
-- Fixed `uploadFromByteArray()` on `Texture`, `RectangleTexture`, and `CubeTexture`, and `setProgramConstantsFromByteArray()` on `Context3D`, reading past the end of a `ByteArray` that is too short. They throw a `RangeError` now, like Flash.
-- Fixed `setProgramConstantsFromByteArray()` on `Context3D` setting too many registers when `numRegisters` is `-1`, and none when no program is set yet.
+- Fixed `uploadFromByteArray()` on `Texture`, `RectangleTexture`, and `CubeTexture`, and `setProgramConstantsFromByteArray()` on `Context3D`, reading past the end of a `ByteArray` that is too short. They give a warning now, and take what is there.
+- Fixed `setProgramConstantsFromByteArray()` on `Context3D` setting too many registers when `numRegisters` is `-1`, writing past the last register, and setting none when no program is set yet.
 - Fixed exception from `dispose()` on `Texture`, `RectangleTexture`, `CubeTexture`, `IndexBuffer3D`, `VertexBuffer3D`, and `Program3D` after `dispose()` on their `Context3D`.
 - Fixed a second `dispose()` on `IndexBuffer3D` or `VertexBuffer3D` deleting another buffer on native targets.
 - Fixed `upload()` on `Program3D` drawing with the old shaders when the program is already set on its `Context3D`.
