@@ -416,12 +416,12 @@ class Sprite extends DisplayObjectContainer
 			__soundTransform = new SoundTransform();
 		}
 
-		return new SoundTransform(__soundTransform.volume, __soundTransform.pan);
+		return __soundTransform.clone();
 	}
 
 	@:noCompletion private function set_soundTransform(value:SoundTransform):SoundTransform
 	{
-		__soundTransform = new SoundTransform(value.volume, value.pan);
+		__soundTransform = value.clone();
 		return value;
 	}
 }

@@ -1,5 +1,6 @@
 package;
 
+import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.media.SoundTransform;
 import utest.Assert;
@@ -77,6 +78,28 @@ class SpriteTest extends Test
 		var exists = sprite.stopDrag;
 
 		Assert.notNull(exists);
+	}
+
+	public function test_soundTransform_levels()
+	{
+		// As in AIR 32
+		var transform = new SoundTransform(1, 0);
+		transform.leftToRight = 0.5;
+		var sprite = new Sprite();
+		sprite.soundTransform = transform;
+		var button = new SimpleButton();
+		button.soundTransform = transform;
+		for (copy in [sprite.soundTransform, button.soundTransform])
+		{
+			Assert.equals(0.5, copy.leftToRight);
+			Assert.equals(1, copy.leftToLeft);
+			Assert.equals(1, copy.rightToRight);
+			Assert.equals(0, copy.rightToLeft);
+			Assert.equals(0, copy.pan);
+			Assert.isFalse(copy == transform);
+		}
+		sprite.soundTransform.leftToRight = 1;
+		Assert.equals(0.5, sprite.soundTransform.leftToRight);
 	}
 
 	public function test_soundTransform()
