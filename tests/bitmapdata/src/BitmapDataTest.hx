@@ -5,6 +5,7 @@ import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BitmapDataChannel;
 import openfl.display.DisplayObject;
+import openfl.display.IBitmapDrawable;
 #if !flash
 import openfl.display.Shader;
 #end
@@ -973,6 +974,37 @@ class BitmapDataTest extends Test
 	{
 		var rect = new BitmapData(40, 40, true, 0).generateFilterRect(new Rectangle(x, y, width, height), filter);
 		return rect.left + " " + rect.top + " " + rect.right + " " + rect.bottom;
+	}
+
+	public function test_draw_clipRectIsWholePixels()
+	{
+		var bitmapData = new BitmapData(40, 40, true, 0xFF402010);
+
+		for (source in ([bitmapData, new Bitmap(bitmapData)] : Array<IBitmapDrawable>))
+		{
+			// each edge goes to the nearest pixel, and from the middle to the even one
+			Assert.equals("10 10 18 18", getDrawn(source, new Rectangle(10, 10, 8.5, 8.5)));
+			Assert.equals("10 11 18 19", getDrawn(source, new Rectangle(10.4, 10.6, 8, 8)));
+			Assert.equals("10 10 18 18", getDrawn(source, new Rectangle(9.5, 10.5, 8, 8)));
+			Assert.equals("10 10 18 18", getDrawn(source, new Rectangle(10, 10, 7.5, 7.6)));
+			Assert.equals("0 2 2 8", getDrawn(source, new Rectangle(-3.5, 2.5, 5, 5)));
+			Assert.equals("10 10 11 15", getDrawn(source, new Rectangle(10, 10, 0.6, 5)));
+			// nothing is left of these
+			Assert.equals("0 0 0 0", getDrawn(source, new Rectangle(10, 10, 0.4, 5)));
+			Assert.equals("0 0 0 0", getDrawn(source, new Rectangle(10, 10, -5, 5)));
+			Assert.equals("0 0 0 0", getDrawn(source, new Rectangle()));
+		}
+	}
+
+	private static function getDrawn(source:IBitmapDrawable, clipRect:Rectangle):String
+	{
+		var bitmapData = new BitmapData(40, 40, true, 0);
+		bitmapData.draw(source, null, null, null, clipRect);
+		var bounds = bitmapData.getColorBoundsRect(0xFFFFFFFF, 0, false);
+		// and what is drawn is drawn in full
+		var full = bitmapData.getColorBoundsRect(0xFF000000, 0xFF000000, true);
+		Assert.isTrue(bounds.equals(full), clipRect + " " + bounds + " " + full);
+		return bounds.left + " " + bounds.top + " " + bounds.right + " " + bounds.bottom;
 	}
 
 	public function test_generateFilterRect()

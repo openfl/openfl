@@ -1148,6 +1148,15 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (source == null) return;
 
+		if (clipRect != null)
+		{
+			var clipPixels = new Rectangle();
+			clipPixels.__setToPixels(clipRect);
+			clipRect = clipPixels;
+			// not a number is no size either
+			if (!(clipRect.width > 0 && clipRect.height > 0)) return;
+		}
+
 		var wasVisible = true;
 		var sourceAsDisplayObject:DisplayObject = null;
 		if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (source, DisplayObject))
@@ -1332,10 +1341,10 @@ class BitmapData implements IBitmapDrawable
 
 		if (clipRect != null)
 		{
-			left = Math.max(left, Math.ffloor(clipRect.x));
-			top = Math.max(top, Math.ffloor(clipRect.y));
-			right = Math.min(right, Math.fceil(clipRect.right));
-			bottom = Math.min(bottom, Math.fceil(clipRect.bottom));
+			left = Math.max(left, clipRect.x);
+			top = Math.max(top, clipRect.y);
+			right = Math.min(right, clipRect.right);
+			bottom = Math.min(bottom, clipRect.bottom);
 		}
 
 		sourceMatrix.identity();
