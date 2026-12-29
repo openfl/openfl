@@ -217,6 +217,7 @@ Changelog
 - Fixed crash when `bytesAvailable` or `bytesPending` is read on a `Socket` that is not connected, and `listen()` on `ServerSocket` throwing an error of the system.
 - Fixed `ioError` of a `Socket` whose connection is refused coming only after the `timeout` of 20 seconds.
 - Fixed `socketData` of a `Socket` coming after `close` when the last data and the end of the connection arrive together, so that the data could not be read.
+- Fixed `Socket` never dispatching `close` on C++ target when the connection is broken off instead of closed.
 - Fixed exception in `ServerSocket` when who connects breaks off at once, and from `remoteAddress` and `remotePort` on such a `Socket`.
 - Fixed `send()` on `DatagramSocket` throwing an `IOError` when `offset` is past the end and `length` is omitted.
 - Fixed `new Socket()` not connecting to port 65535.

@@ -1258,7 +1258,8 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 				{
 					case Error.Blocked:
 					case Error.Custom(custom):
-						if (custom != Error.Blocked && custom != "EOF")
+						// On C++ "EOF" is any error of the system, such as a connection that is broken off
+						if (custom != Error.Blocked)
 						{
 							doClose = true;
 						}
