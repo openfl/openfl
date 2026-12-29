@@ -875,13 +875,20 @@ class NetStreamTest extends Test
 					// AIR gives this one before or after the last
 					codes.remove("NetStream.Buffer.Full");
 					Assert.equals("NetStream.SeekStart.Notify NetStream.Seek.Notify NetStream.Seek.Complete", codes.join(" "));
+					#if !flash
 					Assert.floatEquals(time, stream.time, 0.02);
-					stream.resume();
+					#end
 
-					wait(function() return stream.time > time + 0.1, function()
+					// In AIR it can still be the time from before the seek
+					wait(function() return Math.abs(stream.time - time) <= 0.02, function()
 					{
-						Assert.isTrue(stream.time > time + 0.1 && stream.time < time + 0.35);
-						async.done();
+						stream.resume();
+
+						wait(function() return stream.time > time + 0.1, function()
+						{
+							Assert.isTrue(stream.time > time + 0.1 && stream.time < time + 0.35);
+							async.done();
+						});
 					});
 				});
 			});
