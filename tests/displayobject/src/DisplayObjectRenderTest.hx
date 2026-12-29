@@ -7,6 +7,7 @@ import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
+import openfl.geom.Rectangle;
 import openfl.Lib;
 import utest.Assert;
 import utest.Test;
@@ -272,6 +273,59 @@ class DisplayObjectRenderTest extends Test
 				object.x = 50;
 				check(name + " moved", [[30, 30, 0xFFFFFF], [80, 30, 0xFF0000]]);
 				root.removeChild(object);
+			}
+		}
+	}
+
+	public function test_drawWithMaskAndScrollRect()
+	{
+		// The object that is given to draw() is masked by its own mask and scrollRect, in hardware too
+		var stage = Lib.current.stage;
+
+		for (isCached in [false, true])
+		{
+			for (kind in ["mask", "scrollRect"])
+			{
+				var name = kind + (isCached ? " of a cached object" : "");
+				var parent = new Sprite();
+				var object = new Sprite();
+				object.addChild(box(0xFF0000, 0, 0, 30, 60));
+				object.addChild(box(0x0000FF, 30, 0, 30, 60));
+				object.cacheAsBitmap = isCached;
+				parent.addChild(object);
+
+				if (kind == "mask")
+				{
+					var mask = box(0, 20, 10, 20, 40);
+					parent.addChild(mask);
+					object.mask = mask;
+				}
+				else
+				{
+					object.scrollRect = new Rectangle(20, 0, 20, 40);
+				}
+
+				var expected = kind == "mask" ? [[10, 20, 0xFFFFFF], [25, 5, 0xFFFFFF], [25, 20, 0xFF0000], [35, 20, 0x0000FF], [45, 20, 0xFFFFFF]] : [
+					[5, 20, 0xFF0000],
+					[15, 20, 0x0000FF],
+					[25, 20, 0xFFFFFF],
+					[5, 50, 0xFFFFFF]
+				];
+
+				var bitmapData = new BitmapData(100, 100, false, 0xFFFFFF);
+				bitmapData.draw(object);
+				for (item in expected)
+				{
+					Assert.equals(item[2], bitmapData.getPixel(item[0], item[1]), name + " at " + item[0] + ", " + item[1]);
+				}
+
+				if (stage == null || stage.context3D == null || stage.window == null) continue;
+
+				var bitmap = new Bitmap(BitmapData.fromTexture(stage.context3D.createRectangleTexture(100, 100, BGRA, true)));
+				root.addChild(bitmap);
+				bitmap.bitmapData.draw(object);
+				check(name + " in hardware", expected);
+				root.removeChild(bitmap);
 			}
 		}
 	}

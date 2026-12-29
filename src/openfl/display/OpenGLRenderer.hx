@@ -983,17 +983,25 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 			// __upscaled = (__worldTransform.a != 1 || __worldTransform.d != 1);
 
-			// TODO: Cleaner approach?
+			if (object.__drawableType != BITMAP_DATA && (cast object : DisplayObject).__isCacheBitmapRender)
+			{
+				// TODO: Cleaner approach?
 
-			var cacheMask = object.__mask;
-			var cacheScrollRect = object.__scrollRect;
-			object.__mask = null;
-			object.__scrollRect = null;
+				// The bitmap of an object is masked when it is drawn, and is no larger than its scrollRect
+				var cacheMask = object.__mask;
+				var cacheScrollRect = object.__scrollRect;
+				object.__mask = null;
+				object.__scrollRect = null;
 
-			__renderDrawable(object);
+				__renderDrawable(object);
 
-			object.__mask = cacheMask;
-			object.__scrollRect = cacheScrollRect;
+				object.__mask = cacheMask;
+				object.__scrollRect = cacheScrollRect;
+			}
+			else
+			{
+				__renderDrawable(object);
+			}
 		}
 
 		__context3D.present();
