@@ -25,6 +25,10 @@ class FLVReader
 	private static inline var PREVIOUS_SIZE:Int = 4;
 	private static inline var TAG_HEADER_SIZE:Int = 11;
 
+	// What the header of the file says that there is, or both when there was none
+	public var hasAudio(default, null):Bool = true;
+	public var hasVideo(default, null):Bool = true;
+
 	// Called with the type of a tag, its time in milliseconds, its data and where it began
 	public var onTag:Int->Int->Bytes->Int->Void;
 
@@ -75,6 +79,8 @@ class FLVReader
 				return;
 			}
 
+			hasAudio = data.get(4) & 4 != 0;
+			hasVideo = data.get(4) & 1 != 0;
 			__needsHeader = false;
 			__skipped = PREVIOUS_SIZE;
 			position = headerSize;

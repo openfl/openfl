@@ -20,6 +20,8 @@ import openfl.net._internal.AppendPart;
 import openfl.net._internal.AppendPlayer;
 import openfl.net._internal.FilePlayer;
 import openfl.net._internal.MP4Writer.MediaSample;
+import openfl.utils.ByteArray;
+import openfl.utils.Endian;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -327,6 +329,7 @@ class StreamPlayerTest extends Test
 		// 2.007 * 1000 is a little more than 2007, and 1.001 * 1000 a little less than 1001
 		for (length in [1001, 2007, 4014, 8028])
 		{
+			stream.close();
 			setup();
 			var duration = 0.0;
 			stream.client = {onMetaData: function(value) duration = value.duration};
@@ -968,6 +971,131 @@ class StreamPlayerTest extends Test
 		player.__update();
 		Assert.equals("Play.Failed Play.Stop", news());
 		Assert.isNull(player.__next);
+	}
+
+	// An FLV tag with the size of the one before
+	private function tag(type:Int, time:Int, data:Array<Int>):ByteArray
+	{
+		var bytes = new ByteArray();
+		bytes.endian = Endian.BIG_ENDIAN;
+		bytes.writeInt(0);
+		bytes.writeByte(type);
+		bytes.writeByte(0);
+		bytes.writeShort(data.length);
+		bytes.writeShort(time >> 8);
+		bytes.writeByte(time & 0xFF);
+		bytes.writeInt(0);
+		for (value in data)
+			bytes.writeByte(value);
+		return bytes;
+	}
+
+	private function header(flags:Int):ByteArray
+	{
+		var bytes = new ByteArray();
+		for (value in [0x46, 0x4C, 0x56, 1, flags, 0, 0, 0, 9])
+			bytes.writeByte(value);
+		return bytes;
+	}
+
+	// The times of the part that opened, which Neko waits for
+	private function describe(player:AppendPlayer):String
+	{
+		var part = player.__next != null ? player.__next : player.__current;
+		return part == null ? "null" : part.start + " " + part.end;
+	}
+
+	public function test_partsThatBeginLater():Void
+	{
+		// Pictures before the first key frame, as after a seek to any place: nothing yet, but no failure
+		var player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(header(1));
+		stream.appendBytes(tag(9, 0, [0x17, 0, 0, 0, 0, 1, 2, 3]));
+		for (i in 0...5)
+			stream.appendBytes(tag(9, i * 40, [0x27, 1, 0, 0, 0, 9]));
+		player.__update();
+		player.__update();
+		Assert.equals("", news());
+		Assert.equals("null", describe(player));
+		// As much as `bufferTime` asks for has to follow
+		stream.appendBytes(tag(9, 200, [0x17, 1, 0, 0, 0, 9]));
+		player.__update();
+		Assert.equals("null", describe(player));
+		stream.appendBytes(tag(9, 260, [0x27, 1, 0, 0, 0, 9]));
+		player.__update();
+		Assert.equals("200 260", describe(player));
+		Assert.isFalse(player.__hasFailed);
+
+		// Sound that cannot be played, before the first picture
+		stream.close();
+		setup();
+		player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(header(5));
+		for (i in 0...6)
+			stream.appendBytes(tag(8, i * 26, [0x2F, 1, 2, 3]));
+		player.__update();
+		Assert.equals("", news());
+		stream.appendBytes(tag(9, 130, [0x17, 0, 0, 0, 0, 1, 2, 3]));
+		stream.appendBytes(tag(9, 160, [0x17, 1, 0, 0, 0, 9]));
+		stream.appendBytes(tag(9, 240, [0x27, 1, 0, 0, 0, 9]));
+		player.__update();
+		Assert.equals("160 240", describe(player));
+
+		// When there will be no pictures, or no more bytes, it has failed
+		stream.close();
+		setup();
+		player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(header(4));
+		for (i in 0...6)
+			stream.appendBytes(tag(8, i * 26, [0x2F, 1, 2, 3]));
+		player.__update();
+		player.__update();
+		Assert.equals("Play.Failed Play.Stop", news());
+
+		stream.close();
+		setup();
+		player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(header(5));
+		for (i in 0...6)
+			stream.appendBytes(tag(8, i * 26, [0x2F, 1, 2, 3]));
+		player.__update();
+		stream.appendBytesAction(NetStreamAppendBytesAction.END_SEQUENCE);
+		player.__update();
+		player.__update();
+		Assert.equals("Buffer.Flush Play.Failed Play.Stop", news());
+	}
+
+	public function test_partsThenSoundOnly():Void
+	{
+		// MP3 that goes on after the last picture, which stays
+		var player = createAppendPlayer(100);
+		player.parts = [createPart(source, 0, 100)];
+		player.__update();
+		source.at = 100;
+		source.hasFrame = true;
+		player.__update();
+		news();
+		player.isReal = true;
+		player.__data.videoCodec = 7;
+		player.__data.audioCodec = 2;
+		player.__data.end = 400;
+		player.__update();
+		Assert.isNull(player.__next);
+		source.onComplete.dispatch();
+		player.__update();
+		Assert.equals("Buffer.Empty", news());
+		Assert.equals(0.4, stream.time);
+		player.__data.end = 500;
+		player.__data.isEnded = true;
+		player.__update();
+		player.__update();
+		Assert.equals("Buffer.Flush", news());
+		Assert.isNull(player.__next);
+		Assert.isFalse(source.isDisposed);
 	}
 
 	public function test_partsClosedByListener():Void

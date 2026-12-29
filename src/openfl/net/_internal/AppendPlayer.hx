@@ -36,6 +36,9 @@ class AppendPlayer extends StreamPlayer
 	private var __previous:AppendPart;
 	private var __seekPoint:Null<Float>;
 
+	// Until when there is nothing that can be played
+	private var __skipped:Int = 0;
+
 	public function new(stream:NetStream)
 	{
 		super(stream);
@@ -107,16 +110,23 @@ class AppendPlayer extends StreamPlayer
 		catch (e:Dynamic)
 		{
 			// It is not to be tried again on each frame
-		}
-
-		if (file == null)
-		{
 			__fail();
 			return;
 		}
 
-		__next = new AppendPart(file, file.time);
-		__end = file.end;
+		if (file != null)
+		{
+			__next = new AppendPart(file, file.time);
+			__end = file.end;
+		}
+		else if (__data.canPlay())
+		{
+			// Like pictures before the first key frame, or sound that no platform plays. What follows them can be played.
+			__end = __data.end;
+			__skipped = __end;
+		}
+		else
+			__fail();
 	}
 
 	private override function __seek(time:Float):Void
@@ -135,13 +145,14 @@ class AppendPlayer extends StreamPlayer
 		__hasFlushed = false;
 		__isWaiting = true;
 		__position = 0;
+		__skipped = 0;
 		__stream.bufferLength = 0;
 	}
 
 	// Whether there is as much to play as `bufferTime` asks for
 	private function __hasEnough():Bool
 	{
-		return __data.end - __position >= __stream.bufferTime * 1000;
+		return __data.end - Math.max(__position, __skipped) >= __stream.bufferTime * 1000;
 	}
 
 	// The next video takes over
@@ -237,6 +248,8 @@ class AppendPlayer extends StreamPlayer
 			var needsMore = __isWaiting ? __data.end > __position
 				&& (__data.isEnded || __hasEnough()) : __isCompleted || __end - __position < OPEN_AHEAD;
 			if (needsMore && __data.end > __end) __open();
+			// All that there was is skipped, and nothing follows
+			if (__next == null && __current == null && __end != -1 && __data.isEnded && !__hasFailed) __fail();
 			if (__isDisposed || __hasFailed) return;
 		}
 

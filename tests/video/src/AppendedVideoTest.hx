@@ -606,6 +606,30 @@ class AppendedVideoTest extends Test
 		Assert.equals("", silenceOf([0x12, 0x00]));
 	}
 
+	public function test_canPlay():Void
+	{
+		var mp3 = tag(8, 0, bytesOf([0x2F, 1, 2, 3]));
+		var vp6 = tag(9, 0, bytesOf([0x14, 1, 0, 0, 0, 9]));
+		function check(expected:Bool, flags:Int, tags:Array<Bytes>, ?pos:haxe.PosInfos):Void
+		{
+			setup();
+			var bytes = file(tags);
+			bytes.set(4, flags);
+			video.append(bytes, bytes.length);
+			Assert.equals(expected, video.canPlay(), pos);
+		}
+
+		// The header says whether there are pictures (1) and sound (4)
+		check(true, 5, [mp3]);
+		check(false, 4, [mp3]);
+		check(true, 5, [vp6]);
+		check(false, 1, [vp6]);
+		check(false, 5, [mp3, vp6]);
+		check(true, 5, [mp3, avc(0, false, "a")]);
+		check(true, 0, [vp6, aac(0, "a")]);
+		check(false, 5, []);
+	}
+
 	public function test_codecs():Void
 	{
 		append([

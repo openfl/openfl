@@ -86,6 +86,15 @@ class AppendedVideo
 		__needsAction = true;
 	}
 
+	// Whether some of it can be played, or may be when its file has more. Without sound or without pictures so far, the
+	// header of the file says whether to wait for them.
+	public function canPlay():Bool
+	{
+		if (videoCodec == VIDEO_AVC || audioCodec == AUDIO_AAC) return true;
+		if (videoCodec == NO_VIDEO_CODEC) return audioCodec != NO_AUDIO_CODEC && __reader.hasVideo;
+		return audioCodec == NO_AUDIO_CODEC && __reader.hasAudio;
+	}
+
 	// Drops all there is
 	public function clear():Void
 	{
