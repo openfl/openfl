@@ -2101,11 +2101,22 @@ import lime.math.Vector2;
 			actionOnBothPass:Context3DStencilAction = KEEP, actionOnDepthFail:Context3DStencilAction = KEEP,
 			actionOnDepthPassStencilFail:Context3DStencilAction = KEEP):Void
 	{
-		__state.stencilTriangleFace = triangleFace;
-		__state.stencilCompareMode = compareMode;
-		__state.stencilPass = actionOnBothPass;
-		__state.stencilDepthFail = actionOnDepthFail;
-		__state.stencilFail = actionOnDepthPassStencilFail;
+		// Each face keeps what was set for it, until it is set again
+		if (triangleFace != BACK && triangleFace != NONE)
+		{
+			__state.stencilCompareMode = compareMode;
+			__state.stencilPass = actionOnBothPass;
+			__state.stencilDepthFail = actionOnDepthFail;
+			__state.stencilFail = actionOnDepthPassStencilFail;
+		}
+
+		if (triangleFace != FRONT && triangleFace != NONE)
+		{
+			__state.stencilBackCompareMode = compareMode;
+			__state.stencilBackPass = actionOnBothPass;
+			__state.stencilBackDepthFail = actionOnDepthFail;
+			__state.stencilBackFail = actionOnDepthPassStencilFail;
+		}
 	}
 
 	/**
@@ -2738,17 +2749,32 @@ import lime.math.Vector2;
 
 	@:noCompletion private function __flushGLStencil():Void
 	{
-		if (#if openfl_disable_context_cache true #else __contextState.stencilTriangleFace != __state.stencilTriangleFace
-			|| __contextState.stencilPass != __state.stencilPass
+		if (#if openfl_disable_context_cache true #else __contextState.stencilPass != __state.stencilPass
 			|| __contextState.stencilDepthFail != __state.stencilDepthFail
-			|| __contextState.stencilFail != __state.stencilFail #end)
+			|| __contextState.stencilFail != __state.stencilFail
+			|| __contextState.stencilBackPass != __state.stencilBackPass
+			|| __contextState.stencilBackDepthFail != __state.stencilBackDepthFail
+			|| __contextState.stencilBackFail != __state.stencilBackFail #end)
 		{
-			gl.stencilOpSeparate(__getGLTriangleFace(__state.stencilTriangleFace), __getGLStencilAction(__state.stencilFail),
+			var isSame = __state.stencilPass == __state.stencilBackPass
+				&& __state.stencilDepthFail == __state.stencilBackDepthFail
+				&& __state.stencilFail == __state.stencilBackFail;
+
+			gl.stencilOpSeparate(isSame ? gl.FRONT_AND_BACK : gl.FRONT, __getGLStencilAction(__state.stencilFail),
 				__getGLStencilAction(__state.stencilDepthFail), __getGLStencilAction(__state.stencilPass));
-			__contextState.stencilTriangleFace = __state.stencilTriangleFace;
+
+			if (!isSame)
+			{
+				gl.stencilOpSeparate(gl.BACK, __getGLStencilAction(__state.stencilBackFail), __getGLStencilAction(__state.stencilBackDepthFail),
+					__getGLStencilAction(__state.stencilBackPass));
+			}
+
 			__contextState.stencilPass = __state.stencilPass;
 			__contextState.stencilDepthFail = __state.stencilDepthFail;
 			__contextState.stencilFail = __state.stencilFail;
+			__contextState.stencilBackPass = __state.stencilBackPass;
+			__contextState.stencilBackDepthFail = __state.stencilBackDepthFail;
+			__contextState.stencilBackFail = __state.stencilBackFail;
 		}
 
 		if (#if openfl_disable_context_cache true #else __contextState.stencilWriteMask != __state.stencilWriteMask #end)
@@ -2758,12 +2784,23 @@ import lime.math.Vector2;
 		}
 
 		if (#if openfl_disable_context_cache true #else __contextState.stencilCompareMode != __state.stencilCompareMode
+			|| __contextState.stencilBackCompareMode != __state.stencilBackCompareMode
 			|| __contextState.stencilReferenceValue != __state.stencilReferenceValue
 			|| __contextState.stencilReadMask != __state.stencilReadMask #end
 		)
 		{
-			gl.stencilFunc(__getGLCompareMode(__state.stencilCompareMode), __state.stencilReferenceValue, __state.stencilReadMask);
+			if (__state.stencilCompareMode == __state.stencilBackCompareMode)
+			{
+				gl.stencilFunc(__getGLCompareMode(__state.stencilCompareMode), __state.stencilReferenceValue, __state.stencilReadMask);
+			}
+			else
+			{
+				gl.stencilFuncSeparate(gl.FRONT, __getGLCompareMode(__state.stencilCompareMode), __state.stencilReferenceValue, __state.stencilReadMask);
+				gl.stencilFuncSeparate(gl.BACK, __getGLCompareMode(__state.stencilBackCompareMode), __state.stencilReferenceValue, __state.stencilReadMask);
+			}
+
 			__contextState.stencilCompareMode = __state.stencilCompareMode;
+			__contextState.stencilBackCompareMode = __state.stencilBackCompareMode;
 			__contextState.stencilReferenceValue = __state.stencilReferenceValue;
 			__contextState.stencilReadMask = __state.stencilReadMask;
 		}
@@ -3010,18 +3047,6 @@ import lime.math.Vector2;
 			case SET: gl.REPLACE;
 			case ZERO: gl.ZERO;
 			default: gl.KEEP;
-		}
-	}
-
-	@:noCompletion private function __getGLTriangleFace(face:Context3DTriangleFace):Int
-	{
-		return switch (face)
-		{
-			case FRONT: gl.FRONT;
-			case BACK: gl.BACK;
-			case FRONT_AND_BACK: gl.FRONT_AND_BACK;
-			case NONE: gl.NONE;
-			default: gl.FRONT_AND_BACK;
 		}
 	}
 

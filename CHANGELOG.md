@@ -173,6 +173,7 @@ Changelog
 - Fixed a second `dispose()` on `IndexBuffer3D` or `VertexBuffer3D` deleting another buffer on native targets.
 - Fixed `upload()` on `Program3D` drawing with the old shaders when the program is already set on its `Context3D`.
 - Fixed `setSamplerStateAt()` on `Context3D` having no effect on a texture after the first change, when an AGAL program with `ignoresampler` was the first to use its sampler.
+- Fixed `setStencilActions()` on `Context3D` for the front and the back of triangles, where only the last call before `drawTriangles()` had an effect.
 - Fixed exception from `upload()` on `Program3D` when an AGAL program reads the same constant as a vector and as a matrix or an array.
 - Fixed AGAL programs that use `m34` with a matrix in constants, or `m44` with less than all four components of the destination, which drew nothing.
 - Fixed exception from `upload()` on `Program3D` when an AGAL program uses `clamp_u_repeat_v` or `repeat_u_clamp_v`.

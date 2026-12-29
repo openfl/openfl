@@ -21,6 +21,7 @@ class Tests
 		runner.addCase(new Context3DRenderModeTest());
 		runner.addCase(new Context3DStencilActionTest());
 		runner.addCase(new Context3DScissorTest());
+		runner.addCase(new Context3DStencilTest());
 		runner.addCase(new Context3DTest());
 		runner.addCase(new Context3DTextureFilterTest());
 		runner.addCase(new Context3DTextureFormatTest());

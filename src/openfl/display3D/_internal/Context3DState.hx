@@ -46,13 +46,17 @@ class Context3DState
 	public var samplerStates:Array<SamplerState>;
 	public var scissorEnabled:Bool;
 	public var scissorRectangle:Rectangle;
+	// Those of the back are for the triangles that face backwards, and the others for the front
+	public var stencilBackCompareMode:Context3DCompareMode;
+	public var stencilBackDepthFail:Context3DStencilAction;
+	public var stencilBackFail:Context3DStencilAction;
+	public var stencilBackPass:Context3DStencilAction;
 	public var stencilCompareMode:Context3DCompareMode;
 	public var stencilDepthFail:Context3DStencilAction;
 	public var stencilFail:Context3DStencilAction;
 	public var stencilPass:Context3DStencilAction;
 	public var stencilReadMask:UInt;
 	public var stencilReferenceValue:UInt;
-	public var stencilTriangleFace:Context3DTriangleFace;
 	public var stencilWriteMask:UInt;
 	public var textures:Array<TextureBase>;
 	// vertex buffer at?
@@ -95,13 +99,16 @@ class Context3DState
 		fillMode = SOLID;
 		samplerStates = new Array();
 		scissorRectangle = new Rectangle();
+		stencilBackCompareMode = ALWAYS;
+		stencilBackDepthFail = KEEP;
+		stencilBackFail = KEEP;
+		stencilBackPass = KEEP;
 		stencilCompareMode = ALWAYS;
 		stencilDepthFail = KEEP;
 		stencilFail = KEEP;
 		stencilPass = KEEP;
 		stencilReadMask = 0xFF;
 		stencilReferenceValue = 0;
-		stencilTriangleFace = FRONT_AND_BACK;
 		stencilWriteMask = 0xFF;
 		textures = new Array();
 		__frontFaceGLCCW = true;
