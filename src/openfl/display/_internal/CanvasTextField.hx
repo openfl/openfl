@@ -480,39 +480,36 @@ class CanvasTextField
 			textField.__setRenderDirty();
 		}
 
-		if (textField.mask == null || (textField.mask.width > 0 && textField.mask.height > 0))
+		renderer.__updateCacheBitmap(textField, textField.__dirty);
+
+		if (textField.__cacheBitmap != null && !textField.__isCacheBitmapRender)
 		{
-			renderer.__updateCacheBitmap(textField, textField.__dirty);
+			CanvasBitmap.render(textField.__cacheBitmap, renderer);
+		}
+		else
+		{
+			// Drawn in 3D, the text is rasterized in its own space and drawn as a plane
+			textField.__graphics.__renderIn3D = textField.__renderTransform3D != null;
+			CanvasTextField.render(textField, renderer, textField.__worldTransform);
+			textField.__graphics.__renderIn3D = false;
 
-			if (textField.__cacheBitmap != null && !textField.__isCacheBitmapRender)
+			var smoothingEnabled = false;
+
+			if (textField.__textEngine.antiAliasType == ADVANCED && textField.__textEngine.gridFitType == PIXEL)
 			{
-				CanvasBitmap.render(textField.__cacheBitmap, renderer);
-			}
-			else
-			{
-				// Drawn in 3D, the text is rasterized in its own space and drawn as a plane
-				textField.__graphics.__renderIn3D = textField.__renderTransform3D != null;
-				CanvasTextField.render(textField, renderer, textField.__worldTransform);
-				textField.__graphics.__renderIn3D = false;
-
-				var smoothingEnabled = false;
-
-				if (textField.__textEngine.antiAliasType == ADVANCED && textField.__textEngine.gridFitType == PIXEL)
-				{
-					smoothingEnabled = renderer.context.imageSmoothingEnabled;
-
-					if (smoothingEnabled)
-					{
-						renderer.context.imageSmoothingEnabled = false;
-					}
-				}
-
-				CanvasDisplayObject.render(textField, renderer);
+				smoothingEnabled = renderer.context.imageSmoothingEnabled;
 
 				if (smoothingEnabled)
 				{
-					renderer.context.imageSmoothingEnabled = true;
+					renderer.context.imageSmoothingEnabled = false;
 				}
+			}
+
+			CanvasDisplayObject.render(textField, renderer);
+
+			if (smoothingEnabled)
+			{
+				renderer.context.imageSmoothingEnabled = true;
 			}
 		}
 		#end

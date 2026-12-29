@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.Context3DGraphics;
 import openfl.display._internal.GraphicsTint;
 import openfl.display.Bitmap;
@@ -374,6 +375,14 @@ class DisplayObjectRenderer extends EventDispatcher
 		if (displayObject == null) return false;
 		var renderer = this;
 
+		// A mask is not drawn where it is in the display list. Its bitmap would be empty then, but the object with the mask
+		// may need it: it is updated where its alpha is used.
+		if (displayObject.__isMask)
+		{
+			if (displayObject.__cacheBitmap != null) displayObject.__cacheBitmap.__renderable = false;
+			return false;
+		}
+
 		#if lime
 		// A hardware cache belongs to the context it was drawn with. Drop it
 		// after a context loss, so that it is drawn again with the new one.
@@ -401,25 +410,29 @@ class DisplayObjectRenderer extends EventDispatcher
 				var bitmap:Bitmap = cast displayObject;
 				// TODO: Handle filters without an intermediate draw
 				if (bitmap.__bitmapData == null
-					|| (bitmap.__filters == null #if lime && renderer.__type == OPENGL #end && bitmap.__cacheBitmap == null)) return false;
+					|| (bitmap.__filters == null #if lime && renderer.__type == OPENGL
+							&& !CacheBitmapMask.hasAlpha(bitmap, renderer) #end && bitmap.__cacheBitmap == null)) return false;
 				force = (bitmap.__bitmapData.image != null && bitmap.__bitmapData.image.version != bitmap.__imageVersion);
 
 			case TEXT_FIELD:
 				var textField:TextField = cast displayObject;
-				if (textField.__filters == null #if lime && renderer.__type == OPENGL #end && textField.__cacheBitmap == null
+				if (textField.__filters == null #if lime && renderer.__type == OPENGL
+					&& !CacheBitmapMask.hasAlpha(textField, renderer) #end && textField.__cacheBitmap == null
 					&& !textField.__domRender) return false;
 				if (force) textField.__renderDirty = true;
 				force = force || textField.__dirty;
 
 			case TILEMAP:
 				var tilemap:Tilemap = cast displayObject;
-				if (tilemap.__filters == null #if lime && renderer.__type == OPENGL #end && tilemap.__cacheBitmap == null) return false;
+				if (tilemap.__filters == null #if lime && renderer.__type == OPENGL
+					&& !CacheBitmapMask.hasAlpha(tilemap, renderer) #end && tilemap.__cacheBitmap == null) return false;
 
 			default:
 		}
 
 		#if lime
 		if (displayObject.__isCacheBitmapRender) return false;
+		var isMaskChanged = CacheBitmapMask.begin(displayObject, renderer);
 		#if openfl_disable_cacheasbitmap
 		return false;
 		#end
@@ -480,7 +493,8 @@ class DisplayObjectRenderer extends EventDispatcher
 		{
 			var rect:Rectangle = null;
 
-			var needRender = (displayObject.__cacheBitmap == null
+			var needRender = (isMaskChanged
+				|| displayObject.__cacheBitmap == null
 				|| (displayObject.__renderDirty
 					&& (force
 						|| displayObject.__cacheBitmap != null
@@ -906,6 +920,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						+ 1;
 
 					displayObject.__cacheBitmapData.__drawGL(displayObject, childRenderer);
+					CacheBitmapMask.apply(displayObject, childRenderer);
 
 					if (hasFilters)
 					{
@@ -1046,6 +1061,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					#else
 					displayObject.__cacheBitmapData.__drawCairo(displayObject, cast displayObject.__cacheBitmapRenderer);
 					#end
+					CacheBitmapMask.apply(displayObject, displayObject.__cacheBitmapRenderer);
 
 					if (hasFilters)
 					{
@@ -1222,6 +1238,8 @@ class DisplayObjectRenderer extends EventDispatcher
 				textField.__cacheBitmap.__renderTransform.ty -= textField.__offsetX * renderTransform.b + textField.__offsetY * renderTransform.d;
 			}
 		}
+
+		CacheBitmapMask.end(displayObject, renderer);
 
 		return updated;
 		#else

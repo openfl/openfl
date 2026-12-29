@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.Context3DBitmap;
 import openfl.display._internal.Context3DBitmapData;
 import openfl.display._internal.Context3DBlendShader;
@@ -740,7 +741,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __popMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__popMask();
 		}
@@ -814,7 +815,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 			}
 		}
 
-		if (object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__pushMask(object.__mask);
 			if (__stage != null) __setMaskClean(object.__mask);
@@ -983,25 +984,13 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 			// __upscaled = (__worldTransform.a != 1 || __worldTransform.d != 1);
 
-			if (object.__drawableType != BITMAP_DATA && (cast object : DisplayObject).__isCacheBitmapRender)
-			{
-				// TODO: Cleaner approach?
+			// The bitmap of an object is no larger than its scrollRect
+			var cacheScrollRect = object.__scrollRect;
+			if (object.__drawableType != BITMAP_DATA && (cast object : DisplayObject).__isCacheBitmapRender) object.__scrollRect = null;
 
-				// The bitmap of an object is masked when it is drawn, and is no larger than its scrollRect
-				var cacheMask = object.__mask;
-				var cacheScrollRect = object.__scrollRect;
-				object.__mask = null;
-				object.__scrollRect = null;
+			__renderDrawable(object);
 
-				__renderDrawable(object);
-
-				object.__mask = cacheMask;
-				object.__scrollRect = cacheScrollRect;
-			}
-			else
-			{
-				__renderDrawable(object);
-			}
+			object.__scrollRect = cacheScrollRect;
 		}
 
 		__context3D.present();
