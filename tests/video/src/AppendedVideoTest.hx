@@ -886,6 +886,9 @@ class AppendedVideoTest extends Test
 		// Durations and offsets, each as how often and how much
 		Assert.equals("2 3 40 2 80", table(bytes, "stts"));
 		Assert.equals("4 1 80 2 -40 1 8388607 1 -8388608", table(bytes, "ctts"));
+		// The version is the first byte, and the first one has no numbers below 0
+		Assert.equals(1, box(bytes, "moov/trak/mdia/minf/stbl/ctts").get(0));
+		Assert.equals(0, box(bytes, "moov/trak/mdia/minf/stbl/stts").get(0));
 		Assert.equals("2 1 4", table(bytes, "stss"));
 		Assert.equals("0 5 3 1 2 4 1", table(bytes, "stsz"));
 		Assert.equals("1 1 5 1", table(bytes, "stsc"));
@@ -900,6 +903,7 @@ class AppendedVideoTest extends Test
 		setup();
 		append([avcConfig(0, "config"), avc(0, true, "1")]);
 		Assert.equals("1 1 40", table(video.write(0).bytes, "stts"));
+		Assert.equals(0, box(video.write(0).bytes, "moov/trak/mdia/minf/stbl/ctts").get(0));
 
 		// A file cannot say that time goes back
 		setup();

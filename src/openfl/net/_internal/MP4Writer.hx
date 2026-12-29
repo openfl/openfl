@@ -472,8 +472,11 @@ class MP4Writer
 		__writeBox(output, name, function(output)
 		{
 			var runs = [];
+			var version = 0;
 			for (value in values)
 			{
+				// Only the second version of a table, which that of the offsets has, knows numbers below 0
+				if (value < 0) version = 1;
 				var last = runs[runs.length - 1];
 				if (last != null && last.value == value)
 				{
@@ -485,7 +488,7 @@ class MP4Writer
 				}
 			}
 
-			output.writeInt32(0);
+			output.writeInt32(version << 24);
 			output.writeInt32(runs.length);
 			for (run in runs)
 			{
