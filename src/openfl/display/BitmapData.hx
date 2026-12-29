@@ -1279,7 +1279,11 @@ class BitmapData implements IBitmapDrawable
 		var renderParent = displayObject.__renderParent != null ? displayObject.__renderParent : displayObject.parent;
 		if (displayObject.__isMask && renderParent == null) renderParent = displayObject.__maskTarget;
 		displayObject.__renderable = (displayObject.__visible && !displayObject.__isMask && (renderParent == null || !renderParent.__isMask));
+		__updateChildren(displayObject);
+	}
 
+	@:noCompletion private static function __updateChildren(displayObject:DisplayObject):Void
+	{
 		if (displayObject.__children != null)
 		{
 			for (child in displayObject.__children)

@@ -449,7 +449,16 @@ class DisplayObjectRenderer extends EventDispatcher
 
 		// With an offset, or a multiplier of more than 1, the alpha of a bitmap that is colored here can't be left for
 		// when it is drawn
-		var alpha = renderer.__getAlpha(displayObject.__worldAlpha);
+		var worldAlpha = displayObject.__worldAlpha;
+		var alpha = renderer.__getAlpha(worldAlpha);
+
+		if (displayObject.__filters != null && alpha > 1 && colorTransform.__isDefault(true))
+		{
+			// As in Flash, a picture with filters is not made more opaque by an alpha of more than 1 alone
+			worldAlpha /= alpha;
+			alpha = 1;
+		}
+
 		var hasAlphaTransform = colorTransform.alphaOffset != 0 || alpha > 1.0001;
 		colorTransform.alphaMultiplier = hasAlphaTransform ? alpha : 1;
 
@@ -514,9 +523,18 @@ class DisplayObjectRenderer extends EventDispatcher
 				displayObject.__isCacheBitmapForDraw = true;
 			}
 
-			var softwareDirty = needRender
-				|| (displayObject.__graphics != null && displayObject.__graphics.__softwareDirty)
-				|| !displayObject.__cacheBitmapColorTransform.__equals(colorTransform, false);
+			var hasFilters = #if !openfl_disable_filters displayObject.__filters != null #else false #end;
+
+			// As in Flash, the filters see the object in its own colors, and the color transform changes theirs as well.
+			// In hardware the bitmap is drawn with it, and any other bitmap has the color transform in it.
+			if (!needRender
+				&& !(hasFilters && displayObject.__cacheBitmapRenderer != null && displayObject.__cacheBitmapRenderer.__type == OPENGL)
+				&& !displayObject.__cacheBitmapColorTransform.__equals(colorTransform, false))
+			{
+				needRender = true;
+			}
+
+			var softwareDirty = needRender || (displayObject.__graphics != null && displayObject.__graphics.__softwareDirty);
 			var hardwareDirty = needRender || (displayObject.__graphics != null && displayObject.__graphics.__hardwareDirty);
 
 			var renderType = renderer.__type;
@@ -542,8 +560,6 @@ class DisplayObjectRenderer extends EventDispatcher
 			}
 
 			var updateTransform = (needRender || !displayObject.__cacheBitmap.__worldTransform.equals(displayObject.__worldTransform));
-			var hasFilters = #if !openfl_disable_filters displayObject.__filters != null #else false #end;
-
 			if (!hasFilters)
 			{
 				// Only filter passes use these, so they go once the filters are removed
@@ -802,7 +818,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 			displayObject.__cacheBitmap.smoothing = renderer.__allowSmoothing;
 			displayObject.__cacheBitmap.__renderable = displayObject.__renderable;
-			displayObject.__cacheBitmap.__worldAlpha = hasAlphaTransform ? 1 / renderer.__worldAlpha : displayObject.__worldAlpha;
+			displayObject.__cacheBitmap.__worldAlpha = hasAlphaTransform ? 1 / renderer.__worldAlpha : worldAlpha;
 			displayObject.__cacheBitmap.__worldBlendMode = displayObject.__worldBlendMode;
 			displayObject.__cacheBitmap.__worldShader = displayObject.__worldShader;
 			// displayObject.__cacheBitmap.__scrollRect = displayObject.__scrollRect;
@@ -857,9 +873,30 @@ class DisplayObjectRenderer extends EventDispatcher
 				displayObject.__cacheBitmapRenderer.__setBlendMode(NORMAL);
 				displayObject.__cacheBitmapRenderer.__worldAlpha = 1 / displayObject.__worldAlpha;
 
+				// Without filters the object is drawn in its colors, or it would show the difference where fills overlap, unless
+				// this renderer can't
+				var isInOwnColors = hasFilters
+					|| (displayObject.__cacheBitmapRenderer.__type != OPENGL && !GraphicsTint.isSupported(displayObject));
+
+				// The color transform is undone for its own colors, which a multiplier of 0 does not allow: the object and its
+				// children are updated without it then
+				var worldColorTransform:ColorTransform = null;
+
+				if (isInOwnColors && !displayObject.__worldColorTransform.__isInvertible())
+				{
+					worldColorTransform = ColorTransform.__pool.get();
+					worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
+					displayObject.__worldColorTransform.__identity();
+					displayObject.__worldColorTransform.alphaMultiplier = worldColorTransform.alphaMultiplier;
+				}
+
 				if (in3D)
 				{
 					BitmapData.__updateTransformsInOwnSpace(displayObject);
+				}
+				else if (worldColorTransform != null)
+				{
+					BitmapData.__updateChildren(displayObject);
 				}
 
 				displayObject.__cacheBitmapRenderer.__worldTransform.copyFrom(displayObject.__renderTransform);
@@ -878,15 +915,25 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				displayObject.__cacheBitmapRenderer.__pixelRatio = pixelRatio;
 
-				if (hasFilters || displayObject.__cacheBitmapRenderer.__type != OPENGL)
+				if (isInOwnColors)
 				{
 					displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
 					displayObject.__cacheBitmapRenderer.__worldColorTransform.__invert();
 				}
 				else
 				{
-					// drawn in its colors, as nothing is done with the bitmap
-					displayObject.__cacheBitmapRenderer.__worldColorTransform.__identity();
+					// also without what this renderer leaves out
+					if (renderer.__worldColorTransform != null)
+					{
+						displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(renderer.__worldColorTransform);
+					}
+					else
+					{
+						displayObject.__cacheBitmapRenderer.__worldColorTransform.__identity();
+					}
+
+					// drawn with all of the color transform
+					if (hasAlphaTransform) displayObject.__cacheBitmapRenderer.__worldAlpha = renderer.__worldAlpha;
 				}
 
 				displayObject.__isCacheBitmapRender = true;
@@ -909,9 +956,6 @@ class DisplayObjectRenderer extends EventDispatcher
 					parentRenderer.__suspendClipAndMask();
 					childRenderer.__copyShader(parentRenderer);
 					// childRenderer.__copyState (parentRenderer);
-
-					// drawn with all of the color transform
-					if (hasAlphaTransform && !hasFilters) childRenderer.__worldAlpha = 1;
 
 					displayObject.__cacheBitmapData.__setUVRect(context, 0, 0, filterWidth, filterHeight);
 					childRenderer.__setRenderTarget(displayObject.__cacheBitmapData);
@@ -1172,7 +1216,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 					displayObject.__cacheBitmapColorTransform.__copyFrom(colorTransform);
 
-					if (!colorTransform.__isDefault(false))
+					if (isInOwnColors && !colorTransform.__isDefault(false))
 					{
 						displayObject.__cacheBitmapData.colorTransform(displayObject.__cacheBitmapData.rect, displayObject.__cacheBitmapColorTransform);
 					}
@@ -1180,23 +1224,39 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				displayObject.__isCacheBitmapRender = false;
 
+				if (worldColorTransform != null)
+				{
+					displayObject.__worldColorTransform.__copyFrom(worldColorTransform);
+				}
+
 				if (in3D)
 				{
 					// Back to the transforms it is drawn with
 					displayObject.__update(false, true);
 				}
+				else if (worldColorTransform != null)
+				{
+					BitmapData.__updateChildren(displayObject);
+				}
+
+				if (worldColorTransform != null) ColorTransform.__pool.release(worldColorTransform);
 			}
 
-			// As in Flash, the filters see the object in its own colors, and the color transform changes theirs as well.
-			// The bitmap is drawn with it where that costs nothing, and has it already if it is not in hardware.
 			if (hasFilters && displayObject.__cacheBitmapRenderer != null && displayObject.__cacheBitmapRenderer.__type == OPENGL)
 			{
-				displayObject.__cacheBitmap.__worldAlpha = displayObject.__worldAlpha;
+				displayObject.__cacheBitmap.__worldAlpha = worldAlpha;
 				displayObject.__cacheBitmap.__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
 			}
 			else
 			{
 				displayObject.__cacheBitmap.__worldColorTransform.__identity();
+
+				if (renderer.__type == OPENGL && renderer.__worldColorTransform != null)
+				{
+					// What this renderer leaves out was left out already
+					displayObject.__cacheBitmap.__worldColorTransform.__copyFrom(renderer.__worldColorTransform);
+					displayObject.__cacheBitmap.__worldColorTransform.__invert();
+				}
 			}
 
 			if (updateTransform || needRender)

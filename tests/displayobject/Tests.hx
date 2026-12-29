@@ -7,6 +7,7 @@ class Tests
 	{
 		var runner = new Runner();
 		runner.addCase(new AlphaMaskTest());
+		runner.addCase(new CachedColorTest());
 		runner.addCase(new BitmapTest());
 		runner.addCase(new BlendModeTest());
 		runner.addCase(new DisplayObjectContainerTest());
