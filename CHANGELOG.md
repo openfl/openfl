@@ -143,8 +143,10 @@ Changelog
 - Fixed `FileStream` ignoring the offset in `readBytes()`, not reading in `FileMode.UPDATE`, reading bytes without a sign in `readByte()`, and losing what was written before `truncate()`. After `openAsync()`, it now writes at `position` and dispatches `IOErrorEvent.IO_ERROR` for a file that can't be opened, if there is a listener.
 - Fixed `nativePath`, `name`, `parent`, and `url` on `File` for paths with `..`, double or trailing separators, drive roots, and network paths, and `canonicalize()` returning `C:` for `C:\` and a wrong path for a network path.
 - Fixed `getRelativePath()` on `File` to separate names with `/`, and to return `null` when the other file is not in the directory and `useDotDot` is `false`, like in AIR.
-- Fixed `copyTo()` and `moveTo()` on `File` emptying or deleting a file that is copied or moved to itself, and never ending for a directory that is copied into itself. They throw an `IOError` now.
-- Fixed `deleteDirectory()` on `File` deleting the contents of directories that are only linked to from the deleted one.
+- Fixed `copyTo()` and `moveTo()` on `File` emptying or deleting a file that is copied or moved to itself, also by a link or another name of it, and never ending for a directory that is copied into itself. They throw an `IOError` now. A directory that can't be moved keeps all of its files.
+- Fixed `deleteDirectory()` on `File` deleting the contents of directories that are only linked to from the deleted one, and failing for a link to a directory that is gone.
+- Fixed `cancel()` on `File` not ending the copying, moving, or deleting that was started. What was started goes on with the same files when the `File` gets another path.
+- Fixed the methods of `File` that make directories failing on network paths on Windows.
 - Fixed exception when a second asynchronous method of a `File` is called before the first one has completed.
 - Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.

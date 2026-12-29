@@ -217,7 +217,233 @@ class FileOperationsTest extends Test
 		Assert.isFalse(file.exists);
 	}
 
+	public function test_overTheDirectoryItIsIn():Void
+	{
+		// what lies there with its own name would be deleted with it
+		create("a/a/x.txt", "x");
+		create("a/y.txt", "y");
+		create("a/a/a/z.txt", "z");
+		var inner = directory.resolvePath("a/a");
+		for (overwrite in [false, true])
+		{
+			throws(IOError, 3014, function() inner.moveTo(directory.resolvePath("a"), overwrite));
+			throws(IOError, 3014, function() inner.copyTo(directory.resolvePath("a"), overwrite));
+		}
+		Assert.equals("x", content(inner.resolvePath("x.txt")));
+		Assert.equals("z", content(inner.resolvePath("a/z.txt")));
+		Assert.equals("y", content(directory.resolvePath("a/y.txt")));
+	}
+
+	@:timeout(60000)
+	public function test_async_otherPath(async:Async):Void
+	{
+		// what was started goes on with the paths there were then
+		var file = create("a.txt", "abc");
+		var other = create("b.txt", "d");
+		var target = directory.resolvePath("c.txt");
+		var isDone = false;
+		file.addEventListener(Event.COMPLETE, function(_)
+		{
+			if (isDone) return;
+			isDone = true;
+			Assert.isFalse(directory.resolvePath("a.txt").exists);
+			Assert.equals("d", content(directory.resolvePath("b.txt")));
+			Assert.equals("abc", content(directory.resolvePath("c.txt")));
+			Assert.isFalse(directory.resolvePath("d.txt").exists);
+			Assert.equals("b.txt", file.name);
+			async.done();
+		});
+		file.moveToAsync(target);
+		file.nativePath = other.nativePath;
+		target.nativePath = directory.resolvePath("d.txt").nativePath;
+	}
+
 	#if !flash
+	private function isWindows():Bool
+	{
+		return File.separator == "\\";
+	}
+
+	private function makeLink(link:File, target:File):Void
+	{
+		var paths = '"' + link.nativePath + '" "' + target.nativePath + '"';
+		// mklink is a part of the shell, which gets the text as it is only without an array
+		var process = isWindows() ? new sys.io.Process((target.isDirectory ? "mklink /J " : "mklink ") + paths) : new sys.io.Process("ln",
+			["-s", target.nativePath, link.nativePath]);
+		var code = process.exitCode();
+		process.close();
+		// not every user may make the link of a file on Windows
+		if (target.isDirectory) Assert.equals(0, code);
+	}
+
+	// Adobe's player can't make links, but it was asked with some that were there
+
+	public function test_toItself_link():Void
+	{
+		var file = create("a/a.txt", "abc");
+		var folder = directory.resolvePath("a");
+		var other = directory.resolvePath("other");
+		makeLink(other, folder);
+		var same = other.resolvePath("a.txt");
+		throws(IOError, 3014, function() file.copyTo(same, true));
+		Assert.equals("abc", content(file));
+		throws(IOError, 3014, function() file.moveTo(same, true));
+		Assert.equals("abc", content(file));
+		throws(IOError, 3014, function() folder.copyTo(other, true));
+		throws(IOError, 3014, function() folder.moveTo(other, true));
+		throws(IOError, 3014, function() other.copyTo(folder, true));
+		Assert.equals("abc", content(file));
+		Assert.equals("a.txt", [for (file in folder.getDirectoryListing()) file.name].join(" "));
+
+		var link = directory.resolvePath("link.txt");
+		makeLink(link, file);
+		if (!link.exists) return;
+		throws(IOError, 3014, function() link.copyTo(file, true));
+		Assert.equals("abc", content(file));
+		throws(IOError, 3014, function() link.moveTo(file, true));
+		Assert.equals("abc", content(file));
+	}
+
+	public function test_copy_linkThatLeadsBack():Void
+	{
+		// it was copied into itself until the path was too long. AIR leaves an empty directory for each link
+		create("a/b.txt", "abc");
+		var link = directory.resolvePath("a/link");
+		makeLink(link, directory.resolvePath("a"));
+
+		if (link.exists && (!isWindows() || link.isSymbolicLink))
+		{
+			var target = directory.resolvePath("c");
+			directory.resolvePath("a").copyTo(target);
+			Assert.equals("abc", content(target.resolvePath("b.txt")));
+			Assert.equals("abc", content(target.resolvePath("link/b.txt")));
+			Assert.isTrue(target.resolvePath("link/link").isDirectory);
+			Assert.equals(0, target.resolvePath("link/link").getDirectoryListing().length);
+			Assert.isFalse(target.resolvePath("link").isSymbolicLink);
+			link.deleteDirectory();
+			// and into itself by the link
+			link = directory.resolvePath("e");
+			makeLink(link, directory.resolvePath("a"));
+			target = link.resolvePath("d");
+			directory.resolvePath("a").copyTo(target);
+			Assert.equals("abc", content(target.resolvePath("b.txt")));
+			Assert.isFalse(target.resolvePath("d").exists);
+		}
+
+		Assert.equals("abc", content(directory.resolvePath("a/b.txt")));
+	}
+
+	public function test_deleteDirectory_linkToNothing():Void
+	{
+		create("a/b.txt", "abc");
+		var target = directory.resolvePath("target");
+		target.createDirectory();
+		var link = directory.resolvePath("a/link");
+		var other = directory.resolvePath("link");
+		makeLink(link, target);
+		makeLink(other, target);
+		var isLink = link.isSymbolicLink;
+		target.deleteDirectory();
+
+		if (isLink)
+		{
+			Assert.isTrue(link.isSymbolicLink);
+
+			if (isWindows())
+			{
+				Assert.isTrue(other.isDirectory);
+				Assert.equals("a link", [for (file in directory.getDirectoryListing()) file.name].join(" "));
+				other.deleteDirectory();
+				Assert.isFalse(other.exists);
+			}
+
+			directory.resolvePath("a").deleteDirectory(true);
+			Assert.isFalse(directory.resolvePath("a").exists);
+		}
+
+		Assert.pass();
+	}
+
+	public function test_deleteDirectory_isLink():Void
+	{
+		var kept = create("target/kept.txt", "abc");
+		var link = directory.resolvePath("link");
+		makeLink(link, kept.parent);
+		if (link.exists && (!isWindows() || link.isSymbolicLink))
+		{
+			link.deleteDirectory(true);
+			Assert.isFalse(link.exists);
+		}
+		Assert.equals("abc", content(kept));
+	}
+
+	public function test_moveDirectory_inUse():Void
+	{
+		// only Windows holds the file, and nothing of the directory may be missing then
+		if (!isWindows())
+		{
+			Assert.pass();
+			return;
+		}
+
+		create("a/a.txt", "abc");
+		var file = create("a/b.txt", "def");
+		create("a/c/d.txt", "ghi");
+		create("over/a.txt", "x");
+		var stream = new FileStream();
+		stream.open(file, FileMode.READ);
+		throws(IOError, 2038, function() file.parent.moveTo(directory.resolvePath("new")));
+		throws(IOError, 2038, function() file.parent.moveTo(directory.resolvePath("over"), true));
+		stream.close();
+		Assert.isFalse(directory.resolvePath("new").exists);
+		Assert.equals("x", content(directory.resolvePath("over/a.txt")));
+		Assert.equals("abc", content(directory.resolvePath("a/a.txt")));
+		Assert.equals("def", content(file));
+		Assert.equals("ghi", content(directory.resolvePath("a/c/d.txt")));
+	}
+
+	public function test_copy_overFileInUse():Void
+	{
+		if (!isWindows())
+		{
+			Assert.pass();
+			return;
+		}
+
+		var file = create("a.txt", "abc");
+		var other = create("b.txt", "def");
+		var stream = new FileStream();
+		stream.open(other, FileMode.READ);
+		throws(IOError, 3012, function() file.copyTo(other, true));
+		throws(IOError, 3012, function() file.moveTo(other, true));
+		stream.close();
+		Assert.equals("def", content(other));
+		Assert.equals("abc", content(file));
+		Assert.equals(2, directory.getDirectoryListing().length);
+	}
+
+	@:timeout(60000)
+	public function test_cancel(async:Async):Void
+	{
+		var count = 0;
+		for (i in 0...300) create("a/" + i, "");
+		var folder = directory.resolvePath("a");
+		folder.addEventListener(Event.CANCEL, function(_) count++);
+		folder.addEventListener(Event.COMPLETE, function(_) Assert.fail());
+		folder.addEventListener(IOErrorEvent.IO_ERROR, function(_) Assert.fail());
+		folder.copyToAsync(directory.resolvePath("b"));
+		folder.cancel();
+		folder.cancel();
+		Assert.equals(1, count);
+		haxe.Timer.delay(function()
+		{
+			var target = directory.resolvePath("b");
+			Assert.isTrue(!target.exists || target.getDirectoryListing().length < 300);
+			Assert.equals(300, folder.getDirectoryListing().length);
+			async.done();
+		}, 1500);
+	}
+
 	public function test_deleteDirectory_link():Void
 	{
 		// Adobe's player can't make the link here, but it was asked with one that was there: the target stays
@@ -225,14 +451,10 @@ class FileOperationsTest extends Test
 		var folder = directory.resolvePath("folder");
 		folder.createDirectory();
 		var link = folder.resolvePath("link");
-		var isWindows = File.separator == "\\";
-		var target = kept.parent.nativePath;
-		var process = isWindows ? new sys.io.Process("cmd", ["/c", "mklink", "/J", link.nativePath, target]) : new sys.io.Process("ln", ["-s", target, link.nativePath]);
-		process.exitCode();
-		process.close();
+		makeLink(link, kept.parent);
 
 		// without Lime's help a link can't be told on Windows
-		if (link.exists && (!isWindows || link.isSymbolicLink))
+		if (link.exists && (!isWindows() || link.isSymbolicLink))
 		{
 			folder.deleteDirectory(true);
 			Assert.isFalse(folder.exists);
