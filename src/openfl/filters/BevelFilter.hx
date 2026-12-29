@@ -153,6 +153,8 @@ import openfl.filters.BitmapFilterType;
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
+		if (__quality < 1) return sourceBitmapData;
+
 		#if lime
 		var radians = __angle * Math.PI / 180;
 		var place = __type == "inner" ? AlphaFilterRenderer.INNER : __type == "outer" ? AlphaFilterRenderer.OUTER : AlphaFilterRenderer.FULL;
@@ -558,7 +560,7 @@ private class BevelShader extends BitmapFilterShader
 		uShadowColor.value = [0, 0, 0, 0];
 		uBevelType.value = [0.0];
 		uKnockout.value = [false];
-		uStrength.value = [1];
+		uStrength.value = [0];
 		#end
 	}
 

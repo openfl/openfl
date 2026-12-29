@@ -180,6 +180,9 @@ import openfl.geom.Rectangle;
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
+		// As in Flash, a quality of 0 is no blur at all
+		if (__quality < 1) return sourceBitmapData;
+
 		#if lime
 		BoxBlur.draw(bitmapData.image, sourceBitmapData.image, __blurX, __blurY, __quality, false);
 		return bitmapData;

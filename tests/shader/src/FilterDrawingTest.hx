@@ -6,6 +6,7 @@ import openfl.display.DisplayObject;
 import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
+import openfl.filters.BevelFilter;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
 import openfl.filters.ConvolutionFilter;
@@ -99,6 +100,17 @@ class FilterDrawingTest extends Test
 		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", new GlowFilter(0x0000FF, 0.5, 0, 0, 1));
 		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", new GlowFilter(0x0000FF, 0.5, 0, 0, 1, 1, true));
 		check("7f0000ff ffff0000 ffff0000 ffff0000", new GlowFilter(0x0000FF, 0.5, 8, 8, 100));
+	}
+
+	public function test_bevelWithoutStrength()
+	{
+		if (TestDrawing.skip()) return;
+
+		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", new BevelFilter(4, 45, 0xFFFFFF, 1, 0x000000, 1, 4, 4, 0));
+
+		var bevel = new BevelFilter(4, 45, 0xFFFFFF, 1, 0x000000, 1, 4, 4, 1);
+		bevel.strength = 0;
+		check("00000000 ffff0000 ffff0000 ffff0000 00000000 00000000 00000000", bevel);
 	}
 
 	public function test_innerSetLater()

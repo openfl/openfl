@@ -70,7 +70,15 @@ package openfl.filters;
 
 		// Each pass reaches half a box further. In software, Lime gives wrong pixels where something is closer than
 		// that to the left or the top, so there is half a box more.
-		return Math.ceil(blur / 2) * (passes + 1) + 1;
+		var half = Math.ceil(blur / 2);
+		var reach = half * (passes + 1);
+
+		// The far end of many passes is empty: they come close to a bell curve, which has ended after three times its
+		// deviation. Lime never makes more than three.
+		var end = Math.ceil(3 * Math.sqrt(passes * (blur * blur - 1) / 12));
+		if (end < half * 4) end = half * 4;
+
+		return (reach < end ? reach : end) + 1;
 	}
 
 	/**

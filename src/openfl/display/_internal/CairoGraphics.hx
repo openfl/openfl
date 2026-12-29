@@ -2637,6 +2637,7 @@ class CairoGraphics
 			}
 
 			data.destroy();
+			GraphicsTint.release();
 
 			graphics.__bitmap.image.dirty = true;
 			graphics.__bitmap.image.version++;
