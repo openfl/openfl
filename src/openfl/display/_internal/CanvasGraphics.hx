@@ -1970,9 +1970,9 @@ class CanvasGraphics
 					var pattern:CanvasElement = null;
 					var colorFill = bitmapFill == null;
 
-					if (colorFill && uvt != null)
+					if (!hasFill || (colorFill && uvt != null))
 					{
-						break;
+						continue;
 					}
 
 					if (!colorFill && uvt != null)
@@ -2495,6 +2495,9 @@ class CanvasGraphics
 			var initStrokeY:Null<Float> = null;
 			var initMoveX = 0.0;
 			var initMoveY = 0.0;
+			var penX = 0.0;
+			var penY = 0.0;
+			var isBitmapFill = false;
 
 			windingRule = CanvasWindingRule.EVENODD;
 
@@ -2509,6 +2512,8 @@ class CanvasGraphics
 					case CUBIC_CURVE_TO:
 						var c = data.readCubicCurveTo();
 						fillCommands.cubicCurveTo(c.controlX1, c.controlY1, c.controlX2, c.controlY2, c.anchorX, c.anchorY);
+						penX = c.anchorX;
+						penY = c.anchorY;
 
 						if (hasLineStyle)
 						{
@@ -2523,6 +2528,8 @@ class CanvasGraphics
 					case CURVE_TO:
 						var c = data.readCurveTo();
 						fillCommands.curveTo(c.controlX, c.controlY, c.anchorX, c.anchorY);
+						penX = c.anchorX;
+						penY = c.anchorY;
 
 						if (hasLineStyle)
 						{
@@ -2537,6 +2544,8 @@ class CanvasGraphics
 					case LINE_TO:
 						var c = data.readLineTo();
 						fillCommands.lineTo(c.x, c.y);
+						penX = c.x;
+						penY = c.y;
 
 						if (hasLineStyle)
 						{
@@ -2551,6 +2560,8 @@ class CanvasGraphics
 					case MOVE_TO:
 						var c = data.readMoveTo();
 						fillCommands.moveTo(c.x, c.y);
+						penX = c.x;
+						penY = c.y;
 
 						if (hasLineStyle)
 						{
@@ -2643,6 +2654,7 @@ class CanvasGraphics
 					case BEGIN_BITMAP_FILL, BEGIN_FILL, BEGIN_GRADIENT_FILL, BEGIN_SHADER_FILL:
 						endFill();
 						endStroke();
+						isBitmapFill = type == BEGIN_BITMAP_FILL;
 
 						if (type == BEGIN_BITMAP_FILL)
 						{
@@ -2730,6 +2742,12 @@ class CanvasGraphics
 					case DRAW_TRIANGLES:
 						var c = data.readDrawTriangles();
 						fillCommands.drawTriangles(c.vertices, c.indices, c.uvtData, c.culling);
+
+						// as in Flash, nothing is drawn for a color with uvtData
+						if (hasLineStyle && (c.uvtData == null || isBitmapFill))
+						{
+							strokeCommands.drawTriangleLines(c.vertices, c.indices, c.culling, penX, penY);
+						}
 
 					case DRAW_GLYPHS:
 						var c = data.readDrawGlyphs();

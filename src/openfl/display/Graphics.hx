@@ -1275,9 +1275,9 @@ import js.html.CanvasRenderingContext2D;
 			if (maxY < y) maxY = y;
 		}
 
-		__inflateBounds(minX, minY);
-		__inflateBounds(maxX, maxY);
-		__inflateLogicalBounds(minX, minY, maxX, maxY, false);
+		__inflateBounds(minX - __strokePadding, minY - __strokePadding);
+		__inflateBounds(maxX + __strokePadding, maxY + __strokePadding);
+		__inflateLogicalBounds(minX, minY, maxX, maxY);
 
 		__commands.drawTriangles(vertices != null ? vertices.copy() : null, indices != null ? indices.copy() : null, uvtData != null ? uvtData.copy() : null,
 			culling);

@@ -8,9 +8,12 @@ import openfl.display.LineScaleMode;
 import openfl.display.Shape;
 import openfl.display.SpreadMethod;
 import openfl.display.Sprite;
+import openfl.display.TriangleCulling;
 import openfl.filters.ColorMatrixFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
+import openfl.geom.Rectangle;
+import openfl.Vector;
 import utest.Assert;
 import utest.Test;
 
@@ -53,6 +56,70 @@ class GraphicsDrawTest extends Test
 		Assert.same([0, 0, 0, 255, 255, 0, 0, 0], drawLine(2, 10));
 		Assert.same([0, 0, 0, 255, 255, 0, 0, 0], drawLine(2, 10.25));
 		Assert.same([0, 0, 0, 0, 255, 255, 0, 0], drawLine(2, 10.5));
+	}
+
+	// The colors at x = 5, 7 and so on: "l" for the line, "f" for the fill and "." for nothing
+	private static function getRow(shape:Shape, y:Int, first:Int = 5, step:Int = 2, last:Int = 35):String
+	{
+		var bitmapData = new BitmapData(60, 70, true, 0);
+		bitmapData.draw(shape);
+
+		var row = "";
+		var x = first;
+		while (x <= last)
+		{
+			var pixel = bitmapData.getPixel32(x, y);
+			row += pixel >>> 24 < 0x80 ? "." : pixel & 0xFF > (pixel >> 16) & 0xFF ? "l" : "f";
+			x += step;
+		}
+		return row;
+	}
+
+	public function test_drawTriangles_lines()
+	{
+		for (isFilled in [true, false])
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(4, 0xFF);
+			if (isFilled) shape.graphics.beginFill(0xFF0000);
+			shape.graphics.drawTriangles(Vector.ofArray([10.0, 10, 30, 10, 30, 30, 10, 10, 30, 30, 10, 30]));
+			Assert.equals(isFilled ? "..llffflllffll.." : "..ll...lll..ll..", getRow(shape, 21));
+			Assert.equals("8 8 32 32", getEdges(shape.getBounds(shape)));
+			Assert.equals("10 10 30 30", getEdges(shape.getRect(shape)));
+		}
+
+		// only those of the triangles that are drawn
+		for (culling in [TriangleCulling.NONE, TriangleCulling.POSITIVE, TriangleCulling.NEGATIVE])
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(2, 0xFF);
+			shape.graphics.drawTriangles(Vector.ofArray([10.0, 10, 30, 10, 30, 30, 10, 40, 30, 60, 30, 40]), null, null, culling);
+			Assert.equals(culling == POSITIVE ? "." : "l", getRow(shape, 20, 30, 1, 30));
+			Assert.equals(culling == NEGATIVE ? "." : "l", getRow(shape, 50, 30, 1, 30));
+		}
+
+		// a color with uvtData draws nothing, and what comes after it is still drawn
+		var shape = new Shape();
+		shape.graphics.lineStyle(2, 0xFF);
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawTriangles(Vector.ofArray([10.0, 10, 30, 10, 30, 30]), Vector.ofArray([0, 1, 2]), Vector.ofArray([0.0, 0, 1, 0, 1, 1]));
+		shape.graphics.drawRect(10, 40, 20, 20);
+		Assert.equals("................", getRow(shape, 15));
+		Assert.equals("ffff", getRow(shape, 50, 14, 4, 26));
+
+		// the pen stays where it was
+		shape = new Shape();
+		shape.graphics.lineStyle(2, 0xFF);
+		shape.graphics.moveTo(4, 50);
+		shape.graphics.drawTriangles(Vector.ofArray([10.0, 10, 30, 10, 30, 30]));
+		shape.graphics.lineTo(50, 50);
+		Assert.equals(".llllllllllllllll...", getRow(shape, 50, 1, 3, 58));
+		Assert.equals("....................", getRow(shape, 40, 1, 3, 58));
+	}
+
+	private static function getEdges(rectangle:Rectangle):String
+	{
+		return [rectangle.x, rectangle.y, rectangle.right, rectangle.bottom].join(" ");
 	}
 
 	public function test_closedLineIsJoined()
