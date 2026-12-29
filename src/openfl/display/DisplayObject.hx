@@ -3177,6 +3177,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			// the cache bitmap should not take ownership of the mask, so take
 			// advantage of the fact that clipping layers can be shared
 			__cacheBitmap.clippingLayer = value;
+			if (value != null) value.__maskTarget = this;
 		}
 
 		__mask = value;
@@ -3406,16 +3407,25 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function set_mask(value:DisplayObject):DisplayObject
 	{
-		if (value == __mask)
+		// no object is its own mask
+		if (value == __mask || value == this)
 		{
-			return value;
+			return __mask;
 		}
 
-		if (value != null && value.__maskTarget != null)
+		if (value != null)
 		{
-			// a single mask cannot be applied to more than one display object,
-			// so if the new mask already has a target, remove the mask
-			value.__maskTarget.mask = null;
+			if (value.__maskTarget != null)
+			{
+				// a single mask cannot be applied to more than one display object,
+				// so if the new mask already has a target, remove the mask
+				value.__maskTarget.mask = null;
+			}
+
+			// a mask has no mask of its own, so the one that was set last is kept. The clipping layers of a
+			// timeline are apart from this.
+			if (value.__mask != null && !value.__hasClippingLayer) value.mask = null;
+			if (__maskTarget != null && !__maskTarget.__hasClippingLayer) __maskTarget.mask = null;
 		}
 
 		__setMask(value);

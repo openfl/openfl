@@ -702,7 +702,11 @@ class DisplayObjectRenderer extends EventDispatcher
 
 			// the cache bitmap should not take ownership of the mask, so take
 			// advantage of the fact that clipping layers can be shared
-			displayObject.__cacheBitmap.clippingLayer = displayObject.__mask;
+			if (displayObject.__cacheBitmap.clippingLayer != displayObject.__mask)
+			{
+				displayObject.__cacheBitmap.clippingLayer = displayObject.__mask;
+				if (displayObject.__mask != null) displayObject.__mask.__maskTarget = displayObject;
+			}
 
 			if (needRender)
 			{

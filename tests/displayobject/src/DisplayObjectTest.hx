@@ -3,9 +3,11 @@ package;
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BlendMode;
+import openfl.display.DisplayObject;
 import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.filters.BitmapFilter;
+import openfl.filters.ColorMatrixFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.geom.Matrix;
@@ -587,6 +589,96 @@ class DisplayObjectTest extends Test
 		openfl.Lib.current.removeChild(sprite);
 
 		Assert.isNull(sprite.loaderInfo);
+	}
+
+	public function test_maskOfAnotherObject()
+	{
+		// a mask that is given to another object leaves the first one, also where that is drawn through a bitmap
+		for (kind in ["plain", "cached", "filtered"])
+		{
+			var container = new Sprite();
+			var first = createSquare();
+			var second = createSquare();
+			var mask = createSquare();
+			second.x = 30;
+			mask.width = 10;
+			container.addChild(first);
+			container.addChild(second);
+			container.addChild(mask);
+			if (kind == "cached") first.cacheAsBitmap = true;
+			if (kind == "filtered") first.filters = [new ColorMatrixFilter()];
+
+			first.mask = mask;
+			Assert.equals("ffff0000 0 ffff0000 ffff0000", getPixels(container), kind);
+			// drawing it does not change whose mask it is
+			mask.x = 30;
+			second.mask = mask;
+			Assert.isNull(first.mask, kind);
+			Assert.equals(mask, second.mask, kind);
+			Assert.equals("ffff0000 ffff0000 ffff0000 0", getPixels(container), kind);
+
+			second.mask = null;
+			Assert.isNull(first.mask, kind);
+			Assert.equals("ffff0000 ffff0000 ffff0000 ffff0000", getPixels(container), kind);
+		}
+	}
+
+	public function test_maskThatHasAMask()
+	{
+		// an object is either a mask or has one, and what was set last counts
+		var container = new Sprite();
+		var object = createSquare();
+		var mask = createSquare();
+		var maskOfMask = createSquare();
+		object.width = 60;
+		mask.width = 40;
+		container.addChild(object);
+		container.addChild(mask);
+		container.addChild(maskOfMask);
+
+		object.mask = mask;
+		mask.mask = maskOfMask;
+		Assert.isNull(object.mask);
+		Assert.equals(maskOfMask, mask.mask);
+		Assert.equals("ffff0000 ffff0000 ffff0000 ffff0000", getPixels(container));
+
+		object.mask = mask;
+		Assert.equals(mask, object.mask);
+		// not null in Flash, where it is the object that is masked
+		Assert.notEquals(maskOfMask, mask.mask);
+		Assert.equals("ffff0000 ffff0000 ffff0000 0", getPixels(container));
+
+		object.mask = null;
+		mask.mask = null;
+		object.width = 20;
+		mask.x = maskOfMask.x = 80;
+		Assert.equals("ffff0000 ffff0000 0 0", getPixels(container));
+
+		// and no object is its own mask
+		object.mask = object;
+		Assert.isNull(object.mask);
+		Assert.equals("ffff0000 ffff0000 0 0", getPixels(container));
+		mask.x = 0;
+		mask.width = 10;
+		object.mask = mask;
+		object.mask = object;
+		Assert.equals(mask, object.mask);
+		Assert.equals("ffff0000 0 0 0", getPixels(container));
+	}
+
+	private static function createSquare():Shape
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(0, 0, 20, 20);
+		return shape;
+	}
+
+	private static function getPixels(object:DisplayObject):String
+	{
+		var bitmapData = new BitmapData(80, 30, true, 0);
+		bitmapData.draw(object);
+		return [for (x in [5, 15, 35, 45]) StringTools.hex(bitmapData.getPixel32(x, 5)).toLowerCase()].join(" ");
 	}
 
 	public function test_mask()
