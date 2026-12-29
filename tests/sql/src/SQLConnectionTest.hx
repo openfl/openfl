@@ -1028,6 +1028,24 @@ class SQLConnectionTest extends SQLTest
 		Assert.isFalse(connection.inTransaction);
 	}
 
+	/**
+		It writes, as a statement does that changes something.
+	**/
+	public function test_inTransaction_after_analyze():Void
+	{
+		connection.open();
+		__run(connection, "create table t(a)");
+		__run(connection, "create index i on t(a)");
+		connection.begin();
+		Assert.isFalse(connection.inTransaction);
+		connection.analyze();
+		Assert.isTrue(connection.inTransaction);
+		connection.commit();
+		Assert.isFalse(connection.inTransaction);
+		connection.analyze();
+		Assert.isFalse(connection.inTransaction);
+	}
+
 	public function test_compact():Void
 	{
 		__openFolder();

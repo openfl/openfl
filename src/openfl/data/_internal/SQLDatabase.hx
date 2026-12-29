@@ -290,12 +290,8 @@ private typedef NativeResultSet = Dynamic;
 
 	public function analyze(name:String):Void
 	{
-		if (name == null || name == "")
-		{
-			__request("ANALYZE");
-			return;
-		}
-		__request("ANALYZE " + [for (part in name.split(".")) __quote(part)].join("."));
+		__request(name == null || name == "" ? "ANALYZE" : "ANALYZE " + [for (part in name.split(".")) __quote(part)].join("."));
+		if (isInTransaction) isLocked = true;
 	}
 
 	public function deanalyze():Void
