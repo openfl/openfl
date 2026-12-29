@@ -324,8 +324,8 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 
 		for (tile in group.__tiles)
 		{
-			// The container keeps its list, so that it may be changed and set again
-			if (tile.parent == group) tile.parent = null;
+			// The container keeps its list. Without a parent, addTile() doesn't look for the tile in this one, which is new.
+			if (tile.parent != __group) tile.parent = null;
 			addTile(tile);
 		}
 	}

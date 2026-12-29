@@ -175,7 +175,7 @@ Changelog
 - Fixed `setSamplerStateAt()` on `Context3D` having no effect on a texture after the first change, when an AGAL program with `ignoresampler` was the first to use its sampler.
 - Fixed `width` and `height` on `Tilemap` not drawing it again.
 - Fixed `alpha` on `Tilemap` having no effect in Canvas and Cairo when `tileAlphaEnabled` is `false`.
-- Fixed crashes after `addTile()` on `TileContainer` with the container itself or one that it is in, which now throws an `ArgumentError`, and after `swapTilesAt()` with an index that has no tile.
+- Fixed crashes after `addTile()` on `TileContainer` with the container itself or one that it is in, which now gives a warning, and after `swapTilesAt()` with an index that has no tile.
 - Fixed `clone()` on `TileContainer` losing the position, alpha, visibility and other properties of the container, and `clone()` on `Tile` losing `visible` and `data`.
 - Fixed `getBounds()`, `hitTestTile()`, `width` and `height` of `Tile` and `TileContainer` for tiles with an origin or a `rect` of their own, and for containers with an empty container inside.
 - Fixed `setStencilActions()` on `Context3D` for the front and the back of triangles, where only the last call before `drawTriangles()` had an effect.
@@ -221,7 +221,7 @@ Changelog
 - Fixed `charCode` of the enter, minus, period, and slash keys of the number pad.
 - Fixed `Stage3D` ignoring `preserveDrawingBuffer` of the window when rendered with the DOM renderer.
 - Fixed `setTiles()` on `Tilemap` leaving every second one of the old tiles in place.
-- Fixed a `Tile` that is added to a second `TileContainer` or `Tilemap` staying in the first one too, where it was drawn again and could not be removed.
+- Fixed `removeTile()`, `removeTileAt()` and `removeTiles()` on `TileContainer` and `Tilemap` for a `Tile` that was added to another one since: it could not be removed from the first, or lost its new parent.
 - Fixed color transforms of the tiles in a `TileContainer` with a `colorTransform` adding up from one tile to the next, and `alphaMultiplier` of a tile's `colorTransform` having no effect, when rendered in hardware.
 - Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.
 - Fixed touch and gamepad events being dispatched twice in the npm version.

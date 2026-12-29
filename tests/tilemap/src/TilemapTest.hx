@@ -180,6 +180,42 @@ class TilemapTest extends Test
 		Assert.same([0, 2, 3], ids(tilemap));
 	}
 
+	public function test_setTiles_ofTwoTilemapsWithOneContainer()
+	{
+		var level = new Tilemap(1, 1);
+		var map = new Tilemap(1, 1);
+		var container = new TileContainer();
+		container.addTiles([new Tile(0), new Tile(1), new Tile(2)]);
+
+		for (i in 0...2)
+		{
+			level.setTiles(container);
+			map.setTiles(container);
+			Assert.same([0, 1, 2], ids(level));
+			Assert.same([0, 1, 2], ids(map));
+			Assert.equals(3, container.numTiles);
+		}
+
+		level.removeTiles();
+		Assert.equals(0, level.numTiles);
+		Assert.same([0, 1, 2], ids(map));
+	}
+
+	public function test_addTile_ofTheTilesOfAnother()
+	{
+		var tilemap = new Tilemap(1, 1);
+		tilemap.addTiles([new Tile(0), new Tile(1), new Tile(2), new Tile(3)]);
+		var other = new Tilemap(1, 1);
+		var tiles = tilemap.getTiles();
+
+		for (i in 0...tiles.numTiles) other.addTile(tiles.getTileAt(i));
+		Assert.same([0, 1, 2, 3], ids(other));
+
+		for (i in 0...tilemap.numTiles) other.addTile(tilemap.getTileAt(i));
+		Assert.same([0, 1, 2, 3, 0, 1, 2, 3], ids(other));
+		Assert.same([0, 1, 2, 3], ids(tilemap));
+	}
+
 	#if lime_cffi
 	// The alpha of the red tile that the Tilemap draws in Cairo
 	private function drawAlpha(tileAlphaEnabled:Bool, tileAlpha:Float, inContainer:Bool):Int

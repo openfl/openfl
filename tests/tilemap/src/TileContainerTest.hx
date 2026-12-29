@@ -5,7 +5,6 @@ import openfl.display.Tile;
 import openfl.display.TileContainer;
 import openfl.display.Tilemap;
 import openfl.display.Tileset;
-import openfl.errors.ArgumentError;
 import openfl.geom.ColorTransform;
 import utest.Assert;
 import utest.Test;
@@ -29,40 +28,61 @@ class TileContainerTest extends Test
 		return tries;
 	}
 
-	public function test_addTile_takesTheTileFromItsParent()
+	// A program may go through a container by the index of its tiles while it adds them to another one
+	public function test_addTile_leavesTheTileInItsOldContainer()
 	{
 		var first = new TileContainer();
 		var second = new TileContainer();
-		var tile = new Tile(1);
+		first.addTiles([new Tile(0), new Tile(1), new Tile(2), new Tile(3)]);
 
-		first.addTile(new Tile(0));
-		first.addTile(tile);
-		first.addTile(new Tile(2));
-		second.addTile(new Tile(3));
+		for (i in 0...first.numTiles)
+		{
+			Assert.equals(first.getTileAt(i), second.addTile(first.getTileAt(i)));
+		}
 
-		Assert.equals(tile, second.addTile(tile));
-		Assert.same([0, 2], ids(first));
-		Assert.same([3, 1], ids(second));
-		Assert.equals(second, tile.parent);
-		Assert.isFalse(first.contains(tile));
+		Assert.same([0, 1, 2, 3], ids(first));
+		Assert.same([0, 1, 2, 3], ids(second));
+		Assert.equals(second, first.getTileAt(0).parent);
 
-		Assert.equals(2, empty(first));
-		Assert.equals(second, tile.parent);
+		// both can be emptied, in any order
+		Assert.equals(4, empty(first));
+		Assert.equals(second, second.getTileAt(0).parent);
+		Assert.equals(4, empty(second));
 	}
 
-	public function test_addTileAt_takesTheTileFromItsParent()
+	public function test_addTileAt_leavesTheTileInItsOldContainer()
 	{
 		var first = new TileContainer();
 		var second = new TileContainer();
-		var tile = new Tile(1);
+		first.addTiles([new Tile(0), new Tile(1), new Tile(2)]);
+		second.addTile(new Tile(3));
 
+		for (i in 0...first.numTiles)
+		{
+			second.addTileAt(first.getTileAt(i), i);
+		}
+
+		Assert.same([0, 1, 2], ids(first));
+		Assert.same([0, 1, 2, 3], ids(second));
+		Assert.equals(second, first.getTileAt(0).parent);
+	}
+
+	public function test_addTile_backInItsOldContainerIsThereOnce()
+	{
+		var first = new TileContainer();
+		var second = new TileContainer();
+		first.addTiles([new Tile(0), new Tile(1)]);
+		var tile = first.getTileAt(0);
+
+		second.addTile(tile);
 		first.addTile(tile);
-		second.addTiles([new Tile(3), new Tile(4)]);
+		Assert.same([1, 0], ids(first));
+		Assert.equals(first, tile.parent);
 
-		Assert.equals(tile, second.addTileAt(tile, 1));
-		Assert.same([], ids(first));
-		Assert.same([3, 1, 4], ids(second));
-		Assert.equals(second, tile.parent);
+		second.addTile(tile);
+		first.addTileAt(tile, 0);
+		Assert.same([0, 1], ids(first));
+		Assert.same([0], ids(second));
 	}
 
 	public function test_addTile_ofTheSameContainerMovesTheTileToTheFront()
@@ -77,15 +97,19 @@ class TileContainerTest extends Test
 		Assert.same([0, 1, 2], ids(container));
 	}
 
-	public function test_addTile_takesTheTileFromATilemap()
+	public function test_addTile_leavesTheTileInItsTilemap()
 	{
 		var tilemap = new Tilemap(1, 1);
 		var container = new TileContainer();
 		var tile = tilemap.addTile(new Tile());
 
 		container.addTile(tile);
-		Assert.equals(0, tilemap.numTiles);
+		Assert.equals(1, tilemap.numTiles);
 		Assert.equals(1, container.numTiles);
+
+		tilemap.removeTile(tile);
+		Assert.equals(0, tilemap.numTiles);
+		Assert.equals(container, tile.parent);
 	}
 
 	public function test_removeTiles_leavesTheParentOfATileThatWentElsewhere()
@@ -185,6 +209,7 @@ class TileContainerTest extends Test
 		Assert.isNull(tiles.tileset);
 	}
 
+	// It would have no end when it is drawn
 	public function test_addTile_intoItself()
 	{
 		var outer = new TileContainer();
@@ -195,8 +220,8 @@ class TileContainerTest extends Test
 
 		for (container in [outer, middle, inner])
 		{
-			Assert.raises(function() inner.addTile(container), ArgumentError);
-			Assert.raises(function() inner.addTileAt(container, 0), ArgumentError);
+			Assert.equals(container, inner.addTile(container));
+			Assert.equals(container, inner.addTileAt(container, 0));
 		}
 
 		// nothing has moved

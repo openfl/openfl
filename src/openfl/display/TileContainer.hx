@@ -1,7 +1,7 @@
 package openfl.display;
 
-import openfl.errors.ArgumentError;
 import openfl.geom.Rectangle;
+import openfl.utils._internal.Log;
 
 /**
 	The TileContainer type is a special kind of Tile that can hold
@@ -53,18 +53,10 @@ class TileContainer extends Tile implements ITileContainer
 	**/
 	public function addTile(tile:Tile):Tile
 	{
-		if (tile == null) return null;
-		__checkAncestors(tile);
+		if (tile == null || __isInside(tile)) return tile;
 
-		if (tile.parent == this)
-		{
-			__tiles.remove(tile);
-			__length--;
-		}
-		else if (tile.parent != null)
-		{
-			tile.parent.removeTile(tile);
-		}
+		// It may still be in this list with another container as its parent. That one keeps the tile in its own list.
+		if (tile.parent != null && __tiles.remove(tile)) __length--;
 
 		__tiles[numTiles] = tile;
 		tile.parent = this;
@@ -94,18 +86,10 @@ class TileContainer extends Tile implements ITileContainer
 	**/
 	public function addTileAt(tile:Tile, index:Int):Tile
 	{
-		if (tile == null) return null;
-		__checkAncestors(tile);
+		if (tile == null || __isInside(tile)) return tile;
 
-		if (tile.parent == this)
-		{
-			__tiles.remove(tile);
-			__length--;
-		}
-		else if (tile.parent != null)
-		{
-			tile.parent.removeTile(tile);
-		}
+		// It may still be in this list with another container as its parent. That one keeps the tile in its own list.
+		if (tile.parent != null && __tiles.remove(tile)) __length--;
 
 		__tiles.insert(index, tile);
 		tile.parent = this;
@@ -233,7 +217,7 @@ class TileContainer extends Tile implements ITileContainer
 	{
 		if (tile != null && __tiles.remove(tile))
 		{
-			// The tiles of setTiles() on Tilemap stay in this list, but have the tilemap as their parent
+			// The parent is the container that the tile was added to last
 			if (tile.parent == this) tile.parent = null;
 			__length--;
 			__setRenderDirty();
@@ -386,8 +370,8 @@ class TileContainer extends Tile implements ITileContainer
 		__setRenderDirty();
 	}
 
-	// A container inside of itself has no end when it is drawn
-	@:noCompletion private function __checkAncestors(tile:Tile):Void
+	// A container inside of itself would have no end when it is drawn
+	@:noCompletion private function __isInside(tile:Tile):Bool
 	{
 		var ancestor:Tile = this;
 
@@ -395,12 +379,14 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			if (ancestor == tile)
 			{
-				if (tile == this) throw new ArgumentError("Error #2024: An object cannot be added as a child of itself.", 2024);
-				throw new ArgumentError("Error #2150: An object cannot be added as a child to one of it's children (or children's children, etc.).", 2150);
+				Log.warn("A TileContainer cannot be added to itself, or to a container that is inside of it");
+				return true;
 			}
 
 			ancestor = ancestor.parent;
 		}
+
+		return false;
 	}
 
 	// Event Handlers
