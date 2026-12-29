@@ -102,6 +102,44 @@ class AGALConverterTest extends Test
 		#end
 	}
 
+	#if !flash
+	// The first line of the program for each of its instructions, without the comment
+	private function getLines(glsl:String):Array<String>
+	{
+		return [
+			for (line in glsl.split("\n")) if (line.indexOf("; // ") > -1) StringTools.trim(line.substring(0, line.indexOf("; // ")))
+		];
+	}
+
+	private function getUniforms(glsl:String):Array<String>
+	{
+		return [
+			for (line in glsl.split("\n")) if (line.indexOf("uniform ") == 0 && line.indexOf("PositionScale") == -1) line.substring(8, line.length - 1)
+		];
+	}
+	#end
+
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_matrixWithWriteMask()
+	{
+		#if !flash
+		// the product is a vec4, whatever is written of it. AIR 32 takes each mask for m44, and .xyz alone for the others
+		var glsl = convertVertex("m34 vt0.xyz, va0, vc0\nm44 vt0.x, va0, vc0\nm44 vt0, va0.xyzz, vc0\nm44 op, va0, vc0");
+		Assert.same([
+			"vt0.xyz = (va0 * vc0).xyz",
+			"vt0.x = (va0 * vc0).x",
+			"vt0 = va0.xyzz * vc0",
+			"gl_Position = va0 * vc0"
+		], getLines(glsl).slice(0, 4));
+
+		glsl = convertVertex("m44 vt0.yz, va0, vc[va1.x+4]\nmov op, vt0");
+		Assert.isTrue(getLines(glsl)[0].indexOf("vt0.yz = vec4(dot(") == 0);
+		Assert.isTrue(StringTools.endsWith(getLines(glsl)[0], ").yz"));
+		#end
+	}
+
 	#if flash
 	@Ignored
 	#end

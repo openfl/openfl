@@ -329,7 +329,10 @@ class AGALConverter
 						&& existingUsage != RegisterUsage.VECTOR_4
 						&& existingUsage != RegisterUsage.VECTOR_4_ARRAY)
 					{
-						sb.add(dr.toGLSL() + " = " + sr1.toGLSL() + " * " + sr2.toGLSL(false) + "; // m44");
+						// the product has all four components, whatever is written of it
+						sr1.sourceMask = 0xF;
+						var product = sr1.toGLSL() + " * " + sr2.toGLSL(false);
+						sb.add(dr.toGLSL() + " = " + (dr.mask == 0xF ? product : "(" + product + ")" + dr.getWriteMask()) + "; // m44");
 						map.addDR(dr, RegisterUsage.VECTOR_4);
 						map.addSR(sr1, RegisterUsage.VECTOR_4);
 						map.addSR(sr2, RegisterUsage.MATRIX_4_4);
@@ -340,7 +343,7 @@ class AGALConverter
 						sr1.sourceMask = sr2.sourceMask = 0xF;
 						sb.add(dr.toGLSL() + " = vec4(" + "dot(" + sr1.toGLSL(true) + "," + sr2.toGLSL(true, 0) + "), " + "dot(" + sr1.toGLSL(true) + ","
 							+ sr2.toGLSL(true, 1) + "), " + "dot(" + sr1.toGLSL(true) + "," + sr2.toGLSL(true, 2) + "), " + "dot(" + sr1.toGLSL(true) + ","
-							+ sr2.toGLSL(true, 3) + ")); // m44");
+							+ sr2.toGLSL(true, 3) + "))" + (dr.mask == 0xF ? "" : dr.getWriteMask()) + "; // m44");
 
 						map.addDR(dr, RegisterUsage.VECTOR_4);
 						map.addSR(sr1, RegisterUsage.VECTOR_4);
@@ -367,7 +370,10 @@ class AGALConverter
 						&& existingUsage != RegisterUsage.VECTOR_4
 						&& existingUsage != RegisterUsage.VECTOR_4_ARRAY)
 					{
-						sb.add(dr.toGLSL() + " = " + sr1.toGLSL() + " * " + sr2.toGLSL(false) + "; // m34");
+						// the product has all four components, whatever is written of it
+						sr1.sourceMask = 0xF;
+						var product = sr1.toGLSL() + " * " + sr2.toGLSL(false);
+						sb.add(dr.toGLSL() + " = " + (dr.mask == 0xF ? product : "(" + product + ")" + dr.getWriteMask()) + "; // m34");
 						map.addDR(dr, RegisterUsage.VECTOR_4);
 						map.addSR(sr1, RegisterUsage.VECTOR_4);
 						map.addSR(sr2, RegisterUsage.MATRIX_4_4);
