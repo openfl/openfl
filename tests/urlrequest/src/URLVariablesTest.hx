@@ -143,25 +143,31 @@ class URLVariablesTest extends Test
 	public function test_toString()
 	{
 		Assert.equals("a=x%20y%0D%0A", encode("x y\r\n"));
-		Assert.equals("a=azAZ09%2D%5F%2E%7E%21%2A%27%28%29%24%40%23%5B%5D%22%3C%3E%5C%5E%60%7B%7C%7D%2F%3A%3B%2C%3F%25%26%3D%2B",
+		// OpenFL has always left these three as they are
+		var marks = #if flash "%2D%5F%2E" #else "-_." #end;
+		Assert.equals("a=azAZ09" + marks + "%7E%21%2A%27%28%29%24%40%23%5B%5D%22%3C%3E%5C%5E%60%7B%7C%7D%2F%3A%3B%2C%3F%25%26%3D%2B",
 			encode("azAZ09-_.~!*'()$@#[]\"<>\\^`{|}/:;,?%&=+"));
 		Assert.equals("a=%C3%A9%E2%82%AC", encode("\u00E9\u20AC"));
 		Assert.equals("a=null", encode(null));
 		Assert.equals("a=true", encode(true));
 		Assert.equals("a=5", encode(5));
-		Assert.equals("a=%2D1%2E5", encode(-1.5));
+		Assert.equals(#if flash "a=%2D1%2E5" #else "a=-1.5" #end, encode(-1.5));
 		Assert.equals("a=NaN", encode(Math.NaN));
 
 		var variables = new URLVariables();
 		Reflect.setField(variables, "\u00E9 &=[]", "1");
 		Assert.equals("%C3%A9%20%26%3D%5B%5D=1", variables.toString());
+
+		variables = new URLVariables();
+		Reflect.setField(variables, "user_name", "anne-marie.b");
+		Assert.equals(#if flash "user%5Fname=anne%2Dmarie%2Eb" #else "user_name=anne-marie.b" #end, variables.toString());
 	}
 
 	public function test_toString_array()
 	{
 		Assert.equals("a=1&a=2", encode([1, 2]));
 		Assert.equals("", encode([]));
-		Assert.equals("a=x%20y&a=null&a=%2C1%2E5%2C2", encode(([("x y" : Dynamic), null, ([null, 1.5, [2]] : Array<Dynamic>)] : Array<Dynamic>)));
+		Assert.equals("a=x%20y&a=null&a=%2C1" + #if flash "%2E" #else "." #end + "5%2C2", encode(([("x y" : Dynamic), null, ([null, 1.5, [2]] : Array<Dynamic>)] : Array<Dynamic>)));
 
 		var variables = new URLVariables("a[]=1&a[]=%C3%A9+b");
 		Assert.equals("a%5B%5D=1&a%5B%5D=%C3%A9%20b", variables.toString());

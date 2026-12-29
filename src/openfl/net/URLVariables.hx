@@ -109,22 +109,28 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 
 		for (field in Reflect.fields(this))
 		{
-			var name = PercentEncoding.escape(field) + "=";
+			var name = __escape(field) + "=";
 			var value:Dynamic = Reflect.field(this, field);
 			if ((value is Array))
 			{
 				for (item in (value : Array<Dynamic>))
 				{
-					result.push(name + PercentEncoding.escape(__valueToString(item)));
+					result.push(name + __escape(__valueToString(item)));
 				}
 			}
 			else
 			{
-				result.push(name + PercentEncoding.escape(__valueToString(value)));
+				result.push(name + __escape(__valueToString(value)));
 			}
 		}
 
 		return result.join("&");
+	}
+
+	// A signature that a program has made from the text before must still match
+	@:noCompletion private static inline function __escape(value:String):String
+	{
+		return PercentEncoding.escape(value, true);
 	}
 
 	@:noCompletion private static function __plusToSpace(value:String):String
