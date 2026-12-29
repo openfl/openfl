@@ -12,6 +12,7 @@ import openfl.display._internal.Context3DTilemap;
 import openfl.display3D.VertexBuffer3D;
 import openfl.geom.ColorTransform;
 import openfl.geom.Rectangle;
+import openfl.utils._internal.ArrayBufferView;
 import openfl.utils._internal.Float32Array;
 #end
 import utest.Assert;
@@ -176,6 +177,6 @@ class Context3DTilemapTest extends Test
 #if !flash
 private class VertexBufferStub extends VertexBuffer3D
 {
-	public override function uploadFromTypedArray(data:Float32Array, byteLength:Int = -1):Void {}
+	public override function uploadFromTypedArray(data:ArrayBufferView, byteLength:Int = -1):Void {}
 }
 #end
