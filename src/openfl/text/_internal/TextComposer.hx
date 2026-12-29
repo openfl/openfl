@@ -395,8 +395,12 @@ class TextComposer
 		while (atom > 0 && paragraph.atomKinds[atom - 1] == TextParagraph.SOFT_HYPHEN) atom--;
 		if (atom == 0) return 0;
 		var units = paragraph.units.slice(paragraph.atomBegins[atom - 1], paragraph.atomBegins[atom]);
-		units.push(next < paragraph.atomCount ? paragraph.units[paragraph.atomBegins[next]] : 0x61);
-		return TextBreaks.canBreakBefore(units, units.length - 1) ? -1 : atom;
+		var end = units.length;
+		// all of the next one, since the half of a surrogate pair has another class than the letter
+		if (next < paragraph.atomCount) units = units.concat(paragraph.units.slice(paragraph.atomBegins[next], paragraph.atomBegins[next + 1]));
+		else
+			units.push(0x61);
+		return TextBreaks.canBreakBefore(units, end) ? -1 : atom;
 	}
 
 	// The last word of a TextField's paragraph goes to the next line if it reaches just to the end of this one, if it is not the first

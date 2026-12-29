@@ -262,6 +262,30 @@ class TextBlockTest extends EngineTest
 		}
 	}
 
+	public function test_softHyphen_beforeASurrogatePair()
+	{
+		if (!isWindows())
+		{
+			Assert.pass();
+			return;
+		}
+		// a line may end before an ideograph without the hyphen, but not before a letter
+		var letters = [
+			"b" => 32.9970703125,
+			"\u{1D400}" => 32.9970703125,
+			"\u{10400}" => 32.9970703125,
+			"\u{20000}" => 28.0
+		];
+		for (letter in letters.keys())
+		{
+			var element = new TextElement("xxxx\u00AD" + letter + letter + letter + letter + letter + letter,
+				new ElementFormat(new FontDescription("Arial"), 14));
+			var line = new TextBlock(element).createTextLine(null, 40);
+			Assert.equals(5, line.rawTextLength, letter);
+			Assert.isTrue(Math.abs(line.textWidth - letters[letter]) < 0.05, letter + " " + line.textWidth);
+		}
+	}
+
 	public function test_createTextLine_noContent()
 	{
 		// there is no line of any width then, not even of a wrong one
