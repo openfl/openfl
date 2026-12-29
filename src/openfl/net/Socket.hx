@@ -1047,6 +1047,35 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2031: Socket Error. URL: " + __host, 2031));
 	}
 
+	#if sys
+	// Null when it is not connected, or no longer
+	@:noCompletion private static function __getPeer(socket:SysSocket):{host:Host, port:Int}
+	{
+		try
+		{
+			return socket.peer();
+		}
+		catch (e:Dynamic) {}
+		return null;
+	}
+
+	// All systems but Windows say of a connection that is refused that it can be written to. Reading tells it from one
+	// that is still being made, which blocks
+	@:noCompletion private function __isRefused():Bool
+	{
+		try
+		{
+			__socket.input.readByte();
+		}
+		catch (e:Error)
+		{
+			return !Type.enumEq(e, Error.Blocked) && !Type.enumEq(e, Error.Custom(Error.Blocked));
+		}
+		catch (e:Dynamic) {}
+		return true;
+	}
+	#end
+
 	// Event Handlers
 	@:noCompletion private function socket_onClose(_):Void
 	{
@@ -1183,31 +1212,15 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 
 		if (doConnect)
 		{
-			try
+			if (__getPeer(__socket) == null)
 			{
-				var peer = __socket.peer();
-				if (peer == null)
-				{
-					// not connected yet (hxcpp and hl)
-					if (__isTimedOut())
-					{
-						doClose = true;
-					}
-					else
-					{
-						return;
-					}
-				}
-			}
-			catch (e:Dynamic)
-			{
-				// not connected yet (neko)
-				if (__isTimedOut())
+				if (__isRefused() || __isTimedOut())
 				{
 					doClose = true;
 				}
 				else
 				{
+					// not connected yet
 					return;
 				}
 			}

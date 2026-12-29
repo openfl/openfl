@@ -361,6 +361,9 @@ class SecureSocket extends Socket
 			}
 		}
 
+		// As in Socket, there is nobody to shake hands with
+		if (doConnect && Socket.__getPeer(__socket) == null) doClose = true;
+
 		if (doClose)
 		{
 			__cleanSocket();
