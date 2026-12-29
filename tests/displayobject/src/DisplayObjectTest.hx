@@ -24,6 +24,7 @@ class DisplayObjectTest extends Test
 	@:access(openfl.display.BitmapData)
 	@:access(openfl.display.CairoRenderer)
 	@:access(openfl.display.CanvasRenderer)
+	@:access(lime.graphics.ImageBuffer)
 	public function test_pixelRatioOfCachedBitmap()
 	{
 		// The window can move to a screen that shows each point as more or fewer pixels
