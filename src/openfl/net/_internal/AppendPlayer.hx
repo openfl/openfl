@@ -100,7 +100,16 @@ class AppendPlayer extends StreamPlayer
 	private function __open():Void
 	{
 		var time = __data.getNextTime(__end);
-		var file = __data.write(time);
+		var file = null;
+		try
+		{
+			file = __data.write(time);
+		}
+		catch (e:Dynamic)
+		{
+			// It is not to be tried again on each frame
+		}
+
 		if (file == null)
 		{
 			__fail();

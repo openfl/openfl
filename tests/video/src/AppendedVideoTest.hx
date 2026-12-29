@@ -847,6 +847,50 @@ class AppendedVideoTest extends Test
 		Assert.equals("314x178", size([high(100, 1, "1" + turns + "0000000")].concat(rest)));
 	}
 
+	public function test_getVideoSizeOfBrokenSet():Void
+	{
+		var baseline = bitsOf(66, 8) + bitsOf(0, 8) + bitsOf(30, 8) + ue(0) + ue(0);
+		var whole = "1" + "1";
+		function sizeOf(columns:Int, rows:Int):String
+			return size([baseline, ue(0), ue(2), ue(1), "0", ue(columns - 1), ue(rows - 1), whole, "0"]);
+
+		// An MP4 file has 16 bits for each number
+		Assert.equals("65520x65520", sizeOf(4095, 4095));
+		Assert.equals("0x0", sizeOf(4096, 1));
+		Assert.equals("0x0", sizeOf(1, 4096));
+
+		// Cropping that takes all there is, or more
+		function crop(right:Int, bottom:Int):String
+			return size([baseline, ue(0), ue(2), ue(1), "0", ue(0), ue(0), whole, "1", ue(0), ue(right), ue(0), ue(bottom)]);
+		Assert.equals("2x2", crop(7, 7));
+		Assert.equals("0x0", crop(8, 7));
+		Assert.equals("0x0", crop(7, 8));
+		Assert.equals("0x0", crop(9, 0));
+
+		// The order of pictures repeats after 255 of them at most
+		function cycle(count:Int, numbers:Int):String
+			return size([baseline, ue(1), "1", se(0), se(0), ue(count), [for (i in 0...numbers) se(1)].join(""), ue(1), "0", ue(19), ue(11), whole, "0"]);
+		Assert.equals("320x192", cycle(255, 255));
+		Assert.equals("0x0", cycle(256, 256));
+		Assert.equals("0x0", cycle(1 << 29, 1));
+	}
+
+	public function test_brokenConfigurations():Void
+	{
+		// They make a file all the same, which is for the platform to refuse
+		var baseline = bitsOf(66, 8) + bitsOf(0, 8) + bitsOf(30, 8) + ue(0) + ue(0);
+		var config = configOf(baseline + ue(0) + ue(2) + ue(1) + "0" + ue(0) + ue(0) + "11" + "1" + ue(0) + ue(9) + ue(0) + ue(9));
+		append([tag(9, 0, join([bytesOf([0x17, 0, 0, 0, 0]), config])), avc(0, true, "[K")]);
+		Assert.equals("0-0 [K", write(0));
+
+		// A rate of 0 that is written out
+		setup();
+		append([aacConfig(0, bytesOf([0x17, 0x80, 0, 0, 0x10])), aac(0, "1")]);
+		var bytes = video.write(0).bytes;
+		Assert.equals(44100, int32(box(bytes, "moov/trak/mdia/mdhd"), 12));
+		Assert.equals(23, int32(box(bytes, "moov/mvhd"), 16));
+	}
+
 	public function test_getVideoSizeWithZeros():Void
 	{
 		// Bytes of zero in the set are followed by a 3 that is none of its bits

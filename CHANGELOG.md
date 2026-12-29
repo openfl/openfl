@@ -197,6 +197,7 @@ Changelog
 - Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
 - Fixed `seek()` on `NetStream` to the end of a file on native targets, which played it from its start again, or threw an error when a listener closed the stream. The `duration` from `onMetaData` is always accepted.
 - Fixed error when a listener for `Event.TEXTURE_READY` detaches another `VideoTexture` that shows the same `NetStream` or `Camera`.
+- Fixed `appendBytes()` on `NetStream` throwing an error in each frame, or freezing the application, when the configuration of the video is broken or a temporary file cannot be written.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.

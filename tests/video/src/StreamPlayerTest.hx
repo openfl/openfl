@@ -8,6 +8,7 @@ import lime.media.VideoSource;
 import lime.utils.UInt8Array;
 import openfl.events.Event;
 import openfl.events.NetStatusEvent;
+import openfl.filesystem.File;
 import openfl.Lib;
 import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
@@ -1109,6 +1110,43 @@ class StreamPlayerTest extends Test
 		Assert.isTrue(part.hasFailed);
 		Assert.isNull(part.__path);
 		Assert.equals("5 100", part.start + " " + part.end);
+	}
+
+	public function test_partWithoutFile():Void
+	{
+		// As when there is no folder for temporary files
+		var create = Reflect.field(File, "createTempFile");
+		Reflect.setField(File, "createTempFile", function():File throw "no folder");
+		var part = new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(1)}, 0);
+		Assert.isTrue(part.hasFailed);
+
+		var player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(SampleVideo.video());
+		player.__update();
+		player.__update();
+		player.__update();
+		Reflect.setField(File, "createTempFile", create);
+		Assert.equals("Play.Failed Play.Stop", news());
+
+		// Or when the disk is full, where nothing is left of the file
+		var folder = File.createTempDirectory();
+		Reflect.setField(File, "createTempFile", function() return folder.resolvePath("missing/file"));
+		part = new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(1)}, 0);
+		Reflect.setField(File, "createTempFile", create);
+		Assert.isTrue(part.hasFailed);
+		Assert.equals(0, folder.getDirectoryListing().length);
+		folder.deleteDirectory();
+	}
+
+	public function test_partThatCannotBeWritten():Void
+	{
+		var player = createAppendPlayer(1000);
+		player.isReal = true;
+		player.__data.__video = [new MediaSample(0, 0, true, null, null)];
+		player.__update();
+		player.__update();
+		Assert.equals("Play.Failed Play.Stop", news());
 	}
 	#end
 

@@ -46,10 +46,20 @@ class AppendPart
 
 		#if (sys && (!flash_doc_gen || air_doc_gen))
 		// Lime opens a file without holding up the application, and cannot seek in a video from memory
-		__path = File.createTempFile().nativePath;
-		__deleteFile();
-		__path += ".mp4";
-		sys.io.File.saveBytes(__path, file.bytes);
+		try
+		{
+			__path = File.createTempFile().nativePath;
+			__deleteFile();
+			__path += ".mp4";
+			sys.io.File.saveBytes(__path, file.bytes);
+		}
+		catch (e:Dynamic)
+		{
+			// The disk is full, or there is no folder for it
+			if (__path != null) __deleteFile();
+			hasFailed = true;
+			return;
+		}
 		VideoSource.loadFromFile(__path, BGRA).onComplete(__open).onError(source_onError);
 		#else
 		var source = new VideoSource();

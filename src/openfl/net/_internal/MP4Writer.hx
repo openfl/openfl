@@ -46,10 +46,11 @@ class MP4Writer
 		return output.getBytes();
 	}
 
-	// The size of the picture, from the sequence parameter set in the configuration of H.264
+	// The size of the picture, from the sequence parameter set in the configuration of H.264. It is 0 when that is broken.
 	public static function getVideoSize(config:Bytes):{width:Int, height:Int}
 	{
-		if (config.length < 12) return {width: 0, height: 0};
+		var none = {width: 0, height: 0};
+		if (config.length < 12) return none;
 
 		var bits = new BitReader(config, 8);
 		bits.skip(8);
@@ -85,7 +86,10 @@ class MP4Writer
 				bits.skip(1);
 				bits.readSigned();
 				bits.readSigned();
-				for (i in 0...bits.readUnsigned())
+				var count = bits.readUnsigned();
+				// H.264 allows no more, and a few bytes could ask for a billion turns
+				if (count > 255) return none;
+				for (i in 0...count)
 				{
 					bits.readSigned();
 				}
@@ -114,7 +118,8 @@ class MP4Writer
 			width -= (bits.readUnsigned() + bits.readUnsigned()) * unitX;
 			height -= (bits.readUnsigned() + bits.readUnsigned()) * unitY;
 		}
-		return {width: width, height: height};
+		// MP4 files have 16 bits for each
+		return width > 0 && width <= 0xFFFF && height > 0 && height <= 0xFFFF ? {width: width, height: height} : none;
 	}
 
 	private static function __skipScalingList(bits:BitReader, size:Int):Void
@@ -442,7 +447,8 @@ class MP4Writer
 		if (index == 15 && config.length >= 5)
 		{
 			// The rate is written out
-			return ((config.get(1) & 0x7F) << 17) | (config.get(2) << 9) | (config.get(3) << 1) | (config.get(4) >> 7);
+			var rate = ((config.get(1) & 0x7F) << 17) | (config.get(2) << 9) | (config.get(3) << 1) | (config.get(4) >> 7);
+			if (rate > 0) return rate;
 		}
 		return index < __sampleRates.length ? __sampleRates[index] : 44100;
 	}
