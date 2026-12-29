@@ -627,6 +627,7 @@ import lime.utils.BytePointer;
 
 	@:noCompletion private function __deleteShaders():Void
 	{
+		// There is none after dispose() on the context
 		var gl = __context.gl;
 
 		if (__glProgram != null)
@@ -636,13 +637,13 @@ import lime.utils.BytePointer;
 
 		if (__glVertexShader != null)
 		{
-			gl.deleteShader(__glVertexShader);
+			if (gl != null) gl.deleteShader(__glVertexShader);
 			__glVertexShader = null;
 		}
 
 		if (__glFragmentShader != null)
 		{
-			gl.deleteShader(__glFragmentShader);
+			if (gl != null) gl.deleteShader(__glFragmentShader);
 			__glFragmentShader = null;
 		}
 	}

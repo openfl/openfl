@@ -90,6 +90,7 @@ class TextureBase extends EventDispatcher
 	**/
 	public function dispose():Void
 	{
+		// There is none after dispose() on the context
 		var gl = __context.gl;
 
 		if (__alphaTexture != null)
@@ -100,25 +101,25 @@ class TextureBase extends EventDispatcher
 
 		if (__textureID != null)
 		{
-			gl.deleteTexture(__textureID);
+			if (gl != null) gl.deleteTexture(__textureID);
 			__textureID = null;
 		}
 
 		if (__glFramebuffer != null)
 		{
-			gl.deleteFramebuffer(__glFramebuffer);
+			if (gl != null) gl.deleteFramebuffer(__glFramebuffer);
 			__glFramebuffer = null;
 		}
 
 		if (__glDepthRenderbuffer != null)
 		{
-			gl.deleteRenderbuffer(__glDepthRenderbuffer);
+			if (gl != null) gl.deleteRenderbuffer(__glDepthRenderbuffer);
 			__glDepthRenderbuffer = null;
 		}
 
 		if (__glStencilRenderbuffer != null)
 		{
-			gl.deleteRenderbuffer(__glStencilRenderbuffer);
+			if (gl != null) gl.deleteRenderbuffer(__glStencilRenderbuffer);
 			__glStencilRenderbuffer = null;
 		}
 
