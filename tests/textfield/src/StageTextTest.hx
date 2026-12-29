@@ -109,6 +109,48 @@ class StageTextTest extends Test
 		throws(function() text.selectRange(0, 0), Error, 3694);
 	}
 
+	public function test_dispose_inAListener()
+	{
+		#if flash
+		var stage = openfl.Lib.current.stage;
+		#elseif lime
+		var stage = TestStage.create();
+		#else
+		var stage:openfl.display.Stage = null;
+		#end
+		if (stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		// the program closes the form, and the listener has done it already
+		var text = new StageText();
+		text.viewPort = new Rectangle(0, 0, 100, 20);
+		text.stage = stage;
+		text.assignFocus();
+		var count = 0;
+		text.addEventListener(openfl.events.FocusEvent.FOCUS_OUT, function(_)
+		{
+			count++;
+			text.dispose();
+		});
+		text.dispose();
+		#if !flash
+		Assert.equals(1, count);
+		#end
+		throws(function() text.dispose(), Error, 3694);
+
+		#if !flash
+		text = new StageText();
+		text.viewPort = new Rectangle(0, 0, 100, 20);
+		text.addEventListener(openfl.events.Event.COMPLETE, function(_) text.dispose());
+		text.stage = stage;
+		throws(function() text.dispose(), Error, 3694);
+		TestStage.dispose(stage);
+		#end
+	}
+
 	private function throws(call:Void->Void, type:Class<Dynamic>, id:Int, ?pos:haxe.PosInfos):Void
 	{
 		try

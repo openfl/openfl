@@ -159,7 +159,7 @@ Changelog
 - Fixed `fontType` on `Font`, which is `EMBEDDED` for a registered font, like in Flash.
 - Fixed `enumerateFonts()` on `Font` listing a font twice, and listing fonts of the system that were used already when only embedded fonts are asked for. It returns a new array, so that changing it does not change the registered fonts.
 - Fixed `registerFont()` on `Font` registering a class twice. It throws the errors that Flash does for `null`, and for a value that is not a font.
-- Fixed `StageText` to start with the same font and size as in AIR, 12 pixels in Times New Roman. Its `viewPort` is copied when it is set and read, wrong values throw the errors that AIR does, and using it after `dispose()` throws error `3694`.
+- Fixed `StageText` to start with the same font and size as in AIR, 12 pixels in Times New Roman. Its `viewPort` is copied when it is set and read, wrong values throw the errors that AIR does, and using it after `dispose()` throws error `3694`. A listener of `focusOut` or `complete` may call `dispose()`.
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed `readUTFBytes()` and `readUTF()` on `ByteArray` for characters that were encoded as surrogates, like Flash.
 - Fixed cached bitmaps, `Tilemap`, and `Video` not being drawn after the context of the window is lost.

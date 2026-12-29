@@ -534,7 +534,8 @@ class StageText extends EventDispatcher
 			value.__addChild(__textField);
 			__dispatchComplete();
 		}
-		return __textField.stage;
+		// a listener of focusOut or complete may have called dispose()
+		return value;
 	}
 
 	/**
