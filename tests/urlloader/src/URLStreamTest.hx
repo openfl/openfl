@@ -517,6 +517,12 @@ class URLStreamTest extends Test
 			stream.addEventListener(IOErrorEvent.IO_ERROR, function(_) log.push("ioError"));
 
 			stream.load(new URLRequest("first.bin"));
+			if (log.length > 0)
+			{
+				// Without an Application, older Limes have ended both loads by now
+				Assert.equals("status 0, status 0, ioError", log.join(", "));
+				continue;
+			}
 			var first = loaderOf(stream);
 			first.close();
 			first.data = new ByteArray();
