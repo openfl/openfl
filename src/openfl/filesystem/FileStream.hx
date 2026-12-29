@@ -3,33 +3,34 @@ package openfl.filesystem;
 #if (haxe4 && !flash && sys && (!flash_doc_gen || air_doc_gen))
 import haxe.Json;
 import haxe.Serializer;
-import haxe.Timer;
 import haxe.Unserializer;
-import haxe.io.Encoding;
 import haxe.io.Bytes;
+import haxe.io.Eof;
 import haxe.io.Path;
-import openfl.errors.Error;
+import lime.system.BackgroundWorker;
+import openfl.errors.ArgumentError;
+import openfl.errors.EOFError;
+import openfl.errors.IOError;
+import openfl.errors.IllegalOperationError;
+import openfl.errors.RangeError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
-import openfl.filesystem.FileMode;
-import openfl.errors.IOError;
 import openfl.events.IOErrorEvent;
-import openfl.net.ObjectEncoding;
 import openfl.events.OutputProgressEvent;
 import openfl.events.ProgressEvent;
-import openfl.utils._internal.AMFReader;
-import openfl.utils._internal.AMFWriter;
+import openfl.filesystem.FileMode;
+import openfl.net.ObjectEncoding;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils.IDataInput;
 import openfl.utils.IDataOutput;
-import openfl.utils.Object;
+import openfl.utils._internal.AMFReader;
 import sys.FileSystem;
 import sys.io.FileInput;
 import sys.io.FileOutput;
 import sys.io.FileSeek;
 import sys.thread.Mutex;
-import lime.system.BackgroundWorker;
 
 @:noCompletion private typedef HaxeFile = sys.io.File;
 
@@ -124,7 +125,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 		@see [The position property of a FileStream object](https://books.openfl.org/openfl-developers-guide/working-with-the-file-system/the-position-property-of-a-filestream-object.html)
 	**/
-	@:isVar public var position(get, set):UInt;
+	public var position(get, set):UInt;
 
 	/**
 		The minimum amount of data to read from disk when reading files asynchronously.
@@ -153,22 +154,22 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	**/
 	public var isWriting(default, null):Bool = false;
 
-	@:noCompletion private var __input:FileInput;
-	@:noCompletion private var __output:FileOutput;
+	// In Haxe's own files both sides of a file have one handle, so that what was written can be read back
+	@:noCompletion private static inline var __SHARES_HANDLE:Bool = #if ((neko || cpp || hl) && !macro) true #else false #end;
+
+	@:noCompletion private var __endian:Endian;
 	@:noCompletion private var __fileMode:FileMode;
-	@:noCompletion private var __file:File;
-	@:noCompletion private var __fileStreamWorker:BackgroundWorker;
-	@:noCompletion private var __isOpen:Bool;
-	@:noCompletion private var __isWrite:Bool;
+	@:noCompletion private var __input:FileInput;
 	@:noCompletion private var __isAsync:Bool;
-	@:noCompletion private var __pendingClose:Bool;
-	// TODO:
-	// Find another way to handle the situation where writeBytes has zero length during WRITE async mode.
-	@:noCompletion private var __isZeroLength:Bool = false;
-	@:noCompletion private var __positionDirty:Bool = false;
-	@:noCompletion private var __buffer:ByteArray;
-	@:noCompletion private var __fileStreamMutex:Mutex;
-	@:noCompletion private var __pageSize:Int = 4096000;
+	@:noCompletion private var __isOpen:Bool;
+	@:noCompletion private var __isRead:Bool;
+	@:noCompletion private var __isWrite:Bool;
+	@:noCompletion private var __lastWasWrite:Bool;
+	@:noCompletion private var __output:FileOutput;
+	@:noCompletion private var __path:String;
+	@:noCompletion private var __position:Int;
+	@:noCompletion private var __scratch:ByteArray;
+	@:noCompletion private var __task:FileStreamTask;
 
 	/**
 		Creates a FileStream object. Use the open() or openAsync() method to open a file.
@@ -176,12 +177,16 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	public function new()
 	{
 		super();
+
+		__endian = BIG_ENDIAN;
+		__isAsync = false;
 		__isOpen = false;
-		isWriting = false;
-		__pendingClose = false;
+		__isRead = false;
+		__isWrite = false;
+		__position = 0;
+		__scratch = new ByteArray(8);
 
 		objectEncoding = HXSF;
-		position = 0;
 	}
 
 	/**
@@ -216,63 +221,27 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	**/
 	public function close():Void
 	{
-		if (!__isOpen || __pendingClose)
+		if (!__isOpen)
 		{
 			return;
 		}
 
-		var async = __isAsync;
-		if (async)
-		{
-			__fileStreamMutex.acquire();
-			if (__fileStreamWorker != null && !__fileStreamWorker.canceled)
-			{
-				__pendingClose = true;
-				__fileStreamMutex.release();
-				return;
-			}
-		}
-
 		__isOpen = false;
-		__isAsync = false;
-		__pendingClose = false;
-		__buffer = null;
+		__position = 0;
 
-		if (__isWrite)
+		if (!__isAsync)
 		{
-			__output.close();
-			__output = null;
+			__closeHandles();
+		}
+		else if (__task.isFinished)
+		{
+			__task = null;
+			__dispatchClose();
 		}
 		else
 		{
-			__input.close();
-			__input = null;
-		}
-
-		if (async)
-		{
-			__fileStreamMutex.release();
-		}
-
-		position = 0;
-		__positionDirty = false;
-
-		if (__fileStreamWorker != null)
-		{
-			__disposeFileStreamWorker();
-
-			#if openfl_pool_events
-			var closeEvent = Event.__pool.get();
-			closeEvent.type = Event.CLOSE;
-			#else
-			var closeEvent = new Event(Event.CLOSE);
-			#end
-
-			dispatchEvent(closeEvent);
-
-			#if openfl_pool_events
-			Event.__pool.release(closeEvent);
-			#end
+			// what is left to write is still written, and the event follows it
+			__task.close();
 		}
 	}
 
@@ -305,23 +274,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function open(file:File, fileMode:FileMode):Void
 	{
-		__file = file;
-		__fileMode = fileMode;
-
-		__openFile();
-	}
-
-	@:noCompletion private function __disposeFileStreamWorker():Void
-	{
-		if (__fileStreamWorker == null)
-		{
-			return;
-		}
-		__fileStreamWorker.cancel();
-		__fileStreamWorker.doWork.cancel();
-		__fileStreamWorker.onProgress.cancel();
-		__fileStreamWorker.onComplete.cancel();
-		__fileStreamWorker = null;
+		__open(file, fileMode, false);
 	}
 
 	/**
@@ -359,137 +312,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function openAsync(file:File, fileMode:FileMode):Void
 	{
-		__isAsync = true;
-
-		__fileStreamMutex = new Mutex();
-
-		__fileStreamWorker = new BackgroundWorker();
-
-		__fileStreamWorker.onProgress.add(function(e:Event)
-		{
-			dispatchEvent(e);
-		});
-
-		__fileStreamWorker.onComplete.add(function(e:Event)
-		{
-			// close() checks the canceled property to determine if it should
-			// actually close or wait for the worker to finish
-			__fileStreamWorker.cancel();
-			if (e != null)
-			{
-				dispatchEvent(e);
-			}
-			if (__pendingClose)
-			{
-				__pendingClose = false;
-				close();
-			}
-		});
-
-		open(file, fileMode);
-
-		if (fileMode == READ)
-		{
-			__buffer = new ByteArray(Std.int(file.size));
-			__fileStreamWorker.doWork.add(function(m:Dynamic)
-			{
-				var inputBytesAvailable:Int = 0;
-				var tempPos:Int = 0;
-				var bytesLoaded:Int = 0;
-
-				while ((inputBytesAvailable = __getStreamBytesAvailable()) > 0)
-				{
-					if (__pendingClose)
-					{
-						// close() was called
-						__fileStreamWorker.sendComplete();
-						return;
-					}
-
-					var oldBytesLoaded = bytesLoaded;
-					__fileStreamMutex.acquire();
-					if (__buffer.bytesAvailable < readAhead)
-					{
-						try
-						{
-							var maxBytes:Int = Std.int(Math.min(__pageSize, inputBytesAvailable));
-
-							var chunkBytes:Bytes = Bytes.alloc(maxBytes);
-							tempPos = __buffer.position;
-							__buffer.position = __input.tell();
-							__input.readBytes(chunkBytes, 0, maxBytes);
-							__buffer.writeBytes(ByteArray.fromBytes(chunkBytes), 0, chunkBytes.length);
-							__buffer.position = tempPos;
-							bytesLoaded += maxBytes;
-						}
-						catch (e:Dynamic)
-						{
-							__fileStreamMutex.release();
-							__fileStreamWorker.sendComplete(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Index is out of bounds."));
-							return;
-						}
-					}
-					__fileStreamMutex.release();
-
-					if (oldBytesLoaded != bytesLoaded)
-					{
-						__fileStreamWorker.sendProgress(new ProgressEvent(ProgressEvent.PROGRESS, false, false, bytesLoaded, __file.size));
-					}
-				}
-
-				__fileStreamWorker.sendComplete(new Event(Event.COMPLETE));
-			});
-		}
-		else
-		{
-			__buffer = new ByteArray();
-
-			__fileStreamWorker.doWork.add(function(m:Dynamic)
-			{
-				var bytesLoaded:Int = 0;
-
-				while (__fileStreamWorker != null)
-				{
-					Sys.sleep(.001);
-
-					__fileStreamMutex.acquire();
-					while (isWriting)
-					{
-						while (__buffer.length > bytesLoaded || __isZeroLength)
-						{
-							try
-							{
-								var maxBytes:Int = Std.int(Math.min(__pageSize, __buffer.length - bytesLoaded));
-
-								__writeToOutput(__buffer, bytesLoaded, maxBytes);
-								bytesLoaded += maxBytes;
-
-								__isZeroLength = false;
-
-								__fileStreamWorker.sendProgress(new OutputProgressEvent(OutputProgressEvent.OUTPUT_PROGRESS, false, false,
-									__buffer.length - bytesLoaded, __buffer.length));
-							}
-							catch (e:Dynamic)
-							{
-								__fileStreamWorker.sendComplete(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Index is out of bounds."));
-								break;
-							}
-						}
-
-						isWriting = false;
-					}
-					__fileStreamMutex.release();
-					if (__pendingClose)
-					{
-						// close() was called
-						__fileStreamWorker.sendComplete();
-						return;
-					}
-				}
-			});
-		}
-
-		__fileStreamWorker.run();
+		__open(file, fileMode, true);
 	}
 
 	/**
@@ -507,16 +330,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readBoolean():Bool
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readBoolean();
-			__fileStreamMutex.release();
-			return result;
-		}
-		return __input.readByte() == 1;
+		return __read(1).readBoolean();
 	}
 
 	/**
@@ -533,18 +347,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readByte():Int
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readByte();
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		return __input.readByte();
+		return __read(1).readByte();
 	}
 
 	/**
@@ -565,31 +368,27 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readBytes(bytes:ByteArray, offset:UInt = 0, length:UInt = 0):Void
 	{
-		__checkIfReadable();
+		__checkReadable();
 
-		if (__isAsync)
+		if (bytes == null)
 		{
-			__fileStreamMutex.acquire();
-			__buffer.readBytes(bytes, offset, length);
-			__fileStreamMutex.release();
-			__positionDirty = true;
-			return;
+			throw new TypeError("Error #2007: Parameter bytes must be non-null.", 2007);
 		}
 
-		if (length == 0)
+		var available = __getAvailable();
+		var count:Int = length;
+
+		if (count == 0)
 		{
-			__input.seek(0, FileSeek.SeekEnd);
-			length = __input.tell();
-			__input.seek(position, FileSeek.SeekBegin);
+			count = available;
+		}
+		else if (count < 0 || count > available)
+		{
+			throw new EOFError("Error #2030: End of file was encountered.", 2030);
 		}
 
-		var hxBytes = Bytes.alloc(length - offset);
-
-		__input.readBytes(hxBytes, offset, length);
-
-		bytes.writeBytes(hxBytes);
-
-		__positionDirty = true;
+		(bytes : ByteArrayData).__resize(offset + count);
+		__readInto(bytes, offset, count);
 	}
 
 	/**
@@ -607,18 +406,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readDouble():Float
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readDouble();
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		return __input.readDouble();
+		return __read(8).readDouble();
 	}
 
 	/**
@@ -635,18 +423,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readFloat():Float
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readFloat();
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		return __input.readFloat();
+		return __read(4).readFloat();
 	}
 
 	/**
@@ -663,18 +440,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readInt():Int
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readInt();
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		return __input.readInt32();
+		return __read(4).readInt();
 	}
 
 	/**
@@ -695,21 +461,13 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readMultiByte(length:Int, charSet:String):String
 	{
-		__checkIfReadable();
-		__positionDirty = true;
+		var start = __position;
+		var bytes = __read(length);
+		var text = bytes.readMultiByte(length, charSet);
 
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readMultiByte(length, charSet);
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		var byteArray = new ByteArray(length);
-		__input.readFullBytes(byteArray, 0, length);
-		byteArray.position = 0;
-		return byteArray.readMultiByte(length, charSet);
+		// of two byte characters an odd byte at the end is left
+		if ((bytes.position : Int) != length) position = start + bytes.position;
+		return text;
 	}
 
 	/**
@@ -726,45 +484,36 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readObject():Dynamic
 	{
-		__checkIfReadable();
-
-		if (__isAsync)
-		{
-			__positionDirty = true;
-			__fileStreamMutex.acquire();
-			__buffer.objectEncoding = objectEncoding;
-			var result = __buffer.readObject();
-			__fileStreamMutex.release();
-			return result;
-		}
+		__checkReadable();
 
 		switch (objectEncoding)
 		{
 			case AMF0, AMF3:
 				// how long the object is shows only when it is read
-				var start:Int = position;
-				var bytes = Bytes.alloc(bytesAvailable);
-				__input.readBytes(bytes, 0, bytes.length);
+				var start = __position;
+				var bytes = new ByteArray(__getAvailable());
+				__readInto(bytes, 0, bytes.length);
+				position = start;
 
-				var input = ByteArray.fromBytes(bytes);
-				var data:Dynamic = AMFReader.readFrom(input, objectEncoding);
-				position = start + input.position;
-				return data;
+				var object:Dynamic = AMFReader.readFrom(bytes, objectEncoding);
+				position = start + bytes.position;
+				return object;
 
 			case HXSF:
-				var data = readUTF();
-				return Unserializer.run(data);
+				return Unserializer.run(readUTF());
+
+			case LARGE_HXSF:
+				return Unserializer.run(readUTFBytes(readInt()));
 
 			case JSON:
-				var data = readUTF();
-				return Json.parse(data);
+				return Json.parse(readUTF());
+
+			case LARGE_JSON:
+				return Json.parse(readUTFBytes(readInt()));
 
 			default:
 				return null;
 		}
-
-		__positionDirty = true;
-		return {};
 	}
 
 	/**
@@ -781,18 +530,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readShort():Int
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readShort();
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		return __input.readInt16();
+		return __read(2).readShort();
 	}
 
 	/**
@@ -809,18 +547,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readUnsignedByte():UInt
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readUnsignedByte();
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		return ByteArray.fromBytes(__input.read(1)).readUnsignedByte();
+		return __read(1).readUnsignedByte();
 	}
 
 	/**
@@ -837,18 +564,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readUnsignedInt():UInt
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readUnsignedInt();
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		return __input.readInt32();
+		return __read(4).readUnsignedInt();
 	}
 
 	/**
@@ -864,18 +580,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readUnsignedShort():UInt
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readUnsignedShort();
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		return __input.readUInt16();
+		return __read(2).readUnsignedShort();
 	}
 
 	/**
@@ -895,19 +600,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readUTF():String
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readUTF();
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		var length:Int = __input.readUInt16();
-		return __input.readString(length);
+		return readUTFBytes(readUnsignedShort());
 	}
 
 	/**
@@ -924,18 +617,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function readUTFBytes(length:Int):String
 	{
-		__checkIfReadable();
-		__positionDirty = true;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			var result = __buffer.readUTFBytes(length);
-			__fileStreamMutex.release();
-			return result;
-		}
-
-		return __input.readString(length);
+		return __read(length).readUTFBytes(length);
 	}
 
 	/**
@@ -947,32 +629,31 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function truncate():Void
 	{
-		__checkIfOpen();
-
-		var fileMode:FileMode = __fileMode;
-
-		var isAsync:Bool = __isAsync;
-
-		var fileBytes:ByteArray = ByteArray.fromBytes(HaxeFile.getBytes(__file.nativePath));
-
-		var truncatedBytes:ByteArray = new ByteArray(position);
-		truncatedBytes.writeBytes(fileBytes, 0, truncatedBytes.length);
-		close();
-
-		HaxeFile.saveBytes(__file.nativePath, truncatedBytes);
-		var pos:Int = truncatedBytes.length;
-		fileBytes = null;
-
-		if (isAsync)
+		if (!__isOpen)
 		{
-			openAsync(__file, fileMode);
+			throw __getClosedError();
 		}
-		else
-		{
-			open(__file, fileMode);
-		}
-		position = pos;
 
+		if (__fileMode == READ || __fileMode == APPEND)
+		{
+			// Flash throws an error for a file that is only read, and doesn't let the position of one that is
+			// appended to be set. Here both have always been cut, but never at their start
+			if (__position == 0) return;
+			if (__isAsync && !__isWrite && !__task.isFinished) throw __getClosedError();
+		}
+
+		if (__isAsync)
+		{
+			if (!__isWrite) __setLength(__path, __position);
+			__task.truncate(__position);
+			return;
+		}
+
+		if (__isWrite) __output.flush();
+		__closeHandles();
+		__setLength(__path, __position);
+		__openHandles(true);
+		__seek(__position);
 	}
 
 	/**
@@ -990,20 +671,10 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeBoolean(value:Bool):Void
 	{
-		__checkIfWritable();
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			__buffer.writeBoolean(value);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
-		}
-
-		__output.writeByte(value ? 1 : 0);
-		__positionDirty = true;
+		__scratch.endian = __endian;
+		__scratch.position = 0;
+		__scratch.writeBoolean(value);
+		__write(__scratch, 0, 1);
 	}
 
 	/**
@@ -1019,21 +690,9 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeByte(value:Int):Void
 	{
-		__checkIfWritable();
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			__buffer.writeByte(value);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
-		}
-
-		// Neko refuses a value that is no byte
-		__output.writeByte(value & 0xFF);
-		__positionDirty = true;
+		__scratch.position = 0;
+		__scratch.writeByte(value);
+		__write(__scratch, 0, 1);
 	}
 
 	/**
@@ -1058,28 +717,24 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
 	{
-		__checkIfWritable();
+		__checkWritable();
 
-		if (__isAsync)
+		// Flash throws an error for null
+		if (bytes == null) return;
+
+		var count = length;
+
+		if (count == 0)
 		{
-			__fileStreamMutex.acquire();
-			__buffer.writeBytes(bytes, offset, length);
-
-			if (length == 0) __isZeroLength = true;
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
+			count = bytes.length - offset;
+			if (count < 0) count = 0;
+		}
+		else if (offset < 0 || count < 0 || offset > (bytes.length : Int) - count)
+		{
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 
-		if (length == 0)
-		{
-			length = bytes.length - offset;
-		}
-
-		__writeToOutput(bytes, offset, length);
-
-		__positionDirty = true;
+		__write(bytes, offset, count);
 	}
 
 	/**
@@ -1095,20 +750,10 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeDouble(value:Float):Void
 	{
-		__checkIfWritable();
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			__buffer.writeDouble(value);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
-		}
-
-		__output.writeDouble(value);
-		__positionDirty = true;
+		__scratch.endian = __endian;
+		__scratch.position = 0;
+		__scratch.writeDouble(value);
+		__write(__scratch, 0, 8);
 	}
 
 	/**
@@ -1124,20 +769,10 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeFloat(value:Float):Void
 	{
-		__checkIfWritable();
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			__buffer.writeFloat(value);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
-		}
-
-		__output.writeFloat(value);
-		__positionDirty = true;
+		__scratch.endian = __endian;
+		__scratch.position = 0;
+		__scratch.writeFloat(value);
+		__write(__scratch, 0, 4);
 	}
 
 	/**
@@ -1153,20 +788,10 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeInt(value:Int):Void
 	{
-		__checkIfWritable();
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			__buffer.writeInt(value);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
-		}
-
-		__output.writeInt32(value);
-		__positionDirty = true;
+		__scratch.endian = __endian;
+		__scratch.position = 0;
+		__scratch.writeInt(value);
+		__write(__scratch, 0, 4);
 	}
 
 	/**
@@ -1185,22 +810,11 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		__checkIfWritable();
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			__buffer.writeMultiByte(value, charSet);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
-		}
+		__checkWritable();
 
 		var bytes = new ByteArray();
 		bytes.writeMultiByte(value, charSet);
-		__writeToOutput(bytes, 0, bytes.length);
-		__positionDirty = true;
+		if (bytes.length > 0) __write(bytes, 0, bytes.length);
 	}
 
 	/**
@@ -1217,27 +831,13 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeObject(object:Dynamic):Void
 	{
-		__checkIfWritable();
+		__checkWritable();
 
-		if (__isAsync)
-		{
-			// Written before the mutex is taken: an object that is too long throws,
-			// and the worker would wait for the mutex forever
-			var bytes = new ByteArray();
-			bytes.endian = __buffer.endian;
-			bytes.objectEncoding = objectEncoding;
-			bytes.writeObject(object);
-
-			__fileStreamMutex.acquire();
-			__buffer.writeBytes(bytes);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
-		}
-
-		__writeObject(object);
-		__positionDirty = true;
+		var bytes = new ByteArray();
+		bytes.endian = __endian;
+		bytes.objectEncoding = objectEncoding;
+		bytes.writeObject(object);
+		if (bytes.length > 0) __write(bytes, 0, bytes.length);
 	}
 
 	/**
@@ -1253,21 +853,10 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeShort(value:Int):Void
 	{
-		__checkIfWritable();
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			__buffer.writeShort(value);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
-		}
-
-		// writeInt16() refuses the values that need more than 15 bits
-		__output.writeUInt16(value & 0xFFFF);
-		__positionDirty = true;
+		__scratch.endian = __endian;
+		__scratch.position = 0;
+		__scratch.writeShort(value);
+		__write(__scratch, 0, 2);
 	}
 
 	/**
@@ -1283,20 +872,10 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeUnsignedInt(value:UInt):Void
 	{
-		__checkIfWritable();
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			__buffer.writeUnsignedInt(value);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
-		}
-
-		__output.writeInt32(value);
-		__positionDirty = true;
+		__scratch.endian = __endian;
+		__scratch.position = 0;
+		__scratch.writeUnsignedInt(value);
+		__write(__scratch, 0, 4);
 	}
 
 	/**
@@ -1314,26 +893,17 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeUTF(value:String):Void
 	{
-		__checkIfWritable();
+		__checkWritable();
 
-		// A string that is too long throws here, before anything is written, and
-		// before the mutex is taken, which the worker would wait for forever
-		var bytes = new ByteArray();
-		bytes.endian = __isAsync ? __buffer.endian : endian;
-		bytes.writeUTF(value);
-
-		if (__isAsync)
+		if (value == null)
 		{
-			__fileStreamMutex.acquire();
-			__buffer.writeBytes(bytes);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
+			throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
 		}
 
-		__output.writeBytes(bytes, 0, bytes.length);
-		__positionDirty = true;
+		var bytes = new ByteArray();
+		bytes.endian = __endian;
+		bytes.writeUTF(value);
+		__write(bytes, 0, bytes.length);
 	}
 
 	/**
@@ -1350,293 +920,749 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	 */
 	public function writeUTFBytes(value:String):Void
 	{
-		__checkIfWritable();
+		__checkWritable();
 
-		if (__isAsync)
+		if (value == null)
 		{
-			__fileStreamMutex.acquire();
-			__buffer.writeUTFBytes(value);
-			isWriting = true;
-			__fileStreamMutex.release();
-
-			return;
+			throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
 		}
 
-		__output.writeString(value);
-		__positionDirty = true;
+		var bytes = new ByteArray();
+		bytes.endian = __endian;
+		bytes.writeUTFBytes(value);
+		if (bytes.length > 0) __write(bytes, 0, bytes.length);
 	}
 
-	@:noCompletion private function __checkIfOpen():Void
+	@:noCompletion private function __checkReadable():Void
 	{
-		if (!__isOpen)
-		{
-			throw new Error("This FileStream object does not have a stream opened.", 2092);
-		}
+		if (!__isOpen || !__isRead) throw __getClosedError();
 	}
 
-	@:noCompletion private function __checkIfReadable():Void
+	@:noCompletion private function __checkWritable():Void
 	{
-		__checkIfOpen();
-
-		if (__isWrite)
-		{
-			throw new Error("This FileStream object does not have a input stream opened.", 2092);
-		}
+		if (!__isOpen || !__isWrite) throw __getClosedError();
 	}
 
-	@:noCompletion private function __checkIfWritable():Void
+	@:noCompletion private function __closeHandles():Void
 	{
-		__checkIfOpen();
+		if (__output != null) __output.close();
+		if (__input != null && !(__isWrite && __SHARES_HANDLE)) __input.close();
 
-		if (!__isWrite)
-		{
-			throw new Error("This FileStream object does not have a output stream opened.", 2092);
-		}
+		__input = null;
+		__output = null;
 	}
 
-	@:noCompletion private function __getStreamBytesAvailable():Int
+	@:noCompletion private function __dispatchClose():Void
 	{
-		if (__isWrite)
-		{
-			var pos:Int = position;
+		#if openfl_pool_events
+		var closeEvent = Event.__pool.get();
+		closeEvent.type = Event.CLOSE;
+		#else
+		var closeEvent = new Event(Event.CLOSE);
+		#end
 
-			if (__isAsync)
-			{
-				__fileStreamMutex.acquire();
-				pos = __output.tell();
-			}
+		dispatchEvent(closeEvent);
 
-			__output.seek(0, FileSeek.SeekEnd);
-			var length = __output.tell();
-			__output.seek(pos, FileSeek.SeekBegin);
-
-			if (__isAsync)
-			{
-				__fileStreamMutex.release();
-			}
-
-			return length - pos;
-		}
-
-		var pos:Int = position;
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.acquire();
-			pos = __input.tell();
-		}
-
-		__input.seek(0, FileSeek.SeekEnd);
-		var length = __input.tell();
-		__input.seek(pos, FileSeek.SeekBegin);
-
-		if (__isAsync)
-		{
-			__fileStreamMutex.release();
-		}
-
-		return length - pos;
+		#if openfl_pool_events
+		Event.__pool.release(closeEvent);
+		#end
 	}
 
-	@:noCompletion private function __openFile():Void
+	@:noCompletion private function __getAvailable():Int
 	{
-		if (__isOpen)
-		{
-			if (__fileStreamWorker != null)
-			{
-				// when opening a new file, if an existing file is already open,
-				// we should not dispatch Event.CLOSE, so dispose the worker
-				// right away
-				__disposeFileStreamWorker();
-			}
-			close();
-		}
+		if (__isAsync) return __isRead ? __task.getAvailable(__position) : 0;
 
-		__isOpen = true;
+		var available:Int;
 
-		switch (__fileMode)
+		if (__isRead)
 		{
-			case READ:
-				try
-				{
-					__input = HaxeFile.read(__file.nativePath, true);
-					__input.seek(0, FileSeek.SeekBegin);
-					__isWrite = false;
-				}
-				catch (e:Dynamic)
-				{
-					throw new IOError("Invalid parameters.");
-				}
-			case WRITE:
-				try
-				{
-					var dirPath:String = Path.directory(__file.nativePath);
-					if (!FileSystem.exists(dirPath)) FileSystem.createDirectory(dirPath);
-					__output = HaxeFile.write(__file.nativePath, true);
-					__isWrite = true;
-				}
-				catch (e:Dynamic)
-				{
-					throw new IOError("Invalid parameters.");
-				}
-			case APPEND:
-				try
-				{
-					__output = HaxeFile.append(__file.nativePath, true);
-					__isWrite = true;
-				}
-				catch (d:Dynamic)
-				{
-					throw new openfl.errors.IOError("Invalid parameters.");
-				}
-			case UPDATE:
-				try
-				{
-					__output = HaxeFile.update(__file.nativePath, true);
-					__output.seek(0, sys.io.FileSeek.SeekBegin);
-					__isWrite = true;
-				}
-				catch (d:Dynamic)
-				{
-					throw new openfl.errors.IOError("Invalid parameters.");
-				}
-		}
-
-		if (__isWrite)
-		{
-			__output.bigEndian = true;
+			__turn(false);
+			__input.seek(0, FileSeek.SeekEnd);
+			available = __input.tell() - __position;
+			__input.seek(__position, FileSeek.SeekBegin);
 		}
 		else
 		{
-			__input.bigEndian = true;
+			__output.seek(0, FileSeek.SeekEnd);
+			available = __output.tell() - __position;
+			__output.seek(__position, FileSeek.SeekBegin);
+		}
+
+		return available > 0 ? available : 0;
+	}
+
+	@:noCompletion private function __getClosedError():IOError
+	{
+		// Flash has the same text for a FileStream
+		return new IOError("Error #2029: This URLStream object does not have a stream opened.", 2029);
+	}
+
+	@:noCompletion private function __open(file:File, fileMode:FileMode, async:Bool):Void
+	{
+		if (file == null)
+		{
+			throw new TypeError("Error #2007: Parameter file must be non-null.", 2007);
+		}
+
+		if (fileMode == null) fileMode = READ;
+
+		if (fileMode != READ && fileMode != WRITE && fileMode != APPEND && fileMode != UPDATE)
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
+		if (file.nativePath == null)
+		{
+			throw new IllegalOperationError("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+		}
+
+		if (__isOpen && !__isAsync) __closeHandles();
+		__isOpen = false;
+
+		// The File may be given another path while the stream is open
+		__path = file.nativePath;
+
+		if (__task != null)
+		{
+			__task.abandon(__path);
+			__task = null;
+		}
+
+		__fileMode = fileMode;
+		__isAsync = async;
+		__isRead = fileMode == READ || fileMode == UPDATE;
+		__isWrite = fileMode != READ;
+		__position = 0;
+		isWriting = false;
+
+		var error:IOError = null;
+
+		try
+		{
+			__openHandles(false);
+		}
+		catch (e:IOError)
+		{
+			// Flash dispatches the error of openAsync(). Programs that catch it instead have no listener
+			if (!async || !hasEventListener(IOErrorEvent.IO_ERROR)) throw e;
+			error = e;
+		}
+
+		if (async)
+		{
+			__task = new FileStreamTask(this, __input, __output, error);
+			__input = null;
+			__output = null;
+			__task.run();
+		}
+		else if (fileMode == APPEND)
+		{
+			__output.seek(0, FileSeek.SeekEnd);
+			__position = __output.tell();
+		}
+
+		__isOpen = true;
+	}
+
+	/**
+		Opens the file at `__path` by `__fileMode`. With `again` a file that was open to be written keeps its content.
+	**/
+	@:noCompletion private function __openHandles(again:Bool):Void
+	{
+		if (FileSystem.exists(__path))
+		{
+			if (FileSystem.isDirectory(__path))
+			{
+				throw new IOError("Error #3006: Not a file.", 3006);
+			}
+		}
+		else
+		{
+			var directory = Path.directory(__path);
+
+			try
+			{
+				if (__isWrite && directory != "" && !FileSystem.exists(directory)) FileSystem.createDirectory(directory);
+			}
+			catch (e:Dynamic) {}
+
+			if (!__isWrite || (directory != "" && (!FileSystem.exists(directory) || !FileSystem.isDirectory(directory))))
+			{
+				throw new IOError("Error #3003: File or directory does not exist.", 3003);
+			}
+		}
+
+		try
+		{
+			switch (__fileMode)
+			{
+				case READ:
+					__input = HaxeFile.read(__path, true);
+
+				case APPEND:
+					__output = HaxeFile.append(__path, true);
+
+				case WRITE if (!again):
+					__output = HaxeFile.write(__path, true);
+
+				default:
+					__output = HaxeFile.update(__path, true);
+			}
+
+			if (__fileMode == UPDATE)
+			{
+				#if ((neko || cpp || hl) && !macro)
+				__input = @:privateAccess new FileInput(__output.__f);
+				#else
+				__input = HaxeFile.read(__path, true);
+				#end
+			}
+		}
+		catch (e:Dynamic)
+		{
+			throw new IOError("Error #3001: File or directory access denied.", 3001);
+		}
+
+		__lastWasWrite = false;
+	}
+
+	/**
+		The next `length` bytes, in a ByteArray that has them at its start.
+	**/
+	@:noCompletion private function __read(length:Int):ByteArray
+	{
+		__checkReadable();
+
+		// A small number is read without asking for the length of the file first
+		if (length < 0 || ((length > 8 || __isAsync) && length > __getAvailable()))
+		{
+			throw new EOFError("Error #2030: End of file was encountered.", 2030);
+		}
+
+		var bytes = length > 8 ? new ByteArray(length) : __scratch;
+		bytes.endian = __endian;
+		bytes.position = 0;
+		__readInto(bytes, 0, length);
+		return bytes;
+	}
+
+	@:noCompletion private function __readInto(bytes:ByteArray, offset:Int, length:Int):Void
+	{
+		if (length == 0) return;
+
+		if (__isAsync)
+		{
+			__task.read(__position, bytes, offset, length);
+			__setPosition(__position + length);
+			return;
+		}
+
+		__turn(false);
+
+		try
+		{
+			__input.readFullBytes(bytes, offset, length);
+		}
+		catch (e:Eof)
+		{
+			__input.seek(__position, FileSeek.SeekBegin);
+			throw new EOFError("Error #2030: End of file was encountered.", 2030);
+		}
+
+		__position += length;
+	}
+
+	@:noCompletion private function __seek(value:Int):Void
+	{
+		if (__input != null) __input.seek(value, FileSeek.SeekBegin);
+		if (__output != null) __output.seek(value, FileSeek.SeekBegin);
+	}
+
+	/**
+		Cuts the file, or fills it with zeros, so that it has the length. It may not be open.
+	**/
+	@:noCompletion private static function __setLength(path:String, length:Int):Void
+	{
+		var size = FileSystem.stat(path).size;
+
+		if (length < size)
+		{
+			var bytes = Bytes.alloc(length);
+
+			if (length > 0)
+			{
+				var input = HaxeFile.read(path, true);
+				input.readFullBytes(bytes, 0, length);
+				input.close();
+			}
+
+			HaxeFile.saveBytes(path, bytes);
+		}
+		else if (length > size)
+		{
+			var output = HaxeFile.update(path, true);
+			output.seek(length - 1, FileSeek.SeekBegin);
+			output.writeByte(0);
+			output.close();
 		}
 	}
 
-	@:noCompletion private function __writeToOutput(bytes:ByteArray, offset:Int, length:Int):Void
+	@:noCompletion private function __setPosition(value:Int):Void
 	{
+		__position = value;
+		if (__isAsync && __task != null) __task.position = value;
+	}
+
+	/**
+		Between reading and writing the file has to be told its place anew.
+	**/
+	@:noCompletion private function __turn(toWrite:Bool):Void
+	{
+		if (__lastWasWrite == toWrite || !__isRead || !__isWrite) return;
+
+		if (__lastWasWrite) __output.flush();
+		__lastWasWrite = toWrite;
+		__seek(__position);
+	}
+
+	@:noCompletion private function __write(bytes:ByteArray, offset:Int, length:Int):Void
+	{
+		__checkWritable();
+
+		if (__isAsync)
+		{
+			__task.write(__position, bytes, offset, length);
+			// as in Flash the position of a file that is appended to stays where it is
+			if (__fileMode != APPEND) __setPosition(__position + length);
+			return;
+		}
+
 		// HashLink throws Eof when no bytes are written
 		if (length == 0) return;
 
-		__output.writeBytes(bytes, offset, length);
-	}
-
-	@:noCompletion private function __writeObject(object:Dynamic):Void
-	{
-		switch (objectEncoding)
-		{
-			case AMF0, AMF3:
-				var bytes = AMFWriter.encode(objectEncoding, object);
-				__output.writeBytes(bytes, 0, bytes.length);
-
-			case HXSF:
-				var value = Serializer.run(object);
-				writeUTF(value);
-
-			case JSON:
-				var value = Json.stringify(object);
-				writeUTF(value);
-
-			default:
-				return;
-		}
+		__turn(true);
+		__output.writeFullBytes(bytes, offset, length);
+		// what is appended goes to the end wherever the position is
+		__position = __fileMode == APPEND ? __output.tell() : __position + length;
 	}
 
 	@:noCompletion private function get_endian():Endian
 	{
-		if (__isWrite)
-		{
-			return __output.bigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
-		}
-
-		return __input.bigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+		return __endian;
 	}
 
 	@:noCompletion private function set_endian(value:Endian):Endian
 	{
-		if (__isWrite)
-		{
-			__output.bigEndian = value == BIG_ENDIAN ? true : false;
-			return value;
-		}
-
-		__input.bigEndian = value == BIG_ENDIAN ? true : false;
+		__endian = value == BIG_ENDIAN ? BIG_ENDIAN : LITTLE_ENDIAN;
 		return value;
 	}
 
 	@:noCompletion private function get_bytesAvailable():Int
 	{
-		if (__isOpen)
-		{
-			if (!__isAsync)
-			{
-				return __getStreamBytesAvailable();
-			}
-
-			if (__fileMode == READ)
-			{
-				__fileStreamMutex.acquire();
-				var result = 0;
-				if (__buffer != null)
-				{
-					result = __buffer.bytesAvailable;
-				}
-				__fileStreamMutex.release();
-				return result;
-			}
-		}
-
-		return 0;
+		return __isOpen ? __getAvailable() : 0;
 	}
 
 	@:noCompletion private function get_position():UInt
 	{
-		if (__positionDirty)
-		{
-			if (!__isAsync)
-			{
-				__positionDirty = false;
-				if (__isWrite)
-				{
-					return position = __output.tell();
-				}
-
-				return position = __input.tell();
-			}
-			if (__fileMode == READ)
-			{
-				__fileStreamMutex.acquire();
-				position = __buffer.position;
-				__fileStreamMutex.release();
-				return position;
-			}
-		}
-		return position;
+		return __position;
 	}
 
 	@:noCompletion private function set_position(value:UInt):UInt
 	{
-		if (__isOpen)
+		if (__isOpen && !__isAsync) __seek(value);
+
+		__setPosition(value);
+		return value;
+	}
+}
+
+/**
+	What one call of `openAsync()` started: it reads and writes the file on a thread of its own. The stream has another
+	one when it is opened again, while this one writes what is left.
+**/
+@:access(openfl.filesystem.FileStream)
+@:access(openfl.utils.ByteArrayData)
+@:noCompletion private class FileStreamTask
+{
+	private static inline var BLOCK_SIZE:Int = 8192;
+	private static inline var PAGE_SIZE:Int = 4096000;
+
+	/**
+		Whether the thread has ended and its last event was dispatched.
+	**/
+	public var isFinished(default, null):Bool = false;
+
+	/**
+		The position of the stream, which tells how far the file has to be read.
+	**/
+	public var position:Int = 0;
+
+	private var bytesPending:Int = 0;
+	private var bytesTotal:Int = 0;
+	private var error:IOError;
+	private var fileMode:FileMode;
+	private var input:FileInput;
+	private var isAbandoned:Bool = false;
+	private var isClosing:Bool = false;
+	private var isDone:Bool = false;
+	private var isRead:Bool;
+	private var isWrite:Bool;
+	// what was read, from the start of the file, and how much of it
+	private var loaded:ByteArray;
+	private var loadedLength:Int = 0;
+	private var mutex:Mutex;
+	private var output:FileOutput;
+	private var path:String;
+	private var size:Int = 0;
+	private var stream:FileStream;
+	private var version:Int = 0;
+	private var worker:BackgroundWorker;
+	private var writes:Array<FileStreamWrite>;
+
+	/**
+		@param	error	Why the file could not be opened. As in Flash the stream takes what is written to it until this
+						is dispatched.
+	**/
+	public function new(stream:FileStream, input:FileInput, output:FileOutput, error:IOError)
+	{
+		this.stream = stream;
+		this.input = input;
+		this.output = output;
+		this.error = error;
+		fileMode = stream.__fileMode;
+		isRead = stream.__isRead;
+		isWrite = stream.__isWrite;
+		path = stream.__path;
+		mutex = new Mutex();
+		writes = [];
+
+		if (isRead)
 		{
-			if (!__isAsync)
+			if (input != null)
 			{
-				if (__isWrite)
-				{
-					__output.seek(value, FileSeek.SeekBegin);
-				}
-				else
-				{
-					__input.seek(value, FileSeek.SeekBegin);
-				}
+				input.seek(0, FileSeek.SeekEnd);
+				size = input.tell();
 			}
-			else
+
+			loaded = new ByteArray(size);
+		}
+	}
+
+	/**
+		The stream opens another file: no events come from this one any more, but all that it was given to write is
+		written, and before the stream has the same file open again.
+	**/
+	public function abandon(path:String):Void
+	{
+		isAbandoned = true;
+		close();
+
+		while (path == this.path && !isDone)
+		{
+			Sys.sleep(0.001);
+		}
+	}
+
+	public function close():Void
+	{
+		mutex.acquire();
+		isClosing = true;
+		mutex.release();
+	}
+
+	public function getAvailable(position:Int):Int
+	{
+		mutex.acquire();
+		var available = position < 0 ? 0 : loadedLength - position;
+		mutex.release();
+		return available > 0 ? available : 0;
+	}
+
+	public function read(position:Int, bytes:ByteArray, offset:Int, length:Int):Void
+	{
+		mutex.acquire();
+		(bytes : ByteArrayData).blit(offset, loaded, position, length);
+		mutex.release();
+	}
+
+	public function run():Void
+	{
+		worker = new BackgroundWorker();
+		worker.doWork.add(function(_) work());
+
+		worker.onProgress.add(function(event:Event)
+		{
+			// as in Flash a stream that was closed still tells how much was written
+			if (isAbandoned || (isClosing && event.type != OutputProgressEvent.OUTPUT_PROGRESS)) return;
+			stream.dispatchEvent(event);
+		});
+
+		worker.onComplete.add(function(event:Event)
+		{
+			isFinished = true;
+			if (isAbandoned) return;
+
+			if (error != null)
 			{
-				__fileStreamMutex.acquire();
-				__buffer.position = value;
-				__fileStreamMutex.release();
+				stream.__task = null;
+				stream.__isOpen = false;
+				stream.__position = 0;
+				stream.isWriting = false;
+				stream.dispatchEvent(event);
+				return;
+			}
+
+			if (event != null && !(isClosing && event.type == Event.COMPLETE)) stream.dispatchEvent(event);
+
+			// a listener may have opened the stream again
+			if (isClosing && !isAbandoned)
+			{
+				stream.__task = null;
+				stream.__dispatchClose();
+			}
+		});
+
+		worker.run();
+	}
+
+	public function truncate(position:Int):Void
+	{
+		mutex.acquire();
+		version++;
+		if (loadedLength > position) loadedLength = position;
+
+		if (isWrite)
+		{
+			writes.push(new FileStreamWrite(position, null));
+			stream.isWriting = true;
+		}
+
+		mutex.release();
+	}
+
+	public function write(position:Int, bytes:ByteArray, offset:Int, length:Int):Void
+	{
+		mutex.acquire();
+		version++;
+
+		// what follows the last bytes goes with them, and Flash has one event for both
+		var last = writes.length > 0 ? writes[writes.length - 1] : null;
+		if (last == null || last.bytes == null || (fileMode != APPEND && last.position + last.length != position))
+		{
+			last = new FileStreamWrite(position, new ByteArray());
+			writes.push(last);
+		}
+
+		last.add(bytes, offset, length);
+		bytesPending += length;
+		bytesTotal += length;
+		stream.isWriting = true;
+
+		if (isRead && length > 0 && position <= loadedLength)
+		{
+			(loaded : ByteArrayData).__resize(position + length);
+			(loaded : ByteArrayData).blit(position, bytes, offset, length);
+			if (loadedLength < position + length) loadedLength = position + length;
+		}
+
+		mutex.release();
+	}
+
+	private function load(start:Int, version:Int, length:Int):Void
+	{
+		var bytes = Bytes.alloc(length);
+		var count = 0;
+
+		input.seek(start, FileSeek.SeekBegin);
+
+		try
+		{
+			while (count < length) count += input.readBytes(bytes, count, length - count);
+		}
+		catch (e:Eof)
+		{
+			// the file has become shorter
+			size = start + count;
+		}
+
+		mutex.acquire();
+
+		// something else may have been written to this place meanwhile
+		var isCurrent = this.version == version;
+		if (isCurrent && count > 0)
+		{
+			(loaded : ByteArrayData).__resize(start + count);
+			(loaded : ByteArrayData).blit(start, bytes, 0, count);
+			loadedLength = start + count;
+		}
+
+		mutex.release();
+
+		if (isCurrent && count > 0)
+		{
+			worker.sendProgress(new ProgressEvent(ProgressEvent.PROGRESS, false, false, start + count, size));
+		}
+	}
+
+	private function save(write:FileStreamWrite):Void
+	{
+		if (write.bytes == null)
+		{
+			closeHandles();
+			FileStream.__setLength(path, write.position);
+			output = fileMode == APPEND ? HaxeFile.append(path, true) : HaxeFile.update(path, true);
+
+			if (isRead)
+			{
+				#if ((neko || cpp || hl) && !macro)
+				input = @:privateAccess new FileInput(output.__f);
+				#else
+				input = HaxeFile.read(path, true);
+				#end
+			}
+
+			size = write.position;
+			endWrite(0);
+			return;
+		}
+
+		if (fileMode != APPEND) output.seek(write.position, FileSeek.SeekBegin);
+
+		var offset = 0;
+
+		do
+		{
+			var length = write.length - offset;
+			if (length > PAGE_SIZE) length = PAGE_SIZE;
+
+			// HashLink throws Eof when no bytes are written
+			if (length > 0) output.writeFullBytes(write.bytes, offset, length);
+			offset += length;
+			if (offset == write.length) output.flush();
+
+			var pending = endWrite(length);
+			worker.sendProgress(new OutputProgressEvent(OutputProgressEvent.OUTPUT_PROGRESS, false, false, pending, bytesTotal));
+		}
+		while (offset < write.length);
+
+		if (size < write.position + write.length) size = write.position + write.length;
+	}
+
+	private function endWrite(length:Int):Int
+	{
+		mutex.acquire();
+		bytesPending -= length;
+		var pending = bytesPending;
+		if (pending == 0 && writes.length == 0 && stream.__task == this) stream.isWriting = false;
+		mutex.release();
+		return pending;
+	}
+
+	private function closeHandles():Void
+	{
+		if (output != null) output.close();
+		if (input != null && (output == null || !FileStream.__SHARES_HANDLE)) input.close();
+	}
+
+	private function work():Void
+	{
+		var event:Event = null;
+
+		if (error != null)
+		{
+			event = new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, error.message + " file: " + path, error.errorID);
+		}
+		else
+		{
+			try
+			{
+				event = readAndWrite();
+			}
+			catch (e:Dynamic)
+			{
+				event = new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2038: File I/O Error. file: " + path, 2038);
+				if (stream.__task == this) stream.isWriting = false;
 			}
 		}
 
-		return position = value;
+		try
+		{
+			closeHandles();
+		}
+		catch (e:Dynamic) {}
+
+		isDone = true;
+		worker.sendComplete(event);
+	}
+
+	private function readAndWrite():Event
+	{
+		var isComplete = false;
+
+		while (true)
+		{
+			mutex.acquire();
+			var write = writes.shift();
+			var isClosing = this.isClosing;
+			var version = this.version;
+			var start = loadedLength;
+			mutex.release();
+
+			if (write != null)
+			{
+				save(write);
+				continue;
+			}
+
+			if (isClosing) return null;
+
+			if (isRead && start < size)
+			{
+				var available = start - position;
+
+				if (available < stream.readAhead)
+				{
+					var length = Math.max(BLOCK_SIZE, stream.readAhead - available);
+					load(start, version, Std.int(Math.min(Math.min(length, PAGE_SIZE), size - start)));
+					continue;
+				}
+			}
+			else if (isRead && !isComplete)
+			{
+				isComplete = true;
+				if (!isWrite) return new Event(Event.COMPLETE);
+				worker.sendProgress(new Event(Event.COMPLETE));
+			}
+
+			Sys.sleep(0.001);
+		}
+	}
+}
+
+@:access(openfl.utils.ByteArrayData)
+@:noCompletion private class FileStreamWrite
+{
+	/**
+		`null` where the file is to end at the position.
+	**/
+	public var bytes(default, null):ByteArray;
+
+	public var length(default, null):Int = 0;
+	public var position(default, null):Int;
+
+	public function new(position:Int, bytes:ByteArray)
+	{
+		this.position = position;
+		this.bytes = bytes;
+	}
+
+	public function add(bytes:ByteArray, offset:Int, length:Int):Void
+	{
+		if (length == 0) return;
+
+		(this.bytes : ByteArrayData).__resize(this.length + length);
+		(this.bytes : ByteArrayData).blit(this.length, bytes, offset, length);
+		this.length += length;
 	}
 }
 #elseif flash

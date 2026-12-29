@@ -12,6 +12,8 @@ class Tests
 		runner.addCase(new FileModeTest());
 		runner.addCase(new FileTest());
 		runner.addCase(new FileStreamTest());
+		runner.addCase(new FileStreamDataTest());
+		runner.addCase(new FileStreamAsyncTest());
 		#if ((haxe4 && sys) || air)
 		runner.addCase(new FileTrashTest());
 		#end
