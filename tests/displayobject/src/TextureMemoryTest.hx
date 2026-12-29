@@ -6,7 +6,11 @@ import utest.Test;
 import openfl.Lib;
 import openfl.display.DisplayObject;
 import openfl.display.Shape;
+import openfl.display.Sprite;
 import openfl.display.Stage;
+import openfl.filters.BlurFilter;
+import openfl.filters.DropShadowFilter;
+import openfl.filters.GlowFilter;
 import openfl.text.TextField;
 #end
 
@@ -71,6 +75,59 @@ class TextureMemoryTest extends Test
 		text.text = "one, two, three";
 		text.border = true;
 		checkLeaving(text);
+	}
+
+	public function test_cachedObjectLeavesTheStage()
+	{
+		var cached = shape(60);
+		cached.cacheAsBitmap = true;
+		checkLeaving(cached);
+
+		// a glow needs two more bitmaps than what it is drawn into
+		var glowing = shape(40);
+		glowing.filters = [new GlowFilter(0xFF, 1, 6, 6), new BlurFilter(4, 4)];
+		checkLeaving(glowing);
+
+		var container = new Sprite();
+		container.addChild(glowing);
+		container.filters = [new DropShadowFilter()];
+		checkLeaving(container);
+	}
+
+	public function test_cachedObjectOnTheStage()
+	{
+		var stage = stageWithContext();
+
+		if (stage == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		var before = memory(stage);
+		var glowing = shape(20);
+		stage.addChild(glowing);
+		var plain = memory(stage) - before;
+
+		for (i in 0...3)
+		{
+			glowing.filters = [new GlowFilter(0xFF, 1, 6, 6)];
+			var filtered = memory(stage) - before;
+			Assert.isTrue(filtered > plain);
+
+			// larger ones take the place of its bitmaps
+			glowing.scaleX = glowing.scaleY = 4;
+			var large = memory(stage) - before;
+			Assert.isTrue(large < 4 * (200 * 1.25 + 40) * (200 * 1.25 + 40) * 4 * 1.2, "as large as " + large);
+
+			glowing.filters = null;
+			glowing.scaleX = glowing.scaleY = 1;
+			memory(stage);
+			Assert.isTrue(memory(stage) - before < large / 2);
+		}
+
+		stage.removeChild(glowing);
+		Assert.equals(before, memory(stage));
 	}
 
 	public function test_shapeGetsNothingToDraw()

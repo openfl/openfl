@@ -1716,29 +1716,30 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__cacheBitmap = null;
 		}
 
-		if (__cacheBitmapData != null)
-		{
-			__cacheBitmapData.dispose();
-			__cacheBitmapData = null;
-		}
+		__disposeCacheBitmapData();
 
 		if (__blendRenderer != null)
 		{
 			__blendRenderer.dispose();
 			__blendRenderer = null;
 		}
+	}
 
-		if (__cacheBitmapData2 != null)
-		{
-			__cacheBitmapData2.dispose();
-			__cacheBitmapData2 = null;
-		}
+	// Nothing else holds these bitmaps, so their textures are freed at once: the garbage collector does not know how large
+	// they are, and may leave them for long
+	@:noCompletion private function __disposeCacheBitmapData():Void
+	{
+		if (__cacheBitmapData != null) __cacheBitmapData.__disposeWithTexture();
+		__cacheBitmapData = null;
+		__disposeFilterBitmapData();
+	}
 
-		if (__cacheBitmapData3 != null)
-		{
-			__cacheBitmapData3.dispose();
-			__cacheBitmapData3 = null;
-		}
+	@:noCompletion private function __disposeFilterBitmapData():Void
+	{
+		if (__cacheBitmapData2 != null) __cacheBitmapData2.__disposeWithTexture();
+		if (__cacheBitmapData3 != null) __cacheBitmapData3.__disposeWithTexture();
+		__cacheBitmapData2 = null;
+		__cacheBitmapData3 = null;
 	}
 
 	@:noCompletion private function __dispatch(event:Event):Bool
