@@ -30,6 +30,7 @@ class Tests
 		runner.addCase(new PixelSnappingTest());
 		runner.addCase(new Plane3DTest());
 		runner.addCase(new ShapeTest());
+		runner.addCase(new SimpleButtonStateTest());
 		runner.addCase(new SpriteTest());
 		Report.create(runner);
 		runner.run();

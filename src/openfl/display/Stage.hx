@@ -213,6 +213,7 @@ typedef Element = Dynamic;
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display.DisplayObjectRenderer)
 @:access(openfl.display.LoaderInfo)
+@:access(openfl.display.SimpleButton)
 @:access(openfl.display.Sprite)
 @:access(openfl.display.Stage3D)
 @:access(openfl.events.Event)
@@ -3469,6 +3470,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 					}
 
 					__mouseDownLeft = target;
+					__updateButton(target, target);
 					if (__lastClickTarget != target)
 					{
 						// the target has changed since the previous click
@@ -3495,14 +3497,13 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 						var pressed = __mouseDownLeft;
 						__mouseDownLeft = null;
 
-						if (pressed == target)
-						{
-							clickType = MouseEvent.CLICK;
-						}
-						else
-						{
-							releasedOutside = pressed;
-						}
+						__updateButton(pressed, target);
+						__updateButton(target, target);
+
+						if (pressed != target) releasedOutside = pressed;
+
+						// Only what tracks the mouse as a menu does is clicked by a press that began elsewhere
+						if (pressed == target || __tracksAsMenu(target)) clickType = MouseEvent.CLICK;
 					}
 					supportsClickCount = true;
 
@@ -3734,6 +3735,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__mouseOverTarget = target;
 		__rollOutStack = [for (item in stack) if (item != this) item];
 
+		__updateButton(lastTarget, target);
+		__updateButton(target, target);
+
 		// The Stage itself gets none of these events, and is related to nothing
 		var newObject = target != this ? target : null;
 		var lastObject = lastTarget != this ? lastTarget : null;
@@ -3808,6 +3812,22 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		MouseEvent.__pool.release(event);
 		#end
 		Point.__pool.release(localPoint);
+	}
+
+	@:noCompletion private function __tracksAsMenu(object:InteractiveObject):Bool
+	{
+		return ((object is SimpleButton) && cast(object, SimpleButton).trackAsMenu)
+			|| ((object is MovieClip) && cast(object, MovieClip).trackAsMenu);
+	}
+
+	// Flash changes what a button shows before anybody hears of what the mouse did
+	@:noCompletion private function __updateButton(object:InteractiveObject, mouseOverTarget:InteractiveObject):Void
+	{
+		// One that has been taken off the stage goes on showing the same
+		if ((object is SimpleButton) && object.stage != null)
+		{
+			cast(object, SimpleButton).__updateState(object == mouseOverTarget, __mouseDownLeft);
+		}
 	}
 
 	// Flash looks after each frame at what is under the mouse, as it may be something else without the mouse having moved
