@@ -614,10 +614,7 @@ class FileReference extends EventDispatcher
 		}
 
 		#if (lime && !macro)
-		var openFileDialog = new FileDialog();
-		openFileDialog.onCancel.add(openFileDialog_onCancel);
-		openFileDialog.onSelect.add(openFileDialog_onSelect);
-		openFileDialog.browse(OPEN, filter);
+		__browseToOpen(filter);
 		return true;
 		#end
 		#elseif (js && html5)
@@ -875,7 +872,7 @@ class FileReference extends EventDispatcher
 		__data = null;
 		__path = null;
 
-		__urlLoader = new URLLoader();
+		__urlLoader = __createDownloadLoader();
 		__urlLoader.dataFormat = BINARY;
 		__urlLoader.addEventListener(Event.OPEN, urlLoader_onOpen);
 		__urlLoader.addEventListener(Event.COMPLETE, urlLoader_download_onComplete);
@@ -884,10 +881,7 @@ class FileReference extends EventDispatcher
 		__urlLoader.load(request);
 
 		#if (lime && !macro)
-		var saveFileDialog = new FileDialog();
-		saveFileDialog.onCancel.add(saveFileDialog_onCancel);
-		saveFileDialog.onSelect.add(saveFileDialog_onSelect);
-		saveFileDialog.browse(SAVE, defaultFileName != null ? Path.extension(defaultFileName) : null, defaultFileName);
+		__browseToSave(defaultFileName);
 		#end
 
 		#if (js && html5)
@@ -984,6 +978,14 @@ class FileReference extends EventDispatcher
 		if (__path != null)
 		{
 			data = Bytes.fromFile(__path);
+
+			// Without a listener it completes with no data, as it has always done
+			if (data == null && hasEventListener(IOErrorEvent.IO_ERROR))
+			{
+				__dispatchIOError();
+				return;
+			}
+
 			openFileDialog_onComplete();
 		}
 		#elseif (js && html5 && lime)
@@ -1125,10 +1127,7 @@ class FileReference extends EventDispatcher
 		}
 
 		#if (lime && !macro)
-		var saveFileDialog = new FileDialog();
-		saveFileDialog.onCancel.add(saveFileDialog_onCancel);
-		saveFileDialog.onSelect.add(saveFileDialog_onSelect);
-		saveFileDialog.browse(SAVE, defaultFileName != null ? Path.extension(defaultFileName) : null, defaultFileName);
+		__browseToSave(defaultFileName);
 		#end
 		#elseif (js && html5)
 		if ((data is ByteArrayData))
@@ -1516,6 +1515,30 @@ class FileReference extends EventDispatcher
 		request.requestHeaders.push(new URLRequestHeader(name, value));
 	}
 
+	#if (lime && !macro)
+	// Replaced by the tests, as only a user can answer the dialogs
+	@:noCompletion private function __browseToOpen(filter:String):Void
+	{
+		var openFileDialog = new FileDialog();
+		openFileDialog.onCancel.add(openFileDialog_onCancel);
+		openFileDialog.onSelect.add(openFileDialog_onSelect);
+		openFileDialog.browse(OPEN, filter);
+	}
+
+	@:noCompletion private function __browseToSave(defaultFileName:String):Void
+	{
+		var saveFileDialog = new FileDialog();
+		saveFileDialog.onCancel.add(saveFileDialog_onCancel);
+		saveFileDialog.onSelect.add(saveFileDialog_onSelect);
+		saveFileDialog.browse(SAVE, defaultFileName != null ? Path.extension(defaultFileName) : null, defaultFileName);
+	}
+	#end
+
+	@:noCompletion private function __createDownloadLoader():URLLoader
+	{
+		return new URLLoader();
+	}
+
 	@:noCompletion private function __createUploadLoader():URLLoader
 	{
 		__uploadLoader = new URLLoader();
@@ -1779,10 +1802,17 @@ class FileReference extends EventDispatcher
 	@:noCompletion private function openFileDialog_onSelect(path:String):Void
 	{
 		#if sys
-		var fileInfo = FileSystem.stat(path);
-		creationDate = fileInfo.ctime;
-		modificationDate = fileInfo.mtime;
-		size = fileInfo.size;
+		try
+		{
+			var fileInfo = FileSystem.stat(path);
+			creationDate = fileInfo.ctime;
+			modificationDate = fileInfo.mtime;
+			size = fileInfo.size;
+		}
+		catch (e:Dynamic)
+		{
+			// The file is gone already, which load() tells
+		}
 		type = "." + Path.extension(path);
 		#end
 
@@ -1831,18 +1861,16 @@ class FileReference extends EventDispatcher
 
 	@:noCompletion private function saveFileDialog_onSelect(path:String):Void
 	{
+		var isSave = __data != null;
 		var isSaved = false;
 
 		#if (desktop && sys)
 		name = Path.withoutDirectory(path);
 
-		if (__data != null)
+		if (isSave)
 		{
-			File.saveBytes(path, __data);
-
-			__data = null;
+			isSaved = __saveFile(path);
 			__path = null;
-			isSaved = true;
 		}
 		else
 		{
@@ -1853,11 +1881,38 @@ class FileReference extends EventDispatcher
 
 		__dispatch(Event.SELECT);
 
-		if (isSaved)
+		if (isSave)
 		{
 			__dispatch(Event.OPEN);
-			__dispatch(Event.COMPLETE);
+
+			if (isSaved) __dispatch(Event.COMPLETE);
+			else
+				__dispatchIOError();
 		}
+	}
+
+	#if (desktop && sys)
+	// Another program may have the file open, or the disk may be full. No program could catch that here
+	@:noCompletion private function __saveFile(path:String):Bool
+	{
+		var data = __data;
+		__data = null;
+
+		try
+		{
+			File.saveBytes(path, data);
+			return true;
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
+	}
+	#end
+
+	@:noCompletion private function __dispatchIOError():Void
+	{
+		dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2038: File I/O Error.", 2038));
 	}
 
 	@:noCompletion private function __dispatch(type:String):Void
@@ -1891,10 +1946,14 @@ class FileReference extends EventDispatcher
 		#if (desktop && sys)
 		if (__path != null)
 		{
-			File.saveBytes(__path, __data);
-
+			var path = __path;
 			__path = null;
-			__data = null;
+
+			if (!__saveFile(path))
+			{
+				__dispatchIOError();
+				return;
+			}
 		}
 		#end
 

@@ -1,6 +1,13 @@
 package;
 
+import openfl.errors.TypeError;
+import openfl.events.Event;
+import openfl.events.IOErrorEvent;
+import openfl.events.ProgressEvent;
 import openfl.net.FileReference;
+import openfl.net.URLLoader;
+import openfl.net.URLRequest;
+import openfl.net.URLRequestHeader;
 import openfl.utils.ByteArray;
 import utest.Assert;
 import utest.Async;
@@ -49,6 +56,111 @@ class FileReferenceTest extends Test
 		#end
 	}
 
+	#if (desktop && sys && !flash)
+	private var folder:String;
+
+	public function setup():Void
+	{
+		var temporary = Sys.getEnv("TEMP");
+		if (temporary == null) temporary = "/tmp";
+		folder = haxe.io.Path.join([temporary, "openfl-filereference-" + Std.random(0x3FFFFFFF)]);
+		sys.FileSystem.createDirectory(folder);
+	}
+
+	public function teardown():Void
+	{
+		for (name in sys.FileSystem.readDirectory(folder))
+		{
+			var path = folder + "/" + name;
+			if (sys.FileSystem.isDirectory(path)) sys.FileSystem.deleteDirectory(path);
+			else
+				sys.FileSystem.deleteFile(path);
+		}
+		sys.FileSystem.deleteDirectory(folder);
+	}
+
+	private function watch<T:FileReference>(file:T):T
+	{
+		log = [];
+		for (type in ["select", "open", "progress", "complete", "cancel"])
+		{
+			file.addEventListener(type, function(event) log.push(event.type));
+		}
+		file.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent) log.push(event.type + " " + event.errorID + " " + event.text));
+		return file;
+	}
+
+	private function check(expected:String, ?pos:haxe.PosInfos):Void
+	{
+		Assert.equals(expected, log.join(", "), null, pos);
+		log = [];
+	}
+
+	private function bytesOf(text:String):ByteArray
+	{
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes(text);
+		return bytes;
+	}
+
+	/**
+		A folder has the name that was chosen, so that no file can be written there.
+	**/
+	public function test_saveThatFails():Void
+	{
+		var path = folder + "/taken.txt";
+		sys.FileSystem.createDirectory(path);
+		var file = watch(new DialogFileReference());
+		file.save("text", "taken.txt");
+		check("");
+		file.choose(path);
+		check("select, open, ioError 2038 Error #2038: File I/O Error.");
+
+		// and another one works after it
+		file.save("text", "free.txt");
+		file.choose(folder + "/free.txt");
+		check("select, open, complete");
+		Assert.equals("text", sys.io.File.getContent(folder + "/free.txt"));
+	}
+
+	public function test_loadOfAFileThatIsGone():Void
+	{
+		var path = folder + "/gone.txt";
+		sys.io.File.saveContent(path, "text");
+		var file = watch(new DialogFileReference());
+		file.browse();
+		file.pick(path);
+		check("select");
+		Assert.equals(4, Std.int(file.size));
+		file.load();
+		check("complete");
+		Assert.equals("text", file.data.toString());
+
+		sys.FileSystem.deleteFile(path);
+		file.load();
+		check("ioError 2038 Error #2038: File I/O Error.");
+
+		// Gone before it was chosen
+		file.browse();
+		file.pick(path);
+		check("select");
+		Assert.equals("gone.txt", file.name);
+		file.load();
+		check("ioError 2038 Error #2038: File I/O Error.");
+	}
+
+	public function test_loadOfAnEmptyFile():Void
+	{
+		var path = folder + "/empty.txt";
+		sys.io.File.saveContent(path, "");
+		var file = watch(new DialogFileReference());
+		file.pick(path);
+		file.load();
+		check("select, complete");
+		Assert.equals(0, file.data.length);
+	}
+	#end
+
 	#if (!js || !html5)
 	@Ignored
 	#end
@@ -69,3 +181,62 @@ class FileReferenceTest extends Test
 		#end
 	}
 }
+
+#if (desktop && sys && !flash)
+/**
+	Stands in for the user, who alone can answer a dialog, and for the server.
+**/
+@:access(openfl.net.FileReference)
+private class DialogFileReference extends FileReference
+{
+	public var defaultFileName:String;
+	public var loader:NotedLoader;
+
+	public function choose(path:String):Void
+	{
+		saveFileDialog_onSelect(path);
+	}
+
+	public function dismiss():Void
+	{
+		saveFileDialog_onCancel();
+	}
+
+	public function pick(path:String):Void
+	{
+		openFileDialog_onSelect(path);
+	}
+
+	private override function __browseToOpen(filter:String):Void {}
+
+	private override function __browseToSave(defaultFileName:String):Void
+	{
+		this.defaultFileName = defaultFileName;
+	}
+
+	private override function __createDownloadLoader():URLLoader
+	{
+		return loader = new NotedLoader();
+	}
+}
+
+private class NotedLoader extends URLLoader
+{
+	public var request:URLRequest;
+
+	public function finish(data:ByteArray):Void
+	{
+		this.data = data;
+		dispatchEvent(new ProgressEvent(ProgressEvent.PROGRESS, false, false, data.length, data.length));
+		dispatchEvent(new Event(Event.COMPLETE));
+	}
+
+	public override function load(request:URLRequest):Void
+	{
+		this.request = request;
+		dispatchEvent(new Event(Event.OPEN));
+	}
+
+	public override function close():Void {}
+}
+#end
