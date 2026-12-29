@@ -143,6 +143,59 @@ class AGALConverterTest extends Test
 	#if flash
 	@Ignored
 	#end
+	public function test_convertToGLSL_constantAsMatrixAndVector()
+	{
+		#if !flash
+		var product = "vec4(dot(va0,vc0), dot(va0,vc1), dot(va0,vc2), dot(va0,vc3))";
+		var vectors = ["vec4 vc0", "vec4 vc1", "vec4 vc2", "vec4 vc3"];
+
+		var glsl = convertVertex("m44 op, va0, vc0\nmov v0, vc0");
+		Assert.same(vectors, getUniforms(glsl));
+		Assert.equals("gl_Position = " + product, getLines(glsl)[0]);
+
+		glsl = convertVertex("mov v0, vc0\nm44 op, va0, vc0");
+		Assert.same(vectors, getUniforms(glsl));
+		Assert.equals("gl_Position = " + product, getLines(glsl)[1]);
+
+		// the names of the others are not that of the matrix
+		Assert.same(["mat4 vc0", "vec4 vc1"], getUniforms(convertVertex("m44 op, va0, vc0\nmov v0, vc1")));
+		Assert.same(["mat4 vc0", "vec4 vc4"], getUniforms(convertVertex("m44 op, va0, vc0\nmov v0, vc4")));
+
+		// a matrix that shares a row with one that is made of vectors
+		Assert.same(["vec4 vc0", "vec4 vc1", "vec4 vc2", "vec4 vc3", "vec4 vc4", "vec4 vc5", "vec4 vc6"],
+			getUniforms(convertVertex("m44 vt0, va0, vc3\nm44 op, vt0, vc0\nmov v0, vc0")));
+
+		for (op in ["m33", "m34"])
+		{
+			glsl = convertVertex(op + " vt0.xyz, va0, vc0\nmov vt0.w, vc0.w\nmov op, vt0");
+			Assert.same(["vec4 vc0", "vec4 vc1", "vec4 vc2"], getUniforms(glsl), op);
+		}
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_constantAsArrayAndVector()
+	{
+		#if !flash
+		for (source in ["mov vt0, vc[va0.x+4]\nadd op, vt0, vc4.xxyy", "mov vt0, vc4.xxyy\nadd op, vt0, vc[va0.x+4]"])
+		{
+			var glsl = convertVertex(source);
+			Assert.same(["vec4 vc4[128]"], getUniforms(glsl));
+			Assert.isTrue(glsl.indexOf("vc4[0].xxyy") > -1);
+			Assert.isTrue(glsl.indexOf("vc4[ int(va0.x) +0]") > -1);
+		}
+
+		var glsl = convertVertex("m44 vt0, va0, vc4\nadd op, vt0, vc[va1.x+4]");
+		Assert.same(["vec4 vc4[128]", "vec4 vc5", "vec4 vc6", "vec4 vc7"], getUniforms(glsl));
+		Assert.equals("vt0 = vec4(dot(va0,vc4[0]), dot(va0,vc5), dot(va0,vc6), dot(va0,vc7))", getLines(glsl)[0]);
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
 	public function test_convertToGLSL_wrap()
 	{
 		#if !flash
