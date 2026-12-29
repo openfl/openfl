@@ -62,18 +62,15 @@ class CanvasDisplayObject
 
 	public static function renderDrawable(displayObject:DisplayObject, renderer:CanvasRenderer):Void
 	{
-		if (displayObject.mask == null || (displayObject.mask.width > 0 && displayObject.mask.height > 0))
-		{
-			renderer.__updateCacheBitmap(displayObject, /*!__worldColorTransform.__isDefault ()*/ false);
+		renderer.__updateCacheBitmap(displayObject, /*!__worldColorTransform.__isDefault ()*/ false);
 
-			if (displayObject.__cacheBitmap != null && !displayObject.__isCacheBitmapRender)
-			{
-				CanvasBitmap.render(displayObject.__cacheBitmap, renderer);
-			}
-			else
-			{
-				CanvasDisplayObject.render(displayObject, renderer);
-			}
+		if (displayObject.__cacheBitmap != null && !displayObject.__isCacheBitmapRender)
+		{
+			CanvasBitmap.render(displayObject.__cacheBitmap, renderer);
+		}
+		else
+		{
+			CanvasDisplayObject.render(displayObject, renderer);
 		}
 
 		renderer.__renderEvent(displayObject);

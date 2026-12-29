@@ -164,6 +164,8 @@ class CanvasRenderer extends DisplayObjectRenderer
 		__renderDrawableMask(mask);
 		context.closePath();
 
+		// The path stays where it is. Browsers do not clip at all while the scale is 0, and such a mask hides everything.
+		context.setTransform(1, 0, 0, 1, 0, 0);
 		context.clip();
 	}
 
