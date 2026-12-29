@@ -8,9 +8,13 @@ import openfl.display.LineScaleMode;
 import openfl.display.Shape;
 import openfl.display.SpreadMethod;
 import openfl.display.Sprite;
+#if !flash
+import openfl.display._internal.GraphicsTint;
+#end
 import openfl.filters.ColorMatrixFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
+import openfl.geom.Rectangle;
 import utest.Assert;
 import utest.Test;
 
@@ -122,7 +126,7 @@ class GraphicsDrawTest extends Test
 
 	private function drawPath(shape:Shape, color:Int, x:Float, y:Float, size:Float):Void
 	{
-		shape.graphics.beginFill(color);
+		if (color >= 0) shape.graphics.beginFill(color);
 		shape.graphics.moveTo(x, y);
 		shape.graphics.lineTo(x + size, y);
 		shape.graphics.lineTo(x + size, y + size);
@@ -141,6 +145,143 @@ class GraphicsDrawTest extends Test
 		var bitmapData = new BitmapData(60, 60, false, 0xFFFFFF);
 		bitmapData.draw(sprite);
 		return bitmapData;
+	}
+
+	public function test_lineWithoutThickness()
+	{
+		function draw(thickness:Float):Array<Int>
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(6, 0x0000FF);
+			shape.graphics.lineStyle(thickness, 0);
+			shape.graphics.moveTo(2, 10);
+			shape.graphics.lineTo(18, 10);
+
+			var bitmapData = new BitmapData(20, 20, false, 0xFFFFFF);
+			bitmapData.draw(shape);
+			return [for (y in 7...13) bitmapData.getPixel(10, y)];
+		}
+
+		// a line that is not a number thick is none, also in place of the one before
+		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF], draw(Math.NaN));
+		// one below 0 is as thin as it can be
+		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0xFFFFFF, 0xFFFFFF], draw(-5));
+	}
+
+	public function test_alphaOfBitmapFills()
+	{
+		var white = new BitmapData(20, 20, false, 0xFFFFFF);
+		white.fillRect(new Rectangle(10, 0, 10, 20), 0x000000);
+		var red = new BitmapData(20, 20, true, 0x80FF0000);
+
+		var shape = new Shape();
+		shape.graphics.beginBitmapFill(white, new Matrix(2, 0, 0, 2, 10, 10));
+		drawPath(shape, -1, 10, 10, 40);
+		shape.graphics.beginBitmapFill(red);
+		drawPath(shape, -1, 20, 20, 20);
+		shape.graphics.beginBitmapFill(white);
+		drawPath(shape, -1, 0, 0, 5);
+
+		for (transform in [new ColorTransform(1, 1, 1, 0.5), new ColorTransform(1, 0.5, 1, 0.5), new ColorTransform(1, 1, 1, 0.5, 0, 0, 64)])
+		{
+			shape.transform.colorTransform = transform;
+			var bitmapData = drawOnBlue(shape);
+			var green = transform.greenMultiplier == 1 ? 0x9F : 0x5F;
+			var darkBlue = transform.blueOffset == 0 ? 0x30 : 0x50;
+			assertColor("white", (0x8F << 16) | (green << 8) | 0xAF, bitmapData.getPixel(14, 14));
+			assertColor("white again", (0x8F << 16) | (green << 8) | 0xAF, bitmapData.getPixel(2, 2));
+			assertColor("black", 0x102000 | darkBlue, bitmapData.getPixel(45, 45));
+			var expected = Math.round(0x8F * 0.75 + 0xFF * 0.25);
+			assertColor("red on white", (expected << 16) | (Math.round(green * 0.75) << 8) | Math.round(0xAF * 0.75 + transform.blueOffset * 0.25), bitmapData.getPixel(24, 24), 3);
+		}
+
+		// neither of them is changed
+		Assert.equals(0xFFFFFF, white.getPixel(5, 5));
+		Assert.equals("80FF0000", StringTools.hex(red.getPixel32(5, 5), 8));
+	}
+
+	#if !flash
+	@:access(openfl.display._internal)
+	@:access(openfl.display.Graphics)
+	public function test_bitmapIsCopiedOnce()
+	{
+		var bitmapData = new BitmapData(20, 20, false, 0xFFFFFF);
+		var shape = new Shape();
+		for (i in 0...3)
+		{
+			shape.graphics.beginBitmapFill(bitmapData, new Matrix(1, 0, 0, 1, i * 20, 0));
+			shape.graphics.drawRect(i * 20, 0, 20, 20);
+		}
+
+		shape.graphics.__tint = new ColorTransform(1, 1, 1, 0.5);
+		var commands = GraphicsTint.getCommands(shape.graphics);
+		var copies = [for (object in commands.o) if (Std.is(object, BitmapData)) (cast object : BitmapData)];
+		Assert.equals(3, copies.length);
+		Assert.isTrue(copies[0] != bitmapData);
+		Assert.isTrue(copies[1] == copies[0]);
+		Assert.isTrue(copies[2] == copies[0]);
+		Assert.equals(20, copies[0].width);
+		GraphicsTint.release();
+		Assert.isFalse(copies[0].readable);
+		Assert.isTrue(bitmapData.readable);
+		shape.graphics.__tint = null;
+	}
+	#end
+
+	public function test_gradientWithoutNumbers()
+	{
+		for (type in [GradientType.LINEAR, GradientType.RADIAL])
+		{
+			for (spreadMethod in [SpreadMethod.PAD, SpreadMethod.REFLECT, SpreadMethod.REPEAT])
+			{
+				var shape = new Shape();
+				shape.graphics.beginGradientFill(type, [0xFF0000, 0x0000FF], [1, 1], [0, 255], new Matrix(Math.NaN, 0, 0, 1, 0, 0), spreadMethod);
+				shape.graphics.drawRect(0, 0, 20, 20);
+				shape.graphics.endFill();
+				shape.graphics.beginFill(0x00FF00);
+				shape.graphics.drawRect(20, 0, 20, 20);
+
+				var bitmapData = new BitmapData(40, 20, true, 0);
+				bitmapData.draw(shape);
+				// what comes after it is drawn all the same
+				Assert.equals("FF00FF00", StringTools.hex(bitmapData.getPixel32(30, 10), 8));
+			}
+		}
+
+		var red = new BitmapData(10, 10, false, 0xFF0000);
+		for (value in [Math.NaN, Math.POSITIVE_INFINITY])
+		{
+			var shape = new Shape();
+			shape.graphics.beginBitmapFill(red, new Matrix(1, 0, 0, 1, value, 0));
+			shape.graphics.drawRect(0, 0, 20, 20);
+			shape.graphics.endFill();
+			shape.graphics.beginFill(0x00FF00);
+			shape.graphics.drawRect(20, 0, 20, 20);
+
+			var bitmapData = new BitmapData(40, 20, true, 0);
+			bitmapData.draw(shape);
+			Assert.equals("FFFF0000", StringTools.hex(bitmapData.getPixel32(10, 10), 8));
+			Assert.equals("FF00FF00", StringTools.hex(bitmapData.getPixel32(30, 10), 8));
+		}
+	}
+
+	public function test_matrixIsCopied()
+	{
+		// a program may use one matrix for all of its fills
+		var matrix = new Matrix();
+		var shape = new Shape();
+		matrix.createGradientBox(20, 20);
+		shape.graphics.beginGradientFill(LINEAR, [0xFF0000, 0xFF0000, 0x0000FF, 0x0000FF], [1, 1, 1, 1], [0, 127, 128, 255], matrix);
+		shape.graphics.drawRect(0, 0, 20, 20);
+		shape.graphics.endFill();
+		matrix.createGradientBox(20, 20, 0, 20, 0);
+		shape.graphics.beginGradientFill(LINEAR, [0xFF0000, 0xFF0000, 0x0000FF, 0x0000FF], [1, 1, 1, 1], [0, 127, 128, 255], matrix);
+		shape.graphics.drawRect(20, 0, 20, 20);
+		shape.graphics.endFill();
+
+		var bitmapData = new BitmapData(40, 20, false, 0xFFFFFF);
+		bitmapData.draw(shape);
+		Assert.same([0xFF0000, 0x0000FF, 0xFF0000, 0x0000FF], [for (x in [4, 16, 24, 36]) bitmapData.getPixel(x, 10)]);
 	}
 
 	public function test_alphaOfEachFill()

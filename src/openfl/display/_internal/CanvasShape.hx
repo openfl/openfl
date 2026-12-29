@@ -20,6 +20,8 @@ class CanvasShape
 		if (!shape.__renderable || !shape.__hasWorldAlpha()) return;
 
 		var graphics = shape.__graphics;
+		// OpenGL may have left its picture as a mask
+		if (graphics != null) graphics.__setDrawnAsMask(false);
 		var alpha = graphics == null ? 0 : renderer.__updateTint(shape) ? 1 : renderer.__getAlpha(shape.__worldAlpha);
 
 		if (alpha > 0)
