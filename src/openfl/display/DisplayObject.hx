@@ -2,6 +2,7 @@ package openfl.display;
 
 #if !flash
 import openfl.accessibility.AccessibilityProperties;
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.Context3DBlendShader;
 import openfl.display._internal.Context3DShaderRunner;
 import openfl.display._internal.IBitmapDrawableType;
@@ -1027,6 +1028,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __cacheBitmapData:BitmapData;
 	@:noCompletion private var __cacheBitmapData2:BitmapData;
 	@:noCompletion private var __cacheBitmapData3:BitmapData;
+	@:noCompletion private var __cacheBitmapMask:CacheBitmapMask;
 	@:noCompletion private var __cacheBitmapMatrix:Matrix;
 	// The __renderTransform the cache bitmap was placed with
 	@:noCompletion private var __cacheBitmapPlace:Matrix;
@@ -1728,6 +1730,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__graphics.__cleanup();
 		}
 
+		CacheBitmapMask.remove(this);
+
 		if (__cacheBitmap != null)
 		{
 			__cacheBitmap.__cleanup();
@@ -2275,7 +2279,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	// What an object shows changes with its mask, wherever the mask is
 	@:noCompletion private function __setMaskTargetDirty():Void
 	{
-		if (__maskTarget != null) __maskTarget.__setParentRenderDirty();
+		if (__maskTarget == null) return;
+		if (__maskTarget.__cacheBitmapMask != null) __maskTarget.__cacheBitmapMask.isDirty = true;
+		__maskTarget.__setParentRenderDirty();
 	}
 
 	#if (openfl_enable_experimental_update_queue && !dom)

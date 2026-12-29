@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.CanvasBitmap;
 import openfl.display._internal.CanvasBitmapData;
 import openfl.display._internal.CanvasDisplayObject;
@@ -129,7 +130,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __popMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__popMask();
 		}
@@ -183,7 +184,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 			}
 		}
 
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__pushMask(object.__mask);
 			if (__stage != null) __setMaskClean(object.__mask);

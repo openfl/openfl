@@ -6,6 +6,7 @@ class Tests
 	public static function main()
 	{
 		var runner = new Runner();
+		runner.addCase(new AlphaMaskTest());
 		runner.addCase(new BitmapTest());
 		runner.addCase(new BlendModeTest());
 		runner.addCase(new DisplayObjectContainerTest());

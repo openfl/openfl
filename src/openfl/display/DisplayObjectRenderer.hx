@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.Context3DGraphics;
 import openfl.display._internal.GraphicsTint;
 import openfl.display.Bitmap;
@@ -358,6 +359,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 		#if lime
 		if (displayObject.__isCacheBitmapRender) return false;
+		var isMaskChanged = CacheBitmapMask.begin(displayObject, renderer);
 		#if openfl_disable_cacheasbitmap
 		return false;
 		#end
@@ -418,7 +420,8 @@ class DisplayObjectRenderer extends EventDispatcher
 		{
 			var rect:Rectangle = null;
 
-			var needRender = (displayObject.__cacheBitmap == null
+			var needRender = (isMaskChanged
+				|| displayObject.__cacheBitmap == null
 				|| (displayObject.__renderDirty
 					&& (force
 						|| displayObject.__cacheBitmap != null
@@ -855,6 +858,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						+ 1;
 
 					displayObject.__cacheBitmapData.__drawGL(displayObject, childRenderer);
+					CacheBitmapMask.apply(displayObject, childRenderer);
 
 					if (hasFilters)
 					{
@@ -995,6 +999,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					#else
 					displayObject.__cacheBitmapData.__drawCairo(displayObject, cast displayObject.__cacheBitmapRenderer);
 					#end
+					CacheBitmapMask.apply(displayObject, displayObject.__cacheBitmapRenderer);
 
 					if (hasFilters)
 					{
@@ -1171,6 +1176,8 @@ class DisplayObjectRenderer extends EventDispatcher
 				textField.__cacheBitmap.__renderTransform.ty -= textField.__offsetX * renderTransform.b + textField.__offsetY * renderTransform.d;
 			}
 		}
+
+		CacheBitmapMask.end(displayObject, renderer);
 
 		return updated;
 		#else
