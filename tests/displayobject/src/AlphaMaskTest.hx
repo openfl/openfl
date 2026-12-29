@@ -279,6 +279,8 @@ class AlphaMaskTest extends Test
 		}
 	}
 
+	#if !flash
+	// AIR 32 shows all of the object when its mask is a button
 	public function test_buttonAsMask()
 	{
 		var shape = new Shape();
@@ -293,6 +295,7 @@ class AlphaMaskTest extends Test
 		button.cacheAsBitmap = true;
 		check("soft", [0x7F, 0x7F, 0, 0, 0, 0]);
 	}
+	#end
 
 	private static function isNear(a:Int, b:Int, distance:Int):Bool
 	{
