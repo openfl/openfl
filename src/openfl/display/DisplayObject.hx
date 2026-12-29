@@ -3224,7 +3224,13 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		else if (value > 1.0) value = 1.0;
 		else if (value < 0.0) value = 0.0;
 
-		if (value != __alpha && !cacheAsBitmap) __setRenderDirty();
+		if (value != __alpha)
+		{
+			// the alpha of a cached mask is in the bitmap of the object that it masks
+			if (!cacheAsBitmap) __setRenderDirty();
+			else if (__isMask) __setMaskTargetDirty();
+		}
+
 		if (__objectTransform != null) __objectTransform.__colorTransform.alphaMultiplier = value;
 		return __alpha = value;
 	}

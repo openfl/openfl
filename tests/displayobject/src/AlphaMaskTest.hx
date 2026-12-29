@@ -221,6 +221,22 @@ class AlphaMaskTest extends Test
 		}
 	}
 
+	public function test_maskAlphaWithFilters()
+	{
+		cache();
+		// a filter that changes nothing
+		object.filters = [new ColorMatrixFilter()];
+		if (!showOnStage()) return;
+		checkFrame("filter", SOFT);
+		mask.alpha = 0.5;
+		checkFrame("half as strong", HALF);
+		mask.alpha = 0;
+		checkFrame("clear", [0, 0, 0, 0, 0, 0]);
+		mask.alpha = 1;
+		checkFrame("opaque", SOFT);
+		hideFromStage();
+	}
+
 	@:access(openfl.display.Stage)
 	public function test_stageRests()
 	{
