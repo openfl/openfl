@@ -215,7 +215,7 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function beginBitmapFill(bitmap:BitmapData, matrix:Matrix = null, repeat:Bool = true, smooth:Bool = false):Void
 	{
-		__commands.beginBitmapFill(bitmap, matrix != null ? matrix.clone() : null, repeat, smooth);
+		__commands.beginBitmapFill(bitmap, __copyMatrix(matrix), repeat, smooth);
 
 		__visible = true;
 	}
@@ -363,7 +363,7 @@ import js.html.CanvasRenderingContext2D;
 
 		if (alphas.length < colors.length || ratios.length < colors.length) return;
 
-		__commands.beginGradientFill(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio);
+		__commands.beginGradientFill(type, colors, alphas, ratios, __copyMatrix(matrix), spreadMethod, interpolationMethod, focalPointRatio);
 
 		for (alpha in alphas)
 		{
@@ -1336,7 +1336,7 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function lineBitmapStyle(bitmap:BitmapData, matrix:Matrix = null, repeat:Bool = true, smooth:Bool = false):Void
 	{
-		__commands.lineBitmapStyle(bitmap, matrix != null ? matrix.clone() : null, repeat, smooth);
+		__commands.lineBitmapStyle(bitmap, __copyMatrix(matrix), repeat, smooth);
 	}
 
 	/**
@@ -1436,7 +1436,7 @@ import js.html.CanvasRenderingContext2D;
 				ratios.push(Math.ceil((i / (colors.length - 1)) * 255));
 			}
 		}
-		__commands.lineGradientStyle(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio);
+		__commands.lineGradientStyle(type, colors, alphas, ratios, __copyMatrix(matrix), spreadMethod, interpolationMethod, focalPointRatio);
 	}
 
 	/**
@@ -1656,6 +1656,12 @@ import js.html.CanvasRenderingContext2D;
 	public function lineStyle(thickness:Null<Float> = null, color:Int = 0, alpha:Float = 1, pixelHinting:Bool = false,
 			scaleMode:LineScaleMode = LineScaleMode.NORMAL, caps:CapsStyle = null, joints:JointStyle = null, miterLimit:Float = 3):Void
 	{
+		// In Flash, NaN stands for no line
+		if (thickness != null && Math.isNaN(thickness))
+		{
+			thickness = null;
+		}
+
 		if (caps == null)
 		{
 			caps = CapsStyle.ROUND;
@@ -2449,16 +2455,17 @@ import js.html.CanvasRenderingContext2D;
 			return;
 		}
 
-		if (maxTextureWidth != null && width > maxTextureWidth)
+		// with room for the two pixels that are added below
+		if (maxTextureWidth != null && width > maxTextureWidth - 2)
 		{
-			width = maxTextureWidth;
-			scaleX = maxTextureWidth / __renderBounds.width;
+			width = maxTextureWidth - 2;
+			scaleX = width / __renderBounds.width;
 		}
 
-		if (maxTextureWidth != null && height > maxTextureHeight)
+		if (maxTextureHeight != null && height > maxTextureHeight - 2)
 		{
-			height = maxTextureHeight;
-			scaleY = maxTextureHeight / __renderBounds.height;
+			height = maxTextureHeight - 2;
+			scaleY = height / __renderBounds.height;
 		}
 
 		var inverseA:Float;
@@ -2600,6 +2607,17 @@ import js.html.CanvasRenderingContext2D;
 		}
 	}
 
+	// A copy, as the program may go on with the matrix. What is not a number in it counts as 0, as in Flash: with it,
+	// Cairo and a browser would stop to draw, also what comes after the fill
+	@:noCompletion private static function __copyMatrix(matrix:Matrix):Matrix
+	{
+		if (matrix == null) return null;
+
+		inline function toFinite(value:Float):Float return Math.isFinite(value) ? value : 0;
+
+		return new Matrix(toFinite(matrix.a), toFinite(matrix.b), toFinite(matrix.c), toFinite(matrix.d), toFinite(matrix.tx), toFinite(matrix.ty));
+	}
+
 	// How many pixels wide a line is on the screen. As in Flash, that is the same in all directions when the shape is
 	// stretched, and never less than one.
 	@:noCompletion private function __getLineWidth(thickness:Float, scaleMode:LineScaleMode, scaleX:Float, scaleY:Float):Float
@@ -2626,6 +2644,20 @@ import js.html.CanvasRenderingContext2D;
 		__dirty = true;
 	}
 
+	// What was drawn of a shape as a mask is not what is seen of it otherwise
+	@:noCompletion private function __setDrawnAsMask(value:Bool):Void
+	{
+		if (__isDrawnAsMask == value) return;
+
+		__isDrawnAsMask = value;
+		__softwareDirty = true;
+		__hardwareDirty = true;
+		// the commands of the mask may be fit for the hardware where its own are not
+		__isCompatible = null;
+
+		if (!value) __maskCommands = null;
+	}
+
 	@:noCompletion private function set___dirty(value:Bool):Bool
 	{
 		if (value && __owner != null)
@@ -2640,6 +2672,7 @@ import js.html.CanvasRenderingContext2D;
 			__hitTestRectsLength = -1;
 			__coverage = null;
 			__isCompatible = null;
+			__maskCommands = null;
 			__layers = -1;
 		}
 

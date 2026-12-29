@@ -83,6 +83,38 @@ class DisplayObjectTest extends Test
 		Assert.equals(100, bounds.height);
 	}
 
+	#if !flash
+	public function test_getRectAfterAnError()
+	{
+		var shape = new Shape();
+		shape.graphics.lineStyle(10, 0);
+		shape.graphics.drawRect(0, 0, 100, 100);
+		Assert.equals(110, shape.getBounds(shape).width);
+
+		var failing = new FailingBounds();
+		var message:Dynamic = null;
+
+		try
+		{
+			failing.getRect(failing);
+		}
+		catch (e:Dynamic)
+		{
+			message = e;
+		}
+
+		Assert.equals("no bounds", Std.string(message));
+		Assert.equals(110, shape.getBounds(shape).width);
+
+		// one that asks for a rect itself still leaves its own lines out
+		var asking = new AskingBounds(shape);
+		asking.graphics.lineStyle(10, 0);
+		asking.graphics.drawRect(0, 0, 50, 50);
+		Assert.equals(50, asking.getRect(asking).width);
+		Assert.equals(60, asking.getBounds(asking).width);
+	}
+	#end
+
 	public function test_getRect()
 	{
 		var sprite = new Sprite();
@@ -1413,3 +1445,35 @@ class DisplayObjectTest extends Test
 
 	// public function test_z() {}
 }
+
+#if !flash
+private class FailingBounds extends Sprite
+{
+	public function new()
+	{
+		super();
+	}
+
+	public override function getBounds(targetCoordinateSpace:DisplayObject):Rectangle
+	{
+		throw "no bounds";
+	}
+}
+
+private class AskingBounds extends Sprite
+{
+	private var other:DisplayObject;
+
+	public function new(other:DisplayObject)
+	{
+		super();
+		this.other = other;
+	}
+
+	public override function getBounds(targetCoordinateSpace:DisplayObject):Rectangle
+	{
+		other.getRect(other);
+		return super.getBounds(targetCoordinateSpace);
+	}
+}
+#end

@@ -428,7 +428,7 @@ class DisplayObjectRenderer extends EventDispatcher
 			|| tilemapIn3D
 			|| (renderer.__type != OPENGL
 				&& !colorTransform.__isDefault(false)
-				&& !GraphicsTint.isSupported(displayObject) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
+				&& (renderer.__type == DOM || !GraphicsTint.isSupported(displayObject)) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
 					|| (renderer.__type == OPENGL && displayObject.scale9Grid != null) #end))
 		{
 			var rect:Rectangle = null;
