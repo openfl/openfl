@@ -14,6 +14,7 @@ import utest.Async;
 import utest.Test;
 #if (lime && !flash)
 import haxe.io.Bytes;
+import lime.app.Application;
 import lime.media.AudioBuffer;
 import lime.utils.UInt8Array;
 #end
@@ -23,6 +24,7 @@ import lime.utils.UInt8Array;
 	sound files of 5.5, 11, 22 and 44 kHz with the samples these tests use out
 	of a SWF; no build for AIR can make them, so those tests are not run there.
 **/
+@:access(lime.app.Application)
 @:access(lime.media.AudioBuffer)
 @:access(openfl.media.Sound)
 @:access(openfl.media.SoundChannel)
@@ -258,6 +260,114 @@ class SoundTest extends Test
 			Assert.equals("ioError", log.join(" "));
 			Assert.equals(before, SoundMixer.__soundChannels.length);
 		}
+	}
+	#end
+
+	#if (lime_cffi || lime_howlerjs)
+	/**
+		A listener of `open` that closes the sound and loads another file.
+		Both files are there and are loaded for real, and nothing may come of
+		the first one.
+	**/
+	@:timeout(20000)
+	public function test_loadInOpenListener(async:Async)
+	{
+		// The second one still plays when it is looked at
+		var urls = [createFile(8820), createFile(88200)];
+		var log = [];
+		var channel:SoundChannel = null;
+		var sound = new Sound();
+
+		function check():Void
+		{
+			Assert.equals("open open complete", log.join(" "));
+			Assert.equals(urls[1], sound.url);
+			Assert.floatEquals(2000, sound.length, 1);
+			Assert.isTrue(channel.__isValid);
+			Assert.equals(sound.__buffer, channel.__audioSource.buffer);
+			channel.stop();
+			sound.close();
+			#if sys
+			for (url in urls)
+				sys.FileSystem.deleteFile(url);
+			#end
+			async.done();
+		}
+
+		for (type in ["open", "complete", "ioError"])
+		{
+			sound.addEventListener(type, function(event:Dynamic) log.push(event.type));
+		}
+		sound.addEventListener(Event.OPEN, function(_)
+		{
+			if (log.length > 1) return;
+			sound.close();
+			sound.load(new openfl.net.URLRequest(urls[1]));
+			channel = sound.play();
+		});
+		#if sys
+		// Lime loads files with the events of an Application, and there is none when hxp alone runs the tests. This is no
+		// whole one, which would open the audio device, and it is there for these loads only.
+		var application:Application = null;
+		if (Application.current == null)
+		{
+			application = Type.createEmptyInstance(Application);
+			application.onUpdate = new lime.app.Event<Int->Void>();
+			#if (lime >= "8.4.0")
+			application.__onDeliver = new lime.app.Event<Void->Void>();
+			#end
+			Application.current = application;
+		}
+		#end
+		sound.load(new openfl.net.URLRequest(urls[0]));
+
+		#if sys
+		if (application != null)
+		{
+			var end = Sys.time() + 15;
+			var isOver = false;
+			while (Sys.time() < end)
+			{
+				application.onUpdate.dispatch(5);
+				Sys.sleep(0.005);
+				// Once one has come, the other one has time to come too
+				if (log.length > 2 && !isOver)
+				{
+					isOver = true;
+					end = Sys.time() + 0.4;
+				}
+			}
+			Application.current = null;
+			check();
+			return;
+		}
+		#end
+		var timer = new haxe.Timer(20);
+		var waits = 0;
+		timer.run = function()
+		{
+			// Once one has come, the other one has time to come too
+			if (log.length > 2) waits++;
+			if (waits < 20) return;
+			timer.stop();
+			check();
+		};
+	}
+
+	private function createFile(count:Int):String
+	{
+		var wave = waveFile(1, count);
+		var bytes = Bytes.alloc(wave.length);
+		for (i in 0...bytes.length)
+			bytes.set(i, wave.readUnsignedByte());
+		#if sys
+		var folder = Sys.getEnv(Sys.systemName() == "Windows" ? "TEMP" : "TMPDIR");
+		var path = haxe.io.Path.join([folder != null ? folder : "/tmp", "openfl-sound-" + Std.random(0x3FFFFFFF) + ".wav"]);
+		sys.io.File.saveBytes(path, bytes);
+		return path;
+		#else
+		return "data:audio/wav;base64," + haxe.crypto.Base64.encode(bytes);
+		#end
 	}
 	#end
 
@@ -993,6 +1103,31 @@ class SoundTest extends Test
 	}
 	#end
 
+	private function waveFile(channels:Int, count:Int):ByteArray
+	{
+		var wave = new ByteArray();
+		wave.endian = Endian.LITTLE_ENDIAN;
+		wave.writeUTFBytes("RIFF");
+		wave.writeInt(36 + count * 2 * channels);
+		wave.writeUTFBytes("WAVEfmt ");
+		wave.writeInt(16);
+		wave.writeShort(1);
+		wave.writeShort(channels);
+		wave.writeInt(44100);
+		wave.writeInt(44100 * 2 * channels);
+		wave.writeShort(2 * channels);
+		wave.writeShort(16);
+		wave.writeUTFBytes("data");
+		wave.writeInt(count * 2 * channels);
+		for (i in 0...count)
+		{
+			wave.writeShort(Std.int(i / 2));
+			if (channels == 2) wave.writeShort(-Std.int(i / 4));
+		}
+		wave.position = 0;
+		return wave;
+	}
+
 	#if (((lime >= "8.4.0") && lime_howlerjs) || ((lime >= "8.4.0") && lime_cffi && !flash))
 	/**
 		A sound the platform decodes, which the browser gives back at the rate
@@ -1057,31 +1192,6 @@ class SoundTest extends Test
 		var sound = new Sound();
 		sound.loadCompressedDataFromByteArray(wave, wave.length);
 		return sound;
-	}
-
-	private function waveFile(channels:Int, count:Int):ByteArray
-	{
-		var wave = new ByteArray();
-		wave.endian = Endian.LITTLE_ENDIAN;
-		wave.writeUTFBytes("RIFF");
-		wave.writeInt(36 + count * 2 * channels);
-		wave.writeUTFBytes("WAVEfmt ");
-		wave.writeInt(16);
-		wave.writeShort(1);
-		wave.writeShort(channels);
-		wave.writeInt(44100);
-		wave.writeInt(44100 * 2 * channels);
-		wave.writeShort(2 * channels);
-		wave.writeShort(16);
-		wave.writeUTFBytes("data");
-		wave.writeInt(count * 2 * channels);
-		for (i in 0...count)
-		{
-			wave.writeShort(Std.int(i / 2));
-			if (channels == 2) wave.writeShort(-Std.int(i / 4));
-		}
-		wave.position = 0;
-		return wave;
 	}
 
 	private function checkDecoded(sound:Sound, channels:Int, async:Async):Void
