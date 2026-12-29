@@ -1309,7 +1309,8 @@ class StreamPlayerTest extends Test
 		folder.deleteDirectory();
 	}
 
-	public function test_partInFolderOfLime():Void
+	@:timeout(30000)
+	public function test_partInFolderOfLime(async:Async):Void
 	{
 		// The folder for temporary files is every user's on Linux, and Android may have none. Lime has one that is neither,
 		// which it makes when it needs it, and clears of old files that begin with "video-".
@@ -1329,11 +1330,15 @@ class StreamPlayerTest extends Test
 		Assert.equals("mp4", Path.extension(part.__path));
 		Assert.equals(0, bytes.compare(sys.io.File.getBytes(part.__path)));
 
+		// Lime opens a file on a thread, and until it has done so the file cannot be deleted
 		part.dispose();
 		other.dispose();
-		Assert.equals(0, sys.FileSystem.readDirectory(directory).length);
-		sys.FileSystem.deleteDirectory(directory);
-		folder.deleteDirectory();
+		wait(function() return sys.FileSystem.readDirectory(directory).length == 0, function()
+		{
+			Assert.equals(0, sys.FileSystem.readDirectory(directory).length);
+			folder.deleteDirectory(true);
+			async.done();
+		});
 	}
 
 	public function test_partThatCannotBeWritten():Void
