@@ -291,6 +291,11 @@ class NativeProcess extends EventDispatcher
 		object throws an exception. The message property of the Error object
 		contains the string "Error #3219: The NativeProcess could not be
 		started."
+
+		_OpenFL target support:_ Except when targeting AIR, .bat and .cmd files
+		can be started on Windows, but error 3219 is thrown when one of their
+		arguments contains a character that cmd.exe may read as more than text:
+		`"`, `%`, `&`, `|`, `<`, `>`, `^`, or the end of a line.
 	**/
 	public function start(info:NativeProcessStartupInfo):Void
 	{
@@ -312,6 +317,11 @@ class NativeProcess extends EventDispatcher
 		if (workingDirectory != null && !workingDirectory.isDirectory)
 		{
 			throw new ArgumentError("Error #3215: NativeProcessStartupInfo.workingDirectory does not specify a valid directory.", 3215);
+		}
+		if (info.executable != null && __isUnsafe(info.executable.nativePath, args))
+		{
+			throw new Error("Error #3219: The NativeProcess could not be started. 'An argument contains a character that cmd.exe may run as a command.'",
+				3219);
 		}
 		var newProcess = __createProcess(info.executable, args, workingDirectory);
 		__processKilled = false;
@@ -468,6 +478,23 @@ class NativeProcess extends EventDispatcher
 			return #if hl HashLinkProcess.readStderr(process, bytes) #else process.stderr.readBytes(bytes, 0, bytes.length) #end;
 		});
 		createExitThread();
+	}
+
+	/**
+		Whether an argument could start another program. Windows runs batch files
+		with cmd.exe, which looks for commands and variables in what they are
+		given, and no way to quote them holds in every batch file.
+	**/
+	@:noCompletion private static function __isUnsafe(path:String, args:Array<String>):Bool
+	{
+		// Windows leaves out dots and spaces at the end of a name
+		if (Sys.systemName() != "Windows" || !~/\.(bat|cmd)[. ]*$/i.match(path)) return false;
+
+		for (arg in args)
+		{
+			if (~/["%&|<>^\r\n]/.match(arg)) return true;
+		}
+		return false;
 	}
 
 	@:noCompletion private function __createProcess(executable:File, args:Array<String>, workingDirectory:File):Process

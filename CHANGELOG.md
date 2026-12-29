@@ -116,6 +116,7 @@ Changelog
 - Fixed `start()` on `NativeProcess` starting a second process that could not be ended while the first one still ran. It throws an `IllegalOperationError` then, like AIR.
 - Fixed `start()` on `NativeProcess` leaving the application in `workingDirectory` when the process could not be started, and throwing a `String`. It throws an `ArgumentError` or an `Error` now, like AIR.
 - Fixed writes to `standardInput` of `NativeProcess` throwing an error when the process has ended just before. They dispatch `IOErrorEvent.STANDARD_INPUT_IO_ERROR` now. `writeBytes()` throws a `RangeError` for more bytes than there are.
+- Fixed arguments of .bat and .cmd files in `NativeProcess` being able to run other programs on Windows. `start()` throws error 3219 when one of them contains `"`, `%`, `&`, `|`, `<`, `>`, `^`, or the end of a line.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.

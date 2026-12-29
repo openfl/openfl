@@ -145,7 +145,7 @@ class NativeProcessTest extends Test
 	}
 
 	#if !flash
-	private function errorOfStart(executable:String, workingDirectory:String):String
+	private function errorOfStart(executable:String, workingDirectory:String, ?arguments:Array<String>):String
 	{
 		var process = new NativeProcess();
 		var folder = Sys.getCwd();
@@ -155,6 +155,7 @@ class NativeProcessTest extends Test
 			var info = new NativeProcessStartupInfo();
 			if (executable != null) info.executable = new File(executable);
 			if (workingDirectory != null) info.workingDirectory = new File(workingDirectory);
+			if (arguments != null) info.arguments = Vector.ofArray(arguments);
 			process.start(info);
 		}
 		catch (e:ArgumentError)
@@ -193,6 +194,52 @@ class NativeProcessTest extends Test
 		}
 		Assert.equals("none", errorOfStart(hostname, temporary));
 		sys.FileSystem.deleteFile(path);
+	}
+
+	/**
+		Windows runs these files with cmd.exe, which can take a part of an argument for a command.
+	**/
+	public function test_startBatchFile():Void
+	{
+		if (Sys.systemName() != "Windows")
+		{
+			Assert.pass();
+			return;
+		}
+		var folder = Sys.getEnv("TEMP") + "\\openfl-nativeprocess-" + Std.random(0x3FFFFFFF);
+		sys.FileSystem.createDirectory(folder);
+		var marker = folder + "\\marker.txt";
+		var paths = [folder + "\\test.bat", folder + "\\test.CMD"];
+		for (path in paths)
+		{
+			sys.io.File.saveContent(path, "@echo off\r\necho %~2\r\n");
+			for (argument in ["\"&echo text>" + marker + "&rem ", "\"", "a&b", "a|b", "a<b", "a>b", "a^b", "%OS%", "a\nb", "a\rb"])
+			{
+				Assert.equals("Error 3219", errorOfStart(path, null, [argument]), argument);
+				Assert.equals("Error 3219", errorOfStart(path, null, ["first", argument]), argument);
+			}
+			// Windows leaves these out of the name
+			Assert.equals("Error 3219", errorOfStart(path + ". .", null, ["a&b"]));
+
+			startProgram(path, []);
+			waitForExit();
+			Assert.equals(0, exitCode);
+			for (argument in ["-name=value", "C:\\with space\\file (1).txt", "a,b;c!"])
+			{
+				startProgram(path, ["", argument]);
+				waitForExit();
+				Assert.equals(0, exitCode);
+				Assert.equals(argument, StringTools.trim(standardOutput));
+			}
+		}
+		// Only cmd.exe reads them
+		Assert.equals("none", errorOfStart(programPath("hostname", "/bin/ls"), null, ["a&b", "\""]));
+		Assert.isFalse(sys.FileSystem.exists(marker));
+		for (path in paths.concat([marker]))
+		{
+			if (sys.FileSystem.exists(path)) sys.FileSystem.deleteFile(path);
+		}
+		sys.FileSystem.deleteDirectory(folder);
 	}
 	#end
 
