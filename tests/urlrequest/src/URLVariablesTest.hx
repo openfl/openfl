@@ -46,9 +46,22 @@ class URLVariablesTest extends Test
 
 	public function test_decode_again()
 	{
-		// What is there already stays
 		var variables = new URLVariables("a=1&b=2");
 		variables.decode("a=3&c=4");
+
+		#if !flash
+		// OpenFL has always started without what is there. A program counts on it that decodes each answer of a server.
+		Assert.equals("3", Reflect.field(variables, "a"));
+		Assert.isFalse(Reflect.hasField(variables, "b"));
+		Assert.equals("4", Reflect.field(variables, "c"));
+		variables.decode("a=5&a=6");
+		Assert.equals("a=5&a=6", variables.toString());
+		variables.decode("a=7&a=8");
+		Assert.equals("a=7&a=8", variables.toString());
+		variables.decode("");
+		Assert.isFalse(Reflect.hasField(variables, "a"));
+		#else
+		// What is there already stays
 		Assert.same(["1", "3"], Reflect.field(variables, "a"));
 		Assert.equals("2", Reflect.field(variables, "b"));
 		Assert.equals("4", Reflect.field(variables, "c"));
@@ -63,6 +76,7 @@ class URLVariablesTest extends Test
 		var pair:Array<Dynamic> = Reflect.field(variables, "b");
 		Assert.isTrue(pair.length == 2 && pair[0] == 5 && pair[1] == "6");
 		Assert.equals("7", Reflect.field(variables, "c"));
+		#end
 	}
 
 	#if !flash
@@ -77,7 +91,7 @@ class URLVariablesTest extends Test
 			var variables = new URLVariables(name + "=a");
 			Assert.equals("a", Reflect.field(variables, name));
 			Assert.equals(name + "=a", variables.toString());
-			variables.decode(name + "=b");
+			variables.decode(name + "=a&" + name + "=b");
 			Assert.same(["a", "b"], Reflect.field(variables, name));
 			Assert.equals(name + "=a&" + name + "=b", variables.toString());
 		}
@@ -90,10 +104,11 @@ class URLVariablesTest extends Test
 		#if cpp
 		// Flash throws an error
 		variables.decode(null);
+		Assert.isFalse(Reflect.hasField(variables, "a"));
 		#else
 		Assert.raises(function() variables.decode(null), TypeError);
-		#end
 		Assert.equals("1", Reflect.field(variables, "a"));
+		#end
 	}
 
 	public function test_decode_escapes()

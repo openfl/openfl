@@ -44,8 +44,9 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 
 	/**
 		Converts the variable string to properties of the specified URLVariables
-		object. A variable that the object has already gets an array of its values,
-		and so does one that the string has more than once.
+		object. The variables that the object had before are deleted first, where
+		Flash adds to them. A variable that the string has more than once gets an
+		array of its values.
 
 		This method is used internally by the URLVariables events. Most users
 		do not need to call this method directly.
@@ -56,15 +57,22 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 	**/
 	public function decode(source:String):Void
 	{
+		#if !cpp
 		if (source == null)
 		{
-			#if cpp
-			// It has always been taken for no text there
-			return;
-			#else
 			throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
-			#end
 		}
+		#end
+
+		for (field in Reflect.fields(this))
+		{
+			Reflect.deleteField(this, field);
+		}
+
+		#if cpp
+		// It has always been taken for no text there
+		if (source == null) return;
+		#end
 
 		for (pair in source.split("&"))
 		{

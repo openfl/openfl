@@ -264,7 +264,6 @@ Changelog
 - Changed `renderMode` on `NativeWindowInitOptions` to default to `AUTO` instead of `null`, like AIR.
 - Changed `MouseEvent`, `KeyboardEvent`, and `TouchEvent` constructors in the Flash externs to omit parameters that are available in AIR only.
 - Changed `AudioOutputChangeEvent`, `MediaEvent`, `ShaderEvent`, `CameraRoll`, `CameraRollBrowseOptions`, `CameraUI`, `MediaPromise`, `InterfaceAddress`, `NetworkInfo`, `NetworkInterface`, and `Geolocation` to no longer be final, like Flash.
-- Changed `decode()` on `URLVariables` to add to the variables that the object has, like Flash. Use a new `URLVariables` for each answer to start without them.
 - Changed `appendChild()` on `XMLNode` to leave a node where it is when the caller is its parent already, like Flash. This includes nodes that an `XMLDocument` held before `parseXML()` was called again. Call `removeNode()` first to append one of them.
 - Changed the error that `new Timer()` throws for a negative `delay` to a `RangeError`, like Flash.
 
