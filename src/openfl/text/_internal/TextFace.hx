@@ -8,10 +8,9 @@ import lime.system.System;
 import lime.text.Font as LimeFont;
 #end
 #if (lime_cffi && !macro)
-import lime.text.harfbuzz.HBFTFont;
-#if (lime < "8.4.0")
 import lime._internal.backend.native.NativeCFFI;
-#end
+import lime.text.harfbuzz.HBBlob;
+import lime.text.harfbuzz.HBFTFont;
 #end
 #if lime_cairo
 import lime.graphics.cairo.CairoFontFace;
@@ -485,6 +484,22 @@ class TextFace
 					if (resource != null) bytes = haxe.Resource.getBytes(resource);
 				}
 				if (bytes != null) read = function(position, length) return bytes.sub(position, length);
+				#if (lime >= "8.4.0")
+				// A font that was made from bytes. Before Lime 8.4 the face of an HBFont was freed twice
+				else if (font.src != null)
+				{
+					var blob:HBBlob = NativeCFFI.lime_hb_face_reference_blob(new HBFTFont(font).face);
+					var size = blob.length;
+					read = function(position, length)
+					{
+						if (position < 0 || length < 0 || position > size - length) throw "The font ends before its table";
+						var part = Bytes.alloc(length);
+						return NativeCFFI.lime_bytes_from_data_pointer(blob.data + position, length, part);
+					};
+					// This also keeps it from being collected until then
+					close = function() blob = null;
+				}
+				#end
 			}
 			if (read != null) __parseTables(read);
 		}
