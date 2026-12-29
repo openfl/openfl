@@ -216,6 +216,9 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 	@:noCompletion private var __endian:Endian;
 	@:noCompletion private var __host:String;
 	@:noCompletion private var __input:ByteArray;
+	#if sys
+	@:noCompletion private var __isUnknownHost:Bool = false;
+	#end
 	@:noCompletion private var __output:ByteArray;
 	@:noCompletion private var __port:Int;
 	@:noCompletion private var __socket:#if sys SysSocket #else Dynamic #end;
@@ -399,9 +402,9 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		}
 		catch (e:Dynamic)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, "Invalid host"));
-			return;
+			// The next frame says it, when a program has its listeners
 		}
+		__isUnknownHost = h == null;
 
 		__timestamp = Sys.time();
 		#end
@@ -440,14 +443,14 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		}
 		catch (e:Dynamic)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, "Connection failed"));
+			__dispatchIOError();
 			return;
 		}
 
 		try
 		{
 			__socket.setBlocking(false);
-			__socket.connect(h, port);
+			if (!__isUnknownHost) __socket.connect(h, port);
 			__socket.setFastSend(true);
 		}
 		catch (e:Dynamic) {}
@@ -1038,6 +1041,12 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		Lib.current.removeEventListener(Event.ENTER_FRAME, this_onEnterFrame);
 	}
 
+	// Flash gives no other reason
+	@:noCompletion private function __dispatchIOError():Void
+	{
+		dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2031: Socket Error. URL: " + __host, 2031));
+	}
+
 	// Event Handlers
 	@:noCompletion private function socket_onClose(_):Void
 	{
@@ -1057,20 +1066,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 
 	@:noCompletion private function socket_onError(e):Void
 	{
-		// TODO: should this be an IOErrorEvent instead of an Event?
-		// if not, then we should add a comment explaining why
-		#if openfl_pool_events
-		var ioErrorEvent = Event.__pool.get();
-		ioErrorEvent.type = IOErrorEvent.IO_ERROR;
-		#else
-		var ioErrorEvent = new Event(IOErrorEvent.IO_ERROR);
-		#end
-
-		dispatchEvent(ioErrorEvent);
-
-		#if openfl_pool_events
-		Event.__pool.release(ioErrorEvent);
-		#end
+		__dispatchIOError();
 	}
 
 	@:noCompletion private function socket_onMessage(msg:Dynamic):Void
@@ -1153,7 +1149,11 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		var doConnect = false;
 		var doClose = false;
 
-		if (!connected)
+		if (!connected && __isUnknownHost)
+		{
+			doClose = true;
+		}
+		else if (!connected)
 		{
 			try
 			{
@@ -1280,7 +1280,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		{
 			__cleanSocket();
 
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, "Connection failed"));
+			__dispatchIOError();
 		}
 		else if (doConnect)
 		{
@@ -1337,7 +1337,7 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 			}
 			catch (e:IOError)
 			{
-				dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, e.message));
+				dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, e.message, e.errorID));
 			}
 		}
 		#end

@@ -3,6 +3,9 @@ package;
 import openfl.errors.Error;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
+#if (sys || air)
+import openfl.net.SecureSocket;
+#end
 import openfl.net.Socket;
 #if (sys || air)
 import openfl.net.ServerSocket;
@@ -199,7 +202,53 @@ class SocketTest extends Test
 	}
 	#end
 
+	#if (js && html5)
+	public function test_onError():Void
+	{
+		// what a browser calls when there is no connection
+		var log = [];
+		var socket = new Socket();
+		socket.__host = "localhost";
+		socket.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent) log.push(event.text + " " + event.errorID));
+		socket.socket_onError(null);
+		Assert.equals("Error #2031: Socket Error. URL: localhost 2031", log.join(", "));
+	}
+	#end
+
 	#if (sys || air)
+	/**
+		The text and the number are the same whatever the reason is. A host that is
+		not found is said after the call, so that a program that gives it to the
+		constructor hears of it too.
+	**/
+	@:timeout(30000)
+	public function test_connect_ioError(async:Async):Void
+	{
+		var server = new ServerSocket();
+		server.bind(0, "127.0.0.1");
+		var port = server.localPort;
+		server.close();
+
+		var hosts = ["no host", "no host", "127.0.0.1", "no host", "127.0.0.1"];
+		var sockets = [new Socket("no host", 80), new Socket(), new Socket(), new SecureSocket(), new SecureSocket()];
+		var log = [];
+		for (i in 0...hosts.length)
+		{
+			if (i > 0) sockets[i].connect(hosts[i], hosts[i] == "no host" ? 80 : port);
+			Assert.isFalse(sockets[i].connected);
+			Assert.equals(0, (sockets[i].bytesAvailable : Int));
+			sockets[i].addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent)
+			{
+				if (async.timedOut) return;
+				Assert.equals("[IOErrorEvent type=\"ioError\" bubbles=false cancelable=false eventPhase=2 text=\"Error #2031: Socket Error. URL: "
+					+ hosts[i] + "\" errorID=2031]", event.toString());
+				log.push(i);
+				if (log.length == hosts.length) async.done();
+			});
+		}
+		Assert.equals(0, log.length);
+	}
+
 	/**
 		Nothing listens at the port, which a system may say at once, after a
 		while or not at all: the socket gives up in any case.

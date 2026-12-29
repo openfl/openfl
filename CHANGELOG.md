@@ -247,6 +247,8 @@ Changelog
 - Fixed `FileListEvent` not being possible to make without `files`.
 - Fixed `load()` on `URLLoader`, `upload()` and `download()` on `FileReference`, and `sendToURL()` and `navigateToURL()` on `Lib` throwing an error of the target for a request that is `null`. They throw a `TypeError`, like Flash.
 - Fixed `upload()` on `FileReference` changing the request it is given, leaving out its headers, and sending a list in `URLVariables`, or variables given as a text, in another way than Flash.
+- Fixed `ioError` of `Socket` and `SecureSocket`: a host that is not found is said after `connect()`, so that the constructor can say it too, and the event has the text and the `errorID` that Flash gives (`2031`). On HTML5 it is an `IOErrorEvent` now, not an `Event`.
+- Fixed `SecureSocket` waiting for its `timeout` when a connection is refused.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
