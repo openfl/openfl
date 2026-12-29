@@ -124,7 +124,7 @@ class CanvasTextField
 			{
 				textField.__graphics.__canvas = null;
 				textField.__graphics.__context = null;
-				textField.__graphics.__bitmap = null;
+				textField.__graphics.__disposeBitmap();
 				textField.__graphics.__softwareDirty = false;
 				textField.__graphics.__dirty = false;
 				textField.__dirty = false;
@@ -429,11 +429,7 @@ class CanvasTextField
 				}
 				else if (graphics.__bitmap.width != graphics.__canvas.width || graphics.__bitmap.height != graphics.__canvas.height)
 				{
-					var texture = graphics.__bitmap.__texture;
-					if (texture != null)
-					{
-						texture.dispose();
-					}
+					graphics.__disposeBitmap();
 					graphics.__bitmap = BitmapData.fromCanvas(graphics.__canvas);
 				}
 				else

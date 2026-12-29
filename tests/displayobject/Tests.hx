@@ -27,6 +27,7 @@ class Tests
 		runner.addCase(new Plane3DTest());
 		runner.addCase(new ShapeTest());
 		runner.addCase(new SpriteTest());
+		runner.addCase(new TextureMemoryTest());
 		Report.create(runner);
 		runner.run();
 	}

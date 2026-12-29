@@ -2352,7 +2352,7 @@ class CanvasGraphics
 		{
 			graphics.__canvas = null;
 			graphics.__context = null;
-			graphics.__bitmap = null;
+			graphics.__disposeBitmap();
 		}
 		else
 		{
@@ -2697,11 +2697,7 @@ class CanvasGraphics
 			}
 			else if (graphics.__bitmap.width != graphics.__canvas.width || graphics.__bitmap.height != graphics.__canvas.height)
 			{
-				var texture = graphics.__bitmap.__texture;
-				if (texture != null)
-				{
-					texture.dispose();
-				}
+				graphics.__disposeBitmap();
 				graphics.__bitmap = BitmapData.fromCanvas(graphics.__canvas);
 			}
 			else

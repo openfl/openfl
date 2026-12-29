@@ -130,7 +130,7 @@ class CairoTextField
 			if (!renderable || needsUpscaling || width <= 0 || height <= 0)
 			{
 				graphics.__cairo = null;
-				graphics.__bitmap = null;
+				graphics.__disposeBitmap();
 				graphics.__visible = false;
 				cairo = null;
 			}
@@ -166,6 +166,7 @@ class CairoTextField
 			graphics.__visible = true;
 			graphics.__managed = true;
 
+			graphics.__disposeBitmap();
 			graphics.__bitmap = bitmap;
 
 			cairo = graphics.__cairo;
