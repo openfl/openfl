@@ -187,6 +187,7 @@ Changelog
 - Fixed `NaN` as the `rotation`, `scaleX`, `scaleY`, `width`, or `height` of `DisplayObject`, like Flash.
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
+- Fixed `Event.SOUND_COMPLETE` never being dispatched on native targets for a sound that is played from its end, or whose `position` is set to it.
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
 - Fixed `play()` on a `Sound` that is still loading. Only the last channel played, one that was stopped played all the same, and when the load failed each kept its place among the 32 sounds that can play at once.
 - Fixed `Loader` never dispatching `Event.INIT` and `HTTPStatusEvent.HTTP_STATUS`, `loadBytes()` never dispatching `ProgressEvent.PROGRESS`, and `bytesLoaded` and `bytesTotal` on `LoaderInfo` staying at `0`.
