@@ -1,8 +1,11 @@
 package;
 
+import openfl.display.Bitmap;
+import openfl.display.BitmapData;
 import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.filters.BlurFilter;
+import openfl.geom.Rectangle;
 import openfl.Lib;
 import utest.Assert;
 import utest.Test;
@@ -204,6 +207,33 @@ class DisplayObjectRenderTest extends Test
 		copy.x = 100;
 		root.addChild(copy);
 		check("copied", [[110, 20, 0x000000], [120, 20, 0x000000], [130, 20, 0x000000]]);
+	}
+
+	public function test_fillRectInMemoryAndTexture()
+	{
+		var stage = Lib.current.stage;
+		if (stage == null || stage.context3D == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		// A bitmap that was drawn into in hardware is filled in its texture and in its image, and in the same pixels
+		var context = stage.context3D;
+		var bitmapData = new BitmapData(6, 1, false, 0xFFFFFF);
+		context.setRenderToTexture(bitmapData.getTexture(context));
+		context.clear(1, 1, 1);
+		context.setRenderToBackBuffer();
+		bitmapData.fillRect(new Rectangle(0.6, 0, 1, 1), 0xFF0000);
+		bitmapData.fillRect(new Rectangle(3, 0, 1, 1), 0x0000FF);
+
+		var expected = [0xFFFFFF, 0xFF0000, 0xFFFFFF, 0x0000FF, 0xFFFFFF, 0xFFFFFF];
+		Assert.same(expected, [for (x in 0...6) bitmapData.getPixel(x, 0)]);
+
+		var bitmap = new Bitmap(bitmapData);
+		bitmap.scaleX = bitmap.scaleY = 10;
+		root.addChild(bitmap);
+		check("texture", [for (x in 0...6) [x * 10 + 5, 5, expected[x]]]);
 	}
 	#end
 }

@@ -4012,13 +4012,15 @@ class BitmapData implements IBitmapDrawable
 				#if !openfl_dpi_aware
 				if (context.__backBufferWantsBestResolution)
 				{
-					x = Math.floor(rect.x / context.__stage.window.scale);
-					y = Math.floor(rect.y / context.__stage.window.scale);
-					width = (rect.width > 0 ? Math.ceil(rect.right / context.__stage.window.scale) - x : 0);
-					height = (rect.height > 0 ? Math.ceil(rect.bottom / context.__stage.window.scale) - y : 0);
+					// The context multiplies it by the scale of the window and cuts the fraction, which may be just below 1
+					var scale = context.__stage.window.scale;
+					__fillRectRectangle.setTo((x + 0.01) / scale, (y + 0.01) / scale, (width + 0.01) / scale, (height + 0.01) / scale);
 				}
+				else
 				#end
-				__fillRectRectangle.setTo(x, y, width, height);
+				{
+					__fillRectRectangle.setTo(x, y, width, height);
+				}
 				context.setScissorRectangle(__fillRectRectangle);
 			}
 
