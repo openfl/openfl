@@ -35,7 +35,7 @@ class Build extends Script
 				System.removeDirectory("bin/swf");
 				hxml.cp("../../lib/flash-externs/src");
 				hxml.swf = "bin/swf/Test.swf";
-				hxml.swfVersion = "30";
+				hxml.swfVersion = "32";
 				hxml.define("air");
 				hxml.define("fdb");
 			default:
