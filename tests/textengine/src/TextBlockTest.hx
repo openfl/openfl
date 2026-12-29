@@ -4,6 +4,7 @@ import openfl.errors.ArgumentError;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
+import openfl.text.engine.BreakOpportunity;
 import openfl.text.engine.ElementFormat;
 import openfl.text.engine.FontDescription;
 import openfl.text.engine.GraphicElement;
@@ -283,6 +284,41 @@ class TextBlockTest extends EngineTest
 			var line = new TextBlock(element).createTextLine(null, 40);
 			Assert.equals(5, line.rawTextLength, letter);
 			Assert.isTrue(Math.abs(line.textWidth - letters[letter]) < 0.05, letter + " " + line.textWidth);
+		}
+	}
+
+	public function test_softHyphen_atTheStartOfALine()
+	{
+		if (!isWindows())
+		{
+			Assert.pass();
+			return;
+		}
+		// the letters of each line and how wide they are, by the text with BreakOpportunity.ALL and the text after it
+		var cases = [
+			"abc_|_defghi" => "1:8 1:8 1:7 1:0 4:20 3:19",
+			"abc|defghi" => "1:8 1:8 1:7 3:20 3:19",
+			"|_defghi" => "4:20 3:19",
+			"|__defghi" => "2:5 3:20 3:19",
+			"|aaa _defghi" => "2:16 2:8 4:20 3:19"
+		];
+		for (key in cases.keys())
+		{
+			var parts = key.split("_").join("\u00AD").split("|"), elements:Array<openfl.text.engine.ContentElement> = [];
+			for (i in 0...2)
+			{
+				var format = new ElementFormat(new FontDescription("Arial"), 14);
+				format.breakOpportunity = i == 0 ? BreakOpportunity.ALL : BreakOpportunity.AUTO;
+				elements.push(new TextElement(parts[i], format));
+			}
+			var block = new TextBlock(new GroupElement(list(elements)));
+			var lines = [], line = block.createTextLine(null, 20);
+			while (line != null)
+			{
+				lines.push(line.rawTextLength + ":" + Math.round(line.textWidth));
+				line = block.createTextLine(line, 20);
+			}
+			Assert.equals(cases[key], lines.join(" "), key);
 		}
 	}
 

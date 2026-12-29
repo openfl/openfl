@@ -89,6 +89,8 @@ class TextComposer
 		{
 			case TextStyle.BREAK_NONE: false;
 			case TextStyle.BREAK_AUTO if (field): TextBreaks.canBreakFieldBefore(__paragraph.units, __paragraph.atomBegins[atom + 1]);
+			// as at the start of the text a soft hyphen is nothing to break after where the line starts
+			case TextStyle.BREAK_AUTO if (atom == __first && __paragraph.atomKinds[atom] == TextParagraph.SOFT_HYPHEN): false;
 			case TextStyle.BREAK_AUTO: TextBreaks.canBreakBefore(__paragraph.units, __paragraph.atomBegins[atom + 1]);
 			// what does not show stays with the letter before it
 			case TextStyle.BREAK_ANY: !__paragraph.atomJoins[atom + 1];
@@ -392,7 +394,7 @@ class TextComposer
 		while (next < paragraph.atomCount && paragraph.isInvisibleAtom(next)) next++;
 		while (paragraph.atomJoins[atom] && paragraph.atomKinds[atom] == TextParagraph.TEXT) atom--;
 		if (paragraph.atomKinds[atom] != TextParagraph.SOFT_HYPHEN) return -1;
-		while (atom > 0 && paragraph.atomKinds[atom - 1] == TextParagraph.SOFT_HYPHEN) atom--;
+		while (atom > __first && paragraph.atomKinds[atom - 1] == TextParagraph.SOFT_HYPHEN) atom--;
 		if (atom == 0) return 0;
 		var units = paragraph.units.slice(paragraph.atomBegins[atom - 1], paragraph.atomBegins[atom]);
 		var end = units.length;
