@@ -1316,6 +1316,19 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		super.addEventListener(type, listener, useCapture, priority, useWeakReference);
 	}
 
+	public override function willTrigger(type:String):Bool
+	{
+		var object:DisplayObject = this;
+
+		while (object != null)
+		{
+			if (object.hasEventListener(type)) return true;
+			object = object.parent;
+		}
+
+		return false;
+	}
+
 	public override function dispatchEvent(event:Event):Bool
 	{
 		if (event.__dispatching)

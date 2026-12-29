@@ -4,6 +4,7 @@ import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BlendMode;
 import openfl.display.Sprite;
+import openfl.events.Event;
 import openfl.filters.BitmapFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
@@ -1137,6 +1138,47 @@ class DisplayObjectTest extends Test
 
 		sprite.scaleX = 0.0;
 		Assert.equals(0.0, sprite.width);
+	}
+
+	public function test_willTrigger()
+	{
+		var a = new Sprite(), b = new Sprite(), c = new Sprite();
+		a.addChild(b);
+		b.addChild(c);
+		Assert.isFalse(c.willTrigger("x"));
+
+		// A listener of a parent counts, for any phase and whether the event goes there or not
+		for (type in ["x", "enterFrame"])
+		{
+			for (useCapture in [false, true])
+			{
+				var listener = function(event:Event) {};
+				a.addEventListener(type, listener, useCapture);
+				Assert.isTrue(a.willTrigger(type));
+				Assert.isTrue(b.willTrigger(type));
+				Assert.isTrue(c.willTrigger(type));
+				Assert.isFalse(c.hasEventListener(type));
+				Assert.isFalse(c.willTrigger("y"));
+				a.removeEventListener(type, listener, useCapture);
+				Assert.isFalse(c.willTrigger(type));
+			}
+		}
+
+		c.addEventListener("x", function(event:Event) {});
+		Assert.isTrue(c.willTrigger("x"));
+		Assert.isFalse(b.willTrigger("x"));
+		a.addEventListener("y", function(event:Event) {});
+		a.removeChild(b);
+		Assert.isFalse(c.willTrigger("y"));
+
+		// The stage is the last one, where there is one
+		if (Lib.current.stage == null) return;
+		var listener = function(event:Event) {};
+		Lib.current.addChild(b);
+		Lib.current.stage.addEventListener("z", listener);
+		Assert.isTrue(c.willTrigger("z"));
+		Lib.current.stage.removeEventListener("z", listener);
+		Lib.current.removeChild(b);
 	}
 
 	public function test_x()

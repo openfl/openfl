@@ -236,6 +236,7 @@ Changelog
 - Fixed `readBytes()`, `writeBytes()`, `writeUTF()`, and `writeUTFBytes()` on `ByteArray` throwing errors of Haxe or of the target instead of `RangeError`, `MemoryError`, and `TypeError`.
 - Fixed the byte order mark at the start of a text not being left out by `readUTF()`, `readUTFBytes()`, and `toString()` on `ByteArray`, and by `URLLoader`.
 - Fixed `Timer` not running any more when its last `TIMER` event is dispatched, so that a listener could not raise `repeatCount` or start it again.
+- Fixed `willTrigger()` of a `DisplayObject` not asking its parents.
 - Fixed `idleTimeout` on `URLRequest` not being `0` by default. The default time limit is still used until it is set.
 - Fixed `isAccessible()` on `Keyboard` returning `false`.
 - Fixed `dispatchEvent()` keeping what listeners stopped or prevented when an event is dispatched a second time.
