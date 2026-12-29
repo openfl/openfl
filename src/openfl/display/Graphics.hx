@@ -99,6 +99,9 @@ import js.html.CanvasRenderingContext2D;
 	// bitmap was rasterized so
 	@:noCompletion private var __renderIn3D:Bool;
 	@:noCompletion private var __bitmapIn3D:Bool;
+	// Where in the pixels of `__bitmap` the shape starts, which may be between two of them
+	@:noCompletion private var __bitmapX:Float;
+	@:noCompletion private var __bitmapY:Float;
 	@:noCompletion private var __renderScale3D:Matrix;
 	@:noCompletion private var __renderTransform:Matrix;
 	@:noCompletion private var __shaderBufferPool:ObjectPool<ShaderBuffer>;
@@ -170,6 +173,8 @@ import js.html.CanvasRenderingContext2D;
 
 		__bitmapScaleX = 1;
 		__bitmapScaleY = 1;
+		__bitmapX = 0;
+		__bitmapY = 0;
 
 		#if (js && html5)
 		moveTo(0, 0);
@@ -2356,7 +2361,22 @@ import js.html.CanvasRenderingContext2D;
 		}
 	}
 
-	@:noCompletion private function __update(displayMatrix:Matrix, pixelRatio:Float):Void
+	// Where a program's `draw()` puts what is at `place`. As in Flash the translation of its matrix and the place within what
+	// is drawn go to quarters of a pixel each, and text to whole pixels.
+	@:noCompletion private static function __getPlaceInDraw(place:Float, translation:Float, isText:Bool):Float
+	{
+		var quarters = translation * 4;
+		quarters = quarters < 0 ? Math.fceil(quarters - 0.001) : Math.ffloor(quarters + 0.001);
+
+		if (!isText) return (quarters + Math.fround((place - translation) * 4)) / 4;
+
+		// from the middle between two pixels to the even one
+		var whole = Math.fround(quarters / 4);
+		if (whole * 4 - quarters == 2 && whole % 2 != 0) whole--;
+		return whole + Math.fround(place - translation);
+	}
+
+	@:noCompletion private function __update(displayMatrix:Matrix, pixelRatio:Float, inDraw:Bool = false):Void
 	{
 		if (__bounds == null || __bounds.width <= 0 || __bounds.height <= 0)
 		{
@@ -2530,9 +2550,23 @@ import js.html.CanvasRenderingContext2D;
 		// round the world position for crisp graphics rendering
 		if (displayMatrix != null && displayMatrix.a * displayMatrix.d - displayMatrix.b * displayMatrix.c != 0)
 		{
+			var screenX = displayMatrix.__transformX(tx, ty);
+			var screenY = displayMatrix.__transformY(tx, ty);
+
+			if (inDraw)
+			{
+				var isText = __owner.__drawableType == TEXT_FIELD;
+				var placeX = displayMatrix.__transformX(parentTransform.tx, parentTransform.ty);
+				var placeY = displayMatrix.__transformY(parentTransform.tx, parentTransform.ty);
+				screenX += __getPlaceInDraw(placeX, displayMatrix.tx, isText) - placeX;
+				screenY += __getPlaceInDraw(placeY, displayMatrix.ty, isText) - placeY;
+				tx = displayMatrix.__transformInverseX(screenX, screenY);
+				ty = displayMatrix.__transformInverseY(screenX, screenY);
+			}
+
 			// to the nearest pixel of what is drawn into, which may have more of them than the stage or fewer
-			var screenX = Math.fround(displayMatrix.__transformX(tx, ty));
-			var screenY = Math.fround(displayMatrix.__transformY(tx, ty));
+			screenX = Math.fround(screenX);
+			screenY = Math.fround(screenY);
 			__worldTransform.tx = displayMatrix.__transformInverseX(screenX, screenY);
 			__worldTransform.ty = displayMatrix.__transformInverseY(screenX, screenY);
 		}
@@ -2568,10 +2602,6 @@ import js.html.CanvasRenderingContext2D;
 		}
 		#end
 
-		if (__screenTransform == null) __screenTransform = new Matrix();
-		__screenTransform.copyFrom(__worldTransform);
-		if (displayMatrix != null) __screenTransform.concat(displayMatrix);
-
 		// Calculate the size to contain the graphics and an extra subpixel
 		// We used to add tx and ty from __renderTransform instead of 1.0
 		// but it improves performance if we keep the size consistent when the
@@ -2589,6 +2619,39 @@ import js.html.CanvasRenderingContext2D;
 
 		__width = newWidth;
 		__height = newHeight;
+
+		var offsetX = __renderTransform.tx - __bitmapX;
+		var offsetY = __renderTransform.ty - __bitmapY;
+
+		// Only a shape that has moved by a part of a pixel since its bitmap was drawn
+		if (!__softwareDirty && (Math.abs(offsetX) > 0.01 || Math.abs(offsetY) > 0.01))
+		{
+			if (Math.abs(__renderTransform.tx - Math.fround(__renderTransform.tx)) <= 0.01
+				&& Math.abs(__renderTransform.ty - Math.fround(__renderTransform.ty)) <= 0.01)
+			{
+				// on whole pixels now, where its edges are to be sharp
+				__softwareDirty = true;
+			}
+			else if (inDraw && __strokeReach == 0)
+			{
+				// To draw it again for each place would be slow. Its lines stay on whole pixels, but the edges of fills can go
+				// between them.
+				__worldTransform.tx += offsetX * __worldTransform.a + offsetY * __worldTransform.c;
+				__worldTransform.ty += offsetX * __worldTransform.b + offsetY * __worldTransform.d;
+				__renderTransform.tx = __bitmapX;
+				__renderTransform.ty = __bitmapY;
+			}
+		}
+
+		if (__softwareDirty)
+		{
+			__bitmapX = __renderTransform.tx;
+			__bitmapY = __renderTransform.ty;
+		}
+
+		if (__screenTransform == null) __screenTransform = new Matrix();
+		__screenTransform.copyFrom(__worldTransform);
+		if (displayMatrix != null) __screenTransform.concat(displayMatrix);
 	}
 
 	@:noCompletion private function __updateStrokeAxes(parentTransform:Matrix, displayMatrix:Matrix):Void

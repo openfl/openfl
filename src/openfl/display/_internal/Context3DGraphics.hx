@@ -784,6 +784,7 @@ class Context3DGraphics
 			// }
 
 			renderer.__softwareRenderer.__pixelRatio = renderer.__pixelRatio;
+			renderer.__softwareRenderer.__inDraw = renderer.__inDraw;
 
 			var cacheTransform = renderer.__softwareRenderer.__worldTransform;
 

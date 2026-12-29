@@ -55,6 +55,8 @@ class DisplayObjectRenderer extends EventDispatcher
 	@:noCompletion private var __overrideBlendMode:BlendMode;
 	@:noCompletion private var __cacheBitmapScaledMatrix:Matrix;
 	@:noCompletion private var __cacheBitmapsAtDrawScale:Bool;
+	// Whether this draws the source of `draw()` into a BitmapData
+	@:noCompletion private var __inDraw:Bool;
 	@:noCompletion private var __pixelRatio:Float;
 	@:noCompletion private var __roundPixels:Bool;
 	@:noCompletion private var __stage:Stage;
@@ -71,6 +73,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 		__allowSmoothing = true;
 		__cacheBitmapsAtDrawScale = false;
+		__inDraw = false;
 		__pixelRatio = 1;
 		__tempColorTransform = new ColorTransform();
 		__worldAlpha = 1;

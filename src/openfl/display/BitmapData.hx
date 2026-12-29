@@ -1126,6 +1126,7 @@ class BitmapData implements IBitmapDrawable
 			renderer.__pixelRatio = #if openfl_disable_hdpi 1 #else context3D.__stage.window.scale #end;
 			renderer.__overrideBlendMode = blendMode;
 			renderer.__cacheBitmapsAtDrawScale = true;
+			renderer.__inDraw = true;
 
 			renderer.__worldTransform = transform;
 
@@ -1165,6 +1166,7 @@ class BitmapData implements IBitmapDrawable
 			renderer.__allowSmoothing = smoothing;
 			renderer.__overrideBlendMode = blendMode;
 			renderer.__cacheBitmapsAtDrawScale = true;
+			renderer.__inDraw = true;
 
 			renderer.__worldTransform = transform;
 
