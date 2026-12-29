@@ -1,5 +1,6 @@
 package;
 
+import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.CapsStyle;
 import openfl.display.DisplayObject;
@@ -21,6 +22,8 @@ import openfl.filters.GlowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
+import openfl.text.TextField;
+import openfl.text.TextFormat;
 import openfl.Vector;
 import utest.Assert;
 import utest.Test;
@@ -783,5 +786,158 @@ class GraphicsDrawTest extends Test
 		var button = new SimpleButton(getShape([right]));
 		button.filters = [right];
 		check("40 40 80 60", button);
+	}
+
+	// The blue of a row, from the left
+	private function assertRow(name:String, expected:Array<Int>, bitmapData:BitmapData, y:Int = 6):Void
+	{
+		for (x in 0...expected.length)
+		{
+			var actual = bitmapData.getPixel(x, y) & 0xFF;
+			Assert.isTrue(Math.abs(expected[x] - actual) <= 2,
+				name + ", x " + x + ": 0x" + StringTools.hex(actual, 2) + " for 0x" + StringTools.hex(expected[x], 2));
+		}
+	}
+
+	private function drawAt(source:DisplayObject, x:Float, scaleX:Float = 1):BitmapData
+	{
+		var bitmapData = new BitmapData(16, 16, false, 0xFFFFFF);
+		bitmapData.draw(source, new Matrix(scaleX, 0, 0, 1, x, 0));
+		return bitmapData;
+	}
+
+	public function test_drawBetweenPixels()
+	{
+		function getShape():Shape
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0);
+			shape.graphics.drawRect(2, 2, 3, 10);
+			return shape;
+		}
+
+		// the matrix is cut to quarters
+		for (x in [0, 0.2, -0.2]) assertRow("at " + x, [255, 255, 0, 0, 0, 255], drawAt(getShape(), x));
+		for (x in [0.25, 0.4, 0.49]) assertRow("at " + x, [255, 255, 0x40, 0, 0, 0xC0], drawAt(getShape(), x));
+		for (x in [0.5, 0.6, 0.74]) assertRow("at " + x, [255, 255, 0x80, 0, 0, 0x80], drawAt(getShape(), x));
+		for (x in [0.75, 0.99]) assertRow("at " + x, [255, 255, 0xC0, 0, 0, 0x40], drawAt(getShape(), x));
+		assertRow("at -0.3", [255, 0xC0, 0, 0, 0x40, 255], drawAt(getShape(), -0.3));
+
+		// and the place of a child goes to the nearest
+		function getSprite(x:Float):Sprite
+		{
+			var sprite = new Sprite();
+			var child = getShape();
+			child.x = x;
+			sprite.addChild(child);
+			return sprite;
+		}
+
+		assertRow("child at 0.2", [255, 255, 0x40, 0, 0, 0xC0], drawAt(getSprite(0.2), 0));
+		assertRow("child at 0.2 and 0.3", [255, 255, 0x80, 0, 0, 0x80], drawAt(getSprite(0.2), 0.3));
+		assertRow("child at 0.9", [255, 255, 255, 0, 0, 0, 255], drawAt(getSprite(0.9), 0));
+	}
+
+	public function test_drawAgainBetweenPixels()
+	{
+		function check(name:String, first:Float, second:Float, scaleX:Float, expected:Array<Int>)
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0);
+			shape.graphics.drawRect(2, 2, 3, 10);
+			drawAt(shape, first, scaleX);
+			assertRow(name, expected, drawAt(shape, second, scaleX));
+		}
+
+		check("0.5, then 0", 0.5, 0, 1, [255, 255, 0, 0, 0, 255, 255]);
+		check("0.5, then 1", 0.5, 1, 1, [255, 255, 255, 0, 0, 0, 255]);
+		check("0, then 0.5", 0, 0.5, 1, [255, 255, 0x80, 0, 0, 0x80, 255]);
+		check("0, then 0.25", 0, 0.25, 1, [255, 255, 0x40, 0, 0, 0xC0, 255]);
+		check("0.5 twice", 0.5, 0.5, 1, [255, 255, 0x80, 0, 0, 0x80, 255]);
+		check("scaled, 0.5, then 0", 0.5, 0, 2, [255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255]);
+	}
+
+	public function test_drawTextOnWholePixels()
+	{
+		var textField = new TextField();
+		textField.defaultTextFormat = new TextFormat("_sans", 12, 0);
+		textField.width = 12;
+		textField.height = 16;
+		textField.background = true;
+		textField.backgroundColor = 0;
+
+		function check(x:Float, expected:Int)
+		{
+			var row = [for (i in 0...16) i >= expected && i < expected + 12 ? 0 : 255];
+			assertRow("text at " + x, row, drawAt(textField, x));
+		}
+
+		check(1.25, 1);
+		check(1.75, 2);
+		// from the middle to the even one
+		check(1.5, 2);
+		check(2.5, 2);
+		check(3.5, 4);
+		check(1, 1);
+
+		var sprite = new Sprite();
+		sprite.addChild(textField);
+		textField.x = 2.5;
+		assertRow("text in a sprite", [255, 255, 255, 0, 0], drawAt(sprite, 0));
+	}
+
+	// Black, white, black and black again
+	private function getColumns():BitmapData
+	{
+		var bitmapData = new BitmapData(4, 10, false, 0);
+		bitmapData.fillRect(new Rectangle(1, 0, 1, 10), 0xFFFFFF);
+		return bitmapData;
+	}
+
+	public function test_drawBitmapOnWholePixels()
+	{
+		var bitmap = new Bitmap(getColumns());
+
+		for (smoothing in [false, true])
+		{
+			bitmap.smoothing = smoothing;
+			assertRow("at 3.25", [255, 255, 255, 0, 255, 0, 0, 255, 255], drawAt(bitmap, 3.25));
+			assertRow("at 3.5", [255, 255, 255, 255, 0, 255, 0, 0, 255], drawAt(bitmap, 3.5));
+			assertRow("at 4.5", [255, 255, 255, 255, 255, 0, 255, 0, 0, 255], drawAt(bitmap, 4.5));
+			assertRow("at 2.75", [255, 255, 255, 0, 255, 0, 0, 255, 255], drawAt(bitmap, 2.75));
+		}
+
+		// for a scaled one only where it is asked for
+		bitmap.smoothing = false;
+		bitmap.pixelSnapping = ALWAYS;
+		var bitmapData = drawAt(bitmap, 3.5, 2);
+		assertRow("always", [255, 255, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 255], bitmapData);
+	}
+
+	public function test_drawWithSmoothing()
+	{
+		var smooth = [255, 255, 255, 0, 0x3F, 0xBF, 0xBF, 0x3F, 0, 0, 0, 255];
+		var sharp = [255, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 255];
+
+		for (smoothing in [false, true])
+		{
+			for (parameter in [false, true])
+			{
+				var expected = smoothing ? smooth : sharp;
+				var name = "smoothing " + smoothing + ", draw() with " + parameter;
+				var matrix = new Matrix(2, 0, 0, 1, 3, 0);
+
+				var bitmapData = new BitmapData(16, 16, false, 0xFFFFFF);
+				bitmapData.draw(new Bitmap(getColumns(), AUTO, smoothing), matrix, null, null, null, parameter);
+				assertRow("Bitmap, " + name, expected, bitmapData);
+
+				var shape = new Shape();
+				shape.graphics.beginBitmapFill(getColumns(), null, true, smoothing);
+				shape.graphics.drawRect(0, 0, 4, 10);
+				bitmapData = new BitmapData(16, 16, false, 0xFFFFFF);
+				bitmapData.draw(shape, matrix, null, null, null, parameter);
+				assertRow("fill, " + name, expected, bitmapData);
+			}
+		}
 	}
 }

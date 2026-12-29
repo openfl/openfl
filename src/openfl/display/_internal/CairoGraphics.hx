@@ -2267,7 +2267,7 @@ class CairoGraphics
 		var pixelRatio = renderer.__pixelRatio;
 		#end
 
-		graphics.__update(renderer.__worldTransform, pixelRatio);
+		graphics.__update(renderer.__worldTransform, pixelRatio, renderer.__inDraw);
 
 		if (!graphics.__softwareDirty || graphics.__managed)
 		{

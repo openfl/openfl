@@ -108,7 +108,7 @@ class CanvasTextField
 			graphics.__softwareDirty = true;
 		}
 
-		graphics.__update(renderer.__worldTransform, pixelRatio);
+		graphics.__update(renderer.__worldTransform, pixelRatio, renderer.__inDraw);
 
 		if (textField.__dirty || graphics.__softwareDirty)
 		{

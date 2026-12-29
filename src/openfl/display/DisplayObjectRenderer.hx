@@ -61,6 +61,8 @@ class DisplayObjectRenderer extends EventDispatcher
 	@:noCompletion private var __containerBlendMode:BlendMode;
 	// What BitmapData.draw() was called with
 	@:noCompletion private var __drawnSource:IBitmapDrawable;
+	// Whether this draws the source of `draw()` into a BitmapData
+	@:noCompletion private var __inDraw:Bool;
 	@:noCompletion private var __pixelRatio:Float;
 	@:noCompletion private var __roundPixels:Bool;
 	@:noCompletion private var __stage:Stage;
@@ -77,6 +79,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 		__allowSmoothing = true;
 		__cacheBitmapsAtDrawScale = false;
+		__inDraw = false;
 		__pixelRatio = 1;
 		__tempColorTransform = new ColorTransform();
 		__worldAlpha = 1;
@@ -367,6 +370,20 @@ class DisplayObjectRenderer extends EventDispatcher
 
 		bitmap.__renderProjection = displayObject.__renderProjection;
 		bitmap.__renderProjectionBase = displayObject.__renderProjectionBase;
+	}
+
+	@:noCompletion private function __snapToPixels(matrix:Matrix, pixelSnapping:PixelSnapping):Void
+	{
+		if (pixelSnapping == ALWAYS
+			|| (pixelSnapping == AUTO
+				&& matrix.b == 0
+				&& matrix.c == 0
+				&& (matrix.a < 1.001 && matrix.a > 0.999)
+				&& (matrix.d < 1.001 && matrix.d > 0.999)))
+		{
+			matrix.tx = Math.round(matrix.tx);
+			matrix.ty = Math.round(matrix.ty);
+		}
 	}
 
 	/**
