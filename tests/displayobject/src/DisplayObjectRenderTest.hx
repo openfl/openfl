@@ -352,6 +352,35 @@ class DisplayObjectRenderTest extends Test
 		check("clipping layers", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF], [75, 75, 0xFFFFFF]]);
 	}
 
+	@:access(openfl.display.Stage)
+	public function test_stageRestsWithABitmapInAMask()
+	{
+		var stage = Lib.current.stage;
+		if (stage == null || stage.context3D == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		var content = box(0xFF0000, 0, 0, 100, 100);
+		var bitmap = new Bitmap(new BitmapData(30, 30, false, 0));
+		var mask = new Sprite();
+		mask.addChild(bitmap);
+		root.addChild(content);
+		root.addChild(mask);
+		content.mask = mask;
+		check("mask", [[15, 15, 0xFF0000], [45, 45, 0xFFFFFF]]);
+
+		// with nothing changed, the next frame has nothing to draw
+		check("next frame", [[15, 15, 0xFF0000], [45, 45, 0xFFFFFF]]);
+		stage.__enterFrame(16);
+		Assert.isFalse(stage.__renderDirty);
+
+		bitmap.bitmapData.setPixel(0, 0, 0xFFFFFF);
+		stage.__enterFrame(16);
+		Assert.isTrue(stage.__renderDirty);
+	}
+
 	@:access(openfl.display.Graphics)
 	public function test_joinedFills()
 	{

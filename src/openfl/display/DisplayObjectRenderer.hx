@@ -109,7 +109,22 @@ class DisplayObjectRenderer extends EventDispatcher
 	// Nothing draws the parts of a mask by themselves, and an object tells of a change only when it was clean
 	@:noCompletion private function __setMaskClean(object:DisplayObject):Void
 	{
-		if (object.__renderDirty)
+		var isChanged = object.__renderDirty;
+
+		if (object.__drawableType == BITMAP)
+		{
+			// else it says in each frame that its image is a new one
+			var bitmap:Bitmap = cast object;
+			if (bitmap.__bitmapData != null
+				&& bitmap.__bitmapData.image != null
+				&& bitmap.__imageVersion != bitmap.__bitmapData.image.version)
+			{
+				bitmap.__imageVersion = bitmap.__bitmapData.image.version;
+				isChanged = true;
+			}
+		}
+
+		if (isChanged)
 		{
 			object.__renderDirty = false;
 			// its own bitmap was not drawn with the changes
