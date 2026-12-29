@@ -166,7 +166,7 @@ class Bitmap extends DisplayObject
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
-		if (!hitObject.visible || __isMask || __bitmapData == null) return false;
+		if (hitObject.__isHiddenFromHitTest() || __isMask || __bitmapData == null) return false;
 		if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
 		__getRenderTransform();

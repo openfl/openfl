@@ -502,7 +502,7 @@ class Video extends DisplayObject
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
-		if (!hitObject.visible || __isMask) return false;
+		if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
 		if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
 		__getRenderTransform();

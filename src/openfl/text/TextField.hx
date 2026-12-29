@@ -2395,8 +2395,9 @@ class TextField extends InteractiveObject
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
-		if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled)) return false;
+		if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
 		if (mask != null && !mask.__hitTestMask(x, y)) return false;
+		if (__isClippedAt(x, y)) return false;
 
 		__getRenderTransform();
 		__updateLayout();
@@ -2408,7 +2409,7 @@ class TextField extends InteractiveObject
 
 		if (__textEngine.bounds.contains(px, py))
 		{
-			if (stack != null)
+			if (stack != null && (!interactiveOnly || mouseEnabled))
 			{
 				stack.push(hitObject);
 			}

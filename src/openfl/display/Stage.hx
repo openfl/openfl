@@ -1847,11 +1847,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (object.contains(overTarget))
 		{
-			var cacheMouseEnabled = object.mouseEnabled;
-			var cacheMouseChildren = object.mouseChildren;
-
-			object.mouseEnabled = false;
-			object.mouseChildren = false;
+			// What is dragged does not cover what is below it
+			var visible = object.__visible;
+			object.__visible = false;
 
 			var stack:Array<DisplayObject> = [];
 
@@ -1860,8 +1858,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 				dropTarget = stack[stack.length - 1];
 			}
 
-			object.mouseEnabled = cacheMouseEnabled;
-			object.mouseChildren = cacheMouseChildren;
+			object.__visible = visible;
 		}
 		else if (overTarget != this)
 		{

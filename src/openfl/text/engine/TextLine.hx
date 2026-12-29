@@ -522,19 +522,10 @@ import openfl.Vector;
 		}
 	}
 
-	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
-			hitObject:DisplayObject):Bool
+	@:noCompletion private override function __hitTestContent(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>):Bool
 	{
-		if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled && !mouseChildren)) return false;
-		if (mask != null && !mask.__hitTestMask(x, y)) return false;
-		if (__isClippedAt(x, y)) return false;
-
-		if (super.__hitTest(x, y, shapeFlag, stack, interactiveOnly, hitObject)) return stack == null || interactiveOnly;
-
 		// all of the box counts, also between the letters
-		if (!__isInBox(x, y)) return false;
-		if (stack != null && (!interactiveOnly || mouseEnabled)) stack.push(hitObject);
-		return true;
+		return __isInBox(x, y);
 	}
 
 	@:noCompletion private override function __hitTestMask(x:Float, y:Float):Bool

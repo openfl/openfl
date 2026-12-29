@@ -24,6 +24,7 @@ class Tests
 		runner.addCase(new MacroTest());
 		#end
 		runner.addCase(new MorphShapeTest());
+		runner.addCase(new MouseTargetTest());
 		runner.addCase(new PixelSnappingTest());
 		runner.addCase(new Plane3DTest());
 		runner.addCase(new ShapeTest());

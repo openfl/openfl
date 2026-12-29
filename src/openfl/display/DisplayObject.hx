@@ -2207,7 +2207,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	{
 		if (__graphics != null)
 		{
-			if (!hitObject.__visible || __isMask) return false;
+			if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
 			if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
 			if (__hitTestGraphics(x, y, shapeFlag, stack))
@@ -2222,6 +2222,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		}
 
 		return false;
+	}
+
+	@:noCompletion private inline function __isHiddenFromHitTest():Bool
+	{
+		return !visible;
 	}
 
 	// For hitTestPoint() without the shape: whether the box of where an object drawn in 3D draws `local`,
