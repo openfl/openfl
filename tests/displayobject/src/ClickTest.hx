@@ -1,21 +1,26 @@
 package;
 
 #if (!flash && lime)
+import lime.ui.KeyCode;
+import lime.ui.KeyModifier;
 import lime.ui.Touch;
 #end
 import openfl.Lib;
 import openfl.display.InteractiveObject;
+import openfl.display.MovieClip;
+import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.display.Stage;
 import openfl.events.Event;
+import openfl.events.KeyboardEvent;
 import openfl.events.MouseEvent;
 import utest.Assert;
 import utest.Test;
 
 /**
-	When a second click is a double click.
-	A test can't press a button in Flash. All that is expected here is what AIR 32 said to
-	the same objects on Windows, with the button pressed by the system.
+	When the mouse and the keyboard click an object, and when a second click is a double click.
+	A test can't press a button or a key in Flash. All that is expected here is what AIR 32 said to
+	the same objects on Windows, with the buttons and the keys pressed by the system.
 **/
 @:access(openfl.display.Stage)
 class ClickTest extends Test
@@ -49,6 +54,8 @@ class ClickTest extends Test
 		if (!isSupported()) return;
 
 		for (type in types()) stage.removeEventListener(type, stage_onEvent);
+		stage.focus = null;
+		stage.stageFocusRect = true;
 		Lib.current.removeChild(root);
 		forget();
 	}
@@ -170,9 +177,169 @@ class ClickTest extends Test
 		#end
 	}
 
+	// The Enter key
+
+	public function test_enterClicksAButton():Void
+	{
+		if (!isSupported()) return done();
+
+		var button = new SimpleButton(box("up"), box("over"), box("down"), box("hit"));
+		button.name = "button";
+		var clip = new MovieClip();
+		clip.name = "clip";
+		clip.buttonMode = true;
+		clip.enabled = false;
+		a.buttonMode = true;
+
+		for (object in ([a, button, clip] : Array<InteractiveObject>))
+		{
+			root.addChild(object);
+			focus(object);
+			var name = object.name;
+			press();
+			Assert.equals('keyDown $name, click $name', said());
+			release();
+			Assert.equals('keyUp $name', said());
+		}
+	}
+
+	public function test_enterThatIsHeldClicksAgain():Void
+	{
+		if (!isSupported()) return done();
+
+		a.buttonMode = true;
+		focus(a);
+		press();
+		press();
+		release();
+		Assert.equals("keyDown a, click a, keyDown a, click a, keyUp a", said());
+	}
+
+	public function test_enterWithoutAButton():Void
+	{
+		if (!isSupported()) return done();
+
+		focus(a);
+		press();
+		Assert.equals("keyDown a", said());
+
+		// Not the button that the focused object is in
+		var child = box("child");
+		a.buttonMode = true;
+		a.addChild(child);
+		focus(child);
+		press();
+		Assert.equals("keyDown child", said());
+
+		focus(null);
+		press();
+		Assert.equals("keyDown stage", said());
+	}
+
+	public function test_enterOnAButtonThatTakesNoMouse():Void
+	{
+		if (!isSupported()) return done();
+
+		a.buttonMode = true;
+		a.mouseEnabled = false;
+		focus(a);
+		press();
+		Assert.equals("keyDown a", said());
+
+		a.mouseEnabled = true;
+		a.visible = false;
+		focus(a);
+		press();
+		Assert.equals("keyDown a", said());
+
+		a.visible = true;
+		a.alpha = 0;
+		a.tabEnabled = false;
+		root.mouseChildren = false;
+		focus(a);
+		press();
+		Assert.equals("keyDown a, click a", said());
+	}
+
+	public function test_enterAndTheFocusRect():Void
+	{
+		if (!isSupported()) return done();
+
+		var button = new SimpleButton(box("up"), box("over"), box("down"), box("hit"));
+		button.name = "button";
+		root.addChild(button);
+		a.buttonMode = true;
+
+		focus(a);
+		for (value in [true, false])
+		{
+			a.focusRect = value;
+			press();
+			Assert.equals("keyDown a, click a", said());
+		}
+
+		focus(button);
+		button.focusRect = false;
+		press();
+		Assert.equals("keyDown button", said());
+
+		stage.stageFocusRect = false;
+		button.focusRect = null;
+		press();
+		Assert.equals("keyDown button", said());
+
+		focus(a);
+		a.focusRect = null;
+		press();
+		Assert.equals("keyDown a", said());
+	}
+
+	public function test_enterThatAListenerStops():Void
+	{
+		if (!isSupported()) return done();
+
+		var act:Event->Void = null;
+		var listener = function(event:Event) act(event);
+		a.buttonMode = true;
+		a.addEventListener(KeyboardEvent.KEY_DOWN, listener);
+		focus(a);
+
+		act = function(event) event.preventDefault();
+		press();
+		Assert.equals("keyDown a", said());
+
+		act = function(event) event.stopImmediatePropagation();
+		press();
+		Assert.equals("", said());
+
+		act = function(event) event.stopPropagation();
+		press();
+		Assert.equals("click a", said());
+	}
+
+	public function test_enterAfterAListenerMovedTheFocus():Void
+	{
+		if (!isSupported()) return done();
+
+		var b = box("b");
+		b.buttonMode = true;
+		root.addChild(b);
+		a.buttonMode = true;
+		a.addEventListener(KeyboardEvent.KEY_DOWN, function(_) stage.focus = b);
+		focus(a);
+		press();
+		Assert.equals("keyDown a, click b", said());
+
+		a.addEventListener(KeyboardEvent.KEY_DOWN, function(_) root.removeChild(a));
+		focus(a);
+		press();
+		// The listener above has moved the focus before
+		Assert.equals("keyDown a, click b", said());
+	}
+
 	private function types():Array<String>
 	{
-		return [MouseEvent.CLICK, MouseEvent.DOUBLE_CLICK];
+		return [MouseEvent.CLICK, MouseEvent.DOUBLE_CLICK, KeyboardEvent.KEY_DOWN, KeyboardEvent.KEY_UP];
 	}
 
 	private function stage_onEvent(event:Event):Void
@@ -194,6 +361,12 @@ class ClickTest extends Test
 		sprite.graphics.beginFill(0xFF0000);
 		sprite.graphics.drawRect(0, 0, 80, 60);
 		return sprite;
+	}
+
+	private function focus(object:InteractiveObject):Void
+	{
+		stage.focus = object;
+		log = [];
 	}
 
 	private function click(x:Int = X, y:Int = Y):Void
@@ -219,6 +392,20 @@ class ClickTest extends Test
 		if (!touchFirst) Touch.onEnd.dispatch(touch);
 	}
 	#end
+
+	private function press():Void
+	{
+		#if (!flash && lime)
+		stage.window.onKeyDown.dispatch(KeyCode.RETURN, KeyModifier.NONE);
+		#end
+	}
+
+	private function release():Void
+	{
+		#if (!flash && lime)
+		stage.window.onKeyUp.dispatch(KeyCode.RETURN, KeyModifier.NONE);
+		#end
+	}
 
 	// As if the last click had been a second ago
 	private function wait():Void

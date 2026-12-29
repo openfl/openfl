@@ -1961,6 +1961,59 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 	}
 
+	@:noCompletion private function __isClickedByEnter(object:InteractiveObject):Bool
+	{
+		if (object == null || !object.mouseEnabled || !object.visible) return false;
+
+		if ((object is SimpleButton))
+		{
+			return object.focusRect == null ? stageFocusRect : object.focusRect;
+		}
+
+		// With a focusRect of its own a Sprite is clicked, even when that is false
+		return (object is Sprite) && cast(object, Sprite).buttonMode && (object.focusRect != null || stageFocusRect);
+	}
+
+	@:noCompletion private function __dispatchKeyClick(object:InteractiveObject):Void
+	{
+		var stack = new Array<DisplayObject>();
+		object.__getInteractive(stack);
+		stack.reverse();
+
+		var localPoint = Point.__pool.get();
+		var targetPoint = Point.__pool.get();
+		targetPoint.x = __mouseX;
+		targetPoint.y = __mouseY;
+
+		#if openfl_pool_events
+		var event = MouseEvent.__pool.get();
+		event.type = MouseEvent.CLICK;
+		event.stageX = __mouseX;
+		event.stageY = __mouseY;
+		var local = object.__globalToLocal(targetPoint, localPoint);
+		event.localX = local.x;
+		event.localY = local.y;
+		event.target = object;
+		event.clickCount = 0;
+		#else
+		var event = MouseEvent.__create(MouseEvent.CLICK, 0, 0, __mouseX, __mouseY, object.__globalToLocal(targetPoint, localPoint), object);
+		#end
+
+		__dispatchStack(event, stack);
+
+		if (event.__updateAfterEventFlag)
+		{
+			__renderAfterEvent();
+		}
+
+		#if openfl_pool_events
+		MouseEvent.__pool.release(event);
+		#end
+
+		Point.__pool.release(targetPoint);
+		Point.__pool.release(localPoint);
+	}
+
 	#if lime
 	@:noCompletion private function __onKey(type:String, keyCode:KeyCode, modifier:KeyModifier):Void
 	{
@@ -1989,42 +2042,12 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			var keyCode = Keyboard.__convertKeyCode(keyCode);
 			var charCode = Keyboard.__getCharCode(keyCode, modifier.shiftKey, modifier.capsLock);
 
-			if (type == KeyboardEvent.KEY_UP && (keyCode == Keyboard.SPACE || keyCode == Keyboard.ENTER) && (__focus is Sprite))
+			if (type == KeyboardEvent.KEY_UP && keyCode == Keyboard.SPACE && (__focus is Sprite))
 			{
 				var sprite = cast(__focus, Sprite);
 				if (sprite.buttonMode && sprite.focusRect == true)
 				{
-					var localPoint = Point.__pool.get();
-					var targetPoint = Point.__pool.get();
-					targetPoint.x = __mouseX;
-					targetPoint.y = __mouseY;
-
-					#if openfl_pool_events
-					var clickEvent = MouseEvent.__pool.get();
-					clickEvent.type = MouseEvent.CLICK;
-					clickEvent.stageX = __mouseX;
-					clickEvent.stageY = __mouseY;
-					var local = sprite.__globalToLocal(targetPoint, localPoint);
-					clickEvent.localX = local.x;
-					clickEvent.localY = local.y;
-					clickEvent.target = sprite;
-					#else
-					var clickEvent = MouseEvent.__create(MouseEvent.CLICK, 0, 0, __mouseX, __mouseY, sprite.__globalToLocal(targetPoint, localPoint), sprite);
-					#end
-
-					__dispatchStack(clickEvent, stack);
-
-					if (clickEvent.__updateAfterEventFlag)
-					{
-						__renderAfterEvent();
-					}
-
-					#if openfl_pool_events
-					MouseEvent.__pool.release(clickEvent);
-					#end
-
-					Point.__pool.release(targetPoint);
-					Point.__pool.release(localPoint);
+					__dispatchKeyClick(sprite);
 				}
 			}
 
@@ -2053,6 +2076,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 				if (type == KeyboardEvent.KEY_DOWN && (__focus is TextField))
 				{
 					cast(__focus, TextField).__onStageKeyDown(keyCode, modifier);
+				}
+
+				if (type == KeyboardEvent.KEY_DOWN
+					&& (keyCode == Keyboard.ENTER || keyCode == Keyboard.NUMPAD_ENTER)
+					&& !event.__isCanceledNow
+					&& __isClickedByEnter(__focus))
+				{
+					__dispatchKeyClick(__focus);
 				}
 
 				if (type == KeyboardEvent.KEY_DOWN && keyCode == Keyboard.TAB)
