@@ -40,7 +40,8 @@ package openfl.desktop;
 		{
 			case "login": LOGIN;
 			case "notification": NOTIFICATION;
-			case "openURL": OPEN_URL;
+			// "openURL" is what it was before OpenFL 9.7
+			case "openUrl", "openURL": OPEN_URL;
 			case "standard": STANDARD;
 			default: null;
 		}
@@ -52,7 +53,7 @@ package openfl.desktop;
 		{
 			case InvokeEventReason.LOGIN: "login";
 			case InvokeEventReason.NOTIFICATION: "notification";
-			case InvokeEventReason.OPEN_URL: "openURL";
+			case InvokeEventReason.OPEN_URL: "openUrl";
 			case InvokeEventReason.STANDARD: "standard";
 			default: null;
 		}
@@ -63,7 +64,7 @@ package openfl.desktop;
 {
 	public var LOGIN = "login";
 	public var NOTIFICATION = "notification";
-	public var OPEN_URL = "openURL";
+	public var OPEN_URL = "openUrl";
 	public var STANDARD = "standard";
 }
 #end
