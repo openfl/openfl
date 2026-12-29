@@ -879,7 +879,9 @@ class SQLConnectionAsyncTest extends SQLTest
 			{
 				Assert.isTrue(connection.connected);
 				Assert.equals("open, error close SQLError 3115 -1 will not close [], close, open", log.join(", "));
-				async.done();
+				// one that stays open is given to the tests after this one
+				__once(SQLEvent.CLOSE, function() async.done());
+				connection.close();
 			}
 		];
 		connection.openAsync();
