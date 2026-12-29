@@ -5,6 +5,10 @@ import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
 import openfl.display.Graphics;
 import openfl.geom.ColorTransform;
+import openfl.geom.Point;
+#if (js && html5 && lime)
+import lime._internal.graphics.ImageCanvasUtil;
+#end
 
 /**
 	Draws a shape with the colors that its alpha and its color transform give.
@@ -30,6 +34,8 @@ import openfl.geom.ColorTransform;
 class GraphicsTint
 {
 	private static var reader:DrawCommandReader = new DrawCommandReader(null);
+	private static var bitmaps:Array<BitmapData> = [];
+	private static var copies:Array<BitmapData> = [];
 
 	/**
 		Whether the renderers that draw in software can do without a picture of the
@@ -144,7 +150,8 @@ class GraphicsTint
 	}
 
 	/**
-		The commands of a shape in the colors that they are to be drawn with.
+		The commands of a shape in the colors that they are to be drawn with. Once they are
+		drawn, `release()` frees the bitmaps that were made for them.
 	**/
 	public static function getCommands(graphics:Graphics):DrawCommandBuffer
 	{
@@ -189,6 +196,18 @@ class GraphicsTint
 		return tinted;
 	}
 
+	/**
+		Frees the bitmaps that were made for the commands.
+	**/
+	public static function release():Void
+	{
+		if (copies.length == 0) return;
+
+		for (copy in copies) copy.dispose();
+		bitmaps = [];
+		copies = [];
+	}
+
 	private static inline function getAlpha(alpha:Float, tint:ColorTransform):Float
 	{
 		return Math.max(0, Math.min(1, alpha * tint.alphaMultiplier + tint.alphaOffset / 255));
@@ -198,10 +217,48 @@ class GraphicsTint
 	{
 		if (bitmap == null || bitmap.width == 0 || bitmap.height == 0) return bitmap;
 
+		// One bitmap is often used for many fills, such as the parts of an atlas
+		var index = bitmaps.indexOf(bitmap);
+		if (index >= 0) return copies[index];
+
 		var copy = new BitmapData(bitmap.width, bitmap.height, true, 0);
-		copy.draw(bitmap, null, tint);
+		#if (js && html5 && lime)
+		if (isOnlyAlpha(tint))
+		{
+			// the browser does this without a look at each pixel
+			ImageCanvasUtil.convertToCanvas(bitmap.image);
+			ImageCanvasUtil.convertToCanvas(copy.image);
+			var context = @:privateAccess copy.image.buffer.__srcContext;
+			context.globalAlpha = tint.alphaMultiplier;
+			context.drawImage(bitmap.image.src, 0, 0);
+			context.globalAlpha = 1;
+		}
+		else
+		#end
+		{
+			copy.copyPixels(bitmap, bitmap.rect, new Point());
+			copy.colorTransform(copy.rect, tint);
+		}
+
+		bitmaps.push(bitmap);
+		copies.push(copy);
 		return copy;
 	}
+
+	#if (js && html5 && lime)
+	private static function isOnlyAlpha(tint:ColorTransform):Bool
+	{
+		return tint.alphaMultiplier >= 0
+			&& tint.alphaMultiplier <= 1
+			&& tint.redMultiplier == 1
+			&& tint.greenMultiplier == 1
+			&& tint.blueMultiplier == 1
+			&& tint.redOffset == 0
+			&& tint.greenOffset == 0
+			&& tint.blueOffset == 0
+			&& tint.alphaOffset == 0;
+	}
+	#end
 
 	private static function getColor(color:Int, tint:ColorTransform):Int
 	{
