@@ -525,6 +525,28 @@ private typedef NativeResultSet = Dynamic;
 	**/
 	private function __change(cursor:SQLCursor, text:SQLText, values:Array<SQLValue>, logsChanges:Bool):Void
 	{
+		if (!__isReadOnly)
+		{
+			__runChange(cursor, text, values, logsChanges);
+			return;
+		}
+		__explain(text);
+		if (__writesFile(__getChangeText(text, values))) throw SQLFailure.createPlain(3122);
+		__request("PRAGMA query_only = 0");
+		try
+		{
+			__runChange(cursor, text, values, logsChanges);
+		}
+		catch (e:Dynamic)
+		{
+			__request("PRAGMA query_only = 1");
+			throw e;
+		}
+		__request("PRAGMA query_only = 1");
+	}
+
+	private function __runChange(cursor:SQLCursor, text:SQLText, values:Array<SQLValue>, logsChanges:Bool):Void
+	{
 		var isSchemaChange = false;
 		switch (text.kind)
 		{
@@ -1044,6 +1066,22 @@ private typedef NativeResultSet = Dynamic;
 				+ " parameter name(s) found in parameters property but not in the SQL specified.", 1003, unknown);
 		}
 		return values;
+	}
+
+	/**
+		Whether a statement changes more than temporary tables, which are the
+		only ones that a connection for reading can change.
+	**/
+	private function __writesFile(sql:String):Bool
+	{
+		var results = __request("EXPLAIN " + sql);
+		var rows:Array<Dynamic> = [while (results.hasNext()) results.next()];
+		for (row in rows)
+		{
+			// the number of the database, where 1 is "temp", and whether it is written to
+			if (row.opcode == "Transaction" && row.p2 != 0 && row.p1 != 1) return true;
+		}
+		return false;
 	}
 
 	/**
