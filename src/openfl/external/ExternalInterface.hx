@@ -240,14 +240,15 @@ import openfl.utils._internal.Lib;
 	{
 		#if (js && html5)
 		var text = StringTools.trim(functionName);
+		var fn:Dynamic = null;
 
-		if ((StringTools.startsWith(text, "(") && StringTools.endsWith(text, ")")) || ~/^function\b/.match(text))
+		if (~/^function[\s(]/.match(text))
 		{
 			// The text of a function. Without the brackets it would be a statement, and a comment at its end takes the rest
-			// of the line.
-			functionName = "(" + text + "\n)";
+			// of the line. Where more stands behind the function it can't be read like that, and is taken as it is below.
+			fn = __evaluate("(" + text + "\n)");
 		}
-		else
+		else if (!StringTools.startsWith(text, "(") || !StringTools.endsWith(text, ")"))
 		{
 			var thisArg = functionName.split(".").slice(0, -1).join(".");
 			if (thisArg.length > 0)
@@ -258,15 +259,7 @@ import openfl.utils._internal.Lib;
 
 		// Flash does not throw an error or attempt to execute
 		// if the function does not exist.
-		var fn:Dynamic;
-		try
-		{
-			fn = js.Lib.eval(functionName);
-		}
-		catch (e:Dynamic)
-		{
-			return null;
-		}
+		if (fn == null) fn = __evaluate(functionName);
 
 		if (Type.typeof(fn) != Type.ValueType.TFunction)
 		{
@@ -285,6 +278,21 @@ import openfl.utils._internal.Lib;
 		return null;
 		#end
 	}
+
+	#if (js && html5)
+	// Apart from call(), as a text finds the variables around it before those of the page
+	@:noCompletion private static function __evaluate(functionName:String):Dynamic
+	{
+		try
+		{
+			return js.Lib.eval(functionName);
+		}
+		catch (e:Dynamic)
+		{
+			return null;
+		}
+	}
+	#end
 
 	private static function get_objectID():String
 	{

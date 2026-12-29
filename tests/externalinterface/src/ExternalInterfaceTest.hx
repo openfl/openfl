@@ -82,6 +82,20 @@ class ExternalInterfaceTest extends Test
 		Assert.isNull(ExternalInterface.call("function( { return document.nodeName; }"));
 	}
 
+	public function test_call_statements()
+	{
+		// A text in brackets is taken as it is. The two brackets need not belong together.
+		var log:Array<String> = js.Lib.eval("window.logOfTest = []");
+		ExternalInterface.call("(function(){logOfTest.push('one')})();(function(){logOfTest.push('two')})()");
+		Assert.equals("one two", log.join(" "));
+		Assert.equals("three 3", ExternalInterface.call("(function(){logOfTest.push('three')}(), function(a){return logOfTest[2] + ' ' + a})", 3));
+		Assert.equals("four", ExternalInterface.call("(logOfTest.push('four'));(function(){return logOfTest[3]})"));
+		Assert.equals(4, log.length);
+
+		// One that begins with a function can go on behind it
+		Assert.equals("five 5", ExternalInterface.call("function five(a){return 'five ' + a} five", 5));
+	}
+
 	public function test_call_name()
 	{
 		js.Lib.eval("window.functionsOfTest = {name: 'outer', getName: function() { return this.name; }, inner: {name: 'inner', getName: function() { return this.name; }}};");
@@ -92,6 +106,16 @@ class ExternalInterfaceTest extends Test
 		Assert.isNull(ExternalInterface.call("functionsOfTest.name"));
 		Assert.isNull(ExternalInterface.call("functionsOfTest.missing"));
 		Assert.isNull(ExternalInterface.call("noFunctionOfTest"));
+
+		// Names that call() could have for something of its own
+		for (name in ["text", "parameters", "functionText", "functions"])
+		{
+			js.Lib.eval('window.${name} = {getName: function() { return "${name}"; }};');
+			Assert.equals(name, ExternalInterface.call('${name}.getName'));
+			js.Lib.eval('window.${name} = function() { return "${name}()"; };');
+			Assert.equals('${name}()', ExternalInterface.call(name));
+			js.Lib.eval('delete window.${name}');
+		}
 	}
 	#end
 }
