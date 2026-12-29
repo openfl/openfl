@@ -1940,7 +1940,8 @@ import js.html.CanvasRenderingContext2D;
 		var px = matrix.__transformInverseX(x, y);
 		var py = matrix.__transformInverseY(x, y);
 
-		if (px > __bounds.x && py > __bounds.y && __bounds.contains(px, py))
+		// As in Flash, the left edge is out and the right one in, the top one in and the bottom one out
+		if (px > __bounds.x && px <= __bounds.right && py >= __bounds.y && py < __bounds.bottom)
 		{
 			if (shapeFlag)
 			{

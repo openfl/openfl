@@ -203,7 +203,7 @@ class SimpleButton extends InteractiveObject
 
 		DisplayObject.__calculateAbsoluteTransform(__currentState.__transform, matrix, childWorldTransform);
 
-		__currentState.__getBounds(rect, childWorldTransform);
+		__currentState.__getShownBounds(rect, childWorldTransform);
 
 		Matrix.__pool.release(childWorldTransform);
 	}
@@ -262,37 +262,23 @@ class SimpleButton extends InteractiveObject
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
-		if (!hitObject.visible || __isMask || (mask != null && !mask.__hitTestMask(x, y))) return false;
+		if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
+		if (mask != null && !mask.__hitTestMask(x, y)) return false;
+		if (__isClippedAt(x, y)) return false;
 
-		if (!interactiveOnly)
+		if (interactiveOnly && stack != null)
 		{
-			// What the button shows counts, and not what the mouse finds
-			return __currentState != null && __currentState.__hitTest(x, y, shapeFlag, stack, false, __currentState);
+			if (mouseEnabled && hitTestState != null && hitTestState.__hitTest(x, y, shapeFlag, null, false, hitObject))
+			{
+				stack.push(hitObject);
+				return true;
+			}
+
+			stack = null;
 		}
 
-		if (!mouseEnabled || hitTestState == null || !hitTestState.__hitTest(x, y, shapeFlag, stack, true, hitObject)) return false;
-
-		if (stack != null)
-		{
-			if (stack.length == 0)
-			{
-				stack[0] = hitObject;
-			}
-			else
-			{
-				stack[stack.length - 1] = hitObject;
-			}
-
-			// TODO: Better fix?
-			// (this is caused by the "hitObject" logic in hit testing)
-
-			while (stack.length > 1 && stack[stack.length - 1] == stack[stack.length - 2])
-			{
-				stack.pop();
-			}
-		}
-
-		return true;
+		// What the button shows counts for all but the mouse, and covers what is below it
+		return __currentState != null && __currentState.__hitTest(x, y, shapeFlag, stack, false, __currentState);
 	}
 
 	@:noCompletion private override function __hitTestMask(x:Float, y:Float):Bool

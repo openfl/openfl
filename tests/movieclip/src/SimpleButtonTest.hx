@@ -73,7 +73,8 @@ class SimpleButtonTest extends Test
 		Lib.current.stage.removeChild(button);
 		return hitTest;
 		#else
-		return button.__hitTest(x, y, shapeFlag, objects, false, button);
+		if (objects != null) button.__hitTest(x, y, true, objects, false, button);
+		return button.__hitTestPoint(x, y, shapeFlag);
 		#end
 	}
 
@@ -104,10 +105,12 @@ class SimpleButtonTest extends Test
 	{
 		var button = new SimpleButton(createShape(0));
 		var stack:Array<DisplayObject> = [];
-		Assert.isFalse(button.__hitTest(5, 5, true, stack, true, button));
+		button.__hitTest(5, 5, true, stack, true, button);
+		Assert.equals(0, stack.length);
 
 		button.hitTestState = createShape(20);
-		Assert.isFalse(button.__hitTest(5, 5, true, stack, true, button));
+		button.__hitTest(5, 5, true, stack, true, button);
+		Assert.equals(0, stack.length);
 		Assert.isTrue(button.__hitTest(25, 5, true, stack, true, button));
 		Assert.equals(1, stack.length);
 		Assert.equals(button, cast stack[0]);

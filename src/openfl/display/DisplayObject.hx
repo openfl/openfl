@@ -220,6 +220,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private static var __boundsObject:DisplayObject;
 	@:noCompletion private static var __boundsTarget:DisplayObject;
+	@:noCompletion private static var __boundsClipped:Bool = false;
+	@:noCompletion private static var __boundsOfVisible:Bool = false;
 	@:noCompletion private static var __broadcastEvents:Map<String, Array<DisplayObject>> = new Map();
 	// Whether any object was ever given a blendShader, so that programs without one look for none
 	@:noCompletion private static var __hasBlendShaders:Bool = false;
@@ -1588,14 +1590,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function hitTestPoint(x:Float, y:Float, shapeFlag:Bool = false):Bool
 	{
-		if (stage != null)
-		{
-			return __hitTest(x, y, shapeFlag, null, false, this);
-		}
-		else
-		{
-			return false;
-		}
+		return stage != null && __hitTestPoint(x, y, shapeFlag);
 	}
 
 	/**
@@ -2193,22 +2188,48 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function __getStageBounds(rect:Rectangle):Void
 	{
 		rect.setEmpty();
-		var matrix = __getWorldTransform();
+		var matrix = Matrix.__pool.get();
+		matrix.copyFrom(__getRenderTransform());
+		if (__hasClippingScrollRect()) matrix.__translateTransformed(__scrollRect.x, __scrollRect.y);
 		__boundsObject = this;
 		__boundsTarget = stage;
-		__getBounds(rect, matrix);
+		__boundsClipped = true;
+		__getShownBounds(rect, matrix);
+		__boundsClipped = false;
 		__boundsObject = null;
 		__boundsTarget = null;
+		Matrix.__pool.release(matrix);
+	}
+
+	// For the hit tests: in place of the bounds of an object with a scrollRect, the box that the scrollRect shows.
+	// `matrix` leaves out how far this object is scrolled itself.
+	@:noCompletion private function __getShownBounds(rect:Rectangle, matrix:Matrix):Void
+	{
+		if (__boundsOfVisible && !visible) return;
+
+		if (!__boundsClipped || !__hasClippingScrollRect())
+		{
+			__getBounds(rect, matrix);
+			return;
+		}
+
+		if (__getBounds3D(rect, __scrollRect)) return;
+
+		var bounds = Rectangle.__pool.get();
+		bounds.setTo(0, 0, __scrollRect.width, __scrollRect.height);
+		bounds.__transform(bounds, matrix);
+		rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		Rectangle.__pool.release(bounds);
 	}
 
 	@:noCompletion private function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool, hitObject:DisplayObject):Bool
 	{
 		if (__graphics != null)
 		{
-			if (!hitObject.__visible || __isMask) return false;
+			if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
 			if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
-			if (__hitTestGraphics(x, y, shapeFlag, stack))
+			if (__hitTestGraphics(x, y, shapeFlag))
 			{
 				if (stack != null && !interactiveOnly)
 				{
@@ -2222,25 +2243,57 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return false;
 	}
 
-	// For hitTestPoint() without the shape: whether the box of where an object drawn in 3D draws `local`,
-	// its own bounds, holds the Stage point (x, y), as in Flash
-	@:noCompletion private function __hitTestBounds3D(x:Float, y:Float, local:Rectangle):Bool
+	// Without the shape, this tests the one box around the object and all in it. Unlike Flash, it leaves out what is hidden.
+	@:noCompletion private function __hitTestPoint(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
-		if (local == null) return false;
+		if (!visible) return false;
 
-		var bounds = Rectangle.__pool.get();
-		var hit = __getDrawnBounds3D(local, bounds) && x >= bounds.x && x <= bounds.right && y >= bounds.y && y <= bounds.bottom;
-		Rectangle.__pool.release(bounds);
+		// Flash takes a point in whole twentieths of a pixel, cut off
+		x = (x < 0 ? Math.fceil(x * 20) : Math.ffloor(x * 20)) / 20;
+		y = (y < 0 ? Math.fceil(y * 20) : Math.ffloor(y * 20)) / 20;
+
+		var hit:Bool;
+
+		if (shapeFlag)
+		{
+			// Of the parents, a scrollRect counts, and neither a mask nor whether they are visible
+			var container = parent;
+
+			while (container != null)
+			{
+				if (container.__isClippedAt(x, y)) return false;
+				container = container.parent;
+			}
+
+			hit = __hitTest(x, y, true, null, false, this);
+		}
+		else
+		{
+			var bounds = Rectangle.__pool.get();
+			__boundsOfVisible = true;
+			__getStageBounds(bounds);
+			__boundsOfVisible = false;
+			hit = (bounds.width != 0 || bounds.height != 0)
+				&& x >= bounds.left
+				&& x <= bounds.right
+				&& y >= bounds.top
+				&& y <= bounds.bottom;
+			Rectangle.__pool.release(bounds);
+		}
+
 		return hit;
 	}
 
-	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn;
-	// there, a `stack` (from getObjectsUnderPoint()) lists only what is drawn at the point, as in Flash
-	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject> = null):Bool
+	@:noCompletion private inline function __isHiddenFromHitTest():Bool
+	{
+		return !visible;
+	}
+
+	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn
+	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
 		var transform = __getRenderTransform();
 		if (__renderTransform3D == null) return __graphics.__hitTest(x, y, shapeFlag, transform);
-		if (!shapeFlag && stack == null) return __hitTestBounds3D(x, y, __graphics.__bounds);
 
 		var point = __getHitPoint(x, y);
 		return point != null && __graphics.__hitTest(point.x, point.y, true, Matrix.__identity);
