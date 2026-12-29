@@ -221,4 +221,23 @@ class TilemapTest extends Test
 		}
 	}
 	#end
+
+	#if !flash
+	@:access(openfl.display.DisplayObject)
+	public function test_size_isDrawnAgain()
+	{
+		var tilemap = new Tilemap(10, 20);
+		tilemap.__renderDirty = false;
+		tilemap.width = 10;
+		tilemap.height = 20;
+		Assert.isFalse(tilemap.__renderDirty);
+
+		tilemap.width = 11;
+		Assert.isTrue(tilemap.__renderDirty);
+
+		tilemap.__renderDirty = false;
+		tilemap.height = 21;
+		Assert.isTrue(tilemap.__renderDirty);
+	}
+	#end
 }

@@ -173,6 +173,7 @@ Changelog
 - Fixed a second `dispose()` on `IndexBuffer3D` or `VertexBuffer3D` deleting another buffer on native targets.
 - Fixed `upload()` on `Program3D` drawing with the old shaders when the program is already set on its `Context3D`.
 - Fixed `setSamplerStateAt()` on `Context3D` having no effect on a texture after the first change, when an AGAL program with `ignoresampler` was the first to use its sampler.
+- Fixed `width` and `height` on `Tilemap` not drawing it again.
 - Fixed `alpha` on `Tilemap` having no effect in Canvas and Cairo when `tileAlphaEnabled` is `false`.
 - Fixed crashes after `addTile()` on `TileContainer` with the container itself or one that it is in, which now throws an `ArgumentError`, and after `swapTilesAt()` with an index that has no tile.
 - Fixed `clone()` on `TileContainer` losing the position, alpha, visibility and other properties of the container, and `clone()` on `Tile` losing `visible` and `data`.

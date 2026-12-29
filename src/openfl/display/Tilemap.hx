@@ -457,7 +457,13 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 	#if !flash
 	@:noCompletion private override function set_height(value:Float):Float
 	{
-		__height = Std.int(value);
+		var size = Std.int(value);
+		if (size != __height)
+		{
+			__height = size;
+			__setRenderDirty();
+		}
+
 		return __height * Math.abs(scaleY);
 	}
 	#else
@@ -511,7 +517,13 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 	#if !flash
 	@:noCompletion private override function set_width(value:Float):Float
 	{
-		__width = Std.int(value);
+		var size = Std.int(value);
+		if (size != __width)
+		{
+			__width = size;
+			__setRenderDirty();
+		}
+
 		return __width * Math.abs(__scaleX);
 	}
 	#else
