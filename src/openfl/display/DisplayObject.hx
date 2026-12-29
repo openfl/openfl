@@ -1041,6 +1041,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __filters:Array<BitmapFilter>;
 	@:noCompletion private var __graphics:Graphics;
 	@:noCompletion private var __interactive:Bool;
+	@:noCompletion private var __isCacheBitmapForDraw:Bool;
 	@:noCompletion private var __isCacheBitmapRender:Bool;
 	@:noCompletion private var __isMask:Bool;
 	@:noCompletion private var __loaderInfo:LoaderInfo;

@@ -1,7 +1,11 @@
 package;
 
+import openfl.display.Bitmap;
+import openfl.display.BitmapData;
+import openfl.display.DisplayObject;
 import openfl.display.Shape;
 import openfl.display.Sprite;
+import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
 import openfl.Lib;
 import utest.Assert;
@@ -160,6 +164,60 @@ class DisplayObjectRenderTest extends Test
 		// It is drawn in full again once it is no mask any more
 		content.mask = null;
 		check("lines without a mask", [[45, 45, 0x000000], [25, 45, 0x000000], [50, 80, 0x000000], [5, 5, 0xFF0000]]);
+	}
+
+	public function test_drawOfCachedObjects()
+	{
+		// draw() gives what the stage shows, also where the bitmap of an object was drawn in hardware
+		for (kind in ["shape", "sprite", "bitmap"])
+		{
+			for (isFiltered in [false, true])
+			{
+				var filters:Array<BitmapFilter> = isFiltered ? [new BlurFilter(2, 2, 1)] : null;
+				var name = kind + (filters == null ? "" : " with a filter");
+				var shape = box(0xFF0000, 0, 0, 60, 60);
+				var object:DisplayObject = shape;
+
+				if (kind == "sprite")
+				{
+					var sprite = new Sprite();
+					sprite.addChild(shape);
+					object = sprite;
+				}
+				else if (kind == "bitmap")
+				{
+					object = new Bitmap(new BitmapData(60, 60, false, 0xFF0000));
+				}
+
+				if (filters == null)
+				{
+					object.cacheAsBitmap = true;
+				}
+				else
+				{
+					object.filters = filters;
+				}
+
+				root.addChild(object);
+				Assert.equals(0xFFFF0000, drawPixel(root), name + " before");
+				check(name, [[30, 30, 0xFF0000]]);
+				Assert.equals(0xFFFF0000, drawPixel(root), name + " on the stage");
+				Assert.equals(0xFFFF0000, drawPixel(root), name + " again");
+
+				// and the stage shows the object still, and what is changed in it
+				check(name + " afterward", [[30, 30, 0xFF0000], [80, 30, 0xFFFFFF]]);
+				object.x = 50;
+				check(name + " moved", [[30, 30, 0xFFFFFF], [80, 30, 0xFF0000]]);
+				root.removeChild(object);
+			}
+		}
+	}
+
+	private function drawPixel(object:DisplayObject):Int
+	{
+		var bitmapData = new BitmapData(100, 100, true, 0);
+		bitmapData.draw(object);
+		return bitmapData.getPixel32(30, 30);
 	}
 
 	@:access(openfl.display.DisplayObject)

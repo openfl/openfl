@@ -396,6 +396,20 @@ class DisplayObjectRenderer extends EventDispatcher
 						|| displayObject.__cacheBitmap != null
 						|| (displayObject.__children != null && displayObject.__children.length > 0)))
 				|| displayObject.opaqueBackground != displayObject.__cacheBitmapBackground);
+
+			// What was drawn in hardware is in a texture only, so draw() on a BitmapData draws it again in software, and
+			// the stage goes back to its own the next time
+			if (renderer.__type == OPENGL)
+			{
+				if (displayObject.__isCacheBitmapForDraw) needRender = true;
+				displayObject.__isCacheBitmapForDraw = false;
+			}
+			else if (displayObject.__cacheBitmapRenderer != null && displayObject.__cacheBitmapRenderer.__type == OPENGL)
+			{
+				needRender = true;
+				displayObject.__isCacheBitmapForDraw = true;
+			}
+
 			var softwareDirty = needRender
 				|| (displayObject.__graphics != null && displayObject.__graphics.__softwareDirty)
 				|| !displayObject.__cacheBitmapColorTransform.__equals(colorTransform, false);
