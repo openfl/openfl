@@ -30,6 +30,7 @@ import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
+import openfl.system.Capabilities;
 import openfl.utils.ByteArray;
 import utest.Assert;
 import utest.Test;
@@ -1625,10 +1626,17 @@ class BitmapDataTest extends Test
 
 		// the smallest and the largest seeds
 		Assert.equals("ffa7f1d9 ff2a82c8 ffd8fe43 ff4d9855", getNoise(0));
-		Assert.equals("ff4ee2b3 ff540590 ffb0fd87 ff9b30ab", getNoise(-1));
 		Assert.equals("ff4ee2b3 ff540590 ffb0fd87 ff9b30ab", getNoise(2));
 		Assert.equals("ff580e26 ffd57d37 ff2701bc ffb267aa", getNoise(2147483647));
-		Assert.equals("fff5d38d ff7f8758 ff88fccb ffe9c900", getNoise(0x80000000));
+
+		// AIR takes 2147483647 for these on macOS. This is what it does on Windows
+		#if flash
+		if (Capabilities.os.indexOf("Mac") == -1)
+		#end
+		{
+			Assert.equals("ff4ee2b3 ff540590 ffb0fd87 ff9b30ab", getNoise(-1));
+			Assert.equals("fff5d38d ff7f8758 ff88fccb ffe9c900", getNoise(0x80000000));
+		}
 
 		// the channels
 		Assert.equals("ffa70000 fff10000 ffd90000 ff2a0000", getNoise(1, 0, 255, 1));
