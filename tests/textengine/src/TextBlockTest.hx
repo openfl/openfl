@@ -1,8 +1,10 @@
 package;
 
 import openfl.errors.ArgumentError;
+import openfl.errors.IllegalOperationError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
+import openfl.text.engine.BreakOpportunity;
 import openfl.text.engine.ElementFormat;
 import openfl.text.engine.FontDescription;
 import openfl.text.engine.GraphicElement;
@@ -259,6 +261,74 @@ class TextBlockTest extends EngineTest
 			Assert.equals("valid", line.validity);
 			Assert.equals(100.0, line.specifiedWidth);
 		}
+	}
+
+	public function test_softHyphen_beforeASurrogatePair()
+	{
+		if (!isWindows())
+		{
+			Assert.pass();
+			return;
+		}
+		// a line may end before an ideograph without the hyphen, but not before a letter
+		var letters = [
+			"b" => 32.9970703125,
+			"\u{1D400}" => 32.9970703125,
+			"\u{10400}" => 32.9970703125,
+			"\u{20000}" => 28.0
+		];
+		for (letter in letters.keys())
+		{
+			var element = new TextElement("xxxx\u00AD" + letter + letter + letter + letter + letter + letter,
+				new ElementFormat(new FontDescription("Arial"), 14));
+			var line = new TextBlock(element).createTextLine(null, 40);
+			Assert.equals(5, line.rawTextLength, letter);
+			Assert.isTrue(Math.abs(line.textWidth - letters[letter]) < 0.05, letter + " " + line.textWidth);
+		}
+	}
+
+	public function test_softHyphen_atTheStartOfALine()
+	{
+		if (!isWindows())
+		{
+			Assert.pass();
+			return;
+		}
+		// the letters of each line and how wide they are, by the text with BreakOpportunity.ALL and the text after it
+		var cases = [
+			"abc_|_defghi" => "1:8 1:8 1:7 1:0 4:20 3:19",
+			"abc|defghi" => "1:8 1:8 1:7 3:20 3:19",
+			"|_defghi" => "4:20 3:19",
+			"|__defghi" => "2:5 3:20 3:19",
+			"|aaa _defghi" => "2:16 2:8 4:20 3:19"
+		];
+		for (key in cases.keys())
+		{
+			var parts = key.split("_").join("\u00AD").split("|"), elements:Array<openfl.text.engine.ContentElement> = [];
+			for (i in 0...2)
+			{
+				var format = new ElementFormat(new FontDescription("Arial"), 14);
+				format.breakOpportunity = i == 0 ? BreakOpportunity.ALL : BreakOpportunity.AUTO;
+				elements.push(new TextElement(parts[i], format));
+			}
+			var block = new TextBlock(new GroupElement(list(elements)));
+			var lines = [], line = block.createTextLine(null, 20);
+			while (line != null)
+			{
+				lines.push(line.rawTextLength + ":" + Math.round(line.textWidth));
+				line = block.createTextLine(line, 20);
+			}
+			Assert.equals(cases[key], lines.join(" "), key);
+		}
+	}
+
+	public function test_createTextLine_noContent()
+	{
+		// there is no line of any width then, not even of a wrong one
+		var block = new TextBlock();
+		Assert.isNull(block.createTextLine());
+		Assert.isNull(block.createTextLine(null, -1));
+		Assert.isNull(block.textLineCreationResult);
 	}
 
 	public function test_errorsOfCreation()
@@ -696,10 +766,30 @@ class TextBlockTest extends EngineTest
 		assertError(ArgumentError, 2006, function() block.findPreviousWordBoundary(0));
 	}
 
-	public function test_dump()
+	public function test_propertiesThatALineLacks()
+	{
+		var line = makeBlock().createTextLine();
+		for (call in [
+			function() line.contextMenu = null,
+			function() line.tabChildren = true,
+			function() line.tabChildren = false,
+			function() line.tabEnabled = true,
+			function() line.tabEnabled = false,
+			function() line.tabIndex = 1,
+			function() line.tabIndex = -1
+		])
+		{
+			assertError(IllegalOperationError, 2181, call);
+		}
+		Assert.isNull(line.contextMenu);
+		Assert.isFalse(line.tabChildren);
+		Assert.isFalse(line.tabEnabled);
+		Assert.equals(-1, line.tabIndex);
+	}
+
+	public function test_releaseLineCreationData()
 	{
 		var block = makeBlock();
-		Assert.equals("<?xml version='1.0' encoding='UTF-8'?>\n<block>\n</block>\n", block.dump());
 		block.releaseLineCreationData();
 		assertLines("", block);
 		makeLines(block);

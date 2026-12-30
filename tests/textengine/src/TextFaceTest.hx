@@ -8,11 +8,13 @@ import openfl.text.FontStyle;
 import openfl.text._internal.TextEngine;
 import openfl.text._internal.TextFace;
 import openfl.text._internal.TextShaper;
+import openfl.text.engine.ElementFormat;
 import openfl.text.engine.FontDescription;
 import openfl.text.engine.FontLookup;
 import openfl.text.engine.FontPosture;
 import openfl.text.engine.FontWeight;
 import openfl.text.engine.TextBlock;
+import openfl.text.engine.TextElement;
 import utest.Assert;
 import utest.Test;
 
@@ -244,13 +246,56 @@ class TextFaceTest extends Test
 		TextEngine.__defaultFonts = fonts;
 	}
 
+	#if sys
+	// The font of the tests with a change to its OS/2 table, which gets the bytes and where the entry and the table begin
+	private function makeFont(change:Bytes->Int->Int->Void):Font
+	{
+		var bytes = haxe.Resource.getBytes(Reflect.field(Type.getClass(face.font), "resourceName"));
+		bytes = bytes.sub(0, bytes.length);
+		for (i in 0...(bytes.get(4) << 8 | bytes.get(5)))
+		{
+			var entry = 12 + i * 16;
+			if (bytes.sub(entry, 4).toString() != "OS/2") continue;
+			change(bytes, entry, (bytes.get(entry + 8) << 24) | (bytes.get(entry + 9) << 16) | (bytes.get(entry + 10) << 8) | bytes.get(entry + 11));
+		}
+		return Font.fromBytes(openfl.utils.ByteArray.fromBytes(bytes));
+	}
+
+	/** A table that is not all in the file is left out, and the others are read. **/
+	public function test_falseLengthOfATable()
+	{
+		for (length in [0x7FFFFFFF, 0x10000000, -1])
+		{
+			makeFont(function(bytes, entry, table)
+			{
+				bytes.set(table + 68, 750 >> 8);
+				bytes.set(table + 69, 750 & 0xFF);
+				// the one before it
+				entry -= 16;
+				Assert.isTrue(entry >= 12);
+				bytes.blit(entry, Bytes.ofString("VDMX"), 0, 4);
+				for (i in 0...4) bytes.set(entry + 12 + i, (length >>> (24 - i * 8)) & 0xFF);
+
+				var path = "false-length.ttf";
+				sys.io.File.saveBytes(path, bytes);
+				var font = Font.fromFile(path);
+				var face = new TextFace(font, "Test", false, false, true);
+				Assert.equals(0.75, face.ascent);
+				Assert.isNull(face.__fieldHeights);
+				try sys.FileSystem.deleteFile(path) catch (e:Dynamic) {}
+			});
+		}
+	}
+
 	/** What a font does not tell is that of the serif font of Flash. **/
 	public function test_withoutMetrics()
 	{
+		// without the table, since it has another name
+		var source = makeFont(function(bytes, entry, table) bytes.set(entry, "X".code));
 		function make(unitsPerEM:Int, underline:Int):TextFace
 		{
 			var font = new Font("Test");
-			font.src = face.font.src;
+			font.src = source.src;
 			font.unitsPerEM = unitsPerEM;
 			font.ascender = 900;
 			font.descender = -300;
@@ -267,7 +312,6 @@ class TextFaceTest extends Test
 		Assert.equals("1000 0.9 0.3 0.075 0.051", getNumbers(make(1000, 51)));
 	}
 
-	#if sys
 	/** The tables of a font come from the file of its class, or from the library that has it. **/
 	public function test_tablesOfAFont()
 	{
@@ -281,16 +325,66 @@ class TextFaceTest extends Test
 		var bytes = haxe.Resource.getBytes(Reflect.field(Type.getClass(face.font), "resourceName"));
 		font = new Font("Test");
 		font.src = face.font.src;
-		Assert.equals(0, new TextFace(font, "Test", false, false, true).__averageWidth);
+		// Lime can tell them itself since 8.4
+		var known = #if (lime >= "8.4.0") width #else 0 #end;
+		Assert.equals(known, new TextFace(font, "Test", false, false, true).__averageWidth);
 		#if (lime && tools)
 		var library = new FontLibrary(bytes);
 		openfl.utils.Assets.registerLibrary("fonts of a test", library);
 		font.__fontID = "fonts of a test:font";
 		Assert.equals(width, new TextFace(font, "Test", false, false, true).__averageWidth);
 		font.__fontID = "fonts of a test:other";
-		Assert.equals(0, new TextFace(font, "Test", false, false, true).__averageWidth);
+		Assert.equals(known, new TextFace(font, "Test", false, false, true).__averageWidth);
 		openfl.utils.Assets.unloadLibrary("fonts of a test");
 		#end
+	}
+	#end
+
+	#if (sys && lime >= "8.4.0")
+	/** A font that is made from bytes has all of its tables too. The numbers are those of Source Sans Pro, with which AIR 32 gives 18. **/
+	public function test_tablesOfAFontFromBytes()
+	{
+		function make():Font
+		{
+			return makeFont(function(bytes, entry, table)
+			{
+				for (value in [[68, 750], [70, -250]])
+				{
+					bytes.set(table + value[0], value[1] >> 8 & 0xFF);
+					bytes.set(table + value[0] + 1, value[1] & 0xFF);
+				}
+			});
+		}
+
+		var font = make();
+		font.fontName = "Test Of Bytes";
+		Font.__registeredFonts.push(font);
+		var description = new FontDescription("Test Of Bytes", NORMAL, NORMAL, EMBEDDED_CFF);
+		var block = new TextBlock(new TextElement("Patsy", new ElementFormat(description, 24)));
+		var line = block.createTextLine(null, 10000);
+		Assert.floatEquals(18, line.ascent);
+		Assert.floatEquals(6, line.descent);
+
+		// also while others are collected
+		for (i in 0...20)
+		{
+			var other = new TextFace(make(), "Test", false, false, true);
+			Assert.equals(0.75, other.ascent);
+			Assert.equals(0.25, other.descent);
+			#if cpp
+			cpp.vm.Gc.run(true);
+			#elseif neko
+			neko.vm.Gc.run(true);
+			#elseif hl
+			hl.Gc.major();
+			#end
+		}
+
+		// A table that would be behind the end of the file is not read
+		var broken = makeFont(function(bytes, entry, table) for (i in 0...4) bytes.set(entry + 8 + i, i == 0 ? 0x7F : 0xFF));
+		if (broken == null) Assert.pass("FreeType refuses it");
+		else
+			Assert.equals(1.068, new TextFace(broken, "Test", false, false, true).ascent);
 	}
 	#end
 
@@ -399,7 +493,7 @@ class TextFaceTest extends Test
 		var file = getBytes(bytes), result = new TextFace(null, "Test", false, false, embedded);
 		result.font = face.font;
 		result.unitsPerEM = 1000;
-		result.__parseTables(function(position, length) return file.sub(position, length));
+		result.__parseTables(function(position, length) return file.sub(position, length), file.length);
 		return result;
 	}
 

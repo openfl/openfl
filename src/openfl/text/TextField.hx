@@ -3,6 +3,7 @@ package openfl.text;
 #if !flash
 import haxe.Timer;
 import openfl.text._internal.HTMLParser;
+import openfl.text._internal.HTMLWriter;
 import openfl.text._internal.RichText;
 import openfl.text._internal.TextEngine;
 import openfl.text._internal.TextFormatRange;
@@ -777,7 +778,10 @@ class TextField extends InteractiveObject
 	@:noCompletion private var __text:UTF8String;
 	@:noCompletion private var __htmlText:UTF8String;
 	@:noCompletion private var __textEngine:TextEngine;
+	// The one of the text engine is ADVANCED until this is set, so that sharpness has an effect
+	@:noCompletion private var __antiAliasType:AntiAliasType = NORMAL;
 	@:noCompletion private var __textFormat:TextFormat;
+	@:noCompletion private var __textFormatChanged:Bool = false;
 	@:noCompletion private var __thickness:Float = 0.0;
 	@:noCompletion private var __wheelRemainder:Float = 0.0;
 	#if (js && html5)
@@ -961,10 +965,11 @@ class TextField extends InteractiveObject
 			__defaultTextFormat.bullet = false;
 			__defaultTextFormat.letterSpacing = 0;
 			__defaultTextFormat.kerning = false;
+			__defaultTextFormat.tabStops = [];
 		}
 
 		__textFormat = __defaultTextFormat.clone();
-		__textEngine.textFormatRanges.push(new TextFormatRange(__textFormat, 0, 0));
+		__textEngine.textFormatRanges.push(new TextFormatRange(__textFormat.clone(), 0, 0));
 
 		addEventListener(MouseEvent.MOUSE_DOWN, this_onMouseDown);
 		addEventListener(FocusEvent.FOCUS_IN, this_onFocusIn);
@@ -984,17 +989,33 @@ class TextField extends InteractiveObject
 	**/
 	public function appendText(text:String):Void
 	{
-		if (text == null || text == "") return;
+		if (text == null) return;
 
-		__dirty = true;
-		__layoutDirty = true;
-		__setRenderDirty();
+		var selectionIndex = __selectionIndex;
+		var caretIndex = __caretIndex;
 
-		__updateText(__text + text);
+		if (text != "")
+		{
+			__dirty = true;
+			__layoutDirty = true;
+			__setRenderDirty();
 
-		__textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end = __text.length;
+			__updateText(__text + text);
 
-		__selectionIndex = __caretIndex = __text.length;
+			__textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end = __text.length;
+			__htmlText = null;
+		}
+
+		if (selectionIndex == caretIndex)
+		{
+			__selectionIndex = __caretIndex = __text.length;
+		}
+		else
+		{
+			// The text that is selected stays so
+			__selectionIndex = selectionIndex;
+			__caretIndex = caretIndex;
+		}
 	}
 
 	/**
@@ -1268,7 +1289,7 @@ class TextField extends InteractiveObject
 
 		if (lineIndex < 0)
 		{
-			throw new RangeError();
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 		if (lineIndex > __textEngine.numLines - 1) return -1;
 
@@ -1298,7 +1319,7 @@ class TextField extends InteractiveObject
 
 		if (lineIndex < 0)
 		{
-			throw new RangeError();
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 		if (lineIndex > __textEngine.numLines - 1) return null;
 
@@ -1385,50 +1406,52 @@ class TextField extends InteractiveObject
 	**/
 	public function getTextFormat(beginIndex:Int = -1, endIndex:Int = -1):TextFormat
 	{
+		var length = __text.length;
+
+		if (beginIndex >= length || beginIndex < -1 || endIndex > length || endIndex < -1)
+		{
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+
+		if (endIndex == -1) endIndex = beginIndex == -1 ? length : beginIndex + 1;
+		if (beginIndex == -1) beginIndex = 0;
+
 		var format:TextFormat = null;
 
-		if (beginIndex >= text.length || beginIndex < -1 || endIndex > text.length || endIndex < -1)
-			throw new RangeError("The supplied index is out of bounds");
-
-		if (beginIndex == -1) beginIndex = 0;
-		if (endIndex == -1) endIndex = text.length;
-
-		if (beginIndex >= endIndex) return new TextFormat();
-
-		for (group in __textEngine.textFormatRanges)
+		for (range in __textEngine.textFormatRanges)
 		{
-			if ((group.start <= beginIndex && group.end > beginIndex) || (group.start < endIndex && group.end >= endIndex))
+			if (range.start >= endIndex || range.end <= beginIndex || beginIndex >= endIndex) continue;
+
+			if (format == null)
 			{
-				if (format == null)
-				{
-					format = group.format.clone();
-				}
-				else
-				{
-					if (group.format.font != format.font) format.font = null;
-					if (group.format.size != format.size) format.size = null;
-					if (group.format.color != format.color) format.color = null;
-					if (group.format.bold != format.bold) format.bold = null;
-					if (group.format.italic != format.italic) format.italic = null;
-					if (group.format.underline != format.underline) format.underline = null;
-					if (group.format.url != format.url) format.url = null;
-					if (group.format.target != format.target) format.target = null;
-					if (group.format.align != format.align) format.align = null;
-					if (group.format.leftMargin != format.leftMargin) format.leftMargin = null;
-					if (group.format.rightMargin != format.rightMargin) format.rightMargin = null;
-					if (group.format.indent != format.indent) format.indent = null;
-					if (group.format.leading != format.leading) format.leading = null;
-					if (group.format.blockIndent != format.blockIndent) format.blockIndent = null;
-					if (group.format.bullet != format.bullet) format.bullet = null;
-					if (group.format.kerning != format.kerning) format.kerning = null;
-					if (group.format.letterSpacing != format.letterSpacing) format.letterSpacing = null;
-					if (group.format.tabStops != format.tabStops) format.tabStops = null;
-				}
+				format = __copyFormat(range.format);
+			}
+			else
+			{
+				var other = range.format;
+				if (other.font != format.font) format.font = null;
+				if (other.size != format.size) format.size = null;
+				if (other.color != format.color) format.color = null;
+				if (other.bold != format.bold) format.bold = null;
+				if (other.italic != format.italic) format.italic = null;
+				if (other.underline != format.underline) format.underline = null;
+				if (other.strikethrough != format.strikethrough) format.strikethrough = null;
+				if (other.url != format.url) format.url = null;
+				if (other.target != format.target) format.target = null;
+				if (other.align != format.align) format.align = null;
+				if (other.leftMargin != format.leftMargin) format.leftMargin = null;
+				if (other.rightMargin != format.rightMargin) format.rightMargin = null;
+				if (other.indent != format.indent) format.indent = null;
+				if (other.leading != format.leading) format.leading = null;
+				if (other.blockIndent != format.blockIndent) format.blockIndent = null;
+				if (other.bullet != format.bullet) format.bullet = null;
+				if (other.kerning != format.kerning) format.kerning = null;
+				if (other.letterSpacing != format.letterSpacing) format.letterSpacing = null;
+				if (Std.string(other.tabStops) != Std.string(format.tabStops)) format.tabStops = null;
 			}
 		}
 
-		if (format == null) format = new TextFormat();
-		return format;
+		return format == null ? new TextFormat() : format;
 	}
 
 	/**
@@ -1552,12 +1575,6 @@ class TextField extends InteractiveObject
 
 			__replaceText(beginIndex, endIndex, text, false);
 
-			// The default format may be the one of the text, and is not to change with it
-			for (range in __textEngine.textFormatRanges)
-			{
-				if (range.format == __textFormat) range.format = __textFormat.clone();
-			}
-
 			endIndex = beginIndex + text.length;
 			setTextFormat(run.format, beginIndex, endIndex);
 			beginIndex = endIndex;
@@ -1643,7 +1660,17 @@ class TextField extends InteractiveObject
 	**/
 	public function replaceText(beginIndex:Int, endIndex:Int, newText:String):Void
 	{
+		var selectionIndex = __selectionIndex;
+		var caretIndex = __caretIndex;
+
 		__replaceText(beginIndex, endIndex, newText, false);
+
+		if (selectionIndex != caretIndex)
+		{
+			// The selection stays where it is
+			__selectionIndex = selectionIndex < __text.length ? selectionIndex : __text.length;
+			__caretIndex = caretIndex < __text.length ? caretIndex : __text.length;
+		}
 	}
 
 	/**
@@ -1742,171 +1769,51 @@ class TextField extends InteractiveObject
 	**/
 	public function setTextFormat(format:TextFormat, beginIndex:Int = -1, endIndex:Int = -1):Void
 	{
-		var max = text.length;
-		var range:TextFormatRange;
-
-		if (beginIndex == -1)
+		if (format == null)
 		{
-			if (endIndex == -1) endIndex = max;
-			beginIndex = 0;
-		}
-		else if (endIndex == -1)
-		{
-			endIndex = beginIndex + 1;
+			throw new TypeError("Error #2007: Parameter format must be non-null.", 2007);
 		}
 
-		if (beginIndex == endIndex) return;
-		if (beginIndex < 0 || endIndex <= 0 || endIndex < beginIndex || beginIndex >= max || endIndex > max) throw new RangeError();
+		var length = __text.length;
 
-		// there are 11 cases that have to be handled
-		// the order and logic of cases really matters!!
-		//	beginIndex == 0 && endIndex == max -> replace all format ranges with new one
-		//	existing range.end < beginIndex -> continue
-		//	existing range.start >= endIndex -> done
-		//	existing range encompassed by beginIndex...endIndex ->
-		//		existing range == new range -> merge new format into existing
-		//		range.start == beginIndex -> existing.start = endIndex, insert new before existing
-		//		range.end == endIndex -> existing.end = beginIndex, insert new after existing
-		//		else -> split existing into two (existing.end = beginIndex; newExisting.start = endIndex), insert new in between
-		//	existing range completely encompasses beginIndex...endIndex
-		// 		if they start with the same index -> overwrite
-		// 		else -> delete existing
-		//	existing range encompasses beginIndex but not endIndex -> existing.start = endIndex
-		//	existing range encompasses endIndex but not beginIndex -> existing.end = beginIndex, insert new
-
-		if (beginIndex == 0 && endIndex == max)
+		// Flash also throws an error for a range of no characters at the end of the text
+		if (beginIndex < -1 || endIndex < -1 || endIndex > length || (beginIndex >= length && beginIndex != endIndex))
 		{
-			// set text format for the whole textfield
-			__textEngine.textFormatRanges.length = 1;
-
-			range = __textEngine.textFormatRanges[0];
-			range.start = 0;
-			range.end = max;
-			range.format.__merge(format);
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
-		else
-		{
-			var index = 0;
-			var newRange:TextFormatRange;
 
-			while (index < __textEngine.textFormatRanges.length)
+		if (endIndex == -1) endIndex = beginIndex == -1 ? length : beginIndex + 1;
+		if (beginIndex == -1) beginIndex = 0;
+		if (beginIndex >= endIndex) return;
+
+		var ranges = __textEngine.textFormatRanges;
+		var index = 0;
+
+		__splitFormatRange(beginIndex);
+		__splitFormatRange(endIndex);
+
+		while (index < ranges.length)
+		{
+			var range = ranges[index];
+
+			if (range.start >= beginIndex && range.end <= endIndex)
 			{
-				range = __textEngine.textFormatRanges[index];
-
-				if (range.end <= beginIndex)
-				{
-					// skip until relevant format ranges
-					index++;
-				}
-				else if (range.start >= endIndex)
-				{
-					// stop iterating if set format range has been handled
-					break;
-				}
-				else if (range.start <= beginIndex && range.end >= endIndex)
-				{
-					if (range.start == beginIndex && range.end == endIndex)
-					{
-						// set format range matches an existing range exactly
-						range.format = range.format.clone();
-						range.format.__merge(format);
-						break;
-					}
-					else if (range.start == beginIndex)
-					{
-						// existing range encompasses set format range, with start == beginIndex
-						newRange = new TextFormatRange(range.format.clone(), beginIndex, endIndex);
-						newRange.format.__merge(format);
-						__textEngine.textFormatRanges.insertAt(index, newRange);
-						range.start = endIndex;
-						index += 2;
-					}
-					else if (range.end == endIndex)
-					{
-						// existing range encompasses set format range, with end == endIndex
-						newRange = new TextFormatRange(range.format.clone(), beginIndex, endIndex);
-						newRange.format.__merge(format);
-						__textEngine.textFormatRanges.insertAt(index + 1, newRange);
-
-						range.end = beginIndex;
-						break;
-					}
-					else
-					{
-						// existing range completely encompasses set format range
-						newRange = new TextFormatRange(range.format.clone(), beginIndex, endIndex);
-						newRange.format.__merge(format);
-						__textEngine.textFormatRanges.insertAt(index + 1, newRange);
-
-						newRange = new TextFormatRange(range.format.clone(), endIndex, range.end);
-						__textEngine.textFormatRanges.insertAt(index + 2, newRange);
-
-						range.end = beginIndex;
-						break;
-					}
-				}
-				else if (range.start >= beginIndex && range.end <= endIndex)
-				{
-					// set format range completely encompasses this existing range
-					if (range.start == beginIndex)
-					{
-						// deleted range would disappear and not be replaced in this case
-						range.format = range.format.clone();
-						range.format.__merge(format);
-						range.end = endIndex;
-					}
-					else
-					{
-						// delete range
-						__textEngine.textFormatRanges.removeAt(index);
-					}
-				}
-				else if (range.start > beginIndex && range.end > beginIndex)
-				{
-					// set format range is within the first part of the range
-					range.start = endIndex;
-					break;
-				}
-				else if (range.start < beginIndex && range.end <= endIndex)
-				{
-					// set format range is within the second part of the range
-					newRange = new TextFormatRange(range.format.clone(), beginIndex, endIndex);
-					newRange.format.__merge(format);
-					__textEngine.textFormatRanges.insertAt(index + 1, newRange);
-					range.end = beginIndex;
-					index += 2;
-				}
-				else
-				{
-					// should never happen, throw an error
-					index++;
-					Log.warn("You found a bug in OpenFL's text code! Please save a copy of your project and create an issue on GitHub so we can fix this.");
-				}
+				__mergeFormat(range.format, format);
 			}
-			/*
-				// robust catchers for myriad edge cases
-				// TODO: should this be here? it would force getLayoutGroups() to never soft fail and report there's a text bug
-				if (__textEngine.textFormatRanges.length == 0)
-				{
-					newRange = new TextFormatRange(defaultTextFormat.clone(), 0, endIndex);
-					newRange.format.__merge(format);
-					__textEngine.textFormatRanges.push(newRange);
-				}
-				else if (__textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end < __text.length)
-				{
-					newRange = new TextFormatRange(defaultTextFormat.clone(), __textEngine.textFormatRanges[__textEngine.textFormatRanges.length - 1].end, __text.length);
-					newRange.format.__merge(format);
-					__textEngine.textFormatRanges.push(newRange);
-				}
-				else if (__textEngine.textFormatRanges[0].start > 0)
-				{
-					newRange = new TextFormatRange(defaultTextFormat.clone(), 0, __textEngine.textFormatRanges[0].start);
-					newRange.format.__merge(format);
-					__textEngine.textFormatRanges.unshift(newRange);
-				}
-			 */
+
+			// Text that has the same format again is one range, so that it is kerned
+			if (index > 0 && ranges[index - 1].format.__equals(range.format))
+			{
+				ranges[index - 1].end = range.end;
+				ranges.splice(index, 1);
+			}
+			else
+			{
+				index++;
+			}
 		}
 
+		__htmlText = null;
 		__dirty = true;
 		__layoutDirty = true;
 		__setRenderDirty();
@@ -2506,6 +2413,41 @@ class TextField extends InteractiveObject
 		__replaceText(startIndex, endIndex, value, restrict);
 	}
 
+	@:noCompletion private static function __copyFormat(format:TextFormat):TextFormat
+	{
+		var copy = format.clone();
+		if (copy.tabStops != null) copy.tabStops = copy.tabStops.copy();
+		return copy;
+	}
+
+	// Sets what a format has a value for, which is a value that text can have, as in Flash
+	@:noCompletion private static function __mergeFormat(format:TextFormat, changes:TextFormat):Void
+	{
+		format.__merge(changes);
+
+		if (changes.color != null) format.color = changes.color & 0xFFFFFF;
+		if (changes.size != null && changes.size < 1) format.size = 1;
+		if (changes.tabStops != null) format.tabStops = changes.tabStops.copy();
+	}
+
+	// Makes a run of the text begin at an index, if it is within one
+	@:noCompletion private function __splitFormatRange(index:Int):Void
+	{
+		var ranges = __textEngine.textFormatRanges;
+
+		for (i in 0...ranges.length)
+		{
+			var range = ranges[i];
+
+			if (range.start < index && range.end > index)
+			{
+				ranges.insertAt(i + 1, new TextFormatRange(range.format.clone(), index, range.end));
+				range.end = index;
+				return;
+			}
+		}
+	}
+
 	@:noCompletion private function __replaceText(beginIndex:Int, endIndex:Int, newText:String, restrict:Bool):Void
 	{
 		if (endIndex > __text.length) endIndex = __text.length;
@@ -2532,6 +2474,7 @@ class TextField extends InteractiveObject
 		}
 
 		__updateText(__text.substring(0, beginIndex) + newText + __text.substring(endIndex));
+		__htmlText = null;
 
 		var offset = newText.length - (endIndex - beginIndex);
 
@@ -3011,17 +2954,21 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function get_antiAliasType():AntiAliasType
 	{
-		return __textEngine.antiAliasType;
+		return __antiAliasType;
 	}
 
 	@:noCompletion private function set_antiAliasType(value:AntiAliasType):AntiAliasType
 	{
-		if (value != __textEngine.antiAliasType)
+		__antiAliasType = value == ADVANCED ? ADVANCED : NORMAL;
+
+		if (__antiAliasType != __textEngine.antiAliasType)
 		{
-			// __dirty = true;
+			__textEngine.antiAliasType = __antiAliasType;
+			__dirty = true;
+			__setRenderDirty();
 		}
 
-		return __textEngine.antiAliasType = value;
+		return value;
 	}
 
 	@:noCompletion private function get_autoSize():TextFieldAutoSize
@@ -3064,6 +3011,8 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_backgroundColor(value:Int):Int
 	{
+		value &= 0xFFFFFF;
+
 		if (value != __textEngine.backgroundColor)
 		{
 			__dirty = true;
@@ -3096,6 +3045,8 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_borderColor(value:Int):Int
 	{
+		value &= 0xFFFFFF;
+
 		if (value != __textEngine.borderColor)
 		{
 			__dirty = true;
@@ -3119,12 +3070,23 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function get_defaultTextFormat():TextFormat
 	{
-		return __textFormat.clone();
+		return __copyFormat(__textFormat);
 	}
 
 	@:noCompletion private function set_defaultTextFormat(value:TextFormat):TextFormat
 	{
-		__textFormat.__merge(value);
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter format must be non-null.", 2007);
+		}
+
+		__mergeFormat(__textFormat, value);
+		__textFormatChanged = true;
+
+		if (__text.length == 0)
+		{
+			__textEngine.textFormatRanges[0].format = __textFormat.clone();
+		}
 
 		__layoutDirty = true;
 		__dirty = true;
@@ -3191,7 +3153,7 @@ class TextField extends InteractiveObject
 		//
 		// }
 
-		return __textEngine.gridFitType = value;
+		return __textEngine.gridFitType = value == PIXEL || value == SUBPIXEL ? value : NONE;
 	}
 
 	@:noCompletion private override function get_height():Float
@@ -3224,70 +3186,27 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function get_htmlText():String
 	{
-		return __isHTML ? __htmlText : __text;
+		// With a style sheet, it is as it was set, for the style sheet to be applied to it again
+		if (__styleSheet != null && __htmlText != null) return __htmlText;
+
+		return HTMLWriter.stringify(__text, __textEngine.textFormatRanges);
 	}
 
 	@:noCompletion private function set_htmlText(value:String):String
 	{
 		if (value == null)
 		{
-			var error = new TypeError("Error #2007: Parameter text must be non-null.");
-			error.errorID = 2007;
-			throw error;
+			throw new TypeError("Error #2007: Parameter text must be non-null.", 2007);
 		}
 
-		if (!__isHTML || __text != value)
-		{
-			__dirty = true;
-			__layoutDirty = true;
-			__setRenderDirty();
-		}
+		__dirty = true;
+		__layoutDirty = true;
+		__setRenderDirty();
 
 		__isHTML = true;
-
-		// TODO: Should this run before or after setting raw __htmlText?
-		if (condenseWhite)
-		{
-			value = ~/\s+/g.replace(value, " ");
-		}
-
 		__htmlText = value;
-		// TODO: Do not run the following if __htmlText is unchanged?
 
-		value = HTMLParser.parse(value, multiline, __styleSheet, __textFormat, __textEngine.textFormatRanges);
-
-		#if (js && html5)
-		// if (DisplayObject.__supportDOM)
-		// {
-		// 	// TODO: Why is this parsing text format ranges, only to ignore them?
-		// 	// Should this skip the parser entirely?
-		// 	if (__textEngine.textFormatRanges.length > 1)
-		// 	{
-		// 		__textEngine.textFormatRanges.splice(1, __textEngine.textFormatRanges.length - 1);
-		// 	}
-
-		// 	var range = __textEngine.textFormatRanges[0];
-		// 	range.format = __textFormat;
-		// 	range.start = 0;
-
-		// 	if (__renderedOnCanvasWhileOnDOM)
-		// 	{
-		// 		range.end = value.length;
-		// 		__updateText(value);
-		// 	}
-		// 	else
-		// 	{
-		// 		range.end = __htmlText.length;
-		// 		__updateText(__htmlText);
-		// 	}
-		// }
-		// else
-		{
-			__updateText(value);
-		}
-		#else
-		__updateText(value);
-		#end
+		__updateText(HTMLParser.parse(value, multiline, __styleSheet, __textFormat, __textEngine.textFormatRanges, condenseWhite));
 
 		return value;
 	}
@@ -3492,6 +3411,9 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_sharpness(value:Float):Float
 	{
+		if (value < -400) value = -400;
+		if (value > 400) value = 400;
+
 		if (value != __textEngine.sharpness)
 		{
 			__dirty = true;
@@ -3508,27 +3430,18 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_styleSheet(value:StyleSheet):StyleSheet
 	{
-		if (__styleSheet != null && value == null)
-		{
-			// TODO: Bake stylesheet into htmlText property
-			// TODO: Actually, does this already happen?
-		}
-		else if (value != null)
-		{
-			// TODO: Cleaner approach?
-			// TODO: Support for display and a:link, a:hover (etc) in renderer
-			if (__isHTML && value != __styleSheet)
-			{
-				__dirty = true;
-				__layoutDirty = true;
-				__setRenderDirty();
-				set_htmlText(__htmlText);
-			}
+		// Without a style sheet, the text keeps the formats that the last one gave it
+		if (value == null) return __styleSheet = null;
 
-			// TODO: Does the type change, or is the type value ignored?
-			type = DYNAMIC;
-		}
-		return __styleSheet = value;
+		// TODO: Support for a:hover (etc) in renderer
+		var htmlText = get_htmlText();
+		__styleSheet = value;
+		if (htmlText != "") set_htmlText(htmlText);
+
+		// TODO: Does the type change, or is the type value ignored?
+		type = DYNAMIC;
+
+		return value;
 	}
 
 	@:noCompletion private override function get_tabEnabled():Bool
@@ -3545,9 +3458,7 @@ class TextField extends InteractiveObject
 	{
 		if (value == null)
 		{
-			var error = new TypeError("Error #2007: Parameter text must be non-null.");
-			error.errorID = 2007;
-			throw error;
+			throw new TypeError("Error #2007: Parameter text must be non-null.", 2007);
 		}
 
 		if (__styleSheet != null)
@@ -3555,16 +3466,12 @@ class TextField extends InteractiveObject
 			return set_htmlText(value);
 		}
 
-		if (__isHTML || __text != value)
-		{
-			__dirty = true;
-			__layoutDirty = true;
-			__setRenderDirty();
-		}
-		else
-		{
-			return value;
-		}
+		// The same text keeps its formats, but gets a default format that is new
+		if (!__isHTML && __text == value && !__textFormatChanged) return value;
+
+		__dirty = true;
+		__layoutDirty = true;
+		__setRenderDirty();
 
 		if (__textEngine.textFormatRanges.length > 1)
 		{
@@ -3573,11 +3480,13 @@ class TextField extends InteractiveObject
 
 		var utfValue:UTF8String = value;
 		var range = __textEngine.textFormatRanges[0];
-		range.format = __textFormat;
+		range.format = __textFormat.clone();
+		__textFormatChanged = false;
 		range.start = 0;
 		range.end = utfValue.length;
 
 		__isHTML = false;
+		__htmlText = null;
 
 		__updateText(value);
 
@@ -3591,11 +3500,10 @@ class TextField extends InteractiveObject
 
 	@:noCompletion private function set_textColor(value:Int):Int
 	{
-		if (value != __textFormat.color)
-		{
-			__dirty = true;
-			__setRenderDirty();
-		}
+		value &= 0xFFFFFF;
+
+		__dirty = true;
+		__setRenderDirty();
 
 		for (range in __textEngine.textFormatRanges)
 		{

@@ -9,7 +9,7 @@ import openfl.events.FocusEvent;
 import openfl.events.KeyboardEvent;
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
-import openfl.errors.RangeError;
+import openfl.errors.TypeError;
 import openfl.geom.Rectangle;
 import openfl.text.engine.FontPosture;
 import openfl.text.engine.FontWeight;
@@ -141,11 +141,14 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_color():UInt
 	{
+		__checkDisposed();
 		return __textFormat.color;
 	}
 
 	@:noCompletion private function set_color(value:UInt):UInt
 	{
+		__checkDisposed();
+		value = value & 0xFFFFFF;
 		if (__textFormat.color == value)
 		{
 			return __textFormat.color;
@@ -172,11 +175,13 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_displayAsPassword():Bool
 	{
+		__checkDisposed();
 		return __textField.displayAsPassword;
 	}
 
 	@:noCompletion private function set_displayAsPassword(value:Bool):Bool
 	{
+		__checkDisposed();
 		return __textField.displayAsPassword = value;
 	}
 
@@ -187,18 +192,20 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_editable():Bool
 	{
+		__checkDisposed();
 		return __textField.type == INPUT;
 	}
 
 	@:noCompletion private function set_editable(value:Bool):Bool
 	{
+		__checkDisposed();
 		__textField.type = value ? INPUT : DYNAMIC;
 		return __textField.type == INPUT;
 	}
 
 	/**
-		Indicates the name of the current font family. A value of null indicate
-		the system default. To enumerate the available fonts, use
+		Indicates the name of the current font family. Setting it to
+		`null` changes nothing. To enumerate the available fonts, use
 		`openfl.text.Font.enumerateFonts()`. If the font family is unknown, the
 		default font family is used.
 	**/
@@ -206,12 +213,14 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_fontFamily():String
 	{
+		__checkDisposed();
 		return __textFormat.font;
 	}
 
 	@:noCompletion private function set_fontFamily(value:String):String
 	{
-		if (fontFamily == value)
+		__checkDisposed();
+		if (value == null || value == "" || fontFamily == value)
 		{
 			return fontFamily;
 		}
@@ -229,11 +238,13 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_fontPosture():FontPosture
 	{
+		__checkDisposed();
 		return __textFormat.italic ? ITALIC : NORMAL;
 	}
 
 	@:noCompletion private function set_fontPosture(value:FontPosture):FontPosture
 	{
+		__checkDisposed();
 		if (fontPosture == value)
 		{
 			return __textFormat.italic ? ITALIC : NORMAL;
@@ -251,11 +262,17 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_fontSize():Int
 	{
+		__checkDisposed();
 		return __textFormat.size;
 	}
 
 	@:noCompletion private function set_fontSize(value:Int):Int
 	{
+		__checkDisposed();
+		if (value < 1)
+		{
+			value = 1;
+		}
 		if (fontSize == value)
 		{
 			return fontSize;
@@ -273,11 +290,13 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_fontWeight():FontWeight
 	{
+		__checkDisposed();
 		return __textFormat.bold ? BOLD : NORMAL;
 	}
 
 	@:noCompletion private function set_fontWeight(value:FontWeight):FontWeight
 	{
+		__checkDisposed();
 		if (fontWeight == value)
 		{
 			return __textFormat.bold ? BOLD : NORMAL;
@@ -307,11 +326,13 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_maxChars():Int
 	{
+		__checkDisposed();
 		return __textField.maxChars;
 	}
 
 	@:noCompletion private function set_maxChars(value:Int):Int
 	{
+		__checkDisposed();
 		return __textField.maxChars = value;
 	}
 
@@ -395,11 +416,13 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_restrict():String
 	{
+		__checkDisposed();
 		return __textField.restrict;
 	}
 
 	@:noCompletion private function set_restrict(value:String):String
 	{
+		__checkDisposed();
 		return __textField.restrict = value;
 	}
 
@@ -435,6 +458,7 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_selectionActiveIndex():Int
 	{
+		__checkDisposed();
 		return __textField.selectionEndIndex;
 	}
 
@@ -453,6 +477,7 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_selectionAnchorIndex():Int
 	{
+		__checkDisposed();
 		return __textField.selectionBeginIndex;
 	}
 
@@ -488,11 +513,13 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_stage():Stage
 	{
+		__checkDisposed();
 		return __textField.stage;
 	}
 
 	@:noCompletion private function set_stage(value:Stage):Stage
 	{
+		__checkDisposed();
 		if (__textField.stage == value)
 		{
 			return __textField.stage;
@@ -507,7 +534,8 @@ class StageText extends EventDispatcher
 			value.__addChild(__textField);
 			__dispatchComplete();
 		}
-		return __textField.stage;
+		// a listener of focusOut or complete may have called dispose()
+		return value;
 	}
 
 	/**
@@ -519,11 +547,13 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_text():String
 	{
+		__checkDisposed();
 		return __textField.text;
 	}
 
 	@:noCompletion private function set_text(value:String):String
 	{
+		__checkDisposed();
 		return __textField.text = value;
 	}
 
@@ -546,11 +576,13 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_textAlign():TextFormatAlign
 	{
+		__checkDisposed();
 		return __textAlign;
 	}
 
 	@:noCompletion private function set_textAlign(value:TextFormatAlign):TextFormatAlign
 	{
+		__checkDisposed();
 		if (__textAlign == value)
 		{
 			return __textAlign;
@@ -578,17 +610,23 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_viewPort():Rectangle
 	{
-		return __viewPort;
+		__checkDisposed();
+		return __viewPort.clone();
 	}
 
 	@:noCompletion private function set_viewPort(value:Rectangle):Rectangle
 	{
-		if (value == null || value.width < 0 || value.height < 0)
+		__checkDisposed();
+		if (value == null)
 		{
-			throw new RangeError("The Rectangle value is not valid.");
+			throw new TypeError("Error #2007: Parameter viewPort must be non-null.", 2007);
+		}
+		if (value.width < 0 || value.height < 0)
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
 		__complete = false;
-		__viewPort = value;
+		__viewPort.copyFrom(value);
 		__textField.x = __viewPort.x;
 		__textField.y = __viewPort.y;
 		__textField.width = __viewPort.width;
@@ -596,7 +634,7 @@ class StageText extends EventDispatcher
 
 		__dispatchComplete();
 
-		return __viewPort;
+		return value;
 	}
 
 	/**
@@ -607,11 +645,13 @@ class StageText extends EventDispatcher
 
 	@:noCompletion private function get_visible():Bool
 	{
+		__checkDisposed();
 		return __textField.visible;
 	}
 
 	@:noCompletion private function set_visible(value:Bool):Bool
 	{
+		__checkDisposed();
 		return __textField.visible = value;
 	}
 
@@ -638,6 +678,7 @@ class StageText extends EventDispatcher
 	**/
 	public function assignFocus():Void
 	{
+		__checkDisposed();
 		if (__textField.parent == null)
 		{
 			return;
@@ -656,6 +697,7 @@ class StageText extends EventDispatcher
 	**/
 	public function dispose():Void
 	{
+		__checkDisposed();
 		this.stage = null;
 		__textField = null;
 		__textFormat = null;
@@ -680,13 +722,14 @@ class StageText extends EventDispatcher
 	**/
 	public function drawViewPortToBitmapData(bitmapData:BitmapData):Void
 	{
+		__checkDisposed();
 		if (bitmapData == null)
 		{
-			throw new Error("The bitmap is null.");
+			throw new TypeError("Error #2007: Parameter bitmapData must be non-null.", 2007);
 		}
 		if (bitmapData.width != __viewPort.width || bitmapData.height != __viewPort.height)
 		{
-			throw new ArgumentError("The bitmap's width or height is different from view port's width or height.");
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
 		bitmapData.draw(__textField);
 	}
@@ -708,7 +751,16 @@ class StageText extends EventDispatcher
 	**/
 	public function selectRange(anchorIndex:Int, activeIndex:Int):Void
 	{
+		__checkDisposed();
 		__textField.setSelection(anchorIndex, activeIndex);
+	}
+
+	@:noCompletion private function __checkDisposed():Void
+	{
+		if (__textField == null)
+		{
+			throw new Error("Error #3694: The object was disposed by an earlier call of dispose() on it.", 3694);
+		}
 	}
 
 	@:noCompletion private function __createTextField():Void
@@ -723,7 +775,7 @@ class StageText extends EventDispatcher
 		__textField.addEventListener(KeyboardEvent.KEY_DOWN, textField_onEvent);
 		__textField.addEventListener(KeyboardEvent.KEY_UP, textField_onEvent);
 		__textField.addEventListener(FocusEvent.KEY_FOCUS_CHANGE, textField_onKeyFocusChange);
-		__textFormat = new TextFormat(null, 11, 0x000000, false, false, false);
+		__textFormat = new TextFormat("Times New Roman", 12, 0x000000, false, false, false);
 		__textField.defaultTextFormat = __textFormat;
 	}
 

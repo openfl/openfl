@@ -32,6 +32,8 @@ import openfl.text.engine._internal.EngineError;
 	public var elementCount(get, never):Int;
 
 	@:noCompletion private var __elements:Array<ContentElement>;
+	// AIR tells a group that lost its elements one by one from one that has none
+	@:noCompletion private var __isEmptied:Bool = false;
 
 	#if openfljs
 	@:noCompletion private static function __init__()
@@ -209,6 +211,7 @@ import openfl.text.engine._internal.EngineError;
 		var block = textBlock;
 		var next = __next();
 		var changed = next == null ? -1 : next.textBlockBeginIndex;
+		var wasEmpty = __elements.length == 0;
 
 		var removed = new Vector<ContentElement>();
 		for (element in __elements.splice(beginIndex, endIndex - beginIndex))
@@ -217,8 +220,9 @@ import openfl.text.engine._internal.EngineError;
 			removed.push(element);
 		}
 		for (i in 0...count) __elements.insert(beginIndex + i, newElements[i]);
+		__isEmptied = true;
 
-		if (block != null)
+		if (block != null && !(wasEmpty && __rawLength() == 0))
 		{
 			if (beginIndex < endIndex)
 			{
@@ -248,8 +252,11 @@ import openfl.text.engine._internal.EngineError;
 		{
 			for (element in __elements) element.__group = null;
 			__elements = [];
-			if (value == null) return;
-			for (element in value) __elements.push(element);
+			__isEmptied = false;
+			if (value != null)
+			{
+				for (element in value) __elements.push(element);
+			}
 		}
 		__changed();
 	}
@@ -380,7 +387,7 @@ import openfl.text.engine._internal.EngineError;
 
 	@:noCompletion private override function get_rawText():String
 	{
-		if (__elements.length == 0) return null;
+		if (__elements.length == 0) return __isEmptied ? "" : null;
 
 		var rawText = "";
 		for (element in __elements)
@@ -393,12 +400,15 @@ import openfl.text.engine._internal.EngineError;
 
 	@:noCompletion private override function get_text():String
 	{
-		// null if no element has a text, not even an empty one
+		if (__elements.length == 0) return __isEmptied ? "" : null;
+
+		// as long as there are no characters, the last element decides between an empty text and none, as in Flash
 		var text:String = null;
 		for (element in __elements)
 		{
 			var part = element.text;
-			if (part != null) text = text == null ? part : text + part;
+			if (text == null || text == "") text = part;
+			else if (part != null) text += part;
 		}
 		return text;
 	}

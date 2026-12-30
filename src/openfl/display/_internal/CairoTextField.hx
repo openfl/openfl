@@ -3,6 +3,7 @@ package openfl.display._internal;
 import openfl.text.Font;
 #if !flash
 import openfl.text._internal.TextEngine;
+import openfl.text._internal.TextLayoutGroup;
 import openfl.display.BitmapData;
 import openfl.display.CairoRenderer;
 import openfl.display.Graphics;
@@ -256,78 +257,26 @@ class CairoTextField
 				scrollY -= textEngine.lineHeights[i];
 			}
 
-			var color:Int;
-			var r:Float;
-			var g:Float;
-			var b:Float;
-			var font:Font;
-			var size:Int;
 			var advance:Float;
+
+			for (bullet in textEngine.bullets)
+			{
+				if (bullet.lineIndex < textField.scrollV - 1) continue;
+				if (bullet.lineIndex > textEngine.bottomScrollV - 1) break;
+
+				renderGroup(cairo, textEngine, bullet, TextEngine.BULLET, scrollX - bounds.x, scrollY - bounds.y);
+			}
 
 			for (group in textEngine.layoutGroups)
 			{
 				if (group.lineIndex < textField.scrollV - 1) continue;
 				if (group.lineIndex > textEngine.bottomScrollV - 1) break;
 
-				color = group.format.color;
-				r = ((color & 0xFF0000) >>> 16) / 0xFF;
-				g = ((color & 0x00FF00) >>> 8) / 0xFF;
-				b = (color & 0x0000FF) / 0xFF;
+				var glyphs = renderGroup(cairo, textEngine, group, text.substring(group.startIndex, group.endIndex), scrollX - bounds.x, scrollY - bounds.y);
 
-				cairo.setSourceRGB(r, g, b);
-
-				font = TextEngine.getFontInstance(group.format);
-
-				if (font != null && group.format.size != null)
+				if (glyphs != null)
 				{
-					if (textEngine.__cairoFont != null)
-					{
-						if (textEngine.__font != font)
-						{
-							textEngine.__cairoFont = null;
-						}
-					}
-
-					if (textEngine.__cairoFont == null)
-					{
-						textEngine.__font = font;
-						textEngine.__cairoFont = CairoFTFontFace.create(font, 0);
-					}
-
-					cairo.fontFace = textEngine.__cairoFont;
-
-					size = Std.int(group.format.size);
-					cairo.setFontSize(size);
-
-					cairo.moveTo(group.offsetX + scrollX - bounds.x, group.offsetY + group.ascent + scrollY - bounds.y);
-
-					#if openfl_cairo_show_text
-					cairo.showText(text.substring(group.startIndex, group.endIndex));
-					#else
-					// TODO: Improve performance
-
-					cairo.translate(0, 0);
-
-					var glyphs:Array<CairoGlyph> = [];
-					var x:Float = group.offsetX + scrollX - bounds.x;
-					var y:Float = group.offsetY + group.ascent + scrollY - bounds.y;
-
-					for (position in group.positions)
-					{
-						if (position == null) continue;
-
-						// A character that the font does not have, such as a tab, is not drawn but takes its room
-						if (position.glyph != 0)
-						{
-							glyphs.push(new CairoGlyph(position.glyph, x + position.offset.x + 0.5, y - position.offset.y + 0.5));
-						}
-
-						x += position.advance.x;
-						y -= position.advance.y;
-					}
-
-					cairo.showGlyphs(glyphs);
-					#end
+					var font = textEngine.__font;
 
 					if (textField.__caretIndex > -1 && textEngine.selectable)
 					{
@@ -581,5 +530,64 @@ class CairoTextField
 	{
 		CairoDisplayObject.renderDrawableMask(textField, renderer);
 	}
+
+	#if lime_cairo
+	// Returns the glyphs that it has drawn, or null if there is no font
+	private static function renderGroup(cairo:Cairo, textEngine:TextEngine, group:TextLayoutGroup, text:String, x:Float, y:Float):Array<CairoGlyph>
+	{
+		var color = group.format.color;
+		var r = ((color & 0xFF0000) >>> 16) / 0xFF;
+		var g = ((color & 0x00FF00) >>> 8) / 0xFF;
+		var b = (color & 0x0000FF) / 0xFF;
+
+		cairo.setSourceRGB(r, g, b);
+
+		var font = TextEngine.getFontInstance(group.format);
+
+		if (font == null || group.format.size == null) return null;
+
+		if (textEngine.__cairoFont == null || textEngine.__font != font)
+		{
+			textEngine.__font = font;
+			textEngine.__cairoFont = CairoFTFontFace.create(font, 0);
+		}
+
+		cairo.fontFace = textEngine.__cairoFont;
+		cairo.setFontSize(Std.int(group.format.size));
+
+		x += group.offsetX;
+		y += group.offsetY + group.ascent;
+
+		cairo.moveTo(x, y);
+
+		var glyphs:Array<CairoGlyph> = [];
+
+		#if openfl_cairo_show_text
+		cairo.showText(text);
+		#else
+		// TODO: Improve performance
+
+		cairo.translate(0, 0);
+
+		for (position in group.positions)
+		{
+			if (position == null) continue;
+
+			// A character that the font does not have, such as a tab, is not drawn but takes its room
+			if (position.glyph != 0)
+			{
+				glyphs.push(new CairoGlyph(position.glyph, x + position.offset.x + 0.5, y - position.offset.y + 0.5));
+			}
+
+			x += position.advance.x;
+			y -= position.advance.y;
+		}
+
+		cairo.showGlyphs(glyphs);
+		#end
+
+		return glyphs;
+	}
+	#end
 }
 #end
