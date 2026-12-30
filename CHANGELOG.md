@@ -204,6 +204,7 @@ Changelog
 - Fixed the bitmap of an object with filters staying on the page after everything in it is removed, when rendered with the DOM renderer.
 - Fixed `Graphics` triangles with a shader fill ignoring the `alpha` and the color transform of the object, when rendered in hardware.
 - Fixed `beginShaderFill()` on `Graphics` drawing nothing but triangles and quads.
+- Fixed `InterpolationMethod.LINEAR_RGB` being ignored in gradients. The colors are mixed as light, like in Flash.
 - Fixed blurs, glows, and shadows of objects drawn with `draw()` on `BitmapData` being uneven when rendered in hardware, and the edge of a shadow being repeated beside it.
 - Fixed `GlowFilter` and `DropShadowFilter` with a color and an `alpha` below `1.0` being too bright when rendered in hardware.
 - Fixed `DropShadowFilter` without a blur drawing the object again instead of its shadow, and `inner` having no effect when it is set after the constructor, when rendered in hardware.

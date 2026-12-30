@@ -216,13 +216,7 @@ class Scenes
 			name: "linear-light-gradients",
 			create: function() return new LinearLightGradients(),
 			share: 0.1,
-			patch: 1,
-			faults: [
-				{
-					renderers: ["OpenGL", "Cairo", "WebGL", "canvas"],
-					what: "LINEAR_RGB is ignored, so the colors are mixed as with RGB"
-				}
-			]
+			patch: 1
 		},
 		{
 			name: "mask-holes",

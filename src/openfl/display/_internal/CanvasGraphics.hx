@@ -506,15 +506,13 @@ class CanvasGraphics
 		return bounds;
 	}
 
-	private static function addColorStops(gradient:CanvasGradient, colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>):Void
+	private static function addColorStops(gradient:CanvasGradient, stops:GradientStops):Void
 	{
 		var ended = false;
 
-		for (i in 0...colors.length)
+		for (i in 0...stops.colors.length)
 		{
-			var ratio = ratios[i] / 0xFF;
-			if (ratio < 0) ratio = 0;
-			else if (ratio > 1) ratio = 1;
+			var ratio = stops.ratios[i] / 0xFF;
 
 			// In Flash, a gradient ends with the first stop at ratio 255: the ones after it never show,
 			// while a canvas would pad with the last one
@@ -524,31 +522,28 @@ class CanvasGraphics
 				ended = true;
 			}
 
-			gradient.addColorStop(ratio, getRGBA(colors[i], alphas[i]));
+			gradient.addColorStop(ratio, getRGBA(stops.colors[i], stops.alphas[i]));
 		}
 	}
 
 	// For a gradient as long as `count` of them, the first of which is that many away from the one of the matrix
-	private static function addRepeatedColorStops(gradient:CanvasGradient, colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>, reflect:Bool,
-			first:Int, count:Int):Void
+	private static function addRepeatedColorStops(gradient:CanvasGradient, stops:GradientStops, reflect:Bool, first:Int, count:Int):Void
 	{
-		var last = colors.length - 1;
+		var last = stops.colors.length - 1;
 
 		for (i in 0...count)
 		{
 			// the colours between the ends of one and its first and last stop are those of the stops
 			var backwards = reflect && (first + i) & 1 != 0;
-			var start = getRGBA(colors[0], alphas[0]);
-			var end = getRGBA(colors[last], alphas[last]);
+			var start = getRGBA(stops.colors[0], stops.alphas[0]);
+			var end = getRGBA(stops.colors[last], stops.alphas[last]);
 			gradient.addColorStop(i / count, backwards ? end : start);
 
 			for (j in 0...last + 1)
 			{
 				var stop = backwards ? last - j : j;
-				var ratio = ratios[stop] / 0xFF;
-				if (ratio < 0) ratio = 0;
-				else if (ratio > 1) ratio = 1;
-				gradient.addColorStop((i + (backwards ? 1 - ratio : ratio)) / count, getRGBA(colors[stop], alphas[stop]));
+				var ratio = stops.ratios[stop] / 0xFF;
+				gradient.addColorStop((i + (backwards ? 1 - ratio : ratio)) / count, getRGBA(stops.colors[stop], stops.alphas[stop]));
 			}
 
 			gradient.addColorStop((i + 1) / count, backwards ? start : end);
@@ -579,6 +574,7 @@ class CanvasGraphics
 			point:Point = null,
 			point2:Point = null,
 			releaseMatrix = false;
+		var stops = new GradientStops(colors, alphas, ratios, interpolationMethod, graphics.__renderTransform);
 
 		if (matrix == null)
 		{
@@ -619,6 +615,9 @@ class CanvasGraphics
 					toScale9Point(point2, scale9Grid);
 					toScale9Point(point3, scale9Grid);
 				}
+				point.offset(stops.offsetX, stops.offsetY);
+				point2.offset(stops.offsetX, stops.offsetY);
+				point3.offset(stops.offsetX, stops.offsetY);
 
 				var dx = point2.x - point.x;
 				var dy = point2.y - point.y;
@@ -658,8 +657,8 @@ class CanvasGraphics
 					inversePendingMatrix = null;
 				}
 
-				if (turns > 1) addRepeatedColorStops(gradientFill, colors, alphas, ratios, spreadMethod == REFLECT, 0, turns);
-				else addColorStops(gradientFill, colors, alphas, ratios);
+				if (turns > 1) addRepeatedColorStops(gradientFill, stops, spreadMethod == REFLECT, 0, turns);
+				else addColorStops(gradientFill, stops);
 
 				Point.__pool.release(point);
 				Point.__pool.release(point2);
@@ -709,6 +708,8 @@ class CanvasGraphics
 					point2.y = bounds.y
 						+ toScale9Position(point2.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
 				}
+				point.offset(stops.offsetX, stops.offsetY);
+				point2.offset(stops.offsetX, stops.offsetY);
 
 				var dx = point2.x - point.x;
 				var dy = point2.y - point.y;
@@ -728,12 +729,12 @@ class CanvasGraphics
 
 					gradientFill = context.createLinearGradient(point.x + dx * start, point.y + dy * start, point.x + dx * (start + count),
 						point.y + dy * (start + count));
-					addRepeatedColorStops(gradientFill, colors, alphas, ratios, spreadMethod == REFLECT, start, count);
+					addRepeatedColorStops(gradientFill, stops, spreadMethod == REFLECT, start, count);
 				}
 				else
 				{
 					gradientFill = context.createLinearGradient(point.x, point.y, point2.x, point2.y);
-					addColorStops(gradientFill, colors, alphas, ratios);
+					addColorStops(gradientFill, stops);
 				}
 
 				pendingMatrix = null;

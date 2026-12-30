@@ -253,6 +253,7 @@ class CairoGraphics
 			point2:Point = null,
 			releaseMatrix = false,
 			inverse:Matrix = null;
+		var stops = new GradientStops(colors, alphas, ratios, interpolationMethod, graphics.__renderTransform);
 
 		if (matrix == null)
 		{
@@ -293,6 +294,9 @@ class CairoGraphics
 					toScale9Point(point2, scale9Grid);
 					toScale9Point(point3, scale9Grid);
 				}
+				point.offset(stops.offsetX, stops.offsetY);
+				point2.offset(stops.offsetX, stops.offsetY);
+				point3.offset(stops.offsetX, stops.offsetY);
 
 				// As in Flash, the gradient is drawn in its own space, where it is a circle: the pattern's matrix takes a
 				// point of the shape back to that space, so a matrix scaled more on one axis gives an ellipse. With a
@@ -318,12 +322,12 @@ class CairoGraphics
 
 					// the gradient ends with the first stop at ratio 255
 					var last = 0;
-					while (last < colors.length - 1 && ratios[last] < 0xFF)
+					while (last < stops.colors.length - 1 && stops.ratios[last] < 0xFF)
 					{
 						last++;
 					}
-					return CairoPattern.createRGBA(((colors[last] & 0xFF0000) >>> 16) / 0xFF, ((colors[last] & 0x00FF00) >>> 8) / 0xFF,
-						(colors[last] & 0x0000FF) / 0xFF, alphas[last]);
+					return CairoPattern.createRGBA(((stops.colors[last] & 0xFF0000) >>> 16) / 0xFF, ((stops.colors[last] & 0x00FF00) >>> 8) / 0xFF,
+						(stops.colors[last] & 0x0000FF) / 0xFF, stops.alphas[last]);
 				}
 
 			case LINEAR:
@@ -367,6 +371,8 @@ class CairoGraphics
 					point2.y = bounds.y
 						+ toScale9Position(point2.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
 				}
+				point.offset(stops.offsetX, stops.offsetY);
+				point2.offset(stops.offsetX, stops.offsetY);
 
 				point.x += bounds.x;
 				point2.x += bounds.x;
@@ -379,17 +385,15 @@ class CairoGraphics
 		var rgb:Int, alpha:Float, r:Float, g:Float, b:Float, ratio:Float;
 		var ended = false;
 
-		for (i in 0...colors.length)
+		for (i in 0...stops.colors.length)
 		{
-			rgb = colors[i];
-			alpha = alphas[i];
+			rgb = stops.colors[i];
+			alpha = stops.alphas[i];
 			r = ((rgb & 0xFF0000) >>> 16) / 0xFF;
 			g = ((rgb & 0x00FF00) >>> 8) / 0xFF;
 			b = (rgb & 0x0000FF) / 0xFF;
 
-			ratio = ratios[i] / 0xFF;
-			if (ratio < 0) ratio = 0;
-			else if (ratio > 1) ratio = 1;
+			ratio = stops.ratios[i] / 0xFF;
 
 			// In Flash, a gradient ends with the first stop at ratio 255: the ones after it never show,
 			// while Cairo would pad with the last one
