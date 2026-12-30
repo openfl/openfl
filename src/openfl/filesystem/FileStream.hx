@@ -851,7 +851,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 	/**
 	 * Writes an object to the file stream, byte stream, or byte array, in AMF, HXSF, or JSON serialized
-	 * format. The format library from haxelib is required to enable AMF on non-AIR targets.
+	 * format.
 	 *
 	 * @param		object The object to be serialized.
 	 * @event 		ioError  You cannot write to the file (for example, because the file is missing).

@@ -19,11 +19,7 @@ package openfl.net;
 	including the Haxe Serialization Format (HXSF) and JavaScript Object
 	Notation (JSON) for efficient communication for objects.
 
-	Although AMF support is included in the Flash runtime, use of AMF on
-	other targets requires the Haxe "format" library.
-
-	_You can add the "format" library to your project by using
-	`<haxelib name="format" />` in an OpenFL project XML file._
+	AMF is supported on every target, and needs no other library.
 
 	Adobe AIR and Flash Player 9 can serialize in two different formats:
 	AMF3 and AMF0. AMF3, the default serialization developed for
