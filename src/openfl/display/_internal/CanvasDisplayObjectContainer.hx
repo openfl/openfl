@@ -9,10 +9,7 @@ class CanvasDisplayObjectContainer
 	{
 		displayObjectContainer.__cleanupRemovedChildren();
 
-		if (!displayObjectContainer.__renderable
-			|| !displayObjectContainer.__hasWorldAlpha()
-			|| (displayObjectContainer.mask != null
-				&& (displayObjectContainer.mask.width <= 0 || displayObjectContainer.mask.height <= 0))) return;
+		if (!displayObjectContainer.__renderable || !displayObjectContainer.__hasWorldAlpha()) return;
 
 		#if !neko
 		CanvasDisplayObject.renderDrawable(displayObjectContainer, renderer);
@@ -55,6 +52,7 @@ class CanvasDisplayObjectContainer
 
 		for (child in displayObjectContainer.__children)
 		{
+			renderer.setTransform(child.__renderTransform, renderer.context);
 			renderer.__renderDrawableMask(child);
 		}
 	}
