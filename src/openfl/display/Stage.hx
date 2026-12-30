@@ -962,6 +962,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	**/
 	public var wmodeGPU(get, never):Bool;
 
+	@:noCompletion private var __broadcastReceivers:Array<DisplayObject>;
 	@:noCompletion private var __cacheFocus:InteractiveObject;
 	@:noCompletion private var __clearBeforeRender:Bool;
 	@:noCompletion private var __color:Int;
@@ -1472,12 +1473,27 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 	@:noCompletion private function __broadcastEvent(event:Event):Void
 	{
-		if (DisplayObject.__broadcastEvents.exists(event.type))
+		var dispatchers = DisplayObject.__broadcastEvents.get(event.type);
+
+		if (dispatchers != null && dispatchers.length > 0)
 		{
-			var dispatchers = DisplayObject.__broadcastEvents.get(event.type);
+			// Objects may stop or start listening meanwhile. The event goes to those that listen now, and still do when
+			// it is their turn. The array is used again the next time, unless an error in a listener left it here.
+			var receivers = __broadcastReceivers != null ? __broadcastReceivers : [];
+			__broadcastReceivers = null;
 
 			for (dispatcher in dispatchers)
 			{
+				receivers.push(dispatcher);
+			}
+
+			for (dispatcher in receivers)
+			{
+				// Each gets it as an event of its own
+				event.target = null;
+				event.__isCanceled = false;
+				event.__isCanceledNow = false;
+
 				// An object on no stage gets the event once, from the first stage
 				if (dispatcher.stage == this || (dispatcher.stage == null && __broadcastsOffStage()))
 				{
@@ -1498,6 +1514,13 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 					}
 				}
 			}
+
+			#if haxe4
+			receivers.resize(0);
+			#else
+			receivers.splice(0, receivers.length);
+			#end
+			__broadcastReceivers = receivers;
 		}
 	}
 
