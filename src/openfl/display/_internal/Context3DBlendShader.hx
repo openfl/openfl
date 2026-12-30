@@ -27,11 +27,17 @@ import openfl.geom.Rectangle;
 import openfl.Vector;
 
 /**
-	Draws a display object that has a `blendShader`. The shader needs what is
-	behind the object and the object itself as textures, and its result replaces
-	what is behind, so that this takes several passes: a copy of the area behind,
-	the object, the part of each pixel that the object covers, the shader, and
-	its result back to where the object is drawn.
+	Draws a display object that has a `blendShader`, or a blend mode that takes
+	more than to draw the object with other blend factors.
+
+	The shader needs what is behind the object and the object itself as textures,
+	and its result replaces what is behind, so that this takes several passes: a
+	copy of the area behind, the object, the part of each pixel that the object
+	covers, the shader, and its result back to where the object is drawn.
+
+	Blend modes such as `OVERLAY` need what is behind the object as well, but no
+	pass for the shader. With any blend mode, an object that draws more than once
+	at the same place is drawn into a texture first, as it is blended as a whole.
 
 	There is one of these for each such object, as it keeps the textures.
 **/
@@ -59,6 +65,7 @@ class Context3DBlendShader
 	// or turns change by a pixel all the time
 	private static inline var SIZE_STEP:Int = 32;
 
+	private static var __blendModeShader:BlendModeShader;
 	private static var __copyShader:DisplayObjectShader;
 	private static var __frontShader:FrontShader;
 	private static var __noColorTransform:ColorTransform = new ColorTransform();
@@ -66,6 +73,7 @@ class Context3DBlendShader
 	private static var __resultShader:ResultShader;
 
 	private var back:BitmapData;
+	private var colorTransform:ColorTransform;
 	private var context:Context3D;
 	private var coverage:BitmapData;
 	private var front:BitmapData;
@@ -83,9 +91,7 @@ class Context3DBlendShader
 		this.width = width;
 		this.height = height;
 
-		back = createBitmapData();
-		coverage = createBitmapData();
-		front = createBitmapData();
+		colorTransform = new ColorTransform();
 		result = createBitmapData();
 
 		renderer = new OpenGLRenderer(context, result);
@@ -94,14 +100,27 @@ class Context3DBlendShader
 	}
 
 	/**
-		Draws `object` with its shader. Returns false if this object is to be
-		drawn as any other.
+		Draws `object` with its shader or its blend mode, which is not `NORMAL`.
+		Returns false if this object is to be drawn as any other.
 	**/
 	public static function render(object:DisplayObject, parent:OpenGLRenderer):Bool
 	{
-		if (object.__blendMode != SHADER || object.__blendShader == null || !object.__renderable || !object.__hasWorldAlpha())
+		if (!object.__renderable || !object.__hasWorldAlpha()) return false;
+
+		var isOpaque = parent.__isOpaque();
+
+		switch (object.__worldBlendMode)
 		{
-			return false;
+			case SHADER:
+				if (object.__blendShader == null) return false;
+
+			case ALPHA, ERASE:
+				// They change the alpha of what is behind, and a window has none
+				if (isOpaque) return true;
+				if (object.__worldBlendMode == ERASE && !parent.__isBlendedAsWhole(object)) return false;
+
+			default:
+				if (!needsBack(object.__worldBlendMode, isOpaque) && !parent.__isBlendedAsWhole(object)) return false;
 		}
 
 		var area = Rectangle.__pool.get();
@@ -123,11 +142,31 @@ class Context3DBlendShader
 
 			blend.x = Std.int(Math.min(area.x, parent.__displayWidth - width));
 			blend.y = Std.int(Math.min(area.y, parent.__displayHeight - height));
-			blend.draw(object, parent);
+
+			if (object.__worldBlendMode == SHADER)
+			{
+				blend.draw(object, parent);
+			}
+			else
+			{
+				blend.drawBlendMode(object, parent, isOpaque);
+			}
 		}
 
 		Rectangle.__pool.release(area);
 		return !isEmpty;
+	}
+
+	// Whether the colors behind an object are needed to blend it. For the others, there are blend factors.
+	private static function needsBack(blendMode:BlendMode, isOpaque:Bool):Bool
+	{
+		return switch (blendMode)
+		{
+			case ALPHA, DARKEN, DIFFERENCE, HARDLIGHT, INVERT, LIGHTEN, OVERLAY: true;
+			// The factors for these are right on an opaque color only
+			case MULTIPLY, SUBTRACT: !isOpaque;
+			default: false;
+		}
 	}
 
 	/**
@@ -142,7 +181,7 @@ class Context3DBlendShader
 
 		for (bitmapData in [back, coverage, front, result])
 		{
-			bitmapData.__texture.dispose();
+			if (bitmapData != null) bitmapData.__texture.dispose();
 		}
 
 		if (window != null) window.dispose();
@@ -152,28 +191,7 @@ class Context3DBlendShader
 	// The pixels of the render target that the object may change
 	private static function getArea(object:DisplayObject, parent:OpenGLRenderer, area:Rectangle):Void
 	{
-		var width = parent.__displayWidth;
-		var height = parent.__displayHeight;
-
-		if (object.__renderTransform3D != null || object.__has3DDescendant())
-		{
-			area.setTo(0, 0, width, height);
-		}
-		else
-		{
-			var matrix = Matrix.__pool.get();
-			matrix.copyFrom(object.__renderTransform);
-			matrix.concat(parent.__worldTransform);
-			object.__getFilterBounds(area, matrix);
-			Matrix.__pool.release(matrix);
-
-			// Where it is drawn may be rounded to the next pixel, and its edges are smoothed
-			var x = Math.max(0, Math.ffloor(area.x) - 1);
-			var y = Math.max(0, Math.ffloor(area.y) - 1);
-			var right = Math.min(width, Math.fceil(area.right) + 1);
-			var bottom = Math.min(height, Math.fceil(area.bottom) + 1);
-			area.setTo(x, y, right - x, bottom - y);
-		}
+		area.setTo(0, 0, parent.__displayWidth, parent.__displayHeight);
 
 		if (parent.__numClipRects > 0)
 		{
@@ -184,10 +202,14 @@ class Context3DBlendShader
 			var bottom = Math.min(area.bottom, Math.fceil(clipRect.bottom));
 			area.setTo(x, y, right - x, bottom - y);
 		}
+
+		parent.__getDrawnArea(object, area);
 	}
 
 	private function draw(object:DisplayObject, parent:OpenGLRenderer):Void
 	{
+		if (front == null) front = createBitmapData();
+
 		var state = context.__state;
 		var target = state.renderToTexture;
 		var targetDepthStencil = state.renderToTextureDepthStencil;
@@ -197,7 +219,7 @@ class Context3DBlendShader
 		copyBack(parent);
 
 		parent.__suspendClipAndMask();
-		drawFront(object, parent);
+		drawFront(object, parent, false);
 		drawCoverage(object);
 
 		// What the shader gets is the object's full color at its edges too: they are smoothed afterward
@@ -224,9 +246,73 @@ class Context3DBlendShader
 		drawResult(object, parent);
 	}
 
+	private function drawBlendMode(object:DisplayObject, parent:OpenGLRenderer, isOpaque:Bool):Void
+	{
+		var blendMode = object.__worldBlendMode;
+		var hasShader = needsBack(blendMode, isOpaque);
+		var isWhole = parent.__isColoredAsWhole(object);
+
+		var state = context.__state;
+		var target = state.renderToTexture;
+		var targetDepthStencil = state.renderToTextureDepthStencil;
+		var targetAntiAlias = state.renderToTextureAntiAlias;
+		var targetSurfaceSelector = state.renderToTextureSurfaceSelector;
+
+		if (hasShader) copyBack(parent);
+
+		parent.__suspendClipAndMask();
+		drawFront(object, parent, isWhole);
+		if (blendMode == ALPHA) drawCoverage(object);
+
+		context.setRenderToTexture(target, targetDepthStencil, targetAntiAlias, targetSurfaceSelector);
+		parent.__resumeClipAndMask(renderer);
+		parent.__pushMaskObject(object);
+
+		var shader:Shader = parent.__defaultDisplayShader;
+
+		if (hasShader)
+		{
+			if (__blendModeShader == null) __blendModeShader = new BlendModeShader();
+			#if !macro
+			__blendModeShader.back.input = back;
+			__blendModeShader.coverage.input = blendMode == ALPHA ? coverage : null;
+			__blendModeShader.isGroup.value = [parent.__isGroup];
+			__blendModeShader.mode.value = [BlendModeShader.getMode(blendMode)];
+			#end
+			shader = parent.__initDisplayShader(__blendModeShader);
+			context.setBlendFactors(ONE, ZERO);
+		}
+		else
+		{
+			parent.__blendMode = null;
+			parent.__setBlendMode(blendMode);
+		}
+
+		parent.setShader(shader);
+		parent.applyBitmapData(result, false);
+		// The alpha of the renderer is in the texture already if that of the object is
+		parent.applyAlpha(isWhole ? object.__worldAlpha : 1 / parent.__worldAlpha);
+		parent.applyColorTransform(isWhole ? object.__worldColorTransform : null);
+		drawResultTexture(parent, shader, isOpaque);
+
+		#if !macro
+		if (hasShader)
+		{
+			__blendModeShader.back.input = null;
+			__blendModeShader.coverage.input = null;
+		}
+		#end
+
+		// The next object sets its own blend mode again
+		parent.__blendMode = null;
+		parent.__popMaskObject(object);
+	}
+
 	// Copies what is behind the object, which is all that was drawn before it
 	private function copyBack(parent:OpenGLRenderer):Void
 	{
+		if (back == null) back = createBitmapData();
+
 		#if lime
 		var gl = context.gl;
 		context.__flushGLFramebuffer();
@@ -269,27 +355,48 @@ class Context3DBlendShader
 		#end
 	}
 
-	// Draws the object alone, with its alpha, color transform and filters, into `result`
-	private function drawFront(object:DisplayObject, parent:OpenGLRenderer):Void
+	// Draws the object alone, with its alpha, color transform and filters, into `result`. If it `isWhole`, it is drawn
+	// without its alpha and its color transform, which then change all of the texture.
+	private function drawFront(object:DisplayObject, parent:OpenGLRenderer, isWhole:Bool):Void
 	{
 		renderer.__allowSmoothing = parent.__allowSmoothing;
 		renderer.__pixelRatio = parent.__pixelRatio;
 		renderer.__roundPixels = parent.__roundPixels;
 		renderer.__stage = parent.__stage;
-		renderer.__worldAlpha = parent.__worldAlpha;
-		renderer.__worldColorTransform = parent.__worldColorTransform;
 		renderer.__worldTransform.copyFrom(parent.__worldTransform);
 		renderer.__worldTransform.translate(-x, -y);
+
+		var worldColorTransform:ColorTransform = null;
+
+		if (isWhole)
+		{
+			renderer.__worldAlpha = 1 / object.__worldAlpha;
+			renderer.__worldColorTransform = colorTransform;
+			worldColorTransform = renderer.__enterOwnColors(object);
+		}
+		else
+		{
+			renderer.__worldAlpha = parent.__worldAlpha;
+			renderer.__worldColorTransform = parent.__worldColorTransform;
+		}
 
 		clear(result);
 		renderer.__setRenderTarget(result);
 		renderer.__copyShader(parent);
+
+		// The object is blended as a whole, and nothing is behind it here
+		var worldBlendMode = object.__worldBlendMode;
+		object.__worldBlendMode = NORMAL;
 		result.__drawGL(object, renderer);
+		object.__worldBlendMode = worldBlendMode;
+
+		renderer.__leaveOwnColors(object, worldColorTransform);
 	}
 
 	// Draws how much of each pixel the object covers, whatever its alpha is, into the alpha of `coverage`
 	private function drawCoverage(object:DisplayObject):Void
 	{
+		if (coverage == null) coverage = createBitmapData();
 		clear(coverage);
 		renderer.__setRenderTarget(coverage);
 		renderer.__worldAlpha = 1;
@@ -449,20 +556,7 @@ class Context3DBlendShader
 		shader.isGroup.value = [parent.__isGroup];
 		#end
 
-		var worldTransform = parent.__worldTransform;
-		parent.__worldTransform = new Matrix(1, 0, 0, 1, x, y);
-		parent.applyMatrix(parent.__getMatrix(Matrix.__identity, NEVER));
-		parent.__worldTransform = worldTransform;
-		parent.updateShader();
-
-		// The stage stays opaque: a canvas would let the page show through
-		if (parent.__flipped && !context.__stage.__transparent) context.setColorMask(true, true, true, false);
-
-		context.setVertexBufferAt(shader.__position.index, result.getVertexBuffer(context), 0, FLOAT_3);
-		context.setVertexBufferAt(shader.__textureCoord.index, result.getVertexBuffer(context), 3, FLOAT_2);
-		context.drawTriangles(result.getIndexBuffer(context));
-		context.setColorMask(true, true, true, true);
-		parent.__clearShader();
+		drawResultTexture(parent, shader, parent.__isOpaque());
 
 		#if !macro
 		shader.back.input = null;
@@ -474,6 +568,25 @@ class Context3DBlendShader
 		// The next object sets its own blend mode again
 		parent.__blendMode = null;
 		parent.__popMaskObject(object);
+	}
+
+	// Draws the pixels of `result` where they belong
+	private function drawResultTexture(parent:OpenGLRenderer, shader:Shader, isOpaque:Bool):Void
+	{
+		var worldTransform = parent.__worldTransform;
+		parent.__worldTransform = new Matrix(1, 0, 0, 1, x, y);
+		parent.applyMatrix(parent.__getMatrix(Matrix.__identity, NEVER));
+		parent.__worldTransform = worldTransform;
+		parent.updateShader();
+
+		// The stage stays opaque: a canvas would let the page show through
+		if (isOpaque) context.setColorMask(true, true, true, false);
+
+		context.setVertexBufferAt(shader.__position.index, result.getVertexBuffer(context), 0, FLOAT_3);
+		context.setVertexBufferAt(shader.__textureCoord.index, result.getVertexBuffer(context), 3, FLOAT_2);
+		context.drawTriangles(result.getIndexBuffer(context));
+		context.setColorMask(true, true, true, true);
+		parent.__clearShader();
 	}
 
 	private function clear(bitmapData:BitmapData):Void
@@ -568,6 +681,111 @@ private class CoverageCommands extends DrawCommandBuffer
 	}
 
 	public override function overrideBlendMode(blendMode:BlendMode):Void {}
+}
+
+// The colors that Flash's blend modes give, in the place of what is behind the object
+private class BlendModeShader extends DisplayObjectShader
+{
+	@:glFragmentSource("#pragma header
+
+		uniform sampler2D back;
+		uniform sampler2D coverage;
+		uniform bool isGroup;
+		uniform float mode;
+
+		float hardLight(float front, float back) {
+
+			return front <= 0.5 ? 2.0 * front * back : 1.0 - 2.0 * (1.0 - front) * (1.0 - back);
+
+		}
+
+		void main(void) {
+
+			#pragma body
+
+			vec4 front = gl_FragColor;
+			vec4 behind = texture2D(back, openfl_TextureCoordv);
+
+			if (mode < 0.5) {
+
+				// alpha: also where the object is transparent
+				gl_FragColor = behind * (1.0 - texture2D(coverage, openfl_TextureCoordv).a + front.a);
+				return;
+
+			}
+
+			if (front.a == 0.0) discard;
+
+			// As in Flash, an object is drawn as it is where the group it is in is still empty
+			if (isGroup && behind.a == 0.0) return;
+
+			if (mode < 1.5) {
+
+				// subtract
+				gl_FragColor = vec4(max(behind.rgb - front.rgb, 0.0), min(front.a + behind.a, 1.0));
+				return;
+
+			}
+
+			vec3 colorInFront = front.rgb / front.a;
+			vec3 colorBehind = behind.a > 0.0 ? behind.rgb / behind.a : vec3(0.0);
+			vec3 blended;
+
+			if (mode < 2.5) { // multiply
+
+				blended = colorInFront * colorBehind;
+
+			} else if (mode < 3.5) { // darken
+
+				blended = min(colorInFront, colorBehind);
+
+			} else if (mode < 4.5) { // lighten
+
+				blended = max(colorInFront, colorBehind);
+
+			} else if (mode < 5.5) { // difference
+
+				blended = abs(colorInFront - colorBehind);
+
+			} else if (mode < 6.5) { // invert
+
+				blended = 1.0 - colorBehind;
+				front.rgb = vec3(front.a);
+
+			} else if (mode < 7.5) { // overlay
+
+				blended = vec3(hardLight(colorBehind.r, colorInFront.r), hardLight(colorBehind.g, colorInFront.g), hardLight(colorBehind.b, colorInFront.b));
+
+			} else { // hardlight
+
+				blended = vec3(hardLight(colorInFront.r, colorBehind.r), hardLight(colorInFront.g, colorBehind.g), hardLight(colorInFront.b, colorBehind.b));
+
+			}
+
+			gl_FragColor = vec4(front.rgb * (1.0 - behind.a) + blended * front.a * behind.a + behind.rgb * (1.0 - front.a),
+				front.a + behind.a * (1.0 - front.a));
+
+		}")
+	public function new()
+	{
+		super();
+	}
+
+	public static function getMode(blendMode:BlendMode):Float
+	{
+		return switch (blendMode)
+		{
+			case ALPHA: 0;
+			case SUBTRACT: 1;
+			case MULTIPLY: 2;
+			case DARKEN: 3;
+			case LIGHTEN: 4;
+			case DIFFERENCE: 5;
+			case INVERT: 6;
+			case OVERLAY: 7;
+			default: 8;
+		}
+	}
 }
 
 // The object's color where its edge covers a part of the pixel only

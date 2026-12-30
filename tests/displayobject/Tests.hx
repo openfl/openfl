@@ -9,6 +9,7 @@ class Tests
 		runner.addCase(new AlphaMaskTest());
 		runner.addCase(new CachedColorTest());
 		runner.addCase(new BitmapTest());
+		runner.addCase(new BlendModeRenderTest());
 		runner.addCase(new BlendModeTest());
 		runner.addCase(new DisplayObjectContainerTest());
 		runner.addCase(new DisplayObjectTest());

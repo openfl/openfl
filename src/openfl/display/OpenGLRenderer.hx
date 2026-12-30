@@ -97,8 +97,6 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	@:noCompletion private var __flipped:Bool;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __gl:#if lime WebGLRenderContext #else Dynamic #end;
 	@:noCompletion private var __height:Int;
-	// Whether this draws the front of a blendShader, where nothing is behind an object at first
-	@:noCompletion private var __isGroup:Bool;
 	@:noCompletion private var __maskShader:Context3DMaskShader;
 	@:noCompletion private var __shapeMaskShader:Context3DShapeMaskShader;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __matrix:#if lime Matrix4 #else Dynamic #end;
@@ -108,8 +106,6 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	@:noCompletion private var __offsetY:Int;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __projection:#if lime Matrix4 #else Dynamic #end;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __projectionFlipped:#if lime Matrix4 #else Dynamic #end;
-	// The object that __render() draws, whose own blendShader is not for this renderer to run
-	@:noCompletion private var __rootObject:IBitmapDrawable;
 	@:noCompletion private var __scrollRectMasks:ObjectPool<Shape>;
 	@:noCompletion private var __softwareRenderer:DisplayObjectRenderer;
 	@:noCompletion private var __stencilReference:Int;
@@ -129,7 +125,6 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		gl = context.__context.webgl;
 		__gl = gl;
 
-		__isGroup = false;
 		this.__defaultRenderTarget = defaultRenderTarget;
 		this.__flipped = (__defaultRenderTarget == null);
 
@@ -883,7 +878,6 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 		__blendMode = null;
 		__setBlendMode(NORMAL);
-		__rootObject = object;
 
 		if (__defaultRenderTarget == null)
 		{
@@ -991,14 +985,21 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	{
 		if (object == null) return;
 
-		if (DisplayObject.__hasBlendShaders
-			&& object != __rootObject
-			&& object.__drawableType != BITMAP_DATA
-			&& Context3DBlendShader.render(cast object, this))
-		{
-			return;
-		}
+		__renderWithBlendMode(object);
+	}
 
+	@:noCompletion private override function __isOpaque():Bool
+	{
+		return __flipped && !__context3D.__stage.__transparent;
+	}
+
+	@:noCompletion private override function __renderBlended(displayObject:DisplayObject):Bool
+	{
+		return Context3DBlendShader.render(displayObject, this);
+	}
+
+	@:noCompletion private override function __renderDrawableObject(object:IBitmapDrawable):Void
+	{
 		switch (object.__drawableType)
 		{
 			case BITMAP_DATA:
@@ -1168,7 +1169,8 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __setBlendMode(value:BlendMode):Void
 	{
-		if (__overrideBlendMode != null) value = __overrideBlendMode;
+		if (value == null || value == NORMAL) value = __containerBlendMode;
+		if (value == null) value = NORMAL;
 		if (__blendMode == value) return;
 
 		__blendMode = value;
@@ -1186,8 +1188,13 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 			case SUBTRACT:
 				__context3D.setBlendFactors(ONE, ONE);
-				__context3D.__setGLBlendEquation(__gl.FUNC_REVERSE_SUBTRACT);
+				__context3D.__setGLBlendEquation(__gl.FUNC_REVERSE_SUBTRACT, __gl.FUNC_ADD);
 
+			case ERASE:
+				__context3D.setBlendFactors(ZERO, __isOpaque() ? ONE : ONE_MINUS_SOURCE_ALPHA);
+
+			// Objects with the modes that these factors can't do are drawn by Context3DBlendShader, but not the tiles of
+			// a Tilemap
 			#if (desktop || webassembly)
 			case DARKEN:
 				__context3D.setBlendFactors(ONE, ONE);
