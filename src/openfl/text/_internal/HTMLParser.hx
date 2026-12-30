@@ -572,7 +572,7 @@ class HTMLParser
 
 	private static function fromCharCode(code:Int):String
 	{
-		#if (neko || (haxe_ver < 4.0 && cpp))
+		#if (neko || (cpp && haxe_ver < 4.0))
 		// Strings are UTF-8
 		if (code < 0x80) return String.fromCharCode(code);
 
