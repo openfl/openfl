@@ -9,9 +9,6 @@ import openfl.display.DisplayObjectRenderer;
 import openfl.display.Shader;
 #if lime
 import lime._internal.graphics.ImageCanvasUtil;
-import lime._internal.graphics.ImageDataUtil;
-import lime.math.Vector2;
-import lime.math.Vector4;
 #end
 
 /**
@@ -66,9 +63,9 @@ import lime.math.Vector4;
 @:access(openfl.geom.Rectangle)
 @:final class DisplacementMapFilter extends BitmapFilter
 {
+	// More would make bitmaps that are larger than textures can be
+	@:noCompletion private static inline var MAX_ROOM:Int = 2048;
 	@:noCompletion private static var __displacementMapShader:DisplacementMapShader = new DisplacementMapShader();
-	private static var __matrixData:Array<Float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
-	private static var __offset:Array<Float> = [0.5, 0.5, 0.0, 0.0];
 
 	/**
 		Specifies the alpha transparency value to use for out-of-bounds
@@ -156,9 +153,12 @@ import lime.math.Vector4;
 	@:noCompletion private var __color:Int;
 	@:noCompletion private var __componentX:Int;
 	@:noCompletion private var __componentY:Int;
+	// How far the values of each channel of the map are from 128 at most, or -1 if that is not known yet
+	@:noCompletion private var __distances:Array<Int>;
+	@:noCompletion private var __distancesVersion:Int;
 	@:noCompletion private var __mapBitmap:BitmapData;
 	@:noCompletion private var __mapPoint:Point;
-	@:noCompletion private var __mode:String;
+	@:noCompletion private var __mode:DisplacementMapFilterMode;
 	@:noCompletion private var __scaleX:Float;
 	@:noCompletion private var __scaleY:Float;
 
@@ -199,93 +199,206 @@ import lime.math.Vector4;
 		super();
 
 		__mapBitmap = mapBitmap;
-		__mapPoint = (mapPoint != null) ? mapPoint : new Point();
+		__mapPoint = (mapPoint != null) ? __truncate(mapPoint) : new Point();
 		__componentX = componentX;
 		__componentY = componentY;
-		__scaleX = scaleX;
-		__scaleY = scaleY;
-		__mode = mode; // TODO: not used
-		__color = color;
-		__alpha = alpha;
+		__scaleX = __limitScale(scaleX);
+		__scaleY = __limitScale(scaleY);
+		__mode = mode;
+		__distancesVersion = -1;
+		__color = color & 0xFFFFFF;
+		__alpha = BitmapFilter.__limit(alpha, 1);
 
 		__needSecondBitmapData = true;
 		__preserveObject = false;
 		__renderDirty = true;
 
-		__numShaderPasses = 1;
+		__updateSize();
 	}
 
 	public override function clone():BitmapFilter
 	{
-		return new DisplacementMapFilter(__mapBitmap, __mapPoint.clone(), __componentX, __componentY, __scaleX, __scaleY, __mode, __color, __alpha);
+		var filter = new DisplacementMapFilter(null, __mapPoint.clone(), __componentX, __componentY, __scaleX, __scaleY, __mode, __color, __alpha);
+		// so that it need not look at each pixel of the map again
+		filter.__distances = __distances;
+		filter.__distancesVersion = __distancesVersion;
+		filter.__mapBitmap = __mapBitmap;
+		filter.__updateSize();
+		return filter;
 	}
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
+		if (__mapBitmap == null || !__mapBitmap.readable) return sourceBitmapData;
+
+		var area = __filledRect != null ? __filledRect : sourceBitmapData.rect;
+		var extensionX = __leftExtension;
+		var extensionY = __topExtension;
+		var x = Std.int(area.x);
+		var y = Std.int(area.y);
+		var width = Std.int(area.width);
+		var height = Std.int(area.height);
+
+		__move(bitmapData, sourceBitmapData, x, y, width, height, -extensionX, -extensionY, width + extensionX, height + extensionY, x, y);
+		return bitmapData;
+	}
+
+	// BitmapData.applyFilter(): the whole of the source can come into the rectangle
+	@:noCompletion private function __applyTo(bitmapData:BitmapData, sourceBitmapData:BitmapData, x:Int, y:Int, width:Int, height:Int, destX:Int,
+			destY:Int):Void
+	{
+		var left = x;
+		var top = y;
+		var right = x + width;
+		var bottom = y + height;
+		var toX = destX - x;
+		var toY = destY - y;
+
+		if (__mapBitmap != null && __mapBitmap.readable)
+		{
+			var reachX = __getReach(__componentX, __scaleX);
+			var reachY = __getReach(__componentY, __scaleY);
+			left -= reachX;
+			top -= reachY;
+			right += reachX;
+			bottom += reachY;
+		}
+
+		if (__mode != COLOR)
+		{
+			// Flash adds the part that is left of the rectangle and above it twice
+			left = Std.int(Math.max(left, 0));
+			top = Std.int(Math.max(top, 0));
+			toX += left - x;
+			toY += top - y;
+			right = Std.int(Math.min(right, sourceBitmapData.width));
+			bottom = Std.int(Math.min(bottom, sourceBitmapData.height));
+		}
+
+		__move(bitmapData, sourceBitmapData, 0, 0, sourceBitmapData.width, sourceBitmapData.height, left, top, right, bottom, toX, toY);
+	}
+
+	// How many pixels this map moves a pixel at most
+	@:noCompletion private function __getReach(component:Int, scale:Float):Int
+	{
+		if (__mapBitmap == null || scale == 0) return 0;
+
+		var most = 0;
+
 		#if lime
-		__updateMapMatrix();
+		var image = __mapBitmap.image;
+		// a map that is only on the graphics card
+		if (image == null) return Std.int(Math.abs(scale) / 2);
+
+		var offset = DisplacementMapRenderer.getOffset(image, component);
+		if (offset < 0) return 0;
+
+		if (__distancesVersion != image.version)
+		{
+			__distancesVersion = image.version;
+			__distances = [-1, -1, -1, -1];
+		}
+
+		most = __distances[offset];
+		if (most >= 0) return Std.int(most * Math.abs(scale) / 256);
+		most = 0;
 
 		#if (js && html5)
-		ImageCanvasUtil.convertToData(bitmapData.image);
-		ImageCanvasUtil.convertToData(sourceBitmapData.image);
-		ImageCanvasUtil.convertToData(__mapBitmap.image);
+		ImageCanvasUtil.convertToData(image);
 		#end
 
-		ImageDataUtil.displaceMap(bitmapData.image, sourceBitmapData.image, __mapBitmap.image,
+		for (y in 0...image.height)
+		{
+			for (x in 0...image.width)
+			{
+				var distance = DisplacementMapRenderer.getValue(image, x, y, offset) - 128;
+				if (distance < 0) distance = -distance;
+				if (distance > most) most = distance;
+			}
+		}
 
-			new Vector2(__mapPoint.x / __mapBitmap.width, __mapPoint.y / __mapBitmap.height),
-
-			new Vector4(__matrixData[0], __matrixData[4], __matrixData[8], __matrixData[12]),
-			new Vector4(__matrixData[1], __matrixData[5], __matrixData[9], __matrixData[13]), __smooth);
+		__distances[offset] = most;
 		#end
 
-		return bitmapData;
+		return Std.int(most * Math.abs(scale) / 256);
 	}
 
 	@:noCompletion private override function __initShader(renderer:DisplayObjectRenderer, pass:Int, sourceBitmapData:BitmapData):Shader
 	{
 		#if !macro
-		// TODO: mapX/mapY/mapU/mapV + offsets
-
-		__updateMapMatrix();
-
-		__displacementMapShader.uOffsets.value = __offset;
-		__displacementMapShader.uDisplacements.value = __matrixData;
-
-		__displacementMapShader.mapTextureCoordsOffset.value = [mapPoint.x / __mapBitmap.width, mapPoint.y / __mapBitmap.height];
-
 		__displacementMapShader.mapTexture.input = __mapBitmap;
+		__displacementMapShader.uMapPoint.value = __mapPoint != null ? [__mapPoint.x, __mapPoint.y] : [0, 0];
+		__displacementMapShader.uMapSize.value = [__mapBitmap.width, __mapBitmap.height];
+		__displacementMapShader.uPixelRatio.value = [__pixelRatio];
+		__displacementMapShader.uScale.value = [__scaleX * __pixelRatio * 0xFF / 0x100, __scaleY * __pixelRatio * 0xFF / 0x100];
+		__displacementMapShader.uComponentX.value = __getSelection(__componentX);
+		__displacementMapShader.uComponentY.value = __getSelection(__componentY);
+		__displacementMapShader.uMode.value = [__mode == CLAMP ? 1 : __mode == IGNORE ? 2 : __mode == COLOR ? 3 : 0];
+		__displacementMapShader.uColor.value = [
+			((__color >> 16) & 0xFF) / 0xFF * __alpha,
+			((__color >> 8) & 0xFF) / 0xFF * __alpha,
+			(__color & 0xFF) / 0xFF * __alpha,
+			__alpha
+		];
+		__displacementMapShader.uArea.value = [__filledRect.x, __filledRect.y, __filledRect.right, __filledRect.bottom];
+		__displacementMapShader.uBounds.value = __getFilledBounds();
 		#end
 
 		return __displacementMapShader;
 	}
 
-	@:noCompletion private function __updateMapMatrix():Void
+	@:noCompletion private static function __getSelection(component:Int):Array<Float>
 	{
-		var columnX:Int, columnY:Int;
-		var scale:Float = 1.0; // TODO: Stage's scale ?
-		var textureWidth:Float = __mapBitmap.width;
-		var textureHeight:Float = __mapBitmap.height;
-
-		for (i in 0...16)
+		return switch (component)
 		{
-			__matrixData[i] = 0;
+			case BitmapDataChannel.RED: [1, 0, 0, 0];
+			case BitmapDataChannel.GREEN: [0, 1, 0, 0];
+			case BitmapDataChannel.BLUE: [0, 0, 1, 0];
+			case BitmapDataChannel.ALPHA: [0, 0, 0, 1];
+			default: [0, 0, 0, 0];
 		}
+	}
 
-		if (__componentX == BitmapDataChannel.RED) columnX = 0;
-		else if (__componentX == BitmapDataChannel.GREEN) columnX = 1;
-		else if (__componentX == BitmapDataChannel.BLUE) columnX = 2;
-		else
-			columnX = 3;
+	// Draws a part of the source, whose places count from x and y
+	@:noCompletion private function __move(target:BitmapData, source:BitmapData, x:Int, y:Int, width:Int, height:Int, left:Int, top:Int, right:Int,
+			bottom:Int, toX:Int, toY:Int):Void
+	{
+		#if lime
+		#if (js && html5)
+		ImageCanvasUtil.convertToData(target.image);
+		ImageCanvasUtil.convertToData(source.image);
+		if (__mapBitmap != null && __mapBitmap.readable) ImageCanvasUtil.convertToData(__mapBitmap.image);
+		#end
 
-		if (__componentY == BitmapDataChannel.RED) columnY = 0;
-		else if (__componentY == BitmapDataChannel.GREEN) columnY = 1;
-		else if (__componentY == BitmapDataChannel.BLUE) columnY = 2;
-		else
-			columnY = 3;
+		var renderer = new DisplacementMapRenderer(source.image, x, y, width, height, __mode, __color, Std.int(__alpha * 0xFF));
+		renderer.draw(target.image, __mapBitmap != null && __mapBitmap.readable ? __mapBitmap.image : null, __mapPoint != null ? Std.int(__mapPoint.x) : 0, __mapPoint != null ? Std.int(__mapPoint.y) : 0,
+			__componentX, __componentY, __scaleX * __pixelRatio, __scaleY * __pixelRatio, left, top, right, bottom, toX, toY, __pixelRatio);
+		#end
+	}
 
-		__matrixData[columnX * 4] = __scaleX * scale / textureWidth;
-		__matrixData[columnY * 4 + 1] = __scaleY * scale / textureHeight;
+	@:noCompletion private static function __limitScale(value:Float):Float
+	{
+		return value > 0xFFFF ? 0xFFFF : value < -0xFFFF ? -0xFFFF : value;
+	}
+
+	// The map is always at a whole pixel
+	@:noCompletion private static function __truncate(point:Point):Point
+	{
+		return new Point(Std.int(point.x), Std.int(point.y));
+	}
+
+	// Outside of the object there is something with the mode "color" only
+	@:noCompletion private function __updateSize():Void
+	{
+		__numShaderPasses = __mapBitmap == null ? 0 : 1;
+		__leftExtension = __rightExtension = __mode == COLOR ? __getRoom(__componentX, __scaleX) : 0;
+		__topExtension = __bottomExtension = __mode == COLOR ? __getRoom(__componentY, __scaleY) : 0;
+	}
+
+	@:noCompletion private function __getRoom(component:Int, scale:Float):Int
+	{
+		var reach = __getReach(component, scale);
+		return reach < MAX_ROOM ? reach : MAX_ROOM;
 	}
 
 	// Get & Set Methods
@@ -296,6 +409,7 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_alpha(value:Float):Float
 	{
+		value = BitmapFilter.__limit(value, 1);
 		if (value != __alpha) __renderDirty = true;
 		return __alpha = value;
 	}
@@ -307,8 +421,13 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_componentX(value:Int):Int
 	{
-		if (value != __componentX) __renderDirty = true;
-		return __componentX = value;
+		if (value != __componentX)
+		{
+			__componentX = value;
+			__updateSize();
+			__renderDirty = true;
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_componentY():Int
@@ -318,8 +437,13 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_componentY(value:Int):Int
 	{
-		if (value != __componentY) __renderDirty = true;
-		return __componentY = value;
+		if (value != __componentY)
+		{
+			__componentY = value;
+			__updateSize();
+			__renderDirty = true;
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_color():Int
@@ -329,6 +453,7 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_color(value:Int):Int
 	{
+		value = value & 0xFFFFFF;
 		if (value != __color) __renderDirty = true;
 		return __color = value;
 	}
@@ -340,8 +465,14 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_scaleX(value:Float):Float
 	{
-		if (value != __scaleX) __renderDirty = true;
-		return __scaleX = value;
+		value = __limitScale(value);
+		if (value != __scaleX)
+		{
+			__scaleX = value;
+			__updateSize();
+			__renderDirty = true;
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_scaleY():Float
@@ -351,8 +482,14 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_scaleY(value:Float):Float
 	{
-		if (value != __scaleY) __renderDirty = true;
-		return __scaleY = value;
+		value = __limitScale(value);
+		if (value != __scaleY)
+		{
+			__scaleY = value;
+			__updateSize();
+			__renderDirty = true;
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_mapBitmap():BitmapData
@@ -362,8 +499,14 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_mapBitmap(value:BitmapData):BitmapData
 	{
-		if (value != __mapBitmap) __renderDirty = true;
-		return __mapBitmap = value;
+		if (value != __mapBitmap)
+		{
+			__mapBitmap = value;
+			__distancesVersion = -1;
+			__updateSize();
+			__renderDirty = true;
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_mapPoint():Point
@@ -373,8 +516,9 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_mapPoint(value:Point):Point
 	{
-		if (value != __mapPoint) __renderDirty = true;
-		return __mapPoint = value;
+		__mapPoint = value != null ? __truncate(value) : null;
+		__renderDirty = true;
+		return value;
 	}
 
 	@:noCompletion private function get_mode():String
@@ -384,8 +528,13 @@ import lime.math.Vector4;
 
 	@:noCompletion private function set_mode(value:String):String
 	{
-		if (value != __mode) __renderDirty = true;
-		return __mode = value;
+		if (value != __mode)
+		{
+			__mode = value;
+			__updateSize();
+			__renderDirty = true;
+		}
+		return value;
 	}
 }
 
@@ -395,57 +544,70 @@ import lime.math.Vector4;
 #end
 private class DisplacementMapShader extends BitmapFilterShader
 {
-	@:glFragmentSource("
+	@:glFragmentHeader("uniform sampler2D mapTexture;
 
-		uniform sampler2D openfl_Texture;
-		uniform sampler2D mapTexture;
+		uniform vec4 uArea;
+		uniform vec4 uBounds;
+		uniform vec4 uColor;
+		uniform vec4 uComponentX;
+		uniform vec4 uComponentY;
+		uniform vec2 uMapPoint;
+		uniform vec2 uMapSize;
+		uniform float uMode;
+		uniform float uPixelRatio;
+		uniform vec2 uScale;
 
-		uniform mat4 openfl_Matrix;
+		// The color of a whole pixel, that may lie outside of the object
+		vec4 getColor(vec2 pixel)
+		{
+			vec2 size = uArea.zw - uArea.xy;
+			bool isOutside = pixel.x < 0.0 || pixel.y < 0.0 || pixel.x >= size.x || pixel.y >= size.y;
 
-		uniform vec4 uOffsets;
-		uniform mat4 uDisplacements;
+			if (isOutside)
+			{
+				if (uMode > 0.5) pixel = clamp(pixel, vec2(0.0), size - 1.0);
+				else pixel = mod(pixel, size);
+			}
 
-		varying vec2 openfl_TextureCoordV;
-		varying vec2 mapTextureCoords;
-
-		void main(void) {
-
-			vec4 map_color = texture2D(mapTexture, mapTextureCoords);
-			vec4 map_color_mod = map_color - uOffsets;
-
-			map_color_mod = map_color_mod * vec4(map_color.w, map_color.w, 1.0, 1.0);
-
-			vec4 displacements_multiplied = map_color_mod * uDisplacements;
-			vec4 result = vec4(openfl_TextureCoordV.x, openfl_TextureCoordV.y, 0.0, 1.0) + displacements_multiplied;
-
-			gl_FragColor = texture2D(openfl_Texture, vec2(result));
-
-		}
-
-	")
-	@:glVertexSource("
-
-		uniform mat4 openfl_Matrix;
-
-		uniform vec2 mapTextureCoordsOffset;
-
-		attribute vec4 openfl_Position;
-		attribute vec2 openfl_TextureCoord;
-
-		varying vec2 openfl_TextureCoordV;
-
-		varying vec2 mapTextureCoords;
+			// no return before this one: macOS without a graphics card went on after it for some of the pixels
+			vec4 color = texture2D(openfl_Texture, (uArea.xy + pixel + 0.5) / openfl_TextureSize);
+			return isOutside && uMode > 2.5 ? uColor : color;
+		}")
+	@:glFragmentSource("#pragma header
 
 		void main(void) {
 
-			gl_Position = openfl_Matrix * openfl_Position;
+			vec2 size = uArea.zw - uArea.xy;
+			vec2 place = floor(openfl_TextureCoordv * openfl_TextureSize) - uArea.xy;
+			vec2 mapPlace = (floor((place + 0.5) / uPixelRatio) - uMapPoint + 0.5) / uMapSize;
+			vec2 move = vec2(0.0);
 
-			openfl_TextureCoordV = openfl_TextureCoord;
-			mapTextureCoords = openfl_TextureCoord - mapTextureCoordsOffset;
+			if (mapPlace.x > 0.0 && mapPlace.y > 0.0 && mapPlace.x < 1.0 && mapPlace.y < 1.0)
+			{
+				vec4 color = texture2D(mapTexture, mapPlace);
+				if (color.a > 0.002) color.rgb /= color.a;
+				if (uComponentX != vec4(0.0)) move.x = (dot(color, uComponentX) - 128.0 / 255.0) * uScale.x;
+				if (uComponentY != vec4(0.0)) move.y = (dot(color, uComponentY) - 128.0 / 255.0) * uScale.y;
+			}
 
-		}
+			// a color of the map is not quite a whole number here
+			vec2 moved = place + move + 0.0005;
+			vec2 pixel = floor(moved);
+			vec2 part = moved - pixel;
 
-	")
+			if (uMode > 1.5 && uMode < 2.5)
+			{
+				if (pixel.x < 0.0 || pixel.x >= size.x) pixel.x = place.x;
+				if (pixel.y < 0.0 || pixel.y >= size.y) pixel.y = place.y;
+			}
+
+			vec4 upper = mix(getColor(pixel), getColor(pixel + vec2(1.0, 0.0)), part.x);
+			vec4 lower = mix(getColor(pixel + vec2(0.0, 1.0)), getColor(pixel + vec2(1.0, 1.0)), part.x);
+			vec2 middle = place + uArea.xy + 0.5;
+			bool isInside = middle.x > uBounds.x && middle.y > uBounds.y && middle.x < uBounds.z && middle.y < uBounds.w;
+			gl_FragColor = isInside ? mix(upper, lower, part.y) : vec4(0.0);
+
+		}")
 	public function new()
 	{
 		super();

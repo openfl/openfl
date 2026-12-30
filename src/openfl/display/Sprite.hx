@@ -2,6 +2,7 @@ package openfl.display;
 
 #if !flash
 import openfl.Lib;
+import openfl.errors.TypeError;
 import openfl.geom.Rectangle;
 import openfl.media.SoundTransform;
 import openfl.ui.MouseCursor;
@@ -391,6 +392,11 @@ class Sprite extends DisplayObjectContainer
 
 	@:noCompletion private function set_soundTransform(value:SoundTransform):SoundTransform
 	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter soundTransform must be non-null.", 2007);
+		}
+
 		__soundTransform = new SoundTransform(value.volume, value.pan);
 		return value;
 	}

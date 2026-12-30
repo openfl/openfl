@@ -146,7 +146,7 @@ class TestDrawing
 		Assert.isTrue(isEqual, "expected " + expected + " but it is " + [for (pixel in actual) StringTools.hex(pixel, 8).toLowerCase()].join(" "), pos);
 	}
 
-	private static function getChannel(pixel:Int, shift:Int):Float
+	public static function getChannel(pixel:Int, shift:Int):Float
 	{
 		var value = (pixel >> shift) & 0xFF;
 		return shift == 24 ? value : value * (pixel >>> 24) / 0xFF;

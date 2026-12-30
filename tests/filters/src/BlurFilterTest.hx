@@ -1,6 +1,12 @@
 package;
 
+import openfl.display.BitmapData;
+import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
+import openfl.filters.DropShadowFilter;
+import openfl.filters.GlowFilter;
+import openfl.geom.Point;
+import openfl.geom.Rectangle;
 import utest.Assert;
 import utest.Test;
 
@@ -108,6 +114,41 @@ class BlurFilterTest extends Test
 		Assert.same([2, 8, 18, 30, 41, 45, 41, 30, 18, 8, 2], blurPixel(4, 3));
 		Assert.same([2, 6, 12, 20, 30, 36, 38, 36, 30, 20, 12, 6, 2], blurPixel(5, 3));
 		Assert.same([2, 5, 9, 14, 20, 26, 29, 30, 29, 26, 20, 14, 9, 5, 2], blurPixel(6, 3));
+	}
+
+	public function test_applyFilterToWhatWasShown()
+	{
+		// A browser keeps an image that was drawn elsewhere as a canvas. The next filter has to go on from there.
+		var filters:Array<BitmapFilter> = [new BlurFilter(4, 4), new GlowFilter(0x0000FF, 1, 4, 4), new DropShadowFilter(2, 45, 0x00FF00, 1, 2, 2)];
+
+		for (filter in filters)
+		{
+			var images = [for (i in 0...2) new BitmapData(20, 20, true, 0)];
+
+			for (i in 0...2)
+			{
+				var image = images[i];
+				image.fillRect(new Rectangle(8, 8, 4, 4), 0xFFFF0000);
+
+				for (step in 0...3)
+				{
+					image.applyFilter(image, image.rect, new Point(), filter);
+					if (i == 1) new BitmapData(20, 20, true, 0).draw(image);
+					image.fillRect(new Rectangle(step, 0, 1, 1), 0xFFFFFFFF);
+				}
+			}
+
+			var different = 0;
+			for (y in 0...20)
+			{
+				for (x in 0...20)
+				{
+					if (images[0].getPixel32(x, y) != images[1].getPixel32(x, y)) different++;
+				}
+			}
+			Assert.equals(0, different);
+			Assert.isTrue(images[1].getPixel32(12, 11) != 0);
+		}
 	}
 
 	public function test_passes()

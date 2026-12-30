@@ -12,9 +12,13 @@ import openfl.display3D.Context3D;
 import openfl.display3D.IndexBuffer3D;
 import openfl.display3D.VertexBuffer3D;
 import openfl.errors.ArgumentError;
-import openfl.errors.Error;
+import openfl.errors.EOFError;
+import openfl.errors.RangeError;
 import openfl.errors.TypeError;
 import openfl.filters.BitmapFilter;
+import openfl.filters.BlurFilter;
+import openfl.filters.ConvolutionFilter;
+import openfl.filters.DisplacementMapFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -131,6 +135,8 @@ import openfl.display._internal.stats.DrawCallContext;
 @:access(openfl.display.SimpleButton)
 @:access(openfl.display.Stage)
 @:access(openfl.filters.BitmapFilter)
+@:access(openfl.filters.BlurFilter)
+@:access(openfl.filters.DisplacementMapFilter)
 @:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Point)
@@ -364,7 +370,23 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || sourceBitmapData == null || !sourceBitmapData.readable) return;
 
-		if (sourceBitmapData != this || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+		if (destPoint == null)
+		{
+			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
+		}
+		if (filter == null)
+		{
+			throw new TypeError("Error #2007: Parameter filterObject must be non-null.", 2007);
+		}
+
+		// In an image without transparency, what a filter leaves out shows the color that is there
+		var isMixed = !transparent && filter.__needSecondBitmapData;
+
+		if (sourceBitmapData != this || isMixed || (filter is BlurFilter) || !sourceRect.equals(rect) || destPoint.x != 0 || destPoint.y != 0)
 		{
 			__applyFilterTo(sourceBitmapData, sourceRect, destPoint, filter);
 			return;
@@ -373,7 +395,7 @@ class BitmapData implements IBitmapDrawable
 		// TODO: Ways to optimize this?
 
 		var needSecondBitmapData = filter.__needSecondBitmapData;
-		var needCopyOfOriginal = filter.__preserveObject;
+		var needCopyOfOriginal = filter.__preserveObject && !filter.__drawsObject;
 
 		var bitmapData2:BitmapData = null;
 		var bitmapData3:BitmapData = null;
@@ -392,14 +414,14 @@ class BitmapData implements IBitmapDrawable
 			bitmapData3 = new BitmapData(width, height, true, 0);
 		}
 
-		if (filter.__preserveObject)
+		if (needCopyOfOriginal)
 		{
 			bitmapData3.copyPixels(this, rect, destPoint);
 		}
 
 		var lastBitmap = filter.__applyFilter(bitmapData2, this, sourceRect, destPoint);
 
-		if (filter.__preserveObject)
+		if (needCopyOfOriginal)
 		{
 			lastBitmap.draw(bitmapData3, null, null);
 		}
@@ -423,7 +445,31 @@ class BitmapData implements IBitmapDrawable
 		var y = Math.floor(sourceRect.y);
 		var sourceWidth = Math.ceil(sourceRect.right) - x;
 		var sourceHeight = Math.ceil(sourceRect.bottom) - y;
+
+		if ((filter is BlurFilter))
+		{
+			if (sourceWidth < 0 || sourceHeight < 0) return;
+			var blur:BlurFilter = cast filter;
+			blur.__applyTo(this, sourceBitmapData, x, y, sourceWidth, sourceHeight, Std.int(destPoint.x), Std.int(destPoint.y));
+			return;
+		}
+
 		if (sourceWidth <= 0 || sourceHeight <= 0) return;
+
+		if ((filter is DisplacementMapFilter))
+		{
+			var displacement:DisplacementMapFilter = cast filter;
+			displacement.__applyTo(this, sourceBitmapData, x, y, sourceWidth, sourceHeight, Std.int(destPoint.x), Std.int(destPoint.y));
+			return;
+		}
+
+		if (!transparent && !sourceBitmapData.transparent && (filter is ConvolutionFilter))
+		{
+			// there is no alpha to filter
+			var convolution:ConvolutionFilter = cast filter.clone();
+			convolution.preserveAlpha = true;
+			filter = convolution;
+		}
 
 		// what lies around the rect counts for the filter too
 		var left = filter.__leftExtension;
@@ -434,8 +480,10 @@ class BitmapData implements IBitmapDrawable
 		var inside = new Rectangle(x - left, y - top, part.width, part.height).intersection(sourceBitmapData.rect);
 		part.copyPixels(sourceBitmapData, inside, new Point(inside.x - x + left, inside.y - y + top));
 
-		var original = filter.__preserveObject ? part.clone() : null;
+		var original = filter.__preserveObject && !filter.__drawsObject ? part.clone() : null;
+		filter.__filledRect = new Rectangle(inside.x - x + left, inside.y - y + top, inside.width, inside.height);
 		var result = filter.__applyFilter(new BitmapData(part.width, part.height, true, 0), part, part.rect, new Point());
+		filter.__filledRect = null;
 
 		// a filter that only has a shader
 		if (result == part) return;
@@ -500,6 +548,15 @@ class BitmapData implements IBitmapDrawable
 	public function colorTransform(rect:Rectangle, colorTransform:ColorTransform):Void
 	{
 		if (!readable) return;
+
+		if (rect == null)
+		{
+			throw new TypeError("Error #2007: Parameter rect must be non-null.", 2007);
+		}
+		if (colorTransform == null)
+		{
+			throw new TypeError("Error #2007: Parameter colorTransform must be non-null.", 2007);
+		}
 
 		#if lime
 		image.colorTransform(rect.__toLimeRectangle(), colorTransform.__toLimeColorMatrix());
@@ -685,6 +742,19 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable) return;
 
+		if (sourceBitmapData == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceBitmapData must be non-null.", 2007);
+		}
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+		if (destPoint == null)
+		{
+			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
+		}
+
 		#if lime
 		var sourceChannel = switch (sourceChannel)
 		{
@@ -754,12 +824,24 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || sourceBitmapData == null) return;
 
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+		if (destPoint == null)
+		{
+			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
+		}
+
 		#if lime
 		if (alphaPoint != null)
 		{
 			__tempVector.x = alphaPoint.x;
 			__tempVector.y = alphaPoint.y;
 		}
+
+		// Lime does so by itself, but before 8.4.0 not where the whole of an image is copied
+		if (!transparent && sourceBitmapData.transparent) mergeAlpha = true;
 
 		image.copyPixels(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(),
 			alphaBitmapData != null ? alphaBitmapData.image : null, alphaPoint != null ? __tempVector : null, mergeAlpha);
@@ -783,9 +865,13 @@ class BitmapData implements IBitmapDrawable
 	**/
 	public function copyPixelsToByteArray(rect:Rectangle, data:ByteArray):Void
 	{
-		if (rect == null || data == null)
+		if (rect == null)
 		{
-			throw new TypeError("Parameter rect and data must be non-null.");
+			throw new TypeError("Error #2007: Parameter rect must be non-null.", 2007);
+		}
+		if (data == null)
+		{
+			throw new TypeError("Error #2007: Parameter data must be non-null.", 2007);
 		}
 
 		var pixels = getPixels(rect);
@@ -1721,6 +1807,11 @@ class BitmapData implements IBitmapDrawable
 	**/
 	public function generateFilterRect(sourceRect:Rectangle, filter:BitmapFilter):Rectangle
 	{
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+
 		return sourceRect.clone();
 	}
 
@@ -3087,6 +3178,21 @@ class BitmapData implements IBitmapDrawable
 	public function paletteMap(sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point, redArray:Array<Int> = null, greenArray:Array<Int> = null,
 			blueArray:Array<Int> = null, alphaArray:Array<Int> = null):Void
 	{
+		if (sourceBitmapData == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceBitmapData must be non-null.", 2007);
+		}
+
+		if (sourceRect == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+
+		if (destPoint == null)
+		{
+			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
+		}
+
 		var sw:Int = Std.int(sourceRect.width);
 		var sh:Int = Std.int(sourceRect.height);
 
@@ -3236,8 +3342,14 @@ class BitmapData implements IBitmapDrawable
 	public function pixelDissolve(sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point, randomSeed:Int = 0, numPixels:Int = 0,
 			fillColor:UInt = 0):Int
 	{
-		if (sourceBitmapData == null) throw new TypeError("Parameter sourceBitmapData must be non-null.");
-		if (numPixels < 0) throw new TypeError("Parameter numPixels must be a non-negative number.");
+		if (sourceBitmapData == null)
+		{
+			throw new TypeError("Error #2007: Parameter sourceBitmapData must be non-null.", 2007);
+		}
+		if (numPixels < 0)
+		{
+			throw new RangeError("Error #2027: Parameter numPixels must be a non-negative number; got " + numPixels + ".", 2027);
+		}
 
 		#if lime
 		if (!readable || !sourceBitmapData.readable || sourceRect == null) return randomSeed;
@@ -3445,8 +3557,12 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable || rect == null) return;
 
-		var length = (rect.width * rect.height * 4);
-		if (byteArray.bytesAvailable < length) throw new Error("End of file was encountered.", 2030);
+		if (byteArray == null)
+		{
+			throw new TypeError("Error #2007: Parameter inputByteArray must be non-null.", 2007);
+		}
+
+		if (byteArray.bytesAvailable < __countPixels(rect) * 4) throw new EOFError("Error #2030: End of file was encountered.", 2030);
 
 		#if lime
 		image.setPixels(rect.__toLimeRectangle(), byteArray, ARGB32, byteArray.endian);
@@ -3464,6 +3580,17 @@ class BitmapData implements IBitmapDrawable
 	**/
 	public function setVector(rect:Rectangle, inputVector:Vector<UInt>):Void
 	{
+		if (!readable || rect == null) return;
+
+		if (inputVector == null)
+		{
+			throw new TypeError("Error #2007: Parameter inputVector must be non-null.", 2007);
+		}
+		if (inputVector.length < __countPixels(rect))
+		{
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+
 		var byteArray = new ByteArray();
 		byteArray.length = inputVector.length * 4;
 
@@ -3581,6 +3708,17 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		image.version++;
+	}
+
+	/**
+		How many pixels of `rect` are in the image. The others are not in what setPixels() and setVector() read.
+	**/
+	@:noCompletion private function __countPixels(rect:Rectangle):Int
+	{
+		var pixelsWide = Std.int(Math.min(rect.right, width) - Math.max(rect.x, 0));
+		var pixelsHigh = Std.int(Math.min(rect.bottom, height) - Math.max(rect.y, 0));
+
+		return pixelsWide > 0 && pixelsHigh > 0 ? pixelsWide * pixelsHigh : 0;
 	}
 
 	@:noCompletion private function __drawCairo(source:IBitmapDrawable, renderer:CairoRenderer):Void

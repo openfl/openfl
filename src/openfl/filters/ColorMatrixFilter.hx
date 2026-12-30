@@ -119,6 +119,8 @@ import lime.math.RGBA;
 	public var matrix(get, set):Array<Float>;
 
 	@:noCompletion private var __matrix:Array<Float>;
+	// the matrix with 0 for the values that it does not have
+	@:noCompletion private var __values:Array<Float>;
 
 	#if openfljs
 	@:noCompletion private static function __init__()
@@ -195,21 +197,24 @@ import lime.math.RGBA;
 				else
 				{
 					destPixel.r = Std.int(Math.max(0,
-						Math.min((__matrix[0] * sourcePixel.r) + (__matrix[1] * sourcePixel.g) + (__matrix[2] * sourcePixel.b)
-							+ (__matrix[3] * sourcePixel.a) + __matrix[4],
+						Math.min((__values[0] * sourcePixel.r) + (__values[1] * sourcePixel.g) + (__values[2] * sourcePixel.b)
+							+ (__values[3] * sourcePixel.a) + __values[4],
 							255)));
 					destPixel.g = Std.int(Math.max(0,
-						Math.min((__matrix[5] * sourcePixel.r) + (__matrix[6] * sourcePixel.g) + (__matrix[7] * sourcePixel.b)
-							+ (__matrix[8] * sourcePixel.a) + __matrix[9],
+						Math.min((__values[5] * sourcePixel.r) + (__values[6] * sourcePixel.g) + (__values[7] * sourcePixel.b)
+							+ (__values[8] * sourcePixel.a) + __values[9],
 							255)));
 					destPixel.b = Std.int(Math.max(0,
-						Math.min((__matrix[10] * sourcePixel.r) + (__matrix[11] * sourcePixel.g) + (__matrix[12] * sourcePixel.b)
-							+ (__matrix[13] * sourcePixel.a) + __matrix[14],
+						Math.min((__values[10] * sourcePixel.r) + (__values[11] * sourcePixel.g) + (__values[12] * sourcePixel.b)
+							+ (__values[13] * sourcePixel.a) + __values[14],
 							255)));
 					destPixel.a = Std.int(Math.max(0,
-						Math.min((__matrix[15] * sourcePixel.r) + (__matrix[16] * sourcePixel.g) + (__matrix[17] * sourcePixel.b)
-							+ (__matrix[18] * sourcePixel.a) + __matrix[19],
+						Math.min((__values[15] * sourcePixel.r) + (__values[16] * sourcePixel.g) + (__values[17] * sourcePixel.b)
+							+ (__values[18] * sourcePixel.a) + __values[19],
 							255)));
+
+					// a pixel without alpha has no color, also in an image that keeps the two apart
+					if (destPixel.a == 0) destPixel = 0;
 				}
 
 				destPixel.writeUInt8(destData, destOffset, destFormat, destPremultiplied);
@@ -223,7 +228,7 @@ import lime.math.RGBA;
 
 	@:noCompletion private override function __initShader(renderer:DisplayObjectRenderer, pass:Int, sourceBitmapData:BitmapData):Shader
 	{
-		__colorMatrixShader.init(matrix);
+		__colorMatrixShader.init(__values);
 		return __colorMatrixShader;
 	}
 
@@ -243,7 +248,9 @@ import lime.math.RGBA;
 			value = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
 		}
 
-		return __matrix = value;
+		__values = [for (i in 0...20) i < value.length ? value[i] : 0];
+		__matrix = value.copy();
+		return value;
 	}
 }
 

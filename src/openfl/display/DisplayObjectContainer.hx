@@ -253,7 +253,21 @@ class DisplayObjectContainer extends InteractiveObject
 
 		if (index > __children.length || index < 0)
 		{
-			throw "Invalid index position " + index;
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+
+		var ancestor = parent;
+
+		while (ancestor != null)
+		{
+			if (ancestor == child)
+			{
+				var error = new ArgumentError("Error #2150: An object cannot be added as a child to one of it's children (or children's children, etc.).");
+				error.errorID = 2150;
+				throw error;
+			}
+
+			ancestor = ancestor.parent;
 		}
 
 		if (child.parent == this)
@@ -476,6 +490,11 @@ class DisplayObjectContainer extends InteractiveObject
 	**/
 	public function getObjectsUnderPoint(point:Point):Array<DisplayObject>
 	{
+		if (point == null)
+		{
+			throw new TypeError("Error #2007: Parameter point must be non-null.", 2007);
+		}
+
 		var stack = new Array<DisplayObject>();
 		__hitTest(point.x, point.y, true, stack, false, this);
 		stack.reverse();
@@ -628,7 +647,7 @@ class DisplayObjectContainer extends InteractiveObject
 		}
 		else if (endIndex < beginIndex || beginIndex < 0 || endIndex > __children.length)
 		{
-			throw new RangeError("The supplied index is out of bounds.");
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 
 		var numRemovals = endIndex - beginIndex;
@@ -692,6 +711,11 @@ class DisplayObjectContainer extends InteractiveObject
 	**/
 	public function setChildIndex(child:DisplayObject, index:Int):Void
 	{
+		if (child == null)
+		{
+			throw new TypeError("Error #2007: Parameter child must be non-null.", 2007);
+		}
+
 		if (index >= 0 && index <= __children.length && child.parent == this)
 		{
 			__children.remove(child);
@@ -726,7 +750,19 @@ class DisplayObjectContainer extends InteractiveObject
 	**/
 	public function swapChildren(child1:DisplayObject, child2:DisplayObject):Void
 	{
-		if (child1.parent == this && child2.parent == this)
+		if (child1 == null)
+		{
+			throw new TypeError("Error #2007: Parameter child must be non-null.", 2007);
+		}
+
+		if (child1.parent != this) return;
+
+		if (child2 == null)
+		{
+			throw new TypeError("Error #2007: Parameter child must be non-null.", 2007);
+		}
+
+		if (child2.parent == this)
 		{
 			var index1 = __children.indexOf(child1);
 			var index2 = __children.indexOf(child2);

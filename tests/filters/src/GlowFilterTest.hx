@@ -2,12 +2,13 @@ package;
 
 import openfl.display.BitmapData;
 import openfl.display.Shape;
+import openfl.filters.BevelFilter;
 import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
-import openfl.geom.ColorTransform;
 import openfl.geom.Point;
+import openfl.geom.Rectangle;
 import utest.Assert;
 import utest.Test;
 
@@ -42,45 +43,24 @@ class GlowFilterTest extends Test
 		#end
 	}
 
-	#if (flash || !lime)
-	@Ignored
-	#end
-	@:access(openfl.geom.ColorTransform)
 	public function test_onlyTheAlphaIsBlurred()
 	{
-		#if (!flash && lime)
-		// a glow and a shadow have one color, so blurring only the alpha gives the same pixels
-		var source = new BitmapData(24, 24, true, 0);
-		for (y in 4...20)
+		// a glow and a shadow have one color, whatever the colors of the object are
+		for (filter in [new GlowFilter(0x3366CC, 1, 6, 4, 2, 2, false, true), new DropShadowFilter(0, 0, 0x3366CC, 1, 6, 4, 2, 2, false, true)])
 		{
-			for (x in 4...20)
-			{
-				source.setPixel32(x, y, (((x * 37 + y * 91) & 0xFF) << 24) | ((x * 9) << 16) | ((y * 11) << 8) | 0x40);
-			}
-		}
+			var results = [];
 
-		for (filter in [new GlowFilter(0x3366CC, 0.7, 6, 4, 2, 2), new DropShadowFilter(0, 0, 0x3366CC, 0.7, 6, 4, 2, 2)])
-		{
-			var expected = new BitmapData(24, 24, true, 0);
-			var expectedSource = source.clone();
-			var image = lime._internal.graphics.ImageDataUtil.gaussianBlur(expected.image, expectedSource.image, source.image.rect,
-				new lime.math.Vector2(), 6, 4, 2, 2);
-			image.colorTransform(image.rect, new ColorTransform(0, 0, 0, 0.7, 0x33, 0x66, 0xCC, 0).__toLimeColorMatrix());
-			if (image != expected.image) expected = expectedSource;
-
-			var result = @:privateAccess (filter : BitmapFilter).__applyFilter(new BitmapData(24, 24, true, 0), source.clone(), source.rect, new Point());
-			var wrong = 0;
-			for (y in 0...24)
+			for (color in [0x000000, 0xFF8000])
 			{
-				for (x in 0...24)
-				{
-					if (result.getPixel32(x, y) != expected.getPixel32(x, y)) wrong++;
-				}
+				var bitmapData = new BitmapData(24, 24, true, 0);
+				bitmapData.fillRect(new Rectangle(8, 8, 8, 8), 0xFF000000 | color);
+				bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), (filter : BitmapFilter));
+				results.push([for (x in 0...24) StringTools.hex(bitmapData.getPixel32(x, 7), 8)].join(" "));
 			}
-			Assert.equals(0, wrong);
-			Assert.notEquals(0, result.getPixel32(12, 12));
+
+			Assert.equals(results[0], results[1]);
+			Assert.isTrue(results[0].indexOf("8C3366CC") >= 0, results[0]);
 		}
-		#end
 	}
 
 	public function test_blurX()
@@ -151,6 +131,9 @@ class GlowFilterTest extends Test
 		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0x000000, 0x000000], draw(new BlurFilter(10, 10, 0), 17));
 		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0x000000, 0x000000], draw(new GlowFilter(0xFF0000, 1, 10, 10, 2, 0), 17));
 		Assert.same([0x000000, 0xFF0000, 0xFF0000, 0xFF0000, 0xFF0000, 0xFFFFFF], draw(new DropShadowFilter(4, 0, 0xFF0000, 1, 10, 10, 2, 0), 39));
+		// a bevel of four pixels, light on the one side and dark on the other
+		Assert.same([0xFFFFFF, 0x00FF00, 0x00FF00, 0x00FF00, 0x00FF00, 0x000000], draw(new BevelFilter(4, 0, 0x00FF00, 1, 0, 1, 10, 10, 1, 0), 19));
+		Assert.same([0x000000, 0x0000FF, 0x0000FF, 0x0000FF, 0x0000FF, 0xFFFFFF], draw(new BevelFilter(4, 0, 0, 1, 0x0000FF, 1, 10, 10, 1, 0), 35));
 	}
 
 	public function test_quality()

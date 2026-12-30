@@ -5,6 +5,7 @@ import openfl.display.DisplayObject;
 import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
+import openfl.errors.TypeError;
 import openfl.events.MouseEvent;
 import openfl.filters.DropShadowFilter;
 import openfl.geom.ColorTransform;
@@ -268,6 +269,19 @@ class SimpleButtonTest extends Test
 	public function test_soundTransform()
 	{
 		var button = new SimpleButton();
+
+		var message = "nothing thrown";
+
+		try
+		{
+			button.soundTransform = null;
+		}
+		catch (error:TypeError)
+		{
+			message = error.message;
+		}
+
+		Assert.equals("Error #2007: Parameter sndTransform must be non-null.", message);
 
 		var t1 = button.soundTransform;
 		var t2 = button.soundTransform;

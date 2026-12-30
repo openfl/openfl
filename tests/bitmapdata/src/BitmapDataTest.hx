@@ -1,5 +1,6 @@
 package;
 
+import openfl.Vector;
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BitmapDataChannel;
@@ -11,6 +12,7 @@ import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
 import openfl.display.Tilemap;
+import openfl.errors.Error;
 import openfl.filters.BlurFilter;
 import openfl.filters.ColorMatrixFilter;
 import openfl.filters.DropShadowFilter;
@@ -120,6 +122,26 @@ class BitmapDataTest extends Test
 
 		Assert.isTrue(filterRect.width > 100 && filterRect.width <= 115);
 		Assert.isTrue(filterRect.height > 100 && filterRect.height <= 115);
+	}
+
+	public function test_applyFilter_withoutTransparency()
+	{
+		// What is clear in the filter's result shows the color that is there, as in AIR 32
+		var half = new BitmapData(20, 20, true, 0x80FF0000);
+		var bitmapData = new BitmapData(20, 20, false, 0x00FF00);
+		bitmapData.applyFilter(half, half.rect, new Point(), new BlurFilter(4, 4));
+		Assert.equals("FF807F00", hex(bitmapData.getPixel32(10, 10)));
+
+		#if !flash
+		// AIR 32 refuses filters that hide the object here
+		bitmapData = new BitmapData(20, 20, false, 0xFF0000);
+		bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), new DropShadowFilter(5, 0, 0x0000FF, 1, 0, 0, 1, 1, false, false, true));
+		Assert.equals("FFFF0000", hex(bitmapData.getPixel32(2, 10)));
+		Assert.equals("FF0000FF", hex(bitmapData.getPixel32(10, 10)));
+		var copy = new BitmapData(20, 20, true, 0);
+		copy.draw(bitmapData);
+		Assert.equals("FFFF0000", hex(copy.getPixel32(2, 10)));
+		#end
 	}
 
 	public function test_applyFilter_source()
@@ -342,6 +364,17 @@ class BitmapDataTest extends Test
 		Assert.equals(hex(0xFF00CC44), hex(bitmapData2.getPixel32(0, 0)));
 		Assert.equals(hex(0xFF0000FF), hex(bitmapData2.getPixel32(10, 10)));
 		Assert.equals(hex(0xFF00CC44), hex(bitmapData2.getPixel32(30, 30)));
+
+		// what is copied into an image without transparency mixes with the color there, a part or the whole of it
+		bitmapData = new BitmapData(4, 4, true, 0x80FF0000);
+		bitmapData2 = new BitmapData(4, 4, false, 0x00FF00);
+		bitmapData2.copyPixels(bitmapData, new Rectangle(0, 0, 2, 4), new Point());
+		Assert.equals("FF807F00", hex(bitmapData2.getPixel32(1, 1)));
+		Assert.equals("FF00FF00", hex(bitmapData2.getPixel32(2, 1)));
+
+		bitmapData2 = new BitmapData(4, 4, false, 0x00FF00);
+		bitmapData2.copyPixels(bitmapData, bitmapData.rect, new Point());
+		Assert.equals("FF807F00", hex(bitmapData2.getPixel32(1, 1)));
 	}
 
 	public function test_dispose()
@@ -1657,5 +1690,128 @@ class BitmapDataTest extends Test
 		Assert.equals(0x00ff00, bitmapData.getPixel(4, 4));
 		// nothing is drawn here, so it's the constructor fill color
 		Assert.equals(0xFFFF00, bitmapData.getPixel(9, 9));
+	}
+
+	public function test_missingArguments()
+	{
+		var bitmapData = new BitmapData(2, 2);
+		var rect = bitmapData.rect;
+		var point = new Point();
+
+		assertMissing("sourceRect", function() bitmapData.applyFilter(bitmapData, null, point, new BlurFilter()));
+		assertMissing("destPoint", function() bitmapData.applyFilter(bitmapData, rect, null, new BlurFilter()));
+		assertMissing("filterObject", function() bitmapData.applyFilter(bitmapData, rect, point, null));
+		assertMissing("rect", function() bitmapData.colorTransform(null, new ColorTransform()));
+		assertMissing("colorTransform", function() bitmapData.colorTransform(rect, null));
+		assertMissing("sourceBitmapData", function() bitmapData.copyChannel(null, rect, point, 1, 1));
+		assertMissing("sourceRect", function() bitmapData.copyChannel(bitmapData, null, point, 1, 1));
+		assertMissing("destPoint", function() bitmapData.copyChannel(bitmapData, rect, null, 1, 1));
+		assertMissing("sourceRect", function() bitmapData.copyPixels(bitmapData, null, point));
+		assertMissing("destPoint", function() bitmapData.copyPixels(bitmapData, rect, null));
+		assertMissing("rect", function() bitmapData.copyPixelsToByteArray(null, new ByteArray()));
+		assertMissing("data", function() bitmapData.copyPixelsToByteArray(rect, null));
+		assertMissing("sourceRect", function() bitmapData.generateFilterRect(null, new BlurFilter()));
+		assertMissing("sourceBitmapData", function() bitmapData.paletteMap(null, rect, point));
+		assertMissing("sourceRect", function() bitmapData.paletteMap(bitmapData, null, point));
+		assertMissing("destPoint", function() bitmapData.paletteMap(bitmapData, rect, null));
+		assertMissing("sourceBitmapData", function() bitmapData.pixelDissolve(null, rect, point));
+		assertMissing("inputByteArray", function() bitmapData.setPixels(rect, null));
+		// Flash writes this one imputVector
+		assertMissing(#if flash "imputVector" #else "inputVector" #end, function() bitmapData.setVector(rect, null));
+
+		Assert.equals(0xFFFFFF, bitmapData.getPixel(0, 0));
+	}
+
+	public function test_tooFewPixels()
+	{
+		var bitmapData = new BitmapData(2, 2, false);
+		var bytes = new ByteArray();
+		bytes.length = 15;
+		var pixels = new Vector<UInt>();
+		pixels.push(1);
+		pixels.push(2);
+		pixels.push(3);
+
+		assertError("Error #2006: The supplied index is out of bounds.", function() bitmapData.setVector(bitmapData.rect, pixels));
+
+		Assert.equals(0xFFFFFF, bitmapData.getPixel(0, 0));
+
+		assertError("Error #2030: End of file was encountered.", function() bitmapData.setPixels(bitmapData.rect, bytes));
+
+		pixels.push(4);
+		bitmapData.setVector(bitmapData.rect, pixels);
+
+		Assert.equals(1, bitmapData.getPixel(0, 0));
+		Assert.equals(4, bitmapData.getPixel(1, 1));
+
+		bytes.length = 16;
+		bytes.position = 0;
+		bitmapData.setPixels(bitmapData.rect, bytes);
+
+		Assert.equals(0, bitmapData.getPixel(1, 1));
+	}
+
+	public function test_pixelsOutsideTheImage()
+	{
+		var bitmapData = new BitmapData(2, 2, false);
+		var pixels = new Vector<UInt>();
+		var bytes = new ByteArray();
+
+		for (i in 1...5)
+		{
+			pixels.push(i);
+			bytes.writeInt(i + 4);
+		}
+
+		// only the four pixels that are in the image are read
+		bitmapData.setVector(new Rectangle(-1, -1, 3, 3), pixels);
+
+		Assert.equals(1, bitmapData.getPixel(0, 0));
+		Assert.equals(2, bitmapData.getPixel(1, 0));
+		Assert.equals(3, bitmapData.getPixel(0, 1));
+		Assert.equals(4, bitmapData.getPixel(1, 1));
+
+		bytes.position = 0;
+		bitmapData.setPixels(new Rectangle(0, 0, 4, 4), bytes);
+
+		Assert.equals(5, bitmapData.getPixel(0, 0));
+		Assert.equals(6, bitmapData.getPixel(1, 0));
+		Assert.equals(7, bitmapData.getPixel(0, 1));
+		Assert.equals(8, bitmapData.getPixel(1, 1));
+
+		// and none are needed where none are in it
+		bitmapData.setVector(new Rectangle(5, 5, 2, 2), new Vector<UInt>());
+		bitmapData.setPixels(new Rectangle(5, 5, 2, 2), new ByteArray());
+
+		Assert.equals(5, bitmapData.getPixel(0, 0));
+	}
+
+	public function test_pixelDissolveWithLessThanNoPixels()
+	{
+		var bitmapData = new BitmapData(2, 2);
+
+		assertError("Error #2027: Parameter numPixels must be a non-negative number; got -1.",
+			function() bitmapData.pixelDissolve(bitmapData, bitmapData.rect, new Point(), 0, -1));
+	}
+
+	private function assertError(expected:String, call:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		var message = "nothing thrown";
+
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			message = error.message;
+		}
+
+		Assert.equals(expected, message, null, pos);
+	}
+
+	private function assertMissing(parameter:String, call:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		assertError("Error #2007: Parameter " + parameter + " must be non-null.", call, pos);
 	}
 }
