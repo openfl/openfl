@@ -560,7 +560,7 @@ class ShaderJobTest extends Test
 		Assert.equals("ffff8000", row(bitmapData, 0));
 
 		// AIR has numbers for these too, and drops what is behind the point
-		for (flag in ([1, 0, 2, -1, 0.9, 1.5, false, null] : Array<Dynamic>))
+		for (flag in ([1, 0, 2, 256, -1, 0.9, 1.5, false, null] : Array<Dynamic>))
 		{
 			shader.data.flag.value = ([flag] : Array<Dynamic>);
 			new ShaderJob(shader, bitmapData).start(true);

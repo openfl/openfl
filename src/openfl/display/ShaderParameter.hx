@@ -186,11 +186,16 @@ import openfl.display3D.Context3D;
 		}
 	}
 
-	// Flash takes any number for a Bool too. It is read as it is, since a variable of type Bool can lose it: with HashLink
-	// on a Mac, a 2 becomes false.
+	// Flash takes any number for a Bool too
 	@:noCompletion private function __toInt(values:Array<T>, index:Int):Int
 	{
+		#if hl
+		// This class is compiled for Bool by itself, and there `values[index]` is a Bool before it is anything else: a 256
+		// becomes false that way, and on a Mac a 2 does too
+		var value:Dynamic = (cast values : hl.types.ArrayBase.ArrayAccess).getDyn(index);
+		#else
 		var value:Dynamic = values[index];
+		#end
 		return value == true || ((value is Float) && Std.int(value) != 0) ? 1 : 0;
 	}
 
