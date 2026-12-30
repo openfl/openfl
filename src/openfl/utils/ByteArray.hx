@@ -2328,6 +2328,13 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	@:noCompletion @:dox(hide) #if flash @:require(flash11_4) #end public function atomicCompareAndSwapIntAt(byteIndex:Int, expectedValue:Int, newValue:Int):Int;
 	@:noCompletion @:dox(hide) #if flash @:require(flash11_4) #end public function atomicCompareAndSwapLength(expectedLength:Int, newLength:Int):Int;
 
+	#if !flash
+	// OpenFL's own classes use these, and they are compiled for the documentation too
+	@:noCompletion private function __resize(size:Int):Void;
+	@:noCompletion @:dox(hide) public function blit(pos:Int, src:Bytes, srcpos:Int, len:Int):Void;
+	@:noCompletion @:dox(hide) public function fill(pos:Int, len:Int, value:Int):Void;
+	#end
+
 	/**
 		Clears the contents of the byte array and resets the `length`
 		and `position` properties to 0. Calling this method explicitly

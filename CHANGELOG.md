@@ -147,6 +147,14 @@ Changelog
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `resolvePath()` on `File` appending a path that is absolute already: `app:/`, `app-storage:/`, and `file:/` URLs, and on Windows paths with a drive letter and network paths.
 - Fixed `url` on `File` keeping the slash before the drive letter of a `file:///C:/` URL, and reading `app-storage:/` URLs wrong. A value that is not a URL throws an `ArgumentError`, like in AIR.
+- Fixed `FileStream` ignoring the offset in `readBytes()`, not reading in `FileMode.UPDATE`, reading bytes without a sign in `readByte()`, and losing what was written before `truncate()`. As in AIR, `truncate()` no longer cuts a file that is open in `FileMode.READ` or `FileMode.APPEND`. After `openAsync()`, it now writes at `position` and dispatches `IOErrorEvent.IO_ERROR` for a file that can't be opened, if there is a listener.
+- Fixed `nativePath`, `name`, `parent`, and `url` on `File` for paths with `..`, double or trailing separators, drive roots, and network paths, and `canonicalize()` returning `C:` for `C:\` and a wrong path for a network path.
+- Fixed `getRelativePath()` on `File` to separate names with `/`, and to return `null` when the other file is not in the directory and `useDotDot` is `false`, like in AIR.
+- Fixed `copyTo()` and `moveTo()` on `File` emptying or deleting a file that is copied or moved to itself, also by a link or another name of it, and never ending for a directory that is copied into itself. They throw an `IOError` now. A directory that can't be moved keeps all of its files.
+- Fixed `deleteDirectory()` on `File` deleting the contents of directories that are only linked to from the deleted one, and failing for a link to a directory that is gone.
+- Fixed `cancel()` on `File` not ending the copying, moving, or deleting that was started. What was started goes on with the same files when the `File` gets another path.
+- Fixed the methods of `File` that make directories failing on network paths on Windows.
+- Fixed exception when a second asynchronous method of a `File` is called before the first one has completed.
 - Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
 - Fixed `TextField` losing its selection when it loses focus. The selection is no longer highlighted then, but it is still there, like in Flash.
@@ -229,6 +237,10 @@ Changelog
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
+- Fixed `FileStream` taking an error while a file is read for the end of the file. `openAsync()` dispatches `IOErrorEvent.IO_ERROR`, and `copyTo()` and `moveTo()` on `File` throw an `IOError`.
+- Changed `readBytes()` on `FileStream` to write at `offset` in the `ByteArray`, like in AIR. Previously, it wrote at the `position` of the `ByteArray` and moved it. To add to what is in a `ByteArray`, pass its `length` as the `offset`.
+- Changed the errors of `File` and `FileStream` to have the classes and the `errorID` values of AIR, like `IOError` with `3003` for a missing file. Previously, many were an `Error` without a number. The end of a file is an `openfl.errors.EOFError`, where `open()` had a `haxe.io.Eof`.
+- Changed `clone()` on `File` to no longer copy the event listeners and the `data` of the original, like in AIR.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
 - Changed default `PerspectiveProjection` values to a `fieldOfView` of `55.0` degrees, like Flash. Reading `fieldOfView` now returns degrees instead of radians.
 - Changed `appendText()` and `htmlText +=` on `TextField` to no longer scroll a field without focus, like Flash. Set `scrollV` to `maxScrollV` to show the text that was added.
