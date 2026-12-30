@@ -333,6 +333,7 @@ class Context3DShaderRunner
 		#if lime
 		var state = context.__state;
 		var blendEquation = context.__contextState.__glBlendEquation;
+		var blendEquationAlpha = context.__contextState.__glBlendEquationAlpha;
 		context.__state = createState(state);
 
 		context.setRenderToTexture(target);
@@ -414,7 +415,7 @@ class Context3DShaderRunner
 			item.texture.dispose();
 		}
 
-		context.__setGLBlendEquation(blendEquation);
+		context.__setGLBlendEquation(blendEquation, blendEquationAlpha);
 		context.__state = state;
 		#end
 	}

@@ -229,7 +229,8 @@ class MovieClip extends Sprite #if (openfl_dynamic && haxe_ver < "4.0.0") implem
 		if (timeline != null)
 		{
 			timeline.__attachMovieClip(this);
-			play();
+			// not play(), which a class of the program may override
+			timeline.__play();
 		}
 	}
 
@@ -378,6 +379,16 @@ class MovieClip extends Sprite #if (openfl_dynamic && haxe_ver < "4.0.0") implem
 		{
 			child.__enterFrame(deltaTime);
 		}
+	}
+
+	@:noCompletion private override function __restartMovieClips():Void
+	{
+		if (__timeline != null && __timeline.__totalFrames > 1)
+		{
+			__timeline.__gotoAndPlay(1);
+		}
+
+		super.__restartMovieClips();
 	}
 
 	@:noCompletion private override function __stopAllMovieClips():Void

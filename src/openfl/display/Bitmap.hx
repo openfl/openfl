@@ -166,27 +166,17 @@ class Bitmap extends DisplayObject
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
-		if (!hitObject.visible || __isMask || __bitmapData == null) return false;
+		if (hitObject.__isHiddenFromHitTest() || __isMask || __bitmapData == null) return false;
 		if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
 		__getRenderTransform();
-
-		if (__renderTransform3D != null && !shapeFlag && stack == null)
-		{
-			// hitTestPoint() without the shape: the box around where it is drawn
-			var local = Rectangle.__pool.get();
-			local.setTo(0, 0, __bitmapData.width, __bitmapData.height);
-			var hit = __hitTestBounds3D(x, y, local);
-			Rectangle.__pool.release(local);
-			return hit;
-		}
 
 		var point = __getHitPoint(x, y);
 		if (point == null) return false;
 		var px = point.x;
 		var py = point.y;
 
-		if (px > 0 && py > 0 && px <= __bitmapData.width && py <= __bitmapData.height)
+		if (px > 0 && py >= 0 && px <= __bitmapData.width && py < __bitmapData.height)
 		{
 			if (__hasClippingScrollRect() && !__scrollRect.contains(px, py))
 			{
@@ -215,7 +205,7 @@ class Bitmap extends DisplayObject
 		var px = point.x;
 		var py = point.y;
 
-		if (px > 0 && py > 0 && px <= __bitmapData.width && py <= __bitmapData.height)
+		if (px > 0 && py >= 0 && px <= __bitmapData.width && py < __bitmapData.height)
 		{
 			return true;
 		}

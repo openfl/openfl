@@ -725,14 +725,20 @@ class MouseEvent extends Event
 			"type",
 			"bubbles",
 			"cancelable",
+			"eventPhase",
 			"localX",
 			"localY",
+			"stageX",
+			"stageY",
 			"relatedObject",
 			"ctrlKey",
 			"altKey",
 			"shiftKey",
 			"buttonDown",
-			"delta"
+			"delta",
+			"commandKey",
+			"controlKey",
+			"clickCount"
 		]);
 	}
 

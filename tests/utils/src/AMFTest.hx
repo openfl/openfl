@@ -1774,6 +1774,63 @@ class AMFTest extends Test
 		Assert.equals(1500, depth);
 	}
 
+	public function test_deep_amf0()
+	{
+		// strict arrays in each other, and objects in each other
+		for (kind in [["0a00000001", "0a00000000", ""], ["03000161", "03000009", "000009"]])
+		{
+			function nested(depth:Int):String
+			{
+				var parts = [for (i in 1...depth) kind[0]];
+				parts.push(kind[1]);
+				for (i in 1...depth) parts.push(kind[2]);
+				return parts.join("");
+			}
+
+			var value:Dynamic = read(AMF0, nested(1500));
+			var depth = 0;
+			while (value != null)
+			{
+				value = (value is Array) ? value[0] : value.a;
+				depth++;
+			}
+			Assert.equals(1500, depth);
+
+			#if !flash
+			// too much for the stack of some targets, and an error on all
+			Assert.equals(1023, readError(AMF0, nested(1501)));
+			Assert.equals(1023, readError(AMF0, nested(60000)));
+			#end
+		}
+
+		// what lies side by side does not count
+		var array:Array<Dynamic> = read(AMF0, "0a00000800" + [for (i in 0...2048) "0a00000000"].join(""));
+		Assert.equals(2048, array.length);
+		array = read(AMF0, "0a00000800" + [for (i in 0...2048) "03000009"].join(""));
+		Assert.equals(2048, array.length);
+	}
+
+	#if !flash
+	public function test_read_array_lengths_amf0()
+	{
+		// each may be long, but not all together, as 8 bytes would take megabytes each time
+		var array:Array<Dynamic> = read(AMF0, "0a00000003" + "08000ffffe000009" + "0800000001000009" + "0800000001000009");
+		Assert.equals(0xFFFFE, array[0].length);
+		Assert.equals(1, array[1].length);
+		Assert.equals(0, array[2].length);
+
+		// those before an element of a high number count too
+		var last = "0800000000" + "000731303438353735" + "0101" + "000009";
+		array = read(AMF0, "0a00000002" + last + last);
+		Assert.equals(0x100000, array[0].length);
+		Assert.equals(0, array[1].length);
+
+		// those that are in the data do not
+		array = read(AMF0, "0a00000002" + "08000fffff000009" + "0800000002" + "0001300101" + "0001310101" + "000009");
+		Assert.equals(2, array[1].length);
+	}
+	#end
+
 	public function test_alias()
 	{
 		Lib.registerClassAlias("P1", AMFPlain);

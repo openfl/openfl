@@ -134,7 +134,8 @@ class SampleDataEvent extends Event
 		@param cancelable  Determines whether the Event object can be
 						   canceled.
 		@param theposition The position of the data in the audio stream.
-		@param thedata     A byte array of data.
+		@param thedata     A byte array of data. An empty one is made if this is
+						   left out.
 	**/
 	#if (js && html5)
 	private var tempBuffer:Float32Array;
@@ -146,13 +147,17 @@ class SampleDataEvent extends Event
 	private var rightChannel:Int;
 	#end
 
-	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false)
+	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, theposition:Float = 0, thedata:ByteArray = null)
 	{
 		super(type, bubbles, cancelable);
 
-		data = new ByteArray();
-		data.endian = Endian.LITTLE_ENDIAN;
-		position = 0.0;
+		data = thedata;
+		if (data == null)
+		{
+			data = new ByteArray();
+			data.endian = Endian.LITTLE_ENDIAN;
+		}
+		position = theposition;
 	}
 
 	public override function clone():SampleDataEvent
@@ -168,7 +173,7 @@ class SampleDataEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("SampleDataEvent", ["type", "bubbles", "cancelable"]);
+		return __formatToString("SampleDataEvent", ["type", "bubbles", "cancelable", "eventPhase", "position", "data"]);
 	}
 
 	@:noCompletion private override function __init():Void
