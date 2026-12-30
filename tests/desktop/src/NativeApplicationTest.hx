@@ -482,12 +482,12 @@ class NativeApplicationTest extends Test
 		application.__updateUser(39999, 6999);
 		Assert.same([], types);
 		application.__updateUser(40000, 7000);
-		var idle = '[Event type="userIdle" bubbles=false cancelable=false]';
+		var idle = '[Event type="userIdle" bubbles=false cancelable=false eventPhase=2]';
 		Assert.same([idle], types);
 		application.__updateUser(6000, 13000);
 		Assert.same([idle], types);
 		application.__updateUser(5999, 13700);
-		var present = '[Event type="userPresent" bubbles=false cancelable=false]';
+		var present = '[Event type="userPresent" bubbles=false cancelable=false eventPhase=2]';
 		Assert.same([idle, present], types);
 		application.__updateUser(5999, 19000);
 		Assert.same([idle, present], types);

@@ -163,7 +163,7 @@ class NetStatusEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("NetStatusEvent", ["type", "bubbles", "cancelable", "info"]);
+		return __formatToString("NetStatusEvent", ["type", "bubbles", "cancelable", "eventPhase", "info"]);
 	}
 
 	@:noCompletion private override function __init():Void

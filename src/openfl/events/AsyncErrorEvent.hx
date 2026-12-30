@@ -86,7 +86,7 @@ class AsyncErrorEvent extends ErrorEvent
 
 	public override function toString():String
 	{
-		return __formatToString("AsyncErrorEvent", ["type", "bubbles", "cancelable", "text", "error"]);
+		return __formatToString("AsyncErrorEvent", ["type", "bubbles", "cancelable", "eventPhase", "text", "error", "errorID"]);
 	}
 
 	@:noCompletion private override function __init():Void

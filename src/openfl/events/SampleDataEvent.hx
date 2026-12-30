@@ -173,7 +173,7 @@ class SampleDataEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("SampleDataEvent", ["type", "bubbles", "cancelable"]);
+		return __formatToString("SampleDataEvent", ["type", "bubbles", "cancelable", "eventPhase", "position", "data"]);
 	}
 
 	@:noCompletion private override function __init():Void
