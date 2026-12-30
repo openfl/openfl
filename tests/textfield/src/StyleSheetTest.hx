@@ -215,7 +215,7 @@ private class CustomStyleSheet extends StyleSheet
 		super();
 	}
 
-	public override function transform(formatObject:Object):TextFormat
+	public override function transform(formatObject:#if (flash && !haxe4) Dynamic #else Object #end):TextFormat
 	{
 		var format = super.transform(formatObject);
 		if (format != null) format.size = Std.parseInt(Reflect.field(formatObject, "size"));
