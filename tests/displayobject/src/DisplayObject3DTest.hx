@@ -1511,17 +1511,23 @@ class DisplayObject3DTest extends Test
 	// How near AIR's local3DToGlobal() comes to the exact projection once it has drawn the scene
 	public static inline var DRAWN:Float = #if flash 0.2 #else 1e-9 #end;
 
+	// How many ms a test waits for AIR's frames, which come seldom on a busy machine. A test that ends after its limit
+	// must not call done(): that throws, and AIR shows the error in a box that waits for a click.
+	public static inline var FRAMES_LIMIT:Int = 20000;
+
 	// Runs the assertions once the scene is drawn: before, AIR answers local3DToGlobal() and globalToLocal3D()
 	// from other values. OpenFL answers at once. The test ends there, unless `last` is false.
 	public static function whenDrawn(async:Async, check:Void->Void, last:Bool = true):Void
 	{
 		#if flash
+		async.setTimeout(FRAMES_LIMIT);
 		var frames = 0;
 		var onEnterFrame:openfl.events.Event->Void = null;
 		onEnterFrame = function(_)
 		{
 			if (++frames < 4) return;
 			Lib.current.removeEventListener(openfl.events.Event.ENTER_FRAME, onEnterFrame);
+			if (async.timedOut) return;
 
 			try
 			{
