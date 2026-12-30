@@ -300,8 +300,20 @@ class FileStreamDataTest extends Test
 		Assert.equals(3, Std.int(stream.position));
 		stream.writeShort(4);
 		Assert.equals(5, Std.int(stream.position));
+		#if !flash
+		// Adobe's player has an error for the position
+		stream.position = 1;
+		#end
+		stream.writeByte(5);
+		Assert.equals(6, Std.int(stream.position));
+		stream.writeByte(6);
+		Assert.equals(7, Std.int(stream.position));
 		stream.close();
-		Assert.equals("01 02 03 00 04", content());
+		Assert.equals("01 02 03 00 04 05 06", content());
+
+		stream.open(file, FileMode.APPEND);
+		Assert.equals(7, Std.int(stream.position));
+		stream.close();
 	}
 
 	public function test_update():Void
