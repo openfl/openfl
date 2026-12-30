@@ -26,7 +26,7 @@ class Context3DBitmap
 {
 	public static function render(bitmap:Bitmap, renderer:OpenGLRenderer):Void
 	{
-		if (!bitmap.__renderable || bitmap.__worldAlpha <= 0) return;
+		if (!bitmap.__renderable || !bitmap.__hasWorldAlpha()) return;
 
 		if (bitmap.__bitmapData != null && bitmap.__bitmapData.__isValid)
 		{

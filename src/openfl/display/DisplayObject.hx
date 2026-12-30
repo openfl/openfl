@@ -2,9 +2,11 @@ package openfl.display;
 
 #if !flash
 import openfl.accessibility.AccessibilityProperties;
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.Context3DBlendShader;
 import openfl.display._internal.Context3DShaderRunner;
 import openfl.display._internal.IBitmapDrawableType;
+import openfl.display._internal.SoftwareBlendMode;
 import openfl.utils.ObjectPool;
 import openfl.utils._internal.Lib;
 import openfl.errors.ArgumentError;
@@ -219,9 +221,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private static var __boundsObject:DisplayObject;
 	@:noCompletion private static var __boundsTarget:DisplayObject;
+	@:noCompletion private static var __boundsClipped:Bool = false;
+	@:noCompletion private static var __boundsOfVisible:Bool = false;
 	@:noCompletion private static var __broadcastEvents:Map<String, Array<DisplayObject>> = new Map();
-	// Whether any object was ever given a blendShader, so that programs without one look for none
-	@:noCompletion private static var __hasBlendShaders:Bool = false;
+	// Whether any object was ever given a blend mode, so that programs without one look for none
+	@:noCompletion private static var __hasBlendModes:Bool = false;
 	@:noCompletion private static var __hitPoint:Point = new Point();
 	@:noCompletion private static var __initStage:Stage;
 	@:noCompletion private static var __instanceCount:Int = 0;
@@ -285,19 +289,19 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		| BlendMode Constant | Illustration | Description |
 		| --- | --- | --- |
 		| `BlendMode.NORMAL` | ![blend mode NORMAL](/images/blendMode-1.jpg) | The display object appears in front of the background. Pixel values of the display object override those of the background. Where the display object is transparent, the background is visible. |
-		| `BlendMode.LAYER` | ![blend mode LAYER](/images/blendMode-2.jpg) | Forces the creation of a transparency group for the display object. This means that the display object is pre-composed in a temporary buffer before it is processed further. This is done automatically if the display object is pre-cached using bitmap caching or if the display object is a display object container with at least one child object with a `blendMode` setting other than `BlendMode.NORMAL`. Not supported under GPU rendering. |
+		| `BlendMode.LAYER` | ![blend mode LAYER](/images/blendMode-2.jpg) | Forces the creation of a transparency group for the display object. This means that the display object is pre-composed in a temporary buffer before it is processed further. This is done automatically if the display object is pre-cached using bitmap caching or if the display object is a display object container with at least one child object with a `blendMode` setting other than `BlendMode.NORMAL`. |
 		| `BlendMode.MULTIPLY` | ![blend mode MULTIPLY](/images/blendMode-3.jpg) | Multiplies the values of the display object constituent colors by the colors of the background color, and then normalizes by dividing by 0xFF, resulting in darker colors. This setting is commonly used for shadows and depth effects.<br>For example, if a constituent color (such as red) of one pixel in the display object and the corresponding color of the pixel in the background both have the value 0x88, the multiplied result is 0x4840. Dividing by 0xFF yields a value of 0x48 for that constituent color, which is a darker shade than the color of the display object or the color of the background. |
 		| `BlendMode.SCREEN` | ![blend mode SCREEN](/images/blendMode-4.jpg) | Multiplies the complement (inverse) of the display object color by the complement of the background color, resulting in a bleaching effect. This setting is commonly used for highlights or to remove black areas of the display object. |
-		| `BlendMode.LIGHTEN` | ![blend mode LIGHTEN](/images/blendMode-5.jpg) | Selects the lighter of the constituent colors of the display object and the color of the background (the colors with the larger values). This setting is commonly used for superimposing type.<br>For example, if the display object has a pixel with an RGB value of 0xFFCC33, and the background pixel has an RGB value of 0xDDF800, the resulting RGB value for the displayed pixel is 0xFFF833 (because 0xFF > 0xDD, 0xCC < 0xF8, and 0x33 > 0x00 = 33). Not supported under GPU rendering. |
-		| `BlendMode.DARKEN` | ![blend mode DARKEN](/images/blendMode-6.jpg) | Selects the darker of the constituent colors of the display object and the colors of the background (the colors with the smaller values). This setting is commonly used for superimposing type.<br>For example, if the display object has a pixel with an RGB value of 0xFFCC33, and the background pixel has an RGB value of 0xDDF800, the resulting RGB value for the displayed pixel is 0xDDCC00 (because 0xFF > 0xDD, 0xCC < 0xF8, and 0x33 > 0x00 = 33). Not supported under GPU rendering. |
+		| `BlendMode.LIGHTEN` | ![blend mode LIGHTEN](/images/blendMode-5.jpg) | Selects the lighter of the constituent colors of the display object and the color of the background (the colors with the larger values). This setting is commonly used for superimposing type.<br>For example, if the display object has a pixel with an RGB value of 0xFFCC33, and the background pixel has an RGB value of 0xDDF800, the resulting RGB value for the displayed pixel is 0xFFF833 (because 0xFF > 0xDD, 0xCC < 0xF8, and 0x33 > 0x00 = 33). |
+		| `BlendMode.DARKEN` | ![blend mode DARKEN](/images/blendMode-6.jpg) | Selects the darker of the constituent colors of the display object and the colors of the background (the colors with the smaller values). This setting is commonly used for superimposing type.<br>For example, if the display object has a pixel with an RGB value of 0xFFCC33, and the background pixel has an RGB value of 0xDDF800, the resulting RGB value for the displayed pixel is 0xDDCC00 (because 0xFF > 0xDD, 0xCC < 0xF8, and 0x33 > 0x00 = 33). |
 		| `BlendMode.DIFFERENCE` | ![blend mode DIFFERENCE](/images/blendMode-7.jpg) | Compares the constituent colors of the display object with the colors of its background, and subtracts the darker of the values of the two constituent colors from the lighter value. This setting is commonly used for more vibrant colors.<br>For example, if the display object has a pixel with an RGB value of 0xFFCC33, and the background pixel has an RGB value of 0xDDF800, the resulting RGB value for the displayed pixel is 0x222C33 (because 0xFF - 0xDD = 0x22, 0xF8 - 0xCC = 0x2C, and 0x33 - 0x00 = 0x33). |
 		| `BlendMode.ADD` | ![blend mode ADD](/images/blendMode-8.jpg) | Adds the values of the constituent colors of the display object to the colors of its background, applying a ceiling of 0xFF. This setting is commonly used for animating a lightening dissolve between two objects.<br>For example, if the display object has a pixel with an RGB value of 0xAAA633, and the background pixel has an RGB value of 0xDD2200, the resulting RGB value for the displayed pixel is 0xFFC833 (because 0xAA + 0xDD > 0xFF, 0xA6 + 0x22 = 0xC8, and 0x33 + 0x00 = 0x33). |
 		| `BlendMode.SUBTRACT` | ![blend mode SUBTRACT](/images/blendMode-9.jpg) | Subtracts the values of the constituent colors in the display object from the values of the background color, applying a floor of 0. This setting is commonly used for animating a darkening dissolve between two objects.<br>For example, if the display object has a pixel with an RGB value of 0xAA2233, and the background pixel has an RGB value of 0xDDA600, the resulting RGB value for the displayed pixel is 0x338400 (because 0xDD - 0xAA = 0x33, 0xA6 - 0x22 = 0x84, and 0x00 - 0x33 < 0x00). |
 		| `BlendMode.INVERT` | ![blend mode INVERT](/images/blendMode-10.jpg) | Inverts the background. |
-		| `BlendMode.ALPHA` | ![blend mode ALPHA](/images/blendMode-11.jpg) | Applies the alpha value of each pixel of the display object to the background. This requires the `blendMode` setting of the parent display object to be set to `BlendMode.LAYER`. For example, in the illustration, the parent display object, which is a white background, has `blendMode = BlendMode.LAYER`. Not supported under GPU rendering. |
-		| `BlendMode.ERASE` | ![blend mode ERASE](/images/blendMode-12.jpg) | Erases the background based on the alpha value of the display object. This requires the `blendMode` of the parent display object to be set to `BlendMode.LAYER`. For example, in the illustration, the parent display object, which is a white background, has `blendMode = BlendMode.LAYER`. Not supported under GPU rendering. |
-		| `BlendMode.OVERLAY` | ![blend mode OVERLAY](/images/blendMode-13.jpg) | Adjusts the color of each pixel based on the darkness of the background. If the background is lighter than 50% gray, the display object and background colors are screened, which results in a lighter color. If the background is darker than 50% gray, the colors are multiplied, which results in a darker color. This setting is commonly used for shading effects. Not supported under GPU rendering. |
-		| `BlendMode.HARDLIGHT` | ![blend mode HARDLIGHT](/images/blendMode-14.jpg) | Adjusts the color of each pixel based on the darkness of the display object. If the display object is lighter than 50% gray, the display object and background colors are screened, which results in a lighter color. If the display object is darker than 50% gray, the colors are multiplied, which results in a darker color. This setting is commonly used for shading effects. Not supported under GPU rendering. |
+		| `BlendMode.ALPHA` | ![blend mode ALPHA](/images/blendMode-11.jpg) | Applies the alpha value of each pixel of the display object to the background. This requires the `blendMode` setting of the parent display object to be set to `BlendMode.LAYER`. For example, in the illustration, the parent display object, which is a white background, has `blendMode = BlendMode.LAYER`. |
+		| `BlendMode.ERASE` | ![blend mode ERASE](/images/blendMode-12.jpg) | Erases the background based on the alpha value of the display object. This requires the `blendMode` of the parent display object to be set to `BlendMode.LAYER`. For example, in the illustration, the parent display object, which is a white background, has `blendMode = BlendMode.LAYER`. |
+		| `BlendMode.OVERLAY` | ![blend mode OVERLAY](/images/blendMode-13.jpg) | Adjusts the color of each pixel based on the darkness of the background. If the background is lighter than 50% gray, the display object and background colors are screened, which results in a lighter color. If the background is darker than 50% gray, the colors are multiplied, which results in a darker color. This setting is commonly used for shading effects. |
+		| `BlendMode.HARDLIGHT` | ![blend mode HARDLIGHT](/images/blendMode-14.jpg) | Adjusts the color of each pixel based on the darkness of the display object. If the display object is lighter than 50% gray, the display object and background colors are screened, which results in a lighter color. If the display object is darker than 50% gray, the colors are multiplied, which results in a darker color. This setting is commonly used for shading effects. |
 		| `BlendMode.SHADER` | N/A | Adjusts the color using a custom shader routine. The shader that is used is specified as the Shader instance assigned to the blendShader property. Setting the blendShader property of a display object to a Shader instance automatically sets the display object's `blendMode` property to `BlendMode.SHADER`. If the `blendMode` property is set to `BlendMode.SHADER` without first setting the `blendShader` property, the `blendMode` property is set to `BlendMode.NORMAL`. Not supported under GPU rendering. |
 
 		@see [Applying blending modes](https://books.openfl.org/openfl-developers-guide/display-programming/manipulating-display-objects/applying-blending-modes.html)
@@ -660,7 +664,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		@see [Setting an opaque background](https://books.openfl.org/openfl-developers-guide/display-programming/manipulating-display-objects/setting-an-opaque-background.html)
 	**/
-	public var opaqueBackground:Null<Int>;
+	public var opaqueBackground(get, set):Null<Int>;
 
 	/**
 		Indicates the DisplayObjectContainer object that contains this display
@@ -1027,6 +1031,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __cacheBitmapData:BitmapData;
 	@:noCompletion private var __cacheBitmapData2:BitmapData;
 	@:noCompletion private var __cacheBitmapData3:BitmapData;
+	@:noCompletion private var __cacheBitmapMask:CacheBitmapMask;
 	@:noCompletion private var __cacheBitmapMatrix:Matrix;
 	// The __renderTransform the cache bitmap was placed with
 	@:noCompletion private var __cacheBitmapPlace:Matrix;
@@ -1041,6 +1046,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __filters:Array<BitmapFilter>;
 	@:noCompletion private var __graphics:Graphics;
 	@:noCompletion private var __interactive:Bool;
+	@:noCompletion private var __isCacheBitmapForDraw:Bool;
 	@:noCompletion private var __isCacheBitmapRender:Bool;
 	@:noCompletion private var __isMask:Bool;
 	@:noCompletion private var __loaderInfo:LoaderInfo;
@@ -1048,6 +1054,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __maskTarget:DisplayObject;
 	@:noCompletion private var __metaData:Dynamic;
 	@:noCompletion private var __name:String;
+	@:noCompletion private var __opaqueBackground:Null<Int>;
 	@:noCompletion private var __objectTransform:Transform;
 	@:noCompletion private var __perspectiveProjection:PerspectiveProjection;
 	@:noCompletion private var __renderable:Bool;
@@ -1073,8 +1080,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __scaleX:Float;
 	@:noCompletion private var __scaleY:Float;
 	@:noCompletion private var __scaleZ:Float;
+	// The angle in radians from where the rotation puts the y axis to where a skewed matrix has it, 0 without a skew
+	@:noCompletion private var __skew:Float;
 	@:noCompletion private var __scrollRect:Rectangle;
 	@:noCompletion private var __shader:Shader;
+	@:noCompletion private var __softwareBlendMode:SoftwareBlendMode;
 	@:noCompletion private var __tempPoint:Point;
 	@:noCompletion private var __transform:Matrix;
 	// null while the object is 2D; when 3D, __transform holds its x-y part, which 2D code uses
@@ -1163,6 +1173,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			"name": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_name (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_name (v); }")
+			},
+			"opaqueBackground": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_opaqueBackground (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_opaqueBackground (v); }")
 			},
 			"root": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_root (); }")
@@ -1256,6 +1270,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		__scaleX = 1;
 		__scaleY = 1;
 		__scaleZ = 1;
+		__skew = 0;
 
 		__worldAlpha = 1;
 		__worldBlendMode = NORMAL;
@@ -1428,8 +1443,30 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function getRect(targetCoordinateSpace:DisplayObject):Rectangle
 	{
-		// should not account for stroke widths, but is that possible?
-		return getBounds(targetCoordinateSpace);
+		// getBounds() may be a program's own, which can throw, or ask for the rect of something else
+		var withoutLines = Graphics.__withoutLines;
+		Graphics.__withoutLines = true;
+
+		try
+		{
+			var rect = getBounds(targetCoordinateSpace);
+			Graphics.__withoutLines = withoutLines;
+			return rect;
+		}
+		catch (e:Dynamic)
+		{
+			Graphics.__withoutLines = withoutLines;
+			#if cpp
+			cpp.Lib.rethrow(e);
+			#elseif neko
+			neko.Lib.rethrow(e);
+			#elseif js
+			js.Lib.rethrow();
+			#else
+			throw e;
+			#end
+			return null;
+		}
 	}
 
 	/**
@@ -1520,15 +1557,24 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function hitTestObject(obj:DisplayObject):Bool
 	{
-		if (obj != null && obj.parent != null && parent != null)
-		{
-			var currentBounds = getBounds(this);
-			var targetBounds = obj.getBounds(this);
+		if (obj == null) return false;
 
-			return currentBounds.intersects(targetBounds);
-		}
+		// Both boxes are the ones on the stage, and touch with their edges already
+		var bounds = Rectangle.__pool.get();
+		var otherBounds = Rectangle.__pool.get();
+		__getStageBounds(bounds);
+		obj.__getStageBounds(otherBounds);
 
-		return false;
+		var hitTest = (bounds.width != 0 || bounds.height != 0)
+			&& (otherBounds.width != 0 || otherBounds.height != 0)
+			&& bounds.left <= otherBounds.right
+			&& otherBounds.left <= bounds.right
+			&& bounds.top <= otherBounds.bottom
+			&& otherBounds.top <= bounds.bottom;
+
+		Rectangle.__pool.release(bounds);
+		Rectangle.__pool.release(otherBounds);
+		return hitTest;
 	}
 
 	/**
@@ -1549,14 +1595,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function hitTestPoint(x:Float, y:Float, shapeFlag:Bool = false):Bool
 	{
-		if (stage != null)
-		{
-			return __hitTest(x, y, shapeFlag, null, false, this);
-		}
-		else
-		{
-			return false;
-		}
+		return stage != null && __hitTestPoint(x, y, shapeFlag);
 	}
 
 	/**
@@ -1710,6 +1749,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__graphics.__cleanup();
 		}
 
+		CacheBitmapMask.remove(this);
+
 		if (__cacheBitmap != null)
 		{
 			__cacheBitmap.__cleanup();
@@ -1722,11 +1763,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__cacheBitmapData = null;
 		}
 
-		if (__blendRenderer != null)
-		{
-			__blendRenderer.dispose();
-			__blendRenderer = null;
-		}
+		__disposeBlendRenderers();
 
 		if (__cacheBitmapData2 != null)
 		{
@@ -1843,12 +1880,23 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return capturingResult && atTargetResult;
 	}
 
+	@:noCompletion private function __disposeBlendRenderers():Void
+	{
+		if (__blendRenderer != null)
+		{
+			__blendRenderer.dispose();
+			__blendRenderer = null;
+		}
+
+		__softwareBlendMode = null;
+	}
+
 	@:noCompletion private function __enterFrame(deltaTime:Int):Void {}
 
 	@:noCompletion private function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
 		if (__graphics != null
-			&& !__getBounds3D(rect, __graphics.__logicalBounds != null ? __graphics.__logicalBounds : __graphics.__bounds))
+			&& !__getBounds3D(rect, __graphics.__getLogicalBounds()))
 		{
 			__graphics.__getBounds(rect, matrix);
 		}
@@ -2016,26 +2064,20 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function __getFilterBounds(rect:Rectangle, matrix:Matrix):Void
 	{
 		__getRenderBounds(rect, matrix);
+		__addFilterReach(rect);
+	}
 
-		if (__filters != null)
+	// Each filter draws what the ones before it have made, so that they reach further together
+	@:noCompletion private function __addFilterReach(rect:Rectangle):Void
+	{
+		if (__filters == null) return;
+
+		for (filter in __filters)
 		{
-			var extension = Rectangle.__pool.get();
-
-			for (filter in __filters)
-			{
-				extension.__expand(-filter.__leftExtension,
-					-filter.__topExtension, filter.__leftExtension
-					+ filter.__rightExtension,
-					filter.__topExtension
-					+ filter.__bottomExtension);
-			}
-
-			rect.width += extension.width;
-			rect.height += extension.height;
-			rect.x += extension.x;
-			rect.y += extension.y;
-
-			Rectangle.__pool.release(extension);
+			rect.x -= filter.__leftExtension;
+			rect.y -= filter.__topExtension;
+			rect.width += filter.__leftExtension + filter.__rightExtension;
+			rect.height += filter.__topExtension + filter.__bottomExtension;
 		}
 	}
 
@@ -2154,14 +2196,52 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return local;
 	}
 
+	// The box on the stage, or for an object that is not on it, in the space around its topmost parent
+	@:noCompletion private function __getStageBounds(rect:Rectangle):Void
+	{
+		rect.setEmpty();
+		var matrix = Matrix.__pool.get();
+		matrix.copyFrom(__getRenderTransform());
+		if (__hasClippingScrollRect()) matrix.__translateTransformed(__scrollRect.x, __scrollRect.y);
+		__boundsObject = this;
+		__boundsTarget = stage;
+		__boundsClipped = true;
+		__getShownBounds(rect, matrix);
+		__boundsClipped = false;
+		__boundsObject = null;
+		__boundsTarget = null;
+		Matrix.__pool.release(matrix);
+	}
+
+	// For the hit tests: in place of the bounds of an object with a scrollRect, the box that the scrollRect shows.
+	// `matrix` leaves out how far this object is scrolled itself.
+	@:noCompletion private function __getShownBounds(rect:Rectangle, matrix:Matrix):Void
+	{
+		if (__boundsOfVisible && !visible) return;
+
+		if (!__boundsClipped || !__hasClippingScrollRect())
+		{
+			__getBounds(rect, matrix);
+			return;
+		}
+
+		if (__getBounds3D(rect, __scrollRect)) return;
+
+		var bounds = Rectangle.__pool.get();
+		bounds.setTo(0, 0, __scrollRect.width, __scrollRect.height);
+		bounds.__transform(bounds, matrix);
+		rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		Rectangle.__pool.release(bounds);
+	}
+
 	@:noCompletion private function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool, hitObject:DisplayObject):Bool
 	{
 		if (__graphics != null)
 		{
-			if (!hitObject.__visible || __isMask) return false;
+			if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
 			if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
-			if (__hitTestGraphics(x, y, shapeFlag, stack))
+			if (__hitTestGraphics(x, y, shapeFlag))
 			{
 				if (stack != null && !interactiveOnly)
 				{
@@ -2175,25 +2255,57 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return false;
 	}
 
-	// For hitTestPoint() without the shape: whether the box of where an object drawn in 3D draws `local`,
-	// its own bounds, holds the Stage point (x, y), as in Flash
-	@:noCompletion private function __hitTestBounds3D(x:Float, y:Float, local:Rectangle):Bool
+	// Without the shape, this tests the one box around the object and all in it. Unlike Flash, it leaves out what is hidden.
+	@:noCompletion private function __hitTestPoint(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
-		if (local == null) return false;
+		if (!visible) return false;
 
-		var bounds = Rectangle.__pool.get();
-		var hit = __getDrawnBounds3D(local, bounds) && x >= bounds.x && x <= bounds.right && y >= bounds.y && y <= bounds.bottom;
-		Rectangle.__pool.release(bounds);
+		// Flash takes a point in whole twentieths of a pixel, cut off
+		x = (x < 0 ? Math.fceil(x * 20) : Math.ffloor(x * 20)) / 20;
+		y = (y < 0 ? Math.fceil(y * 20) : Math.ffloor(y * 20)) / 20;
+
+		var hit:Bool;
+
+		if (shapeFlag)
+		{
+			// Of the parents, a scrollRect counts, and neither a mask nor whether they are visible
+			var container = parent;
+
+			while (container != null)
+			{
+				if (container.__isClippedAt(x, y)) return false;
+				container = container.parent;
+			}
+
+			hit = __hitTest(x, y, true, null, false, this);
+		}
+		else
+		{
+			var bounds = Rectangle.__pool.get();
+			__boundsOfVisible = true;
+			__getStageBounds(bounds);
+			__boundsOfVisible = false;
+			hit = (bounds.width != 0 || bounds.height != 0)
+				&& x >= bounds.left
+				&& x <= bounds.right
+				&& y >= bounds.top
+				&& y <= bounds.bottom;
+			Rectangle.__pool.release(bounds);
+		}
+
 		return hit;
 	}
 
-	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn;
-	// there, a `stack` (from getObjectsUnderPoint()) lists only what is drawn at the point, as in Flash
-	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject> = null):Bool
+	@:noCompletion private inline function __isHiddenFromHitTest():Bool
+	{
+		return !visible;
+	}
+
+	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn
+	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
 		var transform = __getRenderTransform();
 		if (__renderTransform3D == null) return __graphics.__hitTest(x, y, shapeFlag, transform);
-		if (!shapeFlag && stack == null) return __hitTestBounds3D(x, y, __graphics.__bounds);
 
 		var point = __getHitPoint(x, y);
 		return point != null && __graphics.__hitTest(point.x, point.y, true, Matrix.__identity);
@@ -2238,6 +2350,16 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			renderParent.__renderDirty = true;
 			renderParent.__setParentRenderDirty();
 		}
+
+		if (__isMask) __setMaskTargetDirty();
+	}
+
+	// What an object shows changes with its mask, wherever the mask is
+	@:noCompletion private function __setMaskTargetDirty():Void
+	{
+		if (__maskTarget == null) return;
+		if (__maskTarget.__cacheBitmapMask != null) __maskTarget.__cacheBitmapMask.isDirty = true;
+		__maskTarget.__setParentRenderDirty();
 	}
 
 	#if (openfl_enable_experimental_update_queue && !dom)
@@ -2267,6 +2389,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		{
 			__renderDirty = true;
 			__setParentRenderDirty();
+		}
+		else if (__isMask)
+		{
+			__setMaskTargetDirty();
 		}
 		#if (openfl_enable_experimental_update_queue && !dom)
 		__setUpdateQueueFlag();
@@ -2328,6 +2454,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		__worldTransformInvalid = true;
 	}
 
+	@:noCompletion private function __restartMovieClips():Void {}
+
 	@:noCompletion private function __stopAllMovieClips():Void {}
 
 	@:noCompletion private function __update(transformOnly:Bool, updateChildren:Bool):Void
@@ -2375,10 +2503,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 					__worldVisibleChanged = (__worldVisible != worldVisible);
 					__worldVisible = worldVisible;
 				}
-				var worldAlpha = alpha * renderParent.__worldAlpha;
-				__worldAlphaChanged = (__worldAlpha != worldAlpha);
-				__worldAlpha = worldAlpha;
-
+				var worldAlpha = __getAlphaMultiplier() * renderParent.__worldAlpha;
 				if (__objectTransform != null)
 				{
 					__worldColorTransform.__copyFrom(__objectTransform.__colorTransform);
@@ -2388,16 +2513,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				{
 					__worldColorTransform.__copyFrom(renderParent.__worldColorTransform);
 				}
+				__updateWorldAlpha(worldAlpha);
 
-				if (__blendMode == null || __blendMode == NORMAL)
-				{
-					// TODO: Handle multiple blend modes better
-					__worldBlendMode = renderParent.__worldBlendMode;
-				}
-				else
-				{
-					__worldBlendMode = __blendMode;
-				}
+				// As in Flash, a parent with a blend mode is blended as a whole, with its children in it
+				__worldBlendMode = __blendMode;
 
 				if (__shader == null)
 				{
@@ -2419,15 +2538,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			}
 			else
 			{
-				__worldAlpha = alpha;
-
 				if (__supportDOM)
 				{
 					__worldVisibleChanged = (__worldVisible != __visible);
 					__worldVisible = __visible;
 				}
-				__worldAlphaChanged = (__worldAlpha != alpha);
-
 				if (__objectTransform != null)
 				{
 					__worldColorTransform.__copyFrom(__objectTransform.__colorTransform);
@@ -2436,6 +2551,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				{
 					__worldColorTransform.__identity();
 				}
+				__updateWorldAlpha(__getAlphaMultiplier());
 
 				__worldBlendMode = __blendMode;
 				__worldShader = __shader;
@@ -3153,6 +3269,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			// the cache bitmap should not take ownership of the mask, so take
 			// advantage of the fact that clipping layers can be shared
 			__cacheBitmap.clippingLayer = value;
+			if (value != null) value.__maskTarget = this;
 		}
 
 		__mask = value;
@@ -3180,8 +3297,42 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		else if (value > 1.0) value = 1.0;
 		else if (value < 0.0) value = 0.0;
 
-		if (value != __alpha && !cacheAsBitmap) __setRenderDirty();
+		if (value != __alpha)
+		{
+			// the alpha of a cached mask is in the bitmap of the object that it masks
+			if (!cacheAsBitmap) __setRenderDirty();
+			else if (__isMask) __setMaskTargetDirty();
+		}
+
+		if (__objectTransform != null) __objectTransform.__colorTransform.alphaMultiplier = value;
 		return __alpha = value;
+	}
+
+	// The alpha stops at 0 and 1, but not the alpha multiplier of a color transform
+	@:noCompletion private function __getAlphaMultiplier():Float
+	{
+		var value = alpha;
+		if (__objectTransform != null)
+		{
+			var multiplier = __objectTransform.__colorTransform.alphaMultiplier;
+			if ((multiplier < 0 && value == 0) || (multiplier > 1 && value == 1)) return multiplier;
+		}
+		return value;
+	}
+
+	// Whether something of it may be seen: an alpha offset is added after the alpha
+	@:noCompletion private inline function __hasWorldAlpha():Bool
+	{
+		return __worldAlpha > 0 || __worldColorTransform.alphaOffset > 0;
+	}
+
+	@:noCompletion private function __updateWorldAlpha(value:Float):Void
+	{
+		// not nothing with an alpha offset, as the renderers divide by the alpha of a parent to go without it
+		if (value == 0 && __worldColorTransform.alphaOffset != 0) value = 0.000001;
+		__worldAlphaChanged = (__worldAlpha != value);
+		__worldAlpha = value;
+		__worldColorTransform.alphaMultiplier = value;
 	}
 
 	@:noCompletion private function get_blendMode():BlendMode
@@ -3194,6 +3345,16 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		if (value == null) value = NORMAL;
 
 		if (value != __blendMode) __setRenderDirty();
+
+		if (value == NORMAL)
+		{
+			__disposeBlendRenderers();
+		}
+		else
+		{
+			__hasBlendModes = true;
+		}
+
 		return __blendMode = value;
 	}
 
@@ -3219,7 +3380,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		Context3DShaderRunner.checkInputs(copy, 2);
 
 		__blendShader = copy;
-		__hasBlendShaders = true;
+		__hasBlendModes = true;
 		__blendMode = SHADER;
 		__setRenderDirty();
 		return value;
@@ -3354,16 +3515,25 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function set_mask(value:DisplayObject):DisplayObject
 	{
-		if (value == __mask)
+		// no object is its own mask
+		if (value == __mask || value == this)
 		{
-			return value;
+			return __mask;
 		}
 
-		if (value != null && value.__maskTarget != null)
+		if (value != null)
 		{
-			// a single mask cannot be applied to more than one display object,
-			// so if the new mask already has a target, remove the mask
-			value.__maskTarget.mask = null;
+			if (value.__maskTarget != null)
+			{
+				// a single mask cannot be applied to more than one display object,
+				// so if the new mask already has a target, remove the mask
+				value.__maskTarget.mask = null;
+			}
+
+			// a mask has no mask of its own, so the one that was set last is kept. The clipping layers of a
+			// timeline are apart from this.
+			if (value.__mask != null && !value.__hasClippingLayer) value.mask = null;
+			if (__maskTarget != null && !__maskTarget.__hasClippingLayer) __maskTarget.mask = null;
 		}
 
 		__setMask(value);
@@ -3425,6 +3595,19 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function set_name(value:String):String
 	{
 		return __name = value;
+	}
+
+	@:noCompletion private function get_opaqueBackground():Null<Int>
+	{
+		return __opaqueBackground;
+	}
+
+	@:noCompletion private function set_opaqueBackground(value:Null<Int>):Null<Int>
+	{
+		// it has no alpha
+		if (value != null) value = value & 0xFFFFFF;
+		if (value != __opaqueBackground) __setRenderDirty();
+		return __opaqueBackground = value;
 	}
 
 	@:noCompletion private function get_root():DisplayObject
@@ -3497,8 +3680,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			var scaleY = Math.isNaN(__scaleY) ? 0 : __scaleY;
 			__transform.a = __rotationCosine * scaleX;
 			__transform.b = __rotationSine * scaleX;
-			__transform.c = -__rotationSine * scaleY;
-			__transform.d = __rotationCosine * scaleY;
+			__setYAxis(scaleY);
 
 			__setTransformDirty();
 		}
@@ -3623,6 +3805,75 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return value;
 	}
 
+	// Flash uses the scale9Grid only of an object that is not turned, skewed or mirrored. Less than 0.02 degrees are allowed.
+	@:noCompletion private function __isUpright():Bool
+	{
+		return Math.abs(__rotation) < 0.02 && Math.abs(__skew) < 0.02 * Math.PI / 180 && __scaleX > 0 && __scaleY > 0;
+	}
+
+	// Reads the rotation, the scales and the skew from a matrix as Flash does. The rotation is the angle of the x axis, and
+	// a mirrored matrix has a scaleY below 0.
+	@:noCompletion private function __setAxes(a:Float, b:Float, c:Float, d:Float):Void
+	{
+		__skew = 0;
+
+		// The sine of half a turn isn't quite 0
+		if (Math.abs(b) < 1e-9 && Math.abs(c) < 1e-9)
+		{
+			// The only one where Flash mirrors x is a matrix that isn't turned
+			var isTurned = a < 0 && d <= 0;
+			__scaleX = isTurned ? -a : a;
+			__scaleY = isTurned ? -d : d;
+			__rotation = isTurned ? 180 : 0;
+			__rotationSine = 0;
+			__rotationCosine = isTurned ? -1 : 1;
+			return;
+		}
+
+		__scaleX = Math.sqrt(a * a + b * b);
+		__scaleY = Math.sqrt(c * c + d * d);
+
+		var radians:Float;
+		if (__scaleX == 0)
+		{
+			// Without an x axis the y axis has the rotation. In Flash it is 0 then, and the y axis turns when scaleX is set.
+			radians = Math.atan2(-c, d);
+			__rotationSine = -c / __scaleY;
+			__rotationCosine = d / __scaleY;
+		}
+		else
+		{
+			// Of b, -0 would give half a turn the other way
+			radians = b == 0 ? (a < 0 ? Math.PI : 0) : Math.atan2(b, a);
+			__rotationSine = b / __scaleX;
+			__rotationCosine = a / __scaleX;
+
+			if (a * d - b * c < 0) __scaleY = -__scaleY;
+			if (__scaleY != 0 && Math.abs(a * c + b * d) > 1e-9 * __scaleX * Math.abs(__scaleY))
+			{
+				__skew = (__scaleY < 0 ? Math.atan2(c, -d) : Math.atan2(-c, d)) - radians;
+			}
+		}
+		__rotation = radians * (180 / Math.PI);
+	}
+
+	// As in Flash, the angle between the axes of a skewed matrix stays when the rotation or a scale is set
+	@:noCompletion private function __setYAxis(scale:Float):Void
+	{
+		var sine = __rotationSine;
+		var cosine = __rotationCosine;
+		if (__skew != 0)
+		{
+			var skewSine = Math.sin(__skew);
+			var skewCosine = Math.cos(__skew);
+			sine = __rotationSine * skewCosine + __rotationCosine * skewSine;
+			cosine = __rotationCosine * skewCosine - __rotationSine * skewSine;
+		}
+
+		__transform.c = -sine * scale;
+		__transform.d = cosine * scale;
+	}
+
 	@:keep @:noCompletion private function get_scaleY():Float
 	{
 		if (__transform3D != null) __syncTransform3D();
@@ -3644,23 +3895,21 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__scaleY = value;
 			var scale = Math.isNaN(value) ? 0 : value;
 
-			if (__rotation == 0)
+			if (__rotation == 0 && __skew == 0)
 			{
 				if (scale != __transform.d) __setTransformDirty();
 				__transform.d = scale;
 			}
 			else
 			{
-				var c = -__rotationSine * scale;
-				var d = __rotationCosine * scale;
+				var c = __transform.c;
+				var d = __transform.d;
+				__setYAxis(scale);
 
 				if (__transform.d != d || __transform.c != c)
 				{
 					__setTransformDirty();
 				}
-
-				__transform.c = c;
-				__transform.d = d;
 			}
 		}
 

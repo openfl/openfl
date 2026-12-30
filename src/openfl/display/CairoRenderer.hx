@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.CairoBitmap;
 import openfl.display._internal.CairoBitmapData;
 import openfl.display._internal.CairoDisplayObject;
@@ -12,6 +13,7 @@ import openfl.display._internal.CairoTextField;
 import openfl.display._internal.CairoTilemap;
 import openfl.display._internal.CairoVideo;
 import openfl.display._internal.Plane3D;
+import openfl.display._internal.SoftwareBlendMode;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 #if lime
@@ -76,6 +78,12 @@ class CairoRenderer extends DisplayObjectRenderer
 	@SuppressWarnings("checkstyle:Dynamic")
 	public function applyMatrix(transform:Matrix, cairo:#if lime Cairo #else Dynamic #end = null):Void
 	{
+		__applyMatrix(transform, cairo, NEVER);
+	}
+
+	@SuppressWarnings("checkstyle:Dynamic")
+	@:noCompletion private function __applyMatrix(transform:Matrix, cairo:#if lime Cairo #else Dynamic #end, pixelSnapping:PixelSnapping):Void
+	{
 		if (cairo == null) cairo = this.cairo;
 
 		__matrix.copyFrom(transform);
@@ -84,6 +92,8 @@ class CairoRenderer extends DisplayObjectRenderer
 		{
 			__matrix.concat(__worldTransform);
 		}
+
+		__snapToPixels(__matrix, pixelSnapping);
 
 		__matrix3.a = __matrix.a;
 		__matrix3.b = __matrix.b;
@@ -129,7 +139,7 @@ class CairoRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __popMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__popMask();
 		}
@@ -148,6 +158,14 @@ class CairoRenderer extends DisplayObjectRenderer
 	@:noCompletion private override function __pushMask(mask:DisplayObject):Void
 	{
 		cairo.save();
+
+		__clipToMask(mask);
+	}
+
+	@:noCompletion private function __clipToMask(mask:DisplayObject):Void
+	{
+		// A clipping layer in the range of another one is clipped by it as well
+		if (mask.__hasClippingLayer && mask.__mask != null) __clipToMask(mask.__mask);
 
 		applyMatrix(mask.__renderTransform, cairo);
 
@@ -176,9 +194,10 @@ class CairoRenderer extends DisplayObjectRenderer
 			}
 		}
 
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__pushMask(object.__mask);
+			if (__stage != null) __setMaskClean(object.__mask);
 		}
 	}
 
@@ -243,6 +262,16 @@ class CairoRenderer extends DisplayObjectRenderer
 	{
 		if (object == null) return;
 
+		__renderWithBlendMode(object);
+	}
+
+	@:noCompletion private override function __renderBlended(displayObject:DisplayObject):Bool
+	{
+		return SoftwareBlendMode.render(displayObject, this);
+	}
+
+	@:noCompletion private override function __renderDrawableObject(object:IBitmapDrawable):Void
+	{
 		switch (object.__drawableType)
 		{
 			case BITMAP_DATA:
@@ -376,11 +405,17 @@ class CairoRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __setBlendMode(value:BlendMode):Void
 	{
-		if (__overrideBlendMode != null) value = __overrideBlendMode;
+		if (value == null || value == NORMAL) value = __containerBlendMode;
+		if (value == null) value = NORMAL;
 		if (__blendMode == value) return;
 
 		__blendMode = value;
 		__setBlendModeCairo(cairo, value);
+
+		#if lime
+		// A tile, as objects are left out before
+		if (value == ERASE && __isOpaque()) cairo.setOperator(CairoOperator.DEST);
+		#end
 	}
 
 	@SuppressWarnings("checkstyle:Dynamic")
@@ -392,26 +427,17 @@ class CairoRenderer extends DisplayObjectRenderer
 			case ADD:
 				cairo.setOperator(CairoOperator.ADD);
 
-			// case ALPHA:
-
-			// TODO;
-
 			case DARKEN:
 				cairo.setOperator(CairoOperator.DARKEN);
 
 			case DIFFERENCE:
 				cairo.setOperator(CairoOperator.DIFFERENCE);
 
-			// case ERASE:
-
-			// TODO;
+			case ERASE:
+				cairo.setOperator(CairoOperator.DEST_OUT);
 
 			case HARDLIGHT:
 				cairo.setOperator(CairoOperator.HARD_LIGHT);
-
-			// case INVERT:
-
-			// TODO
 
 			case LAYER:
 				cairo.setOperator(CairoOperator.OVER);
@@ -428,14 +454,7 @@ class CairoRenderer extends DisplayObjectRenderer
 			case SCREEN:
 				cairo.setOperator(CairoOperator.SCREEN);
 
-			// case SHADER:
-
-			// TODO
-
-			// case SUBTRACT:
-
-			// TODO;
-
+			// Objects with ALPHA, INVERT or SUBTRACT are drawn by SoftwareBlendMode
 			default:
 				cairo.setOperator(CairoOperator.OVER);
 		}

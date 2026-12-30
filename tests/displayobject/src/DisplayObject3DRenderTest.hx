@@ -362,7 +362,7 @@ class DisplayObject3DRenderTest extends Test
 
 	// The next frame, in which the stage draws only when it was told that something has changed
 	@:access(openfl.display.Stage)
-	private static function renderNext(stage:Stage):lime.graphics.Image
+	public static function renderNext(stage:Stage):lime.graphics.Image
 	{
 		stage.__render(stage.window.context);
 		return stage.window.readPixels();
