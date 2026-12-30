@@ -94,6 +94,12 @@ class CanvasGraphics
 	private static var fillBoundsReader:DrawCommandReader = new DrawCommandReader(null);
 	// how many pixels the copy of a bitmap with more of its edges may have, and all that are kept together
 	private static inline var MAX_EXTENDED_SIZE:Int = 8388608;
+	// how far a fill looks beside its shape at most, in pixels of the bitmap. One that needs more is far smaller than its
+	// bitmap, or a triangle that is nearly on edge, and shows nothing of it
+	private static inline var MAX_EXTENDED_MARGIN:Int = 64;
+	// how many pixels of copies were made since when, in milliseconds
+	private static var extendedFillsMade:Float = 0;
+	private static var extendedFillsSince:Float = 0;
 	#end
 
 	#if (js && html5)
@@ -284,8 +290,8 @@ class CanvasGraphics
 		var transform = graphics.__renderTransform;
 		var pixelWidth = transform.a != 0 ? Math.abs(1 / transform.a) : 1;
 		var pixelHeight = transform.d != 0 ? Math.abs(1 / transform.d) : 1;
-		var marginX = 0.5 + (Math.abs(inverse.a) * pixelWidth + Math.abs(inverse.c) * pixelHeight) / 2;
-		var marginY = 0.5 + (Math.abs(inverse.b) * pixelWidth + Math.abs(inverse.d) * pixelHeight) / 2;
+		var marginX = Math.min(0.5 + (Math.abs(inverse.a) * pixelWidth + Math.abs(inverse.c) * pixelHeight) / 2, MAX_EXTENDED_MARGIN);
+		var marginY = Math.min(0.5 + (Math.abs(inverse.b) * pixelWidth + Math.abs(inverse.d) * pixelHeight) / 2, MAX_EXTENDED_MARGIN);
 		Matrix.__pool.release(inverse);
 
 		var left = Math.max(0, Math.ceil(marginX - area.x));
@@ -339,6 +345,20 @@ class CanvasGraphics
 			extendedFillsSize -= fill.size;
 			break;
 		}
+
+		// Fills that take turns in needing more than can be kept would fill the memory of the browser within seconds, as it
+		// frees the copies late. They do without the edges until the second is over.
+		var now = Browser.window.performance.now();
+
+		if (now - extendedFillsSince > 1000)
+		{
+			extendedFillsSince = now;
+			extendedFillsMade = 0;
+		}
+
+		if (extendedFillsMade > MAX_EXTENDED_SIZE * 4) return context.createPattern(image.src, "no-repeat");
+
+		extendedFillsMade += (width + left + right) * (height + top + bottom);
 
 		var source = image.src;
 
