@@ -149,4 +149,10 @@ class ColorTransformTest extends Test
 		Assert.equals(0.4 * 0.1, base.blueMultiplier);
 		Assert.equals(0.89123 * 0.123123, base.alphaMultiplier);
 	}
+
+	public function test_toString()
+	{
+		Assert.equals("(redMultiplier=1, greenMultiplier=0.5, blueMultiplier=0, alphaMultiplier=1, redOffset=2, greenOffset=3, blueOffset=4, alphaOffset=5)",
+			new ColorTransform(1, 0.5, -1 / Math.POSITIVE_INFINITY, 1, 2, 3, 4, 5).toString());
+	}
 }

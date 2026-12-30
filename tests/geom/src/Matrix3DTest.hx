@@ -1,5 +1,6 @@
 package;
 
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.TypeError;
 import openfl.geom.Matrix3D;
@@ -40,6 +41,11 @@ class Matrix3DTest extends Test
 		Assert.equals(10, matrix3D.position.x);
 		Assert.equals(20, matrix3D.position.y);
 		Assert.equals(30, matrix3D.position.z);
+
+		matrix3D.position = null;
+		Assert.equals(10, matrix3D.position.x);
+		Assert.equals(20, matrix3D.position.y);
+		Assert.equals(30, matrix3D.position.z);
 		Assert.equals(0, matrix3D.position.w);
 		Assert.equals(1, matrix3D.rawData[15]);
 
@@ -69,6 +75,128 @@ class Matrix3DTest extends Test
 		Assert.isTrue(nearEquals(2.3, matrix3D.rawData[13]));
 		Assert.isTrue(nearEquals(2.4, matrix3D.rawData[14]));
 		Assert.isTrue(nearEquals(2.5, matrix3D.rawData[15]));
+	}
+
+	public function test_rawDataIsCopied()
+	{
+		var matrix3D = new Matrix3D();
+		var numbers = Vector.ofArray([1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0]);
+		matrix3D.rawData = numbers;
+		numbers[0] = 99;
+		Assert.equals("1 2 3 4 1 2 3 4 1 2 3 4 1 2 3 4", numbersOf(matrix3D));
+
+		// Only 16 numbers make a matrix
+		matrix3D.rawData = Vector.ofArray([0.0, 0.0, 10.0, 0.0, 10.0, 10.0]);
+		matrix3D.rawData = Vector.ofArray([for (i in 0...17) 0.0]);
+		matrix3D.rawData = null;
+		Assert.equals("1 2 3 4 1 2 3 4 1 2 3 4 1 2 3 4", numbersOf(matrix3D));
+	}
+
+	public function test_determinantWithoutTranslation()
+	{
+		var matrix3D = new Matrix3D();
+		matrix3D.appendScale(2, 3, 4);
+		matrix3D.appendTranslation(Math.POSITIVE_INFINITY, Math.NaN, 1);
+		Assert.equals(24, matrix3D.determinant);
+
+		matrix3D = new Matrix3D(Vector.ofArray([2.0, 1.0, 3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0, 5.0, 3.0, 5.0, 8.0, 9.0, 7.0]));
+		Assert.floatEquals(-38, matrix3D.determinant, 1e-5);
+
+		matrix3D = new Matrix3D(Vector.ofArray([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 5.0, 6.0, 7.0, 2.0]));
+		Assert.equals(2, matrix3D.determinant);
+	}
+
+	public function test_rotationWithoutAxis()
+	{
+		// Flash leaves the cosine: nothing changes at 0 degrees, and everything is scaled around the pivot at others
+		var matrix3D = new Matrix3D();
+		matrix3D.appendTranslation(5, 6, 7);
+		matrix3D.appendRotation(0, new Vector3D(), new Vector3D(1, 2, 3));
+		matrix3D.prependRotation(0, new Vector3D(), new Vector3D(1, 2, 3));
+		Assert.equals("1 0 0 0 0 1 0 0 0 0 1 0 5 6 7 1", numbersOf(matrix3D));
+
+		matrix3D = new Matrix3D();
+		matrix3D.appendRotation(30, new Vector3D(), new Vector3D(1, 2, 3));
+		Assert.floatEquals(0.8660253882408142, matrix3D.rawData[0], 1e-6);
+		Assert.floatEquals(0.8660253882408142, matrix3D.rawData[5], 1e-6);
+		Assert.floatEquals(0.8660253882408142, matrix3D.rawData[10], 1e-6);
+		Assert.floatEquals(0.1339746117591858, matrix3D.rawData[12], 1e-6);
+		Assert.floatEquals(0.2679492235183716, matrix3D.rawData[13], 1e-6);
+		Assert.floatEquals(0.40192389488220215, matrix3D.rawData[14], 1e-6);
+
+		matrix3D = new Matrix3D();
+		matrix3D.prependRotation(180, new Vector3D(), new Vector3D(1, 2, 3));
+		Assert.floatEquals(-1, matrix3D.rawData[0], 1e-6);
+		Assert.floatEquals(6, matrix3D.rawData[14], 1e-6);
+
+	}
+
+	public function test_recomposeWithout()
+	{
+		var matrix3D = new Matrix3D();
+		matrix3D.appendTranslation(5, 6, 7);
+
+		var components = new Vector<Vector3D>();
+		components.push(new Vector3D(1, 2, 3));
+		components.push(new Vector3D());
+		Assert.isFalse(matrix3D.recompose(components));
+		components.push(null);
+		Assert.isFalse(matrix3D.recompose(components));
+		Assert.equals("1 0 0 0 0 1 0 0 0 0 1 0 5 6 7 1", numbersOf(matrix3D));
+
+		// A scale of 0 is one like any other
+		components[2] = new Vector3D(1, 0, 2);
+		Assert.isTrue(matrix3D.recompose(components));
+		Assert.equals("1 0 0 0 0 0 0 0 0 0 2 0 1 2 3 1", numbersOf(matrix3D));
+	}
+
+	public function test_missingArguments()
+	{
+		var matrix3D = new Matrix3D();
+		var numbers = new Vector<Float>(16);
+
+		assertMissing("lhs", function() matrix3D.append(null));
+		assertMissing("rhs", function() matrix3D.prepend(null));
+		assertMissing("axis", function() matrix3D.appendRotation(30, null));
+		assertMissing("axis", function() matrix3D.prependRotation(30, null));
+		assertMissing("vector3D", function() matrix3D.copyColumnFrom(1, null));
+		assertMissing("vector3D", function() matrix3D.copyColumnTo(1, null));
+		assertMissing("vector3D", function() matrix3D.copyRowFrom(1, null));
+		assertMissing("vector3D", function() matrix3D.copyRowTo(1, null));
+		assertMissing("source", function() matrix3D.copyFrom(null));
+		assertMissing("dest", function() matrix3D.copyToMatrix3D(null));
+		assertMissing("source", function() matrix3D.copyRawDataFrom(null, 0, true));
+		assertMissing("dest", function() matrix3D.copyRawDataTo(null, 0, true));
+		assertMissing("vector", function() matrix3D.deltaTransformVector(null));
+		assertMissing("vector", function() matrix3D.transformVector(null));
+		assertMissing("vin", function() matrix3D.transformVectors(null, numbers));
+		assertMissing("vout", function() matrix3D.transformVectors(numbers, null));
+		assertMissing("components", function() matrix3D.recompose(null));
+		assertMissing("toMat", function() matrix3D.interpolateTo(null, 0.5));
+
+		Assert.equals("1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1", numbersOf(matrix3D));
+	}
+
+	private function assertMissing(parameter:String, call:Void->Void):Void
+	{
+		var message = "nothing thrown";
+
+		try
+		{
+			call();
+		}
+		catch (error:TypeError)
+		{
+			message = error.message;
+		}
+
+		Assert.equals("Error #2007: Parameter " + parameter + " must be non-null.", message);
+	}
+
+	private function numbersOf(matrix3D:Matrix3D):String
+	{
+		// Without the sign of a 0
+		return [for (number in matrix3D.rawData) number == 0 ? 0.0 : number].join(" ");
 	}
 
 	public function test_append()
@@ -295,12 +423,40 @@ class Matrix3DTest extends Test
 
 	public function test_copyRawDataFrom()
 	{
-		// TODO: Confirm functionality
+		var numbers = new Vector<Float>();
+
+		for (i in 0...20)
+		{
+			numbers.push(i);
+		}
 
 		var matrix3D = new Matrix3D();
-		var exists = matrix3D.copyRawDataFrom;
+		matrix3D.copyRawDataFrom(numbers);
 
-		Assert.notNull(exists);
+		// the four numbers after the matrix are left out
+		Assert.equals("0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15", numbersOf(matrix3D));
+
+		matrix3D.copyRawDataFrom(numbers, 4);
+
+		Assert.equals("4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19", numbersOf(matrix3D));
+
+		matrix3D.copyRawDataFrom(numbers, 1, true);
+
+		Assert.equals("1 5 9 13 2 6 10 14 3 7 11 15 4 8 12 16", numbersOf(matrix3D));
+
+		var errorID = 0;
+
+		try
+		{
+			matrix3D.copyRawDataFrom(numbers, 21);
+		}
+		catch (error:ArgumentError)
+		{
+			errorID = error.errorID;
+		}
+
+		Assert.equals(2004, errorID);
+		Assert.equals("1 5 9 13 2 6 10 14 3 7 11 15 4 8 12 16", numbersOf(matrix3D));
 	}
 
 	public function test_copyRawDataTo()

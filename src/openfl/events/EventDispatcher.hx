@@ -396,7 +396,7 @@ class EventDispatcher implements IEventDispatcher
 			}
 		}
 
-		event.currentTarget = this;
+		event.currentTarget = __targetDispatcher != null ? __targetDispatcher : this;
 
 		var capture = (event.eventPhase == EventPhase.CAPTURING_PHASE);
 

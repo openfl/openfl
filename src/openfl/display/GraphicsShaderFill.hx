@@ -65,7 +65,7 @@ import openfl.geom.Matrix;
 		@param matrix A matrix object (of the openfl.geom.Matrix class), which
 					  you can use to define transformations on the shader.
 	**/
-	public function new(shader:Shader, matrix:Matrix = null)
+	public function new(shader:Shader = null, matrix:Matrix = null)
 	{
 		this.shader = shader;
 		this.matrix = matrix;

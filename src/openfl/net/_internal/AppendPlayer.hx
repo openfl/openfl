@@ -36,6 +36,9 @@ class AppendPlayer extends StreamPlayer
 	private var __previous:AppendPart;
 	private var __seekPoint:Null<Float>;
 
+	// Until when there is nothing that can be played
+	private var __skipped:Int = 0;
+
 	public function new(stream:NetStream)
 	{
 		super(stream);
@@ -99,16 +102,37 @@ class AppendPlayer extends StreamPlayer
 	// Makes a video of what comes after those there are
 	private function __open():Void
 	{
-		var time = __data.getNextTime(__end);
-		var file = __data.write(time);
-		if (file == null)
+		var file = null;
+		try
 		{
+			file = __data.writeNext();
+		}
+		catch (e:Dynamic)
+		{
+			// It is not to be tried again on each frame
 			__fail();
 			return;
 		}
 
-		__next = new AppendPart(file, time);
-		__end = file.end;
+		if (file != null)
+		{
+			__next = new AppendPart(file, file.time);
+			__end = file.end;
+		}
+		else if (__data.canPlay())
+		{
+			// Like pictures before the first key frame, or sound that no platform plays. What follows them can be played.
+			__end = __data.end;
+			__skipped = __end;
+		}
+		else
+			__fail();
+	}
+
+	private override function __play():Void
+	{
+		// Lime would play a video that is over from its beginning
+		if (!__isCompleted) super.__play();
 	}
 
 	private override function __seek(time:Float):Void
@@ -127,13 +151,14 @@ class AppendPlayer extends StreamPlayer
 		__hasFlushed = false;
 		__isWaiting = true;
 		__position = 0;
+		__skipped = 0;
 		__stream.bufferLength = 0;
 	}
 
 	// Whether there is as much to play as `bufferTime` asks for
 	private function __hasEnough():Bool
 	{
-		return __data.end - __position >= __stream.bufferTime * 1000;
+		return __data.end - Math.max(__position, __skipped) >= __stream.bufferTime * 1000;
 	}
 
 	// The next video takes over
@@ -180,7 +205,7 @@ class AppendPlayer extends StreamPlayer
 		// Who shows the picture may have closed the stream, or gone to another time
 		if (__source == null) return;
 
-		if (__previous != null && (hasFrame || !__source.hasVideo))
+		if (__previous != null && (hasFrame || !__current.hasVideo))
 		{
 			__previous.dispose();
 			__previous = null;
@@ -194,7 +219,7 @@ class AppendPlayer extends StreamPlayer
 		__stream.time = __position / 1000;
 		__updateBuffer();
 
-		if (__needsFrame && (hasFrame || !__source.hasVideo))
+		if (__needsFrame && (hasFrame || !__current.hasVideo))
 		{
 			__needsFrame = false;
 			if (__sendCodes(["NetStream.Buffer.Full"])) __updateFlush();
@@ -229,6 +254,8 @@ class AppendPlayer extends StreamPlayer
 			var needsMore = __isWaiting ? __data.end > __position
 				&& (__data.isEnded || __hasEnough()) : __isCompleted || __end - __position < OPEN_AHEAD;
 			if (needsMore && __data.end > __end) __open();
+			// All that there was is skipped, and nothing follows
+			if (__next == null && __current == null && __end != -1 && __data.isEnded && !__hasFailed) __fail();
 			if (__isDisposed || __hasFailed) return;
 		}
 

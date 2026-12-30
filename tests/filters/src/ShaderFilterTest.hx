@@ -73,4 +73,11 @@ class ShaderFilterTest extends Test
 
 		Assert.notNull(exists);
 	}
+
+	public function test_shaderLeftOut()
+	{
+		var shaderFilter = new ShaderFilter();
+		Assert.isNull(shaderFilter.shader);
+		Assert.equals(0, shaderFilter.topExtension);
+	}
 }

@@ -206,12 +206,15 @@ class KeyboardEvent extends Event
 			"type",
 			"bubbles",
 			"cancelable",
+			"eventPhase",
 			"charCode",
 			"keyCode",
 			"keyLocation",
 			"ctrlKey",
 			"altKey",
-			"shiftKey"
+			"shiftKey",
+			"controlKey",
+			"commandKey"
 		]);
 	}
 

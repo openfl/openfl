@@ -63,6 +63,8 @@ class Rectangle
 	#if lime
 	@:noCompletion private static var __limeRectangle:LimeRectangle;
 	#end
+	// Set by `__expand()` when it was given a box without a size, which counts as a point in what comes next
+	@:noCompletion private var __isPoint:Bool = false;
 	@:noCompletion private static var __pool:ObjectPool<Rectangle> = new ObjectPool<Rectangle>(function() return new Rectangle(),
 		function(r) r.setTo(0, 0, 0, 0));
 
@@ -545,6 +547,7 @@ class Rectangle
 	public function setEmpty():Void
 	{
 		x = y = width = height = 0;
+		__isPoint = false;
 	}
 
 	/**
@@ -563,6 +566,7 @@ class Rectangle
 		y = ya;
 		width = widtha;
 		height = heighta;
+		__isPoint = false;
 	}
 
 	/**
@@ -594,11 +598,11 @@ class Rectangle
 	**/
 	public function union(toUnion:Rectangle):Rectangle
 	{
-		if (width == 0 || height == 0)
+		if (isEmpty())
 		{
 			return toUnion.clone();
 		}
-		else if (toUnion.width == 0 || toUnion.height == 0)
+		else if (toUnion.isEmpty())
 		{
 			return clone();
 		}
@@ -634,12 +638,12 @@ class Rectangle
 			output = new Rectangle();
 		}
 
-		if (width == 0 || height == 0)
+		if (isEmpty())
 		{
 			output.setTo(toUnion.x, toUnion.y, toUnion.width, toUnion.height);
 			return output;
 		}
-		else if (toUnion.width == 0 || toUnion.height == 0)
+		else if (toUnion.isEmpty())
 		{
 			output.setTo(x, y, width, height);
 			return output;
@@ -679,12 +683,13 @@ class Rectangle
 
 	@:noCompletion private function __expand(x:Float, y:Float, width:Float, height:Float):Void
 	{
-		if (this.width == 0 && this.height == 0)
+		if (this.width == 0 && this.height == 0 && !__isPoint)
 		{
 			this.x = x;
 			this.y = y;
 			this.width = width;
 			this.height = height;
+			__isPoint = width == 0 && height == 0;
 			return;
 		}
 
@@ -830,8 +835,9 @@ class Rectangle
 
 	@:noCompletion private function set_topLeft(p:Point):Point
 	{
-		x = p.x;
-		y = p.y;
+		// The other corner stays where it is
+		left = p.x;
+		top = p.y;
 		return p.clone();
 	}
 }

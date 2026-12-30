@@ -26,7 +26,7 @@ class Context3DVideo
 	public static function render(video:Video, renderer:OpenGLRenderer):Void
 	{
 		#if lime
-		if (!video.__renderable || video.__worldAlpha <= 0) return;
+		if (!video.__renderable || !video.__hasWorldAlpha()) return;
 
 		var context = renderer.__context3D;
 		var gl = context.gl;

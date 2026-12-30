@@ -10,6 +10,7 @@ class Tests
 		runner.addCase(new EventDispatcherTest());
 		runner.addCase(new EventPhaseTest());
 		runner.addCase(new EventTest());
+		runner.addCase(new EventValuesTest());
 		#if (!flash || haxe_ver >= 4.0)
 		runner.addCase(new IMEEventTest());
 		#end
