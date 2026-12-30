@@ -815,8 +815,7 @@ class DisplayObject3DTest extends Test
 		// grow from, and the properties read what the matrix still says of them
 		var sprite = drawnSquare(0, 0, 0);
 		var point = new Point(30, 40);
-		// hitTestPoint() needs a stage, so this calls what it calls
-		var hits = function(x:Float, y:Float, shape:Bool) return @:privateAccess sprite.__hitTest(x, y, shape, null, false, sprite);
+		var hits = function(x:Float, y:Float, shape:Bool) return HitTest.test(sprite, x, y, shape);
 
 		// Nothing of its width is left
 		sprite.transform.matrix3D = scaled(0, 2, 3, 7, 8, 9);

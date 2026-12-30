@@ -54,6 +54,7 @@ class CairoGraphics
 	private static var fillScale9Bounds:Scale9GridBounds;
 	private static var graphics:Graphics;
 	private static var hasFill:Bool;
+	private static var joinedFills:Int = 0;
 	private static var hasStroke:Bool;
 	private static var hitTestBitmap:BitmapData;
 	private static var hitTestCairo:Cairo;
@@ -68,10 +69,34 @@ class CairoGraphics
 	private static var strokePattern:CairoPattern;
 	private static var bitmapStroke:BitmapData;
 	private static var bitmapStrokeMatrix:Matrix;
+	// whether the matrix of what a line is drawn with is for the shape's own space, and not for one that starts where the bounds do
+	private static var strokeFromOrigin:Bool;
+	// whether a line is drawn in a space that is stretched, which the line itself is not
+	private static var strokeStretched:Bool;
+	// where the part of the path that is not closed yet began, and how many lines and curves it has
+	private static var openPathX:Float;
+	private static var openPathY:Float;
+	private static var openPathLength:Int;
 	private static var bitmapStrokeMatrixCopy:Matrix = new Matrix();
 	private static var strokeScale9Bounds:Scale9GridBounds;
 	private static var tempMatrix3 = new Matrix3();
 	private static var worldAlpha:Float;
+
+	private static function startOpenPath(x:Float, y:Float):Void
+	{
+		openPathX = x;
+		openPathY = y;
+		openPathLength = 0;
+	}
+
+	// A line that ends where it began has a corner there like its others, and not two ends
+	private static function joinOpenPath(x:Float, y:Float):Void
+	{
+		if (openPathLength > 1 && x == openPathX && y == openPathY)
+		{
+			cairo.closePath();
+		}
+	}
 
 	private static function closePath(strokeBefore:Bool = false):Void
 	{
@@ -123,10 +148,9 @@ class CairoGraphics
 			}
 		}
 
-		cairo.source = strokePattern;
 		if (!hitTesting)
 		{
-			cairo.strokePreserve();
+			drawStroke();
 		}
 		else if (cairo.inStroke(hitTestX, hitTestY))
 		{
@@ -139,6 +163,57 @@ class CairoGraphics
 		}
 
 		cairo.newPath();
+	}
+
+	private static function drawStroke():Void
+	{
+		// What is under a line stays under it
+		joinedFills = 0;
+
+		if (strokeFromOrigin)
+		{
+			cairo.translate(-bounds.x, -bounds.y);
+			cairo.source = strokePattern;
+			cairo.translate(bounds.x, bounds.y);
+		}
+		else
+		{
+			cairo.source = strokePattern;
+		}
+
+		if (strokeStretched)
+		{
+			// The path and the source keep the space they were set in
+			var matrix = cairo.matrix;
+			if (graphics.__strokePen == null) cairo.identityMatrix();
+			else cairo.matrix = graphics.__strokePen.__toMatrix3();
+			cairo.strokePreserve();
+			cairo.matrix = matrix;
+		}
+		else
+		{
+			cairo.strokePreserve();
+		}
+	}
+
+	private static function setLineWidth(thickness:Float, scaleMode:LineScaleMode):Float
+	{
+		strokeStretched = false;
+
+		if (hitTesting)
+		{
+			return cairo.lineWidth = (thickness > 0 ? thickness : 1);
+		}
+
+		var scaleX = graphics.__renderTransform.a;
+		var scaleY = graphics.__renderTransform.d;
+		var width = graphics.__getLineWidth(thickness, scaleMode, scaleX, scaleY);
+		var wholeWidth = StrokeSnapping.getWholeWidth(width);
+		if (wholeWidth > 0) width = wholeWidth;
+
+		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001 || graphics.__strokePen != null;
+		cairo.lineWidth = strokeStretched ? width : width / scaleX;
+		return width;
 	}
 
 	// A DrawCommandReader gives the matrices of all commands in one object, which the next command changes
@@ -324,6 +399,13 @@ class CairoGraphics
 			}
 
 			pattern.addColorStopRGBA(ratio, r, g, b, alpha);
+		}
+
+		pattern.extend = switch (spreadMethod)
+		{
+			case REPEAT: CairoExtend.REPEAT;
+			case REFLECT: CairoExtend.REFLECT;
+			default: CairoExtend.PAD;
 		}
 
 		if (point != null) Point.__pool.release(point);
@@ -615,6 +697,7 @@ class CairoGraphics
 	private static function endStroke():Void
 	{
 		cairo.newPath();
+		if (!hitTesting) StrokeSnapping.apply(strokeCommands, graphics, hasFill);
 		playCommands(strokeCommands, true);
 		cairo.closePath();
 	}
@@ -724,7 +807,7 @@ class CairoGraphics
 		CairoGraphics.graphics = graphics;
 		bounds = graphics.__bounds;
 
-		if (graphics.__commands.length == 0 || bounds == null || bounds.width == 0 || bounds.height == 0 || !bounds.contains(x, y))
+		if (graphics.__commands.length == 0 || bounds == null || bounds.width == 0 || bounds.height == 0)
 		{
 			CairoGraphics.graphics = null;
 			return false;
@@ -1023,7 +1106,7 @@ class CairoGraphics
 		// but if there are no additional commands, we can return early.
 		if (commands.length == 1 && commands.types[0] == MOVE_TO_INTERNAL) return;
 
-		bounds = graphics.__bounds;
+		bounds = hitTesting ? graphics.__bounds : graphics.__renderBounds;
 
 		var offsetX = bounds.x;
 		var offsetY = bounds.y;
@@ -1031,7 +1114,7 @@ class CairoGraphics
 		var positionX = 0.0;
 		var positionY = 0.0;
 
-		var closeGap = false;
+		startOpenPath(0, 0);
 		var startX = 0.0;
 		var startY = 0.0;
 		var setStart = false;
@@ -1121,6 +1204,7 @@ class CairoGraphics
 
 					positionX = c.anchorX;
 					positionY = c.anchorY;
+					openPathLength++;
 
 				case CURVE_TO:
 					var c = data.readCurveTo();
@@ -1158,9 +1242,11 @@ class CairoGraphics
 
 					positionX = c.anchorX;
 					positionY = c.anchorY;
+					openPathLength++;
 
 				case DRAW_CIRCLE:
 					var c = data.readDrawCircle();
+					if (stroke) joinOpenPath(positionX, positionY);
 					hasPath = true;
 					drawCircle(c.x - offsetX, c.y - offsetY, c.radius, scale9Grid, bounds, graphics.__owner.scaleX, graphics.__owner.scaleY);
 
@@ -1170,12 +1256,14 @@ class CairoGraphics
 
 					// treat the position after drawCircle() similarly to
 					// when moveTo() is called: it's the start of a new shape!
+					startOpenPath(positionX, positionY);
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
 
 				case DRAW_ELLIPSE:
 					var c = data.readDrawEllipse();
+					if (stroke) joinOpenPath(positionX, positionY);
 					hasPath = true;
 					drawEllipse(c.x - offsetX, c.y - offsetY, c.width, c.height, scale9Grid, bounds, graphics.__owner.scaleX, graphics.__owner.scaleY);
 
@@ -1185,12 +1273,14 @@ class CairoGraphics
 
 					// treat the position after drawEllipse() similarly to
 					// when moveTo() is called: it's the start of a new shape!
+					startOpenPath(positionX, positionY);
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
 
 				case DRAW_ROUND_RECT:
 					var c = data.readDrawRoundRect();
+					if (stroke) joinOpenPath(positionX, positionY);
 					hasPath = true;
 					drawRoundRect(c.x - offsetX, c.y - offsetY, c.width, c.height, c.ellipseWidth, c.ellipseHeight, scale9Grid, bounds,
 						graphics.__owner.scaleX, graphics.__owner.scaleY);
@@ -1201,6 +1291,7 @@ class CairoGraphics
 
 					// treat the position after drawRoundRect() similarly to
 					// when moveTo() is called: it's the start of a new shape!
+					startOpenPath(positionX, positionY);
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
@@ -1241,16 +1332,14 @@ class CairoGraphics
 						}
 					}
 
+					if (positionX != c.x || positionY != c.y) openPathLength++;
 					positionX = c.x;
 					positionY = c.y;
 
-					if (positionX == startX && positionY == startY)
-					{
-						closeGap = true;
-					}
-
 				case MOVE_TO:
 					var c = data.readMoveTo();
+					if (stroke) joinOpenPath(positionX, positionY);
+					startOpenPath(c.x, c.y);
 
 					if (hasScale9Grid)
 					{
@@ -1275,11 +1364,6 @@ class CairoGraphics
 					positionX = c.x;
 					positionY = c.y;
 
-					if (setStart && positionX != startX && positionY != startY)
-					{
-						closeGap = true;
-					}
-
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
@@ -1289,6 +1373,7 @@ class CairoGraphics
 
 					var moveX = c.moveX;
 					var moveY = c.moveY;
+					startOpenPath(moveX, moveY);
 					if (hasScale9Grid)
 					{
 						var scaledX = toScale9Position(moveX - offsetX, scale9Grid.x - offsetX, scale9Grid.width, bounds.width, graphics.__owner.scaleX);
@@ -1319,8 +1404,10 @@ class CairoGraphics
 					var c = data.readLineStyle();
 					if (stroke && hasStroke)
 					{
+						joinOpenPath(positionX, positionY);
 						closePath(true);
 					}
+					startOpenPath(positionX, positionY);
 
 					if (hasScale9Grid)
 					{
@@ -1341,7 +1428,7 @@ class CairoGraphics
 					{
 						hasStroke = true;
 
-						cairo.lineWidth = (c.thickness > 0 ? c.thickness : 1);
+						var lineWidth = setLineWidth(c.thickness, c.scaleMode);
 
 						if (c.joints == null)
 						{
@@ -1357,18 +1444,12 @@ class CairoGraphics
 							}
 						}
 
-						if (c.caps == null)
+						cairo.lineCap = switch (c.caps)
 						{
-							cairo.lineCap = ROUND;
-						}
-						else
-						{
-							cairo.lineCap = switch (c.caps)
-							{
-								case NONE: BUTT;
-								case SQUARE: SQUARE;
-								default: ROUND;
-							}
+							case NONE: BUTT;
+							case SQUARE: SQUARE;
+							// a line of one pixel has no round ends in Flash
+							default: !hitTesting && lineWidth <= graphics.__pixelRatio ? BUTT : ROUND;
 						}
 
 						cairo.miterLimit = c.miterLimit;
@@ -1387,6 +1468,7 @@ class CairoGraphics
 						}
 					}
 
+					strokeFromOrigin = false;
 					bitmapStroke = null;
 					bitmapStrokeMatrix = null;
 
@@ -1394,8 +1476,10 @@ class CairoGraphics
 					var c = data.readLineGradientStyle();
 					if (stroke && hasStroke)
 					{
+						joinOpenPath(positionX, positionY);
 						closePath(true);
 					}
+					startOpenPath(positionX, positionY);
 
 					if (hasScale9Grid)
 					{
@@ -1413,6 +1497,7 @@ class CairoGraphics
 
 					hasStroke = true;
 
+					strokeFromOrigin = true;
 					bitmapStroke = null;
 					bitmapStrokeMatrix = null;
 
@@ -1420,8 +1505,10 @@ class CairoGraphics
 					var c = data.readLineBitmapStyle();
 					if (stroke && hasStroke)
 					{
+						joinOpenPath(positionX, positionY);
 						closePath(true);
 					}
+					startOpenPath(positionX, positionY);
 
 					if (hasScale9Grid)
 					{
@@ -1437,6 +1524,7 @@ class CairoGraphics
 					if (c.bitmap.readable || (!hitTesting && c.bitmap.getSurface() != null))
 					{
 						strokePattern = createImagePattern(c.bitmap, c.repeat, c.smooth);
+						strokeFromOrigin = !hasScale9Grid;
 						bitmapStroke = c.bitmap;
 						bitmapStrokeMatrix = copyMatrix(c.matrix, bitmapStrokeMatrixCopy);
 					}
@@ -1446,6 +1534,7 @@ class CairoGraphics
 						// drawing solid black because we have no software
 						// pixels to work with
 						strokePattern = CairoPattern.createRGB(0, 0, 0);
+						strokeFromOrigin = false;
 						bitmapStroke = null;
 						bitmapStrokeMatrix = null;
 					}
@@ -1464,7 +1553,9 @@ class CairoGraphics
 				case LINE_SHADER_STYLE:
 					var c = data.readLineShaderStyle();
 					// only the commands of a stroke have this one
+					joinOpenPath(positionX, positionY);
 					closePath(true);
+					startOpenPath(positionX, positionY);
 
 					if (hasScale9Grid)
 					{
@@ -1485,6 +1576,7 @@ class CairoGraphics
 						var strokeMatrix = shaderStroke.matrix;
 						strokeMatrix.invert();
 						strokePattern.matrix = strokeMatrix.__toMatrix3();
+						strokeFromOrigin = false;
 						bitmapStroke = null;
 						bitmapStrokeMatrix = null;
 					}
@@ -1750,9 +1842,9 @@ class CairoGraphics
 					var uvt = c.uvtData;
 					var colorFill = bitmapFill == null;
 
-					if (colorFill && uvt != null)
+					if (!hasFill || (colorFill && uvt != null))
 					{
-						break;
+						continue;
 					}
 
 					var width = 0;
@@ -1970,6 +2062,7 @@ class CairoGraphics
 
 				case DRAW_RECT:
 					var c = data.readDrawRect();
+					if (stroke) joinOpenPath(positionX, positionY);
 					hasPath = true;
 					drawRect(c.x - offsetX, c.y - offsetY, c.width, c.height, scale9Grid, bounds, graphics.__owner.scaleX, graphics.__owner.scaleY);
 
@@ -1979,6 +2072,7 @@ class CairoGraphics
 
 					// treat the position after drawRect() similarly to
 					// when moveTo() is called: it's the start of a new shape!
+					startOpenPath(positionX, positionY);
 					startX = positionX;
 					startY = positionY;
 					setStart = true;
@@ -2002,19 +2096,15 @@ class CairoGraphics
 		{
 			if (stroke && hasStroke)
 			{
-				if (hasFill)
+				if (hasFill && (positionX != startX || positionY != startY))
 				{
-					if (positionX != startX || positionY != startY)
-					{
-						cairo.lineTo(startX - offsetX, startY - offsetY);
-						closeGap = true;
-					}
-
-					if (closeGap) closePath(true);
+					cairo.lineTo(startX - offsetX, startY - offsetY);
+					openPathLength++;
+					joinOpenPath(startX, startY);
 				}
-				else if (closeGap && positionX == startX && positionY == startY)
+				else
 				{
-					closePath(true);
+					joinOpenPath(positionX, positionY);
 				}
 
 				if (!hitTesting && (bitmapStrokeMatrix != null || (hasScale9Grid && strokeScale9Bounds != null && bitmapStroke != null)))
@@ -2043,8 +2133,7 @@ class CairoGraphics
 					Matrix.__pool.release(matrix);
 				}
 
-				cairo.source = strokePattern;
-				if (!hitTesting) cairo.strokePreserve();
+				if (!hitTesting) drawStroke();
 			}
 
 			if (!stroke && hasFill)
@@ -2102,12 +2191,12 @@ class CairoGraphics
 				if (pendingMatrix != null)
 				{
 					cairo.transform(pendingMatrix.__toMatrix3());
-					if (!hitTesting) cairo.fillPreserve();
+					if (!hitTesting) fillPath();
 					cairo.transform(inversePendingMatrix.__toMatrix3());
 				}
 				else
 				{
-					if (!hitTesting) cairo.fillPreserve();
+					if (!hitTesting) fillPath();
 				}
 
 				if (!hitTesting && hasScale9Grid && fillScale9Bounds != null && bitmapFill != null)
@@ -2125,6 +2214,21 @@ class CairoGraphics
 		// we may need to restore these positions if playCommands() gets called
 		// again for the same buffer.
 		commands.moveToInternal(positionX, positionY, startX, startY);
+	}
+
+	private static function fillPath():Void
+	{
+		// Fills that do not overlap share the pixels between them
+		var joined = joinedFills > 0;
+		if (joined)
+		{
+			joinedFills--;
+			cairo.setOperator(ADD);
+		}
+
+		cairo.fillPreserve();
+
+		if (joined) cairo.setOperator(OVER);
 	}
 
 	private static function quadraticCurveTo(cx:Float, cy:Float, x:Float, y:Float):Void
@@ -2163,7 +2267,7 @@ class CairoGraphics
 		var pixelRatio = renderer.__pixelRatio;
 		#end
 
-		graphics.__update(renderer.__worldTransform, pixelRatio);
+		graphics.__update(renderer.__worldTransform, pixelRatio, renderer.__inDraw);
 
 		if (!graphics.__softwareDirty || graphics.__managed)
 		{
@@ -2190,7 +2294,7 @@ class CairoGraphics
 			graphics.__bitmapScaleY = 1;
 		}
 
-		bounds = graphics.__bounds;
+		bounds = graphics.__renderBounds;
 
 		var width = graphics.__width;
 		var height = graphics.__height;
@@ -2246,6 +2350,10 @@ class CairoGraphics
 			cairo.paint();
 			cairo.setOperator(OVER);
 
+			var commands = GraphicsTint.getCommands(graphics);
+			if (graphics.__tint != null) worldAlpha = 1;
+			joinedFills = graphics.__joinedFills;
+
 			fillCommands.clear();
 			strokeCommands.clear();
 
@@ -2254,24 +2362,32 @@ class CairoGraphics
 
 			fillPattern = null;
 			strokePattern = null;
+			strokeFromOrigin = false;
+			strokeStretched = false;
+			StrokeSnapping.reset();
 
 			var hasLineStyle = false;
 			var initStrokeX:Null<Float> = null;
 			var initStrokeY:Null<Float> = null;
 			var initMoveX = 0.0;
 			var initMoveY = 0.0;
+			var penX = 0.0;
+			var penY = 0.0;
+			var isBitmapFill = false;
 
 			var data = renderOrHitTestReader;
 			data.reset();
-			data.buffer = graphics.__commands;
+			data.buffer = commands;
 
-			for (type in graphics.__commands.types)
+			for (type in commands.types)
 			{
 				switch (type)
 				{
 					case CUBIC_CURVE_TO:
 						var c = data.readCubicCurveTo();
 						fillCommands.cubicCurveTo(c.controlX1, c.controlY1, c.controlX2, c.controlY2, c.anchorX, c.anchorY);
+						penX = c.anchorX;
+						penY = c.anchorY;
 
 						if (hasLineStyle)
 						{
@@ -2286,6 +2402,8 @@ class CairoGraphics
 					case CURVE_TO:
 						var c = data.readCurveTo();
 						fillCommands.curveTo(c.controlX, c.controlY, c.anchorX, c.anchorY);
+						penX = c.anchorX;
+						penY = c.anchorY;
 
 						if (hasLineStyle)
 						{
@@ -2300,6 +2418,8 @@ class CairoGraphics
 					case LINE_TO:
 						var c = data.readLineTo();
 						fillCommands.lineTo(c.x, c.y);
+						penX = c.x;
+						penY = c.y;
 
 						if (hasLineStyle)
 						{
@@ -2314,6 +2434,8 @@ class CairoGraphics
 					case MOVE_TO:
 						var c = data.readMoveTo();
 						fillCommands.moveTo(c.x, c.y);
+						penX = c.x;
+						penY = c.y;
 
 						if (hasLineStyle)
 						{
@@ -2407,6 +2529,7 @@ class CairoGraphics
 					case BEGIN_BITMAP_FILL, BEGIN_FILL, BEGIN_GRADIENT_FILL, BEGIN_SHADER_FILL:
 						endFill();
 						endStroke();
+						isBitmapFill = type == BEGIN_BITMAP_FILL;
 
 						if (type == BEGIN_BITMAP_FILL)
 						{
@@ -2495,6 +2618,12 @@ class CairoGraphics
 						var c = data.readDrawTriangles();
 						fillCommands.drawTriangles(c.vertices, c.indices, c.uvtData, c.culling);
 
+						// as in Flash, nothing is drawn for a color with uvtData
+						if (hasLineStyle && (c.uvtData == null || isBitmapFill))
+						{
+							strokeCommands.drawTriangleLines(c.vertices, c.indices, c.culling, penX, penY);
+						}
+
 					case DRAW_GLYPHS:
 						var c = data.readDrawGlyphs();
 						c.drawing.renderCairo(cairo, -bounds.x, -bounds.y);
@@ -2527,6 +2656,7 @@ class CairoGraphics
 			}
 
 			data.destroy();
+			GraphicsTint.release();
 
 			graphics.__bitmap.image.dirty = true;
 			graphics.__bitmap.image.version++;

@@ -58,17 +58,12 @@ class DisplayObjectShader extends Shader
 
 			color = vec4 (color.rgb / color.a, color.a);
 
-			mat4 colorMultiplier = mat4 (0);
-			colorMultiplier[0][0] = openfl_ColorMultiplierv.x;
-			colorMultiplier[1][1] = openfl_ColorMultiplierv.y;
-			colorMultiplier[2][2] = openfl_ColorMultiplierv.z;
-			colorMultiplier[3][3] = 1.0; // openfl_ColorMultiplierv.w;
-
-			color = clamp (openfl_ColorOffsetv + (color * colorMultiplier), 0.0, 1.0);
+			// the alpha multiplier is part of openfl_Alphav
+			color = clamp (openfl_ColorOffsetv + color * vec4 (openfl_ColorMultiplierv.rgb, openfl_Alphav), 0.0, 1.0);
 
 			if (color.a > 0.0) {
 
-				gl_FragColor = vec4 (color.rgb * color.a * openfl_Alphav, color.a * openfl_Alphav);
+				gl_FragColor = vec4 (color.rgb * color.a, color.a);
 
 			} else {
 

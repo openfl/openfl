@@ -233,14 +233,14 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 	{
 		super();
 
-		__color = color;
-		__alpha = alpha;
-		__blurX = blurX;
-		__blurY = blurY;
-		__strength = strength;
+		__color = color & 0xFFFFFF;
+		__alpha = BitmapFilter.__limit(alpha, 1);
+		__blurX = BitmapFilter.__limitBlur(blurX);
+		__blurY = BitmapFilter.__limitBlur(blurY);
+		__strength = BitmapFilter.__limit(strength, 255);
 		__inner = inner;
 		__knockout = knockout;
-		__quality = quality;
+		__quality = BitmapFilter.__limitQuality(quality);
 
 		__updateSize();
 
@@ -264,7 +264,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		var b = __color & 0xFF;
 
 		var finalImage = ImageDataUtil.gaussianBlur(bitmapData.image, sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(),
-			__blurX, __blurY, __quality, __strength #if (lime >= "8.4.0"), null, true #end);
+			__quality < 1 ? 0 : __blurX, __quality < 1 ? 0 : __blurY, __quality, __strength #if (lime >= "8.4.0"), null, true #end);
 		// the color transform gives every pixel the filter's color: only the alpha had to be blurred
 		finalImage.colorTransform(finalImage.rect, new ColorTransform(0, 0, 0, __alpha, r, g, b, 0).__toLimeColorMatrix());
 
@@ -288,18 +288,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		if (blurPass < numBlurPasses)
 		{
 			var shader = __blurAlphaShader;
-			if (blurPass < __horizontalPasses)
-			{
-				var scale = Math.pow(0.5, blurPass >> 1) * 0.5;
-				shader.uRadius.value[0] = blurX * scale;
-				shader.uRadius.value[1] = 0;
-			}
-			else
-			{
-				var scale = Math.pow(0.5, (blurPass - __horizontalPasses) >> 1) * 0.5;
-				shader.uRadius.value[0] = 0;
-				shader.uRadius.value[1] = blurY * scale;
-			}
+			shader.setBlur(blurPass < __horizontalPasses, __quality < 1 ? 0 : blurPass < __horizontalPasses ? blurX : blurY);
 			var finalBlurPass = blurPass == (numBlurPasses - 1);
 			// The passes before the last one only use the alpha. Textures have colors multiplied by their alpha
 			var colorAlpha = finalBlurPass ? alpha : 1.0;
@@ -349,17 +338,23 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function __updateSize():Void
 	{
-		__leftExtension = (__blurX > 0 ? Math.ceil(__blurX * 1.5) : 0);
-		__rightExtension = __leftExtension;
-		__topExtension = (__blurY > 0 ? Math.ceil(__blurY * 1.5) : 0);
-		__bottomExtension = __topExtension;
+		__leftExtension = __rightExtension = BoxBlurShader.getReach(__blurX, __quality);
+		__topExtension = __bottomExtension = BoxBlurShader.getReach(__blurY, __quality);
+
+		if (__inner)
+		{
+			// This glow is of what is empty around the object, so there has to be some of it
+			if (__leftExtension < 1) __leftExtension = __rightExtension = 1;
+			if (__topExtension < 1) __topExtension = __bottomExtension = 1;
+		}
+
 		__calculateNumShaderPasses();
 	}
 
 	@:noCompletion private function __calculateNumShaderPasses():Void
 	{
-		__horizontalPasses = (__blurX <= 0) ? 0 : Math.round(__blurX * (__quality / 4)) + 1;
-		__verticalPasses = (__blurY <= 0) ? 0 : Math.round(__blurY * (__quality / 4)) + 1;
+		__horizontalPasses = BoxBlurShader.getNumPasses(__blurX, __quality);
+		__verticalPasses = BoxBlurShader.getNumPasses(__blurY, __quality);
 		// The last of these passes gives the color, the alpha and the strength too, so without a blur there is one
 		if (__horizontalPasses + __verticalPasses == 0) __verticalPasses = 1;
 		__numShaderPasses = __horizontalPasses + __verticalPasses + (__inner ? 2 : 1);
@@ -373,8 +368,13 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_alpha(value:Float):Float
 	{
-		if (value != __alpha) __renderDirty = true;
-		return __alpha = value;
+		value = BitmapFilter.__limit(value, 1);
+		if (value != __alpha)
+		{
+			__alpha = value;
+			__renderDirty = true;
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_blurX():Float
@@ -384,6 +384,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_blurX(value:Float):Float
 	{
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurX)
 		{
 			__blurX = value;
@@ -400,6 +401,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_blurY(value:Float):Float
 	{
+		value = BitmapFilter.__limitBlur(value);
 		if (value != __blurY)
 		{
 			__blurY = value;
@@ -416,8 +418,13 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_color(value:Int):Int
 	{
-		if (value != __color) __renderDirty = true;
-		return __color = value;
+		value = value & 0xFFFFFF;
+		if (value != __color)
+		{
+			__color = value;
+			__renderDirty = true;
+		}
+		return value;
 	}
 
 	@:noCompletion private function get_inner():Bool
@@ -431,7 +438,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		{
 			__inner = value;
 			__renderDirty = true;
-			__calculateNumShaderPasses();
+			__updateSize();
 		}
 		return value;
 	}
@@ -458,12 +465,14 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_quality(value:Int):Int
 	{
+		value = BitmapFilter.__limitQuality(value);
 		if (value != __quality)
 		{
+			__quality = value;
 			__renderDirty = true;
-			__calculateNumShaderPasses();
+			__updateSize();
 		}
-		return __quality = value;
+		return value;
 	}
 
 	@:noCompletion private function get_strength():Float
@@ -473,8 +482,13 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private function set_strength(value:Float):Float
 	{
-		if (value != __strength) __renderDirty = true;
-		return __strength = value;
+		value = BitmapFilter.__limit(value, 255);
+		if (value != __strength)
+		{
+			__strength = value;
+			__renderDirty = true;
+		}
+		return value;
 	}
 }
 
@@ -514,69 +528,21 @@ private class InvertAlphaShader extends BitmapFilterShader
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-private class BlurAlphaShader extends BitmapFilterShader
+private class BlurAlphaShader extends BoxBlurShader
 {
-	@:glFragmentSource("
-		uniform sampler2D openfl_Texture;
-		uniform vec4 uColor;
-		uniform float uStrength;
-		varying vec2 vTexCoord;
-		varying vec2 vBlurCoords[6];
-
-		void main(void)
-		{
-            vec4 texel = texture2D(openfl_Texture, vTexCoord);
-
-            vec3 contributions = vec3(0.00443, 0.05399, 0.24197);
-            vec3 top = vec3(
-                texture2D(openfl_Texture, vBlurCoords[0]).a,
-                texture2D(openfl_Texture, vBlurCoords[1]).a,
-                texture2D(openfl_Texture, vBlurCoords[2]).a
-            );
-            vec3 bottom = vec3(
-                texture2D(openfl_Texture, vBlurCoords[3]).a,
-                texture2D(openfl_Texture, vBlurCoords[4]).a,
-                texture2D(openfl_Texture, vBlurCoords[5]).a
-            );
-
-            float a = texel.a * 0.39894;
-			a += dot(top, contributions.xyz);
-            a += dot(bottom, contributions.zyx);
-
-			gl_FragColor = uColor * clamp(a * uStrength, 0.0, 1.0);
-		}
-	")
-	@:glVertexSource("
-		attribute vec4 openfl_Position;
-		attribute vec2 openfl_TextureCoord;
-
-		uniform mat4 openfl_Matrix;
-		uniform vec2 openfl_TextureSize;
-
-		uniform vec2 uRadius;
-		varying vec2 vTexCoord;
-		varying vec2 vBlurCoords[6];
+	@:glFragmentHeader("uniform vec4 uColor;
+		uniform float uStrength;")
+	@:glFragmentSource("#pragma header
 
 		void main(void) {
 
-			gl_Position = openfl_Matrix * openfl_Position;
-			vTexCoord = openfl_TextureCoord;
+			gl_FragColor = uColor * clamp(getBlurred().a * uStrength, 0.0, 1.0);
 
-			vec3 offset = vec3(0.5, 0.75, 1.0);
-			vec2 r = uRadius / openfl_TextureSize;
-			vBlurCoords[0] = openfl_TextureCoord - r * offset.z;
-			vBlurCoords[1] = openfl_TextureCoord - r * offset.y;
-			vBlurCoords[2] = openfl_TextureCoord - r * offset.x;
-			vBlurCoords[3] = openfl_TextureCoord + r * offset.x;
-			vBlurCoords[4] = openfl_TextureCoord + r * offset.y;
-			vBlurCoords[5] = openfl_TextureCoord + r * offset.z;
-		}
-	")
+		}")
 	public function new()
 	{
 		super();
 		#if !macro
-		uRadius.value = [0, 0];
 		uColor.value = [0, 0, 0, 0];
 		uStrength.value = [1];
 		#end

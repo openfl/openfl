@@ -99,7 +99,7 @@ class Context3DBlendShader
 	**/
 	public static function render(object:DisplayObject, parent:OpenGLRenderer):Bool
 	{
-		if (object.__blendMode != SHADER || object.__blendShader == null || !object.__renderable || object.__worldAlpha <= 0)
+		if (object.__blendMode != SHADER || object.__blendShader == null || !object.__renderable || !object.__hasWorldAlpha())
 		{
 			return false;
 		}
@@ -300,7 +300,7 @@ class Context3DBlendShader
 
 	private function cover(object:DisplayObject):Void
 	{
-		if (!object.__renderable || object.__worldAlpha <= 0) return;
+		if (!object.__renderable || !object.__hasWorldAlpha()) return;
 
 		renderer.__pushMaskObject(object);
 

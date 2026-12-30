@@ -1842,21 +1842,18 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (object.contains(overTarget))
 		{
-			var cacheMouseEnabled = object.mouseEnabled;
-			var cacheMouseChildren = object.mouseChildren;
-
-			object.mouseEnabled = false;
-			object.mouseChildren = false;
+			// What is dragged does not cover what is below it
+			var visible = object.__visible;
+			object.__visible = false;
 
 			var stack:Array<DisplayObject> = [];
 
-			if (__hitTest(stageX, stageY, true, stack, true, this))
+			if (__hitTest(stageX, stageY, true, stack, true, this) && stack.length > 0)
 			{
 				dropTarget = stack[stack.length - 1];
 			}
 
-			object.mouseEnabled = cacheMouseEnabled;
-			object.mouseChildren = cacheMouseChildren;
+			object.__visible = visible;
 		}
 		else if (overTarget != this)
 		{
@@ -3405,7 +3402,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__mouseY = point.y;
 
 		var stack:Array<DisplayObject> = [];
-		return __hitTest(point.x, point.y, true, stack, true, this) ? stack : [this];
+		return __hitTest(point.x, point.y, true, stack, true, this) && stack.length > 0 ? stack : [this];
 	}
 
 	@:noCompletion private function __onMouse(type:String, x:Float, y:Float, button:Int):Void
@@ -3425,7 +3422,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		var stack:Array<DisplayObject> = [];
 		var target:InteractiveObject = null;
 
-		if (__hitTest(__mouseX, __mouseY, true, stack, true, this))
+		if (__hitTest(__mouseX, __mouseY, true, stack, true, this) && stack.length > 0)
 		{
 			target = cast stack[stack.length - 1];
 		}
@@ -3847,7 +3844,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		var stack:Array<DisplayObject> = [];
 		var target:InteractiveObject = null;
 
-		if (__hitTest(__mouseX, __mouseY, true, stack, true, this))
+		if (__hitTest(__mouseX, __mouseY, true, stack, true, this) && stack.length > 0)
 		{
 			target = cast stack[stack.length - 1];
 		}
@@ -3966,7 +3963,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		if (gesture.phase == GesturePhase.ALL || (gesture.phase == GesturePhase.BEGIN && !__gestures.active))
 		{
 			var hits:Array<DisplayObject> = [];
-			target = __hitTest(gesture.x, gesture.y, true, hits, true, this) ? cast hits[hits.length - 1] : this;
+			target = __hitTest(gesture.x, gesture.y, true, hits, true, this) && hits.length > 0 ? cast hits[hits.length - 1] : this;
 			__gestureTarget = target;
 		}
 
@@ -4026,7 +4023,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		var stack:Array<DisplayObject> = [];
 		var target:InteractiveObject = null;
 
-		if (__hitTest(touchX, touchY, false, stack, true, this))
+		if (__hitTest(touchX, touchY, true, stack, true, this) && stack.length > 0)
 		{
 			target = cast stack[stack.length - 1];
 		}

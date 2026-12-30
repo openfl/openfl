@@ -14,7 +14,7 @@ class Context3DDisplayObjectContainer
 	{
 		displayObjectContainer.__cleanupRemovedChildren();
 
-		if (!displayObjectContainer.__renderable || displayObjectContainer.__worldAlpha <= 0)
+		if (!displayObjectContainer.__renderable || !displayObjectContainer.__hasWorldAlpha())
 		{
 			displayObjectContainer.__drawsNothing = false;
 			return;
@@ -84,7 +84,8 @@ class Context3DDisplayObjectContainer
 	private static function __isEmpty(container:DisplayObjectContainer):Bool
 	{
 		if (container.__drawableType != SPRITE
-			|| (container.__graphics != null && container.__graphics.__commands.length > 0)
+			// on HTML5, clear() leaves a command behind
+			|| (container.__graphics != null && container.__graphics.__visible && container.__graphics.__commands.length > 0)
 			|| container.__filters != null
 			|| container.__cacheAsBitmap
 			|| container.__cacheBitmap != null

@@ -463,7 +463,7 @@ class DisplayObjectContainer extends InteractiveObject
 	public function getObjectsUnderPoint(point:Point):Array<DisplayObject>
 	{
 		var stack = new Array<DisplayObject>();
-		__hitTest(point.x, point.y, false, stack, false, this);
+		__hitTest(point.x, point.y, true, stack, false, this);
 		stack.reverse();
 		return stack;
 	}
@@ -735,6 +735,11 @@ class DisplayObjectContainer extends InteractiveObject
 	**/
 	public function swapChildrenAt(index1:Int, index2:Int):Void
 	{
+		if (index1 < 0 || index1 >= __children.length || index2 < 0 || index2 >= __children.length)
+		{
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+
 		var swap:DisplayObject = __children[index1];
 		__children[index1] = __children[index2];
 		__children[index2] = swap;
@@ -832,7 +837,7 @@ class DisplayObjectContainer extends InteractiveObject
 
 			DisplayObject.__calculateAbsoluteTransform(child.__transform, matrix, childWorldTransform);
 
-			child.__getBounds(rect, childWorldTransform);
+			child.__getShownBounds(rect, childWorldTransform);
 		}
 
 		Matrix.__pool.release(childWorldTransform);
@@ -863,11 +868,15 @@ class DisplayObjectContainer extends InteractiveObject
 
 	@:noCompletion private override function __getFilterBounds(rect:Rectangle, matrix:Matrix):Void
 	{
-		super.__getFilterBounds(rect, matrix);
-		if (__scrollRect != null) return;
+		__getRenderBounds(rect, matrix);
+		if (__scrollRect == null && __children.length > 0) __addFilterBoundsOfChildren(rect, matrix);
 
-		if (__children.length == 0) return;
+		// They are filtered with what their own filters have added to them
+		__addFilterReach(rect);
+	}
 
+	@:noCompletion private function __addFilterBoundsOfChildren(rect:Rectangle, matrix:Matrix):Void
+	{
 		var childWorldTransform = Matrix.__pool.get();
 
 		for (child in __children)
@@ -916,94 +925,92 @@ class DisplayObjectContainer extends InteractiveObject
 		Matrix.__pool.release(childWorldTransform);
 	}
 
+	// With a stack and interactiveOnly, this looks for what the mouse finds, and adds that and all around it to the stack.
+	// As in Flash, what is shown at a point covers what is below it, also where it takes no mouse: a click there goes to
+	// the first object around it that does. So this returns true then, with nothing added to the stack.
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
-		if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled && !mouseChildren)) return false;
+		if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
 		if (mask != null && !mask.__hitTestMask(x, y)) return false;
-
 		if (__isClippedAt(x, y)) return false;
 
 		var i = __children.length;
-		if (interactiveOnly)
+		var hitTest = false;
+
+		if (!interactiveOnly || stack == null)
 		{
-			if (stack == null || !mouseChildren)
-			{
-				while (--i >= 0)
-				{
-					if (__children[i].__hitTest(x, y, shapeFlag, null, true, cast __children[i]))
-					{
-						if (stack != null)
-						{
-							stack.push(hitObject);
-						}
-
-						return true;
-					}
-				}
-			}
-			else if (stack != null)
-			{
-				var length = stack.length;
-
-				var interactive = false;
-				var hitTest = false;
-
-				while (--i >= 0)
-				{
-					interactive = __children[i].__getInteractive(null);
-
-					if (interactive || (mouseEnabled && !hitTest))
-					{
-						if (__children[i].__hitTest(x, y, shapeFlag, stack, true, cast __children[i]))
-						{
-							hitTest = true;
-
-							if (interactive && stack.length > length)
-							{
-								break;
-							}
-						}
-					}
-				}
-
-				if (hitTest)
-				{
-					// if interactiveOnly, and the container's
-					// mouseEnabled is false, but mouseEnabled is true
-					// on something inside the container that was hit,
-					// then the container should be added to the stack
-					// because the event will bubble up to it.
-					// however, if the stack is empty at this point,
-					// mouseEnabled was false on all of the hit objects.
-					// since the container's mouseEnabled is also false,
-					// don't add it to the stack because nothing will
-					// bubble up to it.
-					if (!interactiveOnly || mouseEnabled || stack.length > 0)
-					{
-						stack.insert(length, hitObject);
-					}
-					return true;
-				}
-			}
-		}
-		else
-		{
-			var hitTest = false;
-
 			while (--i >= 0)
 			{
-				if (__children[i].__hitTest(x, y, shapeFlag, stack, false, cast __children[i]))
+				if (__children[i].__hitTest(x, y, shapeFlag, stack, false, __children[i]))
 				{
 					hitTest = true;
-					if (stack == null) break;
+					if (stack == null) return true;
 				}
+			}
+
+			if (__hitTestContent(x, y, shapeFlag))
+			{
+				hitTest = true;
+				if (stack != null) stack.push(hitObject);
 			}
 
 			return hitTest;
 		}
 
+		if (mouseChildren)
+		{
+			var length = stack.length;
+
+			while (--i >= 0)
+			{
+				var child = __children[i];
+
+				// Below something that takes no mouse, only what does counts
+				if (hitTest && !child.__getInteractive(null)) continue;
+
+				if (child.__hitTest(x, y, shapeFlag, stack, true, child))
+				{
+					hitTest = true;
+
+					if (stack.length > length)
+					{
+						// The event goes through this container, whether or not it takes the mouse itself
+						stack.insert(length, hitObject);
+						return true;
+					}
+				}
+			}
+		}
+		else
+		{
+			while (!hitTest && --i >= 0)
+			{
+				hitTest = __children[i].__hitTest(x, y, shapeFlag, null, false, __children[i]);
+			}
+		}
+
+		if (!hitTest) hitTest = __hitTestContent(x, y, shapeFlag);
+
+		if (mouseEnabled && __isMouseTarget(x, y, shapeFlag, hitTest, hitObject))
+		{
+			stack.push(hitObject);
+			return true;
+		}
+
+		return hitTest;
+	}
+
+	// Whether something that the container shows itself, beside its children, is at a point of the Stage
+	@:noCompletion private function __hitTestContent(x:Float, y:Float, shapeFlag:Bool):Bool
+	{
 		return false;
+	}
+
+	// Whether the mouse finds the container itself at a point of the Stage, where it shows something or not
+	@:noCompletion private function __isMouseTarget(x:Float, y:Float, shapeFlag:Bool, isShown:Bool, hitObject:DisplayObject):Bool
+	{
+		return isShown;
 	}
 
 	@:noCompletion private override function __hitTestMask(x:Float, y:Float):Bool

@@ -144,6 +144,16 @@ class RectangleTest extends Test
 		Assert.equals(0, rect.topLeft.x);
 		Assert.equals(0, rect.topLeft.y);
 	}
+	public function test_topLeftKeepsTheOtherCorner()
+	{
+		var rect = new Rectangle(1, 2, 4, 3);
+		rect.topLeft = new Point(-1.5, 2.25);
+
+		Assert.equals("(x=-1.5, y=2.25, w=6.5, h=2.75)", rect.toString());
+		Assert.equals(5, rect.right);
+		Assert.equals(5, rect.bottom);
+	}
+
 
 	public function test_width()
 	{

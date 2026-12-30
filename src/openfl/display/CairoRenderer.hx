@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.CairoBitmap;
 import openfl.display._internal.CairoBitmapData;
 import openfl.display._internal.CairoDisplayObject;
@@ -76,6 +77,12 @@ class CairoRenderer extends DisplayObjectRenderer
 	@SuppressWarnings("checkstyle:Dynamic")
 	public function applyMatrix(transform:Matrix, cairo:#if lime Cairo #else Dynamic #end = null):Void
 	{
+		__applyMatrix(transform, cairo, NEVER);
+	}
+
+	@SuppressWarnings("checkstyle:Dynamic")
+	@:noCompletion private function __applyMatrix(transform:Matrix, cairo:#if lime Cairo #else Dynamic #end, pixelSnapping:PixelSnapping):Void
+	{
 		if (cairo == null) cairo = this.cairo;
 
 		__matrix.copyFrom(transform);
@@ -84,6 +91,8 @@ class CairoRenderer extends DisplayObjectRenderer
 		{
 			__matrix.concat(__worldTransform);
 		}
+
+		__snapToPixels(__matrix, pixelSnapping);
 
 		__matrix3.a = __matrix.a;
 		__matrix3.b = __matrix.b;
@@ -129,7 +138,7 @@ class CairoRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __popMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__popMask();
 		}
@@ -148,6 +157,14 @@ class CairoRenderer extends DisplayObjectRenderer
 	@:noCompletion private override function __pushMask(mask:DisplayObject):Void
 	{
 		cairo.save();
+
+		__clipToMask(mask);
+	}
+
+	@:noCompletion private function __clipToMask(mask:DisplayObject):Void
+	{
+		// A clipping layer in the range of another one is clipped by it as well
+		if (mask.__hasClippingLayer && mask.__mask != null) __clipToMask(mask.__mask);
 
 		applyMatrix(mask.__renderTransform, cairo);
 
@@ -176,9 +193,10 @@ class CairoRenderer extends DisplayObjectRenderer
 			}
 		}
 
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__pushMask(object.__mask);
+			if (__stage != null) __setMaskClean(object.__mask);
 		}
 	}
 

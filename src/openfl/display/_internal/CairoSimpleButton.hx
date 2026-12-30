@@ -11,7 +11,7 @@ class CairoSimpleButton
 {
 	public static inline function renderDrawable(simpleButton:SimpleButton, renderer:CairoRenderer):Void
 	{
-		if (!simpleButton.__renderable || simpleButton.__worldAlpha <= 0 || simpleButton.__currentState == null) return;
+		if (!simpleButton.__renderable || !simpleButton.__hasWorldAlpha() || simpleButton.__currentState == null) return;
 
 		renderer.__updateCacheBitmap(simpleButton, false);
 
@@ -33,7 +33,11 @@ class CairoSimpleButton
 
 	public static inline function renderDrawableMask(simpleButton:SimpleButton, renderer:CairoRenderer):Void
 	{
-		renderer.__renderDrawableMask(simpleButton.__currentState);
+		if (simpleButton.__currentState != null)
+		{
+			renderer.applyMatrix(simpleButton.__currentState.__renderTransform, renderer.cairo);
+			renderer.__renderDrawableMask(simpleButton.__currentState);
+		}
 	}
 }
 #end

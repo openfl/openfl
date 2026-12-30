@@ -1,7 +1,9 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.Context3DGraphics;
+import openfl.display._internal.GraphicsTint;
 import openfl.display.Bitmap;
 import openfl.display.DisplayObject;
 import openfl.display.Tilemap;
@@ -53,6 +55,8 @@ class DisplayObjectRenderer extends EventDispatcher
 	@:noCompletion private var __overrideBlendMode:BlendMode;
 	@:noCompletion private var __cacheBitmapScaledMatrix:Matrix;
 	@:noCompletion private var __cacheBitmapsAtDrawScale:Bool;
+	// Whether this draws the source of `draw()` into a BitmapData
+	@:noCompletion private var __inDraw:Bool;
 	@:noCompletion private var __pixelRatio:Float;
 	@:noCompletion private var __roundPixels:Bool;
 	@:noCompletion private var __stage:Stage;
@@ -69,6 +73,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 		__allowSmoothing = true;
 		__cacheBitmapsAtDrawScale = false;
+		__inDraw = false;
 		__pixelRatio = 1;
 		__tempColorTransform = new ColorTransform();
 		__worldAlpha = 1;
@@ -77,17 +82,65 @@ class DisplayObjectRenderer extends EventDispatcher
 
 	@:noCompletion private function __clear():Void {}
 
+	// As in Flash, the opaqueBackground of an object fills the box of its content, or its scrollRect, in its own space.
+	// Gives that box where it is drawn: `transform` takes a square of 1 there. Without a turn it has whole pixels.
+	@:noCompletion private function __getBackgroundTransform(object:DisplayObject, transform:Matrix):Bool
+	{
+		var rect = Rectangle.__pool.get();
+
+		if (object.__scrollRect != null)
+		{
+			rect.copyFrom(object.__scrollRect);
+		}
+		else
+		{
+			object.__getBounds(rect, Matrix.__identity);
+		}
+
+		var isDrawn = rect.width > 0 && rect.height > 0;
+
+		if (isDrawn)
+		{
+			var matrix = Matrix.__pool.get();
+			matrix.copyFrom(object.__renderTransform);
+			if (__worldTransform != null) matrix.concat(__worldTransform);
+
+			// Turned into a bitmap of its own and back, a matrix has small errors
+			if (Math.abs(matrix.b) < 1e-6 && Math.abs(matrix.c) < 1e-6)
+			{
+				var left = Math.min(rect.x * matrix.a, rect.right * matrix.a) + matrix.tx;
+				var right = Math.max(rect.x * matrix.a, rect.right * matrix.a) + matrix.tx;
+				var top = Math.min(rect.y * matrix.d, rect.bottom * matrix.d) + matrix.ty;
+				var bottom = Math.max(rect.y * matrix.d, rect.bottom * matrix.d) + matrix.ty;
+				left = Math.floor(left + 0.001);
+				top = Math.floor(top + 0.001);
+				transform.setTo(Math.ceil(right - 0.001) - left, 0, 0, Math.ceil(bottom - 0.001) - top, left, top);
+			}
+			else
+			{
+				transform.setTo(rect.width, 0, 0, rect.height, rect.x, rect.y);
+				transform.concat(matrix);
+			}
+
+			Matrix.__pool.release(matrix);
+		}
+
+		Rectangle.__pool.release(rect);
+		return isDrawn;
+	}
+
 	@:noCompletion private function __getAlpha(value:Float):Float
 	{
 		return value * __worldAlpha;
 	}
 
+	// Without the color transform of an object that is drawn into a bitmap, which its bitmap is drawn with
 	@:noCompletion private function __getColorTransform(value:ColorTransform):ColorTransform
 	{
-		if (__worldColorTransform != null)
+		if (__worldColorTransform != null && !__worldColorTransform.__isDefault(true))
 		{
-			__tempColorTransform.__copyFrom(__worldColorTransform);
-			__tempColorTransform.__combine(value);
+			__tempColorTransform.__copyFrom(value);
+			__tempColorTransform.__combineInverse(__worldColorTransform);
 			return __tempColorTransform;
 		}
 		else
@@ -103,6 +156,49 @@ class DisplayObjectRenderer extends EventDispatcher
 	@:noCompletion private function __popMaskRect():Void {}
 
 	@:noCompletion private function __pushMask(mask:DisplayObject):Void {}
+
+	// Nothing draws the parts of a mask by themselves, and an object tells of a change only when it was clean
+	@:noCompletion private function __setMaskClean(object:DisplayObject):Void
+	{
+		var isChanged = object.__renderDirty;
+
+		if (object.__drawableType == BITMAP)
+		{
+			// else it says in each frame that its image is a new one
+			var bitmap:Bitmap = cast object;
+			if (bitmap.__bitmapData != null
+				&& bitmap.__bitmapData.image != null
+				&& bitmap.__imageVersion != bitmap.__bitmapData.image.version)
+			{
+				bitmap.__imageVersion = bitmap.__bitmapData.image.version;
+				isChanged = true;
+			}
+		}
+
+		if (isChanged)
+		{
+			object.__renderDirty = false;
+			// its own bitmap was not drawn with the changes
+			object.__cacheBitmap = null;
+			object.__cacheBitmapData = null;
+			object.__cacheBitmapData2 = null;
+			object.__cacheBitmapData3 = null;
+			object.__cacheBitmapRenderer = null;
+		}
+
+		if (object.__children != null)
+		{
+			for (child in object.__children)
+			{
+				__setMaskClean(child);
+			}
+		}
+		else if (object.__drawableType == SIMPLE_BUTTON)
+		{
+			var state = (cast object : SimpleButton).__currentState;
+			if (state != null) __setMaskClean(state);
+		}
+	}
 
 	@:noCompletion private function __pushMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void {}
 
@@ -238,6 +334,20 @@ class DisplayObjectRenderer extends EventDispatcher
 		bitmap.__renderProjectionBase = displayObject.__renderProjectionBase;
 	}
 
+	@:noCompletion private function __snapToPixels(matrix:Matrix, pixelSnapping:PixelSnapping):Void
+	{
+		if (pixelSnapping == ALWAYS
+			|| (pixelSnapping == AUTO
+				&& matrix.b == 0
+				&& matrix.c == 0
+				&& (matrix.a < 1.001 && matrix.a > 0.999)
+				&& (matrix.d < 1.001 && matrix.d > 0.999)))
+		{
+			matrix.tx = Math.round(matrix.tx);
+			matrix.ty = Math.round(matrix.ty);
+		}
+	}
+
 	/**
 		The matrix a cache bitmap is made with. As in Flash, `BitmapData.draw()` makes it at the scale of
 		the matrix it is given, beyond the pixel ratio that the cache bitmap already gets, and filters keep
@@ -269,10 +379,26 @@ class DisplayObjectRenderer extends EventDispatcher
 		return __cacheBitmapScaledMatrix;
 	}
 
+	// To be called before a shape is drawn in software. Returns whether its picture has its alpha and its color
+	// transform then, so that it is drawn without them.
+	@:noCompletion private function __updateTint(shape:DisplayObject):Bool
+	{
+		return GraphicsTint.update(shape.__graphics, __getColorTransform(shape.__worldColorTransform), __getAlpha(shape.__worldAlpha),
+			__type != OPENGL);
+	}
+
 	@:noCompletion private function __updateCacheBitmap(displayObject:DisplayObject, force:Bool):Bool
 	{
 		if (displayObject == null) return false;
 		var renderer = this;
+
+		// A mask is not drawn where it is in the display list. Its bitmap would be empty then, but the object with the mask
+		// may need it: it is updated where its alpha is used.
+		if (displayObject.__isMask)
+		{
+			if (displayObject.__cacheBitmap != null) displayObject.__cacheBitmap.__renderable = false;
+			return false;
+		}
 
 		#if lime
 		// A hardware cache belongs to the context it was drawn with. Drop it
@@ -301,25 +427,29 @@ class DisplayObjectRenderer extends EventDispatcher
 				var bitmap:Bitmap = cast displayObject;
 				// TODO: Handle filters without an intermediate draw
 				if (bitmap.__bitmapData == null
-					|| (bitmap.__filters == null #if lime && renderer.__type == OPENGL #end && bitmap.__cacheBitmap == null)) return false;
+					|| (bitmap.__filters == null #if lime && renderer.__type == OPENGL
+							&& !CacheBitmapMask.hasAlpha(bitmap, renderer) #end && bitmap.__cacheBitmap == null)) return false;
 				force = (bitmap.__bitmapData.image != null && bitmap.__bitmapData.image.version != bitmap.__imageVersion);
 
 			case TEXT_FIELD:
 				var textField:TextField = cast displayObject;
-				if (textField.__filters == null #if lime && renderer.__type == OPENGL #end && textField.__cacheBitmap == null
+				if (textField.__filters == null #if lime && renderer.__type == OPENGL
+					&& !CacheBitmapMask.hasAlpha(textField, renderer) #end && textField.__cacheBitmap == null
 					&& !textField.__domRender) return false;
 				if (force) textField.__renderDirty = true;
 				force = force || textField.__dirty;
 
 			case TILEMAP:
 				var tilemap:Tilemap = cast displayObject;
-				if (tilemap.__filters == null #if lime && renderer.__type == OPENGL #end && tilemap.__cacheBitmap == null) return false;
+				if (tilemap.__filters == null #if lime && renderer.__type == OPENGL
+					&& !CacheBitmapMask.hasAlpha(tilemap, renderer) #end && tilemap.__cacheBitmap == null) return false;
 
 			default:
 		}
 
 		#if lime
 		if (displayObject.__isCacheBitmapRender) return false;
+		var isMaskChanged = CacheBitmapMask.begin(displayObject, renderer);
 		#if openfl_disable_cacheasbitmap
 		return false;
 		#end
@@ -331,8 +461,23 @@ class DisplayObjectRenderer extends EventDispatcher
 
 		var colorTransform = ColorTransform.__pool.get();
 		colorTransform.__copyFrom(displayObject.__worldColorTransform);
-		if (renderer.__worldColorTransform != null) colorTransform.__combine(renderer.__worldColorTransform);
+		if (renderer.__worldColorTransform != null) colorTransform.__combineInverse(renderer.__worldColorTransform);
 		var updated = false;
+
+		// With an offset, or a multiplier of more than 1, the alpha of a bitmap that is colored here can't be left for
+		// when it is drawn
+		var worldAlpha = displayObject.__worldAlpha;
+		var alpha = renderer.__getAlpha(worldAlpha);
+
+		if (displayObject.__filters != null && alpha > 1 && colorTransform.__isDefault(true))
+		{
+			// As in Flash, a picture with filters is not made more opaque by an alpha of more than 1 alone
+			worldAlpha /= alpha;
+			alpha = 1;
+		}
+
+		var hasAlphaTransform = colorTransform.alphaOffset != 0 || alpha > 1.0001;
+		colorTransform.alphaMultiplier = hasAlphaTransform ? alpha : 1;
 
 		// The renderers that draw 3D with affine transforms only draw a tilemap in 3D through its cache bitmap
 		var in3D = displayObject.__renderTransform3D != null && renderer.__type != DOM;
@@ -368,20 +513,45 @@ class DisplayObjectRenderer extends EventDispatcher
 		if (cacheAsBitmap
 			|| tilemapIn3D
 			|| (renderer.__type != OPENGL
-				&& !colorTransform.__isDefault(true) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
+				&& !colorTransform.__isDefault(false)
+				&& (renderer.__type == DOM || !GraphicsTint.isSupported(displayObject)) #if (openfl_legacy_scale9grid && openfl_force_gl_cacheasbitmap_for_scale9grid)
 					|| (renderer.__type == OPENGL && displayObject.scale9Grid != null) #end))
 		{
 			var rect:Rectangle = null;
 
-			var needRender = (displayObject.__cacheBitmap == null
+			var needRender = (isMaskChanged
+				|| displayObject.__cacheBitmap == null
 				|| (displayObject.__renderDirty
 					&& (force
 						|| displayObject.__cacheBitmap != null
 						|| (displayObject.__children != null && displayObject.__children.length > 0)))
 				|| displayObject.opaqueBackground != displayObject.__cacheBitmapBackground);
-			var softwareDirty = needRender
-				|| (displayObject.__graphics != null && displayObject.__graphics.__softwareDirty)
-				|| !displayObject.__cacheBitmapColorTransform.__equals(colorTransform, true);
+
+			// What was drawn in hardware is in a texture only, so draw() on a BitmapData draws it again in software, and
+			// the stage goes back to its own the next time
+			if (renderer.__type == OPENGL)
+			{
+				if (displayObject.__isCacheBitmapForDraw) needRender = true;
+				displayObject.__isCacheBitmapForDraw = false;
+			}
+			else if (displayObject.__cacheBitmapRenderer != null && displayObject.__cacheBitmapRenderer.__type == OPENGL)
+			{
+				needRender = true;
+				displayObject.__isCacheBitmapForDraw = true;
+			}
+
+			var hasFilters = #if !openfl_disable_filters displayObject.__filters != null #else false #end;
+
+			// As in Flash, the filters see the object in its own colors, and the color transform changes theirs as well.
+			// In hardware the bitmap is drawn with it, and any other bitmap has the color transform in it.
+			if (!needRender
+				&& !(hasFilters && displayObject.__cacheBitmapRenderer != null && displayObject.__cacheBitmapRenderer.__type == OPENGL)
+				&& !displayObject.__cacheBitmapColorTransform.__equals(colorTransform, false))
+			{
+				needRender = true;
+			}
+
+			var softwareDirty = needRender || (displayObject.__graphics != null && displayObject.__graphics.__softwareDirty);
 			var hardwareDirty = needRender || (displayObject.__graphics != null && displayObject.__graphics.__hardwareDirty);
 
 			var renderType = renderer.__type;
@@ -407,8 +577,6 @@ class DisplayObjectRenderer extends EventDispatcher
 			}
 
 			var updateTransform = (needRender || !displayObject.__cacheBitmap.__worldTransform.equals(displayObject.__worldTransform));
-			var hasFilters = #if !openfl_disable_filters displayObject.__filters != null #else false #end;
-
 			if (!hasFilters)
 			{
 				// Only filter passes use these, so they go once the filters are removed
@@ -513,8 +681,8 @@ class DisplayObjectRenderer extends EventDispatcher
 				filterWidth = rect.width > 0 ? Math.ceil((rect.width + 1) * pixelRatio) : 0;
 				filterHeight = rect.height > 0 ? Math.ceil((rect.height + 1) * pixelRatio) : 0;
 
-				offsetX = rect.x > 0 ? Math.ceil(rect.x) : Math.floor(rect.x);
-				offsetY = rect.y > 0 ? Math.ceil(rect.y) : Math.floor(rect.y);
+				offsetX = Math.floor(rect.x);
+				offsetY = Math.floor(rect.y);
 
 				// A shader is given the size of the whole texture, which has to be the size of what is drawn then
 				if (hasShaderFilter
@@ -555,17 +723,13 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				if (filterWidth >= 0.5 && filterHeight >= 0.5)
 				{
-					var needsFill = (displayObject.opaqueBackground != null
-						&& (bitmapWidth != filterWidth || bitmapHeight != filterHeight));
-					var fillColor = displayObject.opaqueBackground != null ? (0xFF << 24) | displayObject.opaqueBackground : 0;
-					var bitmapColor = needsFill ? 0 : fillColor;
-					var allowFramebuffer = (renderer.__type == OPENGL);
+					var allowFramebuffer = (renderType == OPENGL);
 
 					if (displayObject.__cacheBitmapData == null
 						|| bitmapWidth > displayObject.__cacheBitmapData.width
 						|| bitmapHeight > displayObject.__cacheBitmapData.height)
 					{
-						displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, bitmapColor);
+						displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 
 						if (displayObject.__cacheBitmap == null) displayObject.__cacheBitmap = new Bitmap();
 						displayObject.__cacheBitmap.__bitmapData = displayObject.__cacheBitmapData;
@@ -573,13 +737,17 @@ class DisplayObjectRenderer extends EventDispatcher
 					}
 					else
 					{
-						displayObject.__cacheBitmapData.__fillRect(displayObject.__cacheBitmapData.rect, bitmapColor, allowFramebuffer);
-					}
+						#if lime
+						// The texture is newer than the image if it was drawn in hardware until now. The image is drawn next,
+						// and is uploaded only if it is newer then.
+						var image = displayObject.__cacheBitmapData.image;
+						if (!allowFramebuffer && image != null && image.version < displayObject.__cacheBitmapData.__textureVersion)
+						{
+							image.version = displayObject.__cacheBitmapData.__textureVersion;
+						}
+						#end
 
-					if (needsFill)
-					{
-						rect.setTo(0, 0, filterWidth, filterHeight);
-						displayObject.__cacheBitmapData.__fillRect(rect, fillColor, allowFramebuffer);
+						displayObject.__cacheBitmapData.__fillRect(displayObject.__cacheBitmapData.rect, 0, allowFramebuffer);
 					}
 				}
 				else
@@ -667,7 +835,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 			displayObject.__cacheBitmap.smoothing = renderer.__allowSmoothing;
 			displayObject.__cacheBitmap.__renderable = displayObject.__renderable;
-			displayObject.__cacheBitmap.__worldAlpha = displayObject.__worldAlpha;
+			displayObject.__cacheBitmap.__worldAlpha = hasAlphaTransform ? 1 / renderer.__worldAlpha : worldAlpha;
 			displayObject.__cacheBitmap.__worldBlendMode = displayObject.__worldBlendMode;
 			displayObject.__cacheBitmap.__worldShader = displayObject.__worldShader;
 			// displayObject.__cacheBitmap.__scrollRect = displayObject.__scrollRect;
@@ -675,7 +843,11 @@ class DisplayObjectRenderer extends EventDispatcher
 
 			// the cache bitmap should not take ownership of the mask, so take
 			// advantage of the fact that clipping layers can be shared
-			displayObject.__cacheBitmap.clippingLayer = displayObject.__mask;
+			if (displayObject.__cacheBitmap.clippingLayer != displayObject.__mask)
+			{
+				displayObject.__cacheBitmap.clippingLayer = displayObject.__mask;
+				if (displayObject.__mask != null) displayObject.__mask.__maskTarget = displayObject;
+			}
 
 			if (needRender)
 			{
@@ -690,8 +862,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					{
 						if (displayObject.__cacheBitmapData.image == null)
 						{
-							var color = displayObject.opaqueBackground != null ? (0xFF << 24) | displayObject.opaqueBackground : 0;
-							displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, color);
+							displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							displayObject.__cacheBitmap.__bitmapData = displayObject.__cacheBitmapData;
 						}
 
@@ -719,9 +890,30 @@ class DisplayObjectRenderer extends EventDispatcher
 				displayObject.__cacheBitmapRenderer.__setBlendMode(NORMAL);
 				displayObject.__cacheBitmapRenderer.__worldAlpha = 1 / displayObject.__worldAlpha;
 
+				// Without filters the object is drawn in its colors, or it would show the difference where fills overlap, unless
+				// this renderer can't
+				var isInOwnColors = hasFilters
+					|| (displayObject.__cacheBitmapRenderer.__type != OPENGL && !GraphicsTint.isSupported(displayObject));
+
+				// The color transform is undone for its own colors, which a multiplier of 0 does not allow: the object and its
+				// children are updated without it then
+				var worldColorTransform:ColorTransform = null;
+
+				if (isInOwnColors && !displayObject.__worldColorTransform.__isInvertible())
+				{
+					worldColorTransform = ColorTransform.__pool.get();
+					worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
+					displayObject.__worldColorTransform.__identity();
+					displayObject.__worldColorTransform.alphaMultiplier = worldColorTransform.alphaMultiplier;
+				}
+
 				if (in3D)
 				{
 					BitmapData.__updateTransformsInOwnSpace(displayObject);
+				}
+				else if (worldColorTransform != null)
+				{
+					BitmapData.__updateChildren(displayObject);
 				}
 
 				displayObject.__cacheBitmapRenderer.__worldTransform.copyFrom(displayObject.__renderTransform);
@@ -740,8 +932,26 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				displayObject.__cacheBitmapRenderer.__pixelRatio = pixelRatio;
 
-				displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(colorTransform);
-				displayObject.__cacheBitmapRenderer.__worldColorTransform.__invert();
+				if (isInOwnColors)
+				{
+					displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
+					displayObject.__cacheBitmapRenderer.__worldColorTransform.__invert();
+				}
+				else
+				{
+					// also without what this renderer leaves out
+					if (renderer.__worldColorTransform != null)
+					{
+						displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(renderer.__worldColorTransform);
+					}
+					else
+					{
+						displayObject.__cacheBitmapRenderer.__worldColorTransform.__identity();
+					}
+
+					// drawn with all of the color transform
+					if (hasAlphaTransform) displayObject.__cacheBitmapRenderer.__worldAlpha = renderer.__worldAlpha;
+				}
 
 				displayObject.__isCacheBitmapRender = true;
 
@@ -771,6 +981,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						+ 1;
 
 					displayObject.__cacheBitmapData.__drawGL(displayObject, childRenderer);
+					CacheBitmapMask.apply(displayObject, childRenderer);
 
 					if (hasFilters)
 					{
@@ -911,6 +1122,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					#else
 					displayObject.__cacheBitmapData.__drawCairo(displayObject, cast displayObject.__cacheBitmapRenderer);
 					#end
+					CacheBitmapMask.apply(displayObject, displayObject.__cacheBitmapRenderer);
 
 					if (hasFilters)
 					{
@@ -1021,19 +1233,46 @@ class DisplayObjectRenderer extends EventDispatcher
 
 					displayObject.__cacheBitmapColorTransform.__copyFrom(colorTransform);
 
-					if (!displayObject.__cacheBitmapColorTransform.__isDefault(true))
+					if (isInOwnColors && !colorTransform.__isDefault(false))
 					{
-						displayObject.__cacheBitmapColorTransform.alphaMultiplier = 1;
 						displayObject.__cacheBitmapData.colorTransform(displayObject.__cacheBitmapData.rect, displayObject.__cacheBitmapColorTransform);
 					}
 				}
 
 				displayObject.__isCacheBitmapRender = false;
 
+				if (worldColorTransform != null)
+				{
+					displayObject.__worldColorTransform.__copyFrom(worldColorTransform);
+				}
+
 				if (in3D)
 				{
 					// Back to the transforms it is drawn with
 					displayObject.__update(false, true);
+				}
+				else if (worldColorTransform != null)
+				{
+					BitmapData.__updateChildren(displayObject);
+				}
+
+				if (worldColorTransform != null) ColorTransform.__pool.release(worldColorTransform);
+			}
+
+			if (hasFilters && displayObject.__cacheBitmapRenderer != null && displayObject.__cacheBitmapRenderer.__type == OPENGL)
+			{
+				displayObject.__cacheBitmap.__worldAlpha = worldAlpha;
+				displayObject.__cacheBitmap.__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
+			}
+			else
+			{
+				displayObject.__cacheBitmap.__worldColorTransform.__identity();
+
+				if (renderer.__type == OPENGL && renderer.__worldColorTransform != null)
+				{
+					// What this renderer leaves out was left out already
+					displayObject.__cacheBitmap.__worldColorTransform.__copyFrom(renderer.__worldColorTransform);
+					displayObject.__cacheBitmap.__worldColorTransform.__invert();
 				}
 			}
 
@@ -1076,6 +1315,8 @@ class DisplayObjectRenderer extends EventDispatcher
 				textField.__cacheBitmap.__renderTransform.ty -= textField.__offsetX * renderTransform.b + textField.__offsetY * renderTransform.d;
 			}
 		}
+
+		CacheBitmapMask.end(displayObject, renderer);
 
 		return updated;
 		#else
