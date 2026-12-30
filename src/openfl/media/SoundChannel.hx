@@ -186,7 +186,7 @@ import lime.utils.Int16Array;
 
 		#if lime
 		// The sound still loads, and would play it at the end
-		__sound.__pendingSoundChannels.remove(this);
+		if (__sound != null) __sound.__pendingSoundChannels.remove(this);
 		__pendingAudioSource = null;
 		#end
 
