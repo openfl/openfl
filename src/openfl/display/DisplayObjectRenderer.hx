@@ -1211,25 +1211,26 @@ class DisplayObjectRenderer extends EventDispatcher
 						childRenderer.__worldTransform.identity();
 						childRenderer.__worldColorTransform.__identity();
 
+						var shaderArea:Array<Float> = null;
+
+						if (hasShaderFilter)
+						{
+							shaderArea = [0, 0, areaWidth, areaHeight];
+
+							for (filter in displayObject.__filters)
+							{
+								shaderArea[0] += filter.__leftExtension * pixelRatio;
+								shaderArea[1] += filter.__topExtension * pixelRatio;
+							}
+
+							childRenderer.__filterArea = shaderArea;
+						}
+
 						// var sourceRect = bitmap.rect;
 						// if (__tempPoint == null) __tempPoint = new Point ();
 						// var destPoint = __tempPoint;
 						var shader:Shader;
 						var cacheBitmap:BitmapData;
-						var area:Array<Float> = null;
-
-						if (hasShaderFilter)
-						{
-							area = [0, 0, areaWidth, areaHeight];
-
-							for (filter in displayObject.__filters)
-							{
-								area[0] += filter.__leftExtension * pixelRatio;
-								area[1] += filter.__topExtension * pixelRatio;
-							}
-
-							childRenderer.__filterArea = area;
-						}
 
 						for (filter in displayObject.__filters)
 						{
@@ -1253,11 +1254,11 @@ class DisplayObjectRenderer extends EventDispatcher
 
 							filter.__renderDirty = false;
 
-							if (area != null)
+							if (shaderArea != null)
 							{
 								// What this one adds at the left and the top belongs to the picture of the next
-								area[0] -= filter.__leftExtension * pixelRatio;
-								area[1] -= filter.__topExtension * pixelRatio;
+								shaderArea[0] -= filter.__leftExtension * pixelRatio;
+								shaderArea[1] -= filter.__topExtension * pixelRatio;
 							}
 						}
 
