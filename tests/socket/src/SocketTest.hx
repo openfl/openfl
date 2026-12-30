@@ -174,6 +174,33 @@ class SocketTest extends Test
 		return null;
 	}
 
+	/**
+		Where a system says of a refused connection only that it can be written
+		to, this tells it from one that is still being made.
+	**/
+	public function test_isRefused():Void
+	{
+		var server = new sys.net.Socket();
+		server.bind(new sys.net.Host("127.0.0.1"), 0);
+		server.listen(1);
+		var socket = new Socket();
+		socket.__socket = new sys.net.Socket();
+		Assert.isNull(Socket.__getPeer(socket.__socket));
+		socket.__socket.setBlocking(false);
+		Assert.isTrue(socket.__isRefused());
+		socket.__socket.close();
+
+		socket.__socket = new sys.net.Socket();
+		socket.__socket.connect(new sys.net.Host("127.0.0.1"), server.host().port);
+		socket.__socket.setBlocking(false);
+		Assert.notNull(Socket.__getPeer(socket.__socket));
+		// It blocks, as nothing was sent
+		Assert.isFalse(socket.__isRefused());
+		socket.__socket.close();
+		socket.__socket = null;
+		server.close();
+	}
+
 	public function test_isTimedOut():Void
 	{
 		var socket = new Socket();

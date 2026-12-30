@@ -7,6 +7,7 @@ import openfl.events.ProgressEvent;
 import openfl.events.ServerSocketConnectEvent;
 import openfl.net.ServerSocket;
 import openfl.net.Socket;
+import openfl.utils.ByteArray;
 #end
 import utest.Assert;
 import utest.Async;
@@ -62,6 +63,26 @@ class ServerSocketTest extends Test
 		Assert.equals(0, server.localPort);
 	}
 
+	#if !flash
+	/**
+		A socket that nobody is connected to is what is left when who connects
+		breaks off at once.
+	**/
+	@:timeout(10000)
+	public function test_connect_brokenOff(async:Async):Void
+	{
+		serverSocket = new ServerSocket();
+		var socket = @:privateAccess serverSocket.__fromSocket(new sys.net.Socket());
+		Assert.isNull(socket.remoteAddress);
+		Assert.equals(0, socket.remotePort);
+		socket.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			Assert.isFalse(socket.connected);
+			async.done();
+		});
+	}
+	#end
+
 	public function test_errors():Void
 	{
 		var port = "RangeError 2003 Error #2003: Invalid socket port number specified.";
@@ -106,6 +127,49 @@ class ServerSocketTest extends Test
 		serverSocket.listen();
 		serverSocket.close();
 		Assert.isFalse(serverSocket.bound);
+	}
+
+	/**
+		The data fills the buffer of a socket to its end, so that the end of the
+		connection is read together with it.
+	**/
+	@:timeout(10000)
+	public function test_dataBeforeClose(async:Async):Void
+	{
+		var log = [];
+		var length = 0;
+		serverSocket = new ServerSocket();
+		serverSocket.bind(0, "127.0.0.1");
+		serverSocket.addEventListener(ServerSocketConnectEvent.CONNECT, function(event:ServerSocketConnectEvent):Void
+		{
+			var bytes = new ByteArray();
+			for (i in 0...2048)
+				bytes.writeInt(i);
+			event.socket.writeBytes(bytes);
+			event.socket.flush();
+			event.socket.close();
+		});
+		serverSocket.listen();
+		clientSocket = new Socket();
+		clientSocket.addEventListener(ProgressEvent.SOCKET_DATA, function(event:ProgressEvent):Void
+		{
+			if (log[log.length - 1] != "data") log.push("data");
+			var bytes = new ByteArray();
+			clientSocket.readBytes(bytes);
+			length += bytes.length;
+		});
+		clientSocket.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			log.push("close");
+			if (async.timedOut) return;
+			haxe.Timer.delay(function()
+			{
+				Assert.equals("data, close", log.join(", "));
+				Assert.equals(8192, length);
+				async.done();
+			}, 100);
+		});
+		clientSocket.connect("127.0.0.1", serverSocket.localPort);
 	}
 
 	@:timeout(4000)

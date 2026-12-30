@@ -14,6 +14,11 @@ class Build extends Script
 		hxml.lib("lime");
 		hxml.define("openfl");
 		hxml.define("openfl-unit-testing");
+		if (System.hostPlatform == WINDOWS && defines.get("target") != "swf")
+		{
+			// as Lime's tools do, so that File has the paths of Windows
+			hxml.define("windows");
+		}
 
 		var target = defines.get("target");
 		if (target == null)

@@ -120,12 +120,30 @@ class XMLNodeTreeTest extends Test
 
 	public function test_appendChild()
 	{
-		// One that is there already stays where it is
+		// One that is there already stays where it is in Flash. OpenFL has always moved it to the end
 		node.appendChild(node.firstChild);
+		Assert.equals(#if flash "abc" #else "bca" #end, children(node));
 		node.appendChild(node.childNodes[1]);
+		Assert.equals(#if flash "abc" #else "bac" #end, children(node));
 		node.appendChild(node.lastChild);
+		Assert.equals(#if flash "abc" #else "bac" #end, children(node));
 		node.insertBefore(node.firstChild, null);
+		Assert.equals(#if flash "abc" #else "acb" #end, children(node));
+
+		// A program that turns the list round comes to its end
+		node = make();
+		#if !flash
+		var first = node.firstChild;
+		var names = "";
+		do
+		{
+			names += node.firstChild.nodeName;
+			node.appendChild(node.firstChild);
+		}
+		while (node.firstChild != first && names.length < 9);
+		Assert.equals("abc", names);
 		Assert.equals("abc", children(node));
+		#end
 
 		var other = make();
 		node.appendChild(other.firstChild);
@@ -236,6 +254,41 @@ class XMLNodeTreeTest extends Test
 		Assert.equals("d", root.namespaceURI);
 		root.firstChild.nodeName = "q:b";
 		Assert.isNull(root.firstChild.namespaceURI);
+	}
+
+	/**
+		A node of what the document held before keeps the document as its parent,
+		so Flash doesn't append it again before it is removed.
+	**/
+	public function test_document_parsedAgain()
+	{
+		var document = new XMLDocument("<a/><c/>");
+		var a = document.firstChild;
+		var c = document.lastChild;
+		document.parseXML("<b/>");
+		Assert.equals("<b />", document.toString());
+		Assert.equals(1, document.childNodes.length);
+		Assert.isTrue(a.parentNode == document);
+		Assert.isTrue(a.nextSibling == c && c.previousSibling == a);
+
+		document.appendChild(a);
+		#if flash
+		Assert.equals("<b />", document.toString());
+		Assert.equals(1, document.childNodes.length);
+		Assert.isTrue(document.firstChild == document.lastChild);
+		#else
+		Assert.equals("<b /><a />", document.toString());
+		Assert.equals(2, document.childNodes.length);
+		Assert.isTrue(document.firstChild.nextSibling == a && document.lastChild == a);
+		#end
+
+		// In another document it is one node
+		var other = new XMLDocument();
+		other.appendChild(c);
+		Assert.equals("<c />", other.toString());
+		Assert.isTrue(c.parentNode == other);
+		Assert.isNull(c.previousSibling);
+		Assert.isNull(a.nextSibling);
 	}
 
 	public function test_attributes_null()

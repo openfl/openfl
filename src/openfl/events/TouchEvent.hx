@@ -718,7 +718,7 @@ class TouchEvent extends Event
 								   the device rather than ended by the user.
 	**/
 	public function new(type:String, bubbles:Bool = true, cancelable:Bool = false, touchPointID:Int = 0, isPrimaryTouchPoint:Bool = false,
-			localX:Null<Float> = null, localY:Null<Float> = null, sizeX:Null<Float> = null, sizeY:Null<Float> = null, pressure:Null<Float> = null,
+			localX:Float = 0, localY:Float = 0, sizeX:Null<Float> = null, sizeY:Null<Float> = null, pressure:Null<Float> = null,
 			relatedObject:InteractiveObject = null, ctrlKey:Bool = false, altKey:Bool = false, shiftKey:Bool = false, commandKey:Bool = false,
 			controlKey:Bool = false, timestamp:Null<Float> = null, touchIntent:TouchEventIntent = null, samples:ByteArray = null, isTouchPointCanceled:Bool = false)
 	{
@@ -726,8 +726,8 @@ class TouchEvent extends Event
 
 		this.touchPointID = touchPointID;
 		this.isPrimaryTouchPoint = isPrimaryTouchPoint;
-		this.localX = localX != null ? localX : Math.NaN;
-		this.localY = localY != null ? localY : Math.NaN;
+		this.localX = localX;
+		this.localY = localY;
 		this.sizeX = sizeX != null ? sizeX : Math.NaN;
 		this.sizeY = sizeY != null ? sizeY : Math.NaN;
 		this.pressure = pressure != null ? pressure : Math.NaN;
@@ -863,8 +863,8 @@ class TouchEvent extends Event
 		bubbles = true;
 		touchPointID = 0;
 		isPrimaryTouchPoint = false;
-		localX = Math.NaN;
-		localY = Math.NaN;
+		localX = 0;
+		localY = 0;
 		sizeX = Math.NaN;
 		sizeY = Math.NaN;
 		pressure = Math.NaN;

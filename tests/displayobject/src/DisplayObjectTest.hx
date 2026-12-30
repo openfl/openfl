@@ -3,10 +3,15 @@ package;
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.BlendMode;
+import openfl.display.DisplayObject;
+import openfl.display.Shape;
 import openfl.display.Sprite;
+import openfl.events.Event;
 import openfl.filters.BitmapFilter;
+import openfl.filters.ColorMatrixFilter;
 import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
+import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
@@ -80,6 +85,38 @@ class DisplayObjectTest extends Test
 		Assert.equals(100, bounds.height);
 	}
 
+	#if !flash
+	public function test_getRectAfterAnError()
+	{
+		var shape = new Shape();
+		shape.graphics.lineStyle(10, 0);
+		shape.graphics.drawRect(0, 0, 100, 100);
+		Assert.equals(110, shape.getBounds(shape).width);
+
+		var failing = new FailingBounds();
+		var message:Dynamic = null;
+
+		try
+		{
+			failing.getRect(failing);
+		}
+		catch (e:Dynamic)
+		{
+			message = e;
+		}
+
+		Assert.equals("no bounds", Std.string(message));
+		Assert.equals(110, shape.getBounds(shape).width);
+
+		// one that asks for a rect itself still leaves its own lines out
+		var asking = new AskingBounds(shape);
+		asking.graphics.lineStyle(10, 0);
+		asking.graphics.drawRect(0, 0, 50, 50);
+		Assert.equals(50, asking.getRect(asking).width);
+		Assert.equals(60, asking.getBounds(asking).width);
+	}
+	#end
+
 	public function test_getRect()
 	{
 		var sprite = new Sprite();
@@ -142,6 +179,32 @@ class DisplayObjectTest extends Test
 		Assert.equals(100, bounds.width);
 		Assert.equals(100, bounds.height);
 	}
+	public function test_getRectWithoutLines()
+	{
+		var sprite = new Sprite();
+		sprite.graphics.lineStyle(2);
+		sprite.graphics.moveTo(5, 5);
+		sprite.graphics.lineTo(20, 9);
+		sprite.graphics.lineTo(9, 30);
+
+		Assert.equals("(x=4, y=4, w=17, h=27)", sprite.getBounds(sprite).toString());
+		Assert.equals("(x=5, y=5, w=15, h=25)", sprite.getRect(sprite).toString());
+
+		// Of the children too, and the next getBounds() has the lines again
+		var parent = new Sprite();
+		parent.addChild(sprite);
+		sprite.x = 10;
+		Assert.equals("(x=15, y=5, w=15, h=25)", parent.getRect(parent).toString());
+		Assert.equals("(x=14, y=4, w=17, h=27)", parent.getBounds(parent).toString());
+
+		var copy = new Sprite();
+		copy.graphics.copyFrom(sprite.graphics);
+		Assert.equals("(x=5, y=5, w=15, h=25)", copy.getRect(copy).toString());
+
+		sprite.graphics.clear();
+		Assert.isTrue(sprite.getRect(sprite).isEmpty());
+	}
+
 
 	public function test_globalToLocal()
 	{
@@ -195,24 +258,57 @@ class DisplayObjectTest extends Test
 		Lib.current.removeChild(sprite);
 	}
 
-	public function test_hitTestObject()
+	private static function createShape(x:Float, y:Float, width:Float, height:Float):Shape
 	{
-		// TODO: Confirm functionality
-
-		var sprite = new Sprite();
-		var exists = sprite.hitTestObject;
-
-		Assert.notNull(exists);
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(x, y, width, height);
+		return shape;
 	}
 
-	public function test_hitTestPoint()
+	public function test_hitTestObject()
 	{
-		// TODO: Confirm functionality
+		// neither has to have a parent, and boxes that touch are a hit
+		var shape = createShape(0, 0, 10, 10);
+		Assert.isTrue(shape.hitTestObject(createShape(5, 5, 10, 10)));
+		Assert.isTrue(shape.hitTestObject(createShape(10, 0, 5, 5)));
+		Assert.isTrue(shape.hitTestObject(createShape(-5, 0, 5, 5)));
+		Assert.isTrue(shape.hitTestObject(createShape(0, 10, 5, 5)));
+		Assert.isTrue(shape.hitTestObject(createShape(10, 10, 5, 5)));
+		Assert.isFalse(shape.hitTestObject(createShape(10.5, 0, 5, 5)));
+		Assert.isFalse(shape.hitTestObject(createShape(0, -5.5, 5, 5)));
 
-		var sprite = new Sprite();
-		var exists = sprite.hitTestPoint;
+		// with nothing in it, an object has no box
+		Assert.isFalse(shape.hitTestObject(new Sprite()));
+		Assert.isFalse(new Sprite().hitTestObject(shape));
+		Assert.isFalse(new Sprite().hitTestObject(new Sprite()));
+	}
 
-		Assert.notNull(exists);
+	public function test_hitTestObject_rotation()
+	{
+		// the box of the turned square ends at 7.07, whichever of the two is asked
+		var shape = createShape(0, 0, 10, 10);
+		shape.rotation = 45;
+		var other = createShape(0, 0, 10, 10);
+		other.x = 7;
+		Assert.isTrue(shape.hitTestObject(other));
+		Assert.isTrue(other.hitTestObject(shape));
+		other.x = 8;
+		Assert.isFalse(shape.hitTestObject(other));
+		Assert.isFalse(other.hitTestObject(shape));
+
+		// inside of a turned parent they are the boxes on the stage too
+		other.x = 0;
+		var parent = new Sprite();
+		parent.addChild(shape);
+		parent.addChild(other);
+		parent.rotation = -45;
+		other.x = 10;
+		Assert.isTrue(shape.hitTestObject(other));
+		Assert.isTrue(other.hitTestObject(shape));
+		other.x = 12;
+		Assert.isFalse(shape.hitTestObject(other));
+		Assert.isFalse(other.hitTestObject(shape));
 	}
 
 	public function test_localToGlobal()
@@ -519,6 +615,208 @@ class DisplayObjectTest extends Test
 		Assert.isNull(sprite.loaderInfo);
 	}
 
+	public function test_maskOfAnotherObject()
+	{
+		// a mask that is given to another object leaves the first one, also where that is drawn through a bitmap
+		for (kind in ["plain", "cached", "filtered"])
+		{
+			var container = new Sprite();
+			var first = createSquare();
+			var second = createSquare();
+			var mask = createSquare();
+			second.x = 30;
+			mask.width = 10;
+			container.addChild(first);
+			container.addChild(second);
+			container.addChild(mask);
+			if (kind == "cached") first.cacheAsBitmap = true;
+			if (kind == "filtered") first.filters = [new ColorMatrixFilter()];
+
+			first.mask = mask;
+			Assert.equals("ffff0000 0 ffff0000 ffff0000", getPixels(container), kind);
+			// drawing it does not change whose mask it is
+			mask.x = 30;
+			second.mask = mask;
+			Assert.isNull(first.mask, kind);
+			Assert.equals(mask, second.mask, kind);
+			Assert.equals("ffff0000 ffff0000 ffff0000 0", getPixels(container), kind);
+
+			second.mask = null;
+			Assert.isNull(first.mask, kind);
+			Assert.equals("ffff0000 ffff0000 ffff0000 ffff0000", getPixels(container), kind);
+		}
+	}
+
+	public function test_drawOfObjectWithItsMaskInside()
+	{
+		// The object is drawn in its own space, wherever it is, and so is the mask in it
+		for (kind in ["sprite", "shape in the mask"])
+		{
+			var container = new Sprite();
+			var object = new Sprite();
+			var mask = new Sprite();
+			var inner = new Shape();
+			container.addChild(object);
+			object.addChild(mask);
+			mask.addChild(inner);
+			object.graphics.beginFill(0xFF0000);
+			object.graphics.drawRect(0, 0, 60, 20);
+			var graphics = kind == "sprite" ? mask.graphics : inner.graphics;
+			graphics.beginFill(0);
+			graphics.drawRect(0, 0, 20, 20);
+			object.mask = mask;
+			object.x = 20;
+
+			for (i in 0...2)
+			{
+				Assert.equals("##...", drawRow(object), kind);
+				Assert.equals("..##.", drawRow(container), kind + " in its parent");
+			}
+
+			mask.x = 20;
+			Assert.equals("..##.", drawRow(object), kind + " moved");
+
+			// a mask without a size hides everything
+			mask.scaleX = 0;
+			Assert.equals(".....", drawRow(object), kind + " with a scale of 0");
+			mask.scaleX = 1;
+			graphics.clear();
+			Assert.equals(".....", drawRow(object), kind + " without a drawing");
+		}
+	}
+
+	// What is drawn in each of the first five steps of 10 pixels
+	private static function drawRow(object:DisplayObject):String
+	{
+		var bitmapData = new BitmapData(50, 20, true, 0);
+		bitmapData.draw(object);
+		return [for (i in 0...5) bitmapData.getPixel32(i * 10 + 5, 10) == 0 ? "." : "#"].join("");
+	}
+
+	public function test_maskThatHasAMask()
+	{
+		// an object is either a mask or has one, and what was set last counts
+		var container = new Sprite();
+		var object = createSquare();
+		var mask = createSquare();
+		var maskOfMask = createSquare();
+		object.width = 60;
+		mask.width = 40;
+		container.addChild(object);
+		container.addChild(mask);
+		container.addChild(maskOfMask);
+
+		object.mask = mask;
+		mask.mask = maskOfMask;
+		Assert.isNull(object.mask);
+		Assert.equals(maskOfMask, mask.mask);
+		Assert.equals("ffff0000 ffff0000 ffff0000 ffff0000", getPixels(container));
+
+		object.mask = mask;
+		Assert.equals(mask, object.mask);
+		// not null in Flash, where it is the object that is masked
+		Assert.notEquals(maskOfMask, mask.mask);
+		Assert.equals("ffff0000 ffff0000 ffff0000 0", getPixels(container));
+
+		object.mask = null;
+		mask.mask = null;
+		object.width = 20;
+		mask.x = maskOfMask.x = 80;
+		Assert.equals("ffff0000 ffff0000 0 0", getPixels(container));
+
+		// and no object is its own mask
+		object.mask = object;
+		Assert.isNull(object.mask);
+		Assert.equals("ffff0000 ffff0000 0 0", getPixels(container));
+		mask.x = 0;
+		mask.width = 10;
+		object.mask = mask;
+		object.mask = object;
+		Assert.equals(mask, object.mask);
+		Assert.equals("ffff0000 0 0 0", getPixels(container));
+	}
+
+	private static function createSquare():Shape
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(0, 0, 20, 20);
+		return shape;
+	}
+
+	private static function getPixels(object:DisplayObject):String
+	{
+		var bitmapData = new BitmapData(80, 30, true, 0);
+		bitmapData.draw(object);
+		return [for (x in [5, 15, 35, 45]) StringTools.hex(bitmapData.getPixel32(x, 5)).toLowerCase()].join(" ");
+	}
+
+	private static function createBox(x:Float, y:Float, width:Float, height:Float):Shape
+	{
+		var shape = new Shape();
+		shape.graphics.beginFill(0xFF0000);
+		shape.graphics.drawRect(0, 0, width, height);
+		shape.x = x;
+		shape.y = y;
+		return shape;
+	}
+
+	// Which places of an object of 60 x 40 are drawn with this mask: x is 2, 8 and so on, y is 2, 12, 22 and 32
+	private static function drawWithMask(mask:DisplayObject, isListed:Bool = true):String
+	{
+		var container = new Sprite();
+		var object = createBox(0, 0, 60, 40);
+		container.addChild(object);
+		if (isListed) container.addChild(mask);
+		object.mask = mask;
+
+		var bitmapData = new BitmapData(60, 40, true, 0);
+		bitmapData.draw(container);
+		return [
+			for (y in 0...4) [for (x in 0...9) bitmapData.getPixel32(x * 6 + 2, y * 10 + 2) == 0 ? "0" : "1"].join("")
+		].join(" ");
+	}
+
+	public function test_maskChildren()
+	{
+		// a mask is all that is in it, each where it is
+		var mask = new Sprite();
+		var child = createBox(20, 10, 10, 10);
+		mask.addChild(child);
+		Assert.equals("000000000 000110000 000000000 000000000", drawWithMask(mask));
+		Assert.equals("000000000 000110000 000000000 000000000", drawWithMask(mask, false));
+		child.visible = false;
+		Assert.equals("000000000 000110000 000000000 000000000", drawWithMask(mask));
+		child.scaleX = 2;
+		Assert.equals("000000000 000111100 000000000 000000000", drawWithMask(mask));
+		child.rotation = 90;
+		Assert.equals("000000000 001000000 001000000 000000000", drawWithMask(mask));
+		child.rotation = 0;
+		child.scaleX = 1;
+		mask.x = -10;
+		mask.scaleY = 2;
+		Assert.equals("000000000 000000000 001000000 001000000", drawWithMask(mask));
+
+		mask = new Sprite();
+		var inner = new Sprite();
+		inner.x = 10;
+		inner.addChild(createBox(4, 0, 10, 40));
+		inner.addChild(createBox(24, 10, 10, 10));
+		mask.addChild(inner);
+		mask.addChild(createBox(0, 30, 10, 10));
+		Assert.equals("001100000 001100100 001100000 111100000", drawWithMask(mask));
+
+		// the scale of a bitmap counts once
+		var bitmap = new Bitmap(new BitmapData(10, 10, true, 0));
+		bitmap.x = 10;
+		bitmap.scaleX = 2;
+		Assert.equals("001110000 000000000 000000000 000000000", drawWithMask(bitmap));
+		mask = new Sprite();
+		bitmap.y = 10;
+		mask.addChild(bitmap);
+		Assert.equals("000000000 001110000 000000000 000000000", drawWithMask(mask));
+	}
+
 	public function test_mask()
 	{
 		var sprite1 = new Sprite();
@@ -601,12 +899,103 @@ class DisplayObjectTest extends Test
 
 	public function test_opaqueBackground()
 	{
-		// TODO: Confirm functionality
-
 		var sprite = new Sprite();
-		var exists = sprite.opaqueBackground;
+		Assert.isNull(sprite.opaqueBackground);
 
-		Assert.isNull(exists);
+		sprite.opaqueBackground = 0x4080C0;
+		Assert.equals(0x4080C0, sprite.opaqueBackground);
+
+		// a background has no alpha
+		sprite.opaqueBackground = 0xFF00FF00;
+		Assert.equals(0x00FF00, sprite.opaqueBackground);
+		sprite.opaqueBackground = -1;
+		Assert.equals(0xFFFFFF, sprite.opaqueBackground);
+
+		sprite.opaqueBackground = null;
+		Assert.isNull(sprite.opaqueBackground);
+	}
+
+	#if !flash
+	@:access(openfl.display.DisplayObject)
+	public function test_opaqueBackgroundIsDrawnAtOnce()
+	{
+		var container = new Sprite();
+		var sprite = new Sprite();
+		container.addChild(sprite);
+
+		for (color in [0xFF0000, 0x00FF00, null])
+		{
+			container.__renderDirty = false;
+			sprite.__renderDirty = false;
+			sprite.opaqueBackground = color;
+			Assert.isTrue(sprite.__renderDirty);
+			Assert.isTrue(container.__renderDirty);
+		}
+
+		container.__renderDirty = false;
+		sprite.__renderDirty = false;
+		sprite.opaqueBackground = null;
+		Assert.isFalse(container.__renderDirty);
+	}
+	#end
+
+	public function test_opaqueBackgroundFillsTheBox()
+	{
+		// As in AIR 32, it lies behind the content, wherever that is, and stays opaque
+		checkBackground("plain", "50 50 20 15", 250, function(object, parent) {});
+		checkBackground("quarter turn", "15 50 15 20", 250, function(object, parent) object.rotation = 90);
+		checkBackground("half turn", "10 15 20 15", 250, function(object, parent) object.rotation = 180);
+		checkBackground("mirrored", "10 50 20 15", 250, function(object, parent) parent.scaleX = -1);
+		checkBackground("alpha", "50 50 20 15", 250, function(object, parent) object.alpha = 0.5, false);
+		checkBackground("color transform", "50 50 20 15", 250, function(object, parent)
+		{
+			object.transform.colorTransform = new ColorTransform(0, 1, 1, 1, 0, 0, 255);
+		}, false);
+		checkBackground("scrollRect", "40 40 10 10", 91, function(object, parent) object.scrollRect = new Rectangle(12, 12, 10, 10));
+		checkBackground("mask", "52 52 10 10", 91, function(object, parent)
+		{
+			var mask = new Shape();
+			mask.graphics.beginFill(0);
+			mask.graphics.drawRect(12, 12, 10, 10);
+			parent.addChild(mask);
+			object.mask = mask;
+			// AIR 32 masks a cached object one pixel farther to the right and below
+		}, #if flash false #else true #end);
+		checkBackground("empty", "0 0 0 0", 0, function(object, parent) (cast object : Sprite).graphics.clear());
+	}
+
+	private function checkBackground(name:String, box:String, count:Int, change:DisplayObject->Sprite->Void, isCached:Bool = true):Void
+	{
+		for (cached in (isCached ? [false, true] : [false]))
+		{
+			var object = new Sprite();
+			object.graphics.beginFill(0xFF0000);
+			object.graphics.drawRect(10, 10, 5, 5);
+			object.graphics.drawRect(25, 20, 5, 5);
+			object.opaqueBackground = 0x00FF00;
+			var parent = new Sprite();
+			parent.x = parent.y = 40;
+			parent.addChild(object);
+			var container = new Sprite();
+			container.addChild(parent);
+			change(object, parent);
+			object.cacheAsBitmap = cached;
+
+			var bitmapData = new BitmapData(80, 80, true, 0);
+			bitmapData.draw(container);
+			var bounds = bitmapData.getColorBoundsRect(0xFF000000, 0, false);
+			Assert.equals(box, [bounds.x, bounds.y, bounds.width, bounds.height].join(" "), name + (cached ? ", cached" : ""));
+
+			var green = 0;
+			for (y in 0...80)
+			{
+				for (x in 0...80)
+				{
+					if (bitmapData.getPixel32(x, y) == 0xFF00FF00) green++;
+				}
+			}
+			Assert.equals(count, green, name + (cached ? ", cached: " : ": ") + green + " pixels");
+		}
 	}
 
 	public function test_parent()
@@ -1139,6 +1528,47 @@ class DisplayObjectTest extends Test
 		Assert.equals(0.0, sprite.width);
 	}
 
+	public function test_willTrigger()
+	{
+		var a = new Sprite(), b = new Sprite(), c = new Sprite();
+		a.addChild(b);
+		b.addChild(c);
+		Assert.isFalse(c.willTrigger("x"));
+
+		// A listener of a parent counts, for any phase and whether the event goes there or not
+		for (type in ["x", "enterFrame"])
+		{
+			for (useCapture in [false, true])
+			{
+				var listener = function(event:Event) {};
+				a.addEventListener(type, listener, useCapture);
+				Assert.isTrue(a.willTrigger(type));
+				Assert.isTrue(b.willTrigger(type));
+				Assert.isTrue(c.willTrigger(type));
+				Assert.isFalse(c.hasEventListener(type));
+				Assert.isFalse(c.willTrigger("y"));
+				a.removeEventListener(type, listener, useCapture);
+				Assert.isFalse(c.willTrigger(type));
+			}
+		}
+
+		c.addEventListener("x", function(event:Event) {});
+		Assert.isTrue(c.willTrigger("x"));
+		Assert.isFalse(b.willTrigger("x"));
+		a.addEventListener("y", function(event:Event) {});
+		a.removeChild(b);
+		Assert.isFalse(c.willTrigger("y"));
+
+		// The stage is the last one, where there is one
+		if (Lib.current.stage == null) return;
+		var listener = function(event:Event) {};
+		Lib.current.addChild(b);
+		Lib.current.stage.addEventListener("z", listener);
+		Assert.isTrue(c.willTrigger("z"));
+		Lib.current.stage.removeEventListener("z", listener);
+		Lib.current.removeChild(b);
+	}
+
 	public function test_x()
 	{
 		var sprite = new Sprite();
@@ -1153,3 +1583,35 @@ class DisplayObjectTest extends Test
 
 	// public function test_z() {}
 }
+
+#if !flash
+private class FailingBounds extends Sprite
+{
+	public function new()
+	{
+		super();
+	}
+
+	public override function getBounds(targetCoordinateSpace:DisplayObject):Rectangle
+	{
+		throw "no bounds";
+	}
+}
+
+private class AskingBounds extends Sprite
+{
+	private var other:DisplayObject;
+
+	public function new(other:DisplayObject)
+	{
+		super();
+		this.other = other;
+	}
+
+	public override function getBounds(targetCoordinateSpace:DisplayObject):Rectangle
+	{
+		other.getRect(other);
+		return super.getBounds(targetCoordinateSpace);
+	}
+}
+#end

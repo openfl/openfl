@@ -222,6 +222,9 @@ class NativeWindow extends EventDispatcher
 	@:noCompletion private var __alwaysInFront:Bool = false;
 	@:noCompletion private var __ownedWindows:Vector<NativeWindow> = new Vector();
 	@:noCompletion private var __skipClosingEvent:Bool = false;
+	// While the listeners of closing run, and whether one of them called close()
+	@:noCompletion private var __isClosing:Bool = false;
+	@:noCompletion private var __closeRequested:Bool = false;
 	@:noCompletion private var __mouseButtonDown:Bool = false;
 	@:noCompletion private var __moveInProgress:Bool = false;
 	@:noCompletion private var __moveStartWindowX:Int = 0;
@@ -1186,8 +1189,16 @@ class NativeWindow extends EventDispatcher
 		{
 			return;
 		}
+		if (__isClosing)
+		{
+			// Lime closes a window once at a time, and goes on with it after the listener
+			__closeRequested = true;
+			return;
+		}
 		__skipClosingEvent = true;
 		__window.close();
+		// Another listener of Lime's event may have kept it open, and the user can still ask for it to be closed
+		__skipClosingEvent = false;
 	}
 
 	/**
@@ -1773,13 +1784,16 @@ class NativeWindow extends EventDispatcher
 			var closingEvent = new Event(Event.CLOSING, false, true);
 			#end
 
+			__isClosing = true;
+			__closeRequested = false;
 			var result = dispatchEvent(closingEvent);
+			__isClosing = false;
 
 			#if openfl_pool_events
 			Event.__pool.release(closingEvent);
 			#end
 
-			if (!result)
+			if (!result && !__closeRequested)
 			{
 				__window.onClose.cancel();
 				return;
@@ -1821,6 +1835,9 @@ class NativeWindow extends EventDispatcher
 			NativeApplication.nativeApplication.__openedWindows.splice(index, 1);
 		}
 		__order.remove(this);
+		// The system takes the focus from it only after this, when nothing listens any more
+		__active = false;
+		if (NativeApplication.nativeApplication.__activeWindow == this) NativeApplication.nativeApplication.__activeWindow = null;
 
 		#if openfl_pool_events
 		var closeEvent = Event.__pool.get();

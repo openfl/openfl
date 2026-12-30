@@ -3,11 +3,14 @@ package;
 #if (sys && lime >= "8.4.0")
 import haxe.Timer;
 import haxe.io.Bytes;
+import haxe.io.Path;
+import lime.media.VideoDecoder;
 import lime.media.VideoFrame;
 import lime.media.VideoSource;
 import lime.utils.UInt8Array;
 import openfl.events.Event;
 import openfl.events.NetStatusEvent;
+import openfl.filesystem.File;
 import openfl.Lib;
 import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
@@ -19,6 +22,8 @@ import openfl.net._internal.AppendPart;
 import openfl.net._internal.AppendPlayer;
 import openfl.net._internal.FilePlayer;
 import openfl.net._internal.MP4Writer.MediaSample;
+import openfl.utils.ByteArray;
+import openfl.utils.Endian;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -226,6 +231,126 @@ class StreamPlayerTest extends Test
 		source.error = -101;
 		player.seek(1);
 		Assert.equals("SeekStart.Notify Seek.Failed", news());
+	}
+
+	public function test_fileSeekToEnd():Void
+	{
+		source.endsAtOnce = true;
+		var player = createPlayer(source);
+		source.hasFrame = true;
+		player.__update();
+		player.__update();
+		news();
+		source.takeLog();
+
+		// It ends, and stays at its end
+		player.seek(2);
+		Assert.equals("SeekStart.Notify Play.Stop Buffer.Empty", news());
+		Assert.equals("seek 2000", source.takeLog());
+		Assert.equals(2, stream.time);
+		Assert.equals(0, stream.bufferLength);
+		source.onSeek.dispatch();
+		player.__update();
+		Assert.equals("Seek.Notify", news());
+		player.resume();
+		Assert.equals("", source.takeLog());
+		Assert.equals("Unpause.Notify", news());
+
+		// Once more, when it does not play any longer
+		player.seek(2);
+		Assert.equals("seek 2000", source.takeLog());
+		Assert.equals(2000, source.at);
+		news();
+
+		// Back from there it plays, but not when it could not go back
+		source.error = 2000;
+		player.seek(0);
+		Assert.equals("SeekStart.Notify Seek.Failed", news());
+		player.resume();
+		Assert.equals("seek 0", source.takeLog());
+		source.error = 0;
+		player.seek(1.999);
+		Assert.equals("seek 1999, play", source.takeLog());
+	}
+
+	public function test_fileSeekToEndPaused():Void
+	{
+		source.endsAtOnce = true;
+		var player = createPlayer(source);
+		player.__update();
+		news();
+		source.takeLog();
+
+		player.pause();
+		player.seek(2);
+		Assert.equals("Pause.Notify SeekStart.Notify", news());
+		player.resume();
+		Assert.equals("Unpause.Notify Play.Stop Buffer.Empty", news());
+		Assert.equals("pause, seek 2000", source.takeLog());
+		Assert.equals(2000, source.at);
+
+		// Closed by who is told that it plays on
+		player.pause();
+		player.seek(1);
+		source.takeLog();
+		closeAt("Unpause.Notify");
+		player.resume();
+		Assert.equals("dispose", source.takeLog());
+	}
+
+	public function test_fileSeekToEndWithListeners():Void
+	{
+		// Closing the stream when it stops is what many programs do
+		source.endsAtOnce = true;
+		var player = createPlayer(source);
+		player.__update();
+		news();
+		closeAt("Play.Stop");
+		player.seek(2);
+		Assert.equals("SeekStart.Notify Play.Stop", news());
+		Assert.isTrue(source.isDisposed);
+
+		// Or playing it again
+		setup();
+		source.endsAtOnce = true;
+		player = createPlayer(source);
+		player.__update();
+		news();
+		source.takeLog();
+		stream.addEventListener(NetStatusEvent.NET_STATUS, function(event) if (event.info.code == "NetStream.Play.Stop") stream.seek(0));
+		player.seek(2);
+		Assert.equals("SeekStart.Notify Play.Stop SeekStart.Notify Buffer.Empty", news());
+		Assert.equals("seek 2000, seek 0, play", source.takeLog());
+		Assert.equals(0, source.at);
+		player.resume();
+		Assert.equals("play", source.takeLog());
+	}
+
+	public function test_fileSeekToDuration():Void
+	{
+		// 2.007 * 1000 is a little more than 2007, and 1.001 * 1000 a little less than 1001
+		for (length in [1001, 2007, 4014, 8028])
+		{
+			stream.close();
+			setup();
+			var duration = 0.0;
+			stream.client = {onMetaData: function(value) duration = value.duration};
+			source.duration = length;
+			var player = createPlayer(source);
+			player.pause();
+			player.__update();
+			news();
+			player.seek(duration);
+			Assert.equals("SeekStart.Notify", news());
+			Assert.equals(length, source.at);
+			player.seek((length + 1) / 1000);
+			Assert.equals("SeekStart.Notify Seek.InvalidTime", news());
+			player.seek(1e12);
+			Assert.equals("SeekStart.Notify Seek.InvalidTime", news());
+			player.seek(Math.POSITIVE_INFINITY);
+			Assert.equals("SeekStart.Notify Seek.InvalidTime", news());
+			Assert.equals(length, source.at);
+		}
 	}
 
 	public function test_fileBuffering():Void
@@ -623,6 +748,29 @@ class StreamPlayerTest extends Test
 		Assert.equals("play", source.takeLog());
 	}
 
+	public function test_partPausedAtItsEnd():Void
+	{
+		var player = createAppendPlayer(100);
+		var second = new FakeSource();
+		player.parts = [createPart(source, 0, 100), createPart(second, 101, 300)];
+		player.__update();
+		source.at = 100;
+		source.hasFrame = true;
+		player.__update();
+		source.onComplete.dispatch();
+		player.__update();
+		Assert.equals("Buffer.Full Buffer.Empty", news());
+		source.takeLog();
+
+		// It waits for more, and does not play the last bytes again
+		player.pause();
+		player.resume();
+		Assert.equals("pause", source.takeLog());
+		player.__data.end = 300;
+		player.__update();
+		Assert.equals("play", second.takeLog());
+	}
+
 	public function test_partSeek():Void
 	{
 		var player = createAppendPlayer(1000);
@@ -850,6 +998,131 @@ class StreamPlayerTest extends Test
 		Assert.isNull(player.__next);
 	}
 
+	// An FLV tag with the size of the one before
+	private function tag(type:Int, time:Int, data:Array<Int>):ByteArray
+	{
+		var bytes = new ByteArray();
+		bytes.endian = Endian.BIG_ENDIAN;
+		bytes.writeInt(0);
+		bytes.writeByte(type);
+		bytes.writeByte(0);
+		bytes.writeShort(data.length);
+		bytes.writeShort(time >> 8);
+		bytes.writeByte(time & 0xFF);
+		bytes.writeInt(0);
+		for (value in data)
+			bytes.writeByte(value);
+		return bytes;
+	}
+
+	private function header(flags:Int):ByteArray
+	{
+		var bytes = new ByteArray();
+		for (value in [0x46, 0x4C, 0x56, 1, flags, 0, 0, 0, 9])
+			bytes.writeByte(value);
+		return bytes;
+	}
+
+	// The times of the part that opened, which Neko waits for
+	private function describe(player:AppendPlayer):String
+	{
+		var part = player.__next != null ? player.__next : player.__current;
+		return part == null ? "null" : part.start + " " + part.end;
+	}
+
+	public function test_partsThatBeginLater():Void
+	{
+		// Pictures before the first key frame, as after a seek to any place: nothing yet, but no failure
+		var player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(header(1));
+		stream.appendBytes(tag(9, 0, [0x17, 0, 0, 0, 0, 1, 2, 3]));
+		for (i in 0...5)
+			stream.appendBytes(tag(9, i * 40, [0x27, 1, 0, 0, 0, 9]));
+		player.__update();
+		player.__update();
+		Assert.equals("", news());
+		Assert.equals("null", describe(player));
+		// As much as `bufferTime` asks for has to follow
+		stream.appendBytes(tag(9, 200, [0x17, 1, 0, 0, 0, 9]));
+		player.__update();
+		Assert.equals("null", describe(player));
+		stream.appendBytes(tag(9, 260, [0x27, 1, 0, 0, 0, 9]));
+		player.__update();
+		Assert.equals("200 260", describe(player));
+		Assert.isFalse(player.__hasFailed);
+
+		// Sound that cannot be played, before the first picture
+		stream.close();
+		setup();
+		player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(header(5));
+		for (i in 0...6)
+			stream.appendBytes(tag(8, i * 26, [0x2F, 1, 2, 3]));
+		player.__update();
+		Assert.equals("", news());
+		stream.appendBytes(tag(9, 130, [0x17, 0, 0, 0, 0, 1, 2, 3]));
+		stream.appendBytes(tag(9, 160, [0x17, 1, 0, 0, 0, 9]));
+		stream.appendBytes(tag(9, 240, [0x27, 1, 0, 0, 0, 9]));
+		player.__update();
+		Assert.equals("160 240", describe(player));
+
+		// When there will be no pictures, or no more bytes, it has failed
+		stream.close();
+		setup();
+		player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(header(4));
+		for (i in 0...6)
+			stream.appendBytes(tag(8, i * 26, [0x2F, 1, 2, 3]));
+		player.__update();
+		player.__update();
+		Assert.equals("Play.Failed Play.Stop", news());
+
+		stream.close();
+		setup();
+		player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(header(5));
+		for (i in 0...6)
+			stream.appendBytes(tag(8, i * 26, [0x2F, 1, 2, 3]));
+		player.__update();
+		stream.appendBytesAction(NetStreamAppendBytesAction.END_SEQUENCE);
+		player.__update();
+		player.__update();
+		Assert.equals("Buffer.Flush Play.Failed Play.Stop", news());
+	}
+
+	public function test_partsThenSoundOnly():Void
+	{
+		// MP3 that goes on after the last picture, which stays
+		var player = createAppendPlayer(100);
+		player.parts = [createPart(source, 0, 100)];
+		player.__update();
+		source.at = 100;
+		source.hasFrame = true;
+		player.__update();
+		news();
+		player.isReal = true;
+		player.__data.videoCodec = 7;
+		player.__data.audioCodec = 2;
+		player.__data.end = 400;
+		player.__update();
+		Assert.isNull(player.__next);
+		source.onComplete.dispatch();
+		player.__update();
+		Assert.equals("Buffer.Empty", news());
+		Assert.equals(0.4, stream.time);
+		player.__data.end = 500;
+		player.__data.isEnded = true;
+		player.__update();
+		player.__update();
+		Assert.equals("Buffer.Flush", news());
+		Assert.isNull(player.__next);
+		Assert.isFalse(source.isDisposed);
+	}
+
 	public function test_partsClosedByListener():Void
 	{
 		for (code in ["Buffer.Flush", "Buffer.Full", "Buffer.Empty", "Play.Failed"])
@@ -990,6 +1263,92 @@ class StreamPlayerTest extends Test
 		Assert.isTrue(part.hasFailed);
 		Assert.isNull(part.__path);
 		Assert.equals("5 100", part.start + " " + part.end);
+	}
+
+	public function test_partWithoutFile():Void
+	{
+		// As when there is no folder for temporary files
+		var getDirectory = Reflect.field(VideoDecoder, "__getTemporaryDirectory");
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", function() return null);
+		var part = new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(1)}, 0);
+		Assert.isTrue(part.hasFailed);
+
+		var player = createAppendPlayer(0);
+		player.isReal = true;
+		stream.appendBytes(SampleVideo.video());
+		player.__update();
+		player.__update();
+		player.__update();
+		Assert.equals("Play.Failed Play.Stop", news());
+
+		// Or the folder cannot be made, here as a file has its name
+		var folder = File.createTempDirectory();
+		var file = folder.resolvePath("file");
+		sys.io.File.saveContent(file.nativePath, "");
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", function() return Path.join([file.nativePath, "videos"]));
+		part = new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(1)}, 0);
+		Assert.isTrue(part.hasFailed);
+		file.deleteFile();
+
+		// Or when the disk is full, where nothing is left of the file
+		var written = null;
+		var saveBytes = Reflect.field(sys.io.File, "saveBytes");
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", function() return folder.nativePath);
+		Reflect.setField(sys.io.File, "saveBytes", function(path:String, bytes:Bytes)
+		{
+			sys.io.File.saveContent(path, "a part of it");
+			written = folder.getDirectoryListing().length;
+			throw "disk full";
+		});
+		part = new AppendPart({start: 0, end: 100, bytes: Bytes.alloc(1)}, 0);
+		Reflect.setField(sys.io.File, "saveBytes", saveBytes);
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", getDirectory);
+		Assert.isTrue(part.hasFailed);
+		Assert.equals(1, written);
+		Assert.equals(0, folder.getDirectoryListing().length);
+		folder.deleteDirectory();
+	}
+
+	@:timeout(30000)
+	public function test_partInFolderOfLime(async:Async):Void
+	{
+		// The folder for temporary files is every user's on Linux, and Android may have none. Lime has one that is neither,
+		// which it makes when it needs it, and clears of old files that begin with "video-".
+		var folder = File.createTempDirectory();
+		var directory = Path.join([folder.nativePath, "videos"]);
+		var getDirectory = Reflect.field(VideoDecoder, "__getTemporaryDirectory");
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", function() return directory);
+		var bytes:Bytes = SampleVideo.file();
+		var part = new AppendPart({start: 0, end: 1000, bytes: bytes}, 0);
+		var other = new AppendPart({start: 0, end: 1000, bytes: bytes}, 0);
+		Reflect.setField(VideoDecoder, "__getTemporaryDirectory", getDirectory);
+
+		Assert.equals(directory, Path.directory(part.__path));
+		Assert.equals(directory, Path.directory(other.__path));
+		Assert.notEquals(part.__path, other.__path);
+		Assert.isTrue(StringTools.startsWith(Path.withoutDirectory(part.__path), "video-"));
+		Assert.equals("mp4", Path.extension(part.__path));
+		Assert.equals(0, bytes.compare(sys.io.File.getBytes(part.__path)));
+
+		// Lime opens a file on a thread, and until it has done so the file cannot be deleted
+		part.dispose();
+		other.dispose();
+		wait(function() return sys.FileSystem.readDirectory(directory).length == 0, function()
+		{
+			Assert.equals(0, sys.FileSystem.readDirectory(directory).length);
+			folder.deleteDirectory(true);
+			async.done();
+		});
+	}
+
+	public function test_partThatCannotBeWritten():Void
+	{
+		var player = createAppendPlayer(1000);
+		player.isReal = true;
+		player.__data.__video = [new MediaSample(0, 0, true, null, null)];
+		player.__update();
+		player.__update();
+		Assert.equals("Play.Failed Play.Stop", news());
 	}
 	#end
 
@@ -1145,11 +1504,15 @@ private class FakeSource extends VideoSource
 	public var dropped:Int = 0;
 	public var duration:Int = 2000;
 
+	// Whether a seek to the end is over at once while it plays, as in Lime when nothing is left to decode
+	public var endsAtOnce:Bool = false;
+
 	// How far a seek misses
 	public var error:Int = 0;
 	public var frameWidth:Int = 1;
 	public var hasFrame:Bool = false;
 	public var isDisposed:Bool = false;
+	public var isPlaying:Bool = false;
 	public var isVideo:Bool = true;
 	public var onRead:Void->Void;
 	public var rateOfFrames:Float = 15;
@@ -1182,11 +1545,15 @@ private class FakeSource extends VideoSource
 	public override function pause():Void
 	{
 		log.push("pause");
+		isPlaying = false;
 	}
 
 	public override function play():Void
 	{
 		log.push("play");
+		// Lime begins again at the end
+		if (!isPlaying && duration > 0 && at >= duration) at = 0;
+		isPlaying = true;
 	}
 
 	public override function readFrame(frame:VideoFrame):Bool
@@ -1219,7 +1586,13 @@ private class FakeSource extends VideoSource
 	private override function set_currentTime(value:Int):Int
 	{
 		log.push("seek " + value);
-		return at = value + error;
+		at = value + error;
+		if (endsAtOnce && isPlaying && at >= duration)
+		{
+			isPlaying = false;
+			onComplete.dispatch();
+		}
+		return value;
 	}
 
 	private override function get_droppedFrames():Int
@@ -1255,6 +1628,11 @@ private class FakeSource extends VideoSource
 	private override function set_pan(value:Float):Float
 	{
 		return side = value;
+	}
+
+	private override function get_playing():Bool
+	{
+		return isPlaying;
 	}
 
 	private override function set_rate(value:Float):Float

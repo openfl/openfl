@@ -5,6 +5,10 @@ import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
+#if !flash
+import openfl.events.EventType;
+#end
+import openfl.events.IEventDispatcher;
 import utest.Assert;
 import utest.Test;
 
@@ -201,6 +205,26 @@ class EventDispatcherTest extends Test
 	}
 
 	// public function test_hasEventListener() {}
+
+	/**
+		Listeners see the object that the dispatcher was made for, and not the dispatcher, as in AIR 32.
+	**/
+	public function test_new_withTarget()
+	{
+		var composed = new ComposedDispatcher();
+		var targets:Array<Dynamic> = [];
+		composed.addEventListener("event", function(event:Event):Void
+		{
+			targets.push(event.target);
+			targets.push(event.currentTarget);
+		});
+
+		Assert.isTrue(composed.dispatchEvent(new Event("event")));
+		composed.dispatcher.dispatchEvent(new Event("event"));
+
+		Assert.equals(4, targets.length);
+		for (target in targets) Assert.isTrue(target == composed);
+	}
 
 	public function test_removeEventListener()
 	{
@@ -522,9 +546,10 @@ class EventDispatcherTest extends Test
 	public function test_dispatchEvent_again()
 	{
 		// Expected values from AIR 32: the event is cloned, so what was stopped or prevented the first time is over
-		for (event in [new Event("a", true, true), new NumberEvent(1)])
+		var dispatchers = ([new EventDispatcher(), new openfl.display.Sprite()] : Array<EventDispatcher>);
+		for (event in [new Event("a", true, true), new Event("a", true, true), new NumberEvent(1)])
 		{
-			var dispatcher = new EventDispatcher();
+			var dispatcher = event.cancelable ? dispatchers.pop() : new EventDispatcher();
 			var log = [];
 			dispatcher.addEventListener(event.type, function(e:Event)
 			{
@@ -540,6 +565,8 @@ class EventDispatcherTest extends Test
 			Assert.equals("x false", log.join(","));
 			Assert.isTrue(dispatcher.dispatchEvent(event));
 			Assert.equals("x false,x false,y", log.join(","));
+			// It is the event itself here, not a clone, which tells how it went the last time
+			Assert.equals(#if flash event.cancelable #else false #end, event.isDefaultPrevented());
 		}
 
 		// Before the first time it counts, and an event that nobody listens for was not dispatched
@@ -564,10 +591,79 @@ class EventDispatcherTest extends Test
 		first.dispatchEvent(event);
 		second.dispatchEvent(event);
 		Assert.isTrue(events[0] == event);
-		Assert.isFalse(events[1] == event);
-		Assert.isTrue(events[0].target == first);
+		Assert.equals(#if flash false #else true #end, events[1] == event);
+		Assert.isTrue(events[0].target == #if flash first #else second #end);
 		Assert.isTrue(events[1].target == second);
 	}
+
+	/**
+		OpenFL has always dispatched the event itself, unless it is still being
+		dispatched. A program may ask it afterwards, and its class may have a
+		`clone()` that leaves something out.
+	**/
+	public function test_dispatchEvent_again_isTheEvent()
+	{
+		for (dispatcher in ([new EventDispatcher(), new openfl.display.Sprite()] : Array<EventDispatcher>))
+		{
+			var numbers = [];
+			var event = new NumberEvent(4);
+			event.isCloned = true;
+			dispatcher.addEventListener("number", function(e:NumberEvent) numbers.push(e.number));
+			for (i in 0...3)
+				dispatcher.dispatchEvent(event);
+			Assert.equals(#if flash "4,104,104" #else "4,4,4" #end, numbers.join(","));
+
+			var other = new EventDispatcher();
+			dispatcher.addEventListener("a", function(e:Event) {});
+			other.addEventListener("a", function(e:Event) e.preventDefault());
+			var closing = new Event("a", false, true);
+			Assert.isTrue(dispatcher.dispatchEvent(closing));
+			Assert.isFalse(other.dispatchEvent(closing));
+			Assert.equals(#if flash false #else true #end, closing.isDefaultPrevented());
+		}
+	}
+
+	#if !flash
+	/**
+		OpenFL calls the listeners for the mouse or a key in its own way. One of
+		them that dispatches the event to others wants to know what they do.
+	**/
+	public function test_redispatchEvent_ofOpenFL()
+	{
+		for (useCapture in [false, true])
+		{
+			var log = [];
+			var parent = new openfl.display.Sprite();
+			var child = new openfl.display.Sprite();
+			var bus = new EventDispatcher();
+			parent.addChild(child);
+			parent.addEventListener("a", function(e:Event)
+			{
+				var phase = e.eventPhase;
+				e.stopPropagation();
+				for (i in 0...2)
+					Assert.isFalse(bus.dispatchEvent(e));
+				Assert.isTrue(e.target == child);
+				Assert.isTrue(e.currentTarget == parent);
+				Assert.isTrue(e.eventPhase == phase);
+				Assert.isTrue(e.isDefaultPrevented());
+				Assert.isTrue(e.__isCanceled);
+			}, useCapture);
+			parent.addEventListener("a", function(e:Event) log.push("parent"), useCapture);
+			bus.addEventListener("a", function(e:Event)
+			{
+				log.push("bus " + (e.target == bus));
+				e.preventDefault();
+			});
+			bus.addEventListener("a", function(e:Event) log.push("next"));
+
+			var event = new Event("a", true, true);
+			@:privateAccess child.__dispatchWithCapture(event);
+			Assert.equals("bus true,next,bus true,next,parent", log.join(","));
+			Assert.isTrue(event.isDefaultPrevented());
+		}
+	}
+	#end
 
 	public function test_redispatchEvent_phase()
 	{
@@ -604,7 +700,7 @@ class EventDispatcherTest extends Test
 	#if !flash
 	public function test_redispatchEventWithoutClone_state()
 	{
-		// Flash dispatches a plain Event instead. The listeners that are still to come get the event as it was
+		// Flash dispatches a plain Event instead. The listeners that are still to come get the event in the place it was
 		var first = new EventDispatcher();
 		var second = new EventDispatcher();
 		var count = 0;
@@ -624,10 +720,28 @@ class EventDispatcherTest extends Test
 		{
 			count++;
 			Assert.isFalse(event.__isCanceled);
-			event.stopImmediatePropagation();
 		});
+		second.addEventListener("number", function(event:Event) count++);
 		first.dispatchEvent(new NumberEvent(1));
-		Assert.equals(2, count);
+		Assert.equals(3, count);
+	}
+
+	public function test_redispatchEventWithoutClone_prevented()
+	{
+		// What the other listeners stop or prevent has always counted for the event
+		var first = new EventDispatcher();
+		var second = new EventDispatcher();
+		first.addEventListener("closing", function(event:Event) second.dispatchEvent(event));
+		second.addEventListener("closing", function(event:Event) event.preventDefault());
+		Assert.isFalse(first.dispatchEvent(new ClosingEvent()));
+
+		var count = 0;
+		first.addEventListener("closing", function(event:Event) count++);
+		Assert.isFalse(first.dispatchEvent(new ClosingEvent()));
+		Assert.equals(1, count);
+		second.addEventListener("closing", function(event:Event) event.stopImmediatePropagation());
+		Assert.isFalse(first.dispatchEvent(new ClosingEvent()));
+		Assert.equals(1, count);
 	}
 	#end
 
@@ -675,6 +789,57 @@ class EventDispatcherTest extends Test
 			first.dispatchEvent(event);
 			Assert.equals("true 104 true", results.join(","));
 		}
+	}
+}
+
+class ClosingEvent extends Event
+{
+	public function new()
+	{
+		super("closing", false, true);
+	}
+}
+
+class ComposedDispatcher implements IEventDispatcher
+{
+	public var dispatcher:EventDispatcher;
+
+	public function new()
+	{
+		dispatcher = new EventDispatcher(this);
+	}
+
+	#if flash
+	public function addEventListener(type:String, listener:Dynamic->Void, useCapture:Bool = false, priority:Int = 0, useWeakReference:Bool = false):Void
+	#else
+	public function addEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false, priority:Int = 0, useWeakReference:Bool = false):Void
+	#end
+	{
+		dispatcher.addEventListener(type, listener, useCapture, priority, useWeakReference);
+	}
+
+	#if flash
+	public function removeEventListener(type:String, listener:Dynamic->Void, useCapture:Bool = false):Void
+	#else
+	public function removeEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false):Void
+	#end
+	{
+		dispatcher.removeEventListener(type, listener, useCapture);
+	}
+
+	public function dispatchEvent(event:Event):Bool
+	{
+		return dispatcher.dispatchEvent(event);
+	}
+
+	public function hasEventListener(type:String):Bool
+	{
+		return dispatcher.hasEventListener(type);
+	}
+
+	public function willTrigger(type:String):Bool
+	{
+		return dispatcher.willTrigger(type);
 	}
 }
 

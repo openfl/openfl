@@ -46,15 +46,6 @@ class TimerTest extends Test
 	// What a timer does, with its count and whether it runs, as AIR 32 has it. `change` is called for each event.
 	private function check(async:Async, delay:Float, repeatCount:Int, change:Timer->String->Void, expected:String):Void
 	{
-		#if (!flash && !js)
-		// Nothing ticks without an application
-		if (openfl.Lib.application == null)
-		{
-			async.done();
-			Assert.pass();
-			return;
-		}
-		#end
 		var log = [];
 		var timer = new Timer(delay, repeatCount);
 		function onEvent(event:TimerEvent):Void
@@ -66,6 +57,20 @@ class TimerTest extends Test
 		timer.addEventListener(TimerEvent.TIMER, onEvent);
 		timer.addEventListener(TimerEvent.TIMER_COMPLETE, onEvent);
 		timer.start();
+		#if (!flash && !js)
+		if (openfl.Lib.application == null)
+		{
+			// Nothing ticks without an application
+			while (@:privateAccess timer.__timer != null && log.length < 100)
+			{
+				@:privateAccess timer.timer_onTimer();
+			}
+			Assert.isFalse(timer.running);
+			Assert.equals(expected, log.join(", "));
+			async.done();
+			return;
+		}
+		#end
 		haxe.Timer.delay(function()
 		{
 			Assert.isFalse(timer.running);
@@ -124,7 +129,49 @@ class TimerTest extends Test
 		check(async, 10, 2, function(timer, type)
 		{
 			if (timer.currentCount == 2) timer.reset();
-		}, "timer 1 runs, timer 2 runs");
+		}, "timer 1 runs, timer 2 runs" #if !flash + ", timerComplete 0" #end);
+	}
+
+	@:timeout(10000)
+	public function test_ticks_delayAtTheEnd(async:Async)
+	{
+		check(async, 10, 2, function(timer, type)
+		{
+			if (timer.currentCount == 2) timer.delay = 20;
+		}, "timer 1 runs, timer 2 runs, timerComplete 2");
+	}
+
+	@:timeout(10000)
+	public function test_ticks_startAtTheEnd(async:Async)
+	{
+		// OpenFL has always gone on after this, where the timer of Flash runs until the listeners are through
+		check(async, 10, 2, function(timer, type)
+		{
+			if (type == TimerEvent.TIMER && timer.currentCount < 4) timer.start();
+		}, "timer 1 runs, timer 2 runs, timerComplete 2" #if !flash + " runs, timer 3 runs, timerComplete 3 runs, timer 4 runs, timerComplete 4" #end);
+	}
+
+	@:timeout(10000)
+	public function test_ticks_stopAndStartAtTheEnd(async:Async)
+	{
+		check(async, 10, 2, function(timer, type)
+		{
+			if (type != TimerEvent.TIMER || timer.currentCount != 2) return;
+			timer.stop();
+			timer.start();
+		}, "timer 1 runs, timer 2 runs, timerComplete 2" #if !flash + " runs, timer 3 runs, timerComplete 3" #end);
+	}
+
+	@:timeout(10000)
+	public function test_ticks_resetAndStartAtTheEnd(async:Async)
+	{
+		var rounds = 0;
+		check(async, 10, 2, function(timer, type)
+		{
+			if (type != TimerEvent.TIMER || timer.currentCount != 2 || rounds++ == 1) return;
+			timer.reset();
+			timer.start();
+		}, "timer 1 runs, timer 2 runs, " #if !flash + "timerComplete 0 runs, " #end + "timer 1 runs, timer 2 runs, timerComplete 2");
 	}
 
 	@:timeout(10000)
@@ -165,6 +212,53 @@ class TimerTest extends Test
 			Assert.equals(2, errors);
 			openfl.Lib.current.loaderInfo.uncaughtErrorEvents.removeEventListener(openfl.events.UncaughtErrorEvent.UNCAUGHT_ERROR, onError);
 		}, "timer 1 runs, timer 2 runs, timerComplete 2");
+	}
+	#end
+
+	#if !flash
+	/**
+		Without a listener for `uncaughtError` the error goes on to who called.
+	**/
+	public function test_running_afterAnError()
+	{
+		var timer = new Timer(100000, 2);
+		var ends = 0;
+		var runs = [];
+		timer.addEventListener(TimerEvent.TIMER, function(event:TimerEvent)
+		{
+			runs.push(timer.running);
+			throw "error of the test";
+		});
+		timer.addEventListener(TimerEvent.TIMER_COMPLETE, function(event:TimerEvent) ends++);
+		timer.start();
+		var tick = function():String
+		{
+			try
+			{
+				@:privateAccess timer.timer_onTimer();
+			}
+			catch (e:Dynamic)
+			{
+				return Std.string(e);
+			}
+			return null;
+		}
+		// Without a stage nobody else takes the error either
+		var stage = openfl.Lib.current != null ? openfl.Lib.current.stage : null;
+		if (stage != null) Assert.isFalse(@:privateAccess stage.__uncaughtErrorEvents.__enabled);
+
+		Assert.equals("error of the test", tick());
+		Assert.isTrue(timer.running);
+		Assert.equals("error of the test", tick());
+		Assert.isFalse(timer.running);
+		Assert.equals("true,true", runs.join(","));
+		Assert.equals(0, ends);
+
+		timer.repeatCount = 4;
+		timer.start();
+		Assert.isTrue(timer.running);
+		Assert.isTrue(@:privateAccess timer.__timer != null);
+		timer.stop();
 	}
 	#end
 

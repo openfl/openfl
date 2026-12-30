@@ -317,56 +317,16 @@ class Sprite extends DisplayObjectContainer
 		return (__buttonMode && useHandCursor) ? BUTTON : null;
 	}
 
-	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
-			hitObject:DisplayObject):Bool
+	@:noCompletion private override function __hitTestContent(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
-		if (interactiveOnly && !mouseEnabled && !mouseChildren) return false;
-		if (!hitObject.visible || __isMask) return __hitTestHitArea(x, y, shapeFlag, stack, interactiveOnly, hitObject);
-		if (mask != null && !mask.__hitTestMask(x, y)) return __hitTestHitArea(x, y, shapeFlag, stack, interactiveOnly, hitObject);
-
-		if (__isClippedAt(x, y))
-		{
-			return __hitTestHitArea(x, y, shapeFlag, stack, true, hitObject);
-		}
-
-		if (super.__hitTest(x, y, shapeFlag, stack, interactiveOnly, hitObject))
-		{
-			return (stack == null || interactiveOnly);
-		}
-		else if (hitArea == null && __graphics != null && __hitTestGraphics(x, y, shapeFlag, stack))
-		{
-			if (stack != null && (!interactiveOnly || mouseEnabled))
-			{
-				stack.push(hitObject);
-			}
-
-			return true;
-		}
-
-		return __hitTestHitArea(x, y, shapeFlag, stack, interactiveOnly, hitObject);
+		return __graphics != null && __hitTestGraphics(x, y, shapeFlag);
 	}
 
-	@:noCompletion private function __hitTestHitArea(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
-			hitObject:DisplayObject):Bool
+	// As in Flash, the hitArea counts instead of what the sprite shows, hidden or not, but only on the stage
+	@:noCompletion private override function __isMouseTarget(x:Float, y:Float, shapeFlag:Bool, isShown:Bool, hitObject:DisplayObject):Bool
 	{
-		if (hitArea != null)
-		{
-			if (!hitArea.mouseEnabled)
-			{
-				hitArea.mouseEnabled = true;
-				var hitTest = hitArea.__hitTest(x, y, shapeFlag, null, true, hitObject);
-				hitArea.mouseEnabled = false;
-
-				if (stack != null && hitTest)
-				{
-					stack[stack.length] = hitObject;
-				}
-
-				return hitTest;
-			}
-		}
-
-		return false;
+		if (hitArea == null) return isShown;
+		return hitArea.stage != null && hitArea.__hitTest(x, y, shapeFlag, null, false, hitObject);
 	}
 
 	@:noCompletion private override function __hitTestMask(x:Float, y:Float):Bool
@@ -392,6 +352,12 @@ class Sprite extends DisplayObjectContainer
 		}
 
 		return __graphics;
+	}
+
+	@:noCompletion private override function __isInTabOrder():Bool
+	{
+		// A tabIndex is enough, unless the program turned it off
+		return tabEnabled || (__tabEnabled == null && tabIndex > -1);
 	}
 
 	@:noCompletion private override function get_tabEnabled():Bool

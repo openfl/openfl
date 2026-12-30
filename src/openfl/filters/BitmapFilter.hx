@@ -59,6 +59,22 @@ class BitmapFilter
 		return new BitmapFilter();
 	}
 
+	// Flash keeps the values of its filters within limits. A blur that is not a number stays so.
+	@:noCompletion private static inline function __limitBlur(value:Float):Float
+	{
+		return value < 0 ? 0 : value > 255 ? 255 : value;
+	}
+
+	@:noCompletion private static inline function __limit(value:Float, most:Float):Float
+	{
+		return value > 0 ? (value > most ? most : value) : 0;
+	}
+
+	@:noCompletion private static inline function __limitQuality(value:Int):Int
+	{
+		return value < 0 ? 0 : value > 15 ? 15 : value;
+	}
+
 	@:noCompletion private function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
 		return sourceBitmapData;

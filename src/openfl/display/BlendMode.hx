@@ -34,8 +34,6 @@ package openfl.display;
 		background. This requires the `blendMode` property of the
 		parent display object be set to
 		`openfl.display.BlendMode.LAYER`.
-
-		Not supported under GPU rendering.
 	**/
 	public var ALPHA = 1;
 
@@ -48,8 +46,6 @@ package openfl.display;
 		0xFFCC33, and the background pixel has an RGB value of 0xDDF800, the
 		resulting RGB value for the displayed pixel is 0xDDCC00 (because 0xFF >
 		0xDD, 0xCC < 0xF8, and 0x33 > 0x00 = 33).
-
-		Not supported under GPU rendering.
 	**/
 	public var DARKEN = 2;
 
@@ -70,8 +66,6 @@ package openfl.display;
 		Erases the background based on the alpha value of the display object. This
 		process requires that the `blendMode` property of the parent
 		display object be set to `openfl.display.BlendMode.LAYER`.
-
-		Not supported under GPU rendering.
 	**/
 	public var ERASE = 4;
 
@@ -82,8 +76,6 @@ package openfl.display;
 		the display object is darker than 50% gray, the colors are multiplied,
 		which results in a darker color. This setting is commonly used for shading
 		effects.
-
-		Not supported under GPU rendering.
 	**/
 	public var HARDLIGHT = 5;
 
@@ -99,8 +91,6 @@ package openfl.display;
 		display object is precached by means of bitmap caching or if the display
 		object is a display object container that has at least one child object
 		with a `blendMode` setting other than `"normal"`.
-
-		Not supported under GPU rendering.
 	**/
 	public var LAYER = 7;
 
@@ -113,8 +103,6 @@ package openfl.display;
 		0xFFCC33, and the background pixel has an RGB value of 0xDDF800, the
 		resulting RGB value for the displayed pixel is 0xFFF833 (because 0xFF >
 		0xDD, 0xCC < 0xF8, and 0x33 > 0x00 = 33).
-
-		Not supported under GPU rendering.
 	**/
 	public var LIGHTEN = 8;
 
@@ -147,8 +135,6 @@ package openfl.display;
 		background is darker than 50% gray, the colors are multiplied, which
 		results in a darker color. This setting is commonly used for shading
 		effects.
-
-		Not supported under GPU rendering.
 	**/
 	public var OVERLAY = 11;
 

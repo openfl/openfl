@@ -44,8 +44,9 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 
 	/**
 		Converts the variable string to properties of the specified URLVariables
-		object. A variable that the object has already gets an array of its values,
-		and so does one that the string has more than once.
+		object. The variables that the object had before are deleted first, where
+		Flash adds to them. A variable that the string has more than once gets an
+		array of its values.
 
 		This method is used internally by the URLVariables events. Most users
 		do not need to call this method directly.
@@ -56,15 +57,22 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 	**/
 	public function decode(source:String):Void
 	{
+		#if !cpp
 		if (source == null)
 		{
-			#if cpp
-			// It has always been taken for no text there
-			return;
-			#else
 			throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
-			#end
 		}
+		#end
+
+		for (field in Reflect.fields(this))
+		{
+			Reflect.deleteField(this, field);
+		}
+
+		#if cpp
+		// It has always been taken for no text there
+		if (source == null) return;
+		#end
 
 		for (pair in source.split("&"))
 		{
@@ -73,7 +81,7 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 			var value = eq == -1 ? "" : PercentEncoding.unescape(__plusToSpace(pair.substr(eq + 1)));
 
 			// A name that is there more than once has an array of its values
-			var previous:Dynamic = Reflect.field(this, name);
+			var previous:Dynamic = Reflect.hasField(this, name) ? Reflect.field(this, name) : null;
 			if (eq == -1 || previous == null)
 			{
 				Reflect.setField(this, name, value);
@@ -101,22 +109,28 @@ abstract URLVariables(Dynamic) from Dynamic to Dynamic
 
 		for (field in Reflect.fields(this))
 		{
-			var name = PercentEncoding.escape(field) + "=";
+			var name = __escape(field) + "=";
 			var value:Dynamic = Reflect.field(this, field);
 			if ((value is Array))
 			{
 				for (item in (value : Array<Dynamic>))
 				{
-					result.push(name + PercentEncoding.escape(__valueToString(item)));
+					result.push(name + __escape(__valueToString(item)));
 				}
 			}
 			else
 			{
-				result.push(name + PercentEncoding.escape(__valueToString(value)));
+				result.push(name + __escape(__valueToString(value)));
 			}
 		}
 
 		return result.join("&");
+	}
+
+	// A signature that a program has made from the text before must still match
+	@:noCompletion private static inline function __escape(value:String):String
+	{
+		return PercentEncoding.escape(value, true);
 	}
 
 	@:noCompletion private static function __plusToSpace(value:String):String

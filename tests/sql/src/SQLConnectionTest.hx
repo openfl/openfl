@@ -352,6 +352,76 @@ class SQLConnectionTest extends SQLTest
 		__check(connection, "select b from a", null, "[{b: true}, {b: false}, {b: true}, {b: false}, {b: true}] 0 0");
 	}
 
+	/**
+		SQLite takes nothing after the length of a type, and a file whose
+		tables it cannot read is lost to every program.
+	**/
+	public function test_tables_of_AIR_with_lengths():Void
+	{
+		__openFolder();
+		var types = "id INTEGER PRIMARY KEY, s STRING(50) not null, p string ( 5 , +2 ) default 'x', q \"STRING\"(5), r String \"y\"(6) unique, "
+			+ "t \"STRING(7)\", x XML(100), o OBJECT(10), b BYTE(1), c BYTEARRAY(20), n NUMBER(5,2), v varchar(9), z STRING /* ( */ (-3)";
+		__write("a.db", [
+			"create table a(id integer primary key, s text, p text, q text, r text unique, t text, x text, o blob, b blob, c blob, n number, v text, z text)",
+			"insert into a values(1, '001', '002', '003', '004', '005', '<a/>', x'0a01', x'01', x'02', 1.5, '006', '007')", "create index i on a(s, x)",
+			"create view w as select s from a", "create table b(a string(3), b)", "insert into b values('abc', 5)", "pragma writable_schema = 1",
+			"update sqlite_master set sql = 'create table a(" + types.split("'").join("''") + ")' where name = 'a'"
+		]);
+		var before = __read("a.db", "select sql from sqlite_master where sql is not null order by type = 'table' desc, rowid", "sql");
+		var row = "[{p: '002', q: '003', r: '004', s: '001', t: '005', v: '006', z: '007'}] 0 0";
+		var select = "select s, p, q, r, t, v, z from ";
+		for (mode in [SQLMode.READ, SQLMode.UPDATE, SQLMode.CREATE, SQLMode.READ])
+		{
+			connection.open(folder.resolvePath("a.db"), mode);
+			__check(connection, select + "a where id = 1 and s = '001'", null, row);
+			__check(connection, "select n, typeof(x) as x, typeof(o) as o, typeof(b) as b, typeof(c) as c from a", null,
+				"[{b: 'blob', c: 'blob', n: 1.5, o: 'blob', x: 'text'}] 0 0");
+			__check(connection, "select * from b", null, "[{a: 'abc', b: 5}] 0 0");
+			__check(connection, "select s from w", null, "[{s: '001'}] 0 0");
+			connection.loadSchema();
+			var schema = connection.getSchemaResult();
+			Assert.equals(before, [for (table in schema.tables) table.sql].join("; ") + "; " + schema.indices[0].sql + "; " + schema.views[0].sql);
+			Assert.equals("INTEGER|STRING(50)|string ( 5 , +2 )|STRING|String \"y\"(6)|STRING(7)|XML(100)|OBJECT(10)|BYTE(1)|BYTEARRAY(20)|NUMBER(5,2)|varchar(9)|STRING /* ( */ (-3)",
+				[for (column in (schema.tables[0].columns : Array<Dynamic>)) column.dataType].join("|"));
+			connection.close();
+		}
+		// another program reads all of it
+		Assert.equals("001", __read("a.db", "select s from a", "s"));
+		Assert.equals("ok", __read("a.db", "pragma integrity_check", "integrity_check"));
+		Assert.equals("create table a(id INTEGER PRIMARY KEY, s STRING  TEXT(50) not null, p string   TEXT( 5 , +2 ) default 'x', q \"STRING  TEXT\"(5), "
+			+ "r String \"y\"  TEXT(6) unique, t \"STRING(7)  TEXT\", x XML  BLOB(100), o OBJECT  BLOB(10), b BYTE  BLOB(1), c BYTEARRAY  BLOB(20), "
+			+ "n NUMBER(5,2), v varchar(9), z STRING /* ( */   TEXT(-3))",
+			__read("a.db", "select sql from sqlite_master where name = 'a'", "sql"));
+		Assert.equals("CREATE TABLE b(a string  TEXT(3), b)", __read("a.db", "select sql from sqlite_master where name = 'b'", "sql"));
+		connection.open(folder.resolvePath("a.db"));
+		__check(connection, "insert into a(s, r) values('008', '009')", null, "null 1 2");
+		__check(connection, "select s, r from a where id = 2", null, "[{r: '009', s: '008'}] 0 0");
+	}
+
+	/**
+		A table that SQLite takes only in the file it is in stays as it is, and
+		so does all of the others that has nothing to do with it.
+	**/
+	public function test_tables_of_AIR_that_SQLite_refuses():Void
+	{
+		__openFolder();
+		__write("a.db", [
+			"create table a(s string)", "insert into a values('abc')", "create table b(s text)", "insert into b values('007')", "create table c(s string)",
+			"insert into c values('def')", "pragma writable_schema = 1", "update sqlite_master set sql = 'CREATE TABLE b(s string collate other)' where name = 'b'",
+			"insert into sqlite_master values('table', 'd', 'd', 0, 'CREATE VIRTUAL TABLE d USING other(s string)')"
+		]);
+		for (i in 0...2)
+		{
+			connection.open(folder.resolvePath("a.db"), SQLMode.UPDATE);
+			__check(connection, "select s from a", null, "[{s: 'abc'}] 0 0");
+			__check(connection, "select count(*) as n from b", null, "[{n: 1}] 0 0");
+			__check(connection, "select s from c", null, "[{s: 'def'}] 0 0");
+			connection.close();
+		}
+		Assert.equals("CREATE TABLE a(s string  TEXT); CREATE TABLE b(s string collate other); CREATE TABLE c(s string  TEXT); "
+			+ "CREATE VIRTUAL TABLE d USING other(s string)", __read("a.db", "select sql from sqlite_master order by rowid", "sql"));
+	}
+
 	public function test_attached_tables_of_AIR():Void
 	{
 		__openFolder();
@@ -1539,6 +1609,37 @@ class SQLConnectionTest extends SQLTest
 		var table = connection.getSchemaResult().tables[0];
 		Assert.equals("CREATE TABLE t(a string, z String, y object)", table.sql);
 		Assert.equals("string,String,object", [for (column in table.columns) column.dataType].join(","));
+	}
+
+	public function test_types_with_lengths():Void
+	{
+		__openFolder();
+		connection.open(folder.resolvePath("a.db"));
+		var sql = "CREATE TABLE t(a STRING(5,2), b STRING ( 5 , +2 ), c 'STRING'(5), d \"STRING\" (5), e [STRING](5), f MY STRING(5), "
+			+ "g STRING /* x */ (5) collate nocase, h STRING(-5) not null default 'x', i STRING \"y\"(5), j \"STRING(50)\", k XML(100), l OBJECT(10), n BYTEARRAY(20))";
+		__check(connection, sql, null, "null 0 0");
+		__check(connection, "alter table t add o STRING(20)", null, "null 0 0");
+		__check(connection, "alter table t add column p XML (20) default 'x'", null, "null 0 0");
+		__check(connection, "create table u(a STRING(20) TEXT)", null, "SQLError 3115 2003 near 'TEXT': syntax error [TEXT]");
+		__check(connection, "alter table t add q STRING)", null, "SQLError 3115 2003 near ')': syntax error [)]");
+		__check(connection, "create table u(a STRING(x))", null, "SQLError 3115 2003 near 'x': syntax error [x]");
+		__check(connection, "insert into t(a, b, c, d, e, f, g, h, i, j, o) values('001', '002', '003', '004', '005', '006', '007', 8, '009', '010', '011')", null,
+			"null 1 1");
+		var row = "[{a: '001', b: '002', c: '003', d: '004', e: '005', f: '006', g: '007', h: '8', i: '009', j: '010', o: '011'}] 0 0";
+		var types = "STRING(5,2)|STRING ( 5 , +2 )|STRING|STRING|STRING|MY STRING(5)|STRING /* x */ (5)|STRING(-5)|STRING \"y\"(5)|STRING(50)|XML(100)|OBJECT(10)|"
+			+ "BYTEARRAY(20)|STRING(20)|XML (20)";
+		sql = sql.substr(0, sql.length - 1) + ", o STRING(20), p XML (20) default 'x')";
+		for (i in 0...2)
+		{
+			__check(connection, "select a, b, c, d, e, f, g, h, i, j, o from t", null, row);
+			connection.loadSchema(SQLTableSchema, "t");
+			var table = connection.getSchemaResult().tables[0];
+			Assert.equals(sql, table.sql);
+			Assert.equals(types, [for (column in table.columns) column.dataType].join("|"));
+			// the file opens again
+			connection.close();
+			connection.open(folder.resolvePath("a.db"), SQLMode.UPDATE);
+		}
 	}
 
 	public function test_views_that_do_not_work():Void

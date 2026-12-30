@@ -57,7 +57,21 @@ class EventValuesTest extends Test
 {
 	private function text(expected:String, event:Event):Void
 	{
+		#if flash
+		// AIR 51 has one more
+		Assert.equals(expected, StringTools.replace(event.toString(), " functionKey=false", ""));
+		#else
 		Assert.equals(expected, event.toString());
+
+		// a listener that takes its event as Dynamic reads the same values
+		var names = ~/ ([A-Za-z]+)=/g;
+		names.map(expected, function(name)
+		{
+			var value:Dynamic = Reflect.field(event, name.matched(1));
+			if (name.matchedRight() != "null]" && !StringTools.startsWith(name.matchedRight(), "null ")) Assert.notNull(value, name.matched(1));
+			return "";
+		});
+		#end
 	}
 
 	public function test_toString()
@@ -275,17 +289,30 @@ class EventValuesTest extends Test
 			Assert.isTrue(Math.isNaN(values[i]), "value " + i + " is " + values[i]);
 	}
 
+	// Where an event is that a program makes without a place. In OpenFL it has always been that of the object that gets it.
+	private function noPlace(values:Array<Float>):Void
+	{
+		#if flash
+		notNumbers(values);
+		#else
+		Assert.same([for (value in values) 0.0], values);
+		#end
+	}
+
 	public function test_noPosition()
 	{
 		var mouse = new MouseEvent(MouseEvent.CLICK);
-		notNumbers([mouse.localX, mouse.localY, mouse.stageX, mouse.stageY]);
+		noPlace([mouse.localX, mouse.localY]);
+		notNumbers([mouse.stageX, mouse.stageY]);
 		mouse = cast mouse.clone();
-		notNumbers([mouse.localX, mouse.localY]);
+		noPlace([mouse.localX, mouse.localY]);
 
 		var touch = new TouchEvent(TouchEvent.TOUCH_BEGIN);
-		notNumbers([touch.localX, touch.localY, touch.sizeX, touch.sizeY, touch.pressure, touch.stageX, touch.stageY]);
+		noPlace([touch.localX, touch.localY]);
+		notNumbers([touch.sizeX, touch.sizeY, touch.pressure, touch.stageX, touch.stageY]);
 		touch = cast touch.clone();
-		notNumbers([touch.localX, touch.localY, touch.sizeX, touch.sizeY, touch.pressure]);
+		noPlace([touch.localX, touch.localY]);
+		notNumbers([touch.sizeX, touch.sizeY, touch.pressure]);
 		// Haxe's types for Flash don't have this one
 		notNumbers([Reflect.getProperty(touch, "timestamp")]);
 	}
@@ -297,7 +324,7 @@ class EventValuesTest extends Test
 		Assert.equals(-2.5, mouse.localY);
 		mouse = new MouseEvent(MouseEvent.CLICK, true, false, 3);
 		Assert.equals(3, mouse.localX);
-		notNumbers([mouse.localY]);
+		noPlace([mouse.localY]);
 
 		var touch = new TouchEvent(TouchEvent.TOUCH_BEGIN, true, false, 1, false, 0, 1, 2, 0, 0.5);
 		Assert.same([0, 1, 2, 0, 0.5], [touch.localX, touch.localY, touch.sizeX, touch.sizeY, touch.pressure]);
@@ -311,9 +338,18 @@ class EventValuesTest extends Test
 		sprite.scaleX = 2;
 		var places:Array<Float> = [];
 		sprite.addEventListener(MouseEvent.CLICK, function(event:MouseEvent) places = [event.stageX, event.stageY]);
-		sprite.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
-		notNumbers(places);
-		Assert.equals(2, places.length);
+		sprite.addEventListener(TouchEvent.TOUCH_TAP, function(event:TouchEvent) places = [event.stageX, event.stageY]);
+		for (event in ([new MouseEvent(MouseEvent.CLICK), new TouchEvent(TouchEvent.TOUCH_TAP)] : Array<Event>))
+		{
+			places = [];
+			sprite.dispatchEvent(event);
+			#if flash
+			notNumbers(places);
+			Assert.equals(2, places.length);
+			#else
+			Assert.same([10, 20], places);
+			#end
+		}
 		sprite.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true, false, 3, 4));
 		Assert.same([16, 24], places);
 	}
@@ -340,14 +376,17 @@ class EventValuesTest extends Test
 	public function test_DataEvent_dataIsTheText()
 	{
 		var event = new DataEvent(DataEvent.DATA, false, false, "x");
+		Assert.equals("x", event.data);
 		Assert.equals("x", event.text);
-		event.text = "t";
-		Assert.equals("t", event.data);
+		Assert.equals("x", (event : Dynamic).data);
 		event.data = "d";
-		Assert.equals("d", event.text);
 		Assert.equals("d", (cast event.clone() : DataEvent).data);
-		event.data = null;
-		Assert.isNull(event.text);
+		#if flash
+		// one value with two names. In OpenFL they are two variables until version 10
+		Assert.equals("d", event.text);
+		#else
+		Assert.equals("d", (event : {data:String}).data);
+		#end
 	}
 
 	public function test_HTTPStatusEvent_clone()

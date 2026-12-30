@@ -86,13 +86,19 @@ package openfl.data._internal;
 	}
 
 	/**
-		The type without what `getSuffix()` added to it.
+		The type without what `getSuffix()` added to it: at its end, or before
+		the length that ends it.
 	**/
 	public static function removeSuffix(type:String):String
 	{
-		var end = type.length - SUFFIX_LENGTH;
-		var original = type.substring(0, end);
-		return getSuffix(original) == type.substring(end) ? original : type;
+		for (end in [type.length, type.lastIndexOf("(")])
+		{
+			var start = end - SUFFIX_LENGTH;
+			if (start <= 0) continue;
+			var original = type.substring(0, start) + type.substr(end);
+			if (getSuffix(original) == type.substring(start, end)) return original;
+		}
+		return type;
 	}
 }
 #end

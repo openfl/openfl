@@ -447,7 +447,9 @@ class Loader extends DisplayObjectContainer
 
 		if (closeCount != __closeCount) return;
 
-		contentLoaderInfo.loaderURL = Lib.current.loaderInfo.url;
+		// there is none without a window
+		var loaderInfo = Lib.current.loaderInfo;
+		if (loaderInfo != null) contentLoaderInfo.loaderURL = loaderInfo.url;
 		contentLoaderInfo.url = request.url;
 		__unloaded = false;
 

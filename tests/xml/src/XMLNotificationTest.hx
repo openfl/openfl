@@ -262,6 +262,34 @@ class XMLNotificationTest extends Test
 		Assert.equals("<a k1=\"1\" k2=\"2\"><c/></a>", xml.toXMLString());
 	}
 
+	// The list of the children is gone through while the function takes one of them away
+	public function test_removeInAFunction():Void
+	{
+		var hearsAndRemoves = function(markup:String, child:Dynamic, change:XML->Void, kinds:String, after:String):Void
+		{
+			var xml = new XML(markup);
+			log = [];
+			setNotification(xml, function(own:Dynamic, kind:Dynamic, target:Dynamic, value:Dynamic, detail:Dynamic):Void
+			{
+				log.push(kind);
+				if (log.length > 1) return;
+				if (child == "first") remove(get(own, "*"), 0);
+				else remove(own, child);
+			});
+			change(xml);
+			Assert.equals(kinds, log.join(" "));
+			Assert.equals(after, xml.toXMLString());
+		}
+		var replace = function(xml:XML) xml.replace("b", new XML("<n/>"));
+		hearsAndRemoves("<a><b>1</b><c/><b>2</b><d/></a>", "d", replace, "nodeRemoved nodeRemoved nodeChanged", "<a><n/><c/></a>");
+		hearsAndRemoves("<a><b>1</b><c/><b>2</b><d/></a>", "first", replace, "nodeRemoved nodeRemoved nodeChanged", "<a><n/><d/></a>");
+
+		var set = function(xml:XML) put(xml, "b", "v");
+		hearsAndRemoves("<a><b>1</b><c/><b>2</b><b>3</b><d/></a>", "d", set, "nodeRemoved nodeRemoved nodeRemoved textSet", "<a><b>v</b><c/></a>");
+		hearsAndRemoves("<a><b>1</b><c/><b>2</b><b>3</b><d/></a>", "first", set, "nodeRemoved nodeRemoved nodeRemoved textSet",
+			"<a><c/><b>v</b></a>");
+	}
+
 	public function test_appendChild():Void
 	{
 		hears("<a/>", function(x) x.appendChild(new XML("<b/>")), ["nodeAdded <a><b/></a> <b/> -"], "<a><b/></a>");

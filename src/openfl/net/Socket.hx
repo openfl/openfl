@@ -1047,6 +1047,35 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 		dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2031: Socket Error. URL: " + __host, 2031));
 	}
 
+	#if sys
+	// Null when it is not connected, or no longer
+	@:noCompletion private static function __getPeer(socket:SysSocket):{host:Host, port:Int}
+	{
+		try
+		{
+			return socket.peer();
+		}
+		catch (e:Dynamic) {}
+		return null;
+	}
+
+	// All systems but Windows say of a connection that is refused that it can be written to. Reading tells it from one
+	// that is still being made, which blocks
+	@:noCompletion private function __isRefused():Bool
+	{
+		try
+		{
+			__socket.input.readByte();
+		}
+		catch (e:Error)
+		{
+			return !Type.enumEq(e, Error.Blocked) && !Type.enumEq(e, Error.Custom(Error.Blocked));
+		}
+		catch (e:Dynamic) {}
+		return true;
+	}
+	#end
+
 	// Event Handlers
 	@:noCompletion private function socket_onClose(_):Void
 	{
@@ -1183,31 +1212,15 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 
 		if (doConnect)
 		{
-			try
+			if (__getPeer(__socket) == null)
 			{
-				var peer = __socket.peer();
-				if (peer == null)
-				{
-					// not connected yet (hxcpp and hl)
-					if (__isTimedOut())
-					{
-						doClose = true;
-					}
-					else
-					{
-						return;
-					}
-				}
-			}
-			catch (e:Dynamic)
-			{
-				// not connected yet (neko)
-				if (__isTimedOut())
+				if (__isRefused() || __isTimedOut())
 				{
 					doClose = true;
 				}
 				else
 				{
+					// not connected yet
 					return;
 				}
 			}
@@ -1245,7 +1258,8 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 				{
 					case Error.Blocked:
 					case Error.Custom(custom):
-						if (custom != Error.Blocked && custom != "EOF")
+						// On C++ "EOF" is any error of the system, such as a connection that is broken off
+						if (custom != Error.Blocked)
 						{
 							doClose = true;
 						}
@@ -1257,6 +1271,40 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 			{
 				doClose = true;
 			}
+		}
+
+		// What came last is given before the end is said, as in Flash
+		if (bLength > 0)
+		{
+			var socket = __socket;
+			var newData = b.getBytes();
+
+			var rl = __input.length - __input.position;
+			if (rl < 0) rl = 0;
+
+			var newInput = Bytes.alloc(rl + newData.length);
+			if (rl > 0) newInput.blit(0, __input, __input.position, rl);
+			newInput.blit(rl, newData, 0, newData.length);
+			__input = newInput;
+			__input.endian = __endian;
+
+			#if openfl_pool_events
+			var socketDataEvent = ProgressEvent.__pool.get();
+			socketDataEvent.type = ProgressEvent.SOCKET_DATA;
+			socketDataEvent.bytesLoaded = newData.length;
+			socketDataEvent.bytesTotal = 0;
+			#else
+			var socketDataEvent = new ProgressEvent(ProgressEvent.SOCKET_DATA, false, false, newData.length, 0);
+			#end
+
+			dispatchEvent(socketDataEvent);
+
+			#if openfl_pool_events
+			ProgressEvent.__pool.release(socketDataEvent);
+			#end
+
+			// A listener may have closed it, or connected again
+			if (__socket != socket) return;
 		}
 
 		if (doClose && connected)
@@ -1297,35 +1345,6 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 
 			#if openfl_pool_events
 			Event.__pool.release(connectEvent);
-			#end
-		}
-
-		if (bLength > 0)
-		{
-			var newData = b.getBytes();
-
-			var rl = __input.length - __input.position;
-			if (rl < 0) rl = 0;
-
-			var newInput = Bytes.alloc(rl + newData.length);
-			if (rl > 0) newInput.blit(0, __input, __input.position, rl);
-			newInput.blit(rl, newData, 0, newData.length);
-			__input = newInput;
-			__input.endian = __endian;
-
-			#if openfl_pool_events
-			var socketDataEvent = ProgressEvent.__pool.get();
-			socketDataEvent.type = ProgressEvent.SOCKET_DATA;
-			socketDataEvent.bytesLoaded = newData.length;
-			socketDataEvent.bytesTotal = 0;
-			#else
-			var socketDataEvent = new ProgressEvent(ProgressEvent.SOCKET_DATA, false, false, newData.length, 0);
-			#end
-
-			dispatchEvent(socketDataEvent);
-
-			#if openfl_pool_events
-			ProgressEvent.__pool.release(socketDataEvent);
 			#end
 		}
 
@@ -1405,20 +1424,14 @@ class Socket extends EventDispatcher implements IDataInput implements IDataOutpu
 
 	@:noCompletion private function get_remoteAddress():String
 	{
-		if (__connected)
-		{
-			return __socket.peer().host.host;
-		}
-		return null;
+		var peer = __connected ? __getPeer(__socket) : null;
+		return peer != null ? peer.host.host : null;
 	}
 
 	@:noCompletion private function get_remotePort():Int
 	{
-		if (__connected)
-		{
-			return __socket.peer().port;
-		}
-		return 0;
+		var peer = __connected ? __getPeer(__socket) : null;
+		return peer != null ? peer.port : 0;
 	}
 	#end
 

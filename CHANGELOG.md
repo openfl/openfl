@@ -115,6 +115,11 @@ Changelog
 - Fixed `NativeProcess` waiting a second after every 32 KB that the process writes, and up to two seconds before `NativeProcessExitEvent.EXIT`. If more than 4 MB have not been read, it still slows down, or discards them if there is no `ProgressEvent.STANDARD_OUTPUT_DATA` or `ProgressEvent.STANDARD_ERROR_DATA` listener, and nothing has ever been read.
 - Fixed `standardOutput` and `standardError` on `NativeProcess` throwing an error in listeners for `NativeProcessExitEvent.EXIT`, and in listeners for the events before it, instead of returning the data that has not been read.
 - Fixed `NativeProcess` never dispatching `NativeProcessExitEvent.EXIT` after an attempt to read more data than available from `standardOutput` or `standardError`.
+- Fixed `NativeProcess` dispatching no events once the main window is closed.
+- Fixed `start()` on `NativeProcess` starting a second process that could not be ended while the first one still ran. It throws an `IllegalOperationError` then, like AIR.
+- Fixed `start()` on `NativeProcess` leaving the application in `workingDirectory` when the process could not be started, and throwing a `String`. It throws an `ArgumentError` or an `Error` now, like AIR.
+- Fixed writes to `standardInput` of `NativeProcess` throwing an error when the process has ended just before. They dispatch `IOErrorEvent.STANDARD_INPUT_IO_ERROR` now. `writeBytes()` throws a `RangeError` for more bytes than there are.
+- Fixed arguments of .bat and .cmd files in `NativeProcess` being able to run other programs on Windows. `start()` throws error 3219 when one of them contains `"`, `%`, `&`, `|`, `<`, `>`, `^`, or the end of a line.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.
@@ -129,6 +134,8 @@ Changelog
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed `vsyncEnabled` on `Stage` having no effect on native targets (requires Lime 8.4). `VsyncStateChangeAvailabilityEvent` is dispatched too.
 - Fixed `<window transparent="true" />` in _project.xml_ having no effect on the first window (requires Lime 8.4). `NativeWindow.transparent` and `systemChrome` tell when it is transparent and borderless.
+- Fixed `close()` on `NativeWindow` in a listener for `Event.CLOSING`, after `preventDefault()`, leaving the window open and without its stage.
+- Fixed `activeWindow` on `NativeApplication` still being a window after it is closed.
 - Fixed red and blue of bitmaps and textures being swapped on native targets where OpenGL doesn't have the BGRA extension, such as some Android emulators.
 - Fixed `Context3D` losing vertex buffers when the display list or another `Stage3D` is drawn. Like in Flash, they are kept until `setVertexBufferAt()` is called again, and don't need to be set in every frame. Disposing a `VertexBuffer3D` that is still set no longer stops WebGL from drawing the display list.
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
@@ -144,6 +151,14 @@ Changelog
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `resolvePath()` on `File` appending a path that is absolute already: `app:/`, `app-storage:/`, and `file:/` URLs, and on Windows paths with a drive letter and network paths.
 - Fixed `url` on `File` keeping the slash before the drive letter of a `file:///C:/` URL, and reading `app-storage:/` URLs wrong. A value that is not a URL throws an `ArgumentError`, like in AIR.
+- Fixed `FileStream` ignoring the offset in `readBytes()`, not reading in `FileMode.UPDATE`, reading bytes without a sign in `readByte()`, and losing what was written before `truncate()`. As in AIR, `truncate()` no longer cuts a file that is open in `FileMode.READ` or `FileMode.APPEND`. After `openAsync()`, it now writes at `position` and dispatches `IOErrorEvent.IO_ERROR` for a file that can't be opened, if there is a listener.
+- Fixed `nativePath`, `name`, `parent`, and `url` on `File` for paths with `..`, double or trailing separators, drive roots, and network paths, and `canonicalize()` returning `C:` for `C:\` and a wrong path for a network path.
+- Fixed `getRelativePath()` on `File` to separate names with `/`, and to return `null` when the other file is not in the directory and `useDotDot` is `false`, like in AIR.
+- Fixed `copyTo()` and `moveTo()` on `File` emptying or deleting a file that is copied or moved to itself, also by a link or another name of it, and never ending for a directory that is copied into itself. They throw an `IOError` now. A directory that can't be moved keeps all of its files.
+- Fixed `deleteDirectory()` on `File` deleting the contents of directories that are only linked to from the deleted one, and failing for a link to a directory that is gone.
+- Fixed `cancel()` on `File` not ending the copying, moving, or deleting that was started. What was started goes on with the same files when the `File` gets another path.
+- Fixed the methods of `File` that make directories failing on network paths on Windows.
+- Fixed exception when a second asynchronous method of a `File` is called before the first one has completed.
 - Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
 - Fixed `data` on `URLLoader` not being a `ByteArray` when `dataFormat` is `BINARY` and the server answers with an error.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
@@ -169,6 +184,9 @@ Changelog
 - Fixed `Assets` not using a cached `BitmapData` that exists on the GPU only.
 - Fixed `getLocal()` on `SharedObject` creating a second object when the default path is passed in as `localPath`.
 - Fixed `flush()` on `SharedObject` for data with a `ByteArray`.
+- Fixed `SharedObject` losing data that it cannot read, such as an object of a class that the application does not have any more. `flush()` now keeps the old file beside the new one, with `.unreadable` added to its name.
+- Fixed `SharedObject` losing its data when the application is stopped, or the disk becomes full, while `flush()` writes the file. `flush()` now writes a second file first, with `.saving` added to its name, and deletes it at the end.
+- Fixed `SharedObject` instances not being saved on exit when another one has a value that cannot be saved.
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
 - Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
@@ -204,11 +222,23 @@ Changelog
 - Fixed `setChildIndex()` on `DisplayObjectContainer` not drawing the new order until something else changes.
 - Fixed the default of `bubbles` in the constructors of `KeyboardEvent` and `FocusEvent`, which is `true` in Flash, and of `IOErrorEvent` and `GameInputEvent`, where it is `false`.
 - Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
+- Fixed `seek()` on `NetStream` to the end of a file on native targets, which played it from its start again, or threw an error when a listener closed the stream. The `duration` from `onMetaData` is always accepted.
+- Fixed error when a listener for `Event.TEXTURE_READY` detaches another `VideoTexture` that shows the same `NetStream` or `Camera`.
+- Fixed `appendBytes()` on `NetStream` throwing an error in each frame, or freezing the application, when the configuration of the video is broken or a temporary file cannot be written.
+- Fixed a few bytes of `AMF0` data using gigabytes of memory in `readObject()` on `ByteArray` and in `appendBytes()` on `NetStream`. Values that are nested more than 1500 times throw a `StackOverflowError`, instead of ending the application.
+- Fixed sound and pictures from `appendBytes()` on `NetStream` running apart when they do not begin together or the sound has a gap, and the last part playing forever, or without sound, after the settings of either change.
+- Fixed `appendBytes()` on `NetStream` playing the same part again and again when the times in the bytes go back, as in a file that was joined from several. The rest plays after what is before.
+- Fixed `appendBytes()` on `NetStream` reporting `NetStream.Play.Failed` for good when the first bytes hold no key frame, or only sound that cannot be played.
+- Fixed the last picture going away, and `NetStream.Buffer.Full` being reported too early, after `seek()` on a `NetStream` with `appendBytes()` on HTML5 target.
+- Fixed `seek()` and `appendBytesAction()` on `NetStream` being undone when `onSeekPoint` calls them. Calls of `appendBytes()` from there are ignored, as in Flash.
+- Fixed `appendBytes()` on `NetStream` writing its files to `/tmp` on Linux, where other users can read them, and on Android, where there may be no such folder. Files of an application that crashed are deleted a day later.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.
 - Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.
 - Fixed `save()` on `FileReference` not dispatching `Event.OPEN` and `Event.COMPLETE` on native targets, nor `Event.SELECT` and `Event.OPEN` on HTML5 target.
+- Fixed `save()` and `download()` on `FileReference` throwing an error that no program could catch when the file cannot be written. They dispatch `IOErrorEvent.IO_ERROR` now, and so does `load()` for a file that is gone, if there is a listener.
+- Fixed `download()` on `FileReference` to begin when the user has chosen where to save the file, instead of dispatching `Event.COMPLETE` before that, or after the user has canceled, and then a second time. On HTML5, it no longer dispatches `Event.CANCEL`.
 - Fixed `charCode` of the enter, minus, period, and slash keys of the number pad.
 - Fixed `Stage3D` ignoring `preserveDrawingBuffer` of the window when rendered with the DOM renderer.
 - Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.
@@ -221,13 +251,17 @@ Changelog
 - Fixed `serverString` on `Capabilities`, which was always empty.
 - Fixed `bind()` and `send()` on `DatagramSocket` throwing an `IOError`, or an error of the system, for a parameter that is wrong.
 - Fixed crash when `bytesAvailable` or `bytesPending` is read on a `Socket` that is not connected, and `listen()` on `ServerSocket` throwing an error of the system.
-- Fixed `ioError` of a `Socket` whose connection is refused coming only after the `timeout` of 20 seconds on Windows.
+- Fixed `ioError` of a `Socket` whose connection is refused coming only after the `timeout` of 20 seconds.
+- Fixed `socketData` of a `Socket` coming after `close` when the last data and the end of the connection arrive together, so that the data could not be read.
+- Fixed `Socket` never dispatching `close` on C++ target when the connection is broken off instead of closed.
+- Fixed exception in `ServerSocket` when who connects breaks off at once, and from `remoteAddress` and `remotePort` on such a `Socket`.
+- Fixed `send()` on `DatagramSocket` throwing an `IOError` when `offset` is past the end and `length` is omitted.
 - Fixed `new Socket()` not connecting to port 65535.
 - Fixed `data` of `DatagramSocketDataEvent` being emptied after the event, and datagrams of more than 4096 bytes being lost.
 - Fixed exception in `load()` on `Sound` when the request is `null`.
 - Fixed `muted` on `Accelerometer` being `false` where there is no accelerometer, and the `ArgumentError` of `setRequestedUpdateInterval()` having no message.
 - Fixed `localAddress` and `localPort` of a `DatagramSocket` that connects or sends without `bind()`, and of one or a `ServerSocket` that is closed.
-- Fixed `localX`, `localY`, `screenX`, `screenY`, `sizeX`, `sizeY`, `pressure`, and `timestamp` of mouse and touch events being `0` when they are not given. They are `NaN`, like Flash.
+- Fixed `screenX`, `screenY`, `sizeX`, `sizeY`, `pressure`, and `timestamp` of mouse and touch events being `0` when they are not given. They are `NaN`, like Flash.
 - Fixed `toString()` on `PermissionEvent`, `SoftKeyboardEvent`, `NativeWindowDisplayStateEvent`, and `StageOrientationEvent` writing a number for a word, and on `PermissionError` leaving out the quotes.
 - Fixed `clone()` on events replacing a text that is `null` with an empty one.
 - Fixed `pan`, `leftToLeft`, `leftToRight`, `rightToLeft`, and `rightToRight` on `SoundTransform` not following each other.
@@ -237,8 +271,8 @@ Changelog
 - Fixed `URLLoader` not sending `data` that is a `String` or a number with `GET`, not escaping spaces and characters above ASCII in an address, and not setting a `Content-Type` for some data.
 - Fixed `readBytes()`, `writeBytes()`, `writeUTF()`, and `writeUTFBytes()` on `ByteArray` throwing errors of Haxe or of the target instead of `RangeError`, `MemoryError`, and `TypeError`.
 - Fixed the byte order mark at the start of a text not being left out by `readUTF()`, `readUTFBytes()`, and `toString()` on `ByteArray`, and by `URLLoader`.
-- Fixed `Timer` not running any more when its last `TIMER` event is dispatched, so that a listener could not raise `repeatCount` or start it again.
-- Fixed `idleTimeout` on `URLRequest` not being `0` by default. The default time limit is still used until it is set.
+- Fixed `Timer` not running any more when its last `TIMER` event is dispatched, so that a listener could not raise `repeatCount`.
+- Fixed `willTrigger()` of a `DisplayObject` not asking its parents.
 - Fixed `isAccessible()` on `Keyboard` returning `false`.
 - Fixed `dispatchEvent()` keeping what listeners stopped or prevented when an event is dispatched a second time.
 - Fixed `isXMLName()` on `Lib` not knowing letters beyond ASCII and names that start with `xml`.
@@ -259,6 +293,10 @@ Changelog
 - Fixed `SecureSocket` waiting for its `timeout` when a connection is refused.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
+- Fixed `FileStream` taking an error while a file is read for the end of the file. `openAsync()` dispatches `IOErrorEvent.IO_ERROR`, and `copyTo()` and `moveTo()` on `File` throw an `IOError`.
+- Changed `readBytes()` on `FileStream` to write at `offset` in the `ByteArray`, like in AIR. Previously, it wrote at the `position` of the `ByteArray` and moved it. To add to what is in a `ByteArray`, pass its `length` as the `offset`.
+- Changed the errors of `File` and `FileStream` to have the classes and the `errorID` values of AIR, like `IOError` with `3003` for a missing file. Previously, many were an `Error` without a number. The end of a file is an `openfl.errors.EOFError`, where `open()` had a `haxe.io.Eof`.
+- Changed `clone()` on `File` to no longer copy the event listeners and the `data` of the original, like in AIR.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
 - Changed default `PerspectiveProjection` values to a `fieldOfView` of `55.0` degrees, like Flash. Reading `fieldOfView` now returns degrees instead of radians.
 - Changed `appendText()` and `htmlText +=` on `TextField` to no longer scroll a field without focus, like Flash. Set `scrollV` to `maxScrollV` to show the text that was added.

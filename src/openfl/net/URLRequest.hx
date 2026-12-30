@@ -233,11 +233,11 @@ import openfl.errors.TypeError;
 		`idleTimeout` property.
 
 		The default value is initialized from the `URLRequestDefaults.idleTimeout` property.
-		If that is 0, as it is by default, this is 0 too, and a request waits for 30 seconds,
-		or as long as the `lime-default-timeout` define says. A request whose `idleTimeout` is
-		set to 0 waits for as long as it takes.
+		If that is 0, as it is by default, this is 30000, or what the `lime-default-timeout`
+		define says, where it is 0 in Flash. A request whose `idleTimeout` is set to 0 waits
+		for as long as it takes.
 	**/
-	public var idleTimeout(get, set):Float;
+	public var idleTimeout:Float;
 
 	/**
 		Specifies whether the HTTP protocol stack should manage cookies for this
@@ -401,8 +401,6 @@ import openfl.errors.TypeError;
 	public var userAgent:String;
 
 	@:noCompletion private var __digest:String;
-	// null until a program or URLRequestDefaults sets it
-	@:noCompletion private var __idleTimeout:Null<Float>;
 
 	// set by the URLLoader that finished loading this request
 	@:noCompletion private var __loaded:Bool = false;
@@ -410,15 +408,9 @@ import openfl.errors.TypeError;
 	#if openfljs
 	@:noCompletion private static function __init__()
 	{
-		untyped global.Object.defineProperties(URLRequest.prototype, {
-			"digest": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_digest (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_digest (v); }")
-			},
-			"idleTimeout": {
-				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_idleTimeout (); }"),
-				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_idleTimeout (v); }")
-			}
+		untyped global.Object.defineProperty(URLRequest.prototype, "digest", {
+			get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_digest (); }"),
+			set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_digest (v); }")
 		});
 	}
 	#end
@@ -446,7 +438,15 @@ import openfl.errors.TypeError;
 
 		if (URLRequestDefaults.idleTimeout > 0)
 		{
-			__idleTimeout = URLRequestDefaults.idleTimeout;
+			idleTimeout = URLRequestDefaults.idleTimeout;
+		}
+		else
+		{
+			#if lime_default_timeout
+			idleTimeout = Std.parseInt(Compiler.getDefine("lime-default-timeout"));
+			#else
+			idleTimeout = 30000;
+			#end
 		}
 
 		authenticate = URLRequestDefaults.authenticate;
@@ -495,16 +495,6 @@ import openfl.errors.TypeError;
 		}
 	}
 
-	@:noCompletion private function __getTimeout():Int
-	{
-		if (__idleTimeout != null) return Std.int(__idleTimeout);
-		#if lime_default_timeout
-		return Std.parseInt(Compiler.getDefine("lime-default-timeout"));
-		#else
-		return 30000;
-		#end
-	}
-
 	// Get & Set Methods
 	@:noCompletion private function get_digest():String
 	{
@@ -518,16 +508,6 @@ import openfl.errors.TypeError;
 			throw new ArgumentError("Error #2034: An invalid digest was supplied.", 2034);
 		}
 		return __digest = value == null ? null : value.toUpperCase();
-	}
-
-	@:noCompletion private function get_idleTimeout():Float
-	{
-		return __idleTimeout != null ? __idleTimeout : 0;
-	}
-
-	@:noCompletion private function set_idleTimeout(value:Float):Float
-	{
-		return __idleTimeout = value;
 	}
 }
 #else

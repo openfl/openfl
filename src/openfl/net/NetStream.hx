@@ -1296,10 +1296,15 @@ class NetStream extends EventDispatcher
 		says that nothing follows. After `seek()` all bytes are ignored until
 		`appendBytesAction()` says where the next ones are from.
 
+		The times of the tags have to go up. Where they go back by more than a
+		second, as in a file that was joined from several, OpenFL plays the rest
+		after what is before, while Flash ends early.
+
 		_OpenFL target support:_ This needs Lime 8.4 or later. OpenFL plays H.264
 		video and AAC sound this way. Other video in an FLV file, such as
 		Sorenson Spark or On2 VP6, and other sound, such as MP3, has no decoder:
-		a file without anything to play sends `NetStream.Play.Failed`.
+		H.264 video with MP3 sound plays silently, and a file without anything to
+		play sends `NetStream.Play.Failed`.
 
 		@throws TypeError `bytes` is `null`, or the stream was not told to play
 						  bytes with `play(null)`.
@@ -1660,6 +1665,11 @@ class NetStream extends EventDispatcher
 		`embed` tags in the HTML page that contains the SWF content. For more
 		information related to security, see the Flash Player Developer Center
 		Topic: [Security](http://www.adobe.com/go/devnet_security_en).
+
+		_OpenFL target support:_ A stream keeps its decoder and its file open
+		until `close()` is called, also after the end of the video, and when
+		nothing refers to the stream any more. Call `close()` on each stream that
+		is not needed any longer.
 
 		@throws ArgumentError At least one parameter must be specified.
 		@throws Error         The NetStream Object is invalid. This may be due
