@@ -112,6 +112,11 @@ Changelog
 - Fixed `NativeProcess` waiting a second after every 32 KB that the process writes, and up to two seconds before `NativeProcessExitEvent.EXIT`. If more than 4 MB have not been read, it still slows down, or discards them if there is no `ProgressEvent.STANDARD_OUTPUT_DATA` or `ProgressEvent.STANDARD_ERROR_DATA` listener, and nothing has ever been read.
 - Fixed `standardOutput` and `standardError` on `NativeProcess` throwing an error in listeners for `NativeProcessExitEvent.EXIT`, and in listeners for the events before it, instead of returning the data that has not been read.
 - Fixed `NativeProcess` never dispatching `NativeProcessExitEvent.EXIT` after an attempt to read more data than available from `standardOutput` or `standardError`.
+- Fixed `NativeProcess` dispatching no events once the main window is closed.
+- Fixed `start()` on `NativeProcess` starting a second process that could not be ended while the first one still ran. It throws an `IllegalOperationError` then, like AIR.
+- Fixed `start()` on `NativeProcess` leaving the application in `workingDirectory` when the process could not be started, and throwing a `String`. It throws an `ArgumentError` or an `Error` now, like AIR.
+- Fixed writes to `standardInput` of `NativeProcess` throwing an error when the process has ended just before. They dispatch `IOErrorEvent.STANDARD_INPUT_IO_ERROR` now. `writeBytes()` throws a `RangeError` for more bytes than there are.
+- Fixed arguments of .bat and .cmd files in `NativeProcess` being able to run other programs on Windows. `start()` throws error 3219 when one of them contains `"`, `%`, `&`, `|`, `<`, `>`, `^`, or the end of a line.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.
@@ -125,6 +130,8 @@ Changelog
 - Fixed uploading a part of an `IndexBuffer3D`, which replaced the whole buffer. The data is read from its start and written at `startOffset`, like Flash. A part that goes past the end of the buffer still uploads that slice of the data to its start.
 - Fixed `vsyncEnabled` on `Stage` having no effect on native targets (requires Lime 8.4). `VsyncStateChangeAvailabilityEvent` is dispatched too.
 - Fixed `<window transparent="true" />` in _project.xml_ having no effect on the first window (requires Lime 8.4). `NativeWindow.transparent` and `systemChrome` tell when it is transparent and borderless.
+- Fixed `close()` on `NativeWindow` in a listener for `Event.CLOSING`, after `preventDefault()`, leaving the window open and without its stage.
+- Fixed `activeWindow` on `NativeApplication` still being a window after it is closed.
 - Fixed red and blue of bitmaps and textures being swapped on native targets where OpenGL doesn't have the BGRA extension, such as some Android emulators.
 - Fixed `Context3D` losing vertex buffers when the display list or another `Stage3D` is drawn. Like in Flash, they are kept until `setVertexBufferAt()` is called again, and don't need to be set in every frame. Disposing a `VertexBuffer3D` that is still set no longer stops WebGL from drawing the display list.
 - Fixed vertex programs in AGAL version 2 and 3 that use more than 128 constants.
@@ -164,6 +171,9 @@ Changelog
 - Fixed `Assets` not using a cached `BitmapData` that exists on the GPU only.
 - Fixed `getLocal()` on `SharedObject` creating a second object when the default path is passed in as `localPath`.
 - Fixed `flush()` on `SharedObject` for data with a `ByteArray`.
+- Fixed `SharedObject` losing data that it cannot read, such as an object of a class that the application does not have any more. `flush()` now keeps the old file beside the new one, with `.unreadable` added to its name.
+- Fixed `SharedObject` losing its data when the application is stopped, or the disk becomes full, while `flush()` writes the file. `flush()` now writes a second file first, with `.saving` added to its name, and deletes it at the end.
+- Fixed `SharedObject` instances not being saved on exit when another one has a value that cannot be saved.
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
 - Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
@@ -210,6 +220,8 @@ Changelog
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.
 - Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.
 - Fixed `save()` on `FileReference` not dispatching `Event.OPEN` and `Event.COMPLETE` on native targets, nor `Event.SELECT` and `Event.OPEN` on HTML5 target.
+- Fixed `save()` and `download()` on `FileReference` throwing an error that no program could catch when the file cannot be written. They dispatch `IOErrorEvent.IO_ERROR` now, and so does `load()` for a file that is gone, if there is a listener.
+- Fixed `download()` on `FileReference` to begin when the user has chosen where to save the file, instead of dispatching `Event.COMPLETE` before that, or after the user has canceled, and then a second time. On HTML5, it no longer dispatches `Event.CANCEL`.
 - Fixed `charCode` of the enter, minus, period, and slash keys of the number pad.
 - Fixed `Stage3D` ignoring `preserveDrawingBuffer` of the window when rendered with the DOM renderer.
 - Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.
