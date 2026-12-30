@@ -432,7 +432,9 @@ import js.html.CanvasRenderingContext2D;
 					  matrix that is specified for the `matrix` parameter. For
 					  a default (`null`) matrix, the coordinates in the shader
 					  are local pixel coordinates which can be used to sample
-					  an input.
+					  an input. A matrix that has no inverse is left out.
+					  The matrix is also left out for `drawTriangles()` with
+					  `uvtData`.
 		@throws ArgumentError When the shader output type is not compatible
 							  with this operation (the shader must specify a
 							  `pixel3` or `pixel4` output).
@@ -461,7 +463,12 @@ import js.html.CanvasRenderingContext2D;
 			__usedShaderBuffers.add(shaderBuffer);
 			shaderBuffer.update(shader);
 
-			__commands.beginShaderFill(shaderBuffer);
+			var fillMatrix = __copyMatrix(matrix);
+
+			// Without an inverse there is no way back to the shader's coordinates
+			if (fillMatrix != null && fillMatrix.a * fillMatrix.d - fillMatrix.b * fillMatrix.c == 0) fillMatrix = null;
+
+			__commands.beginShaderFill(shaderBuffer, fillMatrix);
 
 			__visible = true;
 			#end
