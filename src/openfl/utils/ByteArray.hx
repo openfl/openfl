@@ -144,10 +144,8 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		* or AMF3 format should be used when writing to, or reading from, a
 		* ByteArray instance. The value is a constant from the ObjectEncoding class.
 
-		* On the Flash and AIR targets, support for Action Message Format (AMF) object
-		* serialization is included in the Flash runtime. For other targets, AMF
-		* serialization is supported if your project using built using the optional
-		* "format" library, such as `<haxelib name="format" />` in a project.xml file.
+		* Action Message Format (AMF) object serialization is supported on every
+		* target, and needs no other library.
 		*
 		* Additional OpenFL targets support reading and writing of objects using
 		* Haxe Serialization Format (HXSF) and JavaScript Object Notation (JSON). These
