@@ -40,6 +40,11 @@ import js.Browser;
 class TextEngine
 {
 	private static inline var GUTTER:Int = 2;
+
+	/** What is drawn for the bullet of a paragraph, half of the indent before its first line. **/
+	public static inline var BULLET:String = "\u2022";
+
+	private static inline var BULLET_INDENT:Int = 36;
 	private static inline var UTF8_TAB:Int = 9;
 	private static inline var UTF8_ENDLINE:Int = 10;
 	private static inline var UTF8_SPACE:Int = 32;
@@ -58,6 +63,8 @@ class TextEngine
 	public var borderColor:Int;
 	public var bottomScrollV(get, null):Int;
 	public var bounds:Rectangle;
+	/** The bullets of the paragraphs that have one. They are drawn beside the text and no part of it. **/
+	public var bullets:Array<TextLayoutGroup>;
 	public var caretIndex:Int;
 	public var embedFonts:Bool;
 	public var gridFitType:GridFitType;
@@ -153,6 +160,7 @@ class TextEngine
 		lineHeights = new Vector();
 		lineWidths = new Vector();
 		layoutGroups = new Vector();
+		bullets = [];
 		textFormatRanges = new Vector();
 
 		#if (js && html5)
@@ -322,6 +330,11 @@ class TextEngine
 			}
 			if (group.offsetX < x) x = group.offsetX;
 			if (group.offsetY < y) y = group.offsetY;
+		}
+
+		for (group in bullets)
+		{
+			if (group.offsetX < x) x = group.offsetX;
 		}
 
 		if (x >= width) x = 2;
@@ -808,6 +821,10 @@ class TextEngine
 			{
 				currentLineWidth -= group.format.blockIndent;
 			}
+			if (group.format.bullet)
+			{
+				currentLineWidth -= BULLET_INDENT;
+			}
 			if (group.firstLineOfParagraph && group.format.indent != null)
 			{
 				currentLineWidth -= group.format.indent;
@@ -1163,7 +1180,7 @@ class TextEngine
 
 		{
 			// TODO: swap margins in RTL
-			return GUTTER + leftMargin + blockIndent + (firstLineOfParagraph ? indent : 0);
+			return GUTTER + leftMargin + blockIndent + (bullet ? BULLET_INDENT : 0) + (firstLineOfParagraph ? indent : 0);
 		}
 
 		#if !js inline #end function getWrapWidth():Float
@@ -1231,15 +1248,11 @@ class TextEngine
 			firstLineOfParagraph = true;
 
 			align = currentFormat.align != null ? currentFormat.align : LEFT;
+			bullet = currentFormat.bullet == true;
 			blockIndent = currentFormat.blockIndent != null ? currentFormat.blockIndent : 0;
 			indent = currentFormat.indent != null ? currentFormat.indent : 0;
 			leftMargin = currentFormat.leftMargin != null ? currentFormat.leftMargin : 0;
 			rightMargin = currentFormat.rightMargin != null ? currentFormat.rightMargin : 0;
-
-			if (currentFormat.bullet != null)
-			{
-				// TODO
-			}
 
 			if (currentFormat.tabStops != null)
 			{
@@ -1597,6 +1610,12 @@ class TextEngine
 				previousBreakIndex = breakIndex;
 				breakCount++;
 				breakIndex = breakCount < lineBreaks.length ? lineBreaks[breakCount] : -1;
+
+				// The next paragraph has the format of its first character, not the one of the line break
+				if (formatRange.end == textIndex && nextFormatRange())
+				{
+					setLineMetrics();
+				}
 
 				setParagraphMetrics();
 			}
@@ -2020,6 +2039,44 @@ class TextEngine
 		}
 	}
 
+	private function setBullets():Void
+	{
+		bullets = [];
+
+		var lineIndex = -1;
+
+		for (group in layoutGroups)
+		{
+			if (group.lineIndex == lineIndex) continue;
+			lineIndex = group.lineIndex;
+
+			// Flash draws none for a paragraph without text
+			if (!group.format.bullet || !group.firstLineOfParagraph || group.startIndex == group.endIndex) continue;
+
+			var bullet = new TextLayoutGroup(group.format, group.startIndex, group.startIndex);
+			bullet.lineIndex = lineIndex;
+			bullet.offsetX = group.offsetX - BULLET_INDENT / 2;
+			bullet.offsetY = group.offsetY;
+			bullet.ascent = group.ascent;
+			bullet.descent = group.descent;
+			bullet.leading = group.leading;
+			bullet.height = group.height;
+			bullet.width = 0;
+
+			#if (js && html5)
+			bullet.positions = [0.0];
+			#else
+			var layout = new TextLayout();
+			layout.font = getFontInstance(group.format);
+			layout.size = group.format.size;
+			layout.text = BULLET;
+			bullet.positions = layout.positions;
+			#end
+
+			bullets.push(bullet);
+		}
+	}
+
 	public function trimText(value:UTF8String):UTF8String
 	{
 		if (value == null)
@@ -2046,6 +2103,7 @@ class TextEngine
 			lineHeights.length = 0;
 			lineWidths.length = 0;
 			layoutGroups.length = 0;
+			bullets = [];
 
 			textWidth = 0;
 			textHeight = 0;
@@ -2061,6 +2119,7 @@ class TextEngine
 			getLayoutGroups();
 			getLineMeasurements();
 			setTextAlignment();
+			setBullets();
 		}
 
 		getBounds();

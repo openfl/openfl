@@ -5,7 +5,7 @@ import openfl.display.DisplayObject;
 import openfl.display.DisplayObjectContainer;
 import openfl.display.Graphics;
 import openfl.display.NativeMenu;
-import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
@@ -20,6 +20,7 @@ import openfl.text._internal.TextLineDrawing;
 import openfl.text._internal.TextParagraph;
 import openfl.text._internal.TextStyle;
 import openfl.text.engine._internal.EngineError;
+import openfl.text.engine._internal.LineDump;
 import openfl.Vector;
 
 /**
@@ -36,7 +37,7 @@ import openfl.Vector;
 	about each of them.
 
 	The properties `contextMenu`, `tabChildren`, `tabEnabled` and `tabIndex` can't be set
-	on a line.
+	on a line: that throws an IllegalOperationError (#2181).
 
 	@see `openfl.text.engine.TextBlock`
 **/
@@ -232,11 +233,15 @@ import openfl.Vector;
 	}
 
 	/**
-		OpenFL has nothing to tell here, and returns `null`, as AIR 32 does.
+		Describes the glyphs, graphics and atoms of the line as an XML document, to find out
+		why a line looks as it does. A program should not depend on it.
+
+		It is `null` for a line that is not valid. The numbers of the glyphs in their font are 0
+		in a browser, which does not tell them.
 	**/
 	public function dump():String
 	{
-		return null;
+		return __validity == VALID ? LineDump.HEADER + LineDump.getLine(this, "") : null;
 	}
 
 	/**
@@ -367,10 +372,7 @@ import openfl.Vector;
 	public function getAtomWordBoundaryOnLeft(atomIndex:Int):Bool
 	{
 		__checkAtom(atomIndex);
-		var paragraph = __composed.paragraph, atom = __composed.atoms[atomIndex];
-		// what stands left of right to left text comes after it
-		var index = paragraph.atomBegins[__composed.levels[atomIndex] & 1 == 1 ? atom + 1 : atom];
-		return TextBreaks.isWordBoundary(paragraph.units, index);
+		return __isWordBoundary(atomIndex, true);
 	}
 
 	/**
@@ -544,6 +546,15 @@ import openfl.Vector;
 	@:noCompletion private static function __isGraphic(element:ContentElement):Bool
 	{
 		return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (element, GraphicElement);
+	}
+
+	// Whether a word begins or ends on one side of an atom
+	@:noCompletion private function __isWordBoundary(place:Int, onLeft:Bool):Bool
+	{
+		var paragraph = __composed.paragraph, atom = __composed.atoms[place];
+		// what stands left of right to left text comes after it
+		var isAfter = (__composed.levels[place] & 1 == 1) == onLeft;
+		return TextBreaks.isWordBoundary(paragraph.units, paragraph.atomBegins[isAfter ? atom + 1 : atom]);
 	}
 
 	// Gives an event that the line has got to the mirrors of the regions that it is in
@@ -879,9 +890,9 @@ import openfl.Vector;
 		throw __noProperty();
 	}
 
-	@:noCompletion private static function __noProperty():Error
+	@:noCompletion private static function __noProperty():IllegalOperationError
 	{
-		return new Error("Error #2181: The TextLine class does not implement this property or method.", 2181);
+		return new IllegalOperationError("Error #2181: The TextLine class does not implement this property or method.", 2181);
 	}
 
 	@:noCompletion private function get_textBlock():TextBlock

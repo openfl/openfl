@@ -143,6 +143,11 @@ class EmbeddedFontTest extends EngineTest
 		Assert.isTrue(FontDescription.isFontCompatible("Noto Mono", FontWeight.NORMAL, FontPosture.NORMAL));
 		assertMetrics(MISSING, "OwnOfTheSystem", FontLookup.EMBEDDED_CFF);
 		assertMetrics(MONO, "Noto Mono", FontLookup.EMBEDDED_CFF);
+		#if mac
+		@:privateAccess ofTheSystem.__fontPath = "/System/Library/Fonts/Supplemental/own.ttf";
+		Assert.isFalse(FontDescription.isFontCompatible("OwnOfTheSystem", FontWeight.NORMAL, FontPosture.NORMAL));
+		assertMetrics(MISSING, "OwnOfTheSystem", FontLookup.EMBEDDED_CFF);
+		#end
 	}
 
 	public function test_registeredAgain()

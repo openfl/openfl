@@ -1,7 +1,6 @@
 package openfl.display._internal;
 
 #if !flash
-import openfl.text._internal.HTMLParser;
 import openfl.text._internal.TextEngine;
 import openfl.display.DOMRenderer;
 import openfl.text.TextField;
@@ -99,9 +98,12 @@ class DOMTextField
 
 							// TODO: Set caret index, and replace only selection
 
-							if (textField.htmlText != textField.__div.innerHTML)
+							// Its spaces are those that this renderer writes
+							var html = StringTools.replace(textField.__div.innerHTML, "&nbsp;", " ");
+
+							if (textField.htmlText != html)
 							{
-								textField.htmlText = textField.__div.innerHTML;
+								textField.htmlText = html;
 
 								if (textField.__displayAsPassword)
 								{
@@ -110,7 +112,7 @@ class DOMTextField
 
 								textField.__dirty = false;
 
-								textField.dispatchEvent(new TextEvent(TextEvent.TEXT_INPUT, false, false, textField.htmlText));
+								textField.dispatchEvent(new TextEvent(TextEvent.TEXT_INPUT, false, false, html));
 							}
 						}, true);
 					}
@@ -216,17 +218,21 @@ class DOMTextField
 					var text = "";
 					// var adjustment:Float = 0;
 
-					if (textField.__isHTML)
-					{
-						textField.__updateText(HTMLParser.parse(textField.__text, textField.multiline, textField.__styleSheet, textField.__textFormat,
-							textField.__textEngine.textFormatRanges));
-					}
-
 					var useTextBounds = !(textEngine.background || textEngine.border);
 					var bounds = useTextBounds ? textEngine.textBounds : textEngine.bounds;
 
 					var scrollX = -textField.scrollH;
 					var scrollY = 0.0;
+
+					for (bullet in textEngine.bullets)
+					{
+						if (bullet.lineIndex < textField.scrollV - 1) continue;
+						if (bullet.lineIndex > textEngine.bottomScrollV - 1) break;
+
+						text += "<div style=\"font: " + TextEngine.getFont(bullet.format) + "; color: #" + StringTools.hex(bullet.format.color & 0xFFFFFF, 6)
+							+ "; left: " + (bullet.offsetX + scrollX) + "px; top: " + (bullet.offsetY + scrollY + 3)
+							+ "px; vertical-align: top; position: absolute;\">" + TextEngine.BULLET + "</div>";
+					}
 
 					for (group in textEngine.layoutGroups)
 					{
@@ -341,14 +347,7 @@ class DOMTextField
 							}
 						}
 
-						if (!textField.__isHTML)
-						{
-							text += StringTools.replace(StringTools.htmlEscape(textEngine.text.substring(group.startIndex, group.endIndex)), " ", "&nbsp;");
-						}
-						else
-						{
-							text += StringTools.replace(textEngine.text.substring(group.startIndex, group.endIndex), " ", "&nbsp;");
-						}
+						text += StringTools.replace(StringTools.htmlEscape(textEngine.text.substring(group.startIndex, group.endIndex)), " ", "&nbsp;");
 
 						if (group.format.url != null && group.format.url != "")
 						{
@@ -434,9 +433,8 @@ class DOMTextField
 			{
 				textField.__renderedOnCanvasWhileOnDOM = false;
 
-				if (textField.__isHTML && textField.__htmlText != null)
+				if (textField.__isHTML)
 				{
-					textField.__updateText(textField.__htmlText);
 					textField.__dirty = true;
 					textField.__layoutDirty = true;
 					textField.__setRenderDirty();
