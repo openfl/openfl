@@ -661,7 +661,8 @@ private class ConvolutionShader extends BitmapFilterShader
 			else if (pixel.x < uArea.x || pixel.y < uArea.y || pixel.x > uArea.z || pixel.y > uArea.w) return uColor;
 
 			vec4 color = texture2D(openfl_Texture, pixel / openfl_TextureSize);
-			if (color.a > 0.0) color.rgb /= color.a;
+			// less than half a step of 8 bits is a trace of the next pixel, which some drivers mix in
+			if (color.a > 0.002) color.rgb /= color.a;
 			return color;
 		}
 
@@ -750,7 +751,8 @@ private class LargeConvolutionShader extends BitmapFilterShader
 			else if (pixel.x < uArea.x || pixel.y < uArea.y || pixel.x > uArea.z || pixel.y > uArea.w) return uColor;
 
 			vec4 color = texture2D(openfl_Texture, pixel / openfl_TextureSize);
-			if (color.a > 0.0) color.rgb /= color.a;
+			// less than half a step of 8 bits is a trace of the next pixel, which some drivers mix in
+			if (color.a > 0.002) color.rgb /= color.a;
 			return color;
 		}")
 	@:glFragmentSource("#pragma header
