@@ -167,6 +167,134 @@ class NativeProcessTest extends Test
 		wait(async, function() Assert.equals("standardOutputClose,standardErrorClose,standardInputClose,exit", events()));
 	}
 
+	// cmd.exe doesn't know its own commands in quotes, so there are none round an argument that needs none
+	@:timeout(20000)
+	public function test_cmd_echo(async:Async):Void
+	{
+		checkCommand(["/c", "echo", "a", "/b", "http://c/d", "e f"], 'a /b http://c/d "e f"', async);
+	}
+
+	@:timeout(20000)
+	public function test_cmd_quotes(async:Async):Void
+	{
+		checkCommand(["/C", "echo", 'a"b', 'c "d', "", "e\\", "f g\\"], 'a\\"b "c \\"d" "" e\\ "f g\\\\"', async);
+	}
+
+	@:timeout(20000)
+	public function test_cmd_type(async:Async):Void
+	{
+		var file = File.createTempFile(), renamed = file.parent.resolvePath("openfl " + file.name);
+		var stream = new openfl.filesystem.FileStream();
+		stream.open(renamed, openfl.filesystem.FileMode.WRITE);
+		stream.writeUTFBytes("text of a file");
+		stream.close();
+		file.deleteFile();
+		checkCommand(["/c", "type", renamed.nativePath.split("/").join("\\")], "text of a file", async, renamed.deleteFile);
+	}
+
+	@:timeout(20000)
+	public function test_cmd_operators(async:Async):Void
+	{
+		checkCommand(["/c", "echo", "one", "&&", "echo", "two", "2>nul", "&", "echo", "3"], "one  two   3", async);
+	}
+
+	// The whole command as one argument
+	@:timeout(20000)
+	public function test_cmd_oneArgument(async:Async):Void
+	{
+		checkCommands([
+			{arguments: ["/c", "echo a b"], expected: "a b"},
+			{arguments: ["/c", "echo one && echo two"], expected: "one  two"},
+			{arguments: ["/c", "dir /b C:\\Windows\\System32\\cmd.exe"], expected: "cmd.exe"},
+			{arguments: ["/c", "dir /b", "C:\\Windows\\System32\\cmd.exe"], expected: "cmd.exe"}
+		], async);
+	}
+
+	@:timeout(20000)
+	public function test_cmd_program(async:Async):Void
+	{
+		var folder = File.createTempDirectory(), path = folder.nativePath.split("/").join("\\") + "\\";
+		var cases = [
+			{arguments: ["/c", path + "x y.bat"], expected: "[] []"},
+			{arguments: ["/c", path + "x y"], expected: "[] []"},
+			{arguments: ["/c", path + "x y.bat", "1"], expected: "[1] []"}
+		];
+		#if !flash
+		// These don't run in AIR, but OpenFL has always run them
+		for (name in ["a&b.bat", "x y", "f (x86)\\x y.bat", "f (x86)\\x y"])
+		{
+			cases.push({arguments: ["/c", path + name], expected: "[] []"});
+			cases.push({arguments: ["/c", path + name, "1 2", "3"], expected: '["1 2"] [3]'});
+		}
+		#end
+		if (isWindows())
+		{
+			for (name in ["x y.bat", "a&b.bat", "f (x86)/x y.bat"])
+			{
+				var stream = new openfl.filesystem.FileStream();
+				stream.open(folder.resolvePath(name), openfl.filesystem.FileMode.WRITE);
+				stream.writeUTFBytes("@echo [%1] [%2]\r\n");
+				stream.close();
+			}
+		}
+		checkCommands(cases, async, function() folder.deleteDirectory(true));
+	}
+
+	#if !flash
+	// More than AIR runs, where the quotes of a command within the argument are lost
+	@:timeout(20000)
+	public function test_cmd_oneArgument_quotes(async:Async):Void
+	{
+		checkCommands([
+			{arguments: ["/c", 'echo "q" r'], expected: '"q" r'},
+			{arguments: ["/c", 'dir /b "C:\\Windows\\System32\\cmd.exe"'], expected: "cmd.exe"},
+			{arguments: ["/c", "echo a", "b c"], expected: 'a "b c"'}
+		], async);
+	}
+
+	// AIR runs a program b here. The names of files have such signs too
+	@:timeout(20000)
+	public function test_cmd_signsInAnArgument(async:Async):Void
+	{
+		checkCommand(["/c", "echo", "a&b", "c^d", "e|f\\"], '"a&b" "c^d" "e|f\\\\"', async);
+	}
+	#end
+
+	private function checkCommand(arguments:Array<String>, expected:String, async:Async, done:Void->Void = null):Void
+	{
+		checkCommands([{arguments: arguments, expected: expected}], async, done);
+	}
+
+	// What cmd.exe writes, with one space for each end of a line
+	private function checkCommands(cases:Array<{arguments:Array<String>, expected:String}>, async:Async, done:Void->Void = null, index:Int = 0):Void
+	{
+		if (!isWindows())
+		{
+			if (done != null) done();
+			Assert.pass();
+			async.done();
+			return;
+		}
+		var text = "";
+		var isStarted = start("cmd", "", async, cases[index].arguments, function(process:NativeProcess)
+		{
+			process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(_) text += process.standardOutput.readUTFBytes(process.standardOutput.bytesAvailable));
+			process.addEventListener(ProgressEvent.STANDARD_ERROR_DATA, function(_) text += process.standardError.readUTFBytes(process.standardError.bytesAvailable));
+		});
+		if (!isStarted) return;
+		waitForEnd(function()
+		{
+			Assert.equals(cases[index].expected, StringTools.trim(text.split("\r\n").join(" ")), cases[index].arguments + ": " + text);
+			if (index + 1 < cases.length)
+			{
+				checkCommands(cases, async, done, index + 1);
+				return;
+			}
+			if (done != null) done();
+			async.done();
+		});
+	}
+
 	@:timeout(20000)
 	public function test_exit(async:Async):Void
 	{
@@ -1002,12 +1130,17 @@ class NativeProcessTest extends Test
 
 	private function wait(async:Async, check:Void->Void):Void
 	{
-		#if flash
-		process.addEventListener(NativeProcessExitEvent.EXIT, function(_) haxe.Timer.delay(function()
+		waitForEnd(function()
 		{
 			check();
 			async.done();
-		}, 100));
+		});
+	}
+
+	private function waitForEnd(check:Void->Void):Void
+	{
+		#if flash
+		process.addEventListener(NativeProcessExitEvent.EXIT, function(_) haxe.Timer.delay(check, 100));
 		#else
 		// Without an application, there are no frames
 		for (i in 0...150)
@@ -1017,7 +1150,6 @@ class NativeProcessTest extends Test
 			Sys.sleep(0.1);
 		}
 		check();
-		async.done();
 		#end
 	}
 }

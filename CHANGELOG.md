@@ -115,6 +115,7 @@ Changelog
 - Fixed exception from `endian` and `bytesAvailable` on the streams of a `NativeProcess` that is not running, and data that has not been read being lost after `NativeProcessExitEvent.EXIT`.
 - Fixed `start()` on `NativeProcess` throwing text of the target instead of an `ArgumentError` when the working directory does not exist, or, on Windows, the program, and leaving the working directory of the application changed.
 - Fixed `exitCode` on `NativeProcessExitEvent` for a program that `exit()` ended. It is `NaN`, as documented. One that had ended by itself before keeps its own.
+- Fixed `NativeProcess` to run the commands of `cmd.exe` on Windows, such as `type` or `dir /b` after `/c`, which `cmd.exe` did not find.
 - Fixed `arguments` on `NativeProcessStartupInfo` being `null` instead of an empty `Vector`.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.

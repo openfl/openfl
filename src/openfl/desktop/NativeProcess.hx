@@ -25,6 +25,7 @@ import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils.IDataInput;
 import openfl.utils.IDataOutput;
+import sys.FileSystem;
 import sys.io.Process;
 import sys.thread.Lock;
 import sys.thread.Mutex;
@@ -236,6 +237,45 @@ class NativeProcess extends EventDispatcher
 		__process.kill();
 	}
 
+	/**
+		The line that comes after `cmd.exe /c`, or `null` for another program. Process puts each argument in quotes, and
+		cmd.exe finds none of its own commands, such as `type`, in quotes. A line without arguments is one that Process
+		gives to cmd.exe as it is.
+	**/
+	@:noCompletion private static function __getLineForInterpreter(program:String, arguments:Array<String>):String
+	{
+		if (Sys.systemName() != "Windows" || arguments.length < 2 || arguments[0].toLowerCase() != "/c") return null;
+		var interpreter = Sys.getEnv("COMSPEC");
+		if (interpreter == null || interpreter.toLowerCase() != program.split("/").join("\\").toLowerCase()) return null;
+		var line = [for (argument in arguments.slice(1)) __quoteForInterpreter(argument)];
+		// The first one can be a whole command, such as "dir /b", which has no quotes when it gets to run in AIR either
+		if (!__isProgram(arguments[1])) line[0] = arguments[1];
+		return line.join(" ");
+	}
+
+	@:noCompletion private static function __isProgram(path:String):Bool
+	{
+		// It may be there without its ending
+		var endings = Sys.getEnv("PATHEXT");
+		for (ending in [""].concat(endings != null ? endings.split(";") : []))
+		{
+			if (FileSystem.exists(path + ending) && !FileSystem.isDirectory(path + ending)) return true;
+		}
+		return false;
+	}
+
+	@:noCompletion private static function __quoteForInterpreter(argument:String):String
+	{
+		var result = ~/(\\*)"/g.replace(argument, "$1$1\\\"");
+		// AIR has quotes for the first two only. With a sign that joins commands in the middle, as in "a&b", it would run a
+		// program b. An argument that starts with one, such as "&&" or "2>nul", is meant for cmd.exe
+		if (argument == "" || ~/[ \t]/.match(argument) || ~/^(?![0-9]?[<>]|[&|]).*[&|<>^]/.match(argument))
+		{
+			result = '"' + ~/(\\+)$/.replace(result, "$1$1") + '"';
+		}
+		return result;
+	}
+
 	// What the system gives for a program that was ended is no code of the program's: -1 on Windows, which C++ may take
 	// for a number without a sign, and 128 and the number of the signal elsewhere. Neko throws an error there.
 	@:noCompletion private static function __isCodeOfKill(exitCode:Float):Bool
@@ -334,7 +374,8 @@ class NativeProcess extends EventDispatcher
 		var process:Process = null;
 		try
 		{
-			process = new Process(cmd, args, false);
+			var line = __getLineForInterpreter(cmd, args);
+			process = line != null ? new Process(line) : new Process(cmd, args, false);
 		}
 		catch (e:Dynamic) {}
 		if (cwdToRestore != null)
