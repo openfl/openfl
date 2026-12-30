@@ -99,8 +99,12 @@ class FileOperationsTest extends Test
 	{
 		create("a/b.txt", "abc");
 		var folder = directory.resolvePath("a");
-		throws(IOError, 2038, function() folder.copyTo(folder.resolvePath("c")));
-		throws(IOError, 2038, function() folder.moveTo(folder.resolvePath("c")));
+		// AIR 51.2 throws nothing here
+		if (!AirVersion.isAnother())
+		{
+			throws(IOError, 2038, function() folder.copyTo(folder.resolvePath("c")));
+			throws(IOError, 2038, function() folder.moveTo(folder.resolvePath("c")));
+		}
 		Assert.equals("abc", content(folder.resolvePath("b.txt")));
 
 		// a name that begins like it is another one
@@ -210,7 +214,8 @@ class FileOperationsTest extends Test
 		var stream = new FileStream();
 		stream.open(file, FileMode.READ);
 		throws(IOError, 3013, function() file.deleteFile());
-		throws(IOError, 2038, function() file.moveTo(directory.resolvePath("b.txt")));
+		// AIR 51.2 throws nothing here, but leaves the file where it is too
+		if (!AirVersion.isAnother()) throws(IOError, 2038, function() file.moveTo(directory.resolvePath("b.txt")));
 		Assert.isFalse(directory.resolvePath("b.txt").exists);
 		stream.close();
 		file.deleteFile();
