@@ -186,10 +186,11 @@ import openfl.display3D.Context3D;
 		}
 	}
 
-	// Flash takes any number for a Bool too, which not every target takes for one
+	// Flash takes any number for a Bool too, which not every target takes for one. It becomes 1, since OpenGL on a Mac takes
+	// a 2 for false.
 	@:noCompletion private function __toInt(value:Dynamic):Int
 	{
-		return value == true ? 1 : (value is Float) ? Std.int(value) : 0;
+		return value == true || ((value is Float) && Std.int(value) != 0) ? 1 : 0;
 	}
 
 	@:noCompletion private function __updateGL(context:Context3D, overrideValue:Array<T> = null):Void
