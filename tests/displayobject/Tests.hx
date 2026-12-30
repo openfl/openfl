@@ -19,6 +19,7 @@ class Tests
 		runner.addCase(new DisplayObjectRenderTest());
 		runner.addCase(new DisplayObjectProjectionTest());
 		#if !flash
+		runner.addCase(new DragTest());
 		runner.addCase(new DrawCommandTest());
 		#end
 		runner.addCase(new FocusEventTest());

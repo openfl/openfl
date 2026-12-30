@@ -328,7 +328,7 @@ class MouseTargetTest extends Test
 		stage.__children.push(root);
 		root.__update(false, true);
 
-		Assert.equals("under", stage.__getDropTarget(dragged, 10, 8, dragged).name);
+		Assert.equals("under", stage.__getDropTarget(dragged, 10, 8).name);
 		Assert.isTrue(dragged.visible);
 		Assert.isTrue(dragged.mouseEnabled);
 	}
