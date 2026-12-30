@@ -179,6 +179,7 @@ Changelog
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed `readUTFBytes()` and `readUTF()` on `ByteArray` for characters that were encoded as surrogates, like Flash.
 - Fixed cached bitmaps, `Tilemap`, and `Video` not being drawn after the context of the window is lost.
+- Fixed `colorTransform` of `Tile` and `TileContainer` being ignored when rendered with Cairo or canvas, and by `draw()` on `BitmapData`.
 - Fixed wrong shader when `draw()` on `BitmapData` is called while the stage is being rendered in hardware.
 - Fixed `Shader` losing its parameters and inputs, or still drawing with the old source, when `glFragmentSource` or `glVertexSource` is changed after it was used. Those that the new source has too, with the same type, keep their values.
 - Fixed `draw()` on `BitmapData` with a `Matrix` that scales blurring children with `filters` or `cacheAsBitmap`.

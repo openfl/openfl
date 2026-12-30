@@ -402,10 +402,6 @@ class Scenes
 				{
 					renderers: ["OpenGL", "WebGL"],
 					what: "The alpha of a tile's color transform is ignored"
-				},
-				{
-					renderers: ["Cairo", "canvas"],
-					what: "The color transforms of tiles are ignored"
 				}
 			]
 		},
