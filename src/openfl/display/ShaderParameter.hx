@@ -159,6 +159,9 @@ import openfl.display3D.Context3D;
 	@:noCompletion private var __isFloat:Bool;
 	@:noCompletion private var __isInt:Bool;
 	@:noCompletion private var __isUniform:Bool;
+	// A fill leaves a uniform alone that has no value, so that it keeps that of the last draw. A program from byte code
+	// needs 0 there.
+	@:noCompletion private var __isZeroWhenUnset:Bool;
 	@:noCompletion private var __length:Int;
 	@:noCompletion private var __uniformMatrix:Float32Array;
 	@:noCompletion private var __useArray:Bool;
@@ -428,7 +431,11 @@ import openfl.display3D.Context3D;
 
 		if (__isUniform)
 		{
-			if (length >= __length)
+			if (__isZeroWhenUnset && length < __length)
+			{
+				__updateGL(context, []);
+			}
+			else if (length >= __length)
 			{
 				switch (type)
 				{

@@ -126,8 +126,11 @@ class Shader
 {
 	/**
 		The raw shader bytecode for this Shader instance.
+
+		OpenFL does not read it, so this does nothing unless the project uses a
+		library that does.
 	**/
-	public var byteCode(null, default):ByteArray;
+	public var byteCode(null, set):ByteArray;
 
 	/**
 		Provides access to parameters, input images, and metadata for the
@@ -211,16 +214,24 @@ class Shader
 	**/
 	public var program:Program3D;
 
+	// OpenFL does not read byte code. A library that does registers here, and is asked for each that is set. It gives the
+	// shader its GLSL source and its data. No initial value, as that could be set after the library has registered.
+	@:noCompletion private static var __byteCodeLoader:Shader->ByteArray->Void;
+
 	@:noCompletion private var __alpha:ShaderParameter<Float>;
 	@:noCompletion private var __bitmap:ShaderInput<BitmapData>;
 	@:noCompletion private var __colorMultiplier:ShaderParameter<Float>;
 	@:noCompletion private var __colorOffset:ShaderParameter<Float>;
 	@:noCompletion private var __context:Context3D;
 	@:noCompletion private var __data:ShaderData;
+	// Set while a filter is drawn: where its picture starts in the texture, and how much of that belongs to the result
+	@:noCompletion private var __filterArea:ShaderParameter<Float>;
 	@:noCompletion private var __glFragmentSource:String;
 	@:noCompletion private var __glSourceDirty:Bool;
 	@:noCompletion private var __glVertexSource:String;
 	@:noCompletion private var __hasColorTransform:ShaderParameter<Bool>;
+	// Set while the result goes to numbers, which may be any, instead of colors
+	@:noCompletion private var __hasNumbers:ShaderParameter<Bool>;
 	@:noCompletion private var __inputBitmapData:Array<ShaderInput<BitmapData>>;
 	@:noCompletion private var __isGenerated:Bool;
 	@:noCompletion private var __matrix:ShaderParameter<Float>;
@@ -229,6 +240,8 @@ class Shader
 	@:noCompletion private var __paramFloat:Array<ShaderParameter<Float>>;
 	@:noCompletion private var __paramInt:Array<ShaderParameter<Int>>;
 	@:noCompletion private var __position:ShaderParameter<Float>;
+	// How many numbers the result of each pixel has
+	@:noCompletion private var __resultChannels:Int;
 	@:noCompletion private var __textureCoord:ShaderParameter<Float>;
 	@:noCompletion private var __texture:ShaderInput<BitmapData>;
 	@:noCompletion private var __textureSize:ShaderParameter<Float>;
@@ -260,12 +273,14 @@ class Shader
 	**/
 	public function new(code:ByteArray = null)
 	{
-		byteCode = code;
 		precisionHint = FULL;
 
 		__glSourceDirty = true;
 		__numPasses = 1;
+		__resultChannels = 4;
 		__data = new ShaderData(code);
+
+		if (code != null) byteCode = code;
 	}
 
 	@:noCompletion private function __clearUseArray():Void
@@ -723,6 +738,10 @@ class Shader
 						{
 							__hasColorTransform = parameter;
 						}
+						else if (name == "openfl_HasNumbers")
+						{
+							__hasNumbers = parameter;
+						}
 
 						__setGLData(name, parameter);
 
@@ -757,6 +776,7 @@ class Shader
 								case "openfl_Alpha": __alpha = parameter;
 								case "openfl_ColorMultiplier": __colorMultiplier = parameter;
 								case "openfl_ColorOffset": __colorOffset = parameter;
+								case "openfl_FilterArea": __filterArea = parameter;
 								case "openfl_Matrix": __matrix = parameter;
 								case "openfl_Position": __position = parameter;
 								case "openfl_TextureCoord": __textureCoord = parameter;
@@ -782,9 +802,12 @@ class Shader
 		__bitmap = null;
 		__colorMultiplier = null;
 		__colorOffset = null;
+		__filterArea = null;
 		__hasColorTransform = null;
+		__hasNumbers = null;
 		__matrix = null;
 		__position = null;
+		__resultChannels = 4;
 		__texture = null;
 		__textureCoord = null;
 		__textureSize = null;
@@ -1029,6 +1052,12 @@ class Shader
 	}
 
 	// Get & Set Methods
+	@:noCompletion private function set_byteCode(value:ByteArray):ByteArray
+	{
+		if (__byteCodeLoader != null) __byteCodeLoader(this, value);
+		return byteCode = value;
+	}
+
 	@:noCompletion private function get_data():ShaderData
 	{
 		if (__glSourceDirty || __data == null)

@@ -66,18 +66,21 @@ class Context3DShaderRunner
 		copy.__glFragmentSource = shader.__glFragmentSource;
 		copy.__glVertexSource = shader.__glVertexSource;
 		copy.__init();
+		copy.__resultChannels = shader.__resultChannels;
 
 		for (i in 0...shader.__inputBitmapData.length)
 		{
 			// An input may hold numbers instead of a BitmapData
 			var from:ShaderInput<Dynamic> = cast shader.__inputBitmapData[i];
 			var to:ShaderInput<Dynamic> = cast copy.__inputBitmapData[i];
+			to.channels = from.channels;
 			to.filter = from.filter;
 			to.height = from.height;
 			to.input = from.input;
 			to.mipFilter = from.mipFilter;
 			to.width = from.width;
 			to.wrap = from.wrap;
+			to.__sizeName = from.__sizeName;
 		}
 
 		for (i in 0...shader.__paramBool.length)
@@ -139,7 +142,7 @@ class Context3DShaderRunner
 				return new ArgumentError("Error #2166: The Shader input " + input.name + " lacks valid dimensions.", 2166);
 			}
 
-			if (length < input.width * input.height)
+			if (length < input.width * input.height * Math.max(1, input.channels))
 			{
 				return new ArgumentError("Error #2165: The Shader input " + input.name + " does not have enough data.", 2165);
 			}
@@ -235,8 +238,9 @@ class Context3DShaderRunner
 	{
 		#if lime
 		var size = input.width * input.height;
-		// The program does not say how many channels it reads, so the amount of data does
-		var channels = Std.int(Math.min(4, Std.int(getNumberCount(input.input) / size)));
+		// GLSL does not say how many channels it reads, so the amount of data does
+		var channels = input.channels > 0 ? input.channels : Std.int(getNumberCount(input.input) / size);
+		if (channels > 4) channels = 4;
 		var numbers = readNumbers(input.input, size * channels);
 		var data = new Float32Array(size * 4);
 
@@ -350,6 +354,7 @@ class Context3DShaderRunner
 			var texture = uploadNumbers(context, input);
 			numbers.push({input: input, value: input.input, texture: texture});
 			input.input = BitmapData.fromTexture(texture);
+			input.__hasNumbers = true;
 		}
 
 		shader.__context = context;
@@ -412,6 +417,7 @@ class Context3DShaderRunner
 		for (item in numbers)
 		{
 			item.input.input = item.value;
+			item.input.__hasNumbers = false;
 			item.texture.dispose();
 		}
 
