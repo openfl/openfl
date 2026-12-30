@@ -2,6 +2,7 @@ package openfl.display;
 
 #if !flash
 import openfl.accessibility.AccessibilityProperties;
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.Context3DBlendShader;
 import openfl.display._internal.Context3DShaderRunner;
 import openfl.display._internal.IBitmapDrawableType;
@@ -219,6 +220,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private static var __boundsObject:DisplayObject;
 	@:noCompletion private static var __boundsTarget:DisplayObject;
+	@:noCompletion private static var __boundsClipped:Bool = false;
+	@:noCompletion private static var __boundsOfVisible:Bool = false;
 	@:noCompletion private static var __broadcastEvents:Map<String, Array<DisplayObject>> = new Map();
 	// Whether any object was ever given a blendShader, so that programs without one look for none
 	@:noCompletion private static var __hasBlendShaders:Bool = false;
@@ -660,7 +663,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		@see [Setting an opaque background](https://books.openfl.org/openfl-developers-guide/display-programming/manipulating-display-objects/setting-an-opaque-background.html)
 	**/
-	public var opaqueBackground:Null<Int>;
+	public var opaqueBackground(get, set):Null<Int>;
 
 	/**
 		Indicates the DisplayObjectContainer object that contains this display
@@ -1027,6 +1030,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __cacheBitmapData:BitmapData;
 	@:noCompletion private var __cacheBitmapData2:BitmapData;
 	@:noCompletion private var __cacheBitmapData3:BitmapData;
+	@:noCompletion private var __cacheBitmapMask:CacheBitmapMask;
 	@:noCompletion private var __cacheBitmapMatrix:Matrix;
 	// The __renderTransform the cache bitmap was placed with
 	@:noCompletion private var __cacheBitmapPlace:Matrix;
@@ -1041,6 +1045,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __filters:Array<BitmapFilter>;
 	@:noCompletion private var __graphics:Graphics;
 	@:noCompletion private var __interactive:Bool;
+	@:noCompletion private var __isCacheBitmapForDraw:Bool;
 	@:noCompletion private var __isCacheBitmapRender:Bool;
 	@:noCompletion private var __isMask:Bool;
 	@:noCompletion private var __loaderInfo:LoaderInfo;
@@ -1048,6 +1053,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __maskTarget:DisplayObject;
 	@:noCompletion private var __metaData:Dynamic;
 	@:noCompletion private var __name:String;
+	@:noCompletion private var __opaqueBackground:Null<Int>;
 	@:noCompletion private var __objectTransform:Transform;
 	@:noCompletion private var __perspectiveProjection:PerspectiveProjection;
 	@:noCompletion private var __renderable:Bool;
@@ -1163,6 +1169,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			"name": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_name (); }"),
 				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_name (v); }")
+			},
+			"opaqueBackground": {
+				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_opaqueBackground (); }"),
+				set: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function (v) { return this.set_opaqueBackground (v); }")
 			},
 			"root": {
 				get: untyped #if haxe4 js.Syntax.code #else __js__ #end ("function () { return this.get_root (); }")
@@ -1428,8 +1438,30 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function getRect(targetCoordinateSpace:DisplayObject):Rectangle
 	{
-		// should not account for stroke widths, but is that possible?
-		return getBounds(targetCoordinateSpace);
+		// getBounds() may be a program's own, which can throw, or ask for the rect of something else
+		var withoutLines = Graphics.__withoutLines;
+		Graphics.__withoutLines = true;
+
+		try
+		{
+			var rect = getBounds(targetCoordinateSpace);
+			Graphics.__withoutLines = withoutLines;
+			return rect;
+		}
+		catch (e:Dynamic)
+		{
+			Graphics.__withoutLines = withoutLines;
+			#if cpp
+			cpp.Lib.rethrow(e);
+			#elseif neko
+			neko.Lib.rethrow(e);
+			#elseif js
+			js.Lib.rethrow();
+			#else
+			throw e;
+			#end
+			return null;
+		}
 	}
 
 	/**
@@ -1520,15 +1552,24 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function hitTestObject(obj:DisplayObject):Bool
 	{
-		if (obj != null && obj.parent != null && parent != null)
-		{
-			var currentBounds = getBounds(this);
-			var targetBounds = obj.getBounds(this);
+		if (obj == null) return false;
 
-			return currentBounds.intersects(targetBounds);
-		}
+		// Both boxes are the ones on the stage, and touch with their edges already
+		var bounds = Rectangle.__pool.get();
+		var otherBounds = Rectangle.__pool.get();
+		__getStageBounds(bounds);
+		obj.__getStageBounds(otherBounds);
 
-		return false;
+		var hitTest = (bounds.width != 0 || bounds.height != 0)
+			&& (otherBounds.width != 0 || otherBounds.height != 0)
+			&& bounds.left <= otherBounds.right
+			&& otherBounds.left <= bounds.right
+			&& bounds.top <= otherBounds.bottom
+			&& otherBounds.top <= bounds.bottom;
+
+		Rectangle.__pool.release(bounds);
+		Rectangle.__pool.release(otherBounds);
+		return hitTest;
 	}
 
 	/**
@@ -1549,14 +1590,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function hitTestPoint(x:Float, y:Float, shapeFlag:Bool = false):Bool
 	{
-		if (stage != null)
-		{
-			return __hitTest(x, y, shapeFlag, null, false, this);
-		}
-		else
-		{
-			return false;
-		}
+		return stage != null && __hitTestPoint(x, y, shapeFlag);
 	}
 
 	/**
@@ -1710,6 +1744,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__graphics.__cleanup();
 		}
 
+		CacheBitmapMask.remove(this);
+
 		if (__cacheBitmap != null)
 		{
 			__cacheBitmap.__cleanup();
@@ -1849,7 +1885,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function __getBounds(rect:Rectangle, matrix:Matrix):Void
 	{
 		if (__graphics != null
-			&& !__getBounds3D(rect, __graphics.__logicalBounds != null ? __graphics.__logicalBounds : __graphics.__bounds))
+			&& !__getBounds3D(rect, __graphics.__getLogicalBounds()))
 		{
 			__graphics.__getBounds(rect, matrix);
 		}
@@ -2017,26 +2053,20 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function __getFilterBounds(rect:Rectangle, matrix:Matrix):Void
 	{
 		__getRenderBounds(rect, matrix);
+		__addFilterReach(rect);
+	}
 
-		if (__filters != null)
+	// Each filter draws what the ones before it have made, so that they reach further together
+	@:noCompletion private function __addFilterReach(rect:Rectangle):Void
+	{
+		if (__filters == null) return;
+
+		for (filter in __filters)
 		{
-			var extension = Rectangle.__pool.get();
-
-			for (filter in __filters)
-			{
-				extension.__expand(-filter.__leftExtension,
-					-filter.__topExtension, filter.__leftExtension
-					+ filter.__rightExtension,
-					filter.__topExtension
-					+ filter.__bottomExtension);
-			}
-
-			rect.width += extension.width;
-			rect.height += extension.height;
-			rect.x += extension.x;
-			rect.y += extension.y;
-
-			Rectangle.__pool.release(extension);
+			rect.x -= filter.__leftExtension;
+			rect.y -= filter.__topExtension;
+			rect.width += filter.__leftExtension + filter.__rightExtension;
+			rect.height += filter.__topExtension + filter.__bottomExtension;
 		}
 	}
 
@@ -2155,14 +2185,52 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return local;
 	}
 
+	// The box on the stage, or for an object that is not on it, in the space around its topmost parent
+	@:noCompletion private function __getStageBounds(rect:Rectangle):Void
+	{
+		rect.setEmpty();
+		var matrix = Matrix.__pool.get();
+		matrix.copyFrom(__getRenderTransform());
+		if (__hasClippingScrollRect()) matrix.__translateTransformed(__scrollRect.x, __scrollRect.y);
+		__boundsObject = this;
+		__boundsTarget = stage;
+		__boundsClipped = true;
+		__getShownBounds(rect, matrix);
+		__boundsClipped = false;
+		__boundsObject = null;
+		__boundsTarget = null;
+		Matrix.__pool.release(matrix);
+	}
+
+	// For the hit tests: in place of the bounds of an object with a scrollRect, the box that the scrollRect shows.
+	// `matrix` leaves out how far this object is scrolled itself.
+	@:noCompletion private function __getShownBounds(rect:Rectangle, matrix:Matrix):Void
+	{
+		if (__boundsOfVisible && !visible) return;
+
+		if (!__boundsClipped || !__hasClippingScrollRect())
+		{
+			__getBounds(rect, matrix);
+			return;
+		}
+
+		if (__getBounds3D(rect, __scrollRect)) return;
+
+		var bounds = Rectangle.__pool.get();
+		bounds.setTo(0, 0, __scrollRect.width, __scrollRect.height);
+		bounds.__transform(bounds, matrix);
+		rect.__expand(bounds.x, bounds.y, bounds.width, bounds.height);
+		Rectangle.__pool.release(bounds);
+	}
+
 	@:noCompletion private function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool, hitObject:DisplayObject):Bool
 	{
 		if (__graphics != null)
 		{
-			if (!hitObject.__visible || __isMask) return false;
+			if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
 			if (mask != null && !mask.__hitTestMask(x, y)) return false;
 
-			if (__hitTestGraphics(x, y, shapeFlag, stack))
+			if (__hitTestGraphics(x, y, shapeFlag))
 			{
 				if (stack != null && !interactiveOnly)
 				{
@@ -2176,25 +2244,57 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		return false;
 	}
 
-	// For hitTestPoint() without the shape: whether the box of where an object drawn in 3D draws `local`,
-	// its own bounds, holds the Stage point (x, y), as in Flash
-	@:noCompletion private function __hitTestBounds3D(x:Float, y:Float, local:Rectangle):Bool
+	// Without the shape, this tests the one box around the object and all in it. Unlike Flash, it leaves out what is hidden.
+	@:noCompletion private function __hitTestPoint(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
-		if (local == null) return false;
+		if (!visible) return false;
 
-		var bounds = Rectangle.__pool.get();
-		var hit = __getDrawnBounds3D(local, bounds) && x >= bounds.x && x <= bounds.right && y >= bounds.y && y <= bounds.bottom;
-		Rectangle.__pool.release(bounds);
+		// Flash takes a point in whole twentieths of a pixel, cut off
+		x = (x < 0 ? Math.fceil(x * 20) : Math.ffloor(x * 20)) / 20;
+		y = (y < 0 ? Math.fceil(y * 20) : Math.ffloor(y * 20)) / 20;
+
+		var hit:Bool;
+
+		if (shapeFlag)
+		{
+			// Of the parents, a scrollRect counts, and neither a mask nor whether they are visible
+			var container = parent;
+
+			while (container != null)
+			{
+				if (container.__isClippedAt(x, y)) return false;
+				container = container.parent;
+			}
+
+			hit = __hitTest(x, y, true, null, false, this);
+		}
+		else
+		{
+			var bounds = Rectangle.__pool.get();
+			__boundsOfVisible = true;
+			__getStageBounds(bounds);
+			__boundsOfVisible = false;
+			hit = (bounds.width != 0 || bounds.height != 0)
+				&& x >= bounds.left
+				&& x <= bounds.right
+				&& y >= bounds.top
+				&& y <= bounds.bottom;
+			Rectangle.__pool.release(bounds);
+		}
+
 		return hit;
 	}
 
-	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn;
-	// there, a `stack` (from getObjectsUnderPoint()) lists only what is drawn at the point, as in Flash
-	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject> = null):Bool
+	@:noCompletion private inline function __isHiddenFromHitTest():Bool
+	{
+		return !visible;
+	}
+
+	// Tests the graphics, through the render transform, or on the plane where an object drawn in 3D is drawn
+	@:noCompletion private function __hitTestGraphics(x:Float, y:Float, shapeFlag:Bool):Bool
 	{
 		var transform = __getRenderTransform();
 		if (__renderTransform3D == null) return __graphics.__hitTest(x, y, shapeFlag, transform);
-		if (!shapeFlag && stack == null) return __hitTestBounds3D(x, y, __graphics.__bounds);
 
 		var point = __getHitPoint(x, y);
 		return point != null && __graphics.__hitTest(point.x, point.y, true, Matrix.__identity);
@@ -2239,6 +2339,16 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			renderParent.__renderDirty = true;
 			renderParent.__setParentRenderDirty();
 		}
+
+		if (__isMask) __setMaskTargetDirty();
+	}
+
+	// What an object shows changes with its mask, wherever the mask is
+	@:noCompletion private function __setMaskTargetDirty():Void
+	{
+		if (__maskTarget == null) return;
+		if (__maskTarget.__cacheBitmapMask != null) __maskTarget.__cacheBitmapMask.isDirty = true;
+		__maskTarget.__setParentRenderDirty();
 	}
 
 	#if (openfl_enable_experimental_update_queue && !dom)
@@ -2268,6 +2378,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		{
 			__renderDirty = true;
 			__setParentRenderDirty();
+		}
+		else if (__isMask)
+		{
+			__setMaskTargetDirty();
 		}
 		#if (openfl_enable_experimental_update_queue && !dom)
 		__setUpdateQueueFlag();
@@ -2376,10 +2490,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 					__worldVisibleChanged = (__worldVisible != worldVisible);
 					__worldVisible = worldVisible;
 				}
-				var worldAlpha = alpha * renderParent.__worldAlpha;
-				__worldAlphaChanged = (__worldAlpha != worldAlpha);
-				__worldAlpha = worldAlpha;
-
+				var worldAlpha = __getAlphaMultiplier() * renderParent.__worldAlpha;
 				if (__objectTransform != null)
 				{
 					__worldColorTransform.__copyFrom(__objectTransform.__colorTransform);
@@ -2389,6 +2500,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				{
 					__worldColorTransform.__copyFrom(renderParent.__worldColorTransform);
 				}
+				__updateWorldAlpha(worldAlpha);
 
 				if (__blendMode == null || __blendMode == NORMAL)
 				{
@@ -2420,15 +2532,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			}
 			else
 			{
-				__worldAlpha = alpha;
-
 				if (__supportDOM)
 				{
 					__worldVisibleChanged = (__worldVisible != __visible);
 					__worldVisible = __visible;
 				}
-				__worldAlphaChanged = (__worldAlpha != alpha);
-
 				if (__objectTransform != null)
 				{
 					__worldColorTransform.__copyFrom(__objectTransform.__colorTransform);
@@ -2437,6 +2545,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 				{
 					__worldColorTransform.__identity();
 				}
+				__updateWorldAlpha(__getAlphaMultiplier());
 
 				__worldBlendMode = __blendMode;
 				__worldShader = __shader;
@@ -3154,6 +3263,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			// the cache bitmap should not take ownership of the mask, so take
 			// advantage of the fact that clipping layers can be shared
 			__cacheBitmap.clippingLayer = value;
+			if (value != null) value.__maskTarget = this;
 		}
 
 		__mask = value;
@@ -3181,8 +3291,42 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		else if (value > 1.0) value = 1.0;
 		else if (value < 0.0) value = 0.0;
 
-		if (value != __alpha && !cacheAsBitmap) __setRenderDirty();
+		if (value != __alpha)
+		{
+			// the alpha of a cached mask is in the bitmap of the object that it masks
+			if (!cacheAsBitmap) __setRenderDirty();
+			else if (__isMask) __setMaskTargetDirty();
+		}
+
+		if (__objectTransform != null) __objectTransform.__colorTransform.alphaMultiplier = value;
 		return __alpha = value;
+	}
+
+	// The alpha stops at 0 and 1, but not the alpha multiplier of a color transform
+	@:noCompletion private function __getAlphaMultiplier():Float
+	{
+		var value = alpha;
+		if (__objectTransform != null)
+		{
+			var multiplier = __objectTransform.__colorTransform.alphaMultiplier;
+			if ((multiplier < 0 && value == 0) || (multiplier > 1 && value == 1)) return multiplier;
+		}
+		return value;
+	}
+
+	// Whether something of it may be seen: an alpha offset is added after the alpha
+	@:noCompletion private inline function __hasWorldAlpha():Bool
+	{
+		return __worldAlpha > 0 || __worldColorTransform.alphaOffset > 0;
+	}
+
+	@:noCompletion private function __updateWorldAlpha(value:Float):Void
+	{
+		// not nothing with an alpha offset, as the renderers divide by the alpha of a parent to go without it
+		if (value == 0 && __worldColorTransform.alphaOffset != 0) value = 0.000001;
+		__worldAlphaChanged = (__worldAlpha != value);
+		__worldAlpha = value;
+		__worldColorTransform.alphaMultiplier = value;
 	}
 
 	@:noCompletion private function get_blendMode():BlendMode
@@ -3355,16 +3499,25 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function set_mask(value:DisplayObject):DisplayObject
 	{
-		if (value == __mask)
+		// no object is its own mask
+		if (value == __mask || value == this)
 		{
-			return value;
+			return __mask;
 		}
 
-		if (value != null && value.__maskTarget != null)
+		if (value != null)
 		{
-			// a single mask cannot be applied to more than one display object,
-			// so if the new mask already has a target, remove the mask
-			value.__maskTarget.mask = null;
+			if (value.__maskTarget != null)
+			{
+				// a single mask cannot be applied to more than one display object,
+				// so if the new mask already has a target, remove the mask
+				value.__maskTarget.mask = null;
+			}
+
+			// a mask has no mask of its own, so the one that was set last is kept. The clipping layers of a
+			// timeline are apart from this.
+			if (value.__mask != null && !value.__hasClippingLayer) value.mask = null;
+			if (__maskTarget != null && !__maskTarget.__hasClippingLayer) __maskTarget.mask = null;
 		}
 
 		__setMask(value);
@@ -3426,6 +3579,19 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private function set_name(value:String):String
 	{
 		return __name = value;
+	}
+
+	@:noCompletion private function get_opaqueBackground():Null<Int>
+	{
+		return __opaqueBackground;
+	}
+
+	@:noCompletion private function set_opaqueBackground(value:Null<Int>):Null<Int>
+	{
+		// it has no alpha
+		if (value != null) value = value & 0xFFFFFF;
+		if (value != __opaqueBackground) __setRenderDirty();
+		return __opaqueBackground = value;
 	}
 
 	@:noCompletion private function get_root():DisplayObject

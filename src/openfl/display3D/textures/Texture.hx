@@ -370,14 +370,19 @@ import openfl.utils.ByteArray;
 		__context.__bindGLTexture2D(__textureID);
 
 		var hasTexture = false;
+		var usedFormat:Int = -1;
 
 		#if lime
+		var alphaTexture:Texture = null;
 		reader.readTextures(function(target, level, gpuFormat, width, height, blockLength, bytes:Bytes)
 		{
-			var format = alpha ? TextureBase.__compressedFormatsAlpha[gpuFormat] : TextureBase.__compressedFormats[gpuFormat];
-			if (format == 0) return;
+			// the file has each level in several formats: the first that the device has is taken for all of them
+			var formats = alpha ? TextureBase.__compressedFormatsAlpha : TextureBase.__compressedFormats;
+			if (!formats.exists(gpuFormat) || (hasTexture && gpuFormat != usedFormat)) return;
 
+			var format = formats[gpuFormat];
 			hasTexture = true;
+			usedFormat = gpuFormat;
 			__format = format;
 			__internalFormat = format;
 
@@ -389,17 +394,21 @@ import openfl.utils.ByteArray;
 					new UInt8Array(#if js @:privateAccess bytes.b.buffer #else bytes #end, 0, size));
 				__setLevelMemory(level, size);
 
-				var alphaTexture = new Texture(__context, __width, __height, Context3DTextureFormat.COMPRESSED, __optimizeForRenderToTexture,
-					__streamingLevels);
-				alphaTexture.__format = format;
-				alphaTexture.__internalFormat = format;
+				// one texture for the alpha of all levels
+				if (alphaTexture == null)
+				{
+					alphaTexture = new Texture(__context, __width, __height, Context3DTextureFormat.COMPRESSED, __optimizeForRenderToTexture,
+						__streamingLevels);
+					alphaTexture.__format = format;
+					alphaTexture.__internalFormat = format;
+				}
 
 				__context.__bindGLTexture2D(alphaTexture.__textureID);
 				gl.compressedTexImage2D(alphaTexture.__textureTarget, level, alphaTexture.__internalFormat, width, height, 0,
 					new UInt8Array(#if js @:privateAccess bytes.b.buffer #else bytes #end, size, size));
 				alphaTexture.__setLevelMemory(level, size);
 
-				__alphaTexture = alphaTexture;
+				__context.__bindGLTexture2D(__textureID);
 			}
 			else
 			{
@@ -408,6 +417,9 @@ import openfl.utils.ByteArray;
 				__setLevelMemory(level, blockLength);
 			}
 		});
+
+		if (__alphaTexture != null) __alphaTexture.dispose();
+		__alphaTexture = alphaTexture;
 
 		if (!hasTexture)
 		{

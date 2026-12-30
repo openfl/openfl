@@ -65,6 +65,77 @@ class DrawCommandBuffer
 		}
 	}
 
+	/**
+		Adds the shape of what another buffer draws, which is what a mask goes by: every fill is solid, and there
+		are no lines.
+	**/
+	public function appendShape(other:DrawCommandBuffer):Void
+	{
+		var data = new DrawCommandReader(other);
+
+		for (type in other.types)
+		{
+			switch (type)
+			{
+				case BEGIN_BITMAP_FILL, BEGIN_FILL, BEGIN_GRADIENT_FILL, BEGIN_SHADER_FILL:
+					data.skip(type);
+					beginFill(0, 1);
+				case CUBIC_CURVE_TO:
+					var c = data.readCubicCurveTo();
+					cubicCurveTo(c.controlX1, c.controlY1, c.controlX2, c.controlY2, c.anchorX, c.anchorY);
+				case CURVE_TO:
+					var c = data.readCurveTo();
+					curveTo(c.controlX, c.controlY, c.anchorX, c.anchorY);
+				case DRAW_CIRCLE:
+					var c = data.readDrawCircle();
+					drawCircle(c.x, c.y, c.radius);
+				case DRAW_ELLIPSE:
+					var c = data.readDrawEllipse();
+					drawEllipse(c.x, c.y, c.width, c.height);
+				case DRAW_GLYPHS:
+					var c = data.readDrawGlyphs();
+					drawGlyphs(c.drawing);
+				case DRAW_QUADS:
+					var c = data.readDrawQuads();
+					drawQuads(c.rects, c.indices, c.transforms);
+				case DRAW_RECT:
+					var c = data.readDrawRect();
+					drawRect(c.x, c.y, c.width, c.height);
+				case DRAW_ROUND_RECT:
+					var c = data.readDrawRoundRect();
+					drawRoundRect(c.x, c.y, c.width, c.height, c.ellipseWidth, c.ellipseHeight);
+				case DRAW_TRIANGLES:
+					var c = data.readDrawTriangles();
+					drawTriangles(c.vertices, c.indices, c.uvtData, c.culling);
+				case END_FILL:
+					data.skip(type);
+					endFill();
+				case LINE_TO:
+					var c = data.readLineTo();
+					lineTo(c.x, c.y);
+				case MOVE_TO:
+					var c = data.readMoveTo();
+					moveTo(c.x, c.y);
+				case MOVE_TO_INTERNAL:
+					var c = data.readMoveToInternal();
+					moveToInternal(c.moveX, c.moveY, c.fillX, c.fillY);
+				case OVERRIDE_MATRIX:
+					var c = data.readOverrideMatrix();
+					overrideMatrix(c.matrix);
+				case WINDING_EVEN_ODD:
+					data.skip(type);
+					windingEvenOdd();
+				case WINDING_NON_ZERO:
+					data.skip(type);
+					windingNonZero();
+				default:
+					data.skip(type);
+			}
+		}
+
+		data.destroy();
+	}
+
 	public function append(other:DrawCommandBuffer):DrawCommandBuffer
 	{
 		if (length == 0)
@@ -379,6 +450,33 @@ class DrawCommandBuffer
 		o.push(indices);
 		o.push(uvtData);
 		o.push(culling);
+	}
+	// The lines around the triangles that are drawn. They leave the pen where it was.
+	public function drawTriangleLines(vertices:Vector<Float>, indices:Vector<Int>, culling:TriangleCulling, penX:Float, penY:Float):Void
+	{
+		for (i in 0...Std.int(indices.length / 3))
+		{
+			var a = indices[i * 3] * 2;
+			var b = indices[i * 3 + 1] * 2;
+			var c = indices[i * 3 + 2] * 2;
+			if (a < 0 || b < 0 || c < 0 || a + 1 >= vertices.length || b + 1 >= vertices.length || c + 1 >= vertices.length) continue;
+
+			var x = vertices[a];
+			var y = vertices[a + 1];
+
+			if (culling != NONE)
+			{
+				var isPositive = (vertices[b] - x) * (vertices[c + 1] - y) - (vertices[b + 1] - y) * (vertices[c] - x) < 0;
+				if (isPositive != (culling == POSITIVE)) continue;
+			}
+
+			moveTo(x, y);
+			lineTo(vertices[b], vertices[b + 1]);
+			lineTo(vertices[c], vertices[c + 1]);
+			lineTo(x, y);
+		}
+
+		moveTo(penX, penY);
 	}
 
 	public function endFill():Void

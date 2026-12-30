@@ -238,10 +238,10 @@ class ColorTransform
 		blueMultiplier *= ct.blueMultiplier;
 		alphaMultiplier *= ct.alphaMultiplier;
 
-		redOffset += ct.redOffset;
-		greenOffset += ct.greenOffset;
-		blueOffset += ct.blueOffset;
-		alphaOffset += ct.alphaOffset;
+		redOffset = redOffset * ct.redMultiplier + ct.redOffset;
+		greenOffset = greenOffset * ct.greenMultiplier + ct.greenOffset;
+		blueOffset = blueOffset * ct.blueMultiplier + ct.blueOffset;
+		alphaOffset = alphaOffset * ct.alphaMultiplier + ct.alphaOffset;
 	}
 
 	@:noCompletion private function __identity():Void
@@ -256,16 +256,35 @@ class ColorTransform
 		alphaOffset = 0;
 	}
 
+	// Takes off what `ct` did, which leaves small errors
+	@:noCompletion private function __combineInverse(ct:ColorTransform):Void
+	{
+		inline function round(value:Float):Float return Math.fround(value * 100000) / 100000;
+		__combine(ct);
+		redMultiplier = round(redMultiplier);
+		greenMultiplier = round(greenMultiplier);
+		blueMultiplier = round(blueMultiplier);
+		redOffset = round(redOffset);
+		greenOffset = round(greenOffset);
+		blueOffset = round(blueOffset);
+		alphaOffset = round(alphaOffset);
+	}
+
 	@:noCompletion private function __invert():Void
 	{
 		redMultiplier = redMultiplier != 0 ? 1 / redMultiplier : 1;
 		greenMultiplier = greenMultiplier != 0 ? 1 / greenMultiplier : 1;
 		blueMultiplier = blueMultiplier != 0 ? 1 / blueMultiplier : 1;
 		alphaMultiplier = alphaMultiplier != 0 ? 1 / alphaMultiplier : 1;
-		redOffset = -redOffset;
-		greenOffset = -greenOffset;
-		blueOffset = -blueOffset;
-		alphaOffset = -alphaOffset;
+		redOffset *= -redMultiplier;
+		greenOffset *= -greenMultiplier;
+		blueOffset *= -blueMultiplier;
+		alphaOffset *= -alphaMultiplier;
+	}
+
+	@:noCompletion private function __isInvertible():Bool
+	{
+		return redMultiplier != 0 && greenMultiplier != 0 && blueMultiplier != 0;
 	}
 
 	@:noCompletion private function __equals(ct:ColorTransform, ignoreAlphaMultiplier:Bool):Bool

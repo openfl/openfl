@@ -35,6 +35,8 @@ class DOMShape
 			// Drawn in 3D, the content is rasterized in its own space and drawn as a plane
 			var in3D = shape.__renderTransform3D != null;
 			graphics.__renderIn3D = in3D;
+			// its canvas is the one on the page, which BitmapData.draw() may have left in other colors
+			GraphicsTint.clear(graphics);
 			CanvasGraphics.render(graphics, renderer.__canvasRenderer);
 			graphics.__renderIn3D = false;
 

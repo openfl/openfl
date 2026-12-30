@@ -11,7 +11,7 @@ class Context3DSimpleButton
 {
 	public static function renderDrawable(simpleButton:SimpleButton, renderer:OpenGLRenderer):Void
 	{
-		if (!simpleButton.__renderable || simpleButton.__worldAlpha <= 0 || simpleButton.__currentState == null) return;
+		if (!simpleButton.__renderable || !simpleButton.__hasWorldAlpha() || simpleButton.__currentState == null) return;
 
 		renderer.__updateCacheBitmap(simpleButton, false);
 

@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.CanvasBitmap;
 import openfl.display._internal.CanvasBitmapData;
 import openfl.display._internal.CanvasDisplayObject;
@@ -76,6 +77,12 @@ class CanvasRenderer extends DisplayObjectRenderer
 	@SuppressWarnings("checkstyle:Dynamic")
 	public function setTransform(transform:Matrix, context:#if lime Canvas2DRenderContext #else Dynamic #end = null):Void
 	{
+		__setTransform(transform, context, NEVER);
+	}
+
+	@SuppressWarnings("checkstyle:Dynamic")
+	@:noCompletion private function __setTransform(transform:Matrix, context:#if lime Canvas2DRenderContext #else Dynamic #end, pixelSnapping:PixelSnapping):Void
+	{
 		if (context == null)
 		{
 			context = this.context;
@@ -84,6 +91,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 		{
 			__tempMatrix.copyFrom(transform);
 			__tempMatrix.concat(__worldTransform);
+			__snapToPixels(__tempMatrix, pixelSnapping);
 			transform = __tempMatrix;
 		}
 
@@ -129,7 +137,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __popMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__popMask();
 		}
@@ -149,12 +157,22 @@ class CanvasRenderer extends DisplayObjectRenderer
 	{
 		context.save();
 
+		__clipToMask(mask);
+	}
+
+	@:noCompletion private function __clipToMask(mask:DisplayObject):Void
+	{
+		// A clipping layer in the range of another one is clipped by it as well
+		if (mask.__hasClippingLayer && mask.__mask != null) __clipToMask(mask.__mask);
+
 		setTransform(mask.__renderTransform, context);
 
 		context.beginPath();
 		__renderDrawableMask(mask);
 		context.closePath();
 
+		// The path stays where it is. Browsers do not clip at all while the scale is 0, and such a mask hides everything.
+		context.setTransform(1, 0, 0, 1, 0, 0);
 		context.clip();
 	}
 
@@ -175,9 +193,10 @@ class CanvasRenderer extends DisplayObjectRenderer
 			}
 		}
 
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__pushMask(object.__mask);
+			if (__stage != null) __setMaskClean(object.__mask);
 		}
 	}
 
