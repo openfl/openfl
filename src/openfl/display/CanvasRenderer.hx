@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.CanvasBitmap;
 import openfl.display._internal.CanvasBitmapData;
 import openfl.display._internal.CanvasDisplayObject;
@@ -10,6 +11,7 @@ import openfl.display._internal.CanvasTextField;
 import openfl.display._internal.CanvasTilemap;
 import openfl.display._internal.CanvasVideo;
 import openfl.display._internal.Plane3D;
+import openfl.display._internal.SoftwareBlendMode;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 #if lime
@@ -76,6 +78,12 @@ class CanvasRenderer extends DisplayObjectRenderer
 	@SuppressWarnings("checkstyle:Dynamic")
 	public function setTransform(transform:Matrix, context:#if lime Canvas2DRenderContext #else Dynamic #end = null):Void
 	{
+		__setTransform(transform, context, NEVER);
+	}
+
+	@SuppressWarnings("checkstyle:Dynamic")
+	@:noCompletion private function __setTransform(transform:Matrix, context:#if lime Canvas2DRenderContext #else Dynamic #end, pixelSnapping:PixelSnapping):Void
+	{
 		if (context == null)
 		{
 			context = this.context;
@@ -84,6 +92,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 		{
 			__tempMatrix.copyFrom(transform);
 			__tempMatrix.concat(__worldTransform);
+			__snapToPixels(__tempMatrix, pixelSnapping);
 			transform = __tempMatrix;
 		}
 
@@ -129,7 +138,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __popMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__popMask();
 		}
@@ -163,6 +172,8 @@ class CanvasRenderer extends DisplayObjectRenderer
 		__renderDrawableMask(mask);
 		context.closePath();
 
+		// The path stays where it is. Browsers do not clip at all while the scale is 0, and such a mask hides everything.
+		context.setTransform(1, 0, 0, 1, 0, 0);
 		context.clip();
 	}
 
@@ -183,7 +194,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 			}
 		}
 
-		if (!object.__isCacheBitmapRender && object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__pushMask(object.__mask);
 			if (__stage != null) __setMaskClean(object.__mask);
@@ -249,6 +260,16 @@ class CanvasRenderer extends DisplayObjectRenderer
 	{
 		if (object == null) return;
 
+		__renderWithBlendMode(object);
+	}
+
+	@:noCompletion private override function __renderBlended(displayObject:DisplayObject):Bool
+	{
+		return SoftwareBlendMode.render(displayObject, this);
+	}
+
+	@:noCompletion private override function __renderDrawableObject(object:IBitmapDrawable):Void
+	{
 		switch (object.__drawableType)
 		{
 			case BITMAP_DATA:
@@ -378,11 +399,15 @@ class CanvasRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __setBlendMode(value:BlendMode):Void
 	{
-		if (__overrideBlendMode != null) value = __overrideBlendMode;
+		if (value == null || value == NORMAL) value = __containerBlendMode;
+		if (value == null) value = NORMAL;
 		if (__blendMode == value) return;
 
 		__blendMode = value;
 		__setBlendModeContext(context, value);
+
+		// A tile, as objects are left out before. This draws nothing over what is opaque.
+		if (value == ERASE && __isOpaque()) context.globalCompositeOperation = "destination-over";
 	}
 
 	@SuppressWarnings("checkstyle:Dynamic")
@@ -393,30 +418,17 @@ class CanvasRenderer extends DisplayObjectRenderer
 			case ADD:
 				context.globalCompositeOperation = "lighter";
 
-			// case ALPHA:
-
-			// 	context.globalCompositeOperation = "";
-
 			case DARKEN:
 				context.globalCompositeOperation = "darken";
 
 			case DIFFERENCE:
 				context.globalCompositeOperation = "difference";
 
-			// case ERASE:
-
-			// context.globalCompositeOperation = "";
+			case ERASE:
+				context.globalCompositeOperation = "destination-out";
 
 			case HARDLIGHT:
 				context.globalCompositeOperation = "hard-light";
-
-			// case INVERT:
-
-			// context.globalCompositeOperation = "";
-
-			// case LAYER:
-
-			// 	context.globalCompositeOperation = "source-over";
 
 			case LIGHTEN:
 				context.globalCompositeOperation = "lighten";
@@ -430,14 +442,7 @@ class CanvasRenderer extends DisplayObjectRenderer
 			case SCREEN:
 				context.globalCompositeOperation = "screen";
 
-			// case SHADER:
-
-			// context.globalCompositeOperation = "";
-
-			// case SUBTRACT:
-
-			// context.globalCompositeOperation = "";
-
+			// Objects with ALPHA, INVERT or SUBTRACT are drawn by SoftwareBlendMode
 			default:
 				context.globalCompositeOperation = "source-over";
 		}

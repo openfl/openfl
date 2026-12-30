@@ -118,7 +118,7 @@ class CairoGraphics
 			#else
 			// no scale9Grid for masks
 			// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-			var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+			var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 			#end
 
 			if (bitmapStrokeMatrix != null || (hasScale9Grid && strokeScale9Bounds != null && bitmapStroke != null))
@@ -185,7 +185,8 @@ class CairoGraphics
 		{
 			// The path and the source keep the space they were set in
 			var matrix = cairo.matrix;
-			cairo.identityMatrix();
+			if (graphics.__strokePen == null) cairo.identityMatrix();
+			else cairo.matrix = graphics.__strokePen.__toMatrix3();
 			cairo.strokePreserve();
 			cairo.matrix = matrix;
 		}
@@ -210,7 +211,7 @@ class CairoGraphics
 		var wholeWidth = StrokeSnapping.getWholeWidth(width);
 		if (wholeWidth > 0) width = wholeWidth;
 
-		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001;
+		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001 || graphics.__strokePen != null;
 		cairo.lineWidth = strokeStretched ? width : width / scaleX;
 		return width;
 	}
@@ -283,7 +284,7 @@ class CairoGraphics
 				#else
 				// no scale9Grid for masks
 				// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 				#end
 				if (hasScale9Grid)
 				{
@@ -352,7 +353,7 @@ class CairoGraphics
 				#else
 				// no scale9Grid for masks
 				// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 				#end
 				if (hasScale9Grid)
 				{
@@ -824,7 +825,7 @@ class CairoGraphics
 			#else
 			// no scale9Grid for masks
 			// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-			var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+			var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 			#end
 			if (hasScale9Grid)
 			{
@@ -1129,7 +1130,7 @@ class CairoGraphics
 		#else
 		// no scale9Grid for masks
 		// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 		#end
 		if (!hasScale9Grid)
 		{
@@ -2266,7 +2267,7 @@ class CairoGraphics
 		var pixelRatio = renderer.__pixelRatio;
 		#end
 
-		graphics.__update(renderer.__worldTransform, pixelRatio);
+		graphics.__update(renderer.__worldTransform, pixelRatio, renderer.__inDraw);
 
 		if (!graphics.__softwareDirty || graphics.__managed)
 		{
@@ -2280,7 +2281,7 @@ class CairoGraphics
 		#else
 		// no scale9Grid for masks
 		// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 		#end
 		if (hasScale9Grid)
 		{

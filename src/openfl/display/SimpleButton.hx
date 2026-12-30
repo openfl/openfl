@@ -244,6 +244,26 @@ class SimpleButton extends InteractiveObject
 		Matrix.__pool.release(childWorldTransform);
 	}
 
+	@:noCompletion private override function __getFilterBounds(rect:Rectangle, matrix:Matrix):Void
+	{
+		__getRenderBounds(rect, matrix);
+
+		if (__scrollRect == null && __currentState != null)
+		{
+			var stateTransform = Matrix.__pool.get();
+			var stateRect = Rectangle.__pool.get();
+
+			DisplayObject.__calculateAbsoluteTransform(__currentState.__transform, matrix, stateTransform);
+			__currentState.__getFilterBounds(stateRect, stateTransform);
+			rect.__expand(stateRect.x, stateRect.y, stateRect.width, stateRect.height);
+
+			Rectangle.__pool.release(stateRect);
+			Matrix.__pool.release(stateTransform);
+		}
+
+		__addFilterReach(rect);
+	}
+
 	@:noCompletion private override function __getRenderBounds(rect:Rectangle, matrix:Matrix):Void
 	{
 		if (__scrollRect != null)

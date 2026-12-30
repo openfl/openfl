@@ -1041,6 +1041,23 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (source == null) return;
 
+		if (blendMode == null || blendMode == SHADER) blendMode = NORMAL;
+
+		if (blendMode != NORMAL)
+		{
+			DisplayObject.__hasBlendModes = true;
+
+			if (source.__drawableType == BITMAP_DATA)
+			{
+				// As in Flash, these do nothing with a BitmapData, but they do with a Bitmap of it
+				if (blendMode == ALPHA || blendMode == ERASE) return;
+
+				var bitmapData:BitmapData = cast source;
+				if (bitmapData == this) bitmapData = clone();
+				source = new Bitmap(bitmapData, null, smoothing);
+			}
+		}
+
 		var wasVisible = true;
 		var sourceAsDisplayObject:DisplayObject = null;
 		if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (source, DisplayObject))
@@ -1055,6 +1072,8 @@ class BitmapData implements IBitmapDrawable
 
 		source.__update(false, true);
 
+		// As in Flash only a BitmapData is drawn with `smoothing`, and a display object as it is on the stage
+		var allowSmoothing = smoothing || sourceAsDisplayObject != null;
 		var hardware = (!readable && Lib.current.stage.context3D != null);
 		var transform = Matrix.__pool.get();
 
@@ -1077,6 +1096,8 @@ class BitmapData implements IBitmapDrawable
 			// Its color transform and alpha, and those of its parents, do not apply either.
 			__setColorTransformToDraw(source, colorTransform);
 			__updateTransformsInOwnSpace(sourceAsDisplayObject);
+			// Nor does its blend mode
+			sourceAsDisplayObject.__worldBlendMode = blendMode;
 			transform.identity();
 		}
 		else
@@ -1122,10 +1143,11 @@ class BitmapData implements IBitmapDrawable
 			}
 
 			var renderer = new OpenGLRenderer(context3D, this);
-			renderer.__allowSmoothing = smoothing;
+			renderer.__allowSmoothing = allowSmoothing;
 			renderer.__pixelRatio = #if openfl_disable_hdpi 1 #else context3D.__stage.window.scale #end;
-			renderer.__overrideBlendMode = blendMode;
 			renderer.__cacheBitmapsAtDrawScale = true;
+			renderer.__drawnSource = source;
+			renderer.__inDraw = true;
 
 			renderer.__worldTransform = transform;
 
@@ -1162,9 +1184,10 @@ class BitmapData implements IBitmapDrawable
 			var renderer = new CairoRenderer(new Cairo(getSurface()));
 			#end
 
-			renderer.__allowSmoothing = smoothing;
-			renderer.__overrideBlendMode = blendMode;
+			renderer.__allowSmoothing = allowSmoothing;
 			renderer.__cacheBitmapsAtDrawScale = true;
+			renderer.__drawnSource = source;
+			renderer.__inDraw = true;
 
 			renderer.__worldTransform = transform;
 
@@ -1279,13 +1302,22 @@ class BitmapData implements IBitmapDrawable
 		var renderParent = displayObject.__renderParent != null ? displayObject.__renderParent : displayObject.parent;
 		if (displayObject.__isMask && renderParent == null) renderParent = displayObject.__maskTarget;
 		displayObject.__renderable = (displayObject.__visible && !displayObject.__isMask && (renderParent == null || !renderParent.__isMask));
+		__updateChildren(displayObject);
+	}
 
+	@:noCompletion private static function __updateChildren(displayObject:DisplayObject):Void
+	{
 		if (displayObject.__children != null)
 		{
 			for (child in displayObject.__children)
 			{
 				child.__update(false, true);
 			}
+		}
+		else if (displayObject.__drawableType == SIMPLE_BUTTON)
+		{
+			var state = (cast displayObject : SimpleButton).__currentState;
+			if (state != null) state.__update(false, true);
 		}
 	}
 

@@ -569,5 +569,67 @@ class DisplayObjectRenderTest extends Test
 		root.addChild(copy);
 		check("copied", [[110, 20, 0x000000], [120, 20, 0x000000], [130, 20, 0x000000]]);
 	}
+
+	@:access(openfl.display.Graphics)
+	public function test_shapeFarLargerThanTheStage()
+	{
+		var stage = Lib.current.stage;
+
+		if (stage == null || stage.context3D == null || stage.window == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		// the left half is red and the right half blue, and a curve above them has all of it drawn in software
+		var shape = new Shape();
+		var graphics = shape.graphics;
+		graphics.beginFill(0xFF0000);
+		graphics.moveTo(0, 0);
+		graphics.lineTo(5, 0);
+		graphics.lineTo(5, 10);
+		graphics.lineTo(0, 10);
+		graphics.beginFill(0x0000FF);
+		graphics.moveTo(5, 0);
+		graphics.curveTo(7.5, -5, 10, 0);
+		graphics.lineTo(10, 10);
+		graphics.lineTo(5, 10);
+		root.addChild(shape);
+
+		for (scale in [1, 20, 200, 2000, 1])
+		{
+			var red = 0xFF0000, blue = 0x0000FF;
+			shape.scaleX = shape.scaleY = scale;
+
+			for (offset in [0, 1, 17, 300, 0])
+			{
+				// moved along the edge between the two, which stays at 30
+				shape.x = 30 - 5 * scale;
+				shape.y = 30 - 5 * scale + Math.min(offset, 4 * scale);
+				check("scale " + scale + ", moved by " + offset, [[29, 30, red], [30, 30, blue]]);
+			}
+
+			shape.x = -30 * scale;
+			check("beside the stage at scale " + scale, [[29, 30, 0xFFFFFF]]);
+			shape.rotation = 90;
+			shape.x = 30 + 5 * scale;
+			shape.y = 30 - 5 * scale;
+			check("turned at scale " + scale, [[30, 29, red], [30, 30, blue]]);
+			shape.rotation = 0;
+			Assert.isTrue(shape.graphics.__width <= stage.stageWidth + 600 && shape.graphics.__height <= stage.stageHeight + 600,
+				shape.graphics.__width + " by " + shape.graphics.__height);
+		}
+
+		// a bitmap may be larger than the stage, so all of what is drawn into it counts
+		shape.scaleX = shape.scaleY = 200;
+		shape.x = 30 - 1000;
+		shape.y = 30 - 1000;
+		check("before draw()", [[29, 30, 0xFF0000], [30, 30, 0x0000FF]]);
+		var bitmapData = new BitmapData(2000, 20, false, 0xFFFFFF);
+		bitmapData.draw(shape, new Matrix(200, 0, 0, 200, 0, -1000));
+		Assert.equals(0xFF0000, bitmapData.getPixel(5, 10));
+		Assert.equals(0x0000FF, bitmapData.getPixel(1990, 10));
+		check("after draw()", [[29, 30, 0xFF0000], [30, 30, 0x0000FF]]);
+	}
 	#end
 }
