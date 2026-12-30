@@ -596,7 +596,7 @@ class NativeApplication extends EventDispatcher
 			&& LimeApplication.current != null
 			&& (hasEventListener(Event.USER_IDLE) || hasEventListener(Event.USER_PRESENT)))
 		{
-			__watchingUserSince = Lib.getTimer();
+			__watchingUserSince = openfl.Lib.getTimer();
 			LimeApplication.current.onUpdate.add(application_onUpdate);
 		}
 		#end
@@ -606,7 +606,7 @@ class NativeApplication extends EventDispatcher
 	// Event Handlers
 	@:noCompletion private function application_onUpdate(deltaTime:Int):Void
 	{
-		__updateUser(System.userIdleTime, Lib.getTimer());
+		__updateUser(System.userIdleTime, openfl.Lib.getTimer());
 	}
 
 	@:noCompletion private function network_onChange():Void
