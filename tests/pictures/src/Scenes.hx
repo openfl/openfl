@@ -312,13 +312,7 @@ class Scenes
 			name: "scroll-rect-filters",
 			create: function() return new ScrollRectFilters(),
 			share: 0,
-			patch: 0,
-			faults: [
-				{
-					renderers: ["OpenGL", "WebGL"],
-					what: "A filter gets all of an object, and not only what its scrollRect leaves"
-				}
-			]
+			patch: 0
 		},
 		{
 			// Single pixels at edges, whose color is rounded in another way

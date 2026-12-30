@@ -232,6 +232,7 @@ Changelog
 - Fixed `seek()` and `appendBytesAction()` on `NetStream` being undone when `onSeekPoint` calls them. Calls of `appendBytes()` from there are ignored, as in Flash.
 - Fixed `appendBytes()` on `NetStream` writing its files to `/tmp` on Linux, where other users can read them, and on Android, where there may be no such folder. Files of an application that crashed are deleted a day later.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
+- Fixed `filters` on an object with a `scrollRect` being made from all of the object, instead of what the `scrollRect` shows, when rendered in hardware.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.
 - Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.

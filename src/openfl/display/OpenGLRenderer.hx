@@ -969,13 +969,9 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 			// __upscaled = (__worldTransform.a != 1 || __worldTransform.d != 1);
 
-			// The bitmap of an object is no larger than its scrollRect
-			var cacheScrollRect = object.__scrollRect;
-			if (object.__drawableType != BITMAP_DATA && (cast object : DisplayObject).__isCacheBitmapRender) object.__scrollRect = null;
-
+			// An object drawn into its own bitmap is clipped by its scrollRect there too: the bitmap is larger than that by
+			// the reach of the filters, which see only what the scrollRect leaves
 			__renderDrawable(object);
-
-			object.__scrollRect = cacheScrollRect;
 		}
 
 		__context3D.present();
