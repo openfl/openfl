@@ -197,6 +197,8 @@ class StyleSheetTest extends Test
 		Assert.isNull(transform("textIndent", "-5px").blockIndent);
 	}
 
+	#if (!flash || haxe4)
+	// AIR refuses the class that Haxe 3 makes for this: the argument of its transform() has another type than Flash's
 	public function test_transform_isOverridden()
 	{
 		var styleSheet = new CustomStyleSheet();
@@ -206,8 +208,10 @@ class StyleSheetTest extends Test
 		textField.htmlText = "<p>a</p>";
 		Assert.equals(20, textField.getTextFormat().size);
 	}
+	#end
 }
 
+#if (!flash || haxe4)
 private class CustomStyleSheet extends StyleSheet
 {
 	public function new()
@@ -215,10 +219,11 @@ private class CustomStyleSheet extends StyleSheet
 		super();
 	}
 
-	public override function transform(formatObject:#if (flash && !haxe4) Dynamic #else Object #end):TextFormat
+	public override function transform(formatObject:Object):TextFormat
 	{
 		var format = super.transform(formatObject);
 		if (format != null) format.size = Std.parseInt(Reflect.field(formatObject, "size"));
 		return format;
 	}
 }
+#end
