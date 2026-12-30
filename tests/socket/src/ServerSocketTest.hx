@@ -91,9 +91,10 @@ class ServerSocketTest extends Test
 		Assert.equals(port, errorOf(function() new ServerSocket().bind(65536)));
 
 		// Linux takes the next free port for it
-		#if !linux
-		Assert.equals(invalid, errorOf(function() new ServerSocket().listen()));
+		#if sys
+		if (Sys.systemName() != "Linux")
 		#end
+		Assert.equals(invalid, errorOf(function() new ServerSocket().listen()));
 
 		serverSocket = new ServerSocket();
 		serverSocket.bind(0, "127.0.0.1");
