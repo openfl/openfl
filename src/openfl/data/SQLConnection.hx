@@ -17,7 +17,6 @@ import openfl.events.EventType;
 import openfl.events.SQLErrorEvent;
 import openfl.events.SQLEvent;
 import openfl.events.SQLUpdateEvent;
-import openfl.events.UncaughtErrorEvent;
 import openfl.net.Responder;
 import openfl.utils.ByteArray;
 import openfl.utils.Object;
@@ -99,6 +98,7 @@ import sys.FileSystem;
 #end
 @:access(openfl.data.SQLStatement)
 @:access(openfl.display.DisplayObject)
+@:access(openfl.display.LoaderInfo)
 @:access(openfl.net.Responder)
 class SQLConnection extends EventDispatcher
 {
@@ -799,10 +799,8 @@ class SQLConnection extends EventDispatcher
 			return;
 		}
 		// An error with no listener is an uncaught one, as in AIR
-		var uncaught = new UncaughtErrorEvent(UncaughtErrorEvent.UNCAUGHT_ERROR, true, true, event);
 		var loaderInfo = Lib.current.__loaderInfo;
-		if (loaderInfo != null) loaderInfo.uncaughtErrorEvents.dispatchEvent(uncaught);
-		if (!uncaught.isDefaultPrevented()) Log.warn(event.toString());
+		if (loaderInfo == null || !loaderInfo.__dispatchUncaughtError(event)) Log.warn(event.toString());
 	}
 
 	@:noCompletion private function __finish(task:SQLTask):Void

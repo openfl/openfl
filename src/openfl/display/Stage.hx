@@ -33,7 +33,6 @@ import openfl.events.StageVideoAvailabilityEvent;
 import openfl.events.TextEvent;
 import openfl.events.TouchEvent;
 import openfl.events.TransformGestureEvent;
-import openfl.events.UncaughtErrorEvent;
 import openfl.events.UncaughtErrorEvents;
 import openfl.events.VsyncStateChangeAvailabilityEvent;
 import openfl.geom.Matrix;
@@ -1971,11 +1970,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@SuppressWarnings("checkstyle:Dynamic")
 	@:noCompletion private function __handleError(e:Dynamic):Void
 	{
-		var event = new UncaughtErrorEvent(UncaughtErrorEvent.UNCAUGHT_ERROR, true, true, e);
-
-		Lib.current.__loaderInfo.uncaughtErrorEvents.dispatchEvent(event);
-
-		if (!event.__preventDefault)
+		if (!Lib.current.__loaderInfo.__dispatchUncaughtError(e))
 		{
 			Log.println(CallStack.toString(CallStack.exceptionStack()));
 			Log.println(Std.string(e));
