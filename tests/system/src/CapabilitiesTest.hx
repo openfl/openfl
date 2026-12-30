@@ -128,7 +128,12 @@ class CapabilitiesTest extends Test
 			values.set(pair.substr(0, index), pair.substr(index + 1));
 		}
 
-		Assert.equals("A,SA,SV,EV,MP3,AE,VE,ACC,PR,SP,SB,DEB,V,M,R,COL,AR,OS,ARCH,L,IME,PR32,PR64,CAS,LS,PT,AVD,LFD,WD,TLS,ML,DP", names.join(","));
+		var expected = "A,SA,SV,EV,MP3,AE,VE,ACC,PR,SP,SB,DEB,V,M,R,COL,AR,OS,ARCH,L,IME,PR32,PR64,CAS,LS,PT,AVD,LFD,WD,TLS,ML,DP";
+		#if air
+		// AIR leaves it out on a Mac
+		if (Capabilities.os.indexOf("Mac") == 0) expected = StringTools.replace(expected, "IME,", "");
+		#end
+		Assert.equals(expected, names.join(","));
 		Assert.equals(Capabilities.hasAudio ? "t" : "f", values.get("A"));
 		Assert.equals(Capabilities.isDebugger ? "t" : "f", values.get("DEB"));
 		Assert.equals(Capabilities.localFileReadDisable ? "t" : "f", values.get("LFD"));
