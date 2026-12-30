@@ -1979,6 +1979,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		MouseEvent.__controlKey = modifier.ctrlKey;
 		MouseEvent.__ctrlKey = __macKeyboard ? (modifier.ctrlKey || modifier.metaKey) : modifier.ctrlKey;
 		MouseEvent.__shiftKey = modifier.shiftKey;
+		Keyboard.capsLock = modifier.capsLock;
+		Keyboard.numLock = modifier.numLock;
 
 		var stack = new Array<DisplayObject>();
 
