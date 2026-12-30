@@ -1387,10 +1387,15 @@ class InteractiveObject extends DisplayObject
 
 	@:noCompletion private function __tabTest(stack:Array<InteractiveObject>):Void
 	{
-		if (tabEnabled)
+		if (__isInTabOrder())
 		{
 			stack.push(this);
 		}
+	}
+
+	@:noCompletion private function __isInTabOrder():Bool
+	{
+		return tabEnabled;
 	}
 
 	// Get & Set Methods

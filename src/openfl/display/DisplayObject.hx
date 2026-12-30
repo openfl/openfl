@@ -4060,8 +4060,25 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 	@:noCompletion private function set_visible(value:Bool):Bool
 	{
-		if (value != __visible) __setRenderDirty();
-		return __visible = value;
+		if (value == __visible) return value;
+
+		__visible = value;
+		__setRenderDirty();
+
+		if (!value && stage != null && stage.focus != null)
+		{
+			// Flash takes the focus from what is hidden, and from all in it
+			var object:DisplayObject = stage.focus;
+
+			while (object != null && object != this)
+			{
+				object = object.parent;
+			}
+
+			if (object == this) stage.focus = null;
+		}
+
+		return value;
 	}
 
 	@:keep @:noCompletion private function get_width():Float

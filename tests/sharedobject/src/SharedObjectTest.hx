@@ -33,15 +33,25 @@ class SharedObjectTest extends Test
 	}
 
 	#if (!flash && sys)
+	private var folder:openfl.filesystem.File;
+
+	/**
+		Every test has a new folder for its files, so that none of them is
+		among the data of a user, or left by a run that was stopped.
+	**/
 	@:access(openfl.net.SharedObject)
+	@:access(lime.system.System)
 	public function setup()
 	{
-		// a run that was stopped may have left a file that cannot be read
 		SharedObject.__sharedObjects = null;
-		for (name in ["encoding", "flush-amf", "gone", "nm/sub", "so3", "so4", "test"])
-		{
-			if (FileSystem.exists(pathOf(name))) FileSystem.deleteFile(pathOf(name));
-		}
+		folder = openfl.filesystem.File.createTempDirectory();
+		folder.createDirectory();
+		lime.system.System.__applicationStorageDirectory = folder.nativePath + "/";
+	}
+
+	public function teardown()
+	{
+		folder.deleteDirectory(true);
 	}
 	#end
 
@@ -326,6 +336,228 @@ class SharedObjectTest extends Test
 		File.saveBytes(pathOf("so3"), bytesOf("00"));
 		Assert.equals(0, Reflect.fields(reopen("so3").data).length);
 		reopen("so3").clear();
+	}
+
+	private static var UNREADABLE:Array<String> = [
+		// an object of a class that is not there any more, a file that was cut off, and one with a letter that is wrong
+		Bytes.ofString("oy4:herocy4:Heroy4:namey3:Joegg").toHex(), Bytes.ofString("oy1:ai1").toHex(), Bytes.ofString("oy1:a?1g").toHex(),
+		// no shared object
+		Bytes.ofString("n").toHex(), Bytes.ofString("i5").toHex(), Bytes.ofString("hello").toHex(),
+		// in AMF: cut off, of another name, and with nothing but zeros
+		"00bf000000175443534f0004000000000003736f330000000303610401", "00bf000000185443534f0004000000000003736f34000000030361040100", "0000000000000000", "00"
+	];
+
+	private function __getNames():String
+	{
+		var names = FileSystem.readDirectory(folder.nativePath);
+		names.sort(Reflect.compare);
+		return names.join(" ");
+	}
+
+	@:access(openfl.net.SharedObject)
+	public function test_unreadable_file_stays()
+	{
+		for (hex in UNREADABLE)
+		{
+			File.saveBytes(pathOf("so3"), bytesOf(hex));
+			var sharedObject = reopen("so3");
+			Assert.notNull(sharedObject.data);
+			Assert.equals(0, Reflect.fields(sharedObject.data).length);
+			Assert.equals(0, (sharedObject.size : Int));
+			// neither the program nor its end takes the file away
+			Assert.isTrue(sharedObject.flush() == FLUSHED);
+			SharedObject.application_onExit(0);
+			Assert.equals("so3.sol", __getNames());
+			Assert.equals(hex, toHex(File.getBytes(pathOf("so3"))));
+			// but who asks for it does
+			sharedObject.clear();
+			Assert.equals("", __getNames());
+			Assert.isTrue(sharedObject.flush() == FLUSHED);
+			Assert.equals("", __getNames());
+		}
+	}
+
+	public function test_unreadable_file_is_kept_when_another_is_written()
+	{
+		for (encoding in [ObjectEncoding.HXSF, ObjectEncoding.AMF3])
+		{
+			for (i in 0...UNREADABLE.length)
+			{
+				File.saveBytes(pathOf("so3"), bytesOf(UNREADABLE[i]));
+				var sharedObject = reopen("so3");
+				sharedObject.objectEncoding = encoding;
+				sharedObject.data.a = i;
+				Assert.isTrue(sharedObject.flush() == FLUSHED);
+				Assert.equals("so3.sol so3.sol.unreadable", __getNames());
+				Assert.equals(UNREADABLE[i], toHex(File.getBytes(pathOf("so3") + ".unreadable")));
+				Assert.equals(i, reopen("so3").data.a);
+
+				// only the first time, and the file is like any other from then on
+				sharedObject = reopen("so3");
+				sharedObject.data.a = "b";
+				Assert.isTrue(sharedObject.flush() == FLUSHED);
+				Assert.equals("so3.sol so3.sol.unreadable", __getNames());
+				Reflect.deleteField(sharedObject.data, "a");
+				Assert.isTrue(sharedObject.flush() == FLUSHED);
+				Assert.equals("so3.sol.unreadable", __getNames());
+				FileSystem.deleteFile(pathOf("so3") + ".unreadable");
+			}
+		}
+	}
+
+	public function test_unreadable_files_do_not_replace_each_other()
+	{
+		for (i in 0...3)
+		{
+			File.saveBytes(pathOf("so3"), bytesOf(UNREADABLE[i]));
+			var sharedObject = reopen("so3");
+			sharedObject.data.a = 1;
+			Assert.isTrue(sharedObject.flush() == FLUSHED);
+		}
+		Assert.equals("so3.sol so3.sol.unreadable so3.sol.unreadable2 so3.sol.unreadable3", __getNames());
+		for (i in 0...3)
+		{
+			Assert.equals(UNREADABLE[i], toHex(File.getBytes(pathOf("so3") + ".unreadable" + (i == 0 ? "" : Std.string(i + 1)))));
+		}
+	}
+
+	public function test_readable_file_without_data_is_deleted()
+	{
+		File.saveBytes(pathOf("so3"), Bytes.ofString("og"));
+		Assert.isTrue(reopen("so3").flush() == FLUSHED);
+		Assert.equals("", __getNames());
+	}
+
+	/**
+		What another program is writing is empty at first. There is nothing in
+		it to keep, but it is not for this one to delete.
+	**/
+	public function test_empty_file_stays()
+	{
+		File.saveBytes(pathOf("so3"), Bytes.alloc(0));
+		var sharedObject = reopen("so3");
+		Assert.isTrue(sharedObject.flush() == FLUSHED);
+		Assert.equals("so3.sol", __getNames());
+		sharedObject.data.a = 1;
+		Assert.isTrue(sharedObject.flush() == FLUSHED);
+		Assert.equals("so3.sol", __getNames());
+		Assert.equals(1, reopen("so3").data.a);
+	}
+
+	private function __put(name:String, bytes:Bytes):Void
+	{
+		var path = folder.nativePath + "/" + name;
+		if (FileSystem.exists(path)) FileSystem.deleteFile(path);
+		if (bytes != null) File.saveBytes(path, bytes);
+	}
+
+	/**
+		What a program that was stopped while it saved leaves on the disk: the
+		data from before, or the new data, but never none.
+	**/
+	public function test_flush_that_was_stopped()
+	{
+		for (encoding in [ObjectEncoding.HXSF, ObjectEncoding.AMF3])
+		{
+			var files:Array<Bytes> = [];
+			for (value in ["old", "new"])
+			{
+				var sharedObject = reopen("so3");
+				sharedObject.objectEncoding = encoding;
+				sharedObject.data.a = value;
+				sharedObject.flush();
+				Assert.equals("so3.sol", __getNames());
+				files.push(File.getBytes(pathOf("so3")));
+			}
+			var before = files[0];
+			var after = files[1];
+			for (length in [0, 1, after.length >> 1, after.length - 1])
+			{
+				var cut = after.sub(0, length);
+				var states:Array<Array<Dynamic>> = [
+					// file, its copy, and what is read
+					[before, cut, "old"], [before, after, "old"], [cut, after, "new"], [null, after, "new"], [after, after, "new"], [after, null, "new"],
+					[null, cut, null]
+				];
+				for (state in states)
+				{
+					for (action in ["flush", "change", "delete", "clear"])
+					{
+						__put("so3.sol", state[0]);
+						__put("so3.sol.saving", state[1]);
+						var sharedObject = reopen("so3");
+						Assert.equals(state[2], sharedObject.data.a);
+						var expected:Dynamic = state[2];
+						switch (action)
+						{
+							case "change":
+								sharedObject.data.a = expected = "newer";
+							case "delete":
+								Reflect.deleteField(sharedObject.data, "a");
+								expected = null;
+							case "clear":
+								sharedObject.clear();
+								expected = null;
+							default:
+						}
+						Assert.isTrue(sharedObject.flush() == FLUSHED);
+						Assert.equals(expected == null ? "" : "so3.sol", __getNames());
+						Assert.equals(expected, reopen("so3").data.a);
+					}
+				}
+			}
+		}
+	}
+
+	public function test_flush_that_fails()
+	{
+		var sharedObject = reopen("so3");
+		sharedObject.data.a = "old";
+		sharedObject.flush();
+		// no new file can be made, as on a disk that is full
+		FileSystem.createDirectory(pathOf("so3") + ".saving");
+		sharedObject.data.a = "new";
+		Assert.isTrue(sharedObject.flush() == PENDING);
+		Assert.equals("old", reopen("so3").data.a);
+
+		// it works again as soon as one can
+		FileSystem.deleteDirectory(pathOf("so3") + ".saving");
+		Assert.isTrue(sharedObject.flush() == FLUSHED);
+		Assert.equals("so3.sol", __getNames());
+		Assert.equals("new", reopen("so3").data.a);
+
+		// the file itself cannot be written, but its copy can
+		FileSystem.deleteFile(pathOf("so3"));
+		FileSystem.createDirectory(pathOf("so3"));
+		sharedObject.data.a = "newer";
+		Assert.isTrue(sharedObject.flush() == PENDING);
+		Assert.equals("newer", reopen("so3").data.a);
+		FileSystem.deleteDirectory(pathOf("so3"));
+		Assert.isTrue(sharedObject.flush() == FLUSHED);
+		Assert.equals("so3.sol", __getNames());
+		Assert.equals("newer", reopen("so3").data.a);
+	}
+
+	@:access(openfl.net.SharedObject)
+	public function test_exit_saves_the_others()
+	{
+		var names = ["so1", "so2", "so3", "so4", "so5"];
+		for (bad in names)
+		{
+			SharedObject.__sharedObjects = null;
+			for (name in names)
+			{
+				SharedObject.getLocal(name).data.a = 1;
+			}
+			// what Haxe's format cannot hold
+			SharedObject.getLocal(bad).data.f = function() {};
+			Assert.raises(function() SharedObject.application_onExit(0));
+			for (name in names)
+			{
+				Assert.equals(name != bad, FileSystem.exists(pathOf(name)));
+				if (name != bad) FileSystem.deleteFile(pathOf(name));
+			}
+		}
 	}
 	#end
 

@@ -101,7 +101,7 @@ class FullScreenEvent extends ActivityEvent
 
 	public override function toString():String
 	{
-		return __formatToString("FullscreenEvent", ["type", "bubbles", "cancelable", "fullscreen", "interactive"]);
+		return __formatToString("FullScreenEvent", ["type", "bubbles", "cancelable", "eventPhase", "fullScreen", "interactive"]);
 	}
 
 	@:noCompletion private override function __init():Void

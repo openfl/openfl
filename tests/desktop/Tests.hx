@@ -26,6 +26,9 @@ class Tests
 		#if (air || (haxe4 && !flash && sys))
 		runner.addCase(new NativeProcessTest());
 		#end
+		#if (!flash && sys && lime)
+		runner.addCase(new NativeWindowCloseTest());
+		#end
 		runner.addCase(new PrintJobTest());
 		#if (sys || air)
 		runner.addCase(new RemoteNotifierTest());

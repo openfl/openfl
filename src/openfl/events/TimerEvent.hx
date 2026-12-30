@@ -76,7 +76,7 @@ class TimerEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("TimerEvent", ["type", "bubbles", "cancelable"]);
+		return __formatToString("TimerEvent", ["type", "bubbles", "cancelable", "eventPhase"]);
 	}
 
 	/**

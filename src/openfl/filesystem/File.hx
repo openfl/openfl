@@ -1,6 +1,8 @@
 package openfl.filesystem;
 
 #if (!flash && sys && (!flash_doc_gen || air_doc_gen))
+import haxe.io.Bytes;
+import haxe.io.Eof;
 import haxe.io.Path;
 import lime.system.System;
 import openfl.desktop.Icon;
@@ -8,6 +10,7 @@ import openfl.errors.IllegalOperationError;
 import openfl.errors.ArgumentError;
 import openfl.errors.Error;
 import openfl.errors.IOError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.net.FileFilter;
@@ -530,18 +533,12 @@ class File extends FileReference
 		HaxeFile.saveContent(path, text);
 	}
 
-	@:noCompletion private static var __driveLetters:Array<String> =
-		#if windows
-		[
-			"A:\\", "B:\\", "C:\\", "D:\\", "E:\\", "F:\\", "G:\\", "H:\\", "I:\\", "J:\\", "K:\\", "L:\\", "M:\\", "N:\\", "O:\\", "P:\\", "Q:\\", "R:\\",
-			"S:\\", "T:\\", "U:\\", "V:\\", "W:\\", "X:\\", "Y:\\", "Z:\\"
-		];
-		#else
-		[
-			"A:/", "B:/", "C:/", "D:/", "E:/", "F:/", "G:/", "H:/", "I:/", "J:/", "K:/", "L:/", "M:/", "N:/", "O:/", "P:/", "Q:/", "R:/", "S:/", "T:/", "U:/",
-			"V:/", "W:/", "X:/", "Y:/", "Z:/"
-		];
-		#end
+	#if windows
+	@:noCompletion private static var __driveLetters:Array<String> = [
+		"A:\\", "B:\\", "C:\\", "D:\\", "E:\\", "F:\\", "G:\\", "H:\\", "I:\\", "J:\\", "K:\\", "L:\\", "M:\\", "N:\\", "O:\\", "P:\\", "Q:\\", "R:\\",
+		"S:\\", "T:\\", "U:\\", "V:\\", "W:\\", "X:\\", "Y:\\", "Z:\\"
+	];
+	#end
 
 	@:noCompletion private var __fileDialog:#if (lime && !macro) FileDialog #else Dynamic #end;
 	@:noCompletion private var __fileWorker:BackgroundWorker;
@@ -583,12 +580,13 @@ class File extends FileReference
 			return;
 		}
 
-		nativePath = path;
-
-		if (name.length == 0)
+		if (~/^(file|app|app-storage):/i.match(path))
 		{
-			var dirs:Array<String> = Path.directory(__path).split(separator);
-			name = dirs[dirs.length - 1];
+			url = path;
+		}
+		else
+		{
+			nativePath = path;
 		}
 	}
 
@@ -842,6 +840,7 @@ class File extends FileReference
 		#if (lime && !macro)
 		__fileDialog = new FileDialog();
 		__fileDialog.onSelect.add(__dispatchSelect, true);
+		__fileDialog.onCancel.add(__dispatchCancel);
 		__fileDialog.browse(SAVE, null, __path, title);
 		#end
 	}
@@ -857,6 +856,7 @@ class File extends FileReference
 		if (__fileWorker == null) return;
 
 		__fileWorker.cancel();
+		__fileWorker = null;
 
 		#if openfl_pool_events
 		var cancelEvent = Event.__pool.get();
@@ -896,57 +896,72 @@ class File extends FileReference
 	**/
 	public function canonicalize():Void
 	{
-		var segs:Array<String> = __path.split(separator);
+		__checkPath();
 
-		var cPath:String = __driveLetters[__driveLetters.indexOf(segs[0].toUpperCase() + separator)];
-		var start:Int = 1;
-		if (cPath == null)
-		{
-			// fall back to unix paths
-			var firstSeg = segs[1];
-			if (firstSeg == "." || firstSeg == "..")
-			{
-				cPath = separator;
-			}
-			else
-			{
-				cPath = separator + firstSeg + separator;
-			}
-			start = 2;
-		}
+		var parts = __splitPath(__path);
+		var path = parts.shift();
+		// a relative path, which Flash refuses
+		if (path == "") return;
 
-		var i = segs.length - 1;
-		var dotDotStack = 0;
-		while (i >= start)
+		#if windows
+		var isShare = StringTools.startsWith(path, "\\\\");
+		if (!isShare) path = path.toUpperCase();
+		#end
+
+		#if (windows || mac || ios)
+		// generally, file systems on Windows and macOS are not
+		// case-sensitive, but file systems on Linux are.
+		// technically, Windows and macOS file systems (or, sometimes,
+		// individual directories) can be configured to be
+		// case-sensitive, but that's rare.
+		// ideally, we should detect case-sensitivity, instead of
+		// assuming, but this is good enough for now.
+		var isKnown = true;
+
+		for (i in 0...parts.length)
 		{
-			var seg = segs[i];
-			if (seg == ".")
+			var items:Array<String> = null;
+
+			#if windows
+			// the shares of a server can't be listed
+			if (isShare && i == 0) items = [];
+			#end
+
+			if (isKnown && items == null)
 			{
-				segs.splice(i, 1);
-			}
-			else
-			{
-				var isDotDot = seg == "..";
-				if (dotDotStack > 0 && !isDotDot)
+				try
 				{
-					segs.splice(i, 1);
-					dotDotStack--;
+					items = FileSystem.readDirectory(path);
 				}
-				else if (isDotDot)
+				catch (e:Dynamic) {}
+			}
+
+			// the directory doesn't exist, or it may not be read, and the names from here on stay what they are
+			if (items == null) isKnown = false;
+
+			var name = parts[i];
+
+			if (isKnown && items.indexOf(name) == -1)
+			{
+				for (item in items)
 				{
-					segs.splice(i, 1);
-					dotDotStack++;
+					if (item.toLowerCase() == name.toLowerCase())
+					{
+						name = item;
+						break;
+					}
 				}
 			}
-			i--;
-		}
 
-		for (i in start...segs.length)
-		{
-			cPath += __canonicalize(cPath, segs[i]) + separator;
+			path = __joinPath([path, name]);
 		}
+		#else
+		parts.unshift(path);
+		path = __joinPath(parts);
+		#end
 
-		__path = Path.removeTrailingSlashes(cPath);
+		__updateFileStats(path);
+		__path = path;
 	}
 
 	/**
@@ -957,20 +972,9 @@ class File extends FileReference
 	**/
 	public function clone():File
 	{
-		var fileClass:Class<File> = File;
-
-		var fileClone:Dynamic = Type.createEmptyInstance(fileClass);
-
-		var fields:Array<String> = Type.getInstanceFields(fileClass);
-		for (field in fields)
-		{
-			try
-			{
-				Reflect.setProperty(fileClone, field, Reflect.getProperty(this, field));
-			}
-			catch (e:Dynamic) {}
-		}
-		return fileClone;
+		var file = new File();
+		if (__path != null) file.__setPath(__path);
+		return file;
 	}
 
 	/**
@@ -1032,61 +1036,10 @@ class File extends FileReference
 	**/
 	public function copyTo(newLocation:FileReference, overwrite:Bool = false):Void
 	{
-		if (!overwrite && FileSystem.exists(newLocation.__path))
-		{
-			throw new Error("Overwrite is false.");
-		}
-		var newPath:String = newLocation.__path;
-		/*
-			* What if we had an additional argument, duplicate for copy and move that would
-			* work like this below:
-			*
-			if (!overwrite && FileSystem.exists(newPath))
-			{
-				var ext:String = Path.extension(newPath);
-
-				if (ext.length > 0)
-				{
-					ext = '.$ext';
-				}
-
-				var newPathWithoutExt:String = Path.withoutExtension(newPath);
-				var i:Int = 2;
-
-				while (FileSystem.exists(newPath))
-				{
-					newPath = newPathWithoutExt + '($i)$ext';
-					i++;
-				}
-		}*/
-
-		try
-		{
-			if (isDirectory)
-			{
-				FileSystem.createDirectory(newPath);
-				var files:Array<File> = getDirectoryListing();
-				for (file in files)
-				{
-					var newFile = new File(Path.join([newPath, file.name]));
-					file.copyTo(newFile, overwrite);
-				}
-			}
-			else
-			{
-				var newDirectory:String = Path.directory(newPath);
-				if (!FileSystem.exists(newDirectory))
-				{
-					FileSystem.createDirectory(newDirectory);
-				}
-				HaxeFile.copy(__path, newPath);
-			}
-		}
-		catch (e:Dynamic)
-		{
-			throw new Error("File or directory does not exist.", 3003);
-		}
-		// TODO: Error handing
+		__checkPath();
+		var newPath = __getDestination(newLocation);
+		__checkCopy(newPath, overwrite);
+		__copy(newPath);
 	}
 
 	/**
@@ -1133,42 +1086,15 @@ class File extends FileReference
 	**/
 	public function copyToAsync(newLocation:FileReference, overwrite:Bool = false):Void
 	{
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
-		{
-			__fileWorker = null;
-			throw e;
-		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				copyTo(newLocation, overwrite);
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
+		__checkPath();
+		var source = __fromPath(__path);
+		var target = __fromPath(__getDestination(newLocation));
 
-		__fileWorker.run();
+		__runAsync(source, function():Event
+		{
+			source.copyTo(target, overwrite);
+			return new Event(Event.COMPLETE);
+		});
 	}
 
 	/**
@@ -1196,7 +1122,31 @@ class File extends FileReference
 	**/
 	public function createDirectory():Void
 	{
-		FileSystem.createDirectory(__path);
+		__checkPath();
+
+		try
+		{
+			__createDirectories(__path);
+		}
+		catch (e:Dynamic)
+		{
+			var parts = __splitPath(__path);
+			var isInFile = false;
+
+			while (parts.length > 1)
+			{
+				parts.pop();
+				var path = __joinPath(parts);
+
+				if (path != "" && FileSystem.exists(path))
+				{
+					isInFile = !FileSystem.isDirectory(path);
+					break;
+				}
+			}
+
+			throw __createError(isInFile ? 3002 : 2038);
+		}
 	}
 
 	/**
@@ -1225,30 +1175,36 @@ class File extends FileReference
 	**/
 	public function deleteDirectory(deleteDirectoryContents:Bool = false):Void
 	{
-		if (deleteDirectoryContents)
-		{
-			var files:Array<File> = getDirectoryListing();
+		__checkPath();
+		if (!exists) throw __createError(3003);
+		if (!isDirectory) throw __createError(3007);
 
-			for (file in files)
+		if (__isLink(__path))
+		{
+			__deleteLink(__path);
+		}
+		else if (__deleteUntold(__path))
+		{
+			return;
+		}
+		else if (deleteDirectoryContents)
+		{
+			try
 			{
-				if (file.isDirectory)
-				{
-					file.deleteDirectory(deleteDirectoryContents);
-				}
-				else
-				{
-					file.deleteFile();
-				}
+				__deleteTree(__path);
+			}
+			catch (e:Dynamic)
+			{
+				throw __createError(2038);
 			}
 		}
-
-		try
+		else if (FileSystem.readDirectory(__path).length > 0)
 		{
-			FileSystem.deleteDirectory(__path);
+			throw __createError(3010);
 		}
-		catch (e:Dynamic)
+		else
 		{
-			throw new Error("Folder is not empty.", 3010);
+			__deleteEmptyDirectory(__path);
 		}
 	}
 
@@ -1267,42 +1223,14 @@ class File extends FileReference
 	**/
 	public function deleteDirectoryAsync(deleteDirectoryContents:Bool = false):Void
 	{
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
-		{
-			__fileWorker = null;
-			throw e;
-		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				deleteDirectory(deleteDirectoryContents);
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
+		__checkPath();
+		var source = __fromPath(__path);
 
-		__fileWorker.run();
+		__runAsync(source, function():Event
+		{
+			source.deleteDirectory(deleteDirectoryContents);
+			return new Event(Event.COMPLETE);
+		});
 	}
 
 	/**
@@ -1327,7 +1255,8 @@ class File extends FileReference
 	**/
 	public function deleteFile():Void
 	{
-		FileSystem.deleteFile(__path);
+		__checkPath();
+		__deleteFile(__path);
 	}
 
 	/**
@@ -1342,42 +1271,14 @@ class File extends FileReference
 	**/
 	public function deleteFileAsync():Void
 	{
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
-		{
-			__fileWorker = null;
-			throw e;
-		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				deleteFile();
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
+		__checkPath();
+		var source = __fromPath(__path);
 
-		__fileWorker.run();
+		__runAsync(source, function():Event
+		{
+			source.deleteFile();
+			return new Event(Event.COMPLETE);
+		});
 	}
 
 	/**
@@ -1403,38 +1304,11 @@ class File extends FileReference
 	**/
 	public function getDirectoryListing():Array<File>
 	{
-		if (!isDirectory)
-		{
-			throw new Error("Not a directory.", 3007);
-		}
+		__checkPath();
+		if (!exists) throw __createError(3003);
+		if (!isDirectory) throw __createError(3007);
 
-		var fileNames:Array<String> = FileSystem.readDirectory(__path);
-		var files:Array<File> = [];
-
-		#if windows
-		for (fileName in fileNames)
-		{
-			files.push(new File(__path + separator + fileName));
-		}
-		#else
-		if (__path == separator)
-		{
-			for (fileName in fileNames)
-			{
-				// avoid double // when listing unix root
-				files.push(new File(separator + fileName));
-			}
-		}
-		else
-		{
-			for (fileName in fileNames)
-			{
-				files.push(new File(__path + separator + fileName));
-			}
-		}
-		#end
-
-		return files;
+		return __list();
 	}
 
 	/**
@@ -1469,72 +1343,22 @@ class File extends FileReference
 	**/
 	public function getDirectoryListingAsync():Void
 	{
-		if (!isDirectory)
+		__checkPath();
+
+		// programs that catch what this throws have no listener
+		if (!isDirectory && !hasEventListener(IOErrorEvent.IO_ERROR))
 		{
-			throw new Error("Not a directory.", 3007);
+			throw __createError(exists ? 3007 : 3003);
 		}
 
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
-		{
-			__fileWorker = null;
-			throw e;
-		});
-		__fileWorker.onComplete.add(function(event:FileListEvent):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			var fileNames:Array<String> = null;
-			try
-			{
-				fileNames = FileSystem.readDirectory(__path);
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			var files:Array<File> = [];
+		var source = __fromPath(__path);
 
-			#if windows
-			for (fileName in fileNames)
-			{
-				files.push(new File(__path + separator + fileName));
-			}
-			#else
-			if (__path == separator)
-			{
-				for (fileName in fileNames)
-				{
-					// avoid double // when listing unix root
-					files.push(new File(separator + fileName));
-				}
-			}
-			else
-			{
-				for (fileName in fileNames)
-				{
-					files.push(new File(__path + separator + fileName));
-				}
-			}
-			#end
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new FileListEvent(FileListEvent.DIRECTORY_LISTING, files));
+		__runAsync(source, function():Event
+		{
+			if (!source.exists) throw __createError(3003);
+			// in Flash the listing of a file is an empty one here
+			return new FileListEvent(FileListEvent.DIRECTORY_LISTING, source.isDirectory ? source.__list() : []);
 		});
-
-		__fileWorker.run();
 	}
 
 	/**
@@ -1555,103 +1379,55 @@ class File extends FileReference
 	**/
 	public function getRelativePath(ref:FileReference, useDotDot:Bool = false):String
 	{
-		// TODO: better string path and dot-dot parsing?
-
-		function breakPath(path:String):Array<String>
+		if (ref == null)
 		{
-			var dirs:Array<String> = [];
-			var lastBreak:Int = 0;
-
-			for (i in 0...path.length)
-			{
-				var char:String = path.charAt(i);
-
-				if (path.charAt(i) == "\\" || char == "/")
-				{
-					dirs.push(path.substring(lastBreak, i));
-					lastBreak = i + 1;
-				}
-			}
-
-			if (path.length != lastBreak)
-			{
-				dirs.push(path.substring(lastBreak, path.length));
-			}
-			return dirs;
+			throw new ArgumentError("Error #2007: Parameter ref must be non-null.", 2007);
 		}
 
-		var thisPath:Array<String> = breakPath(__path);
-		var refPath:Array<String> = breakPath(ref.__path);
+		__checkPath();
+		if (ref.__path == null) throw __createSequenceError();
 
-		var relatives:Array<String> = [];
+		var parts = __splitPath(__path);
+		var refParts = __splitPath(ref.__path);
+		// another drive
+		if (parts[0] != refParts[0]) return null;
 
-		if (thisPath.length >= refPath.length)
+		var same = 1;
+		while (same < parts.length && same < refParts.length && parts[same] == refParts[same]) same++;
+
+		var below = refParts.slice(same).join("/");
+
+		if (same == parts.length)
 		{
-			for (j in 0...thisPath.length)
-			{
-				if (useDotDot)
-				{
-					var thisSeg:String = thisPath[j];
-					var refSeg:String = refPath[j];
+			if (same > 1 || refParts.length == 1) return below;
 
-					if (thisSeg == refSeg)
-					{
-						continue;
-					}
-					if (j == 0)
-					{
-						break;
-					}
-
-					relatives.unshift("..");
-
-					if (refSeg != null)
-					{
-						relatives.push(refSeg);
-					}
-				}
-			}
-		}
-		else
-		{
-			for (j in 0...refPath.length)
-			{
-				var thisSeg:String = thisPath[j];
-				var refSeg:String = refPath[j];
-
-				if (thisSeg == refSeg)
-				{
-					if (thisPath.length == 1)
-					{
-						if (useDotDot)
-						{
-							relatives.push("..");
-						}
-						else
-						{
-							break;
-						}
-					}
-					continue;
-				}
-
-				if (j == 0)
-				{
-					break;
-				}
-
-				relatives.push(refSeg);
-			}
+			// As in AIR a root has no path to what is in it, and with ".." a wrong one
+			return useDotDot && parts[0] != "\\" ? "../" + below : null;
 		}
 
-		var relativePath:String = "";
+		if (!useDotDot) return null;
 
-		for (k in 0...relatives.length)
+		var dots = [for (i in same...parts.length) ".."].join("/");
+		// as in AIR the path to a root ends with a slash
+		return dots + (below != "" || refParts.length == 1 ? "/" : "") + below;
+	}
+
+	/**
+		Reads the file into the `data` property.
+
+		@event complete	The data is there.
+		@event ioError	The file does not exist, or is a directory.
+	**/
+	override public function load():Void
+	{
+		// without a listener it completes with no data, as it has always done
+		if (__path != null && (!exists || isDirectory) && hasEventListener(IOErrorEvent.IO_ERROR))
 		{
-			relativePath += relatives[k] + (k != relatives.length - 1 || refPath.length == 1 ? separator : "");
+			dispatchEvent(__createIoErrorEvent(__createError(2038)));
+			return;
 		}
 
-		return relativePath == "" && ref.__path != __path ? null : relativePath;
+		super.load();
 	}
 
 	/**
@@ -1704,18 +1480,81 @@ class File extends FileReference
 	**/
 	public function moveTo(newLocation:FileReference, overwrite:Bool = false):Void
 	{
-		if (!overwrite && FileSystem.exists(newLocation.__path))
+		__checkPath();
+		var newPath = __getDestination(newLocation);
+		__checkCopy(newPath, overwrite);
+
+		var isNew = !FileSystem.exists(newPath);
+		var isTree = isDirectory;
+
+		// what there is already of the new path
+		var base = newPath;
+		while (base != "" && !FileSystem.exists(base)) base = Path.directory(base);
+
+		if (isNew)
 		{
-			throw new Error("Overwrite is set to false");
+			var isMoved = false;
+
+			try
+			{
+				__createDirectories(Path.directory(newPath));
+				FileSystem.rename(__path, newPath);
+				isMoved = true;
+			}
+			catch (e:Dynamic)
+			{
+				// it may be on another drive, where only a copy can go
+			}
+
+			// a link that was moved may lead nowhere now
+			if (!exists && (isMoved || FileSystem.exists(newPath))) return;
 		}
-		copyTo(newLocation, overwrite);
-		if (isDirectory)
+
+		if (isTree)
 		{
+			if (FileSystem.exists(newPath) && __isSameDirectory(__path, newPath)) throw __createError(3014);
+
+			// C++ on Windows takes a link for there when what it leads to is gone, but it can't be read then
+			var isReadable = __isReadable(base);
+
+			if (!__checkWhileAway(function() return base == "" || (isReadable ? __isReadable(base) : FileSystem.exists(base))))
+			{
+				// The new path is in this directory, by another name of it, and the copy would be deleted with it
+				if (isNew) __deleteEmptyDirectories(Path.directory(newPath), base);
+				throw __createError(2038);
+			}
+		}
+
+		var names = __copy(newPath);
+		__checkCanceled();
+
+		if (isTree)
+		{
+			// nothing is deleted before it is certain that all of it is somewhere else
+			var hasAll = function():Bool
+			{
+				for (name in names)
+				{
+					if (!FileSystem.exists(__joinPath([newPath, name]))) return false;
+				}
+
+				return true;
+			};
+
+			if (!__checkWhileAway(hasAll)) throw __createError(2038);
 			deleteDirectory(true);
+			return;
 		}
-		else
+
+		try
 		{
-			deleteFile();
+			__deleteFile(__path);
+		}
+		catch (e:Dynamic)
+		{
+			// a file that can't be moved is not in two places
+			if (isNew && exists) __deleteFile(newPath);
+			throw __createError(2038);
 		}
 	}
 
@@ -1768,42 +1607,15 @@ class File extends FileReference
 	**/
 	public function moveToAsync(newLocation:FileReference, overwrite:Bool = false):Void
 	{
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
-		{
-			__fileWorker = null;
-			throw e;
-		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				moveTo(newLocation, overwrite);
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
+		__checkPath();
+		var source = __fromPath(__path);
+		var target = __fromPath(__getDestination(newLocation));
 
-		__fileWorker.run();
+		__runAsync(source, function():Event
+		{
+			source.moveTo(target, overwrite);
+			return new Event(Event.COMPLETE);
+		});
 	}
 
 	/**
@@ -1820,8 +1632,8 @@ class File extends FileReference
 	public function moveToTrash():Void
 	{
 		__checkPath();
-		if (!exists) throw new IOError("Error #3003: File or directory does not exist.", 3003);
-		if (!#if (lime >= "8.4.0") System.moveToTrash(__path) #else false #end) throw new IOError("Error #2038: File I/O Error.", 2038);
+		if (!exists) throw __createError(3003);
+		if (!#if (lime >= "8.4.0") System.moveToTrash(__path) #else false #end) throw __createError(2038);
 	}
 
 	/**
@@ -1838,43 +1650,13 @@ class File extends FileReference
 	public function moveToTrashAsync():Void
 	{
 		__checkPath();
+		var source = __fromPath(__path);
 
-		__fileWorker = new BackgroundWorker();
-		__fileWorker.onError.add(function(e:Dynamic):Void
+		__runAsync(source, function():Event
 		{
-			__fileWorker = null;
-			throw e;
+			source.moveToTrash();
+			return new Event(Event.COMPLETE);
 		});
-		__fileWorker.onComplete.add(function(event:Event):Void
-		{
-			__fileWorker = null;
-			dispatchEvent(event);
-		});
-		__fileWorker.doWork.add(function(m:Dynamic)
-		{
-			try
-			{
-				moveToTrash();
-			}
-			catch (e:Dynamic)
-			{
-				var ioErrorEvent = __createIoErrorEvent(e);
-				if (ioErrorEvent != null)
-				{
-					__fileWorker.sendComplete(ioErrorEvent);
-				}
-				else
-				{
-					__fileWorker.sendError(e);
-				}
-				return;
-			}
-			// don't dispatch events directly from doWork because the listeners
-			// will be called in the wrong thread
-			__fileWorker.sendComplete(new Event(Event.COMPLETE));
-		});
-
-		__fileWorker.run();
 	}
 
 	/**
@@ -1918,23 +1700,21 @@ class File extends FileReference
 	**/
 	public function resolvePath(path:String):File
 	{
-		if (path != null)
+		if (path == null)
 		{
-			if (~/^(app|app-storage|file):\//.match(path))
-			{
-				var file = new File();
-				file.url = path;
-				return new File(file.nativePath);
-			}
-
-			#if windows
-			// A path that only begins with a slash is absolute in AIR, but has always been a relative one here
-			if (~/^([A-Za-z]:([\\\/]|$)|\\\\)/.match(path)) return new File(path);
-			#end
+			throw new ArgumentError("Error #2007: Parameter path must be non-null.", 2007);
 		}
 
-		var directoryPath:String = Path.removeTrailingSlashes(__path);
-		return new File('$directoryPath$separator$path');
+		if (~/^(app|app-storage|file):\//i.match(path)) return new File(path);
+
+		#if windows
+		// A path that only begins with a slash is absolute in AIR, but has always been a relative one here
+		if (~/^([A-Za-z]:([\\\/]|$)|\\\\)/.match(path)) return new File(path);
+		path = __replaceWindowsEnvVars(path);
+		#end
+
+		__checkPath();
+		return __fromPath(__path + separator + path);
 	}
 
 	/**
@@ -2026,6 +1806,7 @@ class File extends FileReference
 	**/
 	public static function getRootDirectories():Array<File>
 	{
+		#if windows
 		var rootDirs:Array<File> = [];
 		for (letter in __driveLetters)
 		{
@@ -2035,50 +1816,9 @@ class File extends FileReference
 			}
 		}
 		return rootDirs;
-	}
-
-	@:noCompletion private function __canonicalize(cpath:String, seg:String):String
-	{
-		var items:Array<String> = null;
-		try
-		{
-			items = FileSystem.readDirectory(Path.directory(cpath));
-		}
-		catch (e:Dynamic) {}
-		if (items == null)
-		{
-			// if the directory doesn't exist, or if something goes wrong, like
-			// we don't have permission to read it, use the original name.
-			return seg;
-		}
-
-		// we're using toLowerCase() for comparisons only.
-		// we'll return the original casing if the file doesn't exist.
-		var segLower = seg.toLowerCase();
-		for (item in items)
-		{
-			#if (windows || mac || ios)
-			if (item.toLowerCase() == segLower)
-			{
-				// generally, file systems on Windows and macOS are not
-				// case-sensitive, but file systems on Linux are.
-				// technically, Windows and macOS file systems (or, sometimes,
-				// individual directories) can be configured to be
-				// case-sensitive, but that's rare.
-				// ideally, we should detect case-sensitivity, instead of
-				// assuming, but this is good enough for now.
-				return item;
-			}
-			#else
-			if (item == seg)
-			{
-				// found an exact match for case-sensitive file systems
-				return item;
-			}
-			#end
-		}
-
-		return seg;
+		#else
+		return [new File(separator)];
+		#end
 	}
 
 	@:noCompletion private function __dispatchCancel():Void
@@ -2159,40 +1899,6 @@ class File extends FileReference
 		return null;
 	}
 
-	@:noCompletion private function __formatPath(path:String):String
-	{
-		var dirs:Array<String> = [];
-		var lastBreak:Int = 0;
-
-		for (i in 0...path.length)
-		{
-			var char:String = path.charAt(i);
-
-			if (path.charAt(i) == "\\" || char == "/")
-			{
-				if (lastBreak != i)
-				{
-					dirs.push(path.substring(lastBreak, i));
-				}
-				lastBreak = i + 1;
-			}
-		}
-
-		if (path.length != lastBreak)
-		{
-			dirs.push(path.substring(lastBreak, path.length));
-		}
-
-		path = "";
-
-		for (dir in dirs)
-		{
-			path += '$dir$separator';
-		}
-
-		return Path.removeTrailingSlashes(path);
-	}
-
 	@:noCompletion private function __getFilterTypes(typeFilter:Array<FileFilter>):String
 	{
 		var filterString:String = null;
@@ -2240,17 +1946,12 @@ class File extends FileReference
 
 		var tempPath = "";
 
-		while (FileSystem.exists(tempPath = Path.join([path, "ofl" + Math.round(0xFFFFFF * Math.random())])))
+		while (FileSystem.exists(tempPath = Path.join([path, "ofl" + Math.round(0xFFFFFF * Math.random()) + (dir ? "" : ".tmp")])))
 		{
 			// repeat
 		}
 
-		if (dir)
-		{
-			return Path.addTrailingSlash(tempPath);
-		}
-
-		return tempPath + ".tmp";
+		return dir ? Path.addTrailingSlash(tempPath) : tempPath;
 	}
 
 	#if windows
@@ -2293,10 +1994,21 @@ class File extends FileReference
 
 		if (FileSystem.exists(path))
 		{
-			var fileInfo = FileSystem.stat(path);
-			creationDate = fileInfo.ctime;
-			modificationDate = fileInfo.mtime;
-			size = fileInfo.size;
+			creationDate = null;
+			modificationDate = null;
+			size = 0;
+
+			try
+			{
+				var fileInfo = FileSystem.stat(path);
+				creationDate = fileInfo.ctime;
+				modificationDate = fileInfo.mtime;
+				size = FileSystem.isDirectory(path) ? 0 : fileInfo.size;
+			}
+			catch (e:Dynamic)
+			{
+				// Haxe can't tell it for a link that leads nowhere, or for a large file on Windows
+			}
 		}
 		else
 		{
@@ -2307,14 +2019,743 @@ class File extends FileReference
 		extension = Path.extension(path);
 		type = extension;
 		name = Path.withoutDirectory(path);
+		#if windows
+		if (name == "" && path.charAt(1) == ":") name = path.substr(0, 2);
+		#end
+	}
+
+	/**
+		Throws the errors of `copyTo()` and `moveTo()`, before anything is changed.
+	**/
+	@:noCompletion private function __checkCopy(newPath:String, overwrite:Bool):Void
+	{
+		var from = __getComparable(__path);
+		var to = __getComparable(newPath);
+
+		// The file would be emptied before it is read
+		if (from == to) throw __createError(3014);
+		if (!exists) throw __createError(3003);
+
+		// In Flash nothing goes over the directory it is in. Here a directory has always been merged with it, as programs
+		// do with an update, and only one that has something with the first name on the way to it would meet itself
+		var start = __joinPath([to, ""]);
+
+		if (StringTools.startsWith(from, start))
+		{
+			if (!overwrite || !isDirectory) throw __createError(3014);
+			if (!__isReadable(__path)) throw __createError(2038);
+			var firstName = from.substr(start.length).split(separator)[0];
+
+			for (name in FileSystem.readDirectory(__path))
+			{
+				if (__getComparable(__joinPath([to, name])) == __joinPath([to, firstName])) throw __createError(3014);
+			}
+		}
+
+		// In Flash a file takes the place of a directory, and a directory that of another one. Here directories have
+		// always been merged, and nothing in the one that is there is deleted
+		if (FileSystem.exists(newPath) && (!overwrite || (!isDirectory && FileSystem.isDirectory(newPath))))
+		{
+			throw __createError(3012);
+		}
+
+		// it would go on without an end
+		if (StringTools.startsWith(to, __joinPath([from, ""]))) throw __createError(2038);
+	}
+
+	/**
+		Adds the paths of all that is in the directory, from this one on. Those of directories end with a separator.
+	**/
+	@:noCompletion private function __addNames(names:Array<String>, path:String, start:String, isInLink:Bool):Void
+	{
+		for (name in FileSystem.readDirectory(path))
+		{
+			__checkCanceled();
+			var child = __joinPath([path, name]);
+			var isLink = __isLink(child);
+
+			if (!__isDirectory(child))
+			{
+				names.push(start + name);
+				continue;
+			}
+
+			names.push(start + name + separator);
+
+			// AIR leaves the directory empty where there was a link. Here the copy has always had what the link stands
+			// for, but a link in that one may lead back, without an end
+			if (isLink && (isInLink || !__isReadable(child))) continue;
+			__addNames(names, child, start + name + separator, isInLink || isLink);
+		}
+	}
+
+	/**
+		Ends the work of a thread that `cancel()` was called for, whose events nobody gets any more.
+	**/
+	@:noCompletion private function __checkCanceled():Void
+	{
+		if (__fileWorker != null && __fileWorker.canceled) throw __createError(2038);
 	}
 
 	@:noCompletion private function __checkPath():Void
 	{
-		if (__path == null)
+		if (__path == null) throw __createSequenceError();
+	}
+
+	/**
+		Whether the `test` passes while the directory has another name, which it has back afterwards. On Windows this fails
+		for a directory with an open file, and that has to be known before a part of it is deleted.
+	**/
+	@:noCompletion private function __checkWhileAway(test:Void->Bool):Bool
+	{
+		var path = __path;
+		// the way to it may lead through a link that is in it, and would be gone with it
+		if (!__isWindows()) path = __getOwnPath(path);
+		var otherPath = __getFreePath(path);
+		var result = false;
+
+		try
 		{
-			throw new IllegalOperationError("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+			FileSystem.rename(path, otherPath);
 		}
+		catch (e:Dynamic)
+		{
+			throw __createError(2038);
+		}
+
+		try
+		{
+			result = test();
+		}
+		catch (e:Dynamic) {}
+
+		for (i in 0...100)
+		{
+			try
+			{
+				FileSystem.rename(otherPath, path);
+				return result;
+			}
+			catch (e:Dynamic)
+			{
+				// a program that watches the directory may just look at something in it
+				Sys.sleep(0.02);
+			}
+		}
+
+		throw new IOError("Error #2038: File I/O Error. The directory is now " + otherPath, 2038);
+	}
+
+	/**
+		Copies the file or the directory, and returns the names of all that is in the directory.
+	**/
+	@:noCompletion private function __copy(newPath:String):Array<String>
+	{
+		var isOver = FileSystem.exists(newPath) && !FileSystem.isDirectory(newPath);
+		var names:Array<String> = [];
+
+		try
+		{
+			if (isDirectory)
+			{
+				if (!isOver && __isSameDirectory(__path, newPath)) throw __createError(3014);
+
+				// All names are taken before anything is changed, as the new directory may be in this one by another name
+				__addNames(names, __path, "", false);
+				if (isOver) FileSystem.deleteFile(newPath);
+				__copyTree(names, newPath);
+			}
+			else
+			{
+				__copyFile(__path, newPath);
+			}
+		}
+		catch (e:IOError)
+		{
+			throw e.errorID == 3014 ? e : __createError(isOver ? 3012 : 2038);
+		}
+		catch (e:Dynamic)
+		{
+			throw __createError(isOver ? 3012 : 2038);
+		}
+
+		return names;
+	}
+
+	@:noCompletion private function __copyFile(path:String, newPath:String):Void
+	{
+		__createDirectories(Path.directory(newPath));
+
+		if (!FileSystem.exists(newPath))
+		{
+			__writeCopy(path, newPath);
+			return;
+		}
+
+		if (FileSystem.isDirectory(newPath)) throw __createError(3012);
+
+		// The two may be one file with two names, by a link, a drive of the network or a short name. It must not be
+		// emptied then
+		if (!__isWindows())
+		{
+			var stat = FileSystem.stat(path);
+			var newStat = FileSystem.stat(newPath);
+			if (stat.ino == newStat.ino && stat.dev == newStat.dev) throw __createError(3014);
+
+			// it keeps its rights, and a link still leads to it
+			__writeCopy(path, newPath);
+			return;
+		}
+
+		// Windows doesn't tell it, so that the copy is made beside it first
+		var copyPath = __getFreePath(newPath);
+		__writeCopy(path, copyPath);
+
+		try
+		{
+			FileSystem.deleteFile(newPath);
+		}
+		catch (e:Dynamic) {}
+
+		if (FileSystem.exists(newPath))
+		{
+			FileSystem.deleteFile(copyPath);
+			throw __createError(3012);
+		}
+
+		var isSame = false;
+
+		try
+		{
+			HaxeFile.read(path, true).close();
+		}
+		catch (e:Dynamic)
+		{
+			isSame = true;
+		}
+
+		FileSystem.rename(copyPath, newPath);
+		if (isSame) throw __createError(3014);
+	}
+
+	@:noCompletion private function __copyTree(names:Array<String>, newPath:String):Void
+	{
+		__createDirectories(newPath);
+
+		for (name in names)
+		{
+			__checkCanceled();
+
+			if (StringTools.endsWith(name, separator))
+			{
+				__createDirectories(__joinPath([newPath, name.substr(0, name.length - 1)]));
+			}
+			else
+			{
+				__copyFile(__joinPath([__path, name]), __joinPath([newPath, name]));
+			}
+		}
+	}
+
+	/**
+		Makes the directory and those it is in. Haxe can't do it on a server on Windows, as it begins with the server.
+	**/
+	@:noCompletion private static function __createDirectories(path:String):Void
+	{
+		if (path == "" || FileSystem.exists(path)) return;
+
+		#if (windows && (cpp || neko))
+		if (StringTools.startsWith(path, "\\\\"))
+		{
+			var parent = Path.directory(path);
+			if (parent != path) __createDirectories(parent);
+			#if cpp
+			cpp.NativeSys.sys_create_dir(path, 493);
+			#else
+			neko.Lib.load("std", "sys_create_dir", 2)(untyped path.__s, 493);
+			#end
+			return;
+		}
+		#end
+
+		FileSystem.createDirectory(path);
+	}
+
+	/**
+		Copies what is in the file, and leaves no new one that isn't whole.
+	**/
+	@:noCompletion private function __writeCopy(path:String, newPath:String):Void
+	{
+		var isNew = !FileSystem.exists(newPath);
+		var input = HaxeFile.read(path, true);
+		var output = null;
+
+		try
+		{
+			output = HaxeFile.write(newPath, true);
+			var bytes = Bytes.alloc(65536);
+			var length = 0.0;
+
+			while (true)
+			{
+				__checkCanceled();
+				var count = 0;
+
+				try
+				{
+					count = input.readBytes(bytes, 0, bytes.length);
+				}
+				catch (e:Eof)
+				{
+					// Haxe has the same error for the end of a file and for one that can't be read
+					if (!input.eof()) throw e;
+					break;
+				}
+
+				output.writeFullBytes(bytes, 0, count);
+				length += count;
+			}
+
+			// a full drive may tell it only here
+			output.flush();
+			output.close();
+
+			// and not each version of hxcpp tells it at all
+			var size = __getFileSize(newPath);
+			if (size >= 0 && length < 0x7FFFFFFF && length != size) throw __createError(2038);
+		}
+		catch (e:Dynamic)
+		{
+			input.close();
+
+			if (output != null)
+			{
+				try
+				{
+					output.close();
+				}
+				catch (e:Dynamic) {}
+
+				if (isNew) FileSystem.deleteFile(newPath);
+			}
+
+			throw e;
+		}
+
+		input.close();
+	}
+
+	@:noCompletion private static function __createError(id:Int):IOError
+	{
+		var text = switch (id)
+		{
+			case 3001: "File or directory access denied.";
+			case 3002: "File or directory exists.";
+			case 3003: "File or directory does not exist.";
+			case 3007: "Not a directory.";
+			case 3010: "Directory is not empty.";
+			case 3012: "Cannot delete file or directory.";
+			case 3013: "File or directory is in use.";
+			case 3014: "Cannot copy or move a file or directory to overwrite a containing directory.";
+			default: "File I/O Error.";
+		}
+
+		return new IOError("Error #" + id + ": " + text, id);
+	}
+
+	@:noCompletion private static function __createSequenceError():IllegalOperationError
+	{
+		return new IllegalOperationError("Error #2037: Functions called in incorrect sequence, or earlier call was unsuccessful.", 2037);
+	}
+
+	/**
+		Deletes the directory and those it is in, up to the `base`, as far as there is nothing in them.
+	**/
+	@:noCompletion private static function __deleteEmptyDirectories(path:String, base:String):Void
+	{
+		while (path.length > base.length)
+		{
+			try
+			{
+				FileSystem.deleteDirectory(path);
+			}
+			catch (e:Dynamic) {}
+
+			path = Path.directory(path);
+		}
+	}
+
+	@:noCompletion private static function __deleteEmptyDirectory(path:String):Void
+	{
+		try
+		{
+			FileSystem.deleteDirectory(path);
+		}
+		catch (e:Dynamic) {}
+
+		// C++ doesn't tell that it could not
+		if (FileSystem.exists(path)) throw __createError(3001);
+	}
+
+	@:noCompletion private static function __deleteFile(path:String):Void
+	{
+		try
+		{
+			FileSystem.deleteFile(path);
+		}
+		catch (e:Dynamic)
+		{
+			if (!FileSystem.exists(path)) throw __createError(3003);
+
+			#if windows
+			if (!FileSystem.isDirectory(path))
+			{
+				var isWritable = true;
+
+				try
+				{
+					HaxeFile.append(path, true).close();
+				}
+				catch (e:Dynamic)
+				{
+					isWritable = false;
+				}
+
+				if (isWritable) throw __createError(3013);
+			}
+			#end
+
+			throw __createError(3001);
+		}
+	}
+
+	@:noCompletion private static function __deleteLink(path:String):Void
+	{
+		#if windows
+		try
+		{
+			FileSystem.deleteDirectory(path);
+		}
+		catch (e:Dynamic) {}
+
+		// it may be the link of a file
+		if (__isLink(path)) __deleteFile(path);
+		#else
+		__deleteFile(path);
+		#end
+	}
+
+	@:noCompletion private function __deleteTree(path:String):Void
+	{
+		for (name in FileSystem.readDirectory(path))
+		{
+			__checkCanceled();
+			var child = __joinPath([path, name]);
+
+			// what a link stands for is somewhere else, and stays. It may also be gone
+			if (__isLink(child)) __deleteLink(child);
+			else if (__deleteUntold(child)) continue;
+			else if (FileSystem.isDirectory(child)) __deleteTree(child);
+			else __deleteFile(child);
+		}
+
+		__deleteEmptyDirectory(path);
+	}
+
+	/**
+		Deletes a link that `__isLink()` can't tell with this version of Lime. Windows takes away the link to a directory as
+		it does an empty directory, and refuses one with something in it.
+	**/
+	@:noCompletion private static function __deleteUntold(path:String):Bool
+	{
+		#if (lime >= "8.4.0")
+		return false;
+		#else
+		if (!__isWindows() || (FileSystem.exists(path) && !FileSystem.isDirectory(path))) return false;
+
+		try
+		{
+			FileSystem.deleteDirectory(path);
+		}
+		catch (e:Dynamic) {}
+
+		if (FileSystem.exists(path)) return false;
+
+		try
+		{
+			// or it was the link to a file that is gone
+			FileSystem.deleteFile(path);
+		}
+		catch (e:Dynamic) {}
+
+		return true;
+		#end
+	}
+
+	/**
+		A File for a path that is one already, in which nothing is replaced.
+	**/
+	@:noCompletion private static function __fromPath(path:String):File
+	{
+		var file = new File();
+		file.__setPath(path);
+		return file;
+	}
+
+	@:noCompletion private static function __getComparable(path:String):String
+	{
+		path = __joinPath(__splitPath(path));
+		#if (windows || mac || ios)
+		// as canonicalize() does
+		path = path.toLowerCase();
+		#end
+		return path;
+	}
+
+	@:noCompletion private static function __getDestination(newLocation:FileReference):String
+	{
+		if (newLocation == null)
+		{
+			throw new TypeError("Error #2007: Parameter destination must be non-null.", 2007);
+		}
+
+		if (newLocation.__path == null) throw __createSequenceError();
+		return newLocation.__path;
+	}
+
+	/**
+		The path without links on the way to it, but not followed where it is a link itself.
+	**/
+	@:noCompletion private static function __getOwnPath(path:String):String
+	{
+		var directory = Path.directory(path);
+		return __joinPath([FileSystem.fullPath(directory == "" ? separator : directory), Path.withoutDirectory(path)]);
+	}
+
+	/**
+		The size of the file, or -1 if it can't be told, as Haxe can't for a large one on Windows.
+	**/
+	@:noCompletion private static function __getFileSize(path:String):Int
+	{
+		try
+		{
+			return FileSystem.stat(path).size;
+		}
+		catch (e:Dynamic) {}
+
+		return -1;
+	}
+
+	@:noCompletion private static function __getFreePath(start:String):String
+	{
+		var path;
+
+		do
+		{
+			path = start + "." + Math.round(0xFFFFFF * Math.random()) + ".tmp";
+		}
+		while (FileSystem.exists(path));
+
+		return path;
+	}
+
+	@:noCompletion private static function __isDirectory(path:String):Bool
+	{
+		var isKnown = false;
+
+		try
+		{
+			if (FileSystem.isDirectory(path)) return true;
+			#if (windows && cpp)
+			isKnown = cpp.NativeSys.sys_file_type(path) != null;
+			#elseif windows
+			FileSystem.stat(path);
+			isKnown = true;
+			#end
+		}
+		catch (e:Dynamic) {}
+
+		// Haxe can't tell it for a link to a directory that is gone. For Flash it still is one
+		return #if windows !isKnown && __isLink(path) #else false #end;
+	}
+
+	@:noCompletion private static function __isLink(path:String):Bool
+	{
+		#if (lime >= "8.4.0")
+		return System.isSymbolicLink(path);
+		#else
+		if (__isWindows()) return false;
+
+		try
+		{
+			return FileSystem.fullPath(path) != __getOwnPath(path);
+		}
+		catch (e:Dynamic) {}
+
+		// Neko has no full path of a link that leads nowhere
+		return true;
+		#end
+	}
+
+	@:noCompletion private static function __isReadable(path:String):Bool
+	{
+		try
+		{
+			FileSystem.readDirectory(path);
+			return true;
+		}
+		catch (e:Dynamic) {}
+
+		return false;
+	}
+
+	/**
+		Whether the two are one directory with two names.
+	**/
+	@:noCompletion private static function __isSameDirectory(path:String, otherPath:String):Bool
+	{
+		if (!FileSystem.exists(otherPath)) return false;
+
+		var probePath = __getFreePath(__joinPath([otherPath, "ofl"]));
+
+		try
+		{
+			FileSystem.createDirectory(probePath);
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
+
+		var isSame = FileSystem.exists(__joinPath([path, Path.withoutDirectory(probePath)]));
+		FileSystem.deleteDirectory(probePath);
+		return isSame;
+	}
+
+	@:noCompletion private static function __isWindows():Bool
+	{
+		// a build for Neko need not be made for Windows to run there
+		return #if windows true #else Sys.systemName() == "Windows" #end;
+	}
+
+	/**
+		The path of the parts that `__splitPath()` gives.
+	**/
+	@:noCompletion private static function __joinPath(parts:Array<String>):String
+	{
+		var root = parts[0];
+		var path = parts.slice(1).join(separator);
+		if (root == "" || parts.length == 1 || root.charAt(root.length - 1) == separator) return root + path;
+		return root + separator + path;
+	}
+
+	@:noCompletion private function __list():Array<File>
+	{
+		return [for (name in FileSystem.readDirectory(__path)) __fromPath(__joinPath([__path, name]))];
+	}
+
+	/**
+		Does the work on another thread and dispatches the event it returns, or `ioError` for what it throws. The work is
+		done with the `source`, since this File may be given another path meanwhile.
+	**/
+	@:noCompletion private function __runAsync(source:File, work:Void->Event):Void
+	{
+		// Another one may be started before this one ends
+		var worker = new BackgroundWorker();
+		__fileWorker = worker;
+		source.__fileWorker = worker;
+
+		worker.onError.add(function(e:Dynamic):Void
+		{
+			if (__fileWorker == worker) __fileWorker = null;
+			throw e;
+		});
+		worker.onComplete.add(function(event:Event):Void
+		{
+			if (__fileWorker == worker) __fileWorker = null;
+			dispatchEvent(event);
+		});
+		worker.doWork.add(function(_)
+		{
+			var event:Event = null;
+
+			try
+			{
+				event = work();
+			}
+			catch (e:Dynamic)
+			{
+				event = __createIoErrorEvent(e);
+
+				if (event == null)
+				{
+					worker.sendError(e);
+					return;
+				}
+			}
+
+			// don't dispatch events directly from doWork because the listeners
+			// will be called in the wrong thread
+			worker.sendComplete(event);
+		});
+
+		worker.run();
+	}
+
+	@:noCompletion private function __setPath(path:String):Void
+	{
+		path = __joinPath(__splitPath(path));
+		__updateFileStats(path);
+		__path = path;
+	}
+
+	/**
+		The root of a path, as "C:\", "\\server\" or "/", and the names after it, without "." and "..". The root of a
+		relative path, which Flash refuses, is empty, and what is relative in it stays.
+	**/
+	@:noCompletion private static function __splitPath(path:String):Array<String>
+	{
+		var root = "";
+
+		#if windows
+		path = path.split("\\").join("/");
+
+		if (path.charAt(1) == ":" && (path.length == 2 || path.charAt(2) == "/"))
+		{
+			root = path.substr(0, 2) + separator;
+			path = path.substr(2);
+		}
+		else if (StringTools.startsWith(path, "//") && path.length > 2 && path.charAt(2) != "/")
+		{
+			var end = path.indexOf("/", 2);
+			if (end == -1) end = path.length;
+			root = "\\\\" + path.substring(2, end) + separator;
+			path = path.substr(end);
+		}
+		else
+		#end
+		if (path.charAt(0) == "/")
+		{
+			root = separator;
+		}
+
+		var parts = [root];
+
+		for (part in path.split("/"))
+		{
+			if (part == "" || (root != "" && part == ".")) continue;
+
+			if (root != "" && part == "..")
+			{
+				if (parts.length > 1) parts.pop();
+			}
+			else
+			{
+				parts.push(part);
+			}
+		}
+
+		return parts;
 	}
 
 	// Runs a program of the system, and gives what it writes, or null when it could not do it
@@ -2428,60 +2869,43 @@ class File extends FileReference
 
 	@:noCompletion private function set_nativePath(path:String):String
 	{
-		if (path != null)
+		if (path == null) return __path = null;
+
+		if (StringTools.startsWith(path, "app:"))
 		{
-			if (StringTools.startsWith(path, "app:"))
-			{
-				// TODO: Prevent writing
-				path = StringTools.replace(path, "app:", File.applicationDirectory.nativePath);
-			}
-			else if (StringTools.startsWith(path, "app-storage:"))
-			{
-				path = StringTools.replace(path, "app-storage:", File.applicationStorageDirectory.nativePath);
-			}
-
-			#if windows
-			if (path.indexOf("%") > -1)
-			{
-				path = __replaceWindowsEnvVars(path);
-			}
-			#end
-
-			if (path.charAt(path.length - 1) == ":" /*|| FileSystem.isDirectory(path)*/)
-			{
-				path = Path.addTrailingSlash(path);
-			}
-
-			if (#if !windows !StringTools.startsWith(path, "/") && #end Path.directory(path).length == 0)
-			{
-				throw new ArgumentError("One of the parameters is invalid.");
-			}
-
-			if (path.indexOf(#if windows "/" #else "\\" #end) > 0)
-			{
-				path = __formatPath(path);
-			}
-
-			// as in AIR, a directory's path does not end with a separator, unless it is a root
-			#if windows
-			if (path.charAt(path.length - 1) == ":") path += separator;
-			#end
-			var trimmed = Path.removeTrailingSlashes(path);
-			if (trimmed.length > 0 && trimmed.charAt(trimmed.length - 1) != ":")
-			{
-				path = trimmed;
-			}
-
-			__updateFileStats(path);
+			// TODO: Prevent writing
+			path = File.applicationDirectory.nativePath + separator + path.substr(4);
+		}
+		else if (StringTools.startsWith(path, "app-storage:"))
+		{
+			path = File.applicationStorageDirectory.nativePath + separator + path.substr(12);
 		}
 
-		return __path = path;
+		#if windows
+		if (path.indexOf("%") > -1)
+		{
+			path = __replaceWindowsEnvVars(path);
+		}
+		#else
+		path = path.split("\\").join("/");
+		#end
+
+		// AIR refuses every relative path
+		if (__splitPath(path)[0] == "" && Path.directory(path).length == 0)
+		{
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
+		}
+
+		__setPath(path);
+		return __path;
 	}
 
 	@:noCompletion private function get_url():String
 	{
+		__checkPath();
+
 		// TODO: use app: and app-storage: protocols instead of file:, when path is relative to those directories
-		var path = nativePath;
+		var path = __path;
 
 		#if windows
 		// convert to forward slashes for URLs
@@ -2492,61 +2916,85 @@ class File extends FileReference
 		}
 		#end
 
-		var encoded = StringTools.urlEncode(path);
-		// keep path separators and drive colon unescaped
-		encoded = StringTools.replace(encoded, "%2F", "/");
-		encoded = StringTools.replace(encoded, "%3A", ":");
-		return "file://" + encoded;
+		// StringTools.urlEncode() doesn't leave the same characters alone on every target
+		var bytes = Bytes.ofString(path);
+		var encoded = new StringBuf();
+		encoded.add("file://");
+
+		for (i in 0...bytes.length)
+		{
+			var code = bytes.get(i);
+
+			if ((code >= "a".code && code <= "z".code) || (code >= "A".code && code <= "Z".code) || (code >= "0".code && code <= "9".code)
+				|| "/:!'()*-._~".indexOf(String.fromCharCode(code)) != -1)
+			{
+				encoded.addChar(code);
+			}
+			else
+			{
+				encoded.add("%" + StringTools.hex(code, 2).toLowerCase());
+			}
+		}
+
+		return encoded.toString();
 	}
 
 	@:noCompletion private function set_url(value:String):String
 	{
-		if (value == null)
+		var scheme = value == null ? -1 : value.indexOf(":");
+		var directory:File = null;
+
+		switch (scheme == -1 ? "" : value.substr(0, scheme).toLowerCase())
 		{
-			throw new ArgumentError("One of the parameters is invalid.");
+			case "app":
+				directory = File.applicationDirectory;
+			case "app-storage":
+				directory = File.applicationStorageDirectory;
+			case "file":
+			default:
+				throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
 
-		var resolveFromDirectory:File = null;
-		var schemeRegex = ~/^(.+?):/;
-		if (schemeRegex.match(value))
+		value = value.substr(scheme + 1);
+
+		var slashes = 0;
+		while (value.charAt(slashes) == "/") slashes++;
+		value = value.substr(slashes);
+
+		if (directory == null && slashes == 0 && value == "")
 		{
-			var scheme = schemeRegex.matched(1);
-			if (scheme == "app")
-			{
-				resolveFromDirectory = File.applicationDirectory;
-			}
-			else if (scheme == "app-storage")
-			{
-				resolveFromDirectory = File.applicationStorageDirectory;
-			}
-			else if (scheme != "file")
-			{
-				throw new ArgumentError("One of the parameters is invalid.");
-			}
-		}
-		else
-		{
-			throw new ArgumentError("One of the parameters is invalid.");
+			throw new ArgumentError("Error #2004: One of the parameters is invalid.", 2004);
 		}
 
-		value = ~/^\/{2,}/.replace(value.substr(value.indexOf(":") + 1), "/");
-		value = StringTools.urlDecode(value);
+		// a query and a fragment are no part of the path, and an escape that is none ends it
+		var end = ~/[?#]|%00|%(?![0-9A-Fa-f][0-9A-Fa-f])/;
+		if (end.match(value)) value = end.matchedLeft();
+		value = StringTools.urlDecode(StringTools.replace(value, "+", "%2B"));
+
+		if (directory != null)
+		{
+			// ".." doesn't lead out of the directory
+			var parts = __splitPath(separator + value);
+			parts[0] = directory.nativePath;
+			__setPath(__joinPath(parts));
+			return url;
+		}
 
 		#if windows
-		// the slash in file:///C:/ is not a part of the path
-		if (~/^\/[A-Za-z]:/.match(value)) value = value.substr(1);
-		#end
-
-		if (resolveFromDirectory != null)
+		if (~/^[A-Za-z][:|]([\\\/]|$)/.match(value))
 		{
-			// the slash after the scheme stands for the directory
-			nativePath = resolveFromDirectory.resolvePath(~/^\/+/.replace(value, "")).nativePath;
+			// the slash in file:///C:/ is not a part of the path
+			value = value.charAt(0) + ":" + value.substr(2);
+		}
+		else if (slashes > 3)
+		{
+			value = "\\\\" + value;
 		}
 		else
-		{
-			nativePath = value;
-		}
+		#end
+		value = separator + value;
 
+		__setPath(value);
 		return url;
 	}
 
@@ -2640,7 +3088,10 @@ class File extends FileReference
 
 	@:noCompletion private function get_exists():Bool
 	{
-		return FileSystem.exists(__path);
+		// Flash throws an error for a file without a path
+		if (__path == null) return false;
+		// for Flash a link is there also where it leads nowhere, which Haxe doesn't say on every target
+		return FileSystem.exists(__path) #if windows || __isLink(__path) #end;
 	}
 
 	@:noCompletion private function get_isHidden():Bool
@@ -2660,20 +3111,19 @@ class File extends FileReference
 	@:noCompletion private function get_isDirectory():Bool
 	{
 		// isDirectory throws an exception if the file doesn't exist
-		return FileSystem.exists(__path) && FileSystem.isDirectory(__path);
+		return exists && __isDirectory(__path);
 	}
 
 	@:noCompletion private function get_parent():File
 	{
-		// TODO:Can we optimize this?
-		var path:String = Path.removeTrailingSlashes(__path);
+		__checkPath();
 
-		var lastIndex:Int = path.lastIndexOf(separator);
-		if (lastIndex == path.indexOf(separator))
-		{
-			lastIndex += 1;
-		}
-		return lastIndex > 0 ? new File(__path.substring(0, (lastIndex - path.length) + path.length)) : null;
+		var parts = __splitPath(__path);
+		// a root, or a relative path, which Flash refuses
+		if (parts.length == 1 || (parts[0] == "" && parts.length == 2)) return null;
+
+		parts.pop();
+		return __fromPath(__joinPath(parts));
 	}
 }
 #else

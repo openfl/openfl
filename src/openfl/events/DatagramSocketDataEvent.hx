@@ -89,8 +89,16 @@ class DatagramSocketDataEvent extends Event
 	**/
 	override public function toString():String
 	{
-		return
-			'[DatagramSocketDataEvent type=$type bubbles=$bubbles cancelable=$cancelable srcAddress=$srcAddress srcPort=$srcPort dstAddress=$dstAddress dstPort=$dstPort data=$data]';
+		return __formatToString("DatagramSocketDataEvent", [
+			"type",
+			"bubbles",
+			"cancelable",
+			"srcAddress",
+			"srcPort",
+			"dstAddress",
+			"dstPort",
+			"data"
+		]);
 	}
 }
 #else

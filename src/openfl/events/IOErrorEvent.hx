@@ -186,7 +186,7 @@ class IOErrorEvent extends ErrorEvent
 
 	public override function toString():String
 	{
-		return __formatToString("IOErrorEvent", ["type", "bubbles", "cancelable", "text", "errorID"]);
+		return __formatToString("IOErrorEvent", ["type", "bubbles", "cancelable", "eventPhase", "text", "errorID"]);
 	}
 }
 #else

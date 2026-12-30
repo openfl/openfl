@@ -2,6 +2,7 @@ package openfl.geom;
 
 #if !flash
 import openfl.utils.ObjectPool;
+import openfl.utils._internal.AS3Number;
 #if lime
 import openfl.utils._internal.Float32Array;
 import lime.math.ColorMatrix;
@@ -209,8 +210,14 @@ class ColorTransform
 	**/
 	public function toString():String
 	{
-		return
-			'(redMultiplier=$redMultiplier, greenMultiplier=$greenMultiplier, blueMultiplier=$blueMultiplier, alphaMultiplier=$alphaMultiplier, redOffset=$redOffset, greenOffset=$greenOffset, blueOffset=$blueOffset, alphaOffset=$alphaOffset)';
+		return "(redMultiplier=" + AS3Number.toString(redMultiplier)
+			+ ", greenMultiplier=" + AS3Number.toString(greenMultiplier)
+			+ ", blueMultiplier=" + AS3Number.toString(blueMultiplier)
+			+ ", alphaMultiplier=" + AS3Number.toString(alphaMultiplier)
+			+ ", redOffset=" + AS3Number.toString(redOffset)
+			+ ", greenOffset=" + AS3Number.toString(greenOffset)
+			+ ", blueOffset=" + AS3Number.toString(blueOffset)
+			+ ", alphaOffset=" + AS3Number.toString(alphaOffset) + ")";
 	}
 
 	@:noCompletion private function __clone():ColorTransform

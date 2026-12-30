@@ -192,7 +192,7 @@ class FocusEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("FocusEvent", ["type", "bubbles", "cancelable", "relatedObject", "shiftKey", "keyCode", "direction"]);
+		return __formatToString("FocusEvent", ["type", "bubbles", "cancelable", "eventPhase", "relatedObject", "shiftKey", "keyCode", "direction"]);
 	}
 
 	@:noCompletion private override function __init():Void

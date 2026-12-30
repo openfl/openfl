@@ -1102,6 +1102,8 @@ class DisplayObjectContainer extends InteractiveObject
 
 		for (child in __children)
 		{
+			if (!child.visible) continue;
+
 			interactive = child.__getInteractive(null);
 
 			if (interactive)

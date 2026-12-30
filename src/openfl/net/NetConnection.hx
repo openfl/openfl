@@ -11,7 +11,6 @@ import openfl.events.AsyncErrorEvent;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.NetStatusEvent;
-import openfl.events.UncaughtErrorEvent;
 import openfl.net._internal.RemotingGateway;
 import openfl.utils._internal.Log;
 import openfl.utils.Object;
@@ -67,6 +66,7 @@ import openfl.utils.Object;
 @:noDebug
 #end
 @:access(openfl.display.DisplayObject)
+@:access(openfl.display.LoaderInfo)
 class NetConnection extends EventDispatcher
 {
 	@SuppressWarnings("checkstyle:FieldDocComment")
@@ -708,10 +708,8 @@ class NetConnection extends EventDispatcher
 			return;
 		}
 
-		var uncaught = new UncaughtErrorEvent(UncaughtErrorEvent.UNCAUGHT_ERROR, true, true, event);
 		var loaderInfo = Lib.current.__loaderInfo;
-		if (loaderInfo != null) loaderInfo.uncaughtErrorEvents.dispatchEvent(uncaught);
-		if (!uncaught.isDefaultPrevented()) Log.warn(event.toString());
+		if (loaderInfo == null || !loaderInfo.__dispatchUncaughtError(event)) Log.warn(event.toString());
 	}
 
 	@:noCompletion private function __dispatchStatus(info:Dynamic):Void

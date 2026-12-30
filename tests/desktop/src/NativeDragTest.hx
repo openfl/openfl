@@ -400,6 +400,67 @@ class NativeDragTest extends Test
 		check(["Complete a 99,100 99,100 null link none"]);
 	}
 
+	/**
+		No system drags what has no data that it knows.
+	**/
+	public function test_dragWithAnOwnFormatOnly()
+	{
+		if (skip()) return;
+
+		for (serializable in [false, true])
+		{
+			var card = {name: "card"};
+			var clipboard = new Clipboard();
+			clipboard.setData("my:card", card, serializable);
+			var formats = [];
+			var onEnter:NativeDragEvent->Void = null;
+			accept(b);
+			onEnter = onDrag;
+			onDrag = function(event)
+			{
+				onEnter(event);
+				formats.push(event.clipboard.formats.join("+"));
+				if (event.type == NativeDragEvent.NATIVE_DRAG_DROP) Assert.equals("card", event.clipboard.getData("my:card").name);
+			}
+
+			// the application moves it to another place of its own
+			drag(function(data)
+			{
+				Assert.isTrue(data.hasFormat(ClipboardFormat.TEXT));
+				Assert.equals("", data.getData(ClipboardFormat.TEXT));
+				enter(data, 99, 100);
+				over(248, 100);
+				return drop(data);
+			}, clipboard);
+			Assert.equals("Complete a 248,100 248,100 b copy none", log.pop());
+			Assert.equals(0, formats.filter(function(names) return names != "my:card").length);
+			log = [];
+
+			// a text field of another application takes nothing, which is no reason to remove the card
+			drag(function(data)
+			{
+				enter(data, 99, 100);
+				leave();
+				log = [];
+				return MOVE;
+			}, clipboard);
+			check(["Complete a 99,100 99,100 a none none"]);
+		}
+
+		// with a text, another application has something to take
+		onDrag = null;
+		var clipboard = new Clipboard();
+		clipboard.setData("my:card", "card", false);
+		clipboard.setData(ClipboardFormats.TEXT_FORMAT, "hello");
+		drag(function(data)
+		{
+			Assert.equals("hello", data.getData(ClipboardFormat.TEXT));
+			log = [];
+			return MOVE;
+		}, clipboard);
+		check(["Complete a 99,100 99,100 null move none"]);
+	}
+
 	public function test_dragThatEndsLater()
 	{
 		if (skip()) return;
