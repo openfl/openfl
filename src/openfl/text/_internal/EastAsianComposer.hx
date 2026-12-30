@@ -37,6 +37,7 @@ class EastAsianComposer extends TextComposer
 	private static inline var WAVE_DASH:Int = 13;
 	private static inline var WIDE_SPACE:Int = 14;
 	private static inline var SPACE:Int = 15;
+	private static inline var OBJECT:Int = 16; // a graphic, which nothing moves away from, and a soft hyphen that is no part of a letter
 
 	/** What to do with a mark that may not start a line and has no room on the one before. **/
 	public var style:Int = PUSH_IN;
@@ -52,7 +53,26 @@ class EastAsianComposer extends TextComposer
 		super();
 	}
 
+	// Under an EastAsianJustifier the spaces of a width of their own have tracking too
+	private override function __isFixed(atom:Int):Bool
+	{
+		return false;
+	}
+
 	private override function __findEnd(line:ComposedLine, fitSomething:Bool):Bool
+	{
+		if (!__findNaturalEnd(line, fitSomething)) return false;
+		var last = line.endAtom - 1;
+		if (__kinds != null && last + 1 < __paragraph.atomCount && !line.mandatory && !line.emergency
+			&& __paragraph.styles[__paragraph.atomStyles[last]].breaks == TextStyle.BREAK_AUTO)
+		{
+			// Flash does not look whether there is room for the hyphen
+			line.hyphenAtom = __findHyphen(last);
+		}
+		return true;
+	}
+
+	private function __findNaturalEnd(line:ComposedLine, fitSomething:Bool):Bool
 	{
 		var paragraph = __paragraph, first = __first, count = paragraph.atomCount;
 
@@ -170,11 +190,9 @@ class EastAsianComposer extends TextComposer
 		return over * most < extra * stops ? end : -1;
 	}
 
-	// Tabs, soft hyphens and graphics
 	private inline function __isOther(atom:Int):Bool
 	{
-		var kind = __paragraph.atomKinds[atom];
-		return kind == TextParagraph.TAB || kind == TextParagraph.SOFT_HYPHEN || kind == TextParagraph.GRAPHIC;
+		return __paragraph.atomKinds[atom] == TextParagraph.TAB;
 	}
 
 	private function __getContentEnd(end:Int):Int
@@ -243,8 +261,8 @@ class EastAsianComposer extends TextComposer
 		{
 			case CLOSING if (next >= CLOSING): __getSize(atom) / 2;
 			case COMMA if (next >= OPENING): __getSize(atom) / 2;
-			case FULL_STOP if (next >= OPENING && next <= MIDDLE_DOT || next == SPACE): __getSize(atom) / 2;
-			case MIDDLE_DOT if (next == MIDDLE_DOT || next == SPACE): __getSize(atom) / 4;
+			case FULL_STOP if (next >= OPENING && next <= MIDDLE_DOT || next >= SPACE): __getSize(atom) / 2;
+			case MIDDLE_DOT if (next == MIDDLE_DOT || next >= SPACE): __getSize(atom) / 4;
 			default: 0;
 		}
 	}
@@ -260,10 +278,10 @@ class EastAsianComposer extends TextComposer
 			case OPENING:
 				switch (previous)
 				{
-					case OPENING, CLOSING, MIDDLE_DOT, EXCLAMATION, WAVE_DASH, WIDE_SPACE, SPACE: __getSize(atom) / 2;
+					case OPENING, CLOSING, MIDDLE_DOT, EXCLAMATION, WAVE_DASH, WIDE_SPACE, SPACE, OBJECT: __getSize(atom) / 2;
 					default: 0;
 				}
-			case MIDDLE_DOT if (previous == COMMA || previous == FULL_STOP || previous == SPACE): __getSize(atom) / 4;
+			case MIDDLE_DOT if (previous == COMMA || previous == FULL_STOP || previous >= SPACE): __getSize(atom) / 4;
 			default: 0;
 		}
 	}
@@ -317,7 +335,7 @@ class EastAsianComposer extends TextComposer
 
 		return switch (kind)
 		{
-			case SPACE: em / 2;
+			case SPACE: next == OBJECT ? 0 : em / 2;
 			case LETTER:
 				switch (next)
 				{
@@ -325,7 +343,7 @@ class EastAsianComposer extends TextComposer
 					case POSTFIX: __getSize(following);
 					default: 0;
 				}
-			case HIDDEN, CLOSING, FULL_STOP, COMMA, MIDDLE_DOT: 0;
+			case HIDDEN, CLOSING, FULL_STOP, COMMA, MIDDLE_DOT, OBJECT: 0;
 			default:
 				switch (next)
 				{
@@ -345,15 +363,21 @@ class EastAsianComposer extends TextComposer
 		}
 	}
 
+	// The size that the space between an atom and the next one goes by
+	private function __getStretchSize(atom:Int):Float
+	{
+		return __getSize(__getKind(atom) == LETTER ? __getNext(atom) : atom);
+	}
+
 	// Whether the space after an atom may take what is left where there is no other on the line that may
 	private function __isLastResort(atom:Int):Bool
 	{
 		var kind = __getKind(atom), next = __getKind(__getNext(atom));
-		if (next == SPACE || next == WIDE_SPACE) return next == WIDE_SPACE && kind == FULL_STOP;
+		if (next >= WIDE_SPACE) return next == WIDE_SPACE && kind == FULL_STOP;
 
 		return switch (kind)
 		{
-			case HIDDEN, SPACE: false;
+			case HIDDEN, SPACE, OBJECT: false;
 			case MIDDLE_DOT: true;
 			case CLOSING: next < CLOSING || next == MIDDLE_DOT;
 			case FULL_STOP: next < CLOSING || next == WAVE_DASH;
@@ -400,6 +424,7 @@ class EastAsianComposer extends TextComposer
 		var widths = [
 			for (atom in first...end) paragraph.atomWidths[atom] + __getKerning(line, atom, true) + __getKerning(line, atom, false)
 		];
+		if (line.hyphenAtom != -1) widths[line.hyphenAtom - first] = paragraph.getHyphenWidth(line.hyphenAtom);
 		var lefts = [for (width in widths) 0.0];
 		line.widths = widths;
 		line.lefts = lefts;
@@ -416,7 +441,7 @@ class EastAsianComposer extends TextComposer
 				case MIDDLE_DOT: lefts[atom - first] += padding / 2;
 				default:
 			}
-			if (atom + 1 < contentEnd) natural += __getTracking(atom, atom + 1);
+			if (atom + 1 < contentEnd) natural += __getTracking(atom, atom + 1, atom + 1 == line.hyphenAtom);
 			if (atom < last && __getKind(atom) != HIDDEN)
 			{
 				var next = __getNext(atom), cut = __getLeftCut(next);
@@ -443,7 +468,7 @@ class EastAsianComposer extends TextComposer
 			case TextComposer.ALL_BUT_MANDATORY_BREAK: !isLast && !line.mandatory;
 			default: false;
 		}
-		natural += __getLastKerning(line);
+		if (line.hyphenAtom == -1) natural += __getLastKerning(line);
 		line.unjustifiedWidth = natural;
 		var extra = __width - natural;
 		if (justified ? Math.abs(extra) > TextComposer.TOLERANCE : extra < -TextComposer.TOLERANCE)
@@ -499,7 +524,9 @@ class EastAsianComposer extends TextComposer
 		if (extra <= TextComposer.TOLERANCE) return 0;
 
 		if (shared.length == 0) shared = dots.length > 0 ? dots : others;
-		for (atom in shared) __widen(atom, extra / shared.length, widths, lefts);
+		var sizes = 0.0;
+		for (atom in shared) sizes += __getStretchSize(atom);
+		for (atom in shared) __widen(atom, extra * __getStretchSize(atom) / sizes, widths, lefts);
 		return shared.length == 0 ? extra : 0;
 	}
 
@@ -566,8 +593,15 @@ class EastAsianComposer extends TextComposer
 	{
 		var unit = __paragraph.units[__paragraph.atomBegins[atom]];
 		if (__paragraph.atomKinds[atom] == TextParagraph.SPACE || __paragraph.atomKinds[atom] == TextParagraph.LINE_END) return SPACE;
+		switch (__paragraph.atomKinds[atom])
+		{
+			case TextParagraph.GRAPHIC: return OBJECT;
+			case TextParagraph.SOFT_HYPHEN: return __paragraph.atomJoins[atom] ? HIDDEN : OBJECT;
+			default:
+		}
 		// one that is no part of the letter before it counts as an ideograph, if one without a width
 		if (atom < __paragraph.atomCount && __paragraph.isInvisibleAtom(atom)) return __paragraph.atomJoins[atom] || unit == 0x200B ? HIDDEN : IDEOGRAPH;
+		if (unit != 0x3000 && __isOtherSpace(atom)) return SPACE;
 
 		return switch (unit)
 		{

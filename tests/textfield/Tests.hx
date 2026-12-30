@@ -12,6 +12,9 @@ class Tests
 		runner.addCase(new FontTest());
 		runner.addCase(new FontTypeTest());
 		runner.addCase(new GridFitTypeTest());
+		#if (sys || air)
+		runner.addCase(new StageTextTest());
+		#end
 		runner.addCase(new StyleSheetTest());
 		runner.addCase(new TextAdvanceTest());
 		#if !flash
@@ -40,6 +43,7 @@ class Tests
 		runner.addCase(new TextFormatTest());
 		runner.addCase(new TextInteractionModeTest());
 		runner.addCase(new TextLineMetricsTest());
+		runner.addCase(new TextRendererTest());
 		runner.addCase(new TextRunTest());
 		runner.addCase(new TextSnapshotTest());
 		#if !flash

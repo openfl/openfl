@@ -48,7 +48,23 @@ class TextElementTest extends EngineTest
 	{
 		Assert.equals("X", replaced(null, 0, 0, "X"));
 		Assert.isNull(replaced(null, 0, 0, null));
+		Assert.equals("", replaced(null, 0, 0, ""));
 		assertError(RangeError, 2006, function() replaced(null, 0, 1, "X"));
+		assertError(RangeError, 2006, function() replaced(null, 1, 1, ""));
+		assertError(RangeError, 2006, function() replaced(null, -1, -1, null));
+	}
+
+	public function test_replaceNothingOutOfRange()
+	{
+		// the indices of nothing are not looked at
+		for (index in [-100, -1, 4, 100])
+		{
+			Assert.equals("abc", replaced("abc", index, index, ""));
+			Assert.equals("abc", replaced("abc", index, index, null));
+			Assert.equals("", replaced("", index, index, ""));
+			assertError(RangeError, 2006, function() replaced("abc", index, index, "X"));
+			assertError(RangeError, 2006, function() replaced("abc", index, index + 1, ""));
+		}
 	}
 
 	public function test_replaceTextOutOfRange()

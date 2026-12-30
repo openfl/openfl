@@ -6,8 +6,8 @@ import StringTools;
 
 /**
 	A locale ID name in its parts, read the way Flash reads one: a language, a
-	script, a region and variants divided by `-` or `_`, then keywords after `@` or
-	`;`.
+	script, a region and variants divided by `-` or `_`, then keywords after `@`, `;`
+	or `,`.
 **/
 #if !openfl_debug
 @:fileXml('tags="haxe,release"')
@@ -25,8 +25,8 @@ import StringTools;
 	private static var PLAIN_VALUE:EReg = ~/^([A-Za-z]{2}[A-Za-z0-9]*|[0-9]{2,})$/;
 
 	/**
-		The name with `-` for each `_` and each part in its usual case. A name
-		that cannot be read is all in lower case.
+		The name with `-` for each `_`, `;` for the `,` before a keyword, and each
+		part in its usual case. A name that cannot be read is all in lower case.
 	**/
 	public var name(default, null):String;
 
@@ -112,7 +112,7 @@ import StringTools;
 				return false;
 			}
 		}
-		if (!__at("@") && !__at(";")) return true;
+		if (!__atKeyword()) return true;
 		// Flash writes keywords in small letters as long as all before them are plain, and keeps the others as they are
 		var isPlain = true;
 		do
@@ -121,7 +121,7 @@ import StringTools;
 			// a keyword after a second @ does not count
 			var isHidden = !isFirst && __at("@");
 			var divider = __rest.charAt(0);
-			__take(divider, divider);
+			__take(divider, divider == "," ? ";" : divider);
 			var key = __peek(TOKEN);
 			if (key == "") return true;
 			if (isFirst && !KEY.match(key)) return false;
@@ -144,8 +144,13 @@ import StringTools;
 			if (isAssigned && value == "") return true;
 			isPlain = isPlain && PLAIN_VALUE.match(value);
 		}
-		while (__at(";") || __at("@"));
+		while (__atKeyword());
 		return true;
+	}
+
+	private function __atKeyword():Bool
+	{
+		return __at("@") || __at(";") || __at(",");
 	}
 
 	private function __at(character:String):Bool

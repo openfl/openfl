@@ -1,10 +1,15 @@
 package openfl.text;
 
 #if !flash
+import openfl.errors.ArgumentError;
+import openfl.errors.TypeError;
 import openfl.utils.Assets;
 import openfl.utils.ByteArray;
 import openfl.utils.Future;
 import openfl.text._internal.TextEngine;
+#if (lime < "8.4.0")
+import openfl.text._internal.TextUnicode;
+#end
 #if lime
 import lime.text.Font as LimeFont;
 #end
@@ -82,6 +87,9 @@ class Font #if lime extends LimeFont #end
 	**/
 	public static function enumerateFonts(enumerateDeviceFonts:Bool = false):Array<Font>
 	{
+		// The others are of the system, and were opened to draw text
+		var fonts = [for (font in __registeredFonts) if (font.__embedded) font];
+
 		#if (lime && native)
 		if (enumerateDeviceFonts)
 		{
@@ -95,11 +103,7 @@ class Font #if lime extends LimeFont #end
 					var ext = haxe.io.Path.extension(file.toLowerCase());
 					if (__supportedFontFileExtensions.indexOf(ext) != -1)
 					{
-						var font = fromFile(lime.system.System.fontsDirectory + file);
-						if (font != null)
-						{
-							_allFonts.push(font);
-						}
+						__addDeviceFonts(lime.system.System.fontsDirectory + file, _allFonts);
 					}
 				}
 			}
@@ -117,11 +121,7 @@ class Font #if lime extends LimeFont #end
 					var ext = haxe.io.Path.extension(file.toLowerCase());
 					if (__supportedFontFileExtensions.indexOf(ext) != -1)
 					{
-						var font = fromFile(alternateFontsDirectory + "\\" + file);
-						if (font != null)
-						{
-							_allFonts.push(font);
-						}
+						__addDeviceFonts(alternateFontsDirectory + "\\" + file, _allFonts);
 					}
 				}
 			}
@@ -135,11 +135,7 @@ class Font #if lime extends LimeFont #end
 					var ext = haxe.io.Path.extension(file.toLowerCase());
 					if (__supportedFontFileExtensions.indexOf(ext) != -1)
 					{
-						var file = fromFile(alternateFontsDirectory + "/" + file);
-						if (file != null)
-						{
-							_allFonts.push(file);
-						}
+						__addDeviceFonts(alternateFontsDirectory + "/" + file, _allFonts);
 					}
 				}
 			}
@@ -148,10 +144,19 @@ class Font #if lime extends LimeFont #end
 			__enumerateDeviceFontsRecursive(alternateFontsDirectory, _allFonts);
 			#end
 
-			return _allFonts;
+			// A font that was opened before is among the files as well
+			var names = new Map<String, Bool>();
+			for (font in _allFonts)
+			{
+				var name = font.fontName + "|" + font.fontStyle;
+				if (font.__embedded || names.exists(name)) continue;
+				names.set(name, true);
+				fonts.push(font);
+			}
 		}
 		#end
-		return __registeredFonts;
+
+		return fonts;
 	}
 
 	/**
@@ -199,17 +204,44 @@ class Font #if lime extends LimeFont #end
 		#end
 	}
 
-	#if false
 	/**
 		Specifies whether a provided string can be displayed using the
 		currently assigned font.
 
+		In Flash Player and AIR, it is `false` for a font of type
+		`FontType.DEVICE`. A browser does not tell which letters a font has, so
+		that on HTML5 it is `true` for every font that has a name.
+
 		@param str The string to test against the current font.
 		@return A value of `true` if the specified string can be fully
 				displayed using this font.
+		@throws TypeError The string is `null` (#2007).
 	**/
-	// @:noCompletion @:dox(hide) public function hasGlyphs (str:String):Bool;
-	#end
+	public function hasGlyphs(str:String):Bool
+	{
+		if (str == null) throw new TypeError("Error #2007: Parameter string must be non-null.", 2007);
+
+		#if (lime_cffi && !macro)
+		if (src == null && !__initialize()) return false;
+
+		var glyphs = getGlyphs(str);
+		if (glyphs == null || glyphs.indexOf(0) > -1) return false;
+
+		#if (lime < "8.4.0")
+		// Lime could not read a character like an emoji, and left out all from there on
+		var units = TextUnicode.getUnits(str), count = 0;
+		for (i in 0...units.length)
+		{
+			if (!TextUnicode.isSurrogatePair(units, i)) count++;
+		}
+		return glyphs.length == count;
+		#else
+		return true;
+		#end
+		#else
+		return fontName != null;
+		#end
+	}
 
 	/**
 		Creates a new Font from haxe.io.Bytes or openfl.utils.ByteArray data
@@ -286,34 +318,47 @@ class Font #if lime extends LimeFont #end
 	}
 
 	/**
-		Registers a font in the global font list.
+		Registers a font in the global font list. The class of a font that is
+		registered already is not registered again.
 
+		@param	font	The class of a font, or a font
+		@throws	TypeError	The font is `null` (#2007).
+		@throws	ArgumentError	It is something else than a font (#1508).
 	**/
 	public static function registerFont(font:Dynamic):Void
 	{
+		if (font == null) throw new TypeError("Error #2007: Parameter font must be non-null.", 2007);
+
 		var instance:Font = null;
 
 		if (Type.getClass(font) == null)
 		{
-			instance = cast(Type.createInstance(font, []), Font);
+			for (registeredFont in __registeredFonts)
+			{
+				if (registeredFont.__embedded && Type.getClass(registeredFont) == font) return;
+			}
+
+			instance = __asFont(Type.createInstance(font, []));
 		}
 		else
 		{
-			instance = cast(font, Font);
+			instance = __asFont(font);
 		}
 
-		if (instance != null)
+		if (instance == null)
 		{
-			/*if (Reflect.hasField (font, "resourceName")) {
-
-				instance.fontName = __ofResource (Reflect.field (font, "resourceName"));
-
-			}*/
-
-			instance.__embedded = true;
-			__registeredFonts.push(instance);
-			__fontByName[instance.fontName] = instance;
+			throw new ArgumentError("Error #1508: The value specified for argument font is invalid.", 1508);
 		}
+
+		instance.__embedded = true;
+		instance.fontType = EMBEDDED;
+		if (__registeredFonts.indexOf(instance) == -1) __registeredFonts.push(instance);
+		if (instance.fontName != null) __fontByName[instance.fontName] = instance;
+	}
+
+	@:noCompletion private static function __asFont(value:Dynamic):Font
+	{
+		return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (value, Font) ? cast value : null;
 	}
 
 	#if lime
@@ -332,6 +377,33 @@ class Font #if lime extends LimeFont #end
 	{
 		super.__initializeSource();
 		__initializeFontStyleAndType();
+	}
+	#end
+
+	#if (lime && native)
+	// Adds the font of a file, or all fonts of a collection, such as MS Gothic and MS PGothic in one file
+	@:noCompletion private static function __addDeviceFonts(path:String, fonts:Array<Font>):Void
+	{
+		var font = fromFile(path);
+		var index = 0;
+
+		while (font != null)
+		{
+			fonts.push(font);
+			font = null;
+
+			#if (lime >= "8.4.0")
+			if (StringTools.endsWith(path.toLowerCase(), "c"))
+			{
+				var next = LimeFont.fromFile(path, ++index);
+				if (next != null)
+				{
+					font = new Font();
+					font.__fromLimeFont(next);
+				}
+			}
+			#end
+		}
 	}
 	#end
 
@@ -361,11 +433,7 @@ class Font #if lime extends LimeFont #end
 					var ext = haxe.io.Path.extension(file.toLowerCase());
 					if (__supportedFontFileExtensions.indexOf(ext) != -1)
 					{
-						var font = fromFile(filePath);
-						if (font != null)
-						{
-							_allFonts.push(font);
-						}
+						__addDeviceFonts(filePath, _allFonts);
 					}
 				}
 			}
@@ -415,8 +483,8 @@ class Font #if lime extends LimeFont #end
 		{
 			fontStyle = REGULAR;
 		}
-		fontType = DEVICE;
 		#end
+		fontType = __embedded ? EMBEDDED : DEVICE;
 	}
 	#end
 

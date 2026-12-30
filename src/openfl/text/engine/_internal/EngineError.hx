@@ -21,7 +21,7 @@ class EngineError
 	/**
 		For a value that is none of the constants of its class.
 	**/
-	public static function constant(name:String, value:Null<String>):Error
+	public static function constant(name:String, value:Dynamic):Error
 	{
 		if (value == null) return missing(name);
 		return new ArgumentError("Error #2008: Parameter " + name + " must be one of the accepted values.", 2008);
