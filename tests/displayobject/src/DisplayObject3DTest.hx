@@ -815,8 +815,7 @@ class DisplayObject3DTest extends Test
 		// grow from, and the properties read what the matrix still says of them
 		var sprite = drawnSquare(0, 0, 0);
 		var point = new Point(30, 40);
-		// hitTestPoint() needs a stage, so this calls what it calls
-		var hits = function(x:Float, y:Float, shape:Bool) return @:privateAccess sprite.__hitTest(x, y, shape, null, false, sprite);
+		var hits = function(x:Float, y:Float, shape:Bool) return HitTest.test(sprite, x, y, shape);
 
 		// Nothing of its width is left
 		sprite.transform.matrix3D = scaled(0, 2, 3, 7, 8, 9);
@@ -1301,6 +1300,7 @@ class DisplayObject3DTest extends Test
 		Assert.floatEquals(0.6614378, sprite.scaleY, 1e-6);
 		Assert.floatEquals(0.7559289, sprite.scaleZ, 1e-6);
 		Assert.floatEquals(1, sprite.scaleX, 1e-6);
+		Lib.current.removeChild(sprite);
 
 		// Facing the viewer, only the scale changes
 		sprite = drawnSquare(5, 6, 0);
@@ -1312,6 +1312,7 @@ class DisplayObject3DTest extends Test
 		sprite.height = 25;
 		Assert.floatEquals(0.25, sprite.scaleY, 1e-6);
 		Assert.floatEquals(0.5, sprite.scaleX, 1e-6);
+		Lib.current.removeChild(sprite);
 
 		// A Bitmap is no different. Its right side leans toward the eye, so the eye stays where it is for content of
 		// any size: some versions of Lime give a window that could not be opened a size by chance

@@ -17,14 +17,14 @@ class CanvasShape
 		legacyScale9Render(shape, renderer);
 		#else
 		#if (js && html5)
-		if (!shape.__renderable) return;
-
-		var alpha = renderer.__getAlpha(shape.__worldAlpha);
-		if (alpha <= 0) return;
+		if (!shape.__renderable || !shape.__hasWorldAlpha()) return;
 
 		var graphics = shape.__graphics;
+		// OpenGL may have left its picture as a mask
+		if (graphics != null) graphics.__setDrawnAsMask(false);
+		var alpha = graphics == null ? 0 : renderer.__updateTint(shape) ? 1 : renderer.__getAlpha(shape.__worldAlpha);
 
-		if (graphics != null)
+		if (alpha > 0)
 		{
 			// Drawn in 3D, the content is rasterized in its own space and drawn as a plane
 			var in3D = shape.__renderTransform3D != null;
@@ -105,7 +105,7 @@ class CanvasShape
 				var scale9Grid = shape.__worldScale9Grid;
 				// no scale9Grid for masks
 				// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-				var hasScale9Grid = scale9Grid != null && !shape.__isMask && Math.abs(shape.__rotation) < 0.02;
+				var hasScale9Grid = scale9Grid != null && !shape.__isMask && shape.__isUpright();
 				if (!hasScale9Grid)
 				{
 					scale9Grid = null;

@@ -78,6 +78,16 @@ class MovieClipTest extends Test
 		@:privateAccess clip.__enterFrame(16);
 		Assert.equals(2, scripts);
 	}
+
+	public function test_attachTimeline_playOverridden()
+	{
+		// It starts the timeline, and does not call what the program has made of play()
+		var clip = new CountingClip();
+		clip.attachTimeline(new OneFrameTimeline(null));
+		Assert.equals(0, clip.numPlayed);
+		clip.play();
+		Assert.equals(1, clip.numPlayed);
+	}
 	#end
 
 	public function test_framesLoaded()
@@ -195,6 +205,17 @@ private class OneFrameTimeline extends openfl.display.Timeline
 		super();
 		scenes = [new openfl.display.Scene("", [], 1)];
 		if (script != null) scripts = [new openfl.display.FrameScript(function(_) script(), 1)];
+	}
+}
+
+private class CountingClip extends MovieClip
+{
+	public var numPlayed:Int = 0;
+
+	public override function play():Void
+	{
+		numPlayed++;
+		super.play();
 	}
 }
 #end

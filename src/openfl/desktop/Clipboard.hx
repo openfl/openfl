@@ -562,18 +562,20 @@ class Clipboard
 		return clipboard;
 	}
 
+	// Without anything that other applications know, it is null
 	@:noCompletion private function __toDragData():DragData
 	{
 		var result = new DragData();
+		var hasData = false;
 
 		for (item in __items)
 		{
 			if (!ClipboardItem.isStandard(item.format)) continue;
 
-			result.setData(ClipboardItem.getSystemFormat(item.format), item.getSystemData());
+			if (result.setData(ClipboardItem.getSystemFormat(item.format), item.getSystemData())) hasData = true;
 		}
 
-		return result;
+		return hasData ? result : null;
 	}
 	#end
 

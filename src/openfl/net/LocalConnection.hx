@@ -12,7 +12,6 @@ import openfl.events.ErrorEvent;
 import openfl.events.EventDispatcher;
 import openfl.events.SecurityErrorEvent;
 import openfl.events.StatusEvent;
-import openfl.events.UncaughtErrorEvent;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils._internal.Log;
@@ -82,6 +81,7 @@ import lime.net.LocalSocket;
 @:noDebug
 #end
 @:access(openfl.display.DisplayObject)
+@:access(openfl.display.LoaderInfo)
 class LocalConnection extends EventDispatcher
 {
 	// AIR counts the names in the message too, and so allows some 40 bytes less
@@ -364,15 +364,9 @@ class LocalConnection extends EventDispatcher
 			return;
 		}
 
-		var uncaught = new UncaughtErrorEvent(UncaughtErrorEvent.UNCAUGHT_ERROR, true, true, event);
 		var loaderInfo = Lib.current.__loaderInfo;
 
-		if (loaderInfo != null)
-		{
-			loaderInfo.uncaughtErrorEvents.dispatchEvent(uncaught);
-		}
-
-		if (!uncaught.isDefaultPrevented())
+		if (loaderInfo == null || !loaderInfo.__dispatchUncaughtError(event))
 		{
 			Log.warn(event.toString());
 		}

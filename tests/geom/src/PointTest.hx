@@ -295,4 +295,11 @@ class PointTest extends Test
 	}
 	#end
 
+	public function test_toString()
+	{
+		Assert.equals("(x=0, y=0)", new Point().toString());
+		Assert.equals("(x=1.5, y=0)", new Point(1.5, -1 / Math.POSITIVE_INFINITY).toString());
+		Assert.equals("(x=1e-9, y=1e+21)", new Point(1e-9, 1e21).toString());
+		Assert.equals("(x=NaN, y=-Infinity)", new Point(Math.NaN, Math.NEGATIVE_INFINITY).toString());
+	}
 }

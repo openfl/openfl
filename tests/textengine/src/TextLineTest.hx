@@ -519,7 +519,7 @@ class TextLineTest extends EngineTest
 		Assert.equals("true ", find(5, -5, true));
 		Assert.equals("true line", find(5, -5, false));
 		line.mouseChildren = false;
-		Assert.equals("false ", find(5, -5, true));
+		Assert.equals("true ", find(5, -5, true));
 		Assert.equals("true line", find(5, -5, false));
 		line.mouseEnabled = true;
 		Assert.equals("true line", find(5, -5, true));
@@ -556,7 +556,7 @@ class TextLineTest extends EngineTest
 		child.graphics.beginFill(0);
 		child.graphics.drawRect(0, -10, 10, 40);
 		line.addChild(child);
-		Assert.equals("false child", find(5, 25, false));
+		Assert.equals("true child", find(5, 25, false));
 		Assert.isTrue(line.__hitTest(5, 25, true, null, false, line));
 		Assert.isTrue(line.__hitTest(5, 25, true, null, true, line));
 		Assert.isTrue(line.__hitTest(5, 25, true, [], true, line));

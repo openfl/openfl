@@ -20,7 +20,7 @@ class DatagramSocketDataEvent extends Event
 	/**
 		The datagram packet data.
 	**/
-	public var data(default, null):ByteArray;
+	public var data:ByteArray;
 
 	/**
 		The IP address of the DatagramSocket object that dispatched this event.
@@ -30,23 +30,23 @@ class DatagramSocketDataEvent extends Event
 		0.0.0.0. In order to know the specific IP to which the datagram message is sent, you must bind
 		the socket to an explicit IP address.
 	**/
-	public var dstAddress(default, null):String;
+	public var dstAddress:String;
 
 	/**
 		The port of the DatagramSocket object that dispatched this event.
 
 	**/
-	public var dstPort(default, null):Int;
+	public var dstPort:Int;
 
 	/**
 		The IP address of the machine that sent the packet.
 	**/
-	public var srcAddress(default, null):String;
+	public var srcAddress:String;
 
 	/**
 		The port on the machine that sent the packet.
 	**/
-	public var srcPort(default, null):Int;
+	public var srcPort:Int;
 
 	/**
 		Creates an Event object that contains information about datagram events. Event objects are passed as parameters

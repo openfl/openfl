@@ -667,7 +667,13 @@ class SQLStatementTest extends SQLTest
 			],
 			["alter table t add e date default current_date", "SQLError 3115 2049 Cannot add a column with non-constant default []"],
 			["alter table t add e default (1 + 1)", "SQLError 3115 2049 Cannot add a column with non-constant default []"],
-			["select count(*) as n from t", "[{n: 2}] 0 0"]
+			["select count(*) as n from t", "[{n: 2}] 0 0"],
+			// types with a length
+			["create table t2(a)", "null 0 0"],
+			["insert into t2 values(1)", "null 1 1"],
+			["alter table t2 add d DATE(10) default '2020-01-02'", "null 0 0"],
+			["alter table t2 add b BOOLEAN(1) default 'x'", "null 0 0"],
+			["select d, b, typeof(d) as t, typeof(b) as u from t2", "[{b: true, d: Date(2020-01-02 00:00:00), t: 'real', u: 'integer'}] 0 0"]
 		]);
 	}
 

@@ -445,14 +445,14 @@ class DisplayObjectProjectionTest extends Test
 			mask.rotationY = 60;
 			masked.mask = mask;
 			assertHit(true, true, masked, 313, 200);
-			Assert.isFalse(@:privateAccess masked.__hitTest(293, 162, true, null, false, masked));
+			Assert.isFalse(HitTest.test(masked, 293, 162, true));
 			masked.mask = null;
 			root.removeChild(mask);
 		}
 
 		// One that draws nothing shows nothing
 		masked.mask = new Sprite();
-		Assert.isFalse(@:privateAccess masked.__hitTest(313, 200, true, null, false, masked));
+		Assert.isFalse(HitTest.test(masked, 313, 200, true));
 		masked.mask = null;
 
 		root.removeChild(masked);
@@ -982,8 +982,8 @@ class DisplayObjectProjectionTest extends Test
 		container.x = 10;
 		square(container, 0, 0);
 		container.scrollRect = new Rectangle(0, 0, 50, 50);
-		Assert.isTrue(@:privateAccess container.__hitTest(35, 25, true, null, false, container));
-		Assert.isFalse(@:privateAccess container.__hitTest(75, 25, true, null, false, container));
+		Assert.isTrue(HitTest.test(container, 35, 25, true));
+		Assert.isFalse(HitTest.test(container, 75, 25, true));
 	}
 
 	public function test_hitTestInternals()
@@ -1006,7 +1006,7 @@ class DisplayObjectProjectionTest extends Test
 
 		// Nearer than the near plane, its box holds nothing either; AIR's empty box holds (0, 0)
 		shape.z = -440;
-		Assert.isFalse(@:privateAccess shape.__hitTest(0, 0, false, null, false, shape));
+		Assert.isFalse(HitTest.test(shape, 0, 0, false));
 
 		// Nor does what a scrollRect clips inside it
 		var near = child(root, 225, 150);
@@ -1016,9 +1016,9 @@ class DisplayObjectProjectionTest extends Test
 		scrolled.graphics.drawRect(0, 0, 100, 100);
 		scrolled.graphics.endFill();
 		scrolled.scrollRect = new Rectangle(0, 0, 100, 100);
-		Assert.isFalse(@:privateAccess scrolled.__hitTest(275, 200, true, null, false, scrolled));
+		Assert.isFalse(HitTest.test(scrolled, 275, 200, true));
 		near.z = 0;
-		Assert.isTrue(@:privateAccess scrolled.__hitTest(275, 200, true, null, false, scrolled));
+		Assert.isTrue(HitTest.test(scrolled, 275, 200, true));
 		root.removeChild(near);
 
 		// Nearer than the near plane, at the center of the projection, nothing is hit, whatever it is
@@ -1038,14 +1038,14 @@ class DisplayObjectProjectionTest extends Test
 			object.x = 225;
 			object.y = 150;
 			object.z = 0;
-			Assert.isTrue(@:privateAccess object.__hitTest(275, 200, true, null, false, object));
+			Assert.isTrue(HitTest.test(object, 275, 200, true));
 			object.z = -440;
-			Assert.isFalse(@:privateAccess object.__hitTest(275, 200, true, null, false, object));
+			Assert.isFalse(HitTest.test(object, 275, 200, true));
 
 			if (object != objects[3] && object != objects[4])
 			{
 				masked.mask = object;
-				Assert.isFalse(@:privateAccess masked.__hitTest(275, 200, true, null, false, masked));
+				Assert.isFalse(HitTest.test(masked, 275, 200, true));
 				masked.mask = null;
 				root.addChild(object);
 			}
@@ -1228,10 +1228,9 @@ class DisplayObjectProjectionTest extends Test
 		Assert.equals(250.0, center.y);
 	}
 
-	// hitTestPoint() needs a stage, so this calls what it calls
 	private static function hits(object:DisplayObject, x:Float, y:Float):Bool
 	{
-		return @:privateAccess object.__hitTest(x, y, true, null, false, object);
+		return HitTest.test(object, x, y, true);
 	}
 
 	public function test_projectionChangesDraw()
@@ -1402,12 +1401,7 @@ class DisplayObjectProjectionTest extends Test
 
 	private static function assertHit(shape:Bool, box:Bool, object:DisplayObject, x:Float, y:Float, ?pos:haxe.PosInfos):Void
 	{
-		#if flash
-		Assert.equals(shape, object.hitTestPoint(x, y, true), "shape at " + x + ", " + y, pos);
-		#else
-		// hitTestPoint() needs a stage, so the test calls what it calls
-		Assert.equals(shape, @:privateAccess object.__hitTest(x, y, true, null, false, object), "shape at " + x + ", " + y, pos);
-		#end
+		Assert.equals(shape, HitTest.test(object, x, y, true), "shape at " + x + ", " + y, pos);
 		assertHitBox(box, object, x, y, pos);
 	}
 
@@ -1415,20 +1409,12 @@ class DisplayObjectProjectionTest extends Test
 	private static function assertHitLocal(hit:Bool, object:DisplayObject, space:DisplayObject, x:Float, y:Float, ?pos:haxe.PosInfos):Void
 	{
 		var point = space.local3DToGlobal(new Vector3D(x, y, 0));
-		#if flash
-		Assert.equals(hit, object.hitTestPoint(point.x, point.y, true), object.name + " at " + x + ", " + y, pos);
-		#else
-		Assert.equals(hit, @:privateAccess object.__hitTest(point.x, point.y, true, null, false, object), object.name + " at " + x + ", " + y, pos);
-		#end
+		Assert.equals(hit, HitTest.test(object, point.x, point.y, true), object.name + " at " + x + ", " + y, pos);
 	}
 
 	private static function assertHitBox(box:Bool, object:DisplayObject, x:Float, y:Float, ?pos:haxe.PosInfos):Void
 	{
-		#if flash
-		Assert.equals(box, object.hitTestPoint(x, y, false), "box at " + x + ", " + y, pos);
-		#else
-		Assert.equals(box, @:privateAccess object.__hitTest(x, y, false, null, false, object), "box at " + x + ", " + y, pos);
-		#end
+		Assert.equals(box, HitTest.test(object, x, y, false), "box at " + x + ", " + y, pos);
 	}
 
 	private static function assertLocal(x:Float, y:Float, local:Vector3D, ?tolerance:Float, ?pos:haxe.PosInfos):Void

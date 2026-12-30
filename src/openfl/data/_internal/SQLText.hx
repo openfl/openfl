@@ -234,8 +234,9 @@ package openfl.data._internal;
 			columns.push(__readColumn(i, tokens.length));
 			return columns;
 		}
-		// CREATE TABLE ... AS SELECT has no list of columns
-		if (kind != "CREATE" || !(__is(1, "TABLE") || __is(2, "TABLE")) || __find("SELECT", 0) != -1) return columns;
+		// CREATE TABLE ... AS SELECT has no list of columns, and what a virtual
+		// table has in its brackets is for its module alone
+		if (kind != "CREATE" || !(__is(1, "TABLE") || __is(2, "TABLE") && !__is(1, "VIRTUAL")) || __find("SELECT", 0) != -1) return columns;
 
 		var open = __find("(", 0);
 		if (open == -1) return columns;
@@ -477,6 +478,7 @@ package openfl.data._internal;
 		}
 		var type = "";
 		var typeToken = -1;
+		var lengthToken = -1;
 		var isTypeQuoted = end > from + 1 && tokens[from + 1].isQuoted();
 		if (isTypeQuoted)
 		{
@@ -488,11 +490,19 @@ package openfl.data._internal;
 		{
 			type = __source.substring(tokens[from + 1].start, tokens[end - 1].end);
 			typeToken = end - 1;
+			if (tokens[typeToken].text == ")")
+			{
+				for (i in from + 2...typeToken)
+				{
+					if (tokens[i].text == "(") lengthToken = i;
+				}
+			}
 		}
 		return {
 			name: tokens[from].getName(),
 			type: type,
 			typeToken: typeToken,
+			lengthToken: lengthToken,
 			isTypeQuoted: isTypeQuoted,
 			isAutoIncrement: isAutoIncrement,
 			collation: collation,
@@ -805,6 +815,12 @@ package openfl.data._internal;
 		The last token that the type is read from, or -1 without a type.
 	**/
 	var typeToken:Int;
+
+	/**
+		The bracket before the length that ends the type, as in `String(50)`,
+		or -1 without one. SQLite takes nothing after the length.
+	**/
+	var lengthToken:Int;
 
 	var isTypeQuoted:Bool;
 
