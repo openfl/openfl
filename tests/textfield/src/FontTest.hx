@@ -196,6 +196,10 @@ class FontTest extends Test
 		Assert.isFalse(font.hasGlyphs("ab\u4EBA"));
 		Assert.isFalse(font.hasGlyphs("\u4EBAab"));
 		Assert.isFalse(font.hasGlyphs("\u{1F600}"));
+		// Lime before 8.4 could not read these either: Thai, a Korean syllable, an emoji between letters
+		Assert.isFalse(font.hasGlyphs("\u0E01"));
+		Assert.isFalse(font.hasGlyphs("\uD55C"));
+		Assert.isFalse(font.hasGlyphs("a\u{1F600}b"));
 		#end
 
 		Assert.isFalse(new Font().hasGlyphs("a"));
