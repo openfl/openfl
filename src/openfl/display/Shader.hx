@@ -278,7 +278,7 @@ class Shader
 		__glSourceDirty = true;
 		__numPasses = 1;
 		__resultChannels = 4;
-		__data = new ShaderData(code);
+		__data = new ShaderData(null);
 
 		if (code != null) byteCode = code;
 	}

@@ -559,6 +559,14 @@ class ShaderJobTest extends Test
 		new ShaderJob(shader, bitmapData).start(true);
 		Assert.equals("ffff8000", row(bitmapData, 0));
 
+		// AIR has numbers for these too, and drops what is behind the point
+		for (flag in ([1, 0, 2, -1, 0.9, 1.5, false, null] : Array<Dynamic>))
+		{
+			shader.data.flag.value = ([flag] : Array<Dynamic>);
+			new ShaderJob(shader, bitmapData).start(true);
+			Assert.equals(flag == 0 || flag == 0.9 || flag == false || flag == null ? "ff008000" : "ffff8000", row(bitmapData, 0), "flag " + flag);
+		}
+
 		// The inputs that OpenFL's own shaders declare may stay without a value
 		for (name in ["bitmap", "openfl_Texture"])
 		{

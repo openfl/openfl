@@ -4,6 +4,7 @@ package;
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.Shader;
+import openfl.display.ShaderData;
 import openfl.display.ShaderJob;
 import openfl.display.Shape;
 import openfl.display.Sprite;
@@ -81,10 +82,9 @@ class ShaderByteCodeTest extends Test
 
 			if (shader.__inputBitmapData.length > 0) shader.__bitmap = shader.__inputBitmapData[0];
 
-			for (parameter in shader.__paramFloat)
-			{
-				parameter.__isZeroWhenUnset = true;
-			}
+			for (parameter in shader.__paramBool) parameter.__isFilled = true;
+			for (parameter in shader.__paramFloat) parameter.__isFilled = true;
+			for (parameter in shader.__paramInt) parameter.__isFilled = true;
 		};
 	}
 
@@ -141,6 +141,14 @@ class ShaderByteCodeTest extends Test
 		shader.byteCode = getBytes(PROGRAM);
 		Assert.equals(before, describe(shader));
 		Assert.equals(3, shader.data.color.value[2]);
+	}
+
+	public function test_noLibrary_data():Void
+	{
+		for (bytes in [null, new ByteArray(), getBytes("a5"), getBytes(PROGRAM)])
+		{
+			Assert.equals(0, Reflect.fields(new ShaderData(bytes)).length);
+		}
 	}
 
 	public function test_noLibrary_job():Void
@@ -203,6 +211,18 @@ class ShaderByteCodeTest extends Test
 		{
 			Assert.equals(2004, error.errorID);
 		}
+	}
+
+	public function test_register_data():Void
+	{
+		register();
+		source = HEAD + "uniform float amount; void main(void) { gl_FragColor = vec4(amount); }";
+		var data = new ShaderData(getBytes(PROGRAM));
+		Assert.equals(1, given.length);
+		Assert.notNull(data.amount);
+
+		Assert.equals(0, Reflect.fields(new ShaderData(null)).length);
+		Assert.equals(1, given.length);
 	}
 
 	public function test_resultChannels():Void
@@ -301,6 +321,39 @@ class ShaderByteCodeTest extends Test
 		vector = new Vector<Float>();
 		new ShaderJob(shader, vector, 2, 1).start(true);
 		Assert.equals(0, vector.length);
+	}
+
+	public function test_shortValues():Void
+	{
+		if (TestDrawing.skip()) return;
+
+		register();
+		source = HEAD + "uniform vec4 a; uniform ivec3 b; uniform bvec2 c; uniform mat2 d;
+			void main(void) { gl_FragColor = vec4(a.x + a.w * 1000.0, float(b.y + b.z * 1000), c.x && !c.y ? 1.0 : 0.0, d[0].y + d[1].y * 1000.0) / 8.0; }";
+		var shader = new Shader(getBytes(PROGRAM));
+		var data = shader.data;
+
+		for (i in 0...3)
+		{
+			// The second time there are enough, so that the third can see those of the second
+			data.a.value = i == 1 ? [7.0, 7, 7, 7] : [1.0, 2, 3];
+			data.b.value = i == 1 ? [7, 7, 7] : [1, 2];
+			data.c.value = i == 1 ? [true, true] : [true];
+			data.d.value = i == 1 ? [7.0, 7, 7, 7] : [1.0, 3, 5];
+			var expected = i == 1 ? [7007.0 / 8, 7007.0 / 8, 0, 7007.0 / 8] : [0.125, 0.25, 0.125, 0.375];
+
+			var vector = new Vector<Float>();
+			new ShaderJob(shader, vector, 1, 1).start(true);
+			equalNumbers(expected, vector);
+
+			var shape = new Shape();
+			shape.graphics.beginShaderFill(shader);
+			shape.graphics.drawRect(0, 0, 2, 2);
+			var alpha = Math.min(1, expected[3]);
+			var color = TestDrawing.draw(shape, 2, 2).getPixel32(0, 0);
+			Assert.floatEquals(alpha * 255, color >>> 24, 1);
+			Assert.floatEquals(Math.min(1, expected[1] / alpha) * 255, (color >> 8) & 0xFF, 2);
+		}
 	}
 
 	public function test_filterArea():Void

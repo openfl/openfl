@@ -156,12 +156,12 @@ import openfl.display3D.Context3D;
 	@:noCompletion private var __arrayLength:Int;
 	@:noCompletion private var __internal:Bool;
 	@:noCompletion private var __isBool:Bool;
+	// What a value lacks is 0 for a program from byte code. For others a value that is too short counts as none, and a fill
+	// without one keeps that of the last draw.
+	@:noCompletion private var __isFilled:Bool;
 	@:noCompletion private var __isFloat:Bool;
 	@:noCompletion private var __isInt:Bool;
 	@:noCompletion private var __isUniform:Bool;
-	// A fill leaves a uniform alone that has no value, so that it keeps that of the last draw. A program from byte code
-	// needs 0 there.
-	@:noCompletion private var __isZeroWhenUnset:Bool;
 	@:noCompletion private var __length:Int;
 	@:noCompletion private var __uniformMatrix:Float32Array;
 	@:noCompletion private var __useArray:Bool;
@@ -186,6 +186,12 @@ import openfl.display3D.Context3D;
 		}
 	}
 
+	// Flash takes any number for a Bool too, which not every target takes for one
+	@:noCompletion private function __toInt(value:Dynamic):Int
+	{
+		return value == true ? 1 : (value is Float) ? Std.int(value) : 0;
+	}
+
 	@:noCompletion private function __updateGL(context:Context3D, overrideValue:Array<T> = null):Void
 	{
 		if (index < 0) return;
@@ -206,13 +212,13 @@ import openfl.display3D.Context3D;
 				switch (type)
 				{
 					case BOOL:
-						gl.uniform1i(index, boolValue[0] ? 1 : 0);
+						gl.uniform1i(index, __toInt(boolValue[0]));
 					case BOOL2:
-						gl.uniform2i(index, boolValue[0] ? 1 : 0, boolValue[1] ? 1 : 0);
+						gl.uniform2i(index, __toInt(boolValue[0]), __toInt(boolValue[1]));
 					case BOOL3:
-						gl.uniform3i(index, boolValue[0] ? 1 : 0, boolValue[1] ? 1 : 0, boolValue[2] ? 1 : 0);
+						gl.uniform3i(index, __toInt(boolValue[0]), __toInt(boolValue[1]), __toInt(boolValue[2]));
 					case BOOL4:
-						gl.uniform4i(index, boolValue[0] ? 1 : 0, boolValue[1] ? 1 : 0, boolValue[2] ? 1 : 0, boolValue[3] ? 1 : 0);
+						gl.uniform4i(index, __toInt(boolValue[0]), __toInt(boolValue[1]), __toInt(boolValue[2]), __toInt(boolValue[3]));
 					case FLOAT:
 						gl.uniform1f(index, floatValue[0]);
 					case FLOAT2:
@@ -262,6 +268,15 @@ import openfl.display3D.Context3D;
 
 					default:
 				}
+			}
+			else if (__isFilled && value != null && value.length > 0)
+			{
+				var numbers = new Float32Array(value.length);
+				for (i in 0...value.length)
+				{
+					numbers[i] = __isBool ? __toInt(boolValue[i]) : __isInt ? intValue[i] : floatValue[i];
+				}
+				__updateGLFromBuffer(context, numbers, 0, value.length, 0);
 			}
 			else
 			{
@@ -431,9 +446,14 @@ import openfl.display3D.Context3D;
 
 		if (__isUniform)
 		{
-			if (__isZeroWhenUnset && length < __length)
+			if (__isFilled && length < __length)
 			{
-				__updateGL(context, []);
+				var numbers = new Float32Array(__length);
+				for (i in 0...length)
+				{
+					numbers[i] = buffer[position + i];
+				}
+				__updateGLFromBuffer(context, numbers, 0, __length, 0);
 			}
 			else if (length >= __length)
 			{

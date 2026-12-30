@@ -87,18 +87,21 @@ class Context3DShaderRunner
 		{
 			var value = shader.__paramBool[i].value;
 			if (value != null) copy.__paramBool[i].value = value.copy();
+			copy.__paramBool[i].__isFilled = shader.__paramBool[i].__isFilled;
 		}
 
 		for (i in 0...shader.__paramFloat.length)
 		{
 			var value = shader.__paramFloat[i].value;
 			if (value != null) copy.__paramFloat[i].value = value.copy();
+			copy.__paramFloat[i].__isFilled = shader.__paramFloat[i].__isFilled;
 		}
 
 		for (i in 0...shader.__paramInt.length)
 		{
 			var value = shader.__paramInt[i].value;
 			if (value != null) copy.__paramInt[i].value = value.copy();
+			copy.__paramInt[i].__isFilled = shader.__paramInt[i].__isFilled;
 		}
 
 		return copy;
