@@ -207,6 +207,7 @@ Changelog
 - Fixed `GlowFilter` and `DropShadowFilter` with a color and an `alpha` below `1.0` being too bright when rendered in hardware.
 - Fixed `DropShadowFilter` without a blur drawing the object again instead of its shadow, and `inner` having no effect when it is set after the constructor, when rendered in hardware.
 - Fixed `NaN` as the `rotation`, `scaleX`, `scaleY`, `width`, or `height` of `DisplayObject`, like Flash.
+- Fixed `width` and `height` of a `DisplayObject` that is turned or skewed, which set both `scaleX` and `scaleY` now, like Flash. The object gets another size than before, a mirrored one is no longer mirrored afterwards, and an empty one gets scales of `0.0`. Objects that are neither turned nor skewed, and negative values, work as before.
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
 - Fixed `close()` on `Sound` not stopping a sound that is loading.

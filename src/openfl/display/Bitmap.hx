@@ -238,7 +238,7 @@ class Bitmap extends DisplayObject
 
 	@:noCompletion private override function set_height(value:Float):Float
 	{
-		if (__transform3D != null) return super.set_height(value);
+		if (__transform3D != null || (value >= 0 && __isTurned())) return super.set_height(value);
 
 		if (__bitmapData != null)
 		{
@@ -253,7 +253,7 @@ class Bitmap extends DisplayObject
 
 	@:noCompletion private override function set_width(value:Float):Float
 	{
-		if (__transform3D != null) return super.set_width(value);
+		if (__transform3D != null || (value >= 0 && __isTurned())) return super.set_width(value);
 
 		if (__bitmapData != null)
 		{

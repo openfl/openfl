@@ -40,6 +40,7 @@ class Tests
 		runner.addCase(new SpriteTest());
 		runner.addCase(new TabOrderTest());
 		runner.addCase(new TextureMemoryTest());
+		runner.addCase(new TurnedSizeTest());
 		Report.create(runner);
 		runner.run();
 	}
