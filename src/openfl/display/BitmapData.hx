@@ -1065,8 +1065,10 @@ class BitmapData implements IBitmapDrawable
 			sourceAsDisplayObject = cast(source, DisplayObject);
 			if (!sourceAsDisplayObject.visible)
 			{
+				// Not with `visible`, as hiding it again would take the focus from what is in it
 				wasVisible = false;
-				sourceAsDisplayObject.visible = true;
+				sourceAsDisplayObject.__visible = true;
+				sourceAsDisplayObject.__setRenderDirty();
 			}
 		}
 
@@ -1224,7 +1226,8 @@ class BitmapData implements IBitmapDrawable
 
 		if (sourceAsDisplayObject != null && !wasVisible)
 		{
-			sourceAsDisplayObject.visible = false;
+			sourceAsDisplayObject.__visible = false;
+			sourceAsDisplayObject.__setRenderDirty();
 		}
 	}
 
