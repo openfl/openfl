@@ -38,6 +38,7 @@ class Context3DGraphics
 {
 	private static var blankBitmapData = new BitmapData(1, 1, false, 0);
 	private static var maskRender:Bool;
+	private static var shownOn:Rectangle = new Rectangle();
 	private static var tempColorTransform = new ColorTransform(1, 1, 1, 1, 0, 0, 0, 0);
 	private static var tempVerticesVector:Vector<Float> = new Vector<Float>();
 	private static var tempIndicesVector:Vector<Int> = new Vector<Int>();
@@ -75,7 +76,7 @@ class Context3DGraphics
 		var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
 		// no scale9Grid for masks
 		// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 		if (!hasScale9Grid)
 		{
 			scale9Grid = null;
@@ -783,6 +784,7 @@ class Context3DGraphics
 			// }
 
 			renderer.__softwareRenderer.__pixelRatio = renderer.__pixelRatio;
+			renderer.__softwareRenderer.__inDraw = renderer.__inDraw;
 
 			var cacheTransform = renderer.__softwareRenderer.__worldTransform;
 
@@ -798,6 +800,14 @@ class Context3DGraphics
 			}
 
 			graphics.__renderIn3D = graphics.__owner.__renderTransform3D != null;
+
+			// What is drawn into a bitmap may be shown at another place than on it
+			if (renderer.__defaultRenderTarget == null && graphics.__owner.__drawableType != TEXT_FIELD)
+			{
+				shownOn.setTo(0, 0, renderer.__displayWidth + renderer.__offsetX * 2, renderer.__displayHeight + renderer.__offsetY * 2);
+				graphics.__shownOn = shownOn;
+			}
+
 			ShaderStroke.context = renderer.__context3D;
 
 			#if (js && html5)
@@ -808,6 +818,7 @@ class Context3DGraphics
 
 			ShaderStroke.context = null;
 			graphics.__renderIn3D = false;
+			graphics.__shownOn = null;
 			renderer.__softwareRenderer.__worldTransform = cacheTransform;
 		}
 		else
@@ -854,7 +865,7 @@ class Context3DGraphics
 				var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
 				// no scale9Grid for masks
 				// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 				if (!hasScale9Grid)
 				{
 					scale9Grid = null;

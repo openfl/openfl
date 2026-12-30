@@ -646,6 +646,52 @@ class DisplayObjectTest extends Test
 		}
 	}
 
+	public function test_drawOfObjectWithItsMaskInside()
+	{
+		// The object is drawn in its own space, wherever it is, and so is the mask in it
+		for (kind in ["sprite", "shape in the mask"])
+		{
+			var container = new Sprite();
+			var object = new Sprite();
+			var mask = new Sprite();
+			var inner = new Shape();
+			container.addChild(object);
+			object.addChild(mask);
+			mask.addChild(inner);
+			object.graphics.beginFill(0xFF0000);
+			object.graphics.drawRect(0, 0, 60, 20);
+			var graphics = kind == "sprite" ? mask.graphics : inner.graphics;
+			graphics.beginFill(0);
+			graphics.drawRect(0, 0, 20, 20);
+			object.mask = mask;
+			object.x = 20;
+
+			for (i in 0...2)
+			{
+				Assert.equals("##...", drawRow(object), kind);
+				Assert.equals("..##.", drawRow(container), kind + " in its parent");
+			}
+
+			mask.x = 20;
+			Assert.equals("..##.", drawRow(object), kind + " moved");
+
+			// a mask without a size hides everything
+			mask.scaleX = 0;
+			Assert.equals(".....", drawRow(object), kind + " with a scale of 0");
+			mask.scaleX = 1;
+			graphics.clear();
+			Assert.equals(".....", drawRow(object), kind + " without a drawing");
+		}
+	}
+
+	// What is drawn in each of the first five steps of 10 pixels
+	private static function drawRow(object:DisplayObject):String
+	{
+		var bitmapData = new BitmapData(50, 20, true, 0);
+		bitmapData.draw(object);
+		return [for (i in 0...5) bitmapData.getPixel32(i * 10 + 5, 10) == 0 ? "." : "#"].join("");
+	}
+
 	public function test_maskThatHasAMask()
 	{
 		// an object is either a mask or has one, and what was set last counts

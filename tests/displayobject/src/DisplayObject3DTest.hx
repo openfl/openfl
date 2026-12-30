@@ -1300,6 +1300,7 @@ class DisplayObject3DTest extends Test
 		Assert.floatEquals(0.6614378, sprite.scaleY, 1e-6);
 		Assert.floatEquals(0.7559289, sprite.scaleZ, 1e-6);
 		Assert.floatEquals(1, sprite.scaleX, 1e-6);
+		Lib.current.removeChild(sprite);
 
 		// Facing the viewer, only the scale changes
 		sprite = drawnSquare(5, 6, 0);
@@ -1311,6 +1312,7 @@ class DisplayObject3DTest extends Test
 		sprite.height = 25;
 		Assert.floatEquals(0.25, sprite.scaleY, 1e-6);
 		Assert.floatEquals(0.5, sprite.scaleX, 1e-6);
+		Lib.current.removeChild(sprite);
 
 		// A Bitmap is no different. Its right side leans toward the eye, so the eye stays where it is for content of
 		// any size: some versions of Lime give a window that could not be opened a size by chance

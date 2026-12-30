@@ -271,7 +271,7 @@ class GraphicsTint
 	}
 
 	// How many fills and lines there are that can be seen, 0 with something that can't be drawn in other colors
-	private static function getLayers(graphics:Graphics):Int
+	public static function getLayers(graphics:Graphics):Int
 	{
 		if (graphics.__layers >= 0) return graphics.__layers;
 

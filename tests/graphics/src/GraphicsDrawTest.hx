@@ -1,21 +1,29 @@
 package;
 
+import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.CapsStyle;
+import openfl.display.DisplayObject;
 import openfl.display.GradientType;
 import openfl.display.JointStyle;
 import openfl.display.LineScaleMode;
 import openfl.display.Shape;
+import openfl.display.SimpleButton;
 import openfl.display.SpreadMethod;
 import openfl.display.Sprite;
 import openfl.display.TriangleCulling;
 #if !flash
 import openfl.display._internal.GraphicsTint;
 #end
+import openfl.filters.BitmapFilter;
 import openfl.filters.ColorMatrixFilter;
+import openfl.filters.DropShadowFilter;
+import openfl.filters.GlowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
+import openfl.text.TextField;
+import openfl.text.TextFormat;
 import openfl.Vector;
 import utest.Assert;
 import utest.Test;
@@ -312,6 +320,149 @@ class GraphicsDrawTest extends Test
 		Assert.same([0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x000000, 0xFFFFFF, 0xFFFFFF], draw(-5));
 	}
 
+	public function test_edgesOfBitmapFills()
+	{
+		// A bitmap that is not repeated goes on with the pixels at its edges, however far the fill reaches
+		var colors = [[0xFF0000, 0x00FF00, 0x0000FF], [0xFFFF00, 0x808080, 0x00FFFF], [0xFF00FF, 0x000000, 0x804020]];
+		var picture = new BitmapData(12, 12, false);
+		for (y in 0...3)
+		{
+			for (x in 0...3)
+			{
+				picture.fillRect(new Rectangle(x * 4, y * 4, 4, 4), colors[y][x]);
+			}
+		}
+
+		for (smooth in [false, true])
+		{
+			for (scale in [0.5, 1, 2.5])
+			{
+				for (kind in 0...4)
+				{
+					var shape = new Shape();
+					shape.graphics.beginBitmapFill(picture, new Matrix(scale, 0, 0, scale, 24, 24), false, smooth);
+
+					switch (kind)
+					{
+						case 0:
+							drawPath(shape, -1, 1, 2, 57);
+						case 1:
+							shape.graphics.drawRect(1, 2, 57, 57);
+						case 2:
+							shape.graphics.moveTo(1, 2);
+							shape.graphics.curveTo(30, 2, 58, 2);
+							shape.graphics.cubicCurveTo(58, 20, 58, 40, 58, 59);
+							shape.graphics.lineTo(1, 59);
+						default:
+							shape.graphics.drawRoundRect(1, 2, 57, 57, 2, 2);
+					}
+
+					var bitmapData = drawOnBlue(shape);
+					var last = 24 + 12 * scale;
+
+					for (y in 0...3)
+					{
+						for (x in 0...3)
+						{
+							// Far from the picture, and beside it
+							for (far in [20.0, 1.0])
+							{
+								var pixelX = Std.int(x == 0 ? 24 - far : x == 1 ? 24 + 6 * scale : far == 1 ? last : 56);
+								var pixelY = Std.int(y == 0 ? 24 - far : y == 1 ? 24 + 6 * scale : far == 1 ? last : 57);
+								assertColor("kind " + kind + ", scale " + scale + (smooth ? ", smooth" : "") + " at " + pixelX + ", " + pixelY, colors[y][x],
+									bitmapData.getPixel(pixelX, pixelY));
+							}
+						}
+					}
+				}
+			}
+		}
+
+		// A row that the picture covers by half is as solid as the others
+		var shape = new Shape();
+		shape.graphics.beginBitmapFill(picture, new Matrix(1, 0, 0, 1, 10, 9.5), false, false);
+		drawPath(shape, -1, 10, 9, 12);
+		var bitmapData = drawOnBlue(shape);
+		assertColor("first row", 0xFF0000, bitmapData.getPixel(11, 9));
+		assertColor("last row", 0xFF00FF, bitmapData.getPixel(11, 20));
+
+		// and a turned one
+		shape.graphics.clear();
+		shape.graphics.beginBitmapFill(picture, new Matrix(0, 1, -1, 0, 36, 24), false, true);
+		drawPath(shape, -1, 2, 2, 56);
+		bitmapData = drawOnBlue(shape);
+		assertColor("turned, top right", 0xFF0000, bitmapData.getPixel(54, 5));
+		assertColor("turned, bottom left", 0x804020, bitmapData.getPixel(5, 54));
+	}
+
+	public function test_edgesOfSmallBitmapFills()
+	{
+		// A pixel that is covered by a quarter shows a quarter, also when it is as wide as many pixels of the bitmap
+		var picture = new BitmapData(90, 90, false, 0xFF0000);
+
+		for (smooth in [false, true])
+		{
+			for (size in [0.45, 0.25, 0.05])
+			{
+				for (turned in [false, true])
+				{
+					var from = 10.75;
+					var to = from + 90 * size;
+					var shape = new Shape();
+					shape.graphics.beginBitmapFill(picture, turned ? new Matrix(0, size, -size, 0, to, from) : new Matrix(size, 0, 0, size, from, from),
+						false, smooth);
+					drawPath(shape, -1, from, from, 90 * size);
+					var bitmapData = drawOnBlue(shape);
+					var last = Std.int(to);
+					var middle = 13;
+					var text = "size " + size + (turned ? ", turned" : "") + (smooth ? ", smooth" : "");
+
+					assertColor(text + ", left", 0x573048, bitmapData.getPixel(10, middle), 6);
+					assertColor(text + ", top", 0x573048, bitmapData.getPixel(middle, 10), 6);
+					assertColor(text + ", right", 0x573048, bitmapData.getPixel(last, middle), 6);
+					assertColor(text + ", bottom", 0x573048, bitmapData.getPixel(middle, last), 6);
+				}
+			}
+		}
+	}
+
+	public function test_edgesOfBitmapFillsThatChange()
+	{
+		var picture = new BitmapData(10, 10, false, 0xFF0000);
+		var other = new BitmapData(10, 10, false, 0x00FF00);
+
+		// Drawn again and again, also with another bitmap between, further out and after the pixels have changed
+		for (step in [[20, 0xFF0000], [5, 0xFF0000], [20, 0xFFFF00], [2, 0xFFFF00], [5, 0xFF00FF]])
+		{
+			picture.fillRect(picture.rect, step[1]);
+
+			for (bitmap in [picture, other, picture])
+			{
+				var shape = new Shape();
+				shape.graphics.beginBitmapFill(bitmap, new Matrix(1, 0, 0, 1, 25, 25), false, false);
+				drawPath(shape, -1, step[0], step[0], 58 - step[0]);
+				var bitmapData = drawOnBlue(shape);
+				var color = bitmap == other ? 0x00FF00 : step[1];
+
+				for (place in [step[0], 30, 57])
+				{
+					assertColor("from " + step[0] + " at " + place, color, bitmapData.getPixel(place, place));
+				}
+			}
+		}
+
+		// Not when it is gone
+		var shape = new Shape();
+		shape.graphics.beginBitmapFill(other, new Matrix(1, 0, 0, 1, 25, 25), false, false);
+		drawPath(shape, -1, 5, 5, 40);
+		assertColor("before", 0x00FF00, drawOnBlue(shape).getPixel(10, 10));
+		other.setPixel(0, 0, 0xFF0000);
+		shape.graphics.clear();
+		shape.graphics.beginBitmapFill(other, new Matrix(1, 0, 0, 1, 25, 25), false, false);
+		drawPath(shape, -1, 5, 5, 40);
+		assertColor("one pixel changed", 0xFF0000, drawOnBlue(shape).getPixel(10, 10));
+	}
+
 	public function test_alphaOfBitmapFills()
 	{
 		var white = new BitmapData(20, 20, false, 0xFFFFFF);
@@ -492,5 +643,301 @@ class GraphicsDrawTest extends Test
 		shape.transform.colorTransform = new ColorTransform(1, 0.5, 0);
 
 		assertColor("filtered, then tinted", 0x643200, drawOnBlue(shape).getPixel(15, 15));
+	}
+
+	// How many pixels of a column or a row through (50, 50) a line covers
+	private static function measureLine(scaleMode:LineScaleMode, isUpright:Bool, matrix:Matrix):Float
+	{
+		var shape = new Shape();
+		shape.graphics.lineStyle(10, 0, 1, false, scaleMode, CapsStyle.NONE);
+		shape.graphics.moveTo(isUpright ? 0 : -30, isUpright ? -30 : 0);
+		shape.graphics.lineTo(isUpright ? 0 : 30, isUpright ? 30 : 0);
+
+		var bitmapData = new BitmapData(100, 100, false, 0xFFFFFF);
+		bitmapData.draw(shape, matrix);
+		var covered = 0.0;
+		for (i in 0...100) covered += 255 - (bitmapData.getPixel(isUpright ? i : 50, isUpright ? 50 : i) & 0xFF);
+		return covered / 255;
+	}
+
+	private static function assertWidth(expected:Float, scaleMode:LineScaleMode, isUpright:Bool, matrix:Matrix, ?pos:haxe.PosInfos):Void
+	{
+		var width = measureLine(scaleMode, isUpright, matrix);
+		Assert.isTrue(Math.abs(width - expected) <= 0.9, scaleMode + " " + matrix + ": " + width + " for " + expected, pos);
+	}
+
+	public function test_lineOfSkewedShape()
+	{
+		// thickness * Math.sqrt(((a + c) * (a + c) + (b + d) * (b + d)) / 2), the same in all directions on the screen
+		assertWidth(15.8, NORMAL, false, new Matrix(1, 0, 1, 1, 50, 50));
+		assertWidth(7.1, NORMAL, false, new Matrix(1, 0, -1, 1, 50, 50));
+		assertWidth(22.4, NORMAL, false, new Matrix(1, 0, 2, 1, 50, 50));
+		assertWidth(29.2, NORMAL, false, new Matrix(2, 0, 2, 1, 50, 50));
+		assertWidth(14.1, NORMAL, false, new Matrix(1, 0.5, 0, 1, 50, 50));
+		// a line at 45 degrees covers more of a row than it is wide
+		assertWidth(22.4, NORMAL, true, new Matrix(1, 0, 1, 1, 50, 50));
+		assertWidth(10, NORMAL, true, new Matrix(1, 0, -1, 1, 50, 50));
+		assertWidth(10, NONE, false, new Matrix(2, 0, 2, 1, 50, 50));
+
+		// and as before without a skew
+		assertWidth(10, NORMAL, false, new Matrix(1, 0, 0, 1, 50, 50));
+		assertWidth(15.8, NORMAL, false, new Matrix(2, 0, 0, 1, 50, 50));
+		assertWidth(20, NORMAL, false, new Matrix(1, 1, -1, 1, 50, 50));
+	}
+
+	public function test_lineScaledInOneDirection()
+	{
+		// b + d of the matrix counts for HORIZONTAL, and a + c for VERTICAL
+		assertWidth(10, HORIZONTAL, false, new Matrix(2, 0, 0, 1, 50, 50));
+		assertWidth(20, VERTICAL, false, new Matrix(2, 0, 0, 1, 50, 50));
+		assertWidth(10, HORIZONTAL, false, new Matrix(1, 0, 1, 1, 50, 50));
+		assertWidth(20, HORIZONTAL, false, new Matrix(1, 0, 2, 2, 50, 50));
+		assertWidth(20, VERTICAL, false, new Matrix(1, 0, 1, 1, 50, 50));
+		assertWidth(30, VERTICAL, false, new Matrix(1, 0, 2, 2, 50, 50));
+
+		// a quarter turn: HORIZONTAL is as thick as before, and VERTICAL has only the least width
+		for (scaleMode in [LineScaleMode.HORIZONTAL, LineScaleMode.VERTICAL])
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(10, 0, 1, false, scaleMode, CapsStyle.NONE);
+			shape.graphics.moveTo(-30, 0);
+			shape.graphics.lineTo(30, 0);
+			var bitmapData = new BitmapData(100, 100, false, 0xFFFFFF);
+			bitmapData.draw(shape, new Matrix(0, 1, -1, 0, 50, 50));
+			Assert.equals(scaleMode == HORIZONTAL ? 10 : 1, bitmapData.getColorBoundsRect(0xFFFFFF, 0xFFFFFF, false).width);
+		}
+	}
+
+	public function test_lineOfSkewedShapeIsNotCut()
+	{
+		// the edges in AIR 32, give or take what is hardly seen of how they are smoothed
+		function check(expected:Array<Int>, matrix:Matrix)
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(10, 0);
+			shape.graphics.drawRect(0, 0, 20, 20);
+			var bitmapData = new BitmapData(120, 120, false, 0xFFFFFF);
+			bitmapData.draw(shape, matrix);
+			var rect = bitmapData.getColorBoundsRect(0xFFFFFF, 0xFFFFFF, false);
+			var edges = [rect.x, rect.y, rect.right, rect.bottom];
+			for (i in 0...4) Assert.isTrue(Math.abs(edges[i] - expected[i]) <= 2, matrix + ": " + edges + " for " + expected);
+		}
+
+		check([42, 42, 98, 78], new Matrix(1, 0, 1, 1, 50, 50));
+		check([26, 46, 74, 74], new Matrix(1, 0, -1, 1, 50, 50));
+		check([42, 42, 88, 88], new Matrix(1, 0.5, 0.5, 1, 50, 50));
+	}
+
+	public function test_lineOnWholePixelsWhenScaled()
+	{
+		function drawScaled(scale:Float, y:Float):String
+		{
+			var shape = new Shape();
+			shape.graphics.lineStyle(1, 0, 1, false, NORMAL, CapsStyle.NONE);
+			shape.graphics.moveTo(2, y);
+			shape.graphics.lineTo(20, y);
+			var bitmapData = new BitmapData(80, 80, false, 0xFFFFFF);
+			bitmapData.draw(shape, new Matrix(scale, 0, 0, scale));
+			var rows = [for (i in 0...30) if (bitmapData.getPixel(12, i) == 0) i];
+			return rows.join(" ");
+		}
+
+		Assert.equals("5", drawScaled(1, 5.3));
+		Assert.equals("9 10", drawScaled(2, 5));
+		Assert.equals("10 11", drawScaled(2, 5.3));
+		Assert.equals("14 15 16", drawScaled(3, 5));
+		Assert.equals("15 16 17", drawScaled(3, 5.3));
+	}
+
+	public function test_filtersReachFurtherTogether()
+	{
+		function getShape(filters:Array<BitmapFilter>):Shape
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0x808080);
+			shape.graphics.drawRect(40, 40, 20, 20);
+			shape.filters = filters;
+			return shape;
+		}
+
+		function check(expected:String, object:DisplayObject)
+		{
+			var bitmapData = new BitmapData(120, 100, false, 0xFFFFFF);
+			bitmapData.draw(object);
+			Assert.equals(expected, getEdges(bitmapData.getColorBoundsRect(0xFFFFFF, 0xFFFFFF, false)));
+		}
+
+		var right = new DropShadowFilter(10, 0, 0xFF0000, 1, 0, 0, 1, 1);
+		var left = new DropShadowFilter(10, 180, 0x00FF00, 1, 0, 0, 1, 1);
+		var glow = new GlowFilter(0x0000FF, 1, 10, 10, 8, 1);
+
+		// one filter after the other
+		check("40 40 70 60", getShape([right]));
+		check("30 40 80 60", getShape([right, right, left]));
+		check("35 35 65 65", getShape([glow]));
+		check("30 30 70 70", getShape([glow, glow]));
+
+		// and one round what another has filtered
+		var sprite = new Sprite();
+		sprite.addChild(getShape([right]));
+		sprite.filters = [right];
+		check("40 40 80 60", sprite);
+
+		var button = new SimpleButton(getShape([right]));
+		button.filters = [right];
+		check("40 40 80 60", button);
+	}
+
+	// The blue of a row, from the left
+	private function assertRow(name:String, expected:Array<Int>, bitmapData:BitmapData, y:Int = 6):Void
+	{
+		for (x in 0...expected.length)
+		{
+			var actual = bitmapData.getPixel(x, y) & 0xFF;
+			Assert.isTrue(Math.abs(expected[x] - actual) <= 2,
+				name + ", x " + x + ": 0x" + StringTools.hex(actual, 2) + " for 0x" + StringTools.hex(expected[x], 2));
+		}
+	}
+
+	private function drawAt(source:DisplayObject, x:Float, scaleX:Float = 1):BitmapData
+	{
+		var bitmapData = new BitmapData(16, 16, false, 0xFFFFFF);
+		bitmapData.draw(source, new Matrix(scaleX, 0, 0, 1, x, 0));
+		return bitmapData;
+	}
+
+	public function test_drawBetweenPixels()
+	{
+		function getShape():Shape
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0);
+			shape.graphics.drawRect(2, 2, 3, 10);
+			return shape;
+		}
+
+		// the matrix is cut to quarters
+		for (x in [0, 0.2, -0.2]) assertRow("at " + x, [255, 255, 0, 0, 0, 255], drawAt(getShape(), x));
+		for (x in [0.25, 0.4, 0.49]) assertRow("at " + x, [255, 255, 0x40, 0, 0, 0xC0], drawAt(getShape(), x));
+		for (x in [0.5, 0.6, 0.74]) assertRow("at " + x, [255, 255, 0x80, 0, 0, 0x80], drawAt(getShape(), x));
+		for (x in [0.75, 0.99]) assertRow("at " + x, [255, 255, 0xC0, 0, 0, 0x40], drawAt(getShape(), x));
+		assertRow("at -0.3", [255, 0xC0, 0, 0, 0x40, 255], drawAt(getShape(), -0.3));
+
+		// and the place of a child goes to the nearest
+		function getSprite(x:Float):Sprite
+		{
+			var sprite = new Sprite();
+			var child = getShape();
+			child.x = x;
+			sprite.addChild(child);
+			return sprite;
+		}
+
+		assertRow("child at 0.2", [255, 255, 0x40, 0, 0, 0xC0], drawAt(getSprite(0.2), 0));
+		assertRow("child at 0.2 and 0.3", [255, 255, 0x80, 0, 0, 0x80], drawAt(getSprite(0.2), 0.3));
+		assertRow("child at 0.9", [255, 255, 255, 0, 0, 0, 255], drawAt(getSprite(0.9), 0));
+	}
+
+	public function test_drawAgainBetweenPixels()
+	{
+		function check(name:String, first:Float, second:Float, scaleX:Float, expected:Array<Int>)
+		{
+			var shape = new Shape();
+			shape.graphics.beginFill(0);
+			shape.graphics.drawRect(2, 2, 3, 10);
+			drawAt(shape, first, scaleX);
+			assertRow(name, expected, drawAt(shape, second, scaleX));
+		}
+
+		check("0.5, then 0", 0.5, 0, 1, [255, 255, 0, 0, 0, 255, 255]);
+		check("0.5, then 1", 0.5, 1, 1, [255, 255, 255, 0, 0, 0, 255]);
+		check("0, then 0.5", 0, 0.5, 1, [255, 255, 0x80, 0, 0, 0x80, 255]);
+		check("0, then 0.25", 0, 0.25, 1, [255, 255, 0x40, 0, 0, 0xC0, 255]);
+		check("0.5 twice", 0.5, 0.5, 1, [255, 255, 0x80, 0, 0, 0x80, 255]);
+		check("scaled, 0.5, then 0", 0.5, 0, 2, [255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255]);
+	}
+
+	public function test_drawTextOnWholePixels()
+	{
+		var textField = new TextField();
+		textField.defaultTextFormat = new TextFormat("_sans", 12, 0);
+		textField.width = 12;
+		textField.height = 16;
+		textField.background = true;
+		textField.backgroundColor = 0;
+
+		function check(x:Float, expected:Int)
+		{
+			var row = [for (i in 0...16) i >= expected && i < expected + 12 ? 0 : 255];
+			assertRow("text at " + x, row, drawAt(textField, x));
+		}
+
+		check(1.25, 1);
+		check(1.75, 2);
+		// from the middle to the even one
+		check(1.5, 2);
+		check(2.5, 2);
+		check(3.5, 4);
+		check(1, 1);
+
+		var sprite = new Sprite();
+		sprite.addChild(textField);
+		textField.x = 2.5;
+		assertRow("text in a sprite", [255, 255, 255, 0, 0], drawAt(sprite, 0));
+	}
+
+	// Black, white, black and black again
+	private function getColumns():BitmapData
+	{
+		var bitmapData = new BitmapData(4, 10, false, 0);
+		bitmapData.fillRect(new Rectangle(1, 0, 1, 10), 0xFFFFFF);
+		return bitmapData;
+	}
+
+	public function test_drawBitmapOnWholePixels()
+	{
+		var bitmap = new Bitmap(getColumns());
+
+		for (smoothing in [false, true])
+		{
+			bitmap.smoothing = smoothing;
+			assertRow("at 3.25", [255, 255, 255, 0, 255, 0, 0, 255, 255], drawAt(bitmap, 3.25));
+			assertRow("at 3.5", [255, 255, 255, 255, 0, 255, 0, 0, 255], drawAt(bitmap, 3.5));
+			assertRow("at 4.5", [255, 255, 255, 255, 255, 0, 255, 0, 0, 255], drawAt(bitmap, 4.5));
+			assertRow("at 2.75", [255, 255, 255, 0, 255, 0, 0, 255, 255], drawAt(bitmap, 2.75));
+		}
+
+		// for a scaled one only where it is asked for
+		bitmap.smoothing = false;
+		bitmap.pixelSnapping = ALWAYS;
+		var bitmapData = drawAt(bitmap, 3.5, 2);
+		assertRow("always", [255, 255, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 255], bitmapData);
+	}
+
+	public function test_drawWithSmoothing()
+	{
+		var smooth = [255, 255, 255, 0, 0x3F, 0xBF, 0xBF, 0x3F, 0, 0, 0, 255];
+		var sharp = [255, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 255];
+
+		for (smoothing in [false, true])
+		{
+			for (parameter in [false, true])
+			{
+				var expected = smoothing ? smooth : sharp;
+				var name = "smoothing " + smoothing + ", draw() with " + parameter;
+				var matrix = new Matrix(2, 0, 0, 1, 3, 0);
+
+				var bitmapData = new BitmapData(16, 16, false, 0xFFFFFF);
+				bitmapData.draw(new Bitmap(getColumns(), AUTO, smoothing), matrix, null, null, null, parameter);
+				assertRow("Bitmap, " + name, expected, bitmapData);
+
+				var shape = new Shape();
+				shape.graphics.beginBitmapFill(getColumns(), null, true, smoothing);
+				shape.graphics.drawRect(0, 0, 4, 10);
+				bitmapData = new BitmapData(16, 16, false, 0xFFFFFF);
+				bitmapData.draw(shape, matrix, null, null, null, parameter);
+				assertRow("fill, " + name, expected, bitmapData);
+			}
+		}
 	}
 }

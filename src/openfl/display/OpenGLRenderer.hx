@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.Context3DBitmap;
 import openfl.display._internal.Context3DBitmapData;
 import openfl.display._internal.Context3DBlendShader;
@@ -96,8 +97,6 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	@:noCompletion private var __flipped:Bool;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __gl:#if lime WebGLRenderContext #else Dynamic #end;
 	@:noCompletion private var __height:Int;
-	// Whether this draws the front of a blendShader, where nothing is behind an object at first
-	@:noCompletion private var __isGroup:Bool;
 	@:noCompletion private var __maskShader:Context3DMaskShader;
 	@:noCompletion private var __shapeMaskShader:Context3DShapeMaskShader;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __matrix:#if lime Matrix4 #else Dynamic #end;
@@ -107,8 +106,6 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	@:noCompletion private var __offsetY:Int;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __projection:#if lime Matrix4 #else Dynamic #end;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __projectionFlipped:#if lime Matrix4 #else Dynamic #end;
-	// The object that __render() draws, whose own blendShader is not for this renderer to run
-	@:noCompletion private var __rootObject:IBitmapDrawable;
 	@:noCompletion private var __scrollRectMasks:ObjectPool<Shape>;
 	@:noCompletion private var __softwareRenderer:DisplayObjectRenderer;
 	@:noCompletion private var __stencilReference:Int;
@@ -128,7 +125,6 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		gl = context.__context.webgl;
 		__gl = gl;
 
-		__isGroup = false;
 		this.__defaultRenderTarget = defaultRenderTarget;
 		this.__flipped = (__defaultRenderTarget == null);
 
@@ -531,16 +527,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		_matrix.copyFrom(transform);
 		_matrix.concat(__worldTransform);
 
-		if (pixelSnapping == ALWAYS
-			|| (pixelSnapping == AUTO
-				&& _matrix.b == 0
-				&& _matrix.c == 0
-				&& (_matrix.a < 1.001 && _matrix.a > 0.999)
-				&& (_matrix.d < 1.001 && _matrix.d > 0.999)))
-		{
-			_matrix.tx = Math.round(_matrix.tx);
-			_matrix.ty = Math.round(_matrix.ty);
-		}
+		__snapToPixels(_matrix, pixelSnapping);
 
 		__matrix.identity();
 		__matrix[0] = _matrix.a;
@@ -740,7 +727,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __popMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__popMask();
 		}
@@ -814,7 +801,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 			}
 		}
 
-		if (object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__pushMask(object.__mask);
 			if (__stage != null) __setMaskClean(object.__mask);
@@ -891,7 +878,6 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 		__blendMode = null;
 		__setBlendMode(NORMAL);
-		__rootObject = object;
 
 		if (__defaultRenderTarget == null)
 		{
@@ -983,25 +969,13 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 			// __upscaled = (__worldTransform.a != 1 || __worldTransform.d != 1);
 
-			if (object.__drawableType != BITMAP_DATA && (cast object : DisplayObject).__isCacheBitmapRender)
-			{
-				// TODO: Cleaner approach?
+			// The bitmap of an object is no larger than its scrollRect
+			var cacheScrollRect = object.__scrollRect;
+			if (object.__drawableType != BITMAP_DATA && (cast object : DisplayObject).__isCacheBitmapRender) object.__scrollRect = null;
 
-				// The bitmap of an object is masked when it is drawn, and is no larger than its scrollRect
-				var cacheMask = object.__mask;
-				var cacheScrollRect = object.__scrollRect;
-				object.__mask = null;
-				object.__scrollRect = null;
+			__renderDrawable(object);
 
-				__renderDrawable(object);
-
-				object.__mask = cacheMask;
-				object.__scrollRect = cacheScrollRect;
-			}
-			else
-			{
-				__renderDrawable(object);
-			}
+			object.__scrollRect = cacheScrollRect;
 		}
 
 		__context3D.present();
@@ -1011,14 +985,21 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	{
 		if (object == null) return;
 
-		if (DisplayObject.__hasBlendShaders
-			&& object != __rootObject
-			&& object.__drawableType != BITMAP_DATA
-			&& Context3DBlendShader.render(cast object, this))
-		{
-			return;
-		}
+		__renderWithBlendMode(object);
+	}
 
+	@:noCompletion private override function __isOpaque():Bool
+	{
+		return __flipped && !__context3D.__stage.__transparent;
+	}
+
+	@:noCompletion private override function __renderBlended(displayObject:DisplayObject):Bool
+	{
+		return Context3DBlendShader.render(displayObject, this);
+	}
+
+	@:noCompletion private override function __renderDrawableObject(object:IBitmapDrawable):Void
+	{
 		switch (object.__drawableType)
 		{
 			case BITMAP_DATA:
@@ -1188,7 +1169,8 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __setBlendMode(value:BlendMode):Void
 	{
-		if (__overrideBlendMode != null) value = __overrideBlendMode;
+		if (value == null || value == NORMAL) value = __containerBlendMode;
+		if (value == null) value = NORMAL;
 		if (__blendMode == value) return;
 
 		__blendMode = value;
@@ -1206,8 +1188,13 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 			case SUBTRACT:
 				__context3D.setBlendFactors(ONE, ONE);
-				__context3D.__setGLBlendEquation(__gl.FUNC_REVERSE_SUBTRACT);
+				__context3D.__setGLBlendEquation(__gl.FUNC_REVERSE_SUBTRACT, __gl.FUNC_ADD);
 
+			case ERASE:
+				__context3D.setBlendFactors(ZERO, __isOpaque() ? ONE : ONE_MINUS_SOURCE_ALPHA);
+
+			// Objects with the modes that these factors can't do are drawn by Context3DBlendShader, but not the tiles of
+			// a Tilemap
 			#if (desktop || webassembly)
 			case DARKEN:
 				__context3D.setBlendFactors(ONE, ONE);

@@ -238,13 +238,12 @@ class DisplayObject3DDrawTest extends Test
 		}
 		Assert.isTrue(blue > 50, blue + " pixels of the glow");
 
-		// A bitmap in 3D is smoothed only when BitmapData.draw() is asked to smooth and the bitmap is: its
-		// colors meet with no color between them otherwise
+		// A bitmap in 3D is smoothed when it says so, whatever BitmapData.draw() is told, which AIR does for all of
+		// them: its colors meet with no color between them otherwise
 		scene = new Sprite();
 		var data = new BitmapData(4, 4, false, 0x000000);
 		data.fillRect(new Rectangle(2, 0, 2, 4), 0xFFFFFF);
 		var big = new Bitmap(data);
-		big.smoothing = true;
 		scene.addChild(big);
 		big.scaleX = big.scaleY = 50;
 		big.z = 0;
@@ -257,7 +256,8 @@ class DisplayObject3DDrawTest extends Test
 			if (pixel != 0 && pixel != 0xFF) between++;
 		}
 		Assert.equals(0, between);
-		bitmapData.draw(scene, null, null, null, null, true);
+		big.smoothing = true;
+		bitmapData.draw(scene);
 		between = 0;
 		for (x in 80...120)
 		{

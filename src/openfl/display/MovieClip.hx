@@ -380,6 +380,16 @@ class MovieClip extends Sprite #if (openfl_dynamic && haxe_ver < "4.0.0") implem
 		}
 	}
 
+	@:noCompletion private override function __restartMovieClips():Void
+	{
+		if (__timeline != null && __timeline.__totalFrames > 1)
+		{
+			__timeline.__gotoAndPlay(1);
+		}
+
+		super.__restartMovieClips();
+	}
+
 	@:noCompletion private override function __stopAllMovieClips():Void
 	{
 		super.__stopAllMovieClips();
