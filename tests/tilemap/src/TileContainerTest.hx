@@ -176,7 +176,7 @@ class TileContainerTest extends Test
 		container.addTile(inner);
 
 		var clone = container.clone();
-		Assert.isTrue(container.matrix.equals(clone.matrix));
+		Assert.equals(container.matrix.toString(), clone.matrix.toString());
 		Assert.notEquals(container.matrix, clone.matrix);
 		Assert.equals(5.0, clone.originX);
 		Assert.equals(6.0, clone.originY);

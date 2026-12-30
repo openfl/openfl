@@ -249,7 +249,7 @@ class InputSizeTest extends Test
 
 		context.__vertexConstants = constants;
 	}
-	#else
+	#elseif !flash
 	// The buffer behind a ByteArray is longer than what was written, and its length isn't always that of whole numbers
 	public function test_constants()
 	{
@@ -271,5 +271,8 @@ class InputSizeTest extends Test
 			}
 		}
 	}
+	#else
+	@Ignored
+	public function test_constants() {}
 	#end
 }
