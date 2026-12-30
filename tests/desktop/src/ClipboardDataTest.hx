@@ -444,7 +444,10 @@ class ClipboardDataTest extends Test
 		numbers[0] = 5;
 		var texts = Vector.ofArray(["a", "b"]);
 		var object = {number: 1};
-		var data:Dynamic = {numbers: numbers, texts: texts, objects: Vector.ofArray([object]), xml: new XML("<a b='1'><c/></a>")};
+		// Haxe 3 has no ofArray() for objects without a class
+		var objects = new Vector<{number:Int}>();
+		objects.push(object);
+		var data:Dynamic = {numbers: numbers, texts: texts, objects: objects, xml: new XML("<a b='1'><c/></a>")};
 		Assert.isTrue(clipboard.setData("com.example.own", data));
 		numbers[0] = 6;
 		texts.push("c");
