@@ -399,7 +399,8 @@ class Stage3D extends EventDispatcher
 					depth: true,
 					premultipliedAlpha: true,
 					stencil: true,
-					preserveDrawingBuffer: Reflect.hasField(attributes, "preserveDrawingBuffer") ? attributes.preserveDrawingBuffer : false
+					// Lime 8.1 has no such field
+					preserveDrawingBuffer: Reflect.field(attributes, "preserveDrawingBuffer") == true
 				};
 
 				__webgl = cast __canvas.getContextWebGL(options);

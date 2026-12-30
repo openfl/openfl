@@ -7,7 +7,7 @@ class CanvasSimpleButton
 {
 	public static function renderDrawable(simpleButton:SimpleButton, renderer:CanvasRenderer):Void
 	{
-		if (!simpleButton.__renderable || simpleButton.__worldAlpha <= 0 || simpleButton.__currentState == null) return;
+		if (!simpleButton.__renderable || !simpleButton.__hasWorldAlpha() || simpleButton.__currentState == null) return;
 
 		#if !neko
 		renderer.__updateCacheBitmap(simpleButton, false);
@@ -37,7 +37,11 @@ class CanvasSimpleButton
 		// renderer.context.rect (bounds.x, bounds.y, bounds.width, bounds.height);
 
 		// Rectangle.__pool.release (bounds);
-		renderer.__renderDrawableMask(simpleButton.__currentState);
+		if (simpleButton.__currentState != null)
+		{
+			renderer.setTransform(simpleButton.__currentState.__renderTransform, renderer.context);
+			renderer.__renderDrawableMask(simpleButton.__currentState);
+		}
 	}
 }
 #end

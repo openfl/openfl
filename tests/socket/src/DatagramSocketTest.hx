@@ -49,6 +49,20 @@ class DatagramSocketTest extends Test
 	}
 
 	/* ---------- tests ---------- */
+	public function test_eventCanBeChanged()
+	{
+		var event = new DatagramSocketDataEvent(DatagramSocketDataEvent.DATA);
+		event.srcAddress = "127.0.0.1";
+		event.srcPort = 5;
+		event.dstAddress = "127.0.0.2";
+		event.dstPort = 6;
+		event.data = new ByteArray();
+
+		var copy:DatagramSocketDataEvent = cast event.clone();
+		Assert.equals("127.0.0.1 5 127.0.0.2 6", copy.srcAddress + " " + copy.srcPort + " " + copy.dstAddress + " " + copy.dstPort);
+		Assert.isTrue(copy.data == event.data);
+	}
+
 	public function test_bind()
 	{
 		sockA = makeSocket();

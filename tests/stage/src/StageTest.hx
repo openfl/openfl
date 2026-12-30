@@ -6,8 +6,13 @@ import openfl.display.StageDisplayState;
 import openfl.display.StageAlign;
 import openfl.display.Stage;
 import openfl.events.EventPhase;
+import openfl.events.KeyboardEvent;
 import openfl.events.MouseEvent;
+import openfl.ui.Keyboard;
 import openfl.Lib;
+#if lime
+import lime.ui.KeyModifier;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -337,6 +342,29 @@ class StageTest extends Test
 
 		stage.removeEventListener(MouseEvent.MOUSE_DOWN, stage_mouseDownHandler);
 		stage.removeEventListener(MouseEvent.MOUSE_DOWN, stage_mouseDownCaptureHandler, true);
+	}
+	#end
+
+	#if (!flash && lime)
+	@:access(openfl.display.Stage)
+	public function test_capsLockAndNumLock()
+	{
+		if (Lib.current == null || Lib.current.stage == null)
+		{
+			Assert.pass("Skipping capsLock test");
+			return;
+		}
+
+		// They are what the last key was pressed with, also for a listener of that key
+		var stage = Lib.current.stage;
+		var heard = [];
+		var listener = function(event:KeyboardEvent) heard.push(Keyboard.capsLock + " " + Keyboard.numLock);
+		stage.addEventListener(KeyboardEvent.KEY_DOWN, listener);
+		stage.__onKey(KeyboardEvent.KEY_DOWN, A, KeyModifier.CAPS_LOCK);
+		stage.__onKey(KeyboardEvent.KEY_DOWN, A, KeyModifier.NUM_LOCK);
+		stage.__onKey(KeyboardEvent.KEY_DOWN, A, KeyModifier.NONE);
+		stage.removeEventListener(KeyboardEvent.KEY_DOWN, listener);
+		Assert.same(["true false", "false true", "false false"], heard);
 	}
 	#end
 }

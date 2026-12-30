@@ -72,4 +72,26 @@ class SampleDataEventTest extends Test
 		Assert.equals(-0.25, event.data.readFloat());
 	}
 	#end
+
+	public function test_positionAndDataGiven()
+	{
+		var bytes = new ByteArray();
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, false, false, 5, bytes);
+		Assert.equals(5, event.position);
+		Assert.isTrue(event.data == bytes);
+
+		var copy:SampleDataEvent = cast event.clone();
+		Assert.equals(5, copy.position);
+		Assert.isTrue(copy.data == bytes);
+	}
+
+	#if !flash
+	public function test_dataLeftOutIsReadyToBeFilled()
+	{
+		var event = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
+		Assert.equals(0, event.position);
+		Assert.equals(0, event.data.length);
+		Assert.isTrue(event.data.endian == Endian.LITTLE_ENDIAN);
+	}
+	#end
 }

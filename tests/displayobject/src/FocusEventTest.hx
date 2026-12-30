@@ -1,5 +1,6 @@
 package;
 
+import openfl.display.BitmapData;
 import openfl.display.Sprite;
 import openfl.events.EventPhase;
 import openfl.events.FocusEvent;
@@ -300,5 +301,69 @@ class FocusEventTest extends Test
 		}
 
 		Lib.current.stage.removeChild(root);
+	}
+
+	public function test_hiddenObjectLosesFocus()
+	{
+		// AIR 32 gives these results
+		var stage = Lib.current == null ? null : Lib.current.stage;
+
+		if (stage == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var holder = new Sprite();
+		var object = new Sprite();
+		var other = new Sprite();
+		holder.addChild(object);
+		Lib.current.addChild(holder);
+		Lib.current.addChild(other);
+
+		var events = [];
+		var holder_onFocus = function(event:FocusEvent):Void
+		{
+			events.push(event.type + (event.target == object ? " object" : "") + (event.relatedObject == null ? "" : " related") + (stage.focus == null ? "" : " focus"));
+		};
+		holder.addEventListener(FocusEvent.FOCUS_OUT, holder_onFocus);
+
+		for (hidden in [object, holder])
+		{
+			stage.focus = object;
+			hidden.visible = false;
+			Assert.isNull(stage.focus);
+			Assert.equals("focusOut object", events.join(","));
+			hidden.visible = true;
+			Assert.isNull(stage.focus);
+
+			// The focus can be set all the same, and stays if nothing changes
+			hidden.visible = false;
+			stage.focus = object;
+			hidden.visible = false;
+			Assert.equals(object, cast(stage.focus, Sprite));
+			new BitmapData(1, 1).draw(hidden);
+			Assert.equals(object, cast(stage.focus, Sprite));
+			hidden.visible = true;
+			Assert.equals(object, cast(stage.focus, Sprite));
+			Assert.equals(1, events.length);
+			events = [];
+			stage.focus = null;
+			events = [];
+		}
+
+		// One that is somewhere else keeps the focus
+		stage.focus = object;
+		other.visible = false;
+		Assert.equals(object, cast(stage.focus, Sprite));
+		object.alpha = 0;
+		object.mouseEnabled = false;
+		object.tabEnabled = false;
+		Assert.equals(object, cast(stage.focus, Sprite));
+		Assert.equals(0, events.length);
+
+		stage.focus = null;
+		Lib.current.removeChild(holder);
+		Lib.current.removeChild(other);
 	}
 }

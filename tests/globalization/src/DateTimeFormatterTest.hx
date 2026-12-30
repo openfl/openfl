@@ -61,6 +61,13 @@ class DateTimeFormatterTest extends Test
 		Assert.notEquals(exists, null);
 	}
 
+	public function test_format_leadingZeros()
+	{
+		var dateTimeFormatter = new DateTimeFormatter("en-US");
+		dateTimeFormatter.setDateTimePattern("HH:mm:ss");
+		Assert.equals("04:05:06", dateTimeFormatter.format(new Date(2020, 0, 2, 4, 5, 6)));
+	}
+
 	public function test_formatUTC()
 	{
 		// TODO: Confirm functionality

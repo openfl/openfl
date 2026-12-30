@@ -972,13 +972,36 @@ class BitmapDataTest extends Test
 
 	public function test_getColorBoundsRect()
 	{
-		// TODO: Confirm functionality
+		var bounds = function(transparent:Bool, mask:Int, color:Int, findColor:Bool):String
+		{
+			var bitmapData = new BitmapData(20, 10, transparent, 0xFF000000);
+			bitmapData.fillRect(new Rectangle(5, 4, 3, 2), 0xFF102030);
+			bitmapData.fillRect(new Rectangle(9, 6, 2, 1), 0x80FF0000);
+			bitmapData.setPixel32(1, 8, 0);
+			return bitmapData.getColorBoundsRect(mask, color, findColor).toString();
+		}
+		var everything = "(x=0, y=0, w=20, h=10)";
+		var nothing = "(x=0, y=0, w=0, h=0)";
 
-		var bitmapData = new BitmapData(100, 100);
-		var exists = bitmapData.getColorBoundsRect;
+		Assert.equals("(x=5, y=4, w=3, h=2)", bounds(true, 0xFFFFFFFF, 0xFF102030, true));
+		Assert.equals("(x=1, y=4, w=10, h=5)", bounds(true, 0xFFFFFFFF, 0xFF000000, false));
+		Assert.equals("(x=9, y=6, w=2, h=1)", bounds(true, 0xFF000000, 0x80000000, true));
+		Assert.equals("(x=5, y=4, w=6, h=3)", bounds(true, 0xFFFFFF, 0, false));
+		Assert.equals(nothing, bounds(true, 0xFFFFFF, 0xFF102030, true));
 
-		Assert.notNull(exists);
+		// With transparency, a color without alpha is an empty pixel, whatever else it says
+		Assert.equals("(x=1, y=8, w=1, h=1)", bounds(true, 0xFFFFFFFF, 0x102030, true));
+		Assert.equals(everything, bounds(true, 0xFFFFFF, 0x102030, true));
+		Assert.equals(everything, bounds(true, 0, 1, true));
+		Assert.equals(nothing, bounds(true, 0, 1, false));
+
+		// Without it, alpha does not count
+		Assert.equals("(x=5, y=4, w=3, h=2)", bounds(false, 0xFFFFFFFF, 0x102030, true));
+		Assert.equals("(x=5, y=4, w=3, h=2)", bounds(false, 0xFFFFFF, 0xFF102030, true));
+		Assert.equals("(x=5, y=4, w=6, h=3)", bounds(false, 0xFFFFFF, 0, false));
+		Assert.equals(nothing, bounds(false, 0, 1, true));
 	}
+
 
 	public function test_getPixel()
 	{

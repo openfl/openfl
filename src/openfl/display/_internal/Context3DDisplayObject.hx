@@ -1,7 +1,6 @@
 package openfl.display._internal;
 
 #if !flash
-import openfl.display3D.Context3DClearMask;
 import openfl.display.DisplayObject;
 import openfl.display.OpenGLRenderer;
 import openfl.geom.ColorTransform;
@@ -10,9 +9,6 @@ import openfl.geom.Rectangle;
 #if gl_stats
 import openfl.display._internal.stats.Context3DStats;
 import openfl.display._internal.stats.DrawCallContext;
-#end
-#if lime
-import lime.math.ARGB;
 #end
 
 #if !openfl_debug
@@ -31,14 +27,11 @@ class Context3DDisplayObject
 	public static inline function render(displayObject:DisplayObject, renderer:OpenGLRenderer):Void
 	{
 		if (displayObject.opaqueBackground == null && displayObject.__graphics == null) return;
-		if (!displayObject.__renderable || displayObject.__worldAlpha <= 0) return;
+		if (!displayObject.__renderable || !displayObject.__hasWorldAlpha()) return;
 
-		if (displayObject.opaqueBackground != null
-			&& !displayObject.__isCacheBitmapRender
-			&& displayObject.width > 0
-			&& displayObject.height > 0)
+		if (displayObject.opaqueBackground != null)
 		{
-			renderer.__setBlendMode(displayObject.__worldBlendMode);
+			renderer.__setBlendMode(NORMAL);
 			renderer.__pushMaskObject(displayObject);
 			renderBackground(displayObject, renderer);
 			renderer.__popMaskObject(displayObject);
@@ -50,42 +43,33 @@ class Context3DDisplayObject
 		}
 	}
 
+	// The opaqueBackground is drawn as a quad of an opaque pixel, colored with its color. In 3D it is the box of the
+	// content too, in its plane, as AIR 32 draws it.
 	public static function renderBackground(displayObject:DisplayObject, renderer:OpenGLRenderer):Void
-	{
-		if (displayObject.__renderTransform3D != null)
-		{
-			renderBackground3D(displayObject, renderer);
-		}
-		else
-		{
-			var context = renderer.__context3D;
-
-			var rect = Rectangle.__pool.get();
-			rect.setTo(0, 0, displayObject.width, displayObject.height);
-			renderer.__pushMaskRect(rect, displayObject.__renderTransform);
-
-			#if lime
-			var color:ARGB = (displayObject.opaqueBackground : ARGB);
-			context.__clear(true, color.r / 0xFF, color.g / 0xFF, color.b / 0xFF, 1, 0, 0, Context3DClearMask.COLOR);
-			#end
-
-			renderer.__popMaskRect();
-
-			Rectangle.__pool.release(rect);
-		}
-	}
-
-	// The opaqueBackground of an object drawn in 3D, as AIR 32 draws it: the box of its content, in its
-	// plane, drawn as a quad of an opaque pixel colored with the background color
-	private static function renderBackground3D(displayObject:DisplayObject, renderer:OpenGLRenderer):Void
 	{
 		var context = renderer.__context3D;
 		var bitmapData = Context3DMaskShader.opaqueBitmapData;
-
-		var rect = Rectangle.__pool.get();
-		displayObject.__getBounds(rect, Matrix.__identity);
 		var transform = Matrix.__pool.get();
-		transform.setTo(rect.width, 0, 0, rect.height, rect.x, rect.y);
+		var isDrawn = false;
+
+		if (displayObject.__renderTransform3D != null)
+		{
+			var rect = Rectangle.__pool.get();
+			displayObject.__getBounds(rect, Matrix.__identity);
+			transform.setTo(rect.width, 0, 0, rect.height, rect.x, rect.y);
+			isDrawn = rect.width > 0 && rect.height > 0;
+			Rectangle.__pool.release(rect);
+		}
+		else
+		{
+			isDrawn = renderer.__getBackgroundTransform(displayObject, transform);
+		}
+
+		if (!isDrawn)
+		{
+			Matrix.__pool.release(transform);
+			return;
+		}
 
 		var color = displayObject.opaqueBackground;
 		var colorTransform = ColorTransform.__pool.get();
@@ -99,8 +83,19 @@ class Context3DDisplayObject
 		var shader = renderer.__initDisplayShader(null);
 		renderer.setShader(shader);
 		renderer.applyBitmapData(bitmapData, false);
-		renderer.applyMatrix(renderer.__getMatrix3D(transform, displayObject));
-		renderer.applyAlpha(1);
+		if (displayObject.__renderTransform3D != null)
+		{
+			renderer.applyMatrix(renderer.__getMatrix3D(transform, displayObject));
+		}
+		else
+		{
+			var worldTransform = renderer.__worldTransform;
+			renderer.__worldTransform = Matrix.__identity;
+			renderer.applyMatrix(renderer.__getMatrix(transform, NEVER));
+			renderer.__worldTransform = worldTransform;
+		}
+		// whatever the alpha of the object is
+		renderer.applyAlpha(renderer.__worldAlpha > 0 ? 1 / renderer.__worldAlpha : 1);
 		renderer.applyColorTransform(colorTransform);
 		renderer.updateShader();
 
@@ -117,7 +112,6 @@ class Context3DDisplayObject
 
 		ColorTransform.__pool.release(colorTransform);
 		Matrix.__pool.release(transform);
-		Rectangle.__pool.release(rect);
 	}
 
 	public static function renderDrawable(displayObject:DisplayObject, renderer:OpenGLRenderer):Void

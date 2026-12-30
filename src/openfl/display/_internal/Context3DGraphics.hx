@@ -38,6 +38,7 @@ class Context3DGraphics
 {
 	private static var blankBitmapData = new BitmapData(1, 1, false, 0);
 	private static var maskRender:Bool;
+	private static var shownOn:Rectangle = new Rectangle();
 	private static var tempColorTransform = new ColorTransform(1, 1, 1, 1, 0, 0, 0, 0);
 	private static var tempVerticesVector:Vector<Float> = new Vector<Float>();
 	private static var tempIndicesVector:Vector<Int> = new Vector<Int>();
@@ -75,7 +76,7 @@ class Context3DGraphics
 		var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
 		// no scale9Grid for masks
 		// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+		var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 		if (!hasScale9Grid)
 		{
 			scale9Grid = null;
@@ -631,6 +632,11 @@ class Context3DGraphics
 		return graphics.__isCompatible;
 	}
 
+	public static function isDrawnInHardware(graphics:Graphics):Bool
+	{
+		return !graphics.__managed && graphics.__owner.__renderTransform3D == null && isCompatible(graphics);
+	}
+
 	private static function hasCompatibleCommands(graphics:Graphics):Bool
 	{
 		var data = renderOrHitTestReader;
@@ -759,7 +765,7 @@ class Context3DGraphics
 		if (!graphics.__visible || graphics.__commands.length == 0) return;
 
 		// Content drawn in 3D is rasterized and drawn as a plane, as Flash draws it
-		if (graphics.__managed || graphics.__owner.__renderTransform3D != null || !isCompatible(graphics))
+		if (!isDrawnInHardware(graphics))
 		{
 			graphics.__isDrawnInHardware = false;
 
@@ -778,6 +784,7 @@ class Context3DGraphics
 			// }
 
 			renderer.__softwareRenderer.__pixelRatio = renderer.__pixelRatio;
+			renderer.__softwareRenderer.__inDraw = renderer.__inDraw;
 
 			var cacheTransform = renderer.__softwareRenderer.__worldTransform;
 
@@ -793,6 +800,14 @@ class Context3DGraphics
 			}
 
 			graphics.__renderIn3D = graphics.__owner.__renderTransform3D != null;
+
+			// What is drawn into a bitmap may be shown at another place than on it
+			if (renderer.__defaultRenderTarget == null && graphics.__owner.__drawableType != TEXT_FIELD)
+			{
+				shownOn.setTo(0, 0, renderer.__displayWidth + renderer.__offsetX * 2, renderer.__displayHeight + renderer.__offsetY * 2);
+				graphics.__shownOn = shownOn;
+			}
+
 			ShaderStroke.context = renderer.__context3D;
 
 			#if (js && html5)
@@ -803,6 +818,7 @@ class Context3DGraphics
 
 			ShaderStroke.context = null;
 			graphics.__renderIn3D = false;
+			graphics.__shownOn = null;
 			renderer.__softwareRenderer.__worldTransform = cacheTransform;
 		}
 		else
@@ -849,7 +865,7 @@ class Context3DGraphics
 				var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
 				// no scale9Grid for masks
 				// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && Math.abs(graphics.__owner.__rotation) < 0.02;
+				var hasScale9Grid = scale9Grid != null && !graphics.__owner.__isMask && graphics.__owner.__isUpright();
 				if (!hasScale9Grid)
 				{
 					scale9Grid = null;
@@ -1301,11 +1317,35 @@ class Context3DGraphics
 
 	public static function renderMask(graphics:Graphics, renderer:OpenGLRenderer):Void
 	{
-		// TODO: Support invisible shapes
+		// The letters of a text field are not in its commands
+		if (graphics.__owner.__drawableType == TEXT_FIELD)
+		{
+			maskRender = true;
+			render(graphics, renderer);
+			maskRender = false;
+			return;
+		}
+
+		// Like in Flash, a mask goes by the shape of its fills, however clear they are, and not by its lines
+		var commands = graphics.__commands;
+		var visible = graphics.__visible;
+
+		if (graphics.__maskCommands == null)
+		{
+			graphics.__maskCommands = new DrawCommandBuffer();
+			graphics.__maskCommands.appendShape(commands);
+		}
+
+		graphics.__setDrawnAsMask(true);
+		graphics.__commands = graphics.__maskCommands;
+		graphics.__visible = true;
 
 		maskRender = true;
 		render(graphics, renderer);
 		maskRender = false;
+
+		graphics.__commands = commands;
+		graphics.__visible = visible;
 	}
 
 	private static function resizeIndexBuffer(graphics:Graphics, isQuad:Bool, length:Int):Void
