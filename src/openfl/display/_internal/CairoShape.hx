@@ -116,7 +116,7 @@ class CairoShape
 				var scale9Grid = shape.__worldScale9Grid;
 				// no scale9Grid for masks
 				// no scale9Grid for rotation 0.02 degrees or higher (less than 0.02 is allowed in flash)
-				var hasScale9Grid = scale9Grid != null && !shape.__isMask && Math.abs(shape.__rotation) < 0.02;
+				var hasScale9Grid = scale9Grid != null && !shape.__isMask && shape.__isUpright();
 				if (!hasScale9Grid)
 				{
 					scale9Grid = null;

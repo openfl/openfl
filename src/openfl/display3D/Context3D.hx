@@ -3123,12 +3123,24 @@ import lime.math.Vector2;
 		}
 	}
 
-	@:noCompletion private function __setGLBlendEquation(value:Int):Void
+	@:noCompletion private function __setGLBlendEquation(value:Int, ?alphaValue:Int):Void
 	{
-		if (#if openfl_disable_context_cache true #else __contextState.__glBlendEquation != value #end)
+		if (alphaValue == null) alphaValue = value;
+
+		if (#if openfl_disable_context_cache true #else __contextState.__glBlendEquation != value
+			|| __contextState.__glBlendEquationAlpha != alphaValue #end)
 		{
-			gl.blendEquation(value);
+			if (alphaValue == value)
+			{
+				gl.blendEquation(value);
+			}
+			else
+			{
+				gl.blendEquationSeparate(value, alphaValue);
+			}
+
 			__contextState.__glBlendEquation = value;
+			__contextState.__glBlendEquationAlpha = alphaValue;
 		}
 	}
 
