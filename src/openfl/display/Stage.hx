@@ -3375,13 +3375,24 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __getStackUnderPoint(x:Float, y:Float, point:Point):Array<DisplayObject>
 	{
 		point.setTo(x, y);
-		__displayMatrix.__transformInversePoint(point);
+		__transformPointer(point);
 
 		__mouseX = point.x;
 		__mouseY = point.y;
 
 		var stack:Array<DisplayObject> = [];
 		return __hitTest(point.x, point.y, true, stack, true, this) && stack.length > 0 ? stack : [this];
+	}
+
+	// From the window to the stage. What the scale leaves short of a whole pixel is rounded: a pointer on the first row of
+	// an object is not above it
+	@:noCompletion private function __transformPointer(point:Point):Void
+	{
+		__displayMatrix.__transformInversePoint(point);
+
+		var x = Math.fround(point.x), y = Math.fround(point.y);
+		if (Math.abs(point.x - x) < 0.00001) point.x = x;
+		if (Math.abs(point.y - y) < 0.00001) point.y = y;
 	}
 
 	@:noCompletion private function __isDoubleClick(target:InteractiveObject, x:Float, y:Float):Bool
@@ -3428,7 +3439,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		var targetPoint = Point.__pool.get();
 		targetPoint.setTo(x, y);
-		__displayMatrix.__transformInversePoint(targetPoint);
+		__transformPointer(targetPoint);
 
 		__mouseX = targetPoint.x;
 		__mouseY = targetPoint.y;
