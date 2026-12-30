@@ -257,6 +257,11 @@ class Transform
 
 	@:noCompletion private function set_colorTransform(value:ColorTransform):ColorTransform
 	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter colorTransform must be non-null.", 2007);
+		}
+
 		// TODO: Move this to DisplayObject?
 		if (!__colorTransform.__equals(value, false))
 		{

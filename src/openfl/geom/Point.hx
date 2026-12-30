@@ -349,7 +349,8 @@ class Point
 			__limeVector2 = new Vector2();
 		}
 
-		__limeVector2.setTo(x, y);
+		// Flash leaves out the fraction, and Lime would round some of them
+		__limeVector2.setTo(Std.int(x), Std.int(y));
 		return __limeVector2;
 	}
 	#end

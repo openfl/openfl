@@ -9,6 +9,7 @@ import openfl.display.DisplayObject;
 import openfl.display.Tilemap;
 import openfl.events.EventDispatcher;
 import openfl.events.RenderEvent;
+import openfl.filters.BitmapFilter;
 import openfl.filters.ShaderFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
@@ -329,7 +330,8 @@ class DisplayObjectRenderer extends EventDispatcher
 				return value;
 
 			case TEXT_FIELD:
-				return value == true ? true : false;
+				// Its text is drawn in software in any case, but filters are much faster with shaders
+				return value == true || displayObject.__filters != null;
 
 			case TILEMAP:
 				return true;
@@ -349,6 +351,38 @@ class DisplayObjectRenderer extends EventDispatcher
 		}
 
 		return null;
+	}
+
+	// The part of the bitmap with the object, without the room that its filters need
+	@:noCompletion private static function __getFilterArea(displayObject:DisplayObject, filterWidth:Int, filterHeight:Int, pixelRatio:Float):Rectangle
+	{
+		var area = new Rectangle(0, 0, filterWidth, filterHeight);
+
+		for (filter in displayObject.__filters)
+		{
+			area.x += filter.__leftExtension * pixelRatio;
+			area.y += filter.__topExtension * pixelRatio;
+			area.width -= (filter.__leftExtension + filter.__rightExtension) * pixelRatio;
+			area.height -= (filter.__topExtension + filter.__bottomExtension) * pixelRatio;
+		}
+
+		// The bitmap has one more pixel than the object. For a drawing Flash has it too, but not for a bitmap
+		if (displayObject.__drawableType == BITMAP)
+		{
+			area.width -= pixelRatio;
+			area.height -= pixelRatio;
+		}
+
+		area.setTo(Math.fround(area.x), Math.fround(area.y), Math.fround(area.width), Math.fround(area.height));
+		return area;
+	}
+
+	@:noCompletion private static function __extendFilterArea(area:Rectangle, filter:BitmapFilter, pixelRatio:Float):Void
+	{
+		area.x -= Math.fround(filter.__leftExtension * pixelRatio);
+		area.y -= Math.fround(filter.__topExtension * pixelRatio);
+		area.width += Math.fround((filter.__leftExtension + filter.__rightExtension) * pixelRatio);
+		area.height += Math.fround((filter.__topExtension + filter.__bottomExtension) * pixelRatio);
 	}
 
 	// The cache bitmap of an object drawn in 3D is drawn with the object's 3D transform: a pixel of the
@@ -749,8 +783,7 @@ class DisplayObjectRenderer extends EventDispatcher
 			if (!hasFilters)
 			{
 				// Only filter passes use these, so they go once the filters are removed
-				displayObject.__cacheBitmapData2 = null;
-				displayObject.__cacheBitmapData3 = null;
+				displayObject.__disposeFilterBitmapData();
 			}
 
 			#if !openfl_enable_cacheasbitmap
@@ -841,6 +874,12 @@ class DisplayObjectRenderer extends EventDispatcher
 			var pixelRatio = __pixelRatio;
 			#end
 
+			// How many pixels of the bitmap are one of a filter: BitmapData.draw() makes it with the pixels that it draws
+			var filterRatio = (__cacheBitmapsAtDrawScale && !in3D && displayObject.__cacheAsBitmapMatrix == null) ? 1 : pixelRatio;
+
+			if (!needRender && displayObject.__cacheBitmapPixelRatio != pixelRatio) needRender = true;
+			displayObject.__cacheBitmapPixelRatio = pixelRatio;
+
 			if (updateTransform || needRender)
 			{
 				rect = Rectangle.__pool.get();
@@ -858,9 +897,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					&& displayObject.__cacheBitmapData != null
 					&& (filterWidth != displayObject.__cacheBitmapData.width || filterHeight != displayObject.__cacheBitmapData.height))
 				{
-					displayObject.__cacheBitmapData = null;
-					displayObject.__cacheBitmapData2 = null;
-					displayObject.__cacheBitmapData3 = null;
+					displayObject.__disposeCacheBitmapData();
 					needRender = true;
 				}
 
@@ -898,6 +935,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						|| bitmapWidth > displayObject.__cacheBitmapData.width
 						|| bitmapHeight > displayObject.__cacheBitmapData.height)
 					{
+						if (displayObject.__cacheBitmapData != null) displayObject.__cacheBitmapData.__disposeWithTexture();
 						displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 
 						if (displayObject.__cacheBitmap == null) displayObject.__cacheBitmap = new Bitmap();
@@ -935,9 +973,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					}
 
 					displayObject.__cacheBitmap = null;
-					displayObject.__cacheBitmapData = null;
-					displayObject.__cacheBitmapData2 = null;
-					displayObject.__cacheBitmapData3 = null;
+					displayObject.__disposeCacheBitmapData();
 					displayObject.__cacheBitmapRenderer = null;
 
 					return true;
@@ -1031,6 +1067,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					{
 						if (displayObject.__cacheBitmapData.image == null)
 						{
+							if (displayObject.__cacheBitmapData != null) displayObject.__cacheBitmapData.__disposeWithTexture();
 							displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							displayObject.__cacheBitmap.__bitmapData = displayObject.__cacheBitmapData;
 						}
@@ -1163,6 +1200,7 @@ class DisplayObjectRenderer extends EventDispatcher
 							|| bitmapWidth > displayObject.__cacheBitmapData2.width
 							|| bitmapHeight > displayObject.__cacheBitmapData2.height)
 						{
+							if (displayObject.__cacheBitmapData2 != null) displayObject.__cacheBitmapData2.__disposeWithTexture();
 							displayObject.__cacheBitmapData2 = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 						}
 						else
@@ -1185,6 +1223,7 @@ class DisplayObjectRenderer extends EventDispatcher
 								|| bitmapWidth > displayObject.__cacheBitmapData3.width
 								|| bitmapHeight > displayObject.__cacheBitmapData3.height)
 							{
+								if (displayObject.__cacheBitmapData3 != null) displayObject.__cacheBitmapData3.__disposeWithTexture();
 								displayObject.__cacheBitmapData3 = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							}
 							else
@@ -1200,6 +1239,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						}
 						else
 						{
+							if (displayObject.__cacheBitmapData3 != null) displayObject.__cacheBitmapData3.__disposeWithTexture();
 							displayObject.__cacheBitmapData3 = null;
 						}
 
@@ -1213,9 +1253,13 @@ class DisplayObjectRenderer extends EventDispatcher
 						// var destPoint = __tempPoint;
 						var shader:Shader;
 						var cacheBitmap:BitmapData;
+						var area = __getFilterArea(displayObject, filterWidth, filterHeight, pixelRatio);
 
 						for (filter in displayObject.__filters)
 						{
+							filter.__filledRect = area;
+							filter.__pixelRatio = filterRatio;
+
 							if (filter.__preserveObject)
 							{
 								childRenderer.__setRenderTarget(bitmap3);
@@ -1234,6 +1278,9 @@ class DisplayObjectRenderer extends EventDispatcher
 								bitmap2 = cacheBitmap;
 							}
 
+							filter.__filledRect = null;
+							filter.__pixelRatio = 1;
+							__extendFilterArea(area, filter, pixelRatio);
 							filter.__renderDirty = false;
 						}
 
@@ -1290,7 +1337,7 @@ class DisplayObjectRenderer extends EventDispatcher
 							{
 								needSecondBitmapData = true;
 							}
-							if (filter.__preserveObject)
+							if (filter.__preserveObject && !filter.__drawsObject)
 							{
 								needCopyOfOriginal = true;
 							}
@@ -1307,6 +1354,7 @@ class DisplayObjectRenderer extends EventDispatcher
 								|| bitmapWidth > displayObject.__cacheBitmapData2.width
 								|| bitmapHeight > displayObject.__cacheBitmapData2.height)
 							{
+								if (displayObject.__cacheBitmapData2 != null) displayObject.__cacheBitmapData2.__disposeWithTexture();
 								displayObject.__cacheBitmapData2 = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							}
 							else
@@ -1317,6 +1365,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						}
 						else
 						{
+							if (displayObject.__cacheBitmapData2 != null) displayObject.__cacheBitmapData2.__disposeWithTexture();
 							displayObject.__cacheBitmapData2 = null;
 							bitmap2 = bitmap;
 						}
@@ -1328,6 +1377,7 @@ class DisplayObjectRenderer extends EventDispatcher
 								|| bitmapWidth > displayObject.__cacheBitmapData3.width
 								|| bitmapHeight > displayObject.__cacheBitmapData3.height)
 							{
+								if (displayObject.__cacheBitmapData3 != null) displayObject.__cacheBitmapData3.__disposeWithTexture();
 								displayObject.__cacheBitmapData3 = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							}
 							else
@@ -1338,6 +1388,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						}
 						else
 						{
+							if (displayObject.__cacheBitmapData3 != null) displayObject.__cacheBitmapData3.__disposeWithTexture();
 							displayObject.__cacheBitmapData3 = null;
 						}
 
@@ -1345,17 +1396,23 @@ class DisplayObjectRenderer extends EventDispatcher
 						var destPoint = displayObject.__tempPoint;
 						var cacheBitmap:BitmapData;
 						var lastBitmap:BitmapData;
+						var area = __getFilterArea(displayObject, filterWidth, filterHeight, pixelRatio);
 
 						for (filter in displayObject.__filters)
 						{
-							if (filter.__preserveObject)
+							if (filter.__preserveObject && !filter.__drawsObject)
 							{
 								bitmap3.copyPixels(bitmap, bitmap.rect, destPoint);
 							}
 
+							filter.__filledRect = area;
+							filter.__pixelRatio = filterRatio;
 							lastBitmap = filter.__applyFilter(bitmap2, bitmap, bitmap.rect, destPoint);
+							filter.__filledRect = null;
+							filter.__pixelRatio = 1;
+							__extendFilterArea(area, filter, pixelRatio);
 
-							if (filter.__preserveObject)
+							if (filter.__preserveObject && !filter.__drawsObject)
 							{
 								// the color transform applies to all of it, filters included, and is applied below
 								lastBitmap.draw(bitmap3);
@@ -1438,9 +1495,7 @@ class DisplayObjectRenderer extends EventDispatcher
 			}
 
 			displayObject.__cacheBitmap = null;
-			displayObject.__cacheBitmapData = null;
-			displayObject.__cacheBitmapData2 = null;
-			displayObject.__cacheBitmapData3 = null;
+			displayObject.__disposeCacheBitmapData();
 			displayObject.__cacheBitmapColorTransform = null;
 			displayObject.__cacheBitmapRenderer = null;
 

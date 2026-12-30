@@ -4,13 +4,9 @@ package openfl.filters;
 import openfl.display.BitmapData;
 import openfl.display.DisplayObjectRenderer;
 import openfl.display.Shader;
-import openfl.geom.ColorTransform;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
-#if lime
-import lime._internal.graphics.ImageDataUtil; // TODO
 
-#end
 /**
 	The DropShadowFilter class lets you add a drop shadow to display objects.
 	The shadow algorithm is based on the same box filter that the blur filter
@@ -62,7 +58,6 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 @:noDebug
 #end
 @:access(openfl.filters.GlowFilter)
-@:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
 @:final class DropShadowFilter extends BitmapFilter
@@ -280,6 +275,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 		__updateSize();
 
+		__drawsObject = true;
 		__needSecondBitmapData = true;
 		__preserveObject = true;
 		__renderDirty = true;
@@ -292,23 +288,16 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
-		// TODO: Support knockout, inner
-
 		#if lime
-		var r = (__color >> 16) & 0xFF;
-		var g = (__color >> 8) & 0xFF;
-		var b = __color & 0xFF;
+		AlphaFilterRenderer.draw(bitmapData.image, sourceBitmapData.image, AlphaFilterRenderer.getRamp(__color, __alpha),
+			__inner ? AlphaFilterRenderer.INNER_GLOW : AlphaFilterRenderer.GLOW, __scaleBlur(__blurX), __scaleBlur(__blurY), __quality, __strength,
+			__offsetX * __pixelRatio, __offsetY * __pixelRatio,
+			__inner ? AlphaFilterRenderer.INNER : AlphaFilterRenderer.OUTER, __knockout, __hideObject);
 
-		var point = new Point(destPoint.x + Math.round(__offsetX), destPoint.y + Math.round(__offsetY));
-
-		var finalImage = ImageDataUtil.gaussianBlur(bitmapData.image, sourceBitmapData.image, sourceRect.__toLimeRectangle(), point.__toLimeVector2(),
-			__quality < 1 ? 0 : __blurX, __quality < 1 ? 0 : __blurY, __quality, __strength #if (lime >= "8.4.0"), null, true #end);
-		// the color transform gives every pixel the filter's color: only the alpha had to be blurred
-		finalImage.colorTransform(finalImage.rect, new ColorTransform(0, 0, 0, __alpha, r, g, b, 0).__toLimeColorMatrix());
-
-		if (finalImage == bitmapData.image) return bitmapData;
-		#end
+		return bitmapData;
+		#else
 		return sourceBitmapData;
+		#end
 	}
 
 	@:noCompletion private override function __initShader(renderer:DisplayObjectRenderer, pass:Int, sourceBitmapData:BitmapData):Shader
@@ -326,7 +315,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		if (blurPass < numBlurPasses)
 		{
 			var shader = GlowFilter.__blurAlphaShader;
-			shader.setBlur(blurPass < __horizontalPasses, __quality < 1 ? 0 : blurPass < __horizontalPasses ? blurX : blurY);
+			shader.setBlur(blurPass < __horizontalPasses, __quality < 1 ? 0 : __scaleBlur(blurPass < __horizontalPasses ? __blurX : __blurY));
 			var finalBlurPass = blurPass == (numBlurPasses - 1);
 			// The passes before the last one only use the alpha. Textures have colors multiplied by their alpha
 			var colorAlpha = finalBlurPass ? alpha : 1.0;
@@ -343,14 +332,14 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 			{
 				var shader = GlowFilter.__innerCombineKnockoutShader;
 				shader.sourceBitmap.input = sourceBitmapData;
-				shader.offset.value[0] = __offsetX;
-				shader.offset.value[1] = __offsetY;
+				shader.offset.value[0] = __offsetX * __pixelRatio;
+				shader.offset.value[1] = __offsetY * __pixelRatio;
 				return shader;
 			}
 			var shader = GlowFilter.__innerCombineShader;
 			shader.sourceBitmap.input = sourceBitmapData;
-			shader.offset.value[0] = __offsetX;
-			shader.offset.value[1] = __offsetY;
+			shader.offset.value[0] = __offsetX * __pixelRatio;
+			shader.offset.value[1] = __offsetY * __pixelRatio;
 			return shader;
 		}
 		else
@@ -359,22 +348,22 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 			{
 				var shader = GlowFilter.__combineKnockoutShader;
 				shader.sourceBitmap.input = sourceBitmapData;
-				shader.offset.value[0] = __offsetX;
-				shader.offset.value[1] = __offsetY;
+				shader.offset.value[0] = __offsetX * __pixelRatio;
+				shader.offset.value[1] = __offsetY * __pixelRatio;
 				return shader;
 			}
 			else if (__hideObject)
 			{
 				var shader = __hideShader;
 				shader.sourceBitmap.input = sourceBitmapData;
-				shader.offset.value[0] = __offsetX;
-				shader.offset.value[1] = __offsetY;
+				shader.offset.value[0] = __offsetX * __pixelRatio;
+				shader.offset.value[1] = __offsetY * __pixelRatio;
 				return shader;
 			}
 			var shader = GlowFilter.__combineShader;
 			shader.sourceBitmap.input = sourceBitmapData;
-			shader.offset.value[0] = __offsetX;
-			shader.offset.value[1] = __offsetY;
+			shader.offset.value[0] = __offsetX * __pixelRatio;
+			shader.offset.value[1] = __offsetY * __pixelRatio;
 			return shader;
 		}
 		#else
@@ -405,7 +394,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 	}
 
 	// Without the small errors of the angle, which would read between two pixels
-	@:noCompletion private inline function __getOffset(value:Float):Float
+	@:noCompletion private static inline function __getOffset(value:Float):Float
 	{
 		return Math.fround(value * 1000) / 1000;
 	}

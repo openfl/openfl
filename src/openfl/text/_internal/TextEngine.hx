@@ -20,7 +20,7 @@ import lime.graphics.cairo.CairoFontFace;
 import lime.system.System;
 #end
 #if sys
-import sys.io.Process;
+import openfl.utils._internal.SystemTool;
 #end
 #if (js && html5)
 import js.html.CanvasElement;
@@ -499,14 +499,7 @@ class TextEngine
 		// fontconfig may be missing, as in a small container: there are no default fonts then
 		function findSystemFont(pattern:String):Font
 		{
-			var path:String = null;
-			try
-			{
-				var process = new Process("fc-match", [pattern, "-f%{file}"]);
-				path = process.stdout.readLine();
-				process.close();
-			}
-			catch (e:Dynamic) {}
+			var path = SystemTool.run("fc-match", [pattern, "-f%{file}"]);
 			return path != null ? findFont(path) : null;
 		}
 

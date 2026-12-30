@@ -53,6 +53,7 @@ import js.html.CanvasRenderingContext2D;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.display.BitmapData)
 @:access(openfl.display.DisplayObject)
 @:access(openfl.display.GraphicsPath)
 @:access(openfl.display.IGraphicsData)
@@ -1875,6 +1876,17 @@ import js.html.CanvasRenderingContext2D;
 		return iT * iT * p1 + 2 * iT * t * p2 + t * t * p3;
 	}
 
+	// The texture is freed at once: the collector does not know how large it is, and may leave it for long
+	@:noCompletion private function __disposeBitmap():Void
+	{
+		if (__bitmap == null) return;
+
+		if (__bitmap.__texture != null) __bitmap.__texture.dispose();
+		if (__bitmap.__vertexBuffer != null) __bitmap.__vertexBuffer.dispose();
+		if (__bitmap.__indexBuffer != null) __bitmap.__indexBuffer.dispose();
+		__bitmap = null;
+	}
+
 	@:noCompletion private function __cleanup():Void
 	{
 		#if (js && html5)
@@ -1891,7 +1903,7 @@ import js.html.CanvasRenderingContext2D;
 		}
 		#end
 
-		__bitmap = null;
+		__disposeBitmap();
 
 		#if (js && html5)
 		if (__canvas != null)

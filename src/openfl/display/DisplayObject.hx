@@ -1033,6 +1033,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	@:noCompletion private var __cacheBitmapData3:BitmapData;
 	@:noCompletion private var __cacheBitmapMask:CacheBitmapMask;
 	@:noCompletion private var __cacheBitmapMatrix:Matrix;
+	// The pixel ratio the cache bitmap was made for
+	@:noCompletion private var __cacheBitmapPixelRatio:Float;
 	// The __renderTransform the cache bitmap was placed with
 	@:noCompletion private var __cacheBitmapPlace:Matrix;
 	@:noCompletion private var __cacheBitmapScale3D:Matrix;
@@ -1506,6 +1508,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function globalToLocal(pos:Point):Point
 	{
+		if (pos == null)
+		{
+			throw new TypeError("Error #2007: Parameter point must be non-null.", 2007);
+		}
+
 		return __globalToLocal(pos, new Point());
 	}
 
@@ -1522,6 +1529,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function globalToLocal3D(point:Point):Vector3D
 	{
+		if (point == null)
+		{
+			throw new TypeError("Error #2007: Parameter point must be non-null.", 2007);
+		}
+
 		var container = __getProjectionContainer();
 
 		if (container == null)
@@ -1650,6 +1662,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function localToGlobal(point:Point):Point
 	{
+		if (point == null)
+		{
+			throw new TypeError("Error #2007: Parameter point must be non-null.", 2007);
+		}
+
 		return __getRenderTransform().transformPoint(point);
 	}
 
@@ -1678,6 +1695,11 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	**/
 	public function local3DToGlobal(point3d:Vector3D):Point
 	{
+		if (point3d == null)
+		{
+			throw new TypeError("Error #2007: Parameter position must be non-null.", 2007);
+		}
+
 		var container = __getProjectionContainer();
 
 		if (container == null)
@@ -1775,25 +1797,26 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			__cacheBitmap = null;
 		}
 
-		if (__cacheBitmapData != null)
-		{
-			__cacheBitmapData.dispose();
-			__cacheBitmapData = null;
-		}
+		__disposeCacheBitmapData();
 
 		__disposeBlendRenderers();
+	}
 
-		if (__cacheBitmapData2 != null)
-		{
-			__cacheBitmapData2.dispose();
-			__cacheBitmapData2 = null;
-		}
+	// Nothing else holds these bitmaps, so their textures are freed at once: the garbage collector does not know how large
+	// they are, and may leave them for long
+	@:noCompletion private function __disposeCacheBitmapData():Void
+	{
+		if (__cacheBitmapData != null) __cacheBitmapData.__disposeWithTexture();
+		__cacheBitmapData = null;
+		__disposeFilterBitmapData();
+	}
 
-		if (__cacheBitmapData3 != null)
-		{
-			__cacheBitmapData3.dispose();
-			__cacheBitmapData3 = null;
-		}
+	@:noCompletion private function __disposeFilterBitmapData():Void
+	{
+		if (__cacheBitmapData2 != null) __cacheBitmapData2.__disposeWithTexture();
+		if (__cacheBitmapData3 != null) __cacheBitmapData3.__disposeWithTexture();
+		__cacheBitmapData2 = null;
+		__cacheBitmapData3 = null;
 	}
 
 	@:noCompletion private function __dispatch(event:Event):Bool
@@ -3450,6 +3473,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 			for (filter in value)
 			{
+				// an array that came as Dynamic may hold anything
+				if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end(filter, BitmapFilter))
+				{
+					throw new ArgumentError("Error #2005: Parameter 0 is of the incorrect type. Should be type Filter.", 2005);
+				}
+
 				var clonedFilter:BitmapFilter = filter.clone();
 
 				clonedFilter.__renderDirty = true;

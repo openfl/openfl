@@ -16,6 +16,8 @@ class FilePlayer extends StreamPlayer
 {
 	private var __hasFailed:Bool = false;
 	private var __hasSought:Bool = false;
+	// Whether the picture of a seek came before the news that it is done
+	private var __hasSoughtFrame:Bool = false;
 	private var __isEmpty:Bool = false;
 	private var __isEnded:Bool = false;
 	private var __isSeeking:Bool = false;
@@ -85,6 +87,7 @@ class FilePlayer extends StreamPlayer
 		__isEnded = false;
 		__isSeeking = true;
 		__needsFrame = false;
+		__hasSoughtFrame = false;
 
 		__source.currentTime = Std.int(position);
 		// A video that plays can end within that, and those who hear of it may close the stream or seek again
@@ -158,10 +161,16 @@ class FilePlayer extends StreamPlayer
 		// All of a local file counts as loaded
 		__stream.bufferLength = __stream.bytesTotal > 0 ? Math.max(0, __source.length / 1000 - __stream.time) : 0;
 
+		// Lime moves at once and says so later, while a browser can still show the old picture until then
+		#if !(js && html5)
+		if (hasFrame && __isSeeking) __hasSoughtFrame = true;
+		#end
+
 		if (__hasSought)
 		{
 			__hasSought = false;
 			__needsFrame = true;
+			hasFrame = hasFrame || __hasSoughtFrame;
 			if (!__sendCodes(["NetStream.Seek.Notify"])) return;
 		}
 

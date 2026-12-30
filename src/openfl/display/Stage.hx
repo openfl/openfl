@@ -5,6 +5,7 @@ import haxe.CallStack;
 import haxe.ds.ArraySort;
 import openfl.utils._internal.Log;
 import openfl.utils._internal.GestureRecognizer;
+import openfl.utils._internal.SpriteDrag;
 import openfl.utils._internal.TouchData;
 import openfl.accessibility.AccessibilityImplementation;
 import openfl.accessibility.AccessibilityProperties;
@@ -979,17 +980,18 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __displayMatrix:Matrix;
 	@:noCompletion private var __displayRect:Rectangle;
 	@:noCompletion private var __displayState:StageDisplayState;
-	@:noCompletion private var __dragBounds:Rectangle;
-	@:noCompletion private var __dragObject:Sprite;
-	@:noCompletion private var __dragOffsetX:Float;
-	@:noCompletion private var __dragOffsetY:Float;
+	@:noCompletion private var __drag:SpriteDrag;
 	@:noCompletion private var __focus:InteractiveObject;
 	@:noCompletion private var __focusTrigger:SoftKeyboardTrigger;
 	@:noCompletion private var __forceRender:Bool;
 	@:noCompletion private var __fullscreen:Bool;
 	@:noCompletion private var __fullScreenSourceRect:Rectangle;
 	@:noCompletion private var __invalidated:Bool;
+	@:noCompletion private var __lastClickCount:Int;
 	@:noCompletion private var __lastClickTime:Int;
+	@:noCompletion private var __lastClickX:Float;
+	@:noCompletion private var __lastClickY:Float;
+	@:noCompletion private var __mouseDownByTouch:Bool;
 	@:noCompletion private var __lastClickTarget:InteractiveObject;
 	@:noCompletion private var __logicalWidth:Int;
 	@:noCompletion private var __logicalHeight:Int;
@@ -1138,7 +1140,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__mouseY = 0;
 		__untransformedMouseX = 0;
 		__untransformedMouseY = 0;
+		__lastClickCount = 0;
 		__lastClickTime = 0;
+		__lastClickX = 0;
+		__lastClickY = 0;
+		__mouseDownByTouch = false;
 		__logicalWidth = 0;
 		__logicalHeight = 0;
 		__displayMatrix = new Matrix();
@@ -1818,86 +1824,24 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 	}
 
-	@:noCompletion private function __drag(mouse:Point):Void
+	@:noCompletion private function __updateDrag():Void
 	{
-		__dragTo(__dragObject, mouse, __dragOffsetX, __dragOffsetY, __dragBounds);
+		__drag.moveTo(__mouseX, __mouseY);
+		__drag.object.dropTarget = __getDropTarget(__drag.object, __mouseX, __mouseY);
 	}
 
-	@:noCompletion private function __dragTo(object:Sprite, point:Point, offsetX:Float, offsetY:Float, bounds:Rectangle):Void
+	@:noCompletion private function __getDropTarget(object:Sprite, stageX:Float, stageY:Float):DisplayObject
 	{
-		var parent = object.parent;
-		if (parent != null)
-		{
-			parent.__getWorldTransform().__transformInversePoint(point);
-		}
+		// What is dragged does not cover what is below it
+		var visible = object.__visible;
+		object.__visible = false;
 
-		var x = point.x + offsetX;
-		var y = point.y + offsetY;
+		// Not only what takes the mouse
+		var stack:Array<DisplayObject> = [];
+		__hitTest(stageX, stageY, true, stack, false, this);
 
-		if (bounds != null)
-		{
-			if (x < bounds.x)
-			{
-				x = bounds.x;
-			}
-			else if (x > bounds.right)
-			{
-				x = bounds.right;
-			}
-
-			if (y < bounds.y)
-			{
-				y = bounds.y;
-			}
-			else if (y > bounds.bottom)
-			{
-				y = bounds.bottom;
-			}
-		}
-
-		object.x = x;
-		object.y = y;
-	}
-
-	@:noCompletion private function __getDropTarget(object:Sprite, stageX:Float, stageY:Float, overTarget:InteractiveObject):DisplayObject
-	{
-		var dropTarget:DisplayObject = null;
-
-		if (object.contains(overTarget))
-		{
-			// What is dragged does not cover what is below it
-			var visible = object.__visible;
-			object.__visible = false;
-
-			var stack:Array<DisplayObject> = [];
-
-			if (__hitTest(stageX, stageY, true, stack, true, this) && stack.length > 0)
-			{
-				dropTarget = stack[stack.length - 1];
-			}
-
-			object.__visible = visible;
-		}
-		else if (overTarget != this)
-		{
-			dropTarget = overTarget;
-		}
-
-		return dropTarget;
-	}
-
-	@:noCompletion private function __normalizeDragBounds(bounds:Rectangle):Rectangle
-	{
-		if (bounds == null) return null;
-
-		var result = new Rectangle();
-		var right = bounds.right;
-		var bottom = bounds.bottom;
-		result.x = right < bounds.x ? right : bounds.x;
-		result.y = bottom < bounds.y ? bottom : bounds.y;
-		result.width = Math.abs(bounds.width);
-		result.height = Math.abs(bounds.height);
-		return result;
+		object.__visible = visible;
+		return stack.length > 0 ? stack[0] : null;
 	}
 
 	/**
@@ -2011,6 +1955,59 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 	}
 
+	@:noCompletion private function __isClickedByEnter(object:InteractiveObject):Bool
+	{
+		if (object == null || !object.mouseEnabled || !object.visible) return false;
+
+		if ((object is SimpleButton))
+		{
+			return object.focusRect == null ? stageFocusRect : object.focusRect;
+		}
+
+		// With a focusRect of its own a Sprite is clicked, even when that is false
+		return (object is Sprite) && cast(object, Sprite).buttonMode && (object.focusRect != null || stageFocusRect);
+	}
+
+	@:noCompletion private function __dispatchKeyClick(object:InteractiveObject):Void
+	{
+		var stack = new Array<DisplayObject>();
+		object.__getInteractive(stack);
+		stack.reverse();
+
+		var localPoint = Point.__pool.get();
+		var targetPoint = Point.__pool.get();
+		targetPoint.x = __mouseX;
+		targetPoint.y = __mouseY;
+
+		#if openfl_pool_events
+		var event = MouseEvent.__pool.get();
+		event.type = MouseEvent.CLICK;
+		event.stageX = __mouseX;
+		event.stageY = __mouseY;
+		var local = object.__globalToLocal(targetPoint, localPoint);
+		event.localX = local.x;
+		event.localY = local.y;
+		event.target = object;
+		event.clickCount = 0;
+		#else
+		var event = MouseEvent.__create(MouseEvent.CLICK, 0, 0, __mouseX, __mouseY, object.__globalToLocal(targetPoint, localPoint), object);
+		#end
+
+		__dispatchStack(event, stack);
+
+		if (event.__updateAfterEventFlag)
+		{
+			__renderAfterEvent();
+		}
+
+		#if openfl_pool_events
+		MouseEvent.__pool.release(event);
+		#end
+
+		Point.__pool.release(targetPoint);
+		Point.__pool.release(localPoint);
+	}
+
 	#if lime
 	@:noCompletion private function __onKey(type:String, keyCode:KeyCode, modifier:KeyModifier):Void
 	{
@@ -2041,42 +2038,12 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			var keyCode = Keyboard.__convertKeyCode(keyCode);
 			var charCode = Keyboard.__getCharCode(keyCode, modifier.shiftKey, modifier.capsLock);
 
-			if (type == KeyboardEvent.KEY_UP && (keyCode == Keyboard.SPACE || keyCode == Keyboard.ENTER) && (__focus is Sprite))
+			if (type == KeyboardEvent.KEY_UP && keyCode == Keyboard.SPACE && (__focus is Sprite))
 			{
 				var sprite = cast(__focus, Sprite);
 				if (sprite.buttonMode && sprite.focusRect == true)
 				{
-					var localPoint = Point.__pool.get();
-					var targetPoint = Point.__pool.get();
-					targetPoint.x = __mouseX;
-					targetPoint.y = __mouseY;
-
-					#if openfl_pool_events
-					var clickEvent = MouseEvent.__pool.get();
-					clickEvent.type = MouseEvent.CLICK;
-					clickEvent.stageX = __mouseX;
-					clickEvent.stageY = __mouseY;
-					var local = sprite.__globalToLocal(targetPoint, localPoint);
-					clickEvent.localX = local.x;
-					clickEvent.localY = local.y;
-					clickEvent.target = sprite;
-					#else
-					var clickEvent = MouseEvent.__create(MouseEvent.CLICK, 0, 0, __mouseX, __mouseY, sprite.__globalToLocal(targetPoint, localPoint), sprite);
-					#end
-
-					__dispatchStack(clickEvent, stack);
-
-					if (clickEvent.__updateAfterEventFlag)
-					{
-						__renderAfterEvent();
-					}
-
-					#if openfl_pool_events
-					MouseEvent.__pool.release(clickEvent);
-					#end
-
-					Point.__pool.release(targetPoint);
-					Point.__pool.release(localPoint);
+					__dispatchKeyClick(sprite);
 				}
 			}
 
@@ -2105,6 +2072,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 				if (type == KeyboardEvent.KEY_DOWN && (__focus is TextField))
 				{
 					cast(__focus, TextField).__onStageKeyDown(keyCode, modifier);
+				}
+
+				if (type == KeyboardEvent.KEY_DOWN
+					&& (keyCode == Keyboard.ENTER || keyCode == Keyboard.NUMPAD_ENTER)
+					&& !event.__isCanceledNow
+					&& __isClickedByEnter(__focus))
+				{
+					__dispatchKeyClick(__focus);
 				}
 
 				if (type == KeyboardEvent.KEY_DOWN && keyCode == Keyboard.TAB)
@@ -2882,6 +2857,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		Context3DStats.resetDrawCalls();
 		#end
 
+		// An object that is dragged goes to the mouse at once, even when that rests
+		if (__drag != null && __drag.waiting) __updateDrag();
+
 		var event:Event = null;
 
 		#if openfl_pool_events
@@ -3406,6 +3384,41 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		return __hitTest(point.x, point.y, true, stack, true, this) && stack.length > 0 ? stack : [this];
 	}
 
+	@:noCompletion private function __isDoubleClick(target:InteractiveObject, x:Float, y:Float):Bool
+	{
+		if (!target.doubleClickEnabled)
+		{
+			// if the current target can't be double-clicked, clear the
+			// old value so that it doesn't become a memory leak
+			__lastClickTarget = null;
+			__lastClickTime = 0;
+			return false;
+		}
+
+		var currentTime = Lib.getTimer();
+		// A finger never comes down on the same pixel again, but a mouse that rests does
+		var byTouch = __mouseDownByTouch #if lime || __primaryTouch != null #end;
+		var distance = window != null ? Math.max(window.scale, 1) : 1;
+		var isNear = byTouch || (Math.abs(x - __lastClickX) <= distance && Math.abs(y - __lastClickY) <= distance);
+
+		if (target == __lastClickTarget && isNear && currentTime - __lastClickTime < 500)
+		{
+			__lastClickCount++;
+		}
+		else
+		{
+			__lastClickCount = 1;
+		}
+
+		__lastClickTarget = target;
+		__lastClickTime = currentTime;
+		__lastClickX = x;
+		__lastClickY = y;
+
+		// Those that follow the second one as fast are clicks again
+		return __lastClickCount == 2;
+	}
+
 	@:noCompletion private function __onMouse(type:String, x:Float, y:Float, button:Int):Void
 	{
 		if (button > 2) return;
@@ -3419,6 +3432,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		__mouseX = targetPoint.x;
 		__mouseY = targetPoint.y;
+
+		// The object is where the mouse is before the listeners hear of it. Without a type the mouse rests
+		if (__drag != null && type != null) __updateDrag();
 
 		var stack:Array<DisplayObject> = [];
 		var target:InteractiveObject = null;
@@ -3471,6 +3487,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 					__mouseDownLeft = target;
 					__updateButton(target, target);
+					#if lime
+					__mouseDownByTouch = __primaryTouch != null;
+					#end
 					if (__lastClickTarget != target)
 					{
 						// the target has changed since the previous click
@@ -3503,7 +3522,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 						if (pressed != target) releasedOutside = pressed;
 
 						// Only what tracks the mouse as a menu does is clicked by a press that began elsewhere
-						if (pressed == target || __tracksAsMenu(target)) clickType = MouseEvent.CLICK;
+						if (pressed == target || __tracksAsMenu(target))
+						{
+							clickType = __isDoubleClick(target, x, y) ? MouseEvent.DOUBLE_CLICK : MouseEvent.CLICK;
+						}
 					}
 					supportsClickCount = true;
 
@@ -3623,55 +3645,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 			if (type == MouseEvent.MOUSE_UP)
 			{
-				if (target.doubleClickEnabled)
-				{
-					var currentTime = Lib.getTimer();
-					if (currentTime - __lastClickTime < 500 && target == __lastClickTarget)
-					{
-						#if openfl_pool_events
-						event = MouseEvent.__pool.get();
-						event.type = MouseEvent.DOUBLE_CLICK;
-						event.stageX = __mouseX;
-						event.stageY = __mouseY;
-						var local = target.__globalToLocal(targetPoint, localPoint);
-						event.localX = local.x;
-						event.localY = local.y;
-						event.target = target;
-						event.clickCount = 0;
-						#else
-						event = MouseEvent.__create(MouseEvent.DOUBLE_CLICK, button, 0, __mouseX, __mouseY, target.__globalToLocal(targetPoint, localPoint),
-							target);
-						#end
-
-						__dispatchStack(event, stack);
-
-						if (event.__updateAfterEventFlag)
-						{
-							__renderAfterEvent();
-						}
-
-						#if openfl_pool_events
-						MouseEvent.__pool.release(event);
-						#end
-
-						__lastClickTime = 0;
-						__lastClickTarget = null;
-					}
-					else
-					{
-						// it's been too long since the previous click,
-						// or the target has changed since the previous click
-						__lastClickTarget = target;
-						__lastClickTime = currentTime;
-					}
-				}
-				else
-				{
-					// if the current target can't be double-clicked, clear the
-					// old value so that it doesn't become a memory leak
-					__lastClickTarget = null;
-					__lastClickTime = 0;
-				}
+				// The time that the listeners took doesn't count
+				__lastClickTime = Lib.getTimer();
 			}
 		}
 
@@ -3704,12 +3679,6 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 
 		__setMouseOver(target, stack, targetPoint, button);
-
-		if (__dragObject != null)
-		{
-			__drag(targetPoint);
-			__dragObject.dropTarget = __getDropTarget(__dragObject, __mouseX, __mouseY, __mouseOverTarget);
-		}
 
 		Point.__pool.release(targetPoint);
 		Point.__pool.release(localPoint);
@@ -3849,9 +3818,6 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 	@:noCompletion private function __onMouseWheel(deltaX:Float, deltaY:Float, deltaMode:MouseWheelMode):Void
 	{
-		var x = __mouseX;
-		var y = __mouseY;
-
 		var stack:Array<DisplayObject> = [];
 		var target:InteractiveObject = null;
 
@@ -3867,8 +3833,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (target == null) target = this;
 		var targetPoint = Point.__pool.get();
-		targetPoint.setTo(x, y);
-		__displayMatrix.__transformInversePoint(targetPoint);
+		// These are on the stage already, whatever its scale
+		targetPoint.setTo(__mouseX, __mouseY);
 		var delta = Std.int(deltaY);
 
 		var event = MouseEvent.__create(MouseEvent.MOUSE_WHEEL, 0, 0, __mouseX, __mouseY, target.__globalToLocal(targetPoint, targetPoint), target, delta);
@@ -4218,12 +4184,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			touchData.touchOverTarget = target;
 		}
 
-		if (touchData.dragObject != null)
+		if (touchData.drag != null)
 		{
-			var dragObject = touchData.dragObject;
-			localPoint.setTo(touchX, touchY);
-			__dragTo(dragObject, localPoint, touchData.dragOffsetX, touchData.dragOffsetY, touchData.dragBounds);
-			dragObject.dropTarget = __getDropTarget(dragObject, touchX, touchY, target);
+			var dragged = touchData.drag.object;
+			touchData.drag.moveTo(touchX, touchY);
+			dragged.dropTarget = __getDropTarget(dragged, touchX, touchY);
 		}
 
 		Point.__pool.release(targetPoint);
@@ -4444,38 +4409,16 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 	@:noCompletion private function __startDrag(sprite:Sprite, lockCenter:Bool, bounds:Rectangle):Void
 	{
-		__dragBounds = __normalizeDragBounds(bounds);
-		__dragObject = sprite;
-
-		if (__dragObject != null)
-		{
-			if (lockCenter)
-			{
-				__dragOffsetX = 0;
-				__dragOffsetY = 0;
-			}
-			else
-			{
-				var mouse = Point.__pool.get();
-				mouse.setTo(mouseX, mouseY);
-				var parent = __dragObject.parent;
-
-				if (parent != null)
-				{
-					parent.__getWorldTransform().__transformInversePoint(mouse);
-				}
-
-				__dragOffsetX = __dragObject.x - mouse.x;
-				__dragOffsetY = __dragObject.y - mouse.y;
-				Point.__pool.release(mouse);
-			}
-		}
+		__drag = new SpriteDrag(sprite, __mouseX, __mouseY, lockCenter, bounds);
 	}
 
-	@:noCompletion private function __stopDrag(sprite:Sprite):Void
+	@:noCompletion private function __stopDrag():Void
 	{
-		__dragBounds = null;
-		__dragObject = null;
+		if (__drag == null) return;
+
+		var object = __drag.object;
+		__drag = null;
+		object.dropTarget = __getDropTarget(object, __mouseX, __mouseY);
 	}
 
 	@:noCompletion private function __startTouchDrag(sprite:Sprite, touchPointID:Int, lockCenter:Bool, bounds:Rectangle):Void
@@ -4487,29 +4430,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		// A sprite follows one touch point at a time
 		__stopAllTouchDrags(sprite);
 
-		touchData.dragObject = sprite;
-		touchData.dragBounds = __normalizeDragBounds(bounds);
-
-		if (lockCenter)
-		{
-			touchData.dragOffsetX = 0;
-			touchData.dragOffsetY = 0;
-		}
-		else
-		{
-			var point = Point.__pool.get();
-			__getTouchStagePoint(touchData.touch, point);
-
-			var parent = sprite.parent;
-			if (parent != null)
-			{
-				parent.__getWorldTransform().__transformInversePoint(point);
-			}
-
-			touchData.dragOffsetX = sprite.x - point.x;
-			touchData.dragOffsetY = sprite.y - point.y;
-			Point.__pool.release(point);
-		}
+		var point = Point.__pool.get();
+		__getTouchStagePoint(touchData.touch, point);
+		touchData.drag = new SpriteDrag(sprite, point.x, point.y, lockCenter, bounds);
+		Point.__pool.release(point);
 		#end
 	}
 
@@ -4517,9 +4441,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	{
 		for (touchData in __touchData)
 		{
-			if (touchData.dragObject == sprite)
+			if (touchData.drag != null && touchData.drag.object == sprite)
 			{
-				__clearTouchDrag(touchData);
+				touchData.drag = null;
 			}
 		}
 	}
@@ -4527,18 +4451,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private function __stopTouchDrag(sprite:Sprite, touchPointID:Int):Void
 	{
 		var touchData = __touchData.get(touchPointID);
-		if (touchData != null && touchData.dragObject == sprite)
+		if (touchData != null && touchData.drag != null && touchData.drag.object == sprite)
 		{
-			__clearTouchDrag(touchData);
+			touchData.drag = null;
 		}
-	}
-
-	@:noCompletion private function __clearTouchDrag(touchData:TouchData):Void
-	{
-		touchData.dragObject = null;
-		touchData.dragBounds = null;
-		touchData.dragOffsetX = 0;
-		touchData.dragOffsetY = 0;
 	}
 
 	@:noCompletion private function __unregisterLimeModule(application:Application):Void

@@ -4,9 +4,6 @@ package openfl.utils._internal;
 import haxe.io.Bytes;
 import haxe.io.BytesBuffer;
 import openfl.globalization._internal.CodePoints;
-#if sys
-import sys.io.Process;
-#end
 
 /**
 	Reads and writes text in the character sets of `readMultiByte()` and
@@ -169,18 +166,9 @@ import sys.io.Process;
 	#if sys
 	@:noCompletion private static function __getCodePage():String
 	{
-		try
-		{
-			var process = new Process("reg", ["query", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage", "/v", "ACP"]);
-			var output = process.stdout.readAll().toString();
-			process.close();
-
-			var pattern = ~/REG_SZ\s+(\d+)/;
-			if (pattern.match(output)) return pattern.matched(1);
-		}
-		catch (e:Dynamic) {}
-
-		return "65001";
+		var output = SystemTool.run("reg", ["query", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage", "/v", "ACP"]);
+		var pattern = ~/REG_SZ\s+(\d+)/;
+		return output != null && pattern.match(output) ? pattern.matched(1) : "65001";
 	}
 
 	@:noCompletion private static function __getCodePageName(codePage:String):String

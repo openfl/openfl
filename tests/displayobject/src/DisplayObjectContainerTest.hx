@@ -6,6 +6,7 @@ import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
 import openfl.display.DisplayObjectContainer;
 import openfl.display.Sprite;
+import openfl.errors.Error;
 import openfl.errors.RangeError;
 import openfl.events.Event;
 import openfl.events.EventPhase;
@@ -2092,6 +2093,106 @@ class DisplayObjectContainerTest extends Test
 		Assert.pass();
 	}
 	#end
+
+	public function test_missingArguments()
+	{
+		var container = new Sprite();
+		var child = new Sprite();
+		container.addChild(child);
+
+		assertError("Error #2007: Parameter point must be non-null.", function() container.getObjectsUnderPoint(null));
+		assertError("Error #2007: Parameter child must be non-null.", function() container.setChildIndex(null, 0));
+		assertError("Error #2007: Parameter child must be non-null.", function() container.swapChildren(null, child));
+		assertError("Error #2007: Parameter child must be non-null.", function() container.swapChildren(child, null));
+		#if !flash
+		// but not with an object that is not in it, where AIR 32 throws another error
+		new Sprite().swapChildren(child, null);
+		Assert.equals(container, child.parent);
+		#end
+
+		Assert.equals(1, container.numChildren);
+	}
+
+	public function test_indexOutOfBounds()
+	{
+		var container = new Sprite();
+		container.addChild(new Sprite());
+
+		var added = new Sprite();
+		var message = "Error #2006: The supplied index is out of bounds.";
+
+		assertError(message, function() container.addChildAt(added, -1));
+		assertError(message, function() container.addChildAt(added, 2));
+		assertError(message, function() container.removeChildren(0, 100));
+		assertError(message, function() container.removeChildren(-1, 0));
+
+		Assert.equals(1, container.numChildren);
+		Assert.isNull(added.parent);
+
+		container.addChildAt(added, 1);
+
+		Assert.equals(added, container.getChildAt(1));
+	}
+
+	// AIR 32: nothing changes, and the index is looked at first
+	public function test_addChildOfAnAncestor()
+	{
+		var outer = new Sprite();
+		var middle = new Sprite();
+		var inner = new Sprite();
+		outer.addChild(middle);
+		middle.addChild(inner);
+		var removed = 0;
+		middle.addEventListener(Event.REMOVED, function(_) removed++);
+
+		Assert.equals(2150, errorOf(function() inner.addChild(middle)));
+		Assert.equals(2150, errorOf(function() inner.addChild(outer)));
+		Assert.equals(2150, errorOf(function() inner.addChildAt(outer, 0)));
+		Assert.equals(2006, errorOf(function() inner.addChildAt(outer, 1)));
+		Assert.equals(2024, errorOf(function() inner.addChildAt(inner, 1)));
+		Assert.isTrue(middle.parent == outer);
+		Assert.equals(0, inner.numChildren);
+		Assert.equals(0, removed);
+
+		// Not one any more
+		outer.removeChild(middle);
+		Assert.equals(0, errorOf(function() inner.addChild(outer)));
+		Assert.isTrue(outer.parent == inner);
+		// The parent of the parent, and a child that is there already
+		Assert.equals(0, errorOf(function() middle.addChild(outer)));
+		Assert.isTrue(outer.parent == middle);
+		Assert.equals(0, errorOf(function() middle.addChild(outer)));
+	}
+
+	private function errorOf(call:Void->Void):Int
+	{
+		try
+		{
+			call();
+		}
+		catch (e:Error)
+		{
+			return e.errorID;
+		}
+
+		return 0;
+	}
+
+	private function assertError(expected:String, call:Void->Void, ?pos:haxe.PosInfos):Void
+	{
+		var message = "nothing thrown";
+
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			message = error.message;
+		}
+
+		Assert.equals(expected, message, null, pos);
+	}
 }
 
 class SpriteWithCallCounts extends Sprite

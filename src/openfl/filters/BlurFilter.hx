@@ -1,16 +1,12 @@
 package openfl.filters;
 
-import haxe.Timer;
 #if !flash
 import openfl.display.BitmapData;
 import openfl.display.DisplayObjectRenderer;
 import openfl.display.Shader;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
-#if lime
-import lime._internal.graphics.ImageDataUtil; // TODO
 
-#end
 /**
 	The BlurFilter class lets you apply a blur visual effect to display
 	objects. A blur effect softens the details of an image. You can produce
@@ -65,6 +61,7 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.display.BitmapData)
 @:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
 @:final class BlurFilter extends BitmapFilter
@@ -187,20 +184,74 @@ import lime._internal.graphics.ImageDataUtil; // TODO
 		if (__quality < 1) return sourceBitmapData;
 
 		#if lime
-		var time = Timer.stamp();
-		var finalImage = ImageDataUtil.gaussianBlur(bitmapData.image, sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(),
-			__blurX, __blurY, __quality);
-		var elapsed = Timer.stamp() - time;
-		// trace("blurX: " + __blurX + " blurY: " + __blurY + " quality: " + __quality + " elapsed: " + elapsed * 1000 + "ms");
-		if (finalImage == bitmapData.image) return bitmapData;
-		#end
+		BoxBlur.draw(bitmapData.image, sourceBitmapData.image, __scaleBlur(__blurX), __scaleBlur(__blurY), __quality, false);
+		return bitmapData;
+		#else
 		return sourceBitmapData;
+		#end
+	}
+
+	// Draws this in BitmapData.applyFilter(), at a place in the target. Flash writes the rect and all that its pixels reach.
+	@:noCompletion private function __applyTo(target:BitmapData, source:BitmapData, x:Int, y:Int, width:Int, height:Int, destX:Int, destY:Int):Void
+	{
+		#if lime
+		var reachX = BoxBlur.getReach(__blurX, __quality);
+		var reachY = BoxBlur.getReach(__blurY, __quality);
+		var left = Std.int(Math.max(destX - reachX, 0));
+		var top = Std.int(Math.max(destY - reachY, 0));
+		width = Std.int(Math.min(destX + width + reachX, target.width)) - left;
+		height = Std.int(Math.min(destY + height + reachY, target.height)) - top;
+		if (width <= 0 || height <= 0) return;
+
+		// where that is in the source
+		x += left - destX;
+		y += top - destY;
+
+		// Where all of the target is written it does not get fainter at its edges, and no blur is larger than half of it.
+		// Flash does so not with a blur in one pass that is larger than all of it.
+		if (width == target.width && height == target.height && (__quality > 1 || (__blurX <= width && __blurY <= height)))
+		{
+			var blurX = Math.min(__blurX, width / 2);
+			var blurY = Math.min(__blurY, height / 2);
+
+			if (x == 0 && y == 0 && source.width == width && source.height == height && (target.transparent || !source.transparent))
+			{
+				BoxBlur.draw(target.image, source.image, blurX, blurY, __quality, true);
+				return;
+			}
+
+			var part = __copyPart(source, x, y, width, height);
+			if (part == null) return;
+			BoxBlur.draw(part.image, part.image, blurX, blurY, __quality, true);
+			target.copyPixels(part, part.rect, new Point());
+			return;
+		}
+
+		// what lies around the rect counts too
+		var marginX = BoxBlur.getMargin(__blurX, __quality);
+		var marginY = BoxBlur.getMargin(__blurY, __quality);
+		var part = __copyPart(source, x - marginX, y - marginY, width + marginX * 2, height + marginY * 2);
+		if (part == null) return;
+		BoxBlur.draw(part.image, part.image, __blurX, __blurY, __quality, false);
+		target.copyPixels(part, new Rectangle(marginX, marginY, width, height), new Point(left, top));
+		#end
+	}
+
+	// A part of a bitmap, which is transparent where the bitmap ends
+	@:noCompletion private static function __copyPart(source:BitmapData, x:Int, y:Int, width:Int, height:Int):BitmapData
+	{
+		var part = new BitmapData(width, height, true, 0);
+		if (!part.__isValid) return null;
+		// only what lies in the source: Lime before 8.4 puts the pixels of a rect that starts outside in the wrong place
+		var inside = new Rectangle(x, y, width, height).intersection(source.rect);
+		part.copyPixels(source, inside, new Point(inside.x - x, inside.y - y));
+		return part;
 	}
 
 	@:noCompletion private override function __initShader(renderer:DisplayObjectRenderer, pass:Int, sourceBitmapData:BitmapData):Shader
 	{
 		#if !macro
-		__blurShader.setBlur(pass < __horizontalPasses, pass < __horizontalPasses ? blurX : blurY);
+		__blurShader.setBlur(pass < __horizontalPasses, __scaleBlur(pass < __horizontalPasses ? __blurX : __blurY));
 		#end
 
 		return __blurShader;
