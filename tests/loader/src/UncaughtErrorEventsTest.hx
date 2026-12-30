@@ -1,6 +1,7 @@
 package;
 
 import openfl.Lib;
+import openfl.errors.Error;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.UncaughtErrorEvent;
@@ -35,14 +36,16 @@ class UncaughtErrorEventsTest extends Test
 		}
 		uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, onError);
 
+		// Haxe 4.1 wraps any other value in AIR
+		var error = new Error("thrown");
 		var dispatcher = new EventDispatcher();
-		dispatcher.addEventListener("test", function(event:Event):Void throw "thrown");
+		dispatcher.addEventListener("test", function(event:Event):Void throw error);
 		dispatcher.dispatchEvent(new Event("test"));
 		uncaughtErrorEvents.dispatchEvent(new UncaughtErrorEvent(UncaughtErrorEvent.UNCAUGHT_ERROR, true, true, "dispatched"));
 		uncaughtErrorEvents.removeEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, onError);
 
 		Assert.equals(2, events.length);
-		Assert.equals("thrown", events[0][0]);
+		Assert.isTrue(events[0][0] == error);
 		Assert.isTrue(events[0][1] == loaderInfo);
 		Assert.isTrue(events[0][2] == loaderInfo);
 		Assert.equals(2, events[0][3]);
