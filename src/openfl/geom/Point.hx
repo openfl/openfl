@@ -2,6 +2,7 @@ package openfl.geom;
 
 #if !flash
 import openfl.utils.ObjectPool;
+import openfl.utils._internal.AS3Number;
 #if lime
 import lime.math.Vector2;
 #end
@@ -337,7 +338,7 @@ class Point
 	**/
 	public function toString():String
 	{
-		return '(x=$x, y=$y)';
+		return "(x=" + AS3Number.toString(x) + ", y=" + AS3Number.toString(y) + ")";
 	}
 
 	#if lime

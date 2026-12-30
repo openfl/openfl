@@ -173,6 +173,11 @@ class Utils3DTest extends Test
 		// Toward the orientation it has, it keeps it
 		check(new Matrix3D(), 0.5, new Vector3D(0, 0, 10), new Vector3D(0, 0, 1), new Vector3D(0, -1, 0), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
+		// Where there is nothing to turn toward, the matrix comes back with its scale
+		check(scaledMoved(), 0.5, new Vector3D(-5, 3, 2), new Vector3D(0, 0, 1), new Vector3D(0, 0, 1), [2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 4, 0, 1, 1, 1, 1]);
+		check(scaledMoved(), 1, new Vector3D(-5, 3, 2), new Vector3D(), null, [2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 4, 0, 1, 1, 1, 1]);
+		check(scaledMoved(), 0.5, new Vector3D(1, 1, 1), null, null, [2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 4, 0, 1, 1, 1, 1]);
+
 		assertTypeError("Error #2007: Parameter fromMat must be non-null.", function() Utils3D.pointTowards(0.5, null, new Vector3D()));
 		assertTypeError("Error #2007: Parameter target must be non-null.", function() Utils3D.pointTowards(0.5, new Matrix3D(), null));
 	}

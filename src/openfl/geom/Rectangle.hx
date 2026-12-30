@@ -598,11 +598,11 @@ class Rectangle
 	**/
 	public function union(toUnion:Rectangle):Rectangle
 	{
-		if (width == 0 || height == 0)
+		if (isEmpty())
 		{
 			return toUnion.clone();
 		}
-		else if (toUnion.width == 0 || toUnion.height == 0)
+		else if (toUnion.isEmpty())
 		{
 			return clone();
 		}
@@ -638,12 +638,12 @@ class Rectangle
 			output = new Rectangle();
 		}
 
-		if (width == 0 || height == 0)
+		if (isEmpty())
 		{
 			output.setTo(toUnion.x, toUnion.y, toUnion.width, toUnion.height);
 			return output;
 		}
-		else if (toUnion.width == 0 || toUnion.height == 0)
+		else if (toUnion.isEmpty())
 		{
 			output.setTo(x, y, width, height);
 			return output;
