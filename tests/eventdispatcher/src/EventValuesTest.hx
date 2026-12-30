@@ -172,8 +172,8 @@ class EventValuesTest extends Test
 
 	public function test_ScreenMouseEvent_noPosition()
 	{
-		// All of the arguments must be given to Haxe's type for AIR
-		var event = Type.createInstance(ScreenMouseEvent, [ScreenMouseEvent.CLICK]);
+		// All of the arguments must be given to Haxe's type for AIR, and HashLink can't make an object with so many this way
+		var event = #if flash Type.createInstance(ScreenMouseEvent, [ScreenMouseEvent.CLICK]) #else new ScreenMouseEvent(ScreenMouseEvent.CLICK) #end;
 		notNumbers([event.screenX, event.screenY]);
 		Assert.equals(0, event.localX);
 		Assert.equals(0, event.localY);
@@ -199,6 +199,9 @@ class EventValuesTest extends Test
 		text('[PermissionEvent type="a" bubbles=false cancelable=false status="denied"]', new PermissionEvent("a"));
 		text('[PermissionEvent type="a" bubbles=false cancelable=false status="onlyWhenInUse"]',
 			new PermissionEvent("a", false, false, PermissionStatus.ONLY_WHEN_IN_USE));
+		var permission = new PermissionEvent("a");
+		permission.status = null;
+		text('[PermissionEvent type="a" bubbles=false cancelable=false status=null]', permission);
 		#end
 	}
 
