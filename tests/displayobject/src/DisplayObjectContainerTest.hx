@@ -388,13 +388,24 @@ class DisplayObjectContainerTest extends Test
 		Assert.equals(0, sprite.getChildIndex(sprite3));
 		Assert.equals(1, sprite.getChildIndex(sprite2));
 
-		// try
-		// {
-		// 	sprite.removeChild(sprite2);
-		// 	sprite.swapChildrenAt(0, 1);
-		// 	Assert.fail("");
-		// }
-		// catch (e:Dynamic) {}
+		sprite.swapChildrenAt(1, 1);
+		Assert.equals(1, sprite.getChildIndex(sprite2));
+
+		for (index in [-1, 2])
+		{
+			Assert.raises(function() sprite.swapChildrenAt(index, 0), RangeError);
+			Assert.raises(function() sprite.swapChildrenAt(0, index), RangeError);
+		}
+
+		// the container stays as it is
+		Assert.equals(2, sprite.numChildren);
+		Assert.equals(0, sprite.getChildIndex(sprite3));
+		Assert.equals(1, sprite.getChildIndex(sprite2));
+		Assert.equals(0, sprite.width);
+
+		sprite.removeChild(sprite2);
+		sprite.removeChild(sprite3);
+		Assert.raises(function() sprite.swapChildrenAt(0, 0), RangeError);
 	}
 
 	// Properties

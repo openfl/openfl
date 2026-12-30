@@ -433,7 +433,8 @@ class BlendShaderTest extends Test
 		// away from the edges, which AIR moves by a pixel or two
 		TestDrawing.equalPixels("ff204060 ff204060 ff204060 ff204060 ff204060 ff204060", bitmapData, 13, 6);
 		TestDrawing.equalPixels("ff204060 ff204060 ff204060 ff204060 ff204060", bitmapData, 11, 12);
-		TestDrawing.equalPixels("ff0000ff", bitmapData, 19, 12);
+		// smoothed in 3D, and only two pixels wide there
+		TestDrawing.equalPixels("ff0000ff", bitmapData, 19, 12, false, 2);
 		TestDrawing.equalPixels("0 0 0 0 0", bitmapData, 24, 12);
 	}
 

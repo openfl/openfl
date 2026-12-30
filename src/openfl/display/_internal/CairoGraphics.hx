@@ -185,7 +185,8 @@ class CairoGraphics
 		{
 			// The path and the source keep the space they were set in
 			var matrix = cairo.matrix;
-			cairo.identityMatrix();
+			if (graphics.__strokePen == null) cairo.identityMatrix();
+			else cairo.matrix = graphics.__strokePen.__toMatrix3();
 			cairo.strokePreserve();
 			cairo.matrix = matrix;
 		}
@@ -210,7 +211,7 @@ class CairoGraphics
 		var wholeWidth = StrokeSnapping.getWholeWidth(width);
 		if (wholeWidth > 0) width = wholeWidth;
 
-		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001;
+		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001 || graphics.__strokePen != null;
 		cairo.lineWidth = strokeStretched ? width : width / scaleX;
 		return width;
 	}
@@ -806,7 +807,7 @@ class CairoGraphics
 		CairoGraphics.graphics = graphics;
 		bounds = graphics.__bounds;
 
-		if (graphics.__commands.length == 0 || bounds == null || bounds.width == 0 || bounds.height == 0 || !bounds.contains(x, y))
+		if (graphics.__commands.length == 0 || bounds == null || bounds.width == 0 || bounds.height == 0)
 		{
 			CairoGraphics.graphics = null;
 			return false;
@@ -1841,9 +1842,9 @@ class CairoGraphics
 					var uvt = c.uvtData;
 					var colorFill = bitmapFill == null;
 
-					if (colorFill && uvt != null)
+					if (!hasFill || (colorFill && uvt != null))
 					{
-						break;
+						continue;
 					}
 
 					var width = 0;
@@ -2266,7 +2267,7 @@ class CairoGraphics
 		var pixelRatio = renderer.__pixelRatio;
 		#end
 
-		graphics.__update(renderer.__worldTransform, pixelRatio);
+		graphics.__update(renderer.__worldTransform, pixelRatio, renderer.__inDraw);
 
 		if (!graphics.__softwareDirty || graphics.__managed)
 		{
@@ -2370,6 +2371,9 @@ class CairoGraphics
 			var initStrokeY:Null<Float> = null;
 			var initMoveX = 0.0;
 			var initMoveY = 0.0;
+			var penX = 0.0;
+			var penY = 0.0;
+			var isBitmapFill = false;
 
 			var data = renderOrHitTestReader;
 			data.reset();
@@ -2382,6 +2386,8 @@ class CairoGraphics
 					case CUBIC_CURVE_TO:
 						var c = data.readCubicCurveTo();
 						fillCommands.cubicCurveTo(c.controlX1, c.controlY1, c.controlX2, c.controlY2, c.anchorX, c.anchorY);
+						penX = c.anchorX;
+						penY = c.anchorY;
 
 						if (hasLineStyle)
 						{
@@ -2396,6 +2402,8 @@ class CairoGraphics
 					case CURVE_TO:
 						var c = data.readCurveTo();
 						fillCommands.curveTo(c.controlX, c.controlY, c.anchorX, c.anchorY);
+						penX = c.anchorX;
+						penY = c.anchorY;
 
 						if (hasLineStyle)
 						{
@@ -2410,6 +2418,8 @@ class CairoGraphics
 					case LINE_TO:
 						var c = data.readLineTo();
 						fillCommands.lineTo(c.x, c.y);
+						penX = c.x;
+						penY = c.y;
 
 						if (hasLineStyle)
 						{
@@ -2424,6 +2434,8 @@ class CairoGraphics
 					case MOVE_TO:
 						var c = data.readMoveTo();
 						fillCommands.moveTo(c.x, c.y);
+						penX = c.x;
+						penY = c.y;
 
 						if (hasLineStyle)
 						{
@@ -2517,6 +2529,7 @@ class CairoGraphics
 					case BEGIN_BITMAP_FILL, BEGIN_FILL, BEGIN_GRADIENT_FILL, BEGIN_SHADER_FILL:
 						endFill();
 						endStroke();
+						isBitmapFill = type == BEGIN_BITMAP_FILL;
 
 						if (type == BEGIN_BITMAP_FILL)
 						{
@@ -2604,6 +2617,12 @@ class CairoGraphics
 					case DRAW_TRIANGLES:
 						var c = data.readDrawTriangles();
 						fillCommands.drawTriangles(c.vertices, c.indices, c.uvtData, c.culling);
+
+						// as in Flash, nothing is drawn for a color with uvtData
+						if (hasLineStyle && (c.uvtData == null || isBitmapFill))
+						{
+							strokeCommands.drawTriangleLines(c.vertices, c.indices, c.culling, penX, penY);
+						}
 
 					case DRAW_GLYPHS:
 						var c = data.readDrawGlyphs();

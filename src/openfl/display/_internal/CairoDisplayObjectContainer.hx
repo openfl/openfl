@@ -57,6 +57,7 @@ class CairoDisplayObjectContainer
 
 		for (child in displayObjectContainer.__children)
 		{
+			renderer.applyMatrix(child.__renderTransform, renderer.cairo);
 			renderer.__renderDrawableMask(child);
 		}
 		#end

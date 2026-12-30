@@ -282,6 +282,11 @@ class ColorTransform
 		alphaOffset *= -alphaMultiplier;
 	}
 
+	@:noCompletion private function __isInvertible():Bool
+	{
+		return redMultiplier != 0 && greenMultiplier != 0 && blueMultiplier != 0;
+	}
+
 	@:noCompletion private function __equals(ct:ColorTransform, ignoreAlphaMultiplier:Bool):Bool
 	{
 		return (ct != null

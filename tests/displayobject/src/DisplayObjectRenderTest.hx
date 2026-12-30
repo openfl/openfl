@@ -1,9 +1,12 @@
 package;
 
+import openfl.display.Bitmap;
 import openfl.display.BitmapData;
+import openfl.display.DisplayObject;
 import openfl.display.Graphics;
 import openfl.display.Shape;
 import openfl.display.Sprite;
+import openfl.filters.BitmapFilter;
 import openfl.filters.BlurFilter;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
@@ -31,7 +34,8 @@ class DisplayObjectRenderTest extends Test
 		if (Lib.current.stage != null) Lib.current.stage.removeChild(root);
 	}
 
-	private function check(name:String, expected:Array<Array<Int>>):Void
+	// With `isNext` the stage draws only what it finds changed
+	private function check(name:String, expected:Array<Array<Int>>, isNext:Bool = false):Void
 	{
 		var stage = Lib.current.stage;
 
@@ -41,7 +45,7 @@ class DisplayObjectRenderTest extends Test
 			return;
 		}
 
-		var image = DisplayObject3DRenderTest.render(stage);
+		var image = isNext ? DisplayObject3DRenderTest.renderNext(stage) : DisplayObject3DRenderTest.render(stage);
 
 		for (item in expected)
 		{
@@ -164,6 +168,177 @@ class DisplayObjectRenderTest extends Test
 		// It is drawn in full again once it is no mask any more
 		content.mask = null;
 		check("lines without a mask", [[45, 45, 0x000000], [25, 45, 0x000000], [50, 80, 0x000000], [5, 5, 0xFF0000]]);
+	}
+
+	public function test_changesOfMasks()
+	{
+		// A mask counts wherever it is, so what shows the object is drawn again, also what keeps it in a bitmap
+		for (isListed in [true, false])
+		{
+			var name = isListed ? "mask on the stage" : "mask in no list";
+			var parent = new Sprite();
+			var content = box(0xFF0000, 0, 0, 100, 100);
+			var mask = new Sprite();
+			var inner = new Sprite();
+			var child = box(0, 0, 0, 40, 100);
+			parent.addChild(content);
+			inner.addChild(child);
+			mask.addChild(inner);
+			content.mask = mask;
+			parent.cacheAsBitmap = true;
+			root.addChild(parent);
+			if (isListed) root.addChild(mask);
+			check(name, [[30, 30, 0xFF0000], [50, 30, 0xFFFFFF], [90, 30, 0xFFFFFF]], true);
+
+			mask.x = 40;
+			check(name + " moved", [[30, 30, 0xFFFFFF], [50, 30, 0xFF0000], [90, 30, 0xFFFFFF]], true);
+			child.x = 40;
+			check(name + ", child moved", [[30, 30, 0xFFFFFF], [50, 30, 0xFFFFFF], [90, 30, 0xFF0000]], true);
+			for (i in 0...2)
+			{
+				child.graphics.clear();
+				child.graphics.beginFill(0);
+				child.graphics.drawRect(-80, 0, 40, 100);
+				check(name + ", child drawn on the left", [[30, 30, 0xFF0000], [50, 30, 0xFFFFFF], [90, 30, 0xFFFFFF]], true);
+				child.graphics.clear();
+				child.graphics.beginFill(0);
+				child.graphics.drawRect(-40, 0, 40, 100);
+				check(name + ", child drawn in the middle", [[30, 30, 0xFFFFFF], [50, 30, 0xFF0000], [90, 30, 0xFFFFFF]], true);
+			}
+			mask.removeChild(inner);
+			mask.graphics.beginFill(0);
+			mask.graphics.drawRect(40, 0, 40, 100);
+			check(name + ", child removed", [[30, 30, 0xFFFFFF], [50, 30, 0xFFFFFF], [90, 30, 0xFF0000]], true);
+
+			root.removeChild(parent);
+			if (isListed) root.removeChild(mask);
+		}
+	}
+
+	public function test_cachedObjectAsMask()
+	{
+		// An object that was shown from its bitmap is shown again after it was a mask and changed
+		var content = box(0xFF0000, 0, 0, 100, 100);
+		var object = new Sprite();
+		object.addChild(box(0x0000FF, 0, 0, 40, 40));
+		object.cacheAsBitmap = true;
+		root.addChild(content);
+		root.addChild(object);
+		check("object", [[10, 30, 0x0000FF], [30, 30, 0x0000FF], [60, 30, 0xFF0000]], true);
+		content.mask = object;
+		object.getChildAt(0).width = 20;
+		check("mask", [[10, 30, 0xFF0000], [30, 30, 0xFFFFFF], [60, 30, 0xFFFFFF]], true);
+		content.mask = null;
+		check("object again", [[10, 30, 0x0000FF], [30, 30, 0xFF0000], [60, 30, 0xFF0000]], true);
+	}
+
+	public function test_drawOfCachedObjects()
+	{
+		// draw() gives what the stage shows, also where the bitmap of an object was drawn in hardware
+		for (kind in ["shape", "sprite", "bitmap"])
+		{
+			for (isFiltered in [false, true])
+			{
+				var filters:Array<BitmapFilter> = isFiltered ? [new BlurFilter(2, 2, 1)] : null;
+				var name = kind + (filters == null ? "" : " with a filter");
+				var shape = box(0xFF0000, 0, 0, 60, 60);
+				var object:DisplayObject = shape;
+
+				if (kind == "sprite")
+				{
+					var sprite = new Sprite();
+					sprite.addChild(shape);
+					object = sprite;
+				}
+				else if (kind == "bitmap")
+				{
+					object = new Bitmap(new BitmapData(60, 60, false, 0xFF0000));
+				}
+
+				if (filters == null)
+				{
+					object.cacheAsBitmap = true;
+				}
+				else
+				{
+					object.filters = filters;
+				}
+
+				root.addChild(object);
+				Assert.equals(0xFFFF0000, drawPixel(root), name + " before");
+				check(name, [[30, 30, 0xFF0000]]);
+				Assert.equals(0xFFFF0000, drawPixel(root), name + " on the stage");
+				Assert.equals(0xFFFF0000, drawPixel(root), name + " again");
+
+				// and the stage shows the object still, and what is changed in it
+				check(name + " afterward", [[30, 30, 0xFF0000], [80, 30, 0xFFFFFF]]);
+				object.x = 50;
+				check(name + " moved", [[30, 30, 0xFFFFFF], [80, 30, 0xFF0000]]);
+				root.removeChild(object);
+			}
+		}
+	}
+
+	public function test_drawWithMaskAndScrollRect()
+	{
+		// The object that is given to draw() is masked by its own mask and scrollRect, in hardware too
+		var stage = Lib.current.stage;
+
+		for (isCached in [false, true])
+		{
+			for (kind in ["mask", "scrollRect"])
+			{
+				var name = kind + (isCached ? " of a cached object" : "");
+				var parent = new Sprite();
+				var object = new Sprite();
+				object.addChild(box(0xFF0000, 0, 0, 30, 60));
+				object.addChild(box(0x0000FF, 30, 0, 30, 60));
+				object.cacheAsBitmap = isCached;
+				parent.addChild(object);
+
+				if (kind == "mask")
+				{
+					var mask = box(0, 20, 10, 20, 40);
+					parent.addChild(mask);
+					object.mask = mask;
+				}
+				else
+				{
+					object.scrollRect = new Rectangle(20, 0, 20, 40);
+				}
+
+				var expected = kind == "mask" ? [[10, 20, 0xFFFFFF], [25, 5, 0xFFFFFF], [25, 20, 0xFF0000], [35, 20, 0x0000FF], [45, 20, 0xFFFFFF]] : [
+					[5, 20, 0xFF0000],
+					[15, 20, 0x0000FF],
+					[25, 20, 0xFFFFFF],
+					[5, 50, 0xFFFFFF]
+				];
+
+				var bitmapData = new BitmapData(100, 100, false, 0xFFFFFF);
+				bitmapData.draw(object);
+				for (item in expected)
+				{
+					Assert.equals(item[2], bitmapData.getPixel(item[0], item[1]), name + " at " + item[0] + ", " + item[1]);
+				}
+
+				if (stage == null || stage.context3D == null || stage.window == null) continue;
+
+				var bitmap = new Bitmap(BitmapData.fromTexture(stage.context3D.createRectangleTexture(100, 100, BGRA, true)));
+				// OpenGL doesn't clear a new texture, and on macOS it holds what was there before
+				bitmap.bitmapData.fillRect(bitmap.bitmapData.rect, 0);
+				root.addChild(bitmap);
+				bitmap.bitmapData.draw(object);
+				check(name + " in hardware", expected);
+				root.removeChild(bitmap);
+			}
+		}
+	}
+
+	private function drawPixel(object:DisplayObject):Int
+	{
+		var bitmapData = new BitmapData(100, 100, true, 0);
+		bitmapData.draw(object);
+		return bitmapData.getPixel32(30, 30);
 	}
 
 	// Used as a mask and then not, it looks as it did before
@@ -301,6 +476,71 @@ class DisplayObjectRenderTest extends Test
 		check("clipping layers", [[45, 45, 0xFF0000], [15, 15, 0xFFFFFF], [75, 75, 0xFFFFFF]]);
 	}
 
+	public function test_opaqueBackground()
+	{
+		for (isCached in [false, true])
+		{
+			var name = isCached ? "cached" : "background";
+			var parent = new Sprite();
+			var object = new Sprite();
+			object.graphics.beginFill(0xFF0000);
+			object.graphics.drawRect(20, 20, 10, 10);
+			object.graphics.drawRect(50, 40, 10, 10);
+			object.opaqueBackground = 0x00FF00;
+			object.cacheAsBitmap = isCached;
+			parent.addChild(object);
+			root.addChild(parent);
+			check(name, [
+				[10, 10, 0xFFFFFF], [25, 25, 0xFF0000], [40, 25, 0x00FF00], [25, 45, 0x00FF00], [62, 40, 0xFFFFFF], [40, 52, 0xFFFFFF], [21, 48, 0x00FF00], [58, 21, 0x00FF00]
+			]);
+
+			// in its own plane, with the angle of the object
+			object.rotation = 45;
+			object.x = 60;
+			check(name + " turned", [[60, 52, 0x00FF00], [55, 62, 0x00FF00], [35, 45, 0xFFFFFF], [85, 45, 0xFFFFFF], [85, 78, 0xFFFFFF]]);
+			object.rotation = object.x = 0;
+
+			// and in all parts of a mask, but not between them
+			var mask = new Shape();
+			mask.graphics.beginFill(0);
+			mask.graphics.drawRect(20, 20, 40, 5);
+			mask.graphics.drawRect(20, 40, 40, 5);
+			parent.addChild(mask);
+			object.mask = mask;
+			check(name + " with a mask", [[40, 22, 0x00FF00], [40, 32, 0xFFFFFF], [40, 42, 0x00FF00], [40, 48, 0xFFFFFF]]);
+			root.removeChild(parent);
+		}
+	}
+
+	@:access(openfl.display.Stage)
+	public function test_stageRestsWithABitmapInAMask()
+	{
+		var stage = Lib.current.stage;
+		if (stage == null || stage.context3D == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		var content = box(0xFF0000, 0, 0, 100, 100);
+		var bitmap = new Bitmap(new BitmapData(30, 30, false, 0));
+		var mask = new Sprite();
+		mask.addChild(bitmap);
+		root.addChild(content);
+		root.addChild(mask);
+		content.mask = mask;
+		check("mask", [[15, 15, 0xFF0000], [45, 45, 0xFFFFFF]]);
+
+		// with nothing changed, the next frame has nothing to draw
+		check("next frame", [[15, 15, 0xFF0000], [45, 45, 0xFFFFFF]]);
+		stage.__enterFrame(16);
+		Assert.isFalse(stage.__renderDirty);
+
+		bitmap.bitmapData.setPixel(0, 0, 0xFFFFFF);
+		stage.__enterFrame(16);
+		Assert.isTrue(stage.__renderDirty);
+	}
+
 	@:access(openfl.display.Graphics)
 	public function test_joinedFills()
 	{
@@ -328,6 +568,68 @@ class DisplayObjectRenderTest extends Test
 		copy.x = 100;
 		root.addChild(copy);
 		check("copied", [[110, 20, 0x000000], [120, 20, 0x000000], [130, 20, 0x000000]]);
+	}
+
+	@:access(openfl.display.Graphics)
+	public function test_shapeFarLargerThanTheStage()
+	{
+		var stage = Lib.current.stage;
+
+		if (stage == null || stage.context3D == null || stage.window == null)
+		{
+			Assert.pass("No window");
+			return;
+		}
+
+		// the left half is red and the right half blue, and a curve above them has all of it drawn in software
+		var shape = new Shape();
+		var graphics = shape.graphics;
+		graphics.beginFill(0xFF0000);
+		graphics.moveTo(0, 0);
+		graphics.lineTo(5, 0);
+		graphics.lineTo(5, 10);
+		graphics.lineTo(0, 10);
+		graphics.beginFill(0x0000FF);
+		graphics.moveTo(5, 0);
+		graphics.curveTo(7.5, -5, 10, 0);
+		graphics.lineTo(10, 10);
+		graphics.lineTo(5, 10);
+		root.addChild(shape);
+
+		for (scale in [1, 20, 200, 2000, 1])
+		{
+			var red = 0xFF0000, blue = 0x0000FF;
+			shape.scaleX = shape.scaleY = scale;
+
+			for (offset in [0, 1, 17, 300, 0])
+			{
+				// moved along the edge between the two, which stays at 30
+				shape.x = 30 - 5 * scale;
+				shape.y = 30 - 5 * scale + Math.min(offset, 4 * scale);
+				check("scale " + scale + ", moved by " + offset, [[29, 30, red], [30, 30, blue]]);
+			}
+
+			shape.x = -30 * scale;
+			check("beside the stage at scale " + scale, [[29, 30, 0xFFFFFF]]);
+			shape.rotation = 90;
+			shape.x = 30 + 5 * scale;
+			shape.y = 30 - 5 * scale;
+			check("turned at scale " + scale, [[30, 29, red], [30, 30, blue]]);
+			shape.rotation = 0;
+			Assert.isTrue(shape.graphics.__width <= stage.stageWidth + 600 && shape.graphics.__height <= stage.stageHeight + 600,
+				shape.graphics.__width + " by " + shape.graphics.__height);
+		}
+
+		// a bitmap may be larger than the stage, so all of what is drawn into it counts
+		shape.scaleX = shape.scaleY = 200;
+		shape.x = 30 - 1000;
+		shape.y = 30 - 1000;
+		check("before draw()", [[29, 30, 0xFF0000], [30, 30, 0x0000FF]]);
+		var bitmapData = new BitmapData(2000, 20, false, 0xFFFFFF);
+		bitmapData.draw(shape, new Matrix(200, 0, 0, 200, 0, -1000));
+		Assert.equals(0xFF0000, bitmapData.getPixel(5, 10));
+		Assert.equals(0x0000FF, bitmapData.getPixel(1990, 10));
+		check("after draw()", [[29, 30, 0xFF0000], [30, 30, 0x0000FF]]);
 	}
 	#end
 }

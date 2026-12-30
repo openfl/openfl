@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.display._internal.CacheBitmapMask;
 import openfl.display._internal.Context3DBitmap;
 import openfl.display._internal.Context3DBitmapData;
 import openfl.display._internal.Context3DBlendShader;
@@ -531,16 +532,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		_matrix.copyFrom(transform);
 		_matrix.concat(__worldTransform);
 
-		if (pixelSnapping == ALWAYS
-			|| (pixelSnapping == AUTO
-				&& _matrix.b == 0
-				&& _matrix.c == 0
-				&& (_matrix.a < 1.001 && _matrix.a > 0.999)
-				&& (_matrix.d < 1.001 && _matrix.d > 0.999)))
-		{
-			_matrix.tx = Math.round(_matrix.tx);
-			_matrix.ty = Math.round(_matrix.ty);
-		}
+		__snapToPixels(_matrix, pixelSnapping);
 
 		__matrix.identity();
 		__matrix[0] = _matrix.a;
@@ -740,7 +732,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 	@:noCompletion private override function __popMaskObject(object:DisplayObject, handleScrollRect:Bool = true):Void
 	{
-		if (object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__popMask();
 		}
@@ -814,9 +806,10 @@ class OpenGLRenderer extends DisplayObjectRenderer
 			}
 		}
 
-		if (object.__mask != null)
+		if (CacheBitmapMask.isClip(object))
 		{
 			__pushMask(object.__mask);
+			if (__stage != null) __setMaskClean(object.__mask);
 		}
 	}
 
@@ -982,16 +975,12 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 			// __upscaled = (__worldTransform.a != 1 || __worldTransform.d != 1);
 
-			// TODO: Cleaner approach?
-
-			var cacheMask = object.__mask;
+			// The bitmap of an object is no larger than its scrollRect
 			var cacheScrollRect = object.__scrollRect;
-			object.__mask = null;
-			object.__scrollRect = null;
+			if (object.__drawableType != BITMAP_DATA && (cast object : DisplayObject).__isCacheBitmapRender) object.__scrollRect = null;
 
 			__renderDrawable(object);
 
-			object.__mask = cacheMask;
 			object.__scrollRect = cacheScrollRect;
 		}
 

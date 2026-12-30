@@ -17,6 +17,7 @@ import openfl.geom.Rectangle;
 import openfl.Vector;
 #if lime
 import lime._internal.graphics.ImageCanvasUtil; // TODO
+import lime.graphics.Image;
 #end
 #if (js && html5)
 import js.html.CanvasElement;
@@ -84,6 +85,14 @@ class CanvasGraphics
 	private static var context:CanvasRenderingContext2D;
 	private static var hitTestCanvas:CanvasElement;
 	private static var hitTestContext:CanvasRenderingContext2D;
+	private static var extendedCanvas:CanvasElement;
+	private static var extendedContext:CanvasRenderingContext2D;
+	// the copies made last, the oldest first, and how many pixels all of them have
+	private static var extendedFills:Array<ExtendedBitmapFill> = [];
+	private static var extendedFillsSize:Int = 0;
+	private static var fillBoundsReader:DrawCommandReader = new DrawCommandReader(null);
+	// how many pixels the copy of a bitmap with more of its edges may have, and all that are kept together
+	private static inline var MAX_EXTENDED_SIZE:Int = 8388608;
 	#end
 
 	#if (js && html5)
@@ -112,7 +121,9 @@ class CanvasGraphics
 		{
 			// The path keeps the space it was set in. What a line is drawn with would not, so only a colour is drawn like this.
 			context.save();
-			context.setTransform(1, 0, 0, 1, 0, 0);
+			var pen = graphics.__strokePen;
+			if (pen == null) context.setTransform(1, 0, 0, 1, 0, 0);
+			else context.setTransform(pen.a, pen.b, pen.c, pen.d, 0, 0);
 			context.lineWidth = strokeWidth;
 			context.stroke();
 			context.restore();
@@ -140,7 +151,7 @@ class CanvasGraphics
 		var wholeWidth = StrokeSnapping.getWholeWidth(strokeWidth);
 		if (wholeWidth > 0) strokeWidth = wholeWidth;
 
-		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001;
+		strokeStretched = Math.abs(scaleX - scaleY) > 0.0001 || graphics.__strokePen != null;
 		context.lineWidth = strokeWidth / Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2);
 	}
 	#end
@@ -239,9 +250,6 @@ class CanvasGraphics
 		#if (js && html5 && lime)
 		ImageCanvasUtil.convertToCanvas(bitmap.image);
 		setSmoothing(smooth);
-		// flash extends the pixels on the edges to fill any remaining space,
-		// but context.createPattern doesn't have that as a repetition option,
-		// unlike cairo.
 		return context.createPattern(bitmap.image.src, bitmapRepeat ? "repeat" : "no-repeat");
 		#else
 		return null;
@@ -249,6 +257,254 @@ class CanvasGraphics
 	}
 
 	#if (js && html5)
+	/**
+		Flash goes on with the pixels at the edges of a bitmap that is not repeated, which a pattern of a canvas can't do.
+		So this makes one of a copy that has as much of them round it as the fill needs. Without them, the edges of a
+		bitmap that is scaled or lies between two pixels would be half transparent too.
+	**/
+	private static function createExtendedBitmapFill(bitmap:BitmapData, matrix:Matrix, smooth:Bool, commands:DrawCommandBuffer):CanvasPattern
+	{
+		ImageCanvasUtil.convertToCanvas(bitmap.image);
+		setSmoothing(smooth);
+
+		var image = bitmap.image;
+		var width = bitmap.width;
+		var height = bitmap.height;
+
+		// From the shape to the bitmap
+		var inverse = Matrix.__pool.get();
+		if (matrix != null) inverse.copyFrom(matrix);
+		else inverse.identity();
+		inverse.invert();
+		var area = getFillBounds(commands, inverse);
+
+		// The middle of a pixel that the shape covers in part is up to half a pixel outside, which can be many pixels of the
+		// bitmap. Smoothing mixes a pixel with the next one, which is half a pixel of the bitmap more.
+		var transform = graphics.__renderTransform;
+		var pixelWidth = transform.a != 0 ? Math.abs(1 / transform.a) : 1;
+		var pixelHeight = transform.d != 0 ? Math.abs(1 / transform.d) : 1;
+		var marginX = 0.5 + (Math.abs(inverse.a) * pixelWidth + Math.abs(inverse.c) * pixelHeight) / 2;
+		var marginY = 0.5 + (Math.abs(inverse.b) * pixelWidth + Math.abs(inverse.d) * pixelHeight) / 2;
+		Matrix.__pool.release(inverse);
+
+		var left = Math.max(0, Math.ceil(marginX - area.x));
+		var top = Math.max(0, Math.ceil(marginY - area.y));
+		var right = Math.max(0, Math.ceil(area.right + marginX - width));
+		var bottom = Math.max(0, Math.ceil(area.bottom + marginY - height));
+		Rectangle.__pool.release(area);
+
+		// Nor is there anything to draw with a matrix that is not a number
+		if (!(left + top + right + bottom > 0)) return context.createPattern(image.src, "no-repeat");
+
+		if ((width + left + right) * (height + top + bottom) > MAX_EXTENDED_SIZE)
+		{
+			left = Math.min(left, 1);
+			top = Math.min(top, 1);
+			right = Math.min(right, 1);
+			bottom = Math.min(bottom, 1);
+		}
+
+		// A shape is often drawn again and again with a bitmap that stays the same
+		for (fill in extendedFills)
+		{
+			if (fill.image != image) continue;
+
+			extendedFills.remove(fill);
+
+			if (fill.version == image.version)
+			{
+				if (fill.left >= left && fill.top >= top && fill.right >= right && fill.bottom >= bottom)
+				{
+					extendedFills.push(fill);
+					return fill.pattern;
+				}
+
+				// Large enough for the shapes before as well, or two of them would take turns in making it anew. A shape that
+				// moves over its bitmap needs more each time, so there is some to spare.
+				var moreLeft = extendEdge(fill.left, left);
+				var moreTop = extendEdge(fill.top, top);
+				var moreRight = extendEdge(fill.right, right);
+				var moreBottom = extendEdge(fill.bottom, bottom);
+
+				if ((width + moreLeft + moreRight) * (height + moreTop + moreBottom) <= MAX_EXTENDED_SIZE)
+				{
+					left = moreLeft;
+					top = moreTop;
+					right = moreRight;
+					bottom = moreBottom;
+				}
+			}
+
+			extendedFillsSize -= fill.size;
+			break;
+		}
+
+		var source = image.src;
+
+		if (extendedCanvas == null)
+		{
+			extendedCanvas = cast Browser.document.createElement("canvas");
+			extendedContext = extendedCanvas.getContext("2d");
+		}
+
+		// This clears it as well
+		extendedCanvas.width = Std.int(width + left + right);
+		extendedCanvas.height = Std.int(height + top + bottom);
+		extendedContext.imageSmoothingEnabled = false;
+
+		// From each column and row of three: where it begins in the bitmap, how wide it is, and the same in the copy
+		var columns = [[0, 1, 0, left], [0, width, left, width], [width - 1, 1, left + width, right]];
+		var rows = [[0, 1, 0, top], [0, height, top, height], [height - 1, 1, top + height, bottom]];
+
+		for (row in rows)
+		{
+			for (column in columns)
+			{
+				if (row[3] == 0 || column[3] == 0) continue;
+				extendedContext.drawImage(source, column[0], row[0], column[1], row[1], column[2], row[2], column[3], row[3]);
+			}
+		}
+
+		var pattern = context.createPattern(extendedCanvas, "no-repeat");
+		pattern.setTransform(cast new DOMMatrix([1, 0, 0, 1, -left, -top]));
+
+		var size = extendedCanvas.width * extendedCanvas.height;
+		extendedFillsSize += size;
+
+		while (extendedFillsSize > MAX_EXTENDED_SIZE && extendedFills.length > 0)
+		{
+			extendedFillsSize -= extendedFills.shift().size;
+		}
+
+		extendedFills.push({
+			image: image,
+			version: image.version,
+			left: left,
+			top: top,
+			right: right,
+			bottom: bottom,
+			size: size,
+			pattern: pattern
+		});
+
+		return pattern;
+	}
+
+	private static function extendEdge(before:Float, needed:Float):Float
+	{
+		if (needed <= before) return before;
+		return needed <= 2 ? needed : Math.ceil(needed / 32) * 32;
+	}
+
+	// All that the path of a fill can reach, in the space that the matrix leads to. Each point is taken there by itself, as
+	// the bounds of a path reach much further than the path once they are turned.
+	private static function getFillBounds(commands:DrawCommandBuffer, matrix:Matrix):Rectangle
+	{
+		var data = fillBoundsReader;
+		data.buffer = commands;
+		data.reset();
+		var left = Math.POSITIVE_INFINITY;
+		var top = Math.POSITIVE_INFINITY;
+		var right = Math.NEGATIVE_INFINITY;
+		var bottom = Math.NEGATIVE_INFINITY;
+
+		// Where the fill before ended, and where it began: that matters only to a path that goes on from there
+		var goesOn = false;
+		var moveX = 0.0;
+		var moveY = 0.0;
+		var fillX = 0.0;
+		var fillY = 0.0;
+
+		function add(pathX:Float, pathY:Float):Void
+		{
+			var x = matrix.__transformX(pathX, pathY);
+			var y = matrix.__transformY(pathX, pathY);
+			if (x < left) left = x;
+			if (x > right) right = x;
+			if (y < top) top = y;
+			if (y > bottom) bottom = y;
+		}
+
+		function addRectangle(x:Float, y:Float, width:Float, height:Float):Void
+		{
+			add(x, y);
+			add(x + width, y);
+			add(x, y + height);
+			add(x + width, y + height);
+		}
+
+		function goOn():Void
+		{
+			if (!goesOn) return;
+			goesOn = false;
+			add(moveX, moveY);
+			add(fillX, fillY);
+		}
+
+		for (type in commands.types)
+		{
+			switch (type)
+			{
+				case MOVE_TO:
+					var c = data.readMoveTo();
+					goesOn = false;
+					add(c.x, c.y);
+
+				case LINE_TO:
+					var c = data.readLineTo();
+					goOn();
+					add(c.x, c.y);
+
+				case CURVE_TO:
+					var c = data.readCurveTo();
+					goOn();
+					add(c.controlX, c.controlY);
+					add(c.anchorX, c.anchorY);
+
+				case CUBIC_CURVE_TO:
+					var c = data.readCubicCurveTo();
+					goOn();
+					add(c.controlX1, c.controlY1);
+					add(c.controlX2, c.controlY2);
+					add(c.anchorX, c.anchorY);
+
+				case DRAW_RECT:
+					var c = data.readDrawRect();
+					addRectangle(c.x, c.y, c.width, c.height);
+
+				case DRAW_ROUND_RECT:
+					var c = data.readDrawRoundRect();
+					addRectangle(c.x, c.y, c.width, c.height);
+
+				case DRAW_ELLIPSE:
+					var c = data.readDrawEllipse();
+					addRectangle(c.x, c.y, c.width, c.height);
+
+				case DRAW_CIRCLE:
+					var c = data.readDrawCircle();
+					addRectangle(c.x - c.radius, c.y - c.radius, c.radius * 2, c.radius * 2);
+
+				case MOVE_TO_INTERNAL:
+					var c = data.readMoveToInternal();
+					goesOn = true;
+					moveX = c.moveX;
+					moveY = c.moveY;
+					fillX = c.fillX;
+					fillY = c.fillY;
+
+				default:
+					data.skip(type);
+			}
+		}
+
+		data.buffer = null;
+
+		var bounds = Rectangle.__pool.get();
+		if (right >= left) bounds.setTo(left, top, right - left, bottom - top);
+		else bounds.setTo(0, 0, 0, 0);
+		return bounds;
+	}
+
 	private static function addColorStops(gradient:CanvasGradient, colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>):Void
 	{
 		var ended = false;
@@ -1721,7 +1977,8 @@ class CanvasGraphics
 					var c = data.readBeginBitmapFill();
 					if (c.bitmap.readable)
 					{
-						context.fillStyle = createBitmapFill(c.bitmap, c.repeat, c.smooth);
+						context.fillStyle = c.repeat || hasScale9Grid || hitTesting ? createBitmapFill(c.bitmap, c.repeat,
+							c.smooth) : createExtendedBitmapFill(c.bitmap, c.matrix, c.smooth, commands);
 						bitmapFill = c.bitmap;
 					}
 					else
@@ -1970,9 +2227,9 @@ class CanvasGraphics
 					var pattern:CanvasElement = null;
 					var colorFill = bitmapFill == null;
 
-					if (colorFill && uvt != null)
+					if (!hasFill || (colorFill && uvt != null))
 					{
-						break;
+						continue;
 					}
 
 					if (!colorFill && uvt != null)
@@ -2382,7 +2639,7 @@ class CanvasGraphics
 		var pixelRatio = renderer.__pixelRatio;
 		#end
 
-		graphics.__update(renderer.__worldTransform, pixelRatio);
+		graphics.__update(renderer.__worldTransform, pixelRatio, renderer.__inDraw);
 
 		if (!graphics.__softwareDirty || graphics.__managed)
 		{
@@ -2495,6 +2752,9 @@ class CanvasGraphics
 			var initStrokeY:Null<Float> = null;
 			var initMoveX = 0.0;
 			var initMoveY = 0.0;
+			var penX = 0.0;
+			var penY = 0.0;
+			var isBitmapFill = false;
 
 			windingRule = CanvasWindingRule.EVENODD;
 
@@ -2509,6 +2769,8 @@ class CanvasGraphics
 					case CUBIC_CURVE_TO:
 						var c = data.readCubicCurveTo();
 						fillCommands.cubicCurveTo(c.controlX1, c.controlY1, c.controlX2, c.controlY2, c.anchorX, c.anchorY);
+						penX = c.anchorX;
+						penY = c.anchorY;
 
 						if (hasLineStyle)
 						{
@@ -2523,6 +2785,8 @@ class CanvasGraphics
 					case CURVE_TO:
 						var c = data.readCurveTo();
 						fillCommands.curveTo(c.controlX, c.controlY, c.anchorX, c.anchorY);
+						penX = c.anchorX;
+						penY = c.anchorY;
 
 						if (hasLineStyle)
 						{
@@ -2537,6 +2801,8 @@ class CanvasGraphics
 					case LINE_TO:
 						var c = data.readLineTo();
 						fillCommands.lineTo(c.x, c.y);
+						penX = c.x;
+						penY = c.y;
 
 						if (hasLineStyle)
 						{
@@ -2551,6 +2817,8 @@ class CanvasGraphics
 					case MOVE_TO:
 						var c = data.readMoveTo();
 						fillCommands.moveTo(c.x, c.y);
+						penX = c.x;
+						penY = c.y;
 
 						if (hasLineStyle)
 						{
@@ -2643,6 +2911,7 @@ class CanvasGraphics
 					case BEGIN_BITMAP_FILL, BEGIN_FILL, BEGIN_GRADIENT_FILL, BEGIN_SHADER_FILL:
 						endFill();
 						endStroke();
+						isBitmapFill = type == BEGIN_BITMAP_FILL;
 
 						if (type == BEGIN_BITMAP_FILL)
 						{
@@ -2730,6 +2999,12 @@ class CanvasGraphics
 					case DRAW_TRIANGLES:
 						var c = data.readDrawTriangles();
 						fillCommands.drawTriangles(c.vertices, c.indices, c.uvtData, c.culling);
+
+						// as in Flash, nothing is drawn for a color with uvtData
+						if (hasLineStyle && (c.uvtData == null || isBitmapFill))
+						{
+							strokeCommands.drawTriangleLines(c.vertices, c.indices, c.culling, penX, penY);
+						}
 
 					case DRAW_GLYPHS:
 						var c = data.readDrawGlyphs();
@@ -3019,5 +3294,19 @@ private class Scale9GridBounds
 			scale9MaxY = value;
 		}
 	}
+}
+#end
+
+#if (js && html5)
+private typedef ExtendedBitmapFill =
+{
+	image:Image,
+	version:Int,
+	left:Float,
+	top:Float,
+	right:Float,
+	bottom:Float,
+	size:Int,
+	pattern:CanvasPattern
 }
 #end
