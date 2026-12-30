@@ -230,7 +230,7 @@ class ShaderBuffer
 
 				for (j in 0...length)
 				{
-					paramData[paramPosition] = @:privateAccess boolParam.__toInt(boolParam.value[j]);
+					paramData[paramPosition] = @:privateAccess boolParam.__toInt(boolParam.value, j);
 					paramPosition++;
 				}
 			}

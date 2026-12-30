@@ -186,10 +186,11 @@ import openfl.display3D.Context3D;
 		}
 	}
 
-	// Flash takes any number for a Bool too, which not every target takes for one. It becomes 1, since OpenGL on a Mac takes
-	// a 2 for false.
-	@:noCompletion private function __toInt(value:Dynamic):Int
+	// Flash takes any number for a Bool too. It is read as it is, since a variable of type Bool can lose it: with HashLink
+	// on a Mac, a 2 becomes false.
+	@:noCompletion private function __toInt(values:Array<T>, index:Int):Int
 	{
+		var value:Dynamic = values[index];
 		return value == true || ((value is Float) && Std.int(value) != 0) ? 1 : 0;
 	}
 
@@ -213,13 +214,13 @@ import openfl.display3D.Context3D;
 				switch (type)
 				{
 					case BOOL:
-						gl.uniform1i(index, __toInt(boolValue[0]));
+						gl.uniform1i(index, __toInt(value, 0));
 					case BOOL2:
-						gl.uniform2i(index, __toInt(boolValue[0]), __toInt(boolValue[1]));
+						gl.uniform2i(index, __toInt(value, 0), __toInt(value, 1));
 					case BOOL3:
-						gl.uniform3i(index, __toInt(boolValue[0]), __toInt(boolValue[1]), __toInt(boolValue[2]));
+						gl.uniform3i(index, __toInt(value, 0), __toInt(value, 1), __toInt(value, 2));
 					case BOOL4:
-						gl.uniform4i(index, __toInt(boolValue[0]), __toInt(boolValue[1]), __toInt(boolValue[2]), __toInt(boolValue[3]));
+						gl.uniform4i(index, __toInt(value, 0), __toInt(value, 1), __toInt(value, 2), __toInt(value, 3));
 					case FLOAT:
 						gl.uniform1f(index, floatValue[0]);
 					case FLOAT2:
@@ -275,7 +276,7 @@ import openfl.display3D.Context3D;
 				var numbers = new Float32Array(value.length);
 				for (i in 0...value.length)
 				{
-					numbers[i] = __isBool ? __toInt(boolValue[i]) : __isInt ? intValue[i] : floatValue[i];
+					numbers[i] = __isBool ? __toInt(value, i) : __isInt ? intValue[i] : floatValue[i];
 				}
 				__updateGLFromBuffer(context, numbers, 0, value.length, 0);
 			}
