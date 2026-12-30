@@ -224,24 +224,38 @@ class Font #if lime extends LimeFont #end
 		#if (lime_cffi && !macro)
 		if (src == null && !__initialize()) return false;
 
-		var glyphs = getGlyphs(str);
-		if (glyphs == null || glyphs.indexOf(0) > -1) return false;
-
 		#if (lime < "8.4.0")
-		// Lime could not read a character like an emoji, and left out all from there on
-		var units = TextUnicode.getUnits(str), count = 0;
-		for (i in 0...units.length)
+		// Some characters stop Lime before 8.4, and 8.1.3 never comes back from them. What it can't read counts as missing
+		var units = TextUnicode.getUnits(str), count = 0, i = 0;
+		while (i < units.length)
 		{
-			if (!TextUnicode.isSurrogatePair(units, i)) count++;
+			var codePoint = TextUnicode.getCodePoint(units, i);
+			if (!__isReadByLime(codePoint)) return false;
+			i += codePoint > 0xFFFF ? 2 : 1;
+			count++;
 		}
-		return glyphs.length == count;
+
+		var glyphs = getGlyphs(TextUnicode.getString(units, 0, units.length));
+		return glyphs != null && glyphs.length == count && glyphs.indexOf(0) == -1;
 		#else
-		return true;
+		var glyphs = getGlyphs(str);
+		return glyphs != null && glyphs.indexOf(0) == -1;
 		#end
 		#else
 		return fontName != null;
 		#end
 	}
+
+	#if (lime_cffi && !macro && lime < "8.4.0")
+	// Its reader of UTF-8 refuses the characters that begin with the bytes E0, ED, F0 and F4
+	@:noCompletion private static function __isReadByLime(codePoint:Int):Bool
+	{
+		return codePoint < 0x800
+			|| (codePoint >= 0x1000 && codePoint < 0xD000)
+			|| (codePoint >= 0xE000 && codePoint < 0x10000)
+			|| (codePoint >= 0x40000 && codePoint < 0x100000);
+	}
+	#end
 
 	/**
 		Creates a new Font from haxe.io.Bytes or openfl.utils.ByteArray data
