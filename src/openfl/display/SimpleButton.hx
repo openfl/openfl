@@ -197,13 +197,35 @@ class SimpleButton extends InteractiveObject
 	{
 		super.__getBounds(rect, matrix);
 
+		if (__currentState == null) return;
+
 		var childWorldTransform = Matrix.__pool.get();
 
 		DisplayObject.__calculateAbsoluteTransform(__currentState.__transform, matrix, childWorldTransform);
 
-		__currentState.__getBounds(rect, childWorldTransform);
+		__currentState.__getShownBounds(rect, childWorldTransform);
 
 		Matrix.__pool.release(childWorldTransform);
+	}
+
+	@:noCompletion private override function __getFilterBounds(rect:Rectangle, matrix:Matrix):Void
+	{
+		__getRenderBounds(rect, matrix);
+
+		if (__scrollRect == null && __currentState != null)
+		{
+			var stateTransform = Matrix.__pool.get();
+			var stateRect = Rectangle.__pool.get();
+
+			DisplayObject.__calculateAbsoluteTransform(__currentState.__transform, matrix, stateTransform);
+			__currentState.__getFilterBounds(stateRect, stateTransform);
+			rect.__expand(stateRect.x, stateRect.y, stateRect.width, stateRect.height);
+
+			Rectangle.__pool.release(stateRect);
+			Matrix.__pool.release(stateTransform);
+		}
+
+		__addFilterReach(rect);
 	}
 
 	@:noCompletion private override function __getRenderBounds(rect:Rectangle, matrix:Matrix):Void
@@ -240,58 +262,30 @@ class SimpleButton extends InteractiveObject
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
-		var hitTest = false;
+		if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
+		if (mask != null && !mask.__hitTestMask(x, y)) return false;
+		if (__isClippedAt(x, y)) return false;
 
-		if (hitTestState != null)
+		if (interactiveOnly && stack != null)
 		{
-			if (hitTestState.__hitTest(x, y, shapeFlag, stack, interactiveOnly, hitObject))
+			if (mouseEnabled && hitTestState != null && hitTestState.__hitTest(x, y, shapeFlag, null, false, hitObject))
 			{
-				if (stack != null)
-				{
-					if (stack.length == 0)
-					{
-						stack[0] = hitObject;
-					}
-					else
-					{
-						stack[stack.length - 1] = hitObject;
-					}
-				}
+				stack.push(hitObject);
+				return true;
+			}
 
-				hitTest = (!interactiveOnly || mouseEnabled);
-			}
-		}
-		else if (__currentState != null)
-		{
-			if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled) || (mask != null && !mask.__hitTestMask(x, y)))
-			{
-				hitTest = false;
-			}
-			else if (__currentState.__hitTest(x, y, shapeFlag, stack, interactiveOnly, hitObject))
-			{
-				hitTest = interactiveOnly;
-			}
+			stack = null;
 		}
 
-		// TODO: Better fix?
-		// (this is caused by the "hitObject" logic in hit testing)
-
-		if (stack != null)
-		{
-			while (stack.length > 1 && stack[stack.length - 1] == stack[stack.length - 2])
-			{
-				stack.pop();
-			}
-		}
-
-		return hitTest;
+		// What the button shows counts for all but the mouse, and covers what is below it
+		return __currentState != null && __currentState.__hitTest(x, y, shapeFlag, stack, false, __currentState);
 	}
 
 	@:noCompletion private override function __hitTestMask(x:Float, y:Float):Bool
 	{
 		var hitTest = false;
 
-		if (__currentState.__hitTestMask(x, y))
+		if (__currentState != null && __currentState.__hitTestMask(x, y))
 		{
 			hitTest = true;
 		}
@@ -440,7 +434,7 @@ class SimpleButton extends InteractiveObject
 
 	@:noCompletion private function set_upState(upState:DisplayObject):DisplayObject
 	{
-		if (__upState != null && __currentState == __upState)
+		if (__currentState == __upState)
 		{
 			__currentState = upState;
 		}

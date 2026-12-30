@@ -99,15 +99,29 @@ import js.html.CanvasRenderingContext2D;
 	// bitmap was rasterized so
 	@:noCompletion private var __renderIn3D:Bool;
 	@:noCompletion private var __bitmapIn3D:Bool;
+	// Where in the pixels of `__bitmap` the shape starts, which may be between two of them
+	@:noCompletion private var __bitmapX:Float;
+	@:noCompletion private var __bitmapY:Float;
 	@:noCompletion private var __renderScale3D:Matrix;
 	@:noCompletion private var __renderTransform:Matrix;
 	@:noCompletion private var __shaderBufferPool:ObjectPool<ShaderBuffer>;
 	@:noCompletion private var __softwareDirty:Bool;
 	// __bounds with the room that lines need beyond it at the size on the screen
 	@:noCompletion private var __renderBounds:Rectangle;
+	// All of these bounds, while only a part of them is drawn, which is __renderBounds then
+	@:noCompletion private var __wholeBounds:Rectangle;
+	@:noCompletion private var __shownBounds:Rectangle;
+	// What the shape is drawn on, in its pixels, or null where all of the shape is to be drawn
+	@:noCompletion private var __shownOn:Rectangle;
 	@:noCompletion private var __strokePadding:Float;
 	// how far the widest line reaches from its middle, 0 without one, and the scale modes of all, a bit for each
 	@:noCompletion private var __strokeReach:Float;
+	// From the pixels of the shape's bitmap to those of the screen
+	@:noCompletion private var __screenTransform:Matrix;
+	// Where the shape's axes point to on the screen, as far as the width of its lines depends on it
+	@:noCompletion private var __strokeAxes:Matrix;
+	// With a skewed shape, the pen that lines are drawn with in its bitmap to be round on the screen, or null
+	@:noCompletion private var __strokePen:Matrix;
 	@:noCompletion private var __strokeScaleModes:Int;
 	@:noCompletion private var __pixelRatio:Float;
 	// For a program that enlarges what it shows by the scale of the window: how many pixels of the screen lines count as
@@ -150,6 +164,7 @@ import js.html.CanvasRenderingContext2D;
 		__strokePadding = 0;
 		__strokeReach = 0;
 		__strokeScaleModes = 0;
+		__strokeAxes = new Matrix();
 		__logicalStrokePadding = 0;
 		__positionX = 0;
 		__positionY = 0;
@@ -158,6 +173,8 @@ import js.html.CanvasRenderingContext2D;
 
 		__bitmapScaleX = 1;
 		__bitmapScaleY = 1;
+		__bitmapX = 0;
+		__bitmapY = 0;
 
 		#if (js && html5)
 		moveTo(0, 0);
@@ -502,6 +519,12 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function copyFrom(sourceGraphics:Graphics):Void
 	{
+		if (sourceGraphics == null)
+		{
+			clear();
+			return;
+		}
+
 		__bounds = sourceGraphics.__bounds != null ? sourceGraphics.__bounds.clone() : null;
 		__logicalBounds = sourceGraphics.__logicalBounds != null ? sourceGraphics.__logicalBounds.clone() : null;
 		__logicalRect = sourceGraphics.__logicalRect != null ? sourceGraphics.__logicalRect.clone() : null;
@@ -561,6 +584,13 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function cubicCurveTo(controlX1:Float, controlY1:Float, controlX2:Float, controlY2:Float, anchorX:Float, anchorY:Float):Void
 	{
+		if (Math.isNaN(controlX1)) controlX1 = 0;
+		if (Math.isNaN(controlY1)) controlY1 = 0;
+		if (Math.isNaN(controlX2)) controlX2 = 0;
+		if (Math.isNaN(controlY2)) controlY2 = 0;
+		if (Math.isNaN(anchorX)) anchorX = 0;
+		if (Math.isNaN(anchorY)) anchorY = 0;
+
 		var xs = __findExtrema(__positionX, controlX1, controlX2, anchorX);
 		var ys = __findExtrema(__positionY, controlY1, controlY2, anchorY);
 
@@ -612,6 +642,11 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function curveTo(controlX:Float, controlY:Float, anchorX:Float, anchorY:Float):Void
 	{
+		if (Math.isNaN(controlX)) controlX = 0;
+		if (Math.isNaN(controlY)) controlY = 0;
+		if (Math.isNaN(anchorX)) anchorX = 0;
+		if (Math.isNaN(anchorY)) anchorY = 0;
+
 		__inflateBounds(__positionX - __strokePadding, __positionY - __strokePadding);
 		__inflateBounds(__positionX + __strokePadding, __positionY + __strokePadding);
 		__inflateLogicalBounds(__positionX, __positionY, __positionX, __positionY);
@@ -661,7 +696,16 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawCircle(x:Float, y:Float, radius:Float):Void
 	{
-		if (radius <= 0) return;
+		if (radius < 0) radius = -radius;
+		// It is the edge that counts as 0
+		if (Math.isNaN(x)) x = radius;
+		if (Math.isNaN(y)) y = radius;
+
+		if (radius == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		__inflateBounds(x - radius - __strokePadding, y - radius - __strokePadding);
 		__inflateBounds(x + radius + __strokePadding, y + radius + __strokePadding);
@@ -692,7 +736,26 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawEllipse(x:Float, y:Float, width:Float, height:Float):Void
 	{
-		if (width <= 0 || height <= 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		if (width < 0)
+		{
+			x += width;
+			width = -width;
+		}
+
+		if (height < 0)
+		{
+			y += height;
+			height = -height;
+		}
+
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		__inflateBounds(x - __strokePadding, y - __strokePadding);
 		__inflateBounds(x + width + __strokePadding, y + height + __strokePadding);
@@ -855,6 +918,8 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawPath(commands:Vector<Int>, data:Vector<Float>, winding:GraphicsPathWinding = GraphicsPathWinding.EVEN_ODD):Void
 	{
+		if (commands == null || data == null) return;
+
 		var dataIndex = 0;
 
 		if (winding == GraphicsPathWinding.NON_ZERO) __commands.windingNonZero();
@@ -1037,7 +1102,14 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawRect(x:Float, y:Float, width:Float, height:Float):Void
 	{
-		if (width == 0 && height == 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		var xSign = width < 0 ? -1 : 1;
 		var ySign = height < 0 ? -1 : 1;
@@ -1081,7 +1153,14 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function drawRoundRect(x:Float, y:Float, width:Float, height:Float, ellipseWidth:Float, ellipseHeight:Null<Float> = null):Void
 	{
-		if (width == 0 && height == 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		var xSign = width < 0 ? -1 : 1;
 		var ySign = height < 0 ? -1 : 1;
@@ -1101,19 +1180,22 @@ import js.html.CanvasRenderingContext2D;
 	public function drawRoundRectComplex(x:Float, y:Float, width:Float, height:Float, topLeftRadius:Float, topRightRadius:Float, bottomLeftRadius:Float,
 			bottomRightRadius:Float):Void
 	{
-		if (width <= 0 || height <= 0) return;
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
 
-		__inflateBounds(x - __strokePadding, y - __strokePadding);
-		__inflateBounds(x + width + __strokePadding, y + height + __strokePadding);
-		__inflateLogicalBounds(x, y, x + width, y + height);
+		if (width == 0 && height == 0)
+		{
+			__addPoint(x, y);
+			return;
+		}
 
 		var xw = x + width;
 		var yh = y + height;
-		var minSize = width < height ? width * 2 : height * 2;
-		topLeftRadius = topLeftRadius < minSize ? topLeftRadius : minSize;
-		topRightRadius = topRightRadius < minSize ? topRightRadius : minSize;
-		bottomLeftRadius = bottomLeftRadius < minSize ? bottomLeftRadius : minSize;
-		bottomRightRadius = bottomRightRadius < minSize ? bottomRightRadius : minSize;
+		// where the two corners of a side are longer than the side, each gets half of it
+		if (topLeftRadius + topRightRadius > width) topLeftRadius = topRightRadius = width / 2;
+		if (bottomLeftRadius + bottomRightRadius > width) bottomLeftRadius = bottomRightRadius = width / 2;
+		if (topLeftRadius + bottomLeftRadius > height) topLeftRadius = bottomLeftRadius = height / 2;
+		if (topRightRadius + bottomRightRadius > height) topRightRadius = bottomRightRadius = height / 2;
 
 		var anchor = (1 - Math.sin(45 * (Math.PI / 180)));
 		var control = (1 - Math.tan(22.5 * (Math.PI / 180)));
@@ -1213,9 +1295,9 @@ import js.html.CanvasRenderingContext2D;
 			if (maxY < y) maxY = y;
 		}
 
-		__inflateBounds(minX, minY);
-		__inflateBounds(maxX, maxY);
-		__inflateLogicalBounds(minX, minY, maxX, maxY, false);
+		__inflateBounds(minX - __strokePadding, minY - __strokePadding);
+		__inflateBounds(maxX + __strokePadding, maxY + __strokePadding);
+		__inflateLogicalBounds(minX, minY, maxX, maxY);
 
 		__commands.drawTriangles(vertices != null ? vertices.copy() : null, indices != null ? indices.copy() : null, uvtData != null ? uvtData.copy() : null,
 			culling);
@@ -1634,7 +1716,11 @@ import js.html.CanvasRenderingContext2D;
 			// Flash's bounds take half the thickness rounded to a whole pixel, half to even, whatever the joints
 			var rounded = Math.fround(thickness);
 			if (rounded - thickness == 0.5 && rounded % 2 != 0) rounded--;
-			if (rounded / 2 > __logicalStrokePadding) __logicalStrokePadding = rounded / 2;
+			__logicalStrokePadding = rounded > 0 ? Math.min(rounded, 255) / 2 : 0;
+		}
+		else
+		{
+			__logicalStrokePadding = 0;
 		}
 
 		__commands.lineStyle(thickness, color, alpha, pixelHinting, scaleMode, caps, joints, miterLimit);
@@ -1662,6 +1748,9 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function lineTo(x:Float, y:Float):Void
 	{
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
 		if (!Math.isFinite(x) || !Math.isFinite(y))
 		{
 			return;
@@ -1697,6 +1786,9 @@ import js.html.CanvasRenderingContext2D;
 	**/
 	public function moveTo(x:Float, y:Float):Void
 	{
+		if (Math.isNaN(x)) x = 0;
+		if (Math.isNaN(y)) y = 0;
+
 		__positionX = x;
 		__positionY = y;
 
@@ -1853,7 +1945,8 @@ import js.html.CanvasRenderingContext2D;
 		var px = matrix.__transformInverseX(x, y);
 		var py = matrix.__transformInverseY(x, y);
 
-		if (px > __bounds.x && py > __bounds.y && __bounds.contains(px, py))
+		// As in Flash, the left edge is out and the right one in, the top one in and the bottom one out
+		if (px > __bounds.x && px <= __bounds.right && py >= __bounds.y && py < __bounds.bottom)
 		{
 			if (shapeFlag)
 			{
@@ -2108,6 +2201,12 @@ import js.html.CanvasRenderingContext2D;
 		}
 	}
 
+	// A shape without a size draws nothing, but the bounds go to where it is
+	@:noCompletion private function __addPoint(x:Float, y:Float):Void
+	{
+		__inflateLogicalBounds(x, y, x, y);
+	}
+
 	@:noCompletion private function __inflateBounds(x:Float, y:Float):Void
 	{
 		if (__bounds == null)
@@ -2262,7 +2361,22 @@ import js.html.CanvasRenderingContext2D;
 		}
 	}
 
-	@:noCompletion private function __update(displayMatrix:Matrix, pixelRatio:Float):Void
+	// Where a program's `draw()` puts what is at `place`. As in Flash the translation of its matrix and the place within what
+	// is drawn go to quarters of a pixel each, and text to whole pixels.
+	@:noCompletion private static function __getPlaceInDraw(place:Float, translation:Float, isText:Bool):Float
+	{
+		var quarters = translation * 4;
+		quarters = quarters < 0 ? Math.fceil(quarters - 0.001) : Math.ffloor(quarters + 0.001);
+
+		if (!isText) return (quarters + Math.fround((place - translation) * 4)) / 4;
+
+		// from the middle between two pixels to the even one
+		var whole = Math.fround(quarters / 4);
+		if (whole * 4 - quarters == 2 && whole % 2 != 0) whole--;
+		return whole + Math.fround(place - translation);
+	}
+
+	@:noCompletion private function __update(displayMatrix:Matrix, pixelRatio:Float, inDraw:Bool = false):Void
 	{
 		if (__bounds == null || __bounds.width <= 0 || __bounds.height <= 0)
 		{
@@ -2360,7 +2474,10 @@ import js.html.CanvasRenderingContext2D;
 		#end
 
 		__pixelRatio = __linePixelRatio > 0 ? __linePixelRatio : pixelRatio;
+		__updateStrokeAxes(parentTransform, displayMatrix);
+		if (__shownBounds != null) __renderBounds = __wholeBounds;
 		__updateRenderBounds(Math.abs(scaleX), Math.abs(scaleY));
+		__updateShownBounds(parentTransform, displayMatrix, Math.abs(scaleX), Math.abs(scaleY));
 
 		var width = Math.abs(__renderBounds.width * scaleX);
 		var height = Math.abs(__renderBounds.height * scaleY);
@@ -2431,7 +2548,29 @@ import js.html.CanvasRenderingContext2D;
 		__worldTransform.ty = ty;
 		#else
 		// round the world position for crisp graphics rendering
-		if (pixelRatio > 1.0)
+		if (displayMatrix != null && displayMatrix.a * displayMatrix.d - displayMatrix.b * displayMatrix.c != 0)
+		{
+			var screenX = displayMatrix.__transformX(tx, ty);
+			var screenY = displayMatrix.__transformY(tx, ty);
+
+			if (inDraw)
+			{
+				var isText = __owner.__drawableType == TEXT_FIELD;
+				var placeX = displayMatrix.__transformX(parentTransform.tx, parentTransform.ty);
+				var placeY = displayMatrix.__transformY(parentTransform.tx, parentTransform.ty);
+				screenX += __getPlaceInDraw(placeX, displayMatrix.tx, isText) - placeX;
+				screenY += __getPlaceInDraw(placeY, displayMatrix.ty, isText) - placeY;
+				tx = displayMatrix.__transformInverseX(screenX, screenY);
+				ty = displayMatrix.__transformInverseY(screenX, screenY);
+			}
+
+			// to the nearest pixel of what is drawn into, which may have more of them than the stage or fewer
+			screenX = Math.fround(screenX);
+			screenY = Math.fround(screenY);
+			__worldTransform.tx = displayMatrix.__transformInverseX(screenX, screenY);
+			__worldTransform.ty = displayMatrix.__transformInverseY(screenX, screenY);
+		}
+		else if (pixelRatio > 1.0)
 		{
 			// on HiDPI screens, we can round to the nearest device pixel
 			// instead of the nearest stage pixel because device pixels have
@@ -2480,6 +2619,81 @@ import js.html.CanvasRenderingContext2D;
 
 		__width = newWidth;
 		__height = newHeight;
+
+		var offsetX = __renderTransform.tx - __bitmapX;
+		var offsetY = __renderTransform.ty - __bitmapY;
+
+		// Only a shape that has moved by a part of a pixel since its bitmap was drawn
+		if (!__softwareDirty && (Math.abs(offsetX) > 0.01 || Math.abs(offsetY) > 0.01))
+		{
+			if (Math.abs(__renderTransform.tx - Math.fround(__renderTransform.tx)) <= 0.01
+				&& Math.abs(__renderTransform.ty - Math.fround(__renderTransform.ty)) <= 0.01)
+			{
+				// on whole pixels now, where its edges are to be sharp
+				__softwareDirty = true;
+			}
+			else if (inDraw && __strokeReach == 0)
+			{
+				// To draw it again for each place would be slow. Its lines stay on whole pixels, but the edges of fills can go
+				// between them.
+				__worldTransform.tx += offsetX * __worldTransform.a + offsetY * __worldTransform.c;
+				__worldTransform.ty += offsetX * __worldTransform.b + offsetY * __worldTransform.d;
+				__renderTransform.tx = __bitmapX;
+				__renderTransform.ty = __bitmapY;
+			}
+		}
+
+		if (__softwareDirty)
+		{
+			__bitmapX = __renderTransform.tx;
+			__bitmapY = __renderTransform.ty;
+		}
+
+		if (__screenTransform == null) __screenTransform = new Matrix();
+		__screenTransform.copyFrom(__worldTransform);
+		if (displayMatrix != null) __screenTransform.concat(displayMatrix);
+	}
+
+	@:noCompletion private function __updateStrokeAxes(parentTransform:Matrix, displayMatrix:Matrix):Void
+	{
+		if (__strokeScaleModes == 0) return;
+
+		var transform = Matrix.__pool.get();
+		transform.copyFrom(parentTransform);
+		if (displayMatrix != null) transform.concat(displayMatrix);
+
+		var lengthX = Math.sqrt(transform.a * transform.a + transform.b * transform.b);
+		var lengthY = Math.sqrt(transform.c * transform.c + transform.d * transform.d);
+		var hasAxes = lengthX > 0 && lengthY > 0 && Math.isFinite(lengthX) && Math.isFinite(lengthY) && __owner.__worldScale9Grid == null;
+		var a = hasAxes ? transform.a / lengthX : 1;
+		var b = hasAxes ? transform.b / lengthX : 0;
+		var c = hasAxes ? transform.c / lengthY : 0;
+		var d = hasAxes ? transform.d / lengthY : 1;
+		Matrix.__pool.release(transform);
+
+		var axes = __strokeAxes;
+		var skew = a * c + b * d;
+		var isTurned = Math.abs(a - axes.a) > 0.001 || Math.abs(b - axes.b) > 0.001 || Math.abs(c - axes.c) > 0.001 || Math.abs(d - axes.d) > 0.001;
+
+		// How a shape is turned matters only to the lines that are scaled in one direction
+		if (!isTurned || (__strokeScaleModes & 12 == 0 && Math.abs(skew - axes.a * axes.c - axes.b * axes.d) <= 0.001)) return;
+
+		axes.setTo(a, b, c, d, 0, 0);
+		__dirty = true;
+
+		if (Math.abs(skew) <= 0.001)
+		{
+			__strokePen = null;
+		}
+		else
+		{
+			// The bitmap of a shape is drawn without its skew. So that a line has the same width in all directions on the
+			// screen all the same, as in Flash, its pen is skewed the other way. Where nearly nothing is left of the shape,
+			// the pen would be too large for the bitmap.
+			skew = Math.max(-0.99, Math.min(0.99, skew));
+			var sine = Math.sqrt(1 - skew * skew);
+			__strokePen = new Matrix(1, 0, -skew / sine, 1 / sine);
+		}
 	}
 
 	// The room of a line in __bounds is that of its thickness, but it may be wider on the screen
@@ -2495,6 +2709,9 @@ import js.html.CanvasRenderingContext2D;
 			if (__strokeScaleModes & 2 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, NONE, scaleX, scaleY));
 			if (__strokeScaleModes & 4 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, HORIZONTAL, scaleX, scaleY));
 			if (__strokeScaleModes & 8 != 0) width = Math.max(width, __getLineWidth(__strokeReach * 2, VERTICAL, scaleX, scaleY));
+
+			// a pen that is round on the screen is as much wider both ways in the bitmap of a skewed shape
+			if (__strokePen != null) width *= __strokePen.d;
 
 			// StrokeSnapping moves a line by up to half a pixel
 			left = Math.max(0, (width + 1) / 2 / scaleX - __strokePadding);
@@ -2526,6 +2743,73 @@ import js.html.CanvasRenderingContext2D;
 		}
 	}
 
+	// A program may enlarge a shape until it is many times as large as the stage. Then only what is near the stage is
+	// drawn, as a bitmap of all of it would be larger than a texture may be, and take long in each frame. It is cut in steps
+	// of 256 pixels, so that a shape that moves is not drawn again each time.
+	@:noCompletion private function __updateShownBounds(transform:Matrix, displayMatrix:Matrix, scaleX:Float, scaleY:Float):Void
+	{
+		var before = __shownBounds;
+		var width = __renderBounds.width * scaleX;
+		var height = __renderBounds.height * scaleY;
+
+		if (__shownOn == null
+			|| __renderIn3D
+			|| __owner.__worldScale9Grid != null
+			|| width * height <= 4 * __shownOn.width * __shownOn.height)
+		{
+			__shownBounds = null;
+			if (before != null) __dirty = true;
+			return;
+		}
+
+		var matrix = Matrix.__pool.get();
+		matrix.copyFrom(transform);
+		if (displayMatrix != null) matrix.concat(displayMatrix);
+
+		var shown = Rectangle.__pool.get();
+
+		if (matrix.a * matrix.d - matrix.b * matrix.c == 0)
+		{
+			shown.copyFrom(__renderBounds);
+		}
+		else
+		{
+			matrix.invert();
+			__shownOn.__transform(shown, matrix);
+		}
+
+		Matrix.__pool.release(matrix);
+
+		var step = 256;
+		var left = Math.max(0, Math.ffloor((shown.x - __renderBounds.x) * scaleX / step) * step);
+		var top = Math.max(0, Math.ffloor((shown.y - __renderBounds.y) * scaleY / step) * step);
+		// nothing of it may be on the stage
+		var right = Math.max(left, Math.min(width, Math.fceil((shown.right - __renderBounds.x) * scaleX / step) * step));
+		var bottom = Math.max(top, Math.min(height, Math.fceil((shown.bottom - __renderBounds.y) * scaleY / step) * step));
+
+		Rectangle.__pool.release(shown);
+
+		var x = __renderBounds.x + left / scaleX;
+		var y = __renderBounds.y + top / scaleY;
+		var shownWidth = (right - left) / scaleX;
+		var shownHeight = (bottom - top) / scaleY;
+
+		__wholeBounds = __renderBounds;
+		if (__shownBounds == null) __shownBounds = new Rectangle();
+
+		if (before == null
+			|| __shownBounds.x != x
+			|| __shownBounds.y != y
+			|| __shownBounds.width != shownWidth
+			|| __shownBounds.height != shownHeight)
+		{
+			__shownBounds.setTo(x, y, shownWidth, shownHeight);
+			__dirty = true;
+		}
+
+		__renderBounds = __shownBounds;
+	}
+
 	// A copy, as the program may go on with the matrix. What is not a number in it counts as 0, as in Flash: with it,
 	// Cairo and a browser would stop to draw, also what comes after the fill
 	@:noCompletion private static function __copyMatrix(matrix:Matrix):Matrix
@@ -2538,15 +2822,18 @@ import js.html.CanvasRenderingContext2D;
 	}
 
 	// How many pixels wide a line is on the screen. As in Flash, that is the same in all directions when the shape is
-	// stretched, and never less than one.
+	// stretched or skewed, and never less than one.
 	@:noCompletion private function __getLineWidth(thickness:Float, scaleMode:LineScaleMode, scaleX:Float, scaleY:Float):Float
 	{
+		// Flash looks at what comes out of the point (1, 1), also where that is less than 0
+		var axes = __strokeAxes;
 		var scale = switch (scaleMode)
 		{
 			case NONE: __pixelRatio;
-			case HORIZONTAL: scaleY;
-			case VERTICAL: scaleX;
-			default: scaleX == scaleY ? scaleX : Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2);
+			case HORIZONTAL: axes.b * scaleX + axes.d * scaleY;
+			case VERTICAL: axes.a * scaleX + axes.c * scaleY;
+			default: scaleX == scaleY && __strokePen == null ? scaleX : Math.sqrt((scaleX * scaleX + scaleY * scaleY) / 2
+				+ (axes.a * axes.c + axes.b * axes.d) * scaleX * scaleY);
 		}
 
 		return Math.max(thickness * scale, __pixelRatio);

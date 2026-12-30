@@ -83,9 +83,9 @@ class StrokeSnapping
 		values = commands.f;
 
 		var transform = graphics.__renderTransform;
-		var worldTransform = graphics.__worldTransform;
-		flippedX = worldTransform.a + worldTransform.b < 0;
-		flippedY = worldTransform.c + worldTransform.d < 0;
+		var screenTransform = graphics.__screenTransform;
+		flippedX = screenTransform.a + screenTransform.b < 0;
+		flippedY = screenTransform.c + screenTransform.d < 0;
 
 		scaleX = transform.a;
 		scaleY = transform.d;
@@ -171,7 +171,7 @@ class StrokeSnapping
 	// Whether the pixels of the shape's bitmap are those of the screen
 	private static function canSnap(graphics:Graphics):Bool
 	{
-		var transform = graphics.__worldTransform;
+		var transform = graphics.__screenTransform;
 		if (graphics.__renderIn3D || transform == null || graphics.__owner.__worldScale9Grid != null) return false;
 
 		return (isZero(transform.b) && isZero(transform.c) && isZero(Math.abs(transform.a) - 1) && isZero(Math.abs(transform.d) - 1))

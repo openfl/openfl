@@ -33,7 +33,11 @@ class CairoSimpleButton
 
 	public static inline function renderDrawableMask(simpleButton:SimpleButton, renderer:CairoRenderer):Void
 	{
-		renderer.__renderDrawableMask(simpleButton.__currentState);
+		if (simpleButton.__currentState != null)
+		{
+			renderer.applyMatrix(simpleButton.__currentState.__renderTransform, renderer.cairo);
+			renderer.__renderDrawableMask(simpleButton.__currentState);
+		}
 	}
 }
 #end

@@ -54,8 +54,6 @@ class GraphicsTint
 				return false;
 		}
 
-		if (object.opaqueBackground != null) return false;
-
 		// the children of an object with a blend mode are blended together there
 		if (object.__children != null && object.__blendMode != null && object.__blendMode != NORMAL) return false;
 

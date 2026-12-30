@@ -451,6 +451,33 @@ class DrawCommandBuffer
 		o.push(uvtData);
 		o.push(culling);
 	}
+	// The lines around the triangles that are drawn. They leave the pen where it was.
+	public function drawTriangleLines(vertices:Vector<Float>, indices:Vector<Int>, culling:TriangleCulling, penX:Float, penY:Float):Void
+	{
+		for (i in 0...Std.int(indices.length / 3))
+		{
+			var a = indices[i * 3] * 2;
+			var b = indices[i * 3 + 1] * 2;
+			var c = indices[i * 3 + 2] * 2;
+			if (a < 0 || b < 0 || c < 0 || a + 1 >= vertices.length || b + 1 >= vertices.length || c + 1 >= vertices.length) continue;
+
+			var x = vertices[a];
+			var y = vertices[a + 1];
+
+			if (culling != NONE)
+			{
+				var isPositive = (vertices[b] - x) * (vertices[c + 1] - y) - (vertices[b + 1] - y) * (vertices[c] - x) < 0;
+				if (isPositive != (culling == POSITIVE)) continue;
+			}
+
+			moveTo(x, y);
+			lineTo(vertices[b], vertices[b + 1]);
+			lineTo(vertices[c], vertices[c + 1]);
+			lineTo(x, y);
+		}
+
+		moveTo(penX, penY);
+	}
 
 	public function endFill():Void
 	{
