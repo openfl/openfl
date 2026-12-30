@@ -63,7 +63,8 @@ class PicturesTest extends Test
 	{
 		#if !flash
 		var stage = Lib.current.stage;
-		if (scene.needsWindow == true && (stage == null || stage.window == null)) return;
+		// Without a display, older versions of Lime have a window without a size
+		if (scene.needsWindow == true && (stage == null || stage.window == null || stage.window.width != Scenes.WIDTH)) return;
 		#end
 
 		var expected = picture.getVector(picture.rect);

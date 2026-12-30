@@ -139,7 +139,7 @@ class GraphicsGradientFillTest extends Test
 		}
 	}
 
-	private function checkLinearRGB(colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>, expected:Array<Int>):Void
+	private function checkLinearRGB(colors:Array<#if flash UInt #else Int #end>, alphas:Array<Float>, ratios:Array<Int>, expected:Array<Int>):Void
 	{
 		var bitmapData = drawLinearRGB(GradientType.LINEAR, colors, alphas, ratios, 256, SpreadMethod.PAD);
 		var positions = [0, 16, 32, 64, 96, 128, 160, 192, 224];
@@ -158,7 +158,7 @@ class GraphicsGradientFillTest extends Test
 		}
 	}
 
-	private function drawLinearRGB(type:GradientType, colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>, width:Int,
+	private function drawLinearRGB(type:GradientType, colors:Array<#if flash UInt #else Int #end>, alphas:Array<Float>, ratios:Array<Int>, width:Int,
 			spreadMethod:SpreadMethod):BitmapData
 	{
 		var matrix = new Matrix();
