@@ -144,6 +144,16 @@ class RectangleTest extends Test
 		Assert.equals(0, rect.topLeft.x);
 		Assert.equals(0, rect.topLeft.y);
 	}
+	public function test_topLeftKeepsTheOtherCorner()
+	{
+		var rect = new Rectangle(1, 2, 4, 3);
+		rect.topLeft = new Point(-1.5, 2.25);
+
+		Assert.equals("(x=-1.5, y=2.25, w=6.5, h=2.75)", rect.toString());
+		Assert.equals(5, rect.right);
+		Assert.equals(5, rect.bottom);
+	}
+
 
 	public function test_width()
 	{
@@ -439,6 +449,16 @@ class RectangleTest extends Test
 		Assert.isTrue(new Rectangle().union(new Rectangle(0, 0, 100, 100)).equals(new Rectangle(0, 0, 100, 100)));
 		Assert.isTrue(new Rectangle(-100, -100, 100, 100).union(new Rectangle(-20, -20, 100, 100)).equals(new Rectangle(-100, -100, 180, 180)));
 		Assert.isTrue(new Rectangle(-100, -100, 10, 10).union(new Rectangle(100, 100, 10, 10)).equals(new Rectangle(-100, -100, 210, 210)));
+	}
+
+	public function test_unionWithNegativeSize()
+	{
+		// Such a rectangle is empty, and an empty one adds nothing
+		var rectangle = new Rectangle(1, 2, 4, 3);
+		Assert.equals("(x=1, y=2, w=4, h=3)", rectangle.union(new Rectangle(5, 5, -3, 2)).toString());
+		Assert.equals("(x=1, y=2, w=4, h=3)", rectangle.union(new Rectangle(5, 5, 3, -2)).toString());
+		Assert.equals("(x=1, y=2, w=4, h=3)", new Rectangle(5, 5, 3, -2).union(rectangle).toString());
+		Assert.equals("(x=6, y=6, w=-1, h=-1)", new Rectangle(5, 5, -3, -2).union(new Rectangle(6, 6, -1, -1)).toString());
 	}
 
 	public function test_contains_edges()

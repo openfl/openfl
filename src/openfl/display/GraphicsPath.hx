@@ -171,7 +171,9 @@ import openfl.Vector;
 		if (commands == null) commands = new Vector();
 		if (data == null) data = new Vector();
 
-		commands.push(GraphicsPathCommand.LINE_TO);
+		commands.push(GraphicsPathCommand.WIDE_LINE_TO);
+		data.push(0);
+		data.push(0);
 		data.push(x);
 		data.push(y);
 	}
@@ -188,7 +190,9 @@ import openfl.Vector;
 		if (commands == null) commands = new Vector();
 		if (data == null) data = new Vector();
 
-		commands.push(GraphicsPathCommand.MOVE_TO);
+		commands.push(GraphicsPathCommand.WIDE_MOVE_TO);
+		data.push(0);
+		data.push(0);
 		data.push(x);
 		data.push(y);
 	}

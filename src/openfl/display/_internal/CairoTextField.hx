@@ -110,7 +110,7 @@ class CairoTextField
 			graphics.__softwareDirty = true;
 		}
 
-		graphics.__update(renderer.__worldTransform, pixelRatio);
+		graphics.__update(renderer.__worldTransform, pixelRatio, renderer.__inDraw);
 
 		var width = Math.round(graphics.__width * pixelRatio);
 		var height = Math.round(graphics.__height * pixelRatio);

@@ -12,12 +12,14 @@ class Tests
 		#end
 		runner.addCase(new GradientTypeTest());
 		runner.addCase(new GraphicsBitmapFillTest());
+		runner.addCase(new GraphicsDrawTest());
 		runner.addCase(new GraphicsEndFillTest());
 		runner.addCase(new GraphicsGradientFillTest());
 		runner.addCase(new GraphicsHitTestTest());
 		runner.addCase(new GraphicsPathCommandTest());
 		runner.addCase(new GraphicsPathTest());
 		runner.addCase(new GraphicsPathWindingTest());
+		runner.addCase(new GraphicsShaderFillTest());
 		runner.addCase(new GraphicsSolidFillTest());
 		runner.addCase(new GraphicsStrokeTest());
 		runner.addCase(new GraphicsTest());

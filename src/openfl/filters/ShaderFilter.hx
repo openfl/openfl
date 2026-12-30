@@ -140,7 +140,7 @@ class ShaderFilter extends BitmapFilter
 					  limitations that the shader must conform to, see the
 					  description for the `shader` property.
 	**/
-	public function new(shader:Shader)
+	public function new(shader:Shader = null)
 	{
 		super();
 

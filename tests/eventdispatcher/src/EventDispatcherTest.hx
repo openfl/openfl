@@ -4,6 +4,10 @@ import openfl.display.Sprite;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventPhase;
+#if !flash
+import openfl.events.EventType;
+#end
+import openfl.events.IEventDispatcher;
 import utest.Assert;
 import utest.Test;
 
@@ -181,6 +185,26 @@ class EventDispatcherTest extends Test
 	}
 
 	// public function test_hasEventListener() {}
+
+	/**
+		Listeners see the object that the dispatcher was made for, and not the dispatcher, as in AIR 32.
+	**/
+	public function test_new_withTarget()
+	{
+		var composed = new ComposedDispatcher();
+		var targets:Array<Dynamic> = [];
+		composed.addEventListener("event", function(event:Event):Void
+		{
+			targets.push(event.target);
+			targets.push(event.currentTarget);
+		});
+
+		Assert.isTrue(composed.dispatchEvent(new Event("event")));
+		composed.dispatcher.dispatchEvent(new Event("event"));
+
+		Assert.equals(4, targets.length);
+		for (target in targets) Assert.isTrue(target == composed);
+	}
 
 	public function test_removeEventListener()
 	{
@@ -527,6 +551,49 @@ class EventDispatcherTest extends Test
 			first.dispatchEvent(event);
 			Assert.equals("true 104 true", results.join(","));
 		}
+	}
+}
+
+class ComposedDispatcher implements IEventDispatcher
+{
+	public var dispatcher:EventDispatcher;
+
+	public function new()
+	{
+		dispatcher = new EventDispatcher(this);
+	}
+
+	#if flash
+	public function addEventListener(type:String, listener:Dynamic->Void, useCapture:Bool = false, priority:Int = 0, useWeakReference:Bool = false):Void
+	#else
+	public function addEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false, priority:Int = 0, useWeakReference:Bool = false):Void
+	#end
+	{
+		dispatcher.addEventListener(type, listener, useCapture, priority, useWeakReference);
+	}
+
+	#if flash
+	public function removeEventListener(type:String, listener:Dynamic->Void, useCapture:Bool = false):Void
+	#else
+	public function removeEventListener<T>(type:EventType<T>, listener:T->Void, useCapture:Bool = false):Void
+	#end
+	{
+		dispatcher.removeEventListener(type, listener, useCapture);
+	}
+
+	public function dispatchEvent(event:Event):Bool
+	{
+		return dispatcher.dispatchEvent(event);
+	}
+
+	public function hasEventListener(type:String):Bool
+	{
+		return dispatcher.hasEventListener(type);
+	}
+
+	public function willTrigger(type:String):Bool
+	{
+		return dispatcher.willTrigger(type);
 	}
 }
 

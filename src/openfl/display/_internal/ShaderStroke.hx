@@ -44,7 +44,7 @@ class ShaderStroke
 	**/
 	public function new(graphics:Graphics, shader:Shader, shaderMatrix:Matrix)
 	{
-		var bounds = graphics.__bounds;
+		var bounds = graphics.__renderBounds;
 
 		if (context != null)
 		{

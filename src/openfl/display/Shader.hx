@@ -704,7 +704,8 @@ class Shader
 				}
 
 				// The type is null for one that Flash does not have, and for an input, which has no length
-				var isSameType = Reflect.field(previous, "type") == parameterType && Reflect.field(previous, "__length") != null;
+				// Asking null for a field works, but on html5 it throws and catches an error for each new parameter
+				var isSameType = previous != null && Reflect.field(previous, "type") == parameterType && Reflect.field(previous, "__length") != null;
 
 				switch (parameterType)
 				{
