@@ -696,7 +696,7 @@ class GraphicsDrawTest extends Test
 		assertWidth(30, VERTICAL, false, new Matrix(1, 0, 2, 2, 50, 50));
 
 		// a quarter turn: HORIZONTAL is as thick as before, and VERTICAL has only the least width
-		for (scaleMode in [HORIZONTAL, VERTICAL])
+		for (scaleMode in [LineScaleMode.HORIZONTAL, LineScaleMode.VERTICAL])
 		{
 			var shape = new Shape();
 			shape.graphics.lineStyle(10, 0, 1, false, scaleMode, CapsStyle.NONE);
