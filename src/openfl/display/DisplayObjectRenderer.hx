@@ -749,8 +749,7 @@ class DisplayObjectRenderer extends EventDispatcher
 			if (!hasFilters)
 			{
 				// Only filter passes use these, so they go once the filters are removed
-				displayObject.__cacheBitmapData2 = null;
-				displayObject.__cacheBitmapData3 = null;
+				displayObject.__disposeFilterBitmapData();
 			}
 
 			#if !openfl_enable_cacheasbitmap
@@ -858,9 +857,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					&& displayObject.__cacheBitmapData != null
 					&& (filterWidth != displayObject.__cacheBitmapData.width || filterHeight != displayObject.__cacheBitmapData.height))
 				{
-					displayObject.__cacheBitmapData = null;
-					displayObject.__cacheBitmapData2 = null;
-					displayObject.__cacheBitmapData3 = null;
+					displayObject.__disposeCacheBitmapData();
 					needRender = true;
 				}
 
@@ -898,6 +895,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						|| bitmapWidth > displayObject.__cacheBitmapData.width
 						|| bitmapHeight > displayObject.__cacheBitmapData.height)
 					{
+						if (displayObject.__cacheBitmapData != null) displayObject.__cacheBitmapData.__disposeWithTexture();
 						displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 
 						if (displayObject.__cacheBitmap == null) displayObject.__cacheBitmap = new Bitmap();
@@ -935,9 +933,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					}
 
 					displayObject.__cacheBitmap = null;
-					displayObject.__cacheBitmapData = null;
-					displayObject.__cacheBitmapData2 = null;
-					displayObject.__cacheBitmapData3 = null;
+					displayObject.__disposeCacheBitmapData();
 					displayObject.__cacheBitmapRenderer = null;
 
 					return true;
@@ -1031,6 +1027,7 @@ class DisplayObjectRenderer extends EventDispatcher
 					{
 						if (displayObject.__cacheBitmapData.image == null)
 						{
+							if (displayObject.__cacheBitmapData != null) displayObject.__cacheBitmapData.__disposeWithTexture();
 							displayObject.__cacheBitmapData = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							displayObject.__cacheBitmap.__bitmapData = displayObject.__cacheBitmapData;
 						}
@@ -1163,6 +1160,7 @@ class DisplayObjectRenderer extends EventDispatcher
 							|| bitmapWidth > displayObject.__cacheBitmapData2.width
 							|| bitmapHeight > displayObject.__cacheBitmapData2.height)
 						{
+							if (displayObject.__cacheBitmapData2 != null) displayObject.__cacheBitmapData2.__disposeWithTexture();
 							displayObject.__cacheBitmapData2 = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 						}
 						else
@@ -1185,6 +1183,7 @@ class DisplayObjectRenderer extends EventDispatcher
 								|| bitmapWidth > displayObject.__cacheBitmapData3.width
 								|| bitmapHeight > displayObject.__cacheBitmapData3.height)
 							{
+								if (displayObject.__cacheBitmapData3 != null) displayObject.__cacheBitmapData3.__disposeWithTexture();
 								displayObject.__cacheBitmapData3 = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							}
 							else
@@ -1200,6 +1199,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						}
 						else
 						{
+							if (displayObject.__cacheBitmapData3 != null) displayObject.__cacheBitmapData3.__disposeWithTexture();
 							displayObject.__cacheBitmapData3 = null;
 						}
 
@@ -1307,6 +1307,7 @@ class DisplayObjectRenderer extends EventDispatcher
 								|| bitmapWidth > displayObject.__cacheBitmapData2.width
 								|| bitmapHeight > displayObject.__cacheBitmapData2.height)
 							{
+								if (displayObject.__cacheBitmapData2 != null) displayObject.__cacheBitmapData2.__disposeWithTexture();
 								displayObject.__cacheBitmapData2 = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							}
 							else
@@ -1317,6 +1318,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						}
 						else
 						{
+							if (displayObject.__cacheBitmapData2 != null) displayObject.__cacheBitmapData2.__disposeWithTexture();
 							displayObject.__cacheBitmapData2 = null;
 							bitmap2 = bitmap;
 						}
@@ -1328,6 +1330,7 @@ class DisplayObjectRenderer extends EventDispatcher
 								|| bitmapWidth > displayObject.__cacheBitmapData3.width
 								|| bitmapHeight > displayObject.__cacheBitmapData3.height)
 							{
+								if (displayObject.__cacheBitmapData3 != null) displayObject.__cacheBitmapData3.__disposeWithTexture();
 								displayObject.__cacheBitmapData3 = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 							}
 							else
@@ -1338,6 +1341,7 @@ class DisplayObjectRenderer extends EventDispatcher
 						}
 						else
 						{
+							if (displayObject.__cacheBitmapData3 != null) displayObject.__cacheBitmapData3.__disposeWithTexture();
 							displayObject.__cacheBitmapData3 = null;
 						}
 
@@ -1438,9 +1442,7 @@ class DisplayObjectRenderer extends EventDispatcher
 			}
 
 			displayObject.__cacheBitmap = null;
-			displayObject.__cacheBitmapData = null;
-			displayObject.__cacheBitmapData2 = null;
-			displayObject.__cacheBitmapData3 = null;
+			displayObject.__disposeCacheBitmapData();
 			displayObject.__cacheBitmapColorTransform = null;
 			displayObject.__cacheBitmapRenderer = null;
 

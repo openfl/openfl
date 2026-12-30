@@ -39,6 +39,7 @@ class Tests
 		runner.addCase(new SimpleButtonStateTest());
 		runner.addCase(new SpriteTest());
 		runner.addCase(new TabOrderTest());
+		runner.addCase(new TextureMemoryTest());
 		Report.create(runner);
 		runner.run();
 	}

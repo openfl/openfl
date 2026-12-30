@@ -3845,6 +3845,15 @@ class BitmapData implements IBitmapDrawable
 	// 	}
 	// 	return __framebuffer;
 	// }
+	// dispose() leaves the texture to the garbage collector, as a program may have given it with fromTexture()
+	@:noCompletion private function __disposeWithTexture():Void
+	{
+		if (__texture != null) __texture.dispose();
+		if (__vertexBuffer != null) __vertexBuffer.dispose();
+		if (__indexBuffer != null) __indexBuffer.dispose();
+		dispose();
+	}
+
 	@:noCompletion private inline function __loadFromBase64(base64:String, type:String):Future<BitmapData>
 	{
 		#if lime
