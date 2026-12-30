@@ -2,9 +2,11 @@ package openfl.display;
 
 #if !flash
 import openfl.errors.TypeError;
+import openfl.events.Event;
+import openfl.events.EventPhase;
+import openfl.events.MouseEvent;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
-import openfl.events.MouseEvent;
 import openfl.media.SoundTransform;
 import openfl.ui.MouseCursor;
 import openfl.Vector;
@@ -31,6 +33,8 @@ import openfl.Vector;
 #end
 @:access(openfl.display.DisplayObjectContainer)
 @:access(openfl.display.MovieClip)
+@:access(openfl.display.Stage)
+@:access(openfl.events.Event)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Rectangle)
 @:autoBuild(openfl.utils._internal.AssetsMacro.initBinding())
@@ -114,6 +118,10 @@ class SimpleButton extends InteractiveObject
 	**/
 	public var useHandCursor:Bool;
 
+	@:noCompletion private static inline var DOWN:Int = 2;
+	@:noCompletion private static inline var OVER:Int = 1;
+	@:noCompletion private static inline var UP:Int = 0;
+
 	@:noCompletion private static var __constructor:SimpleButton->Void;
 
 	@:noCompletion private var __currentState(default, set):DisplayObject;
@@ -122,6 +130,7 @@ class SimpleButton extends InteractiveObject
 	@:noCompletion private var __ignoreEvent:Bool;
 	@:noCompletion private var __overState:DisplayObject;
 	@:noCompletion private var __previousStates:Vector<DisplayObject>;
+	@:noCompletion private var __shownState:Int;
 	@:noCompletion private var __soundTransform:SoundTransform;
 	@:noCompletion private var __upState:DisplayObject;
 
@@ -183,6 +192,7 @@ class SimpleButton extends InteractiveObject
 		addEventListener(MouseEvent.MOUSE_UP, __this_onMouseUp);
 
 		__tabEnabled = true;
+		__shownState = UP;
 		__currentState = __upState;
 
 		if (__constructor != null)
@@ -192,6 +202,32 @@ class SimpleButton extends InteractiveObject
 
 			method(this);
 		}
+	}
+
+	@:noCompletion private override function __dispatchChildren(event:Event):Void
+	{
+		if (__currentState != null)
+		{
+			__dispatchToState(__currentState, event);
+		}
+	}
+
+	@:noCompletion private override function __enterFrame(deltaTime:Int):Void
+	{
+		// As in Flash, the states that aren't shown play too
+		if (__isState(__upState)) __upState.__enterFrame(deltaTime);
+		if (__overState != __upState && __isState(__overState)) __overState.__enterFrame(deltaTime);
+		if (__downState != __upState && __downState != __overState && __isState(__downState)) __downState.__enterFrame(deltaTime);
+		if (__hitTestState != __upState && __hitTestState != __overState && __hitTestState != __downState && __isState(__hitTestState))
+		{
+			__hitTestState.__enterFrame(deltaTime);
+		}
+	}
+
+	// One that has been added to a container plays there
+	@:noCompletion private inline function __isState(state:DisplayObject):Bool
+	{
+		return state != null && state.parent == null;
 	}
 
 	@:noCompletion private override function __getBounds(rect:Rectangle, matrix:Matrix):Void
@@ -298,14 +334,10 @@ class SimpleButton extends InteractiveObject
 	{
 		super.__setStageReference(stage);
 
+		// The states that aren't shown are not on the stage, and neither is the one that is only hit
 		if (__currentState != null)
 		{
 			__currentState.__setStageReference(stage);
-		}
-
-		if (hitTestState != null && hitTestState != __currentState)
-		{
-			hitTestState.__setStageReference(stage);
 		}
 	}
 
@@ -365,12 +397,9 @@ class SimpleButton extends InteractiveObject
 
 	@:noCompletion private function set_downState(downState:DisplayObject):DisplayObject
 	{
-		if (__downState != null && __currentState == __downState)
-		{
-			__currentState = downState;
-		}
-
-		return __downState = downState;
+		__downState = downState;
+		if (__shownState == DOWN) __currentState = downState;
+		return downState;
 	}
 
 	@:noCompletion private function get_hitTestState():DisplayObject
@@ -404,12 +433,9 @@ class SimpleButton extends InteractiveObject
 
 	@:noCompletion private function set_overState(overState:DisplayObject):DisplayObject
 	{
-		if (__overState != null && __currentState == __overState)
-		{
-			__currentState = overState;
-		}
-
-		return __overState = overState;
+		__overState = overState;
+		if (__shownState == OVER) __currentState = __getShownState();
+		return overState;
 	}
 
 	@:noCompletion private function get_soundTransform():SoundTransform
@@ -440,26 +466,13 @@ class SimpleButton extends InteractiveObject
 
 	@:noCompletion private function set_upState(upState:DisplayObject):DisplayObject
 	{
-		if (__currentState == __upState)
-		{
-			__currentState = upState;
-		}
-
-		return __upState = upState;
+		__upState = upState;
+		if (__shownState == UP || (__shownState == OVER && __overState == null)) __currentState = upState;
+		return upState;
 	}
 
 	@:noCompletion private function set___currentState(value:DisplayObject):DisplayObject
 	{
-		if (__currentState != null && __currentState != hitTestState)
-		{
-			__currentState.__renderParent = null;
-		}
-
-		if (value != null && value.parent != null)
-		{
-			value.parent.__removeChild(value);
-		}
-
 		#if (js && html5)
 		if (DisplayObject.__supportDOM && __previousStates == null)
 		{
@@ -467,17 +480,52 @@ class SimpleButton extends InteractiveObject
 		}
 		#end
 
-		if (value != __currentState)
+		// As in Flash, one that is set again leaves and comes back
+		var lastState = __currentState;
+		__currentState = null;
+
+		if (lastState != null)
 		{
+			__dispatchState(lastState, Event.REMOVED, true);
+
+			if (stage != null)
+			{
+				__dispatchState(lastState, Event.REMOVED_FROM_STAGE, false);
+				lastState.__setStageReference(null);
+			}
+
+			if (lastState != hitTestState)
+			{
+				lastState.__renderParent = null;
+			}
+
+			#if (js && html5)
+			if (DisplayObject.__supportDOM && __previousStates.indexOf(lastState) == -1)
+			{
+				__previousStates.push(lastState);
+			}
+			#end
+
+			__setRenderDirty();
+
+			// A listener has made the button show something else
+			if (__currentState != null) return __currentState;
+		}
+
+		if (value != null)
+		{
+			if (value.parent != null)
+			{
+				value.parent.__removeChild(value);
+			}
+			else
+			{
+				__releaseState(value);
+			}
+
 			#if (js && html5)
 			if (DisplayObject.__supportDOM)
 			{
-				if (__currentState != null)
-				{
-					__currentState.__setStageReference(null);
-					__previousStates.push(__currentState);
-				}
-
 				var index = __previousStates.indexOf(value);
 
 				if (index > -1)
@@ -487,64 +535,171 @@ class SimpleButton extends InteractiveObject
 			}
 			#end
 
-			if (value != null)
+			__currentState = value;
+			value.__renderParent = this;
+
+			var addedToStage = (stage != null && value.stage == null);
+
+			if (addedToStage)
 			{
-				value.__renderParent = this;
-				value.__setRenderDirty();
+				value.__setStageReference(stage);
 			}
 
+			value.__setTransformDirty();
+			value.__setRenderDirty();
 			__setRenderDirty();
+
+			__dispatchState(value, Event.ADDED, true);
+
+			if (addedToStage)
+			{
+				__dispatchState(value, Event.ADDED_TO_STAGE, false);
+
+				// What comes to be shown starts from its first frame, even if a script had stopped it
+				value.__restartMovieClips();
+			}
 		}
 
-		__currentState = value;
-
 		return value;
+	}
+
+	// Tells a state that it comes or goes
+	@:noCompletion private function __dispatchState(state:DisplayObject, type:String, bubbles:Bool):Void
+	{
+		#if openfl_pool_events
+		var event = Event.__pool.get();
+		event.type = type;
+		event.bubbles = bubbles;
+		#else
+		var event = new Event(type, bubbles);
+		#end
+
+		__dispatchToState(state, event);
+
+		#if openfl_pool_events
+		Event.__pool.release(event);
+		#end
+	}
+
+	// The button hears of it too, and all that it is in. A state has no parent that could pass the event on.
+	@:noCompletion private function __dispatchToState(state:DisplayObject, event:Event):Void
+	{
+		var ancestors:Array<DisplayObject> = [];
+		var ancestor:DisplayObject = this;
+
+		while (ancestor != null)
+		{
+			ancestors.push(ancestor);
+			ancestor = ancestor.parent;
+		}
+
+		event.target = state;
+		event.eventPhase = EventPhase.CAPTURING_PHASE;
+		var i = ancestors.length;
+
+		while (--i >= 0 && !event.__isCanceled)
+		{
+			ancestors[i].__dispatch(event);
+		}
+
+		if (!event.__isCanceled)
+		{
+			event.eventPhase = EventPhase.AT_TARGET;
+			state.__dispatch(event);
+		}
+
+		if (event.bubbles)
+		{
+			event.eventPhase = EventPhase.BUBBLING_PHASE;
+
+			for (ancestor in ancestors)
+			{
+				if (event.__isCanceled) break;
+				ancestor.__dispatch(event);
+			}
+		}
+		else
+		{
+			state.__dispatchChildren(event);
+		}
+	}
+
+	@:noCompletion private function __getShownState():DisplayObject
+	{
+		return switch (__shownState)
+		{
+			case DOWN: __downState;
+			case OVER: __overState != null ? __overState : __upState;
+			default: __upState;
+		}
+	}
+
+	// A display object is shown in one place only. If another button shows this one, it leaves that button.
+	@:noCompletion private static function __releaseState(object:DisplayObject):Void
+	{
+		if (object.__renderParent != null && object.__renderParent.__drawableType == SIMPLE_BUTTON)
+		{
+			var button:SimpleButton = cast object.__renderParent;
+
+			if (button.__currentState == object)
+			{
+				button.__currentState = null;
+				object.__renderParent = null;
+			}
+		}
+	}
+
+	// Shows the state that belongs to where the mouse is and to what it was pressed on, which is null if it isn't pressed.
+	// The Stage does this before it tells anybody what the mouse did.
+	@:noCompletion private function __updateState(isOver:Bool, pressed:InteractiveObject):Void
+	{
+		var isFollowed = pressed == null || pressed == this || trackAsMenu;
+		var state = UP;
+
+		if (enabled && isFollowed)
+		{
+			if (isOver)
+			{
+				state = pressed != null ? DOWN : OVER;
+			}
+			else if (pressed != null && !trackAsMenu)
+			{
+				state = OVER;
+			}
+		}
+
+		__ignoreEvent = isOver && !isFollowed;
+
+		if (state != __shownState)
+		{
+			__shownState = state;
+			__currentState = __getShownState();
+		}
 	}
 
 	// Event Handlers
 	@:noCompletion private function __this_onMouseDown(event:MouseEvent):Void
 	{
-		if (enabled)
-		{
-			__currentState = downState;
-		}
+		__updateState(true, this);
 	}
 
 	@:noCompletion private function __this_onMouseOut(event:MouseEvent):Void
 	{
-		__ignoreEvent = false;
-
-		if (upState != __currentState)
+		// A button that is taken off the stage under the mouse goes on showing the same
+		if (stage != null)
 		{
-			__currentState = upState;
+			__updateState(false, stage.__mouseDownLeft);
 		}
 	}
 
 	@:noCompletion private function __this_onMouseOver(event:MouseEvent):Void
 	{
-		if (event.buttonDown)
-		{
-			__ignoreEvent = true;
-		}
-
-		if (overState != __currentState && overState != null && !__ignoreEvent && enabled)
-		{
-			__currentState = overState;
-		}
+		__updateState(true, stage != null ? stage.__mouseDownLeft : null);
 	}
 
 	@:noCompletion private function __this_onMouseUp(event:MouseEvent):Void
 	{
-		__ignoreEvent = false;
-
-		if (enabled && overState != null)
-		{
-			__currentState = overState;
-		}
-		else
-		{
-			__currentState = upState;
-		}
+		__updateState(true, null);
 	}
 }
 #else

@@ -213,6 +213,7 @@ typedef Element = Dynamic;
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display.DisplayObjectRenderer)
 @:access(openfl.display.LoaderInfo)
+@:access(openfl.display.SimpleButton)
 @:access(openfl.display.Sprite)
 @:access(openfl.display.Stage3D)
 @:access(openfl.events.Event)
@@ -3437,6 +3438,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		var eventTarget = target;
 		var eventStack = stack;
 		var clickType:String = null;
+		var releasedOutside:InteractiveObject = null;
 		var supportsClickCount = false;
 
 		if (type != null)
@@ -3468,6 +3470,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 					}
 
 					__mouseDownLeft = target;
+					__updateButton(target, target);
 					if (__lastClickTarget != target)
 					{
 						// the target has changed since the previous click
@@ -3491,35 +3494,16 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 					{
 						MouseEvent.__buttonDown = false;
 
-						if (__mouseDownLeft == target)
-						{
-							clickType = MouseEvent.CLICK;
-						}
-						else
-						{
-							var event:MouseEvent = null;
-
-							#if openfl_pool_events
-							event = MouseEvent.__pool.get();
-							event.type = MouseEvent.RELEASE_OUTSIDE;
-							event.stageX = __mouseX;
-							event.stageY = __mouseY;
-							event.localX = __mouseX;
-							event.localY = __mouseY;
-							event.target = this;
-							event.clickCount = 0;
-							#else
-							event = MouseEvent.__create(MouseEvent.RELEASE_OUTSIDE, 1, 0, __mouseX, __mouseY, new Point(__mouseX, __mouseY), this);
-							#end
-
-							__mouseDownLeft.dispatchEvent(event);
-
-							#if openfl_pool_events
-							MouseEvent.__pool.release(event);
-							#end
-						}
-
+						var pressed = __mouseDownLeft;
 						__mouseDownLeft = null;
+
+						__updateButton(pressed, target);
+						__updateButton(target, target);
+
+						if (pressed != target) releasedOutside = pressed;
+
+						// Only what tracks the mouse as a menu does is clicked by a press that began elsewhere
+						if (pressed == target || __tracksAsMenu(target)) clickType = MouseEvent.CLICK;
 					}
 					supportsClickCount = true;
 
@@ -3598,6 +3582,14 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			#if openfl_pool_events
 			MouseEvent.__pool.release(event);
 			#end
+		}
+
+		if (releasedOutside != null)
+		{
+			var releasedStack:Array<DisplayObject> = [];
+			releasedOutside.__getInteractive(releasedStack);
+			releasedStack.reverse();
+			__sendMouseEvent(MouseEvent.RELEASE_OUTSIDE, releasedOutside, releasedStack, null, targetPoint, button);
 		}
 
 		if (clickType != null)
@@ -3743,6 +3735,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__mouseOverTarget = target;
 		__rollOutStack = [for (item in stack) if (item != this) item];
 
+		__updateButton(lastTarget, target);
+		__updateButton(target, target);
+
 		// The Stage itself gets none of these events, and is related to nothing
 		var newObject = target != this ? target : null;
 		var lastObject = lastTarget != this ? lastTarget : null;
@@ -3753,29 +3748,29 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			var lastStack:Array<DisplayObject> = [];
 			lastTarget.__getInteractive(lastStack);
 			lastStack.reverse();
-			__sendMouseOver(MouseEvent.MOUSE_OUT, lastTarget, lastStack, newObject, stagePoint, button);
+			__sendMouseEvent(MouseEvent.MOUSE_OUT, lastTarget, lastStack, newObject, stagePoint, button);
 		}
 
 		// These don't bubble. Flash tells the innermost object first
 		rolledOut.reverse();
 		for (item in rolledOut)
 		{
-			__sendMouseOver(MouseEvent.ROLL_OUT, cast item, null, newObject, stagePoint, button);
+			__sendMouseEvent(MouseEvent.ROLL_OUT, cast item, null, newObject, stagePoint, button);
 		}
 
 		rolledOver.reverse();
 		for (item in rolledOver)
 		{
-			__sendMouseOver(MouseEvent.ROLL_OVER, cast item, null, lastObject, stagePoint, button);
+			__sendMouseEvent(MouseEvent.ROLL_OVER, cast item, null, lastObject, stagePoint, button);
 		}
 
 		if (newObject != null)
 		{
-			__sendMouseOver(MouseEvent.MOUSE_OVER, target, stack, lastObject, stagePoint, button);
+			__sendMouseEvent(MouseEvent.MOUSE_OVER, target, stack, lastObject, stagePoint, button);
 		}
 	}
 
-	@:noCompletion private function __sendMouseOver(type:String, target:InteractiveObject, stack:Array<DisplayObject>, relatedObject:InteractiveObject,
+	@:noCompletion private function __sendMouseEvent(type:String, target:InteractiveObject, stack:Array<DisplayObject>, relatedObject:InteractiveObject,
 			stagePoint:Point, button:Int):Void
 	{
 		// Without a stack, only the listeners of the target hear of it
@@ -3817,6 +3812,22 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		MouseEvent.__pool.release(event);
 		#end
 		Point.__pool.release(localPoint);
+	}
+
+	@:noCompletion private function __tracksAsMenu(object:InteractiveObject):Bool
+	{
+		return ((object is SimpleButton) && cast(object, SimpleButton).trackAsMenu)
+			|| ((object is MovieClip) && cast(object, MovieClip).trackAsMenu);
+	}
+
+	// Flash changes what a button shows before anybody hears of what the mouse did
+	@:noCompletion private function __updateButton(object:InteractiveObject, mouseOverTarget:InteractiveObject):Void
+	{
+		// One that has been taken off the stage goes on showing the same
+		if ((object is SimpleButton) && object.stage != null)
+		{
+			cast(object, SimpleButton).__updateState(object == mouseOverTarget, __mouseDownLeft);
+		}
 	}
 
 	// Flash looks after each frame at what is under the mouse, as it may be something else without the mouse having moved

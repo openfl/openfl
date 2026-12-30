@@ -33,6 +33,7 @@ import lime.graphics.RenderContextType;
 @:access(openfl.display.Bitmap)
 @:access(openfl.display.BitmapData)
 @:access(openfl.display.DisplayObject)
+@:access(openfl.display.IBitmapDrawable)
 @:access(openfl.display.Stage)
 @:access(openfl.display.Graphics)
 @:access(openfl.display.Tilemap)
@@ -53,9 +54,14 @@ class DisplayObjectRenderer extends EventDispatcher
 	@:noCompletion private var __blendMode:BlendMode;
 	@:noCompletion private var __cleared:Bool;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __context:#if lime RenderContext #else Dynamic #end;
-	@:noCompletion private var __overrideBlendMode:BlendMode;
+	// Whether this draws an object that is blended as a whole, where nothing is behind the first of its parts
+	@:noCompletion private var __isGroup:Bool;
 	@:noCompletion private var __cacheBitmapScaledMatrix:Matrix;
 	@:noCompletion private var __cacheBitmapsAtDrawScale:Bool;
+	// The blend mode of the container that is drawn, where only one of the objects in it draws anything
+	@:noCompletion private var __containerBlendMode:BlendMode;
+	// What BitmapData.draw() was called with
+	@:noCompletion private var __drawnSource:IBitmapDrawable;
 	// Whether this draws the source of `draw()` into a BitmapData
 	@:noCompletion private var __inDraw:Bool;
 	@:noCompletion private var __pixelRatio:Float;
@@ -79,6 +85,7 @@ class DisplayObjectRenderer extends EventDispatcher
 		__tempColorTransform = new ColorTransform();
 		__worldAlpha = 1;
 		__blendMode = NORMAL;
+		__isGroup = false;
 	}
 
 	@:noCompletion private function __clear():Void {}
@@ -206,6 +213,37 @@ class DisplayObjectRenderer extends EventDispatcher
 	@:noCompletion private function __pushMaskRect(rect:Rectangle, transform:Matrix):Void {}
 
 	@:noCompletion private function __render(object:IBitmapDrawable):Void {}
+
+	// Draws an object with the class for its kind
+	@:noCompletion private function __renderDrawableObject(object:IBitmapDrawable):Void {}
+
+	// Draws an object whose blend mode takes more than one pass. Returns false if this one does not.
+	@:noCompletion private function __renderBlended(displayObject:DisplayObject):Bool
+	{
+		return false;
+	}
+
+	@:noCompletion private function __renderWithBlendMode(object:IBitmapDrawable):Void
+	{
+		if (DisplayObject.__hasBlendModes && object.__drawableType != BITMAP_DATA)
+		{
+			var displayObject:DisplayObject = cast object;
+			var blendMode = displayObject.__worldBlendMode;
+
+			if (blendMode != null && blendMode != NORMAL)
+			{
+				if (__renderBlended(displayObject)) return;
+
+				var containerBlendMode = __containerBlendMode;
+				__containerBlendMode = blendMode;
+				__renderDrawableObject(object);
+				__containerBlendMode = containerBlendMode;
+				return;
+			}
+		}
+
+		__renderDrawableObject(object);
+	}
 
 	@:noCompletion private function __renderEvent(displayObject:DisplayObject):Void
 	{
@@ -413,6 +451,137 @@ class DisplayObjectRenderer extends EventDispatcher
 		return __cacheBitmapScaledMatrix;
 	}
 
+	// Draws the object in its own colors from here on. Its color transform is undone for that, which a multiplier of 0 does
+	// not allow: the object and its children are updated without it then. Returns what __leaveOwnColors() needs.
+	@:noCompletion private function __enterOwnColors(displayObject:DisplayObject):ColorTransform
+	{
+		var worldColorTransform:ColorTransform = null;
+
+		if (!displayObject.__worldColorTransform.__isInvertible())
+		{
+			worldColorTransform = ColorTransform.__pool.get();
+			worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
+			displayObject.__worldColorTransform.__identity();
+			displayObject.__worldColorTransform.alphaMultiplier = worldColorTransform.alphaMultiplier;
+			BitmapData.__updateChildren(displayObject);
+		}
+
+		__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
+		__worldColorTransform.__invert();
+		return worldColorTransform;
+	}
+
+	@:noCompletion private function __leaveOwnColors(displayObject:DisplayObject, worldColorTransform:ColorTransform):Void
+	{
+		if (worldColorTransform == null) return;
+
+		displayObject.__worldColorTransform.__copyFrom(worldColorTransform);
+		ColorTransform.__pool.release(worldColorTransform);
+		BitmapData.__updateChildren(displayObject);
+	}
+
+	// Whether an object with a blend mode draws more than once at the same place, or may do so. It is drawn into a bitmap
+	// of its own then, which is blended as a whole.
+	@:noCompletion private function __isBlendedAsWhole(displayObject:DisplayObject):Bool
+	{
+		if (displayObject.cacheAsBitmap) return false;
+
+		var hasChildren = __hasChildren(displayObject);
+		if (!hasChildren && __type != OPENGL && displayObject.opaqueBackground == null) return false;
+
+		var isColored = __isColoredAsWhole(displayObject)
+			&& (Math.abs(__getAlpha(displayObject.__worldAlpha) - 1) > 0.0001
+				|| !__getColorTransform(displayObject.__worldColorTransform).__isDefault(true));
+
+		return __countDrawings(displayObject, 0, isColored) > 1;
+	}
+
+	// Whether this draws the window, and nothing is to be seen through it. Blend modes that change the alpha of what is
+	// behind an object have no effect there.
+	@:noCompletion private function __isOpaque():Bool
+	{
+		return __stage != null && __stage.__renderer == this && !__stage.__transparent;
+	}
+
+	// Whether the alpha and the color transform of an object with a blend mode change its finished bitmap, and not each fill.
+	// What BitmapData.draw() is given for the object itself changes each fill.
+	@:noCompletion private function __isColoredAsWhole(displayObject:DisplayObject):Bool
+	{
+		return !displayObject.cacheAsBitmap && displayObject != __drawnSource && __hasChildren(displayObject);
+	}
+
+	// Sets `area` to the pixels of the render target that the object may change, none of which are outside `area` as it is
+	@:noCompletion private function __getDrawnArea(displayObject:DisplayObject, area:Rectangle):Void
+	{
+		if (displayObject.__renderTransform3D != null || displayObject.__has3DDescendant()) return;
+
+		var bounds = Rectangle.__pool.get();
+		var matrix = Matrix.__pool.get();
+		matrix.copyFrom(displayObject.__renderTransform);
+		matrix.concat(__worldTransform);
+		displayObject.__getFilterBounds(bounds, matrix);
+
+		// Where it is drawn may be rounded to the next pixel, and its edges are smoothed
+		var x = Math.max(area.x, Math.ffloor(bounds.x) - 1);
+		var y = Math.max(area.y, Math.ffloor(bounds.y) - 1);
+		var right = Math.min(area.right, Math.fceil(bounds.right) + 1);
+		var bottom = Math.min(area.bottom, Math.fceil(bounds.bottom) + 1);
+		area.setTo(x, y, right - x, bottom - y);
+
+		Matrix.__pool.release(matrix);
+		Rectangle.__pool.release(bounds);
+	}
+
+	@:noCompletion private static function __hasChildren(displayObject:DisplayObject):Bool
+	{
+		return (displayObject.__children != null && displayObject.__children.length > 0) || displayObject.__drawableType == SIMPLE_BUTTON;
+	}
+
+	@:noCompletion private function __countDrawings(displayObject:DisplayObject, count:Int, isColored:Bool):Int
+	{
+		if (displayObject.cacheAsBitmap) return count + 1;
+		if (displayObject.opaqueBackground != null) count++;
+
+		var graphics = displayObject.__graphics;
+		if (graphics != null && graphics.__visible)
+		{
+			count++;
+			if ((isColored || (__type == OPENGL && Context3DGraphics.isDrawnInHardware(graphics))) && GraphicsTint.getLayers(graphics) > 1) count++;
+		}
+
+		switch (displayObject.__drawableType)
+		{
+			case BITMAP, TEXT_FIELD, TILEMAP, VIDEO:
+				count++;
+
+			case SIMPLE_BUTTON:
+				var state = (cast displayObject : SimpleButton).__currentState;
+				if (state != null) count = __countChildDrawings(state, count, isColored);
+
+			default:
+				if (displayObject.__children != null)
+				{
+					for (child in displayObject.__children)
+					{
+						if (count > 1) break;
+						count = __countChildDrawings(child, count, isColored);
+					}
+				}
+		}
+
+		return count;
+	}
+
+	@:noCompletion private function __countChildDrawings(child:DisplayObject, count:Int, isColored:Bool):Int
+	{
+		if (!child.__renderable || !child.__hasWorldAlpha()) return count;
+
+		// It blends with what is in the bitmap only
+		if (child.__worldBlendMode != null && child.__worldBlendMode != NORMAL) return 2;
+
+		return __countDrawings(child, count, isColored);
+	}
+
 	// To be called before a shape is drawn in software. Returns whether its picture has its alpha and its color
 	// transform then, so that it is drawn without them.
 	@:noCompletion private function __updateTint(shape:DisplayObject):Bool
@@ -535,7 +704,7 @@ class DisplayObjectRenderer extends EventDispatcher
 		// As in AIR 32, a child with a blendShader blends with all that is behind the cached object too, which
 		// is then drawn as if it were not cached
 		if (cacheAsBitmap
-			&& DisplayObject.__hasBlendShaders
+			&& DisplayObject.__hasBlendModes
 			&& displayObject.__filters == null
 			&& renderer.__type == OPENGL
 			&& displayObject.__hasBlendShaderDescendant())
@@ -935,25 +1104,12 @@ class DisplayObjectRenderer extends EventDispatcher
 				var isInOwnColors = hasFilters
 					|| (displayObject.__cacheBitmapRenderer.__type != OPENGL && !GraphicsTint.isSupported(displayObject));
 
-				// The color transform is undone for its own colors, which a multiplier of 0 does not allow: the object and its
-				// children are updated without it then
 				var worldColorTransform:ColorTransform = null;
-
-				if (isInOwnColors && !displayObject.__worldColorTransform.__isInvertible())
-				{
-					worldColorTransform = ColorTransform.__pool.get();
-					worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
-					displayObject.__worldColorTransform.__identity();
-					displayObject.__worldColorTransform.alphaMultiplier = worldColorTransform.alphaMultiplier;
-				}
+				if (isInOwnColors) worldColorTransform = displayObject.__cacheBitmapRenderer.__enterOwnColors(displayObject);
 
 				if (in3D)
 				{
 					BitmapData.__updateTransformsInOwnSpace(displayObject);
-				}
-				else if (worldColorTransform != null)
-				{
-					BitmapData.__updateChildren(displayObject);
 				}
 
 				displayObject.__cacheBitmapRenderer.__worldTransform.copyFrom(displayObject.__renderTransform);
@@ -972,12 +1128,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				displayObject.__cacheBitmapRenderer.__pixelRatio = pixelRatio;
 
-				if (isInOwnColors)
-				{
-					displayObject.__cacheBitmapRenderer.__worldColorTransform.__copyFrom(displayObject.__worldColorTransform);
-					displayObject.__cacheBitmapRenderer.__worldColorTransform.__invert();
-				}
-				else
+				if (!isInOwnColors)
 				{
 					// also without what this renderer leaves out
 					if (renderer.__worldColorTransform != null)
@@ -994,6 +1145,10 @@ class DisplayObjectRenderer extends EventDispatcher
 				}
 
 				displayObject.__isCacheBitmapRender = true;
+
+				// The bitmap is blended with what is behind it, and nothing is behind the object in it
+				var worldBlendMode = displayObject.__worldBlendMode;
+				displayObject.__worldBlendMode = NORMAL;
 
 				if (displayObject.__cacheBitmapRenderer.__type == OPENGL)
 				{
@@ -1293,23 +1448,14 @@ class DisplayObjectRenderer extends EventDispatcher
 				}
 
 				displayObject.__isCacheBitmapRender = false;
-
-				if (worldColorTransform != null)
-				{
-					displayObject.__worldColorTransform.__copyFrom(worldColorTransform);
-				}
+				displayObject.__worldBlendMode = worldBlendMode;
+				if (isInOwnColors) __leaveOwnColors(displayObject, worldColorTransform);
 
 				if (in3D)
 				{
 					// Back to the transforms it is drawn with
 					displayObject.__update(false, true);
 				}
-				else if (worldColorTransform != null)
-				{
-					BitmapData.__updateChildren(displayObject);
-				}
-
-				if (worldColorTransform != null) ColorTransform.__pool.release(worldColorTransform);
 			}
 
 			if (hasFilters && displayObject.__cacheBitmapRenderer != null && displayObject.__cacheBitmapRenderer.__type == OPENGL)
