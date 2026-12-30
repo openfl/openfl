@@ -561,15 +561,17 @@ private class DisplacementMapShader extends BitmapFilterShader
 		vec4 getColor(vec2 pixel)
 		{
 			vec2 size = uArea.zw - uArea.xy;
+			bool isOutside = pixel.x < 0.0 || pixel.y < 0.0 || pixel.x >= size.x || pixel.y >= size.y;
 
-			if (pixel.x < 0.0 || pixel.y < 0.0 || pixel.x >= size.x || pixel.y >= size.y)
+			if (isOutside)
 			{
-				if (uMode > 2.5) return uColor;
 				if (uMode > 0.5) pixel = clamp(pixel, vec2(0.0), size - 1.0);
 				else pixel = mod(pixel, size);
 			}
 
-			return texture2D(openfl_Texture, (uArea.xy + pixel + 0.5) / openfl_TextureSize);
+			// no return before this one: macOS without a graphics card went on after it for some of the pixels
+			vec4 color = texture2D(openfl_Texture, (uArea.xy + pixel + 0.5) / openfl_TextureSize);
+			return isOutside && uMode > 2.5 ? uColor : color;
 		}")
 	@:glFragmentSource("#pragma header
 
@@ -583,7 +585,7 @@ private class DisplacementMapShader extends BitmapFilterShader
 			if (mapPlace.x > 0.0 && mapPlace.y > 0.0 && mapPlace.x < 1.0 && mapPlace.y < 1.0)
 			{
 				vec4 color = texture2D(mapTexture, mapPlace);
-				if (color.a > 0.0) color.rgb /= color.a;
+				if (color.a > 0.002) color.rgb /= color.a;
 				if (uComponentX != vec4(0.0)) move.x = (dot(color, uComponentX) - 128.0 / 255.0) * uScale.x;
 				if (uComponentY != vec4(0.0)) move.y = (dot(color, uComponentY) - 128.0 / 255.0) * uScale.y;
 			}
