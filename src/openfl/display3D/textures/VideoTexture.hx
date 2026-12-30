@@ -114,13 +114,14 @@ import openfl.net.NetStream;
 			__attachPicture(__netStream.__picture);
 
 			#if (js && html5)
-			if (__netStream.__video == null) return;
+			// A picture that is there already was told of, and who heard it may have attached something else
+			if (__netStream != netStream || __netStream.__video == null) return;
 
 			if (__netStream.__video.readyState >= 2)
 			{
 				Timer.delay(function()
 				{
-					__textureReady();
+					if (__netStream == netStream && __netStream.__video != null) __textureReady();
 				}, 0);
 			}
 			else
@@ -140,7 +141,11 @@ import openfl.net.NetStream;
 	@:noCompletion private function __attachPicture(picture:VideoPicture):Void
 	{
 		__picture = picture;
-		__onChange = __onPicture;
+		__onChange = function()
+		{
+			// Whoever hears of a picture first may have attached something else to this texture
+			if (__picture == picture) __onPicture();
+		};
 		__picture.onChange.push(__onChange);
 		if (__picture.version > 0) __onPicture();
 	}

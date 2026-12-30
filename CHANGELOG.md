@@ -195,6 +195,16 @@ Changelog
 - Fixed `setChildIndex()` on `DisplayObjectContainer` not drawing the new order until something else changes.
 - Fixed the default of `bubbles` in the constructors of `KeyboardEvent` and `FocusEvent`, which is `true` in Flash, and of `IOErrorEvent` and `GameInputEvent`, where it is `false`.
 - Fixed uncaught error in the browser when a `NetStream` is paused or closed before the video starts.
+- Fixed `seek()` on `NetStream` to the end of a file on native targets, which played it from its start again, or threw an error when a listener closed the stream. The `duration` from `onMetaData` is always accepted.
+- Fixed error when a listener for `Event.TEXTURE_READY` detaches another `VideoTexture` that shows the same `NetStream` or `Camera`.
+- Fixed `appendBytes()` on `NetStream` throwing an error in each frame, or freezing the application, when the configuration of the video is broken or a temporary file cannot be written.
+- Fixed a few bytes of `AMF0` data using gigabytes of memory in `readObject()` on `ByteArray` and in `appendBytes()` on `NetStream`. Values that are nested more than 1500 times throw a `StackOverflowError`, instead of ending the application.
+- Fixed sound and pictures from `appendBytes()` on `NetStream` running apart when they do not begin together or the sound has a gap, and the last part playing forever, or without sound, after the settings of either change.
+- Fixed `appendBytes()` on `NetStream` playing the same part again and again when the times in the bytes go back, as in a file that was joined from several. The rest plays after what is before.
+- Fixed `appendBytes()` on `NetStream` reporting `NetStream.Play.Failed` for good when the first bytes hold no key frame, or only sound that cannot be played.
+- Fixed the last picture going away, and `NetStream.Buffer.Full` being reported too early, after `seek()` on a `NetStream` with `appendBytes()` on HTML5 target.
+- Fixed `seek()` and `appendBytesAction()` on `NetStream` being undone when `onSeekPoint` calls them. Calls of `appendBytes()` from there are ignored, as in Flash.
+- Fixed `appendBytes()` on `NetStream` writing its files to `/tmp` on Linux, where other users can read them, and on Android, where there may be no such folder. Files of an application that crashed are deleted a day later.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.
