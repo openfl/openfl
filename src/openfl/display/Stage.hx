@@ -1901,6 +1901,53 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		return result;
 	}
 
+	/**
+		With a `tabIndex` on any object only those that have one take part, in the order of
+		it. Without, all do, in the order of their places.
+	**/
+	@:noCompletion private function __getTabOrder():Array<InteractiveObject>
+	{
+		var stack = new Array<InteractiveObject>();
+		__tabTest(stack);
+
+		var indexed = [for (object in stack) if (object.tabIndex > -1) object];
+
+		if (indexed.length > 0)
+		{
+			ArraySort.sort(indexed, function(a, b) return a.tabIndex - b.tabIndex);
+			return indexed;
+		}
+
+		if (stack.length < 2) return stack;
+
+		var places = [for (object in stack) {object: object, place: __getTabPlace(object)}];
+		ArraySort.sort(places, function(a, b) return a.place < b.place ? -1 : (a.place > b.place ? 1 : 0));
+		return [for (entry in places) entry.object];
+	}
+
+	/**
+		A row counts as six columns, as in Flash. What draws nothing has no place, and comes last.
+	**/
+	@:noCompletion private function __getTabPlace(object:InteractiveObject):Float
+	{
+		var bounds = object.getBounds(this);
+		return bounds.width == 0 && bounds.height == 0 ? Math.POSITIVE_INFINITY : bounds.x + 6 * bounds.y;
+	}
+
+	/**
+		Where to go from an object that takes no part itself. The result is outside of the order
+		when nothing follows.
+	**/
+	@:noCompletion private function __getTabIndexNear(object:InteractiveObject, order:Array<InteractiveObject>, backwards:Bool):Int
+	{
+		if (order[0].tabIndex > -1) return backwards ? order.length - 1 : 0;
+
+		var place = __getTabPlace(object);
+		var index = 0;
+		while (index < order.length && (backwards ? __getTabPlace(order[index]) < place : __getTabPlace(order[index]) <= place)) index++;
+		return backwards ? index - 1 : index;
+	}
+
 	@:noCompletion private override function __getInteractive(stack:Array<DisplayObject>):Bool
 	{
 		if (stack != null)
@@ -2067,84 +2114,17 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 				if (type == KeyboardEvent.KEY_DOWN && keyCode == Keyboard.TAB)
 				{
-					var tabStack = new Array<InteractiveObject>();
-
-					__tabTest(tabStack);
-
+					var tabStack = __getTabOrder();
 					var nextIndex = -1;
 					var nextObject:InteractiveObject = null;
 					var nextOffset = modifier.shiftKey ? -1 : 1;
 
 					if (tabStack.length > 1)
 					{
-						ArraySort.sort(tabStack, function(a, b)
-						{
-							return a.tabIndex - b.tabIndex;
-						});
-
-						if (tabStack[tabStack.length - 1].tabIndex != -1)
-						{
-							// if some tabIndices aren't equal to -1, remove all
-							// of the ones that are
-							var i = 0;
-							while (i < tabStack.length)
-							{
-								if (tabStack[i].tabIndex > -1)
-								{
-									if (i > 0) tabStack.splice(0, i);
-									break;
-								}
-
-								i++;
-							}
-						}
-
 						if (focus != null)
 						{
-							var current = focus;
-							var index = tabStack.indexOf(current);
-							while (index == -1 && current != null)
-							{
-								// if the current focus is not in the tab stack,
-								// try to find the nearest object in the display
-								// list that is in the stack
-								var currentParent = current.parent;
-								if (currentParent != null && currentParent.tabChildren)
-								{
-									var currentIndex = currentParent.__children.indexOf(current);
-									if (currentIndex == -1)
-									{
-										current = currentParent;
-										continue;
-									}
-									var i = currentIndex + nextOffset;
-									while (modifier.shiftKey ? (i >= 0) : (i < currentParent.__children.length))
-									{
-										var sibling = currentParent.__children[i];
-										if ((sibling is InteractiveObject))
-										{
-											var interactiveSibling = cast(sibling, InteractiveObject);
-											index = tabStack.indexOf(interactiveSibling);
-											if (index != -1)
-											{
-												nextOffset = 0;
-												break;
-											}
-										}
-										i += nextOffset;
-									}
-								}
-								else if (modifier.shiftKey)
-								{
-									index = tabStack.indexOf(currentParent);
-									if (index != -1) nextOffset = 0;
-								}
-								current = currentParent;
-							}
-
-							if (index < 0) nextIndex = 0;
-							else
-								nextIndex = index + nextOffset;
+							var index = tabStack.indexOf(focus);
+							nextIndex = index > -1 ? index + nextOffset : __getTabIndexNear(focus, tabStack, modifier.shiftKey);
 						}
 						else
 						{

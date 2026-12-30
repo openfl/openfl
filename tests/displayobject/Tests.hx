@@ -36,6 +36,7 @@ class Tests
 		runner.addCase(new ShapeTest());
 		runner.addCase(new SimpleButtonStateTest());
 		runner.addCase(new SpriteTest());
+		runner.addCase(new TabOrderTest());
 		Report.create(runner);
 		runner.run();
 	}
