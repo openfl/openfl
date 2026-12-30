@@ -751,6 +751,60 @@ class CameraTest extends Test
 		texture.dispose();
 		Assert.equals(0, @:privateAccess camera.__users);
 	}
+
+	@:access(openfl.display3D.textures.VideoTexture)
+	public function test_videoTexturesOfOnePicture()
+	{
+		var log = [];
+		function createTexture(name:String):VideoTexture
+		{
+			var texture:VideoTexture = Type.createEmptyInstance(VideoTexture);
+			texture.__pictureVersion = 0;
+			texture.addEventListener(Event.TEXTURE_READY, function(_) log.push(name + " " + texture.videoWidth + "x" + texture.videoHeight));
+			return texture;
+		}
+
+		var connection = new NetConnection();
+		connection.connect(null);
+		var stream = new NetStream(connection);
+		var other = new NetStream(connection);
+		var first = createTexture("first");
+		var second = createTexture("second");
+
+		// The listener of one takes the other away
+		first.attachNetStream(stream);
+		second.attachNetStream(stream);
+		function detach(_):Void
+			second.attachNetStream(null);
+		first.addEventListener(Event.TEXTURE_READY, detach);
+		@:privateAccess stream.__picture.setFrame(makeFrame(4, 3, 0, colors));
+		Assert.equals("first 4x3", log.join(", "));
+		first.removeEventListener(Event.TEXTURE_READY, detach);
+
+		// Or gives it another stream, which has no picture yet
+		second.attachNetStream(stream);
+		function change(_):Void
+			second.attachNetStream(other);
+		first.addEventListener(Event.TEXTURE_READY, change);
+		log = [];
+		@:privateAccess stream.__picture.setFrame(makeFrame(2, 1, 0, colors));
+		Assert.equals("first 2x1", log.join(", "));
+		first.removeEventListener(Event.TEXTURE_READY, change);
+		@:privateAccess other.__picture.setFrame(makeFrame(6, 5, 0, colors));
+		Assert.equals("first 2x1, second 6x5", log.join(", "));
+
+		// A texture that takes itself away when it hears of the picture that is there already
+		log = [];
+		var third = createTexture("third");
+		third.addEventListener(Event.TEXTURE_READY, function(_) third.attachNetStream(null));
+		third.attachNetStream(stream);
+		Assert.equals("third 2x1", log.join(", "));
+		@:privateAccess stream.__picture.setFrame(makeFrame(4, 3, 0, colors));
+		Assert.equals("third 2x1, first 4x3", log.join(", "));
+
+		first.attachNetStream(null);
+		second.attachNetStream(null);
+	}
 	#end
 
 	public function test_stageVideo()

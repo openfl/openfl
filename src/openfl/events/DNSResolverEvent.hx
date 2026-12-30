@@ -51,6 +51,11 @@ class DNSResolverEvent extends Event
 	{
 		return new DNSResolverEvent(type, bubbles, cancelable, host, resourceRecords);
 	}
+
+	public override function toString():String
+	{
+		return __formatToString("DNSResolverEvent", ["type", "bubbles", "cancelable", "host", "resourceRecords"]);
+	}
 }
 #else
 #if air

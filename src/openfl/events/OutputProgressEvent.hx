@@ -46,7 +46,7 @@ class OutputProgressEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("OutputProgressEvent", ["type", "bubbles", "cancelable", "bytesPending", "bytesTotal"]);
+		return __formatToString("OutputProgressEvent", ["type", "bubbles", "cancelable", "eventPhase", "bytesPending", "bytesTotal"]);
 	}
 
 	@:noCompletion private override function __init():Void
