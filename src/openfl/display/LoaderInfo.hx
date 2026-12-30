@@ -8,6 +8,7 @@ import openfl.errors.SecurityError;
 import openfl.events.EventDispatcher;
 import openfl.events.Event;
 import openfl.events.ProgressEvent;
+import openfl.events.UncaughtErrorEvent;
 import openfl.events.UncaughtErrorEvents;
 import openfl.net.URLLoader;
 import openfl.system.ApplicationDomain;
@@ -117,6 +118,7 @@ import js.Browser;
 @:noDebug
 #end
 @:access(openfl.events.Event)
+@:access(openfl.events.EventDispatcher)
 @:access(openfl.display.DisplayObject)
 class LoaderInfo extends EventDispatcher
 {
@@ -535,6 +537,18 @@ class LoaderInfo extends EventDispatcher
 		}
 
 		return Lib.current.__loaderInfo;
+	}
+
+	// An uncaught error comes from the LoaderInfo, where an event that a program dispatches to uncaughtErrorEvents comes from
+	// that object. Gives true if a listener prevented the default.
+	@SuppressWarnings("checkstyle:Dynamic")
+	@:noCompletion private function __dispatchUncaughtError(error:Dynamic):Bool
+	{
+		var event = new UncaughtErrorEvent(UncaughtErrorEvent.UNCAUGHT_ERROR, true, true, error);
+		uncaughtErrorEvents.__targetDispatcher = this;
+		uncaughtErrorEvents.dispatchEvent(event);
+		uncaughtErrorEvents.__targetDispatcher = null;
+		return event.isDefaultPrevented();
 	}
 
 	@:noCompletion private function __complete():Void

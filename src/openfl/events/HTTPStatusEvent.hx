@@ -133,6 +133,8 @@ class HTTPStatusEvent extends Event
 	public override function clone():HTTPStatusEvent
 	{
 		var event = new HTTPStatusEvent(type, bubbles, cancelable, status, redirected);
+		event.responseHeaders = responseHeaders;
+		event.responseURL = responseURL;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;
@@ -141,7 +143,7 @@ class HTTPStatusEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("HTTPStatusEvent", ["type", "bubbles", "cancelable", "status", "redirected"]);
+		return __formatToString("HTTPStatusEvent", ["type", "bubbles", "cancelable", "eventPhase", "status", "redirected", "responseURL"]);
 	}
 
 	@:noCompletion private override function __init():Void

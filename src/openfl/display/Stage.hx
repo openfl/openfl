@@ -34,7 +34,6 @@ import openfl.events.StageVideoAvailabilityEvent;
 import openfl.events.TextEvent;
 import openfl.events.TouchEvent;
 import openfl.events.TransformGestureEvent;
-import openfl.events.UncaughtErrorEvent;
 import openfl.events.UncaughtErrorEvents;
 import openfl.events.VsyncStateChangeAvailabilityEvent;
 import openfl.geom.Matrix;
@@ -963,6 +962,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	**/
 	public var wmodeGPU(get, never):Bool;
 
+	@:noCompletion private var __broadcastReceivers:Array<DisplayObject>;
 	@:noCompletion private var __cacheFocus:InteractiveObject;
 	@:noCompletion private var __clearBeforeRender:Bool;
 	@:noCompletion private var __color:Int;
@@ -987,7 +987,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@:noCompletion private var __fullscreen:Bool;
 	@:noCompletion private var __fullScreenSourceRect:Rectangle;
 	@:noCompletion private var __invalidated:Bool;
+	@:noCompletion private var __lastClickCount:Int;
 	@:noCompletion private var __lastClickTime:Int;
+	@:noCompletion private var __lastClickX:Float;
+	@:noCompletion private var __lastClickY:Float;
+	@:noCompletion private var __mouseDownByTouch:Bool;
 	@:noCompletion private var __lastClickTarget:InteractiveObject;
 	@:noCompletion private var __logicalWidth:Int;
 	@:noCompletion private var __logicalHeight:Int;
@@ -1136,7 +1140,11 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		__mouseY = 0;
 		__untransformedMouseX = 0;
 		__untransformedMouseY = 0;
+		__lastClickCount = 0;
 		__lastClickTime = 0;
+		__lastClickX = 0;
+		__lastClickY = 0;
+		__mouseDownByTouch = false;
 		__logicalWidth = 0;
 		__logicalHeight = 0;
 		__displayMatrix = new Matrix();
@@ -1470,12 +1478,27 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 	@:noCompletion private function __broadcastEvent(event:Event):Void
 	{
-		if (DisplayObject.__broadcastEvents.exists(event.type))
+		var dispatchers = DisplayObject.__broadcastEvents.get(event.type);
+
+		if (dispatchers != null && dispatchers.length > 0)
 		{
-			var dispatchers = DisplayObject.__broadcastEvents.get(event.type);
+			// Objects may stop or start listening meanwhile. The event goes to those that listen now, and still do when
+			// it is their turn. The array is used again the next time, unless an error in a listener left it here.
+			var receivers = __broadcastReceivers != null ? __broadcastReceivers : [];
+			__broadcastReceivers = null;
 
 			for (dispatcher in dispatchers)
 			{
+				receivers.push(dispatcher);
+			}
+
+			for (dispatcher in receivers)
+			{
+				// Each gets it as an event of its own
+				event.target = null;
+				event.__isCanceled = false;
+				event.__isCanceledNow = false;
+
 				// An object on no stage gets the event once, from the first stage
 				if (dispatcher.stage == this || (dispatcher.stage == null && __broadcastsOffStage()))
 				{
@@ -1496,6 +1519,13 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 					}
 				}
 			}
+
+			#if haxe4
+			receivers.resize(0);
+			#else
+			receivers.splice(0, receivers.length);
+			#end
+			__broadcastReceivers = receivers;
 		}
 	}
 
@@ -1814,6 +1844,53 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		return stack.length > 0 ? stack[0] : null;
 	}
 
+	/**
+		With a `tabIndex` on any object only those that have one take part, in the order of
+		it. Without, all do, in the order of their places.
+	**/
+	@:noCompletion private function __getTabOrder():Array<InteractiveObject>
+	{
+		var stack = new Array<InteractiveObject>();
+		__tabTest(stack);
+
+		var indexed = [for (object in stack) if (object.tabIndex > -1) object];
+
+		if (indexed.length > 0)
+		{
+			ArraySort.sort(indexed, function(a, b) return a.tabIndex - b.tabIndex);
+			return indexed;
+		}
+
+		if (stack.length < 2) return stack;
+
+		var places = [for (object in stack) {object: object, place: __getTabPlace(object)}];
+		ArraySort.sort(places, function(a, b) return a.place < b.place ? -1 : (a.place > b.place ? 1 : 0));
+		return [for (entry in places) entry.object];
+	}
+
+	/**
+		A row counts as six columns, as in Flash. What draws nothing has no place, and comes last.
+	**/
+	@:noCompletion private function __getTabPlace(object:InteractiveObject):Float
+	{
+		var bounds = object.getBounds(this);
+		return bounds.width == 0 && bounds.height == 0 ? Math.POSITIVE_INFINITY : bounds.x + 6 * bounds.y;
+	}
+
+	/**
+		Where to go from an object that takes no part itself. The result is outside of the order
+		when nothing follows.
+	**/
+	@:noCompletion private function __getTabIndexNear(object:InteractiveObject, order:Array<InteractiveObject>, backwards:Bool):Int
+	{
+		if (order[0].tabIndex > -1) return backwards ? order.length - 1 : 0;
+
+		var place = __getTabPlace(object);
+		var index = 0;
+		while (index < order.length && (backwards ? __getTabPlace(order[index]) < place : __getTabPlace(order[index]) <= place)) index++;
+		return backwards ? index - 1 : index;
+	}
+
 	@:noCompletion private override function __getInteractive(stack:Array<DisplayObject>):Bool
 	{
 		if (stack != null)
@@ -1837,11 +1914,7 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 	@SuppressWarnings("checkstyle:Dynamic")
 	@:noCompletion private function __handleError(e:Dynamic):Void
 	{
-		var event = new UncaughtErrorEvent(UncaughtErrorEvent.UNCAUGHT_ERROR, true, true, e);
-
-		Lib.current.__loaderInfo.uncaughtErrorEvents.dispatchEvent(event);
-
-		if (!event.__preventDefault)
+		if (!Lib.current.__loaderInfo.__dispatchUncaughtError(e))
 		{
 			Log.println(CallStack.toString(CallStack.exceptionStack()));
 			Log.println(Std.string(e));
@@ -1882,6 +1955,59 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		}
 	}
 
+	@:noCompletion private function __isClickedByEnter(object:InteractiveObject):Bool
+	{
+		if (object == null || !object.mouseEnabled || !object.visible) return false;
+
+		if ((object is SimpleButton))
+		{
+			return object.focusRect == null ? stageFocusRect : object.focusRect;
+		}
+
+		// With a focusRect of its own a Sprite is clicked, even when that is false
+		return (object is Sprite) && cast(object, Sprite).buttonMode && (object.focusRect != null || stageFocusRect);
+	}
+
+	@:noCompletion private function __dispatchKeyClick(object:InteractiveObject):Void
+	{
+		var stack = new Array<DisplayObject>();
+		object.__getInteractive(stack);
+		stack.reverse();
+
+		var localPoint = Point.__pool.get();
+		var targetPoint = Point.__pool.get();
+		targetPoint.x = __mouseX;
+		targetPoint.y = __mouseY;
+
+		#if openfl_pool_events
+		var event = MouseEvent.__pool.get();
+		event.type = MouseEvent.CLICK;
+		event.stageX = __mouseX;
+		event.stageY = __mouseY;
+		var local = object.__globalToLocal(targetPoint, localPoint);
+		event.localX = local.x;
+		event.localY = local.y;
+		event.target = object;
+		event.clickCount = 0;
+		#else
+		var event = MouseEvent.__create(MouseEvent.CLICK, 0, 0, __mouseX, __mouseY, object.__globalToLocal(targetPoint, localPoint), object);
+		#end
+
+		__dispatchStack(event, stack);
+
+		if (event.__updateAfterEventFlag)
+		{
+			__renderAfterEvent();
+		}
+
+		#if openfl_pool_events
+		MouseEvent.__pool.release(event);
+		#end
+
+		Point.__pool.release(targetPoint);
+		Point.__pool.release(localPoint);
+	}
+
 	#if lime
 	@:noCompletion private function __onKey(type:String, keyCode:KeyCode, modifier:KeyModifier):Void
 	{
@@ -1892,6 +2018,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		MouseEvent.__controlKey = modifier.ctrlKey;
 		MouseEvent.__ctrlKey = __macKeyboard ? (modifier.ctrlKey || modifier.metaKey) : modifier.ctrlKey;
 		MouseEvent.__shiftKey = modifier.shiftKey;
+		Keyboard.capsLock = modifier.capsLock;
+		Keyboard.numLock = modifier.numLock;
 
 		var stack = new Array<DisplayObject>();
 
@@ -1910,42 +2038,12 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 			var keyCode = Keyboard.__convertKeyCode(keyCode);
 			var charCode = Keyboard.__getCharCode(keyCode, modifier.shiftKey, modifier.capsLock);
 
-			if (type == KeyboardEvent.KEY_UP && (keyCode == Keyboard.SPACE || keyCode == Keyboard.ENTER) && (__focus is Sprite))
+			if (type == KeyboardEvent.KEY_UP && keyCode == Keyboard.SPACE && (__focus is Sprite))
 			{
 				var sprite = cast(__focus, Sprite);
 				if (sprite.buttonMode && sprite.focusRect == true)
 				{
-					var localPoint = Point.__pool.get();
-					var targetPoint = Point.__pool.get();
-					targetPoint.x = __mouseX;
-					targetPoint.y = __mouseY;
-
-					#if openfl_pool_events
-					var clickEvent = MouseEvent.__pool.get();
-					clickEvent.type = MouseEvent.CLICK;
-					clickEvent.stageX = __mouseX;
-					clickEvent.stageY = __mouseY;
-					var local = sprite.__globalToLocal(targetPoint, localPoint);
-					clickEvent.localX = local.x;
-					clickEvent.localY = local.y;
-					clickEvent.target = sprite;
-					#else
-					var clickEvent = MouseEvent.__create(MouseEvent.CLICK, 0, 0, __mouseX, __mouseY, sprite.__globalToLocal(targetPoint, localPoint), sprite);
-					#end
-
-					__dispatchStack(clickEvent, stack);
-
-					if (clickEvent.__updateAfterEventFlag)
-					{
-						__renderAfterEvent();
-					}
-
-					#if openfl_pool_events
-					MouseEvent.__pool.release(clickEvent);
-					#end
-
-					Point.__pool.release(targetPoint);
-					Point.__pool.release(localPoint);
+					__dispatchKeyClick(sprite);
 				}
 			}
 
@@ -1976,86 +2074,27 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 					cast(__focus, TextField).__onStageKeyDown(keyCode, modifier);
 				}
 
+				if (type == KeyboardEvent.KEY_DOWN
+					&& (keyCode == Keyboard.ENTER || keyCode == Keyboard.NUMPAD_ENTER)
+					&& !event.__isCanceledNow
+					&& __isClickedByEnter(__focus))
+				{
+					__dispatchKeyClick(__focus);
+				}
+
 				if (type == KeyboardEvent.KEY_DOWN && keyCode == Keyboard.TAB)
 				{
-					var tabStack = new Array<InteractiveObject>();
-
-					__tabTest(tabStack);
-
+					var tabStack = __getTabOrder();
 					var nextIndex = -1;
 					var nextObject:InteractiveObject = null;
 					var nextOffset = modifier.shiftKey ? -1 : 1;
 
 					if (tabStack.length > 1)
 					{
-						ArraySort.sort(tabStack, function(a, b)
-						{
-							return a.tabIndex - b.tabIndex;
-						});
-
-						if (tabStack[tabStack.length - 1].tabIndex != -1)
-						{
-							// if some tabIndices aren't equal to -1, remove all
-							// of the ones that are
-							var i = 0;
-							while (i < tabStack.length)
-							{
-								if (tabStack[i].tabIndex > -1)
-								{
-									if (i > 0) tabStack.splice(0, i);
-									break;
-								}
-
-								i++;
-							}
-						}
-
 						if (focus != null)
 						{
-							var current = focus;
-							var index = tabStack.indexOf(current);
-							while (index == -1 && current != null)
-							{
-								// if the current focus is not in the tab stack,
-								// try to find the nearest object in the display
-								// list that is in the stack
-								var currentParent = current.parent;
-								if (currentParent != null && currentParent.tabChildren)
-								{
-									var currentIndex = currentParent.__children.indexOf(current);
-									if (currentIndex == -1)
-									{
-										current = currentParent;
-										continue;
-									}
-									var i = currentIndex + nextOffset;
-									while (modifier.shiftKey ? (i >= 0) : (i < currentParent.__children.length))
-									{
-										var sibling = currentParent.__children[i];
-										if ((sibling is InteractiveObject))
-										{
-											var interactiveSibling = cast(sibling, InteractiveObject);
-											index = tabStack.indexOf(interactiveSibling);
-											if (index != -1)
-											{
-												nextOffset = 0;
-												break;
-											}
-										}
-										i += nextOffset;
-									}
-								}
-								else if (modifier.shiftKey)
-								{
-									index = tabStack.indexOf(currentParent);
-									if (index != -1) nextOffset = 0;
-								}
-								current = currentParent;
-							}
-
-							if (index < 0) nextIndex = 0;
-							else
-								nextIndex = index + nextOffset;
+							var index = tabStack.indexOf(focus);
+							nextIndex = index > -1 ? index + nextOffset : __getTabIndexNear(focus, tabStack, modifier.shiftKey);
 						}
 						else
 						{
@@ -3345,6 +3384,41 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 		return __hitTest(point.x, point.y, true, stack, true, this) && stack.length > 0 ? stack : [this];
 	}
 
+	@:noCompletion private function __isDoubleClick(target:InteractiveObject, x:Float, y:Float):Bool
+	{
+		if (!target.doubleClickEnabled)
+		{
+			// if the current target can't be double-clicked, clear the
+			// old value so that it doesn't become a memory leak
+			__lastClickTarget = null;
+			__lastClickTime = 0;
+			return false;
+		}
+
+		var currentTime = Lib.getTimer();
+		// A finger never comes down on the same pixel again, but a mouse that rests does
+		var byTouch = __mouseDownByTouch #if lime || __primaryTouch != null #end;
+		var distance = window != null ? Math.max(window.scale, 1) : 1;
+		var isNear = byTouch || (Math.abs(x - __lastClickX) <= distance && Math.abs(y - __lastClickY) <= distance);
+
+		if (target == __lastClickTarget && isNear && currentTime - __lastClickTime < 500)
+		{
+			__lastClickCount++;
+		}
+		else
+		{
+			__lastClickCount = 1;
+		}
+
+		__lastClickTarget = target;
+		__lastClickTime = currentTime;
+		__lastClickX = x;
+		__lastClickY = y;
+
+		// Those that follow the second one as fast are clicks again
+		return __lastClickCount == 2;
+	}
+
 	@:noCompletion private function __onMouse(type:String, x:Float, y:Float, button:Int):Void
 	{
 		if (button > 2) return;
@@ -3413,6 +3487,9 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 					__mouseDownLeft = target;
 					__updateButton(target, target);
+					#if lime
+					__mouseDownByTouch = __primaryTouch != null;
+					#end
 					if (__lastClickTarget != target)
 					{
 						// the target has changed since the previous click
@@ -3445,7 +3522,10 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 						if (pressed != target) releasedOutside = pressed;
 
 						// Only what tracks the mouse as a menu does is clicked by a press that began elsewhere
-						if (pressed == target || __tracksAsMenu(target)) clickType = MouseEvent.CLICK;
+						if (pressed == target || __tracksAsMenu(target))
+						{
+							clickType = __isDoubleClick(target, x, y) ? MouseEvent.DOUBLE_CLICK : MouseEvent.CLICK;
+						}
 					}
 					supportsClickCount = true;
 
@@ -3565,55 +3645,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 			if (type == MouseEvent.MOUSE_UP)
 			{
-				if (target.doubleClickEnabled)
-				{
-					var currentTime = Lib.getTimer();
-					if (currentTime - __lastClickTime < 500 && target == __lastClickTarget)
-					{
-						#if openfl_pool_events
-						event = MouseEvent.__pool.get();
-						event.type = MouseEvent.DOUBLE_CLICK;
-						event.stageX = __mouseX;
-						event.stageY = __mouseY;
-						var local = target.__globalToLocal(targetPoint, localPoint);
-						event.localX = local.x;
-						event.localY = local.y;
-						event.target = target;
-						event.clickCount = 0;
-						#else
-						event = MouseEvent.__create(MouseEvent.DOUBLE_CLICK, button, 0, __mouseX, __mouseY, target.__globalToLocal(targetPoint, localPoint),
-							target);
-						#end
-
-						__dispatchStack(event, stack);
-
-						if (event.__updateAfterEventFlag)
-						{
-							__renderAfterEvent();
-						}
-
-						#if openfl_pool_events
-						MouseEvent.__pool.release(event);
-						#end
-
-						__lastClickTime = 0;
-						__lastClickTarget = null;
-					}
-					else
-					{
-						// it's been too long since the previous click,
-						// or the target has changed since the previous click
-						__lastClickTarget = target;
-						__lastClickTime = currentTime;
-					}
-				}
-				else
-				{
-					// if the current target can't be double-clicked, clear the
-					// old value so that it doesn't become a memory leak
-					__lastClickTarget = null;
-					__lastClickTime = 0;
-				}
+				// The time that the listeners took doesn't count
+				__lastClickTime = Lib.getTimer();
 			}
 		}
 
@@ -3785,9 +3818,6 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 	@:noCompletion private function __onMouseWheel(deltaX:Float, deltaY:Float, deltaMode:MouseWheelMode):Void
 	{
-		var x = __mouseX;
-		var y = __mouseY;
-
 		var stack:Array<DisplayObject> = [];
 		var target:InteractiveObject = null;
 
@@ -3803,8 +3833,8 @@ class Stage extends DisplayObjectContainer #if lime implements IModule #end
 
 		if (target == null) target = this;
 		var targetPoint = Point.__pool.get();
-		targetPoint.setTo(x, y);
-		__displayMatrix.__transformInversePoint(targetPoint);
+		// These are on the stage already, whatever its scale
+		targetPoint.setTo(__mouseX, __mouseY);
 		var delta = Std.int(deltaY);
 
 		var event = MouseEvent.__create(MouseEvent.MOUSE_WHEEL, 0, 0, __mouseX, __mouseY, target.__globalToLocal(targetPoint, targetPoint), target, delta);

@@ -46,7 +46,8 @@ class DataEvent extends TextEvent
 	public static inline var UPLOAD_COMPLETE_DATA:EventType<DataEvent> = "uploadCompleteData";
 
 	/**
-		The raw data loaded into Flash Player or Adobe AIR.
+		The raw data loaded into Flash Player or Adobe AIR. The constructor sets
+		`text` to the same value.
 	**/
 	public var data:String;
 
@@ -74,7 +75,7 @@ class DataEvent extends TextEvent
 	**/
 	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, data:String = "")
 	{
-		super(type, bubbles, cancelable);
+		super(type, bubbles, cancelable, data);
 
 		this.data = data;
 	}
@@ -90,7 +91,7 @@ class DataEvent extends TextEvent
 
 	public override function toString():String
 	{
-		return __formatToString("DataEvent", ["type", "bubbles", "cancelable", "data"]);
+		return __formatToString("DataEvent", ["type", "bubbles", "cancelable", "eventPhase", "data"]);
 	}
 
 	@:noCompletion private override function __init():Void

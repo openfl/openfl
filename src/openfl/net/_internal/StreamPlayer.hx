@@ -57,8 +57,9 @@ class StreamPlayer
 	public function resume():Void
 	{
 		isPaused = false;
-		__play();
+		// First, as a video at its end says so at once
 		__stream.__sendStatus({code: "NetStream.Unpause.Notify", level: "status", description: "Unpausing"});
+		if (!__isDisposed && !isPaused) __play();
 	}
 
 	public function seek(time:Float):Void

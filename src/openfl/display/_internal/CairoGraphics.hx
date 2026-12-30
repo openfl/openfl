@@ -2302,7 +2302,7 @@ class CairoGraphics
 		if (!graphics.__visible || graphics.__commands.length == 0 || bounds == null || width < 1 || height < 1)
 		{
 			graphics.__cairo = null;
-			graphics.__bitmap = null;
+			graphics.__disposeBitmap();
 		}
 		else
 		{
@@ -2338,6 +2338,7 @@ class CairoGraphics
 				var bitmap = new BitmapData(bitmapWidth, bitmapHeight, true, 0);
 				var surface = bitmap.getSurface();
 				graphics.__cairo = new Cairo(surface);
+				graphics.__disposeBitmap();
 				graphics.__bitmap = bitmap;
 			}
 

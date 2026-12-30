@@ -15,6 +15,7 @@ import openfl.geom.Point;
 import lime.app.Application;
 #end
 #if (lime >= "8.4.0")
+import lime.system.ClipboardFormat;
 import lime.ui.DragData;
 import lime.ui.DropAction;
 import openfl.display.Window;
@@ -94,6 +95,9 @@ class NativeDragManager
 
 	// The drag that doDrag() asked for
 	@:noCompletion private static var __clipboard:Clipboard;
+
+	// Whether it has nothing for another application
+	@:noCompletion private static var __isPrivate:Bool = false;
 	@:noCompletion private static var __dragImage:BitmapData;
 	@:noCompletion private static var __dragOffset:Point;
 	@:noCompletion private static var __options:NativeDragOptions;
@@ -241,7 +245,14 @@ class NativeDragManager
 		var x = __dragOffset != null ? -Std.int(__dragOffset.x) : 0;
 		var y = __dragOffset != null ? -Std.int(__dragOffset.y) : 0;
 
-		__startDrag(stage, __clipboard.__toDragData(), x, y, __getDropActions(__options)).onComplete(__complete.bind(stage));
+		var data = __clipboard.__toDragData();
+
+		// No system starts a drag without data that it knows. The listeners do not see the text, as they get the clipboard
+		__isPrivate = data == null && __clipboard.formats.length > 0;
+		if (data == null) data = new DragData();
+		if (__isPrivate) data.setData(ClipboardFormat.TEXT, "");
+
+		__startDrag(stage, data, x, y, __getDropActions(__options)).onComplete(__complete.bind(stage));
 	}
 
 	// Replaced by the tests, as only a user can drag
@@ -257,6 +268,10 @@ class NativeDragManager
 
 	@:noCompletion private static function __complete(stage:Stage, action:DropAction):Void
 	{
+		// What took the empty text of a private drag has nothing of what was dragged
+		if (__isPrivate && __droppedOn == null) action = DropAction.NONE;
+		__isPrivate = false;
+
 		// Without a drop here, another application took the data, or nothing did, at what the pointer was last over
 		var relatedObject = __droppedOn != null ? __droppedOn : action == DropAction.NONE ? __under : null;
 		__dispatch(NativeDragEvent.NATIVE_DRAG_COMPLETE, __dragInitiator, relatedObject, __toNativeDragActions(action));

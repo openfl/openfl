@@ -160,7 +160,7 @@ class ProgressEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("ProgressEvent", ["type", "bubbles", "cancelable", "bytesLoaded", "bytesTotal"]);
+		return __formatToString("ProgressEvent", ["type", "bubbles", "cancelable", "eventPhase", "bytesLoaded", "bytesTotal"]);
 	}
 
 	@:noCompletion private override function __init():Void

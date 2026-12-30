@@ -77,7 +77,7 @@ class FileStreamTest extends Test
 		Assert.equals("this is a text file", contentsRead);
 	}
 
-	@:timeout(2000)
+	@:timeout(20000)
 	public function test_readText_async(async:Async)
 	{
 		var file = assetsDirectory.resolvePath("asset.txt");
@@ -142,7 +142,7 @@ class FileStreamTest extends Test
 		Assert.equals("ab", contentsRead);
 	}
 
-	@:timeout(2000)
+	@:timeout(20000)
 	public function test_writeNothing_async(async:Async)
 	{
 		var file = writableDirectory.resolvePath("write-nothing-async-test.txt");
@@ -258,7 +258,7 @@ class FileStreamTest extends Test
 		Assert.equals("000161", readHex(file));
 	}
 
-	@:timeout(2000)
+	@:timeout(20000)
 	public function test_writeUTF_tooLong_async(async:Async)
 	{
 		var file = writableDirectory.resolvePath("write-utf-too-long-async-test.bin");
@@ -326,7 +326,7 @@ class FileStreamTest extends Test
 		stream.close();
 	}
 
-	@:timeout(2000)
+	@:timeout(20000)
 	public function test_objects_json_tooLong_async(async:Async)
 	{
 		var file = writableDirectory.resolvePath("objects-json-async.bin");

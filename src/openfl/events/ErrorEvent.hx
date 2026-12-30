@@ -89,7 +89,7 @@ class ErrorEvent extends TextEvent
 
 	public override function toString():String
 	{
-		return __formatToString("ErrorEvent", ["type", "bubbles", "cancelable", "text", "errorID"]);
+		return __formatToString("ErrorEvent", ["type", "bubbles", "cancelable", "eventPhase", "text", "errorID"]);
 	}
 
 	@:noCompletion private override function __init():Void
