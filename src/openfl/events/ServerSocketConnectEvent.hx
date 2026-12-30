@@ -52,7 +52,7 @@ class ServerSocketConnectEvent extends Event
 	**/
 	override public function toString():String
 	{
-		return '[ServerSocketConnectEvent type=$type bubbles=$type cancelable=$cancelable socket=$socket]';
+		return __formatToString("ServerSocketConnectEvent", ["type", "bubbles", "cancelable", "socket"]);
 	}
 }
 #else

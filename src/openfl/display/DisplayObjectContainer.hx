@@ -45,6 +45,7 @@ import openfl.Vector;
 #end
 @:access(openfl.display.Graphics)
 @:access(openfl.display.SimpleButton)
+@:access(openfl.display.Stage)
 @:access(openfl.errors.Error)
 @:access(openfl.events.Event)
 @:access(openfl.geom.Point)
@@ -267,6 +268,9 @@ class DisplayObjectContainer extends InteractiveObject
 		}
 		else
 		{
+			// Leaving the stage ends a drag, but not when it is only for another parent
+			var drag = stage != null && child.stage == stage ? stage.__drag : null;
+
 			if (child.parent != null)
 			{
 				child.parent.__removeChild(child);
@@ -284,6 +288,11 @@ class DisplayObjectContainer extends InteractiveObject
 			if (addedToStage)
 			{
 				child.__setStageReference(stage);
+
+				if (drag != null && stage.__drag == null && drag.object.stage == stage)
+				{
+					stage.__drag = drag;
+				}
 			}
 
 			child.__setTransformDirty();
@@ -1102,6 +1111,8 @@ class DisplayObjectContainer extends InteractiveObject
 
 		for (child in __children)
 		{
+			if (!child.visible) continue;
+
 			interactive = child.__getInteractive(null);
 
 			if (interactive)

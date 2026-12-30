@@ -76,7 +76,7 @@ class ActivityEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("ActivityEvent", ["type", "bubbles", "cancelable", "activating"]);
+		return __formatToString("ActivityEvent", ["type", "bubbles", "cancelable", "eventPhase", "activating"]);
 	}
 
 	@:noCompletion private override function __init():Void

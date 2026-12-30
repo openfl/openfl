@@ -498,6 +498,8 @@ class FileReference extends EventDispatcher
 	#end
 
 	@:noCompletion private var __data:ByteArray;
+	// The download that waits for the user to choose a place
+	@:noCompletion private var __downloadRequest:URLRequest;
 	@:noCompletion private var __path:String;
 	// The upload in progress, from the call on, also while its file is read
 	@:noCompletion private var __uploadLoader:URLLoader;
@@ -614,10 +616,7 @@ class FileReference extends EventDispatcher
 		}
 
 		#if (lime && !macro)
-		var openFileDialog = new FileDialog();
-		openFileDialog.onCancel.add(openFileDialog_onCancel);
-		openFileDialog.onSelect.add(openFileDialog_onSelect);
-		openFileDialog.browse(OPEN, filter);
+		__browseToOpen(filter);
 		return true;
 		#end
 		#elseif (js && html5)
@@ -680,6 +679,7 @@ class FileReference extends EventDispatcher
 	public function cancel():Void
 	{
 		__uploadLoader = null;
+		__downloadRequest = null;
 		if (__urlLoader != null)
 		{
 			__urlLoader.close();
@@ -872,27 +872,25 @@ class FileReference extends EventDispatcher
 	**/
 	public function download(request:URLRequest, defaultFileName:String = null):Void
 	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
 		__data = null;
 		__path = null;
 
-		__urlLoader = new URLLoader();
-		__urlLoader.dataFormat = BINARY;
-		__urlLoader.addEventListener(Event.OPEN, urlLoader_onOpen);
-		__urlLoader.addEventListener(Event.COMPLETE, urlLoader_download_onComplete);
-		__urlLoader.addEventListener(IOErrorEvent.IO_ERROR, urlLoader_onIOError);
-		__urlLoader.addEventListener(ProgressEvent.PROGRESS, urlLoader_onProgress);
-		__urlLoader.load(request);
-
-		#if (lime && !macro)
-		var saveFileDialog = new FileDialog();
-		saveFileDialog.onCancel.add(saveFileDialog_onCancel);
-		saveFileDialog.onSelect.add(saveFileDialog_onSelect);
-		saveFileDialog.browse(SAVE, defaultFileName != null ? Path.extension(defaultFileName) : null, defaultFileName);
-		#end
-
 		#if (js && html5)
+		// A browser asks for the place, if at all, when it has the data
+		__startDownload(request);
 		__pendingDownload = true;
 		__pendingDefaultFileName = defaultFileName;
+		#elseif (lime && !macro)
+		// The request may change until the user has chosen, so what it says now is copied
+		__downloadRequest = __copyRequest(request);
+		__downloadRequest.data = request.data;
+		__downloadRequest.digest = request.digest;
+		__browseToSave(defaultFileName);
 		#end
 	}
 
@@ -984,6 +982,15 @@ class FileReference extends EventDispatcher
 		if (__path != null)
 		{
 			data = Bytes.fromFile(__path);
+			if (data == null) data = __readEmptyFile();
+
+			// Without a listener it completes with no data, as it has always done
+			if (data == null && hasEventListener(IOErrorEvent.IO_ERROR))
+			{
+				__dispatchIOError();
+				return;
+			}
+
 			openFileDialog_onComplete();
 		}
 		#elseif (js && html5 && lime)
@@ -1125,10 +1132,7 @@ class FileReference extends EventDispatcher
 		}
 
 		#if (lime && !macro)
-		var saveFileDialog = new FileDialog();
-		saveFileDialog.onCancel.add(saveFileDialog_onCancel);
-		saveFileDialog.onSelect.add(saveFileDialog_onSelect);
-		saveFileDialog.browse(SAVE, defaultFileName != null ? Path.extension(defaultFileName) : null, defaultFileName);
+		__browseToSave(defaultFileName);
 		#end
 		#elseif (js && html5)
 		if ((data is ByteArrayData))
@@ -1480,16 +1484,8 @@ class FileReference extends EventDispatcher
 		}
 
 		// The request may change after the call, so what it says now is copied
-		var uploadRequest = new URLRequest(request.url);
-		uploadRequest.authenticate = request.authenticate;
-		uploadRequest.contentType = request.contentType;
-		uploadRequest.followRedirects = request.followRedirects;
-		uploadRequest.idleTimeout = request.idleTimeout;
-		uploadRequest.manageCookies = request.manageCookies;
+		var uploadRequest = __copyRequest(request);
 		uploadRequest.method = request.method.toUpperCase();
-		uploadRequest.requestHeaders = request.requestHeaders != null ? request.requestHeaders.copy() : [];
-		uploadRequest.userAgent = request.userAgent;
-		uploadRequest.withCredentials = request.withCredentials;
 		__addDefaultHeader(uploadRequest, "Accept", "text/*");
 		__addDefaultHeader(uploadRequest, "Cache-Control", "no-cache");
 
@@ -1516,6 +1512,59 @@ class FileReference extends EventDispatcher
 		request.requestHeaders.push(new URLRequestHeader(name, value));
 	}
 
+	#if (lime && !macro)
+	// Replaced by the tests, as only a user can answer the dialogs
+	@:noCompletion private function __browseToOpen(filter:String):Void
+	{
+		var openFileDialog = new FileDialog();
+		openFileDialog.onCancel.add(openFileDialog_onCancel);
+		openFileDialog.onSelect.add(openFileDialog_onSelect);
+		openFileDialog.browse(OPEN, filter);
+	}
+
+	@:noCompletion private function __browseToSave(defaultFileName:String):Void
+	{
+		var saveFileDialog = new FileDialog();
+		saveFileDialog.onCancel.add(saveFileDialog_onCancel);
+		saveFileDialog.onSelect.add(saveFileDialog_onSelect);
+		saveFileDialog.browse(SAVE, defaultFileName != null ? Path.extension(defaultFileName) : null, defaultFileName);
+	}
+	#end
+
+	// Without what is sent with it, as an upload has data of its own
+	@:noCompletion private function __copyRequest(request:URLRequest):URLRequest
+	{
+		var copy = new URLRequest(request.url);
+		copy.authenticate = request.authenticate;
+		copy.cacheResponse = request.cacheResponse;
+		copy.contentType = request.contentType;
+		copy.followRedirects = request.followRedirects;
+		copy.idleTimeout = request.idleTimeout;
+		copy.manageCookies = request.manageCookies;
+		copy.method = request.method;
+		copy.requestHeaders = request.requestHeaders != null ? request.requestHeaders.copy() : [];
+		copy.useCache = request.useCache;
+		copy.userAgent = request.userAgent;
+		copy.withCredentials = request.withCredentials;
+		return copy;
+	}
+
+	@:noCompletion private function __startDownload(request:URLRequest):Void
+	{
+		__urlLoader = __createDownloadLoader();
+		__urlLoader.dataFormat = BINARY;
+		__urlLoader.addEventListener(Event.OPEN, urlLoader_onOpen);
+		__urlLoader.addEventListener(Event.COMPLETE, urlLoader_download_onComplete);
+		__urlLoader.addEventListener(IOErrorEvent.IO_ERROR, urlLoader_onIOError);
+		__urlLoader.addEventListener(ProgressEvent.PROGRESS, urlLoader_onProgress);
+		__urlLoader.load(request);
+	}
+
+	@:noCompletion private function __createDownloadLoader():URLLoader
+	{
+		return new URLLoader();
+	}
+
 	@:noCompletion private function __createUploadLoader():URLLoader
 	{
 		__uploadLoader = new URLLoader();
@@ -1535,6 +1584,22 @@ class FileReference extends EventDispatcher
 		return false;
 		#end
 	}
+
+	#if sys
+	/**
+		Lime gives nothing for an empty file before version 8.4.0, as for one that
+		cannot be read.
+	**/
+	@:noCompletion private function __readEmptyFile():ByteArray
+	{
+		try
+		{
+			if (!sys.FileSystem.isDirectory(__path) && sys.FileSystem.stat(__path).size == 0) return sys.io.File.getBytes(__path);
+		}
+		catch (e:Dynamic) {}
+		return null;
+	}
+	#end
 
 	/**
 		Reads the file for an upload, which `cancel()` may end before it was read.
@@ -1779,10 +1844,17 @@ class FileReference extends EventDispatcher
 	@:noCompletion private function openFileDialog_onSelect(path:String):Void
 	{
 		#if sys
-		var fileInfo = FileSystem.stat(path);
-		creationDate = fileInfo.ctime;
-		modificationDate = fileInfo.mtime;
-		size = fileInfo.size;
+		try
+		{
+			var fileInfo = FileSystem.stat(path);
+			creationDate = fileInfo.ctime;
+			modificationDate = fileInfo.mtime;
+			size = fileInfo.size;
+		}
+		catch (e:Dynamic)
+		{
+			// The file is gone already, which load() tells
+		}
 		type = "." + Path.extension(path);
 		#end
 
@@ -1805,6 +1877,8 @@ class FileReference extends EventDispatcher
 
 	@:noCompletion private function saveFileDialog_onCancel():Void
 	{
+		__downloadRequest = null;
+
 		#if openfl_pool_events
 		var cancelEvent = Event.__pool.get();
 		cancelEvent.type = Event.CANCEL;
@@ -1831,18 +1905,16 @@ class FileReference extends EventDispatcher
 
 	@:noCompletion private function saveFileDialog_onSelect(path:String):Void
 	{
+		var isSave = __data != null;
 		var isSaved = false;
 
 		#if (desktop && sys)
 		name = Path.withoutDirectory(path);
 
-		if (__data != null)
+		if (isSave)
 		{
-			File.saveBytes(path, __data);
-
-			__data = null;
+			isSaved = __saveFile(path);
 			__path = null;
-			isSaved = true;
 		}
 		else
 		{
@@ -1853,11 +1925,45 @@ class FileReference extends EventDispatcher
 
 		__dispatch(Event.SELECT);
 
-		if (isSaved)
+		if (isSave)
 		{
 			__dispatch(Event.OPEN);
-			__dispatch(Event.COMPLETE);
+
+			if (isSaved) __dispatch(Event.COMPLETE);
+			else
+				__dispatchIOError();
 		}
+		else if (__downloadRequest != null)
+		{
+			// Unless a listener for the choice called cancel()
+			var request = __downloadRequest;
+			__downloadRequest = null;
+			__startDownload(request);
+		}
+	}
+
+	#if (desktop && sys)
+	// Another program may have the file open, or the disk may be full. No program could catch that here
+	@:noCompletion private function __saveFile(path:String):Bool
+	{
+		var data = __data;
+		__data = null;
+
+		try
+		{
+			File.saveBytes(path, data);
+			return true;
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
+	}
+	#end
+
+	@:noCompletion private function __dispatchIOError():Void
+	{
+		dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Error #2038: File I/O Error.", 2038));
 	}
 
 	@:noCompletion private function __dispatch(type:String):Void
@@ -1891,10 +1997,14 @@ class FileReference extends EventDispatcher
 		#if (desktop && sys)
 		if (__path != null)
 		{
-			File.saveBytes(__path, __data);
-
+			var path = __path;
 			__path = null;
-			__data = null;
+
+			if (!__saveFile(path))
+			{
+				__dispatchIOError();
+				return;
+			}
 		}
 		#end
 

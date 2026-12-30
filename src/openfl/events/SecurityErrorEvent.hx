@@ -79,7 +79,7 @@ class SecurityErrorEvent extends ErrorEvent
 
 	public override function toString():String
 	{
-		return __formatToString("SecurityErrorEvent", ["type", "bubbles", "cancelable", "text", "errorID"]);
+		return __formatToString("SecurityErrorEvent", ["type", "bubbles", "cancelable", "eventPhase", "text", "errorID"]);
 	}
 }
 #else

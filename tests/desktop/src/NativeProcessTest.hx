@@ -5,10 +5,13 @@ import openfl.Lib;
 import openfl.Vector;
 import openfl.desktop.NativeProcess;
 import openfl.desktop.NativeProcessStartupInfo;
+import openfl.errors.ArgumentError;
 import openfl.errors.EOFError;
 import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
 import openfl.errors.RangeError;
 import openfl.events.Event;
+import openfl.events.IOErrorEvent;
 import openfl.events.NativeProcessExitEvent;
 import openfl.events.ProgressEvent;
 import openfl.filesystem.File;
@@ -113,6 +116,191 @@ class NativeProcessTest extends Test
 		process.exit(true);
 		wait(async, function() Assert.equals("standardInputClose,exit", log.join(",")));
 	}
+
+	@:timeout(20000)
+	public function test_startWhileRunning(async:Async):Void
+	{
+		if (!start("sort", "/usr/bin/sort", async)) return;
+		var info = new NativeProcessStartupInfo();
+		// one that ends by itself, if it is started after all
+		info.executable = new File(programPath("hostname", "/bin/ls"));
+		try
+		{
+			process.start(info);
+			Assert.fail();
+		}
+		catch (e:IllegalOperationError)
+		{
+			Assert.equals(3213, e.errorID);
+		}
+		Assert.isTrue(process.running);
+		// The first one still has its input
+		process.standardInput.writeUTFBytes("a\n");
+		process.exit(true);
+		wait(async, function()
+		{
+			Assert.equals("standardInputClose,exit", log.filter(function(line) return line.indexOf("Progress") == -1).join(","));
+			Assert.isFalse(process.running);
+		});
+	}
+
+	#if !flash
+	private function errorOfStart(executable:String, workingDirectory:String, ?arguments:Array<String>):String
+	{
+		var process = new NativeProcess();
+		var folder = Sys.getCwd();
+		var error = "none";
+		try
+		{
+			var info = new NativeProcessStartupInfo();
+			if (executable != null) info.executable = new File(executable);
+			if (workingDirectory != null) info.workingDirectory = new File(workingDirectory);
+			if (arguments != null) info.arguments = Vector.ofArray(arguments);
+			process.start(info);
+		}
+		catch (e:ArgumentError)
+		{
+			error = "ArgumentError " + e.errorID;
+		}
+		catch (e:Error)
+		{
+			error = "Error " + e.errorID;
+		}
+		// Every relative path of the program depends on it
+		Assert.equals(folder, Sys.getCwd());
+		if (folder != Sys.getCwd()) Sys.setCwd(folder);
+		// One that was started may have ended by now
+		if (error != "none") Assert.isFalse(process.running);
+		return error;
+	}
+
+	public function test_startThatFails():Void
+	{
+		var temporary = Sys.getEnv("TEMP");
+		if (temporary == null) temporary = "/tmp";
+		var path = temporary + "/openfl-nativeprocess-" + Std.random(0x3FFFFFFF);
+		var hostname = programPath("hostname", "/bin/ls");
+		sys.io.File.saveContent(path, "text");
+		Assert.equals("ArgumentError 3215", errorOfStart(hostname, path));
+		Assert.equals("ArgumentError 3215", errorOfStart(hostname, path + "-missing"));
+		Assert.equals("ArgumentError 3214", errorOfStart(null, temporary));
+		// Other systems start a copy of this program first, which then cannot become the other one
+		if (Sys.systemName() == "Windows")
+		{
+			Assert.equals("ArgumentError 3214", errorOfStart(path + "-missing.exe", temporary));
+			Assert.equals("ArgumentError 3214", errorOfStart(path + "-missing.exe", null));
+			Assert.equals("ArgumentError 3214", errorOfStart(temporary, temporary));
+			Assert.equals("Error 3219", errorOfStart(path, temporary));
+		}
+		Assert.equals("none", errorOfStart(hostname, temporary));
+		sys.FileSystem.deleteFile(path);
+	}
+
+	/**
+		Windows runs these files with cmd.exe, which can take a part of an argument for a command.
+	**/
+	public function test_startBatchFile():Void
+	{
+		if (Sys.systemName() != "Windows")
+		{
+			Assert.pass();
+			return;
+		}
+		var folder = Sys.getEnv("TEMP") + "\\openfl-nativeprocess-" + Std.random(0x3FFFFFFF);
+		sys.FileSystem.createDirectory(folder);
+		var marker = folder + "\\marker.txt";
+		var paths = [folder + "\\test.bat", folder + "\\test.CMD"];
+		for (path in paths)
+		{
+			sys.io.File.saveContent(path, "@echo off\r\necho %~2\r\n");
+			for (argument in ["\"&echo text>" + marker + "&rem ", "\"", "a&b", "a|b", "a<b", "a>b", "a^b", "%OS%", "a\nb", "a\rb"])
+			{
+				Assert.equals("Error 3219", errorOfStart(path, null, [argument]), argument);
+				Assert.equals("Error 3219", errorOfStart(path, null, ["first", argument]), argument);
+			}
+			// Windows leaves these out of the name
+			Assert.equals("Error 3219", errorOfStart(path + ". .", null, ["a&b"]));
+
+			startProgram(path, []);
+			waitForExit();
+			Assert.equals(0, exitCode);
+			for (argument in ["-name=value", "C:\\with space\\file (1).txt", "a,b;c!"])
+			{
+				startProgram(path, ["", argument]);
+				waitForExit();
+				Assert.equals(0, exitCode);
+				Assert.equals(argument, StringTools.trim(standardOutput));
+			}
+		}
+		// Only cmd.exe reads them
+		Assert.equals("none", errorOfStart(programPath("hostname", "/bin/ls"), null, ["a&b", "\""]));
+		Assert.isFalse(sys.FileSystem.exists(marker));
+		for (path in paths.concat([marker]))
+		{
+			if (sys.FileSystem.exists(path)) sys.FileSystem.deleteFile(path);
+		}
+		sys.FileSystem.deleteDirectory(folder);
+	}
+	#end
+
+	#if !flash
+	/**
+		A program that ends takes no more, which this one cannot know before it writes.
+	**/
+	@:timeout(20000)
+	public function test_writeThatFails(async:Async):Void
+	{
+		if (!start("sort", "/usr/bin/sort", async)) return;
+		process.addEventListener(IOErrorEvent.STANDARD_INPUT_IO_ERROR, function(event:IOErrorEvent) log.push(event.type + " " + event.errorID));
+		var input:Dynamic = process.standardInput;
+		var output = input.output;
+		input.output = new BrokenOutput();
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes("text");
+		process.standardInput.writeBytes(bytes);
+		process.standardInput.writeByte(1);
+		process.standardInput.writeUTFBytes("text");
+		process.standardInput.writeUTF("text");
+		Assert.equals("", events());
+		Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+		Assert.equals("standardInputIoError 3218", events());
+		Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+		Assert.equals("standardInputIoError 3218", events());
+		input.output = output;
+		process.exit(true);
+		wait(async, function() Assert.equals("standardInputIoError 3218,standardInputClose,exit", events()));
+	}
+
+	public function test_standardInput_writeBytes_range():Void
+	{
+		var bytes = new ByteArray();
+		bytes.writeUTFBytes("hello");
+		for (range in [[0, 100], [0, 6], [2, 4], [6, 0], [6, 1], [-1, 2]])
+		{
+			var process = new NativeProcess();
+			var output = new BytesOutput();
+			(process.standardInput : Dynamic).output = output;
+			try
+			{
+				process.standardInput.writeBytes(bytes, range[0], range[1]);
+				Assert.fail(range.join(" "));
+			}
+			catch (e:RangeError)
+			{
+				Assert.equals(2006, e.errorID);
+			}
+			Assert.equals(0, output.getBytes().length);
+		}
+		for (range in [[0, 5, 5], [5, 0, 0], [2, 3, 3], [2, 0, 3]])
+		{
+			var process = new NativeProcess();
+			var output = new BytesOutput();
+			(process.standardInput : Dynamic).output = output;
+			process.standardInput.writeBytes(bytes, range[0], range[1]);
+			Assert.equals(range[2], output.getBytes().length);
+		}
+	}
+	#end
 
 	@:timeout(20000)
 	public function test_unreadData_untilExit(async:Async):Void
@@ -283,6 +471,32 @@ class NativeProcessTest extends Test
 			if (onFrame != null) onFrame();
 		}
 	}
+
+	#if lime
+	/**
+		An application can close its first window and go on with another one, or
+		without any. No ENTER_FRAME comes to `Lib.current` then.
+	**/
+	public function test_events_withoutMainWindow():Void
+	{
+		var before = lime.app.Application.current;
+		var application = Type.createEmptyInstance(lime.app.Application);
+		application.onUpdate = new lime.app.Event<Int->Void>();
+		@:privateAccess lime.app.Application.current = application;
+		var process = startProgram(Sys.systemName() == "Windows" ? system32("hostname.exe") : "/bin/ls", []);
+		var end = Sys.time() + 20;
+		while (exitCode == null && Sys.time() < end)
+		{
+			Sys.sleep(0.01);
+			(application.onUpdate : Dynamic).dispatch(16);
+		}
+		@:privateAccess lime.app.Application.current = before;
+		Assert.equals(0, exitCode);
+		Assert.isTrue(standardOutput.length > 0);
+		Assert.isFalse(process.running);
+		Assert.equals(0, application.onUpdate.__listeners.length);
+	}
+	#end
 
 	private function splitLines(text:String):Array<String>
 	{
@@ -859,6 +1073,16 @@ class NativeProcessTest extends Test
 }
 
 #if !flash
+private class BrokenOutput extends haxe.io.Output
+{
+	public function new() {}
+
+	public override function writeByte(value:Int):Void
+	{
+		throw new haxe.io.Eof();
+	}
+}
+
 private class CountingProcess extends NativeProcess
 {
 	public var count:Int = 0;

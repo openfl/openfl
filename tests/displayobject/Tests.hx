@@ -11,14 +11,17 @@ class Tests
 		runner.addCase(new BitmapTest());
 		runner.addCase(new BlendModeRenderTest());
 		runner.addCase(new BlendModeTest());
+		runner.addCase(new BroadcastEventTest());
 		runner.addCase(new DisplayObjectContainerTest());
 		runner.addCase(new DisplayObjectTest());
 		runner.addCase(new DisplayObject3DTest());
+		runner.addCase(new ClickTest());
 		runner.addCase(new DisplayObject3DDrawTest());
 		runner.addCase(new DisplayObject3DRenderTest());
 		runner.addCase(new DisplayObjectRenderTest());
 		runner.addCase(new DisplayObjectProjectionTest());
 		#if !flash
+		runner.addCase(new DragTest());
 		runner.addCase(new DrawCommandTest());
 		#end
 		runner.addCase(new FocusEventTest());
@@ -35,6 +38,8 @@ class Tests
 		runner.addCase(new ShapeTest());
 		runner.addCase(new SimpleButtonStateTest());
 		runner.addCase(new SpriteTest());
+		runner.addCase(new TabOrderTest());
+		runner.addCase(new TextureMemoryTest());
 		Report.create(runner);
 		runner.run();
 	}

@@ -313,6 +313,24 @@ class SharedObject extends EventDispatcher
 
 	@:noCompletion private static var __sharedObjects:Map<String, SharedObject>;
 
+	/**
+		What `flush()` adds to the name of a file for the copy that it writes
+		first.
+	**/
+	@:noCompletion private static inline var COPY:String = ".saving";
+
+	/**
+		Whether the data is whole in the copy that `flush()` writes first, and
+		may not be in the file.
+	**/
+	@:noCompletion private var __hasCopy:Bool;
+
+	/**
+		Whether something is stored that could not be read: by a program without
+		a class that is in it, while another program had it open, or because it
+		is damaged. It is not for `flush()` to throw away.
+	**/
+	@:noCompletion private var __isUnreadable:Bool;
 	@:noCompletion private var __localPath:String;
 	@:noCompletion private var __name:String;
 
@@ -340,6 +358,8 @@ class SharedObject extends EventDispatcher
 		super();
 
 		client = this;
+		__hasCopy = false;
+		__isUnreadable = false;
 		objectEncoding = defaultObjectEncoding;
 	}
 
@@ -358,6 +378,7 @@ class SharedObject extends EventDispatcher
 	public function clear():Void
 	{
 		data = {};
+		__isUnreadable = false;
 		__delete();
 	}
 
@@ -483,8 +504,9 @@ class SharedObject extends EventDispatcher
 
 		if (encodedData == null)
 		{
-			// as in Flash Player, nothing is left of what was stored before
-			__delete();
+			// as in Flash Player, nothing is left of what was stored before, but
+			// for what the program does not know to be there
+			if (!__isUnreadable) __delete();
 			return SharedObjectFlushStatus.FLUSHED;
 		}
 
@@ -495,8 +517,26 @@ class SharedObject extends EventDispatcher
 
 			if (storage != null)
 			{
-				storage.removeItem(__localPath + ":" + __name);
-				storage.setItem(__localPath + ":" + __name, encodedData.get(0) == 0 ? Base64.encode(encodedData) : encodedData.toString());
+				var key = __localPath + ":" + __name;
+				var storedData = storage.getItem(key);
+
+				if (__isUnreadable && storedData != null)
+				{
+					storage.setItem(__getUnusedName(key, function(key) return storage.getItem(key) != null), storedData);
+				}
+
+				storage.removeItem(key);
+
+				try
+				{
+					storage.setItem(key, encodedData.get(0) == 0 ? Base64.encode(encodedData) : encodedData.toString());
+				}
+				catch (e:Dynamic)
+				{
+					// The storage is full, and what was in it before still fits
+					if (storedData != null) storage.setItem(key, storedData);
+					throw e;
+				}
 			}
 			#else
 			var path = __getPath(__localPath, __name);
@@ -507,8 +547,32 @@ class SharedObject extends EventDispatcher
 				__mkdir(directory);
 			}
 
+			if (__isUnreadable && FileSystem.exists(path) && FileSystem.stat(path).size > 0)
+			{
+				FileSystem.rename(path, __getUnusedName(path, FileSystem.exists));
+			}
+
+			// The file is empty before it is written, so the data is in another
+			// one first, for a program that is stopped or a disk that is full
+			if (!__hasCopy)
+			{
+				try
+				{
+					File.saveBytes(path + COPY, encodedData);
+				}
+				catch (e:Dynamic)
+				{
+					__deleteFile(path + COPY);
+					throw e;
+				}
+				__hasCopy = true;
+			}
+
 			File.saveBytes(path, encodedData);
+			__deleteFile(path + COPY);
+			__hasCopy = false;
 			#end
+			__isUnreadable = false;
 		}
 		catch (e:Dynamic)
 		{
@@ -719,7 +783,9 @@ class SharedObject extends EventDispatcher
 
 		if (!__sharedObjects.exists(id))
 		{
-			var encodedData:Bytes = null;
+			var data:Dynamic = null;
+			var isStored = false;
+			var hasCopy = false;
 
 			try
 			{
@@ -733,7 +799,13 @@ class SharedObject extends EventDispatcher
 					if (storage != null)
 					{
 						storedData = storage.getItem(Browser.window.location.href + ":" + name);
-						storage.removeItem(Browser.window.location.href + ":" + name);
+
+						if (storedData != null)
+						{
+							// In this order, since a full storage has no room for both
+							storage.removeItem(Browser.window.location.href + ":" + name);
+							storage.setItem(Browser.window.location.pathname + ":" + name, storedData);
+						}
 					}
 
 					localPath = Browser.window.location.pathname;
@@ -746,46 +818,34 @@ class SharedObject extends EventDispatcher
 
 				if (storedData != null)
 				{
-					encodedData = StringTools.startsWith(storedData, BASE64_START) ? Base64.decode(storedData) : Bytes.ofString(storedData);
+					isStored = true;
+					data = __decode(name, StringTools.startsWith(storedData, BASE64_START) ? Base64.decode(storedData) : Bytes.ofString(storedData));
 				}
 				#else
 				if (localPath == null) localPath = "";
 
 				var path = __getPath(localPath, name);
 
-				if (FileSystem.exists(path))
+				isStored = FileSystem.exists(path);
+				data = __readFile(name, path);
+
+				if (data == null)
 				{
-					encodedData = File.getBytes(path);
+					// The program was stopped as it wrote the file
+					data = __readFile(name, path + COPY);
+					hasCopy = data != null;
 				}
 				#end
 			}
+			// A browser may refuse its storage, which is as if it had nothing
 			catch (e:Dynamic) {}
 
 			var sharedObject = new SharedObject();
-			sharedObject.data = {};
+			sharedObject.data = data != null ? data : {};
+			sharedObject.__hasCopy = hasCopy;
+			sharedObject.__isUnreadable = isStored && data == null;
 			sharedObject.__localPath = localPath;
 			sharedObject.__name = name;
-
-			if (encodedData != null && encodedData.length > 0 && encodedData.get(0) == 0)
-			{
-				try
-				{
-					var data = AMFSharedObject.decode(name, ByteArray.fromBytes(encodedData));
-					if (data != null) sharedObject.data = data;
-				}
-				// Flash throws the error of a damaged file, and here nothing is read from it
-				catch (e:Dynamic) {}
-			}
-			else if (encodedData != null && encodedData.length > 0)
-			{
-				try
-				{
-					var unserializer = new Unserializer(encodedData.toString());
-					unserializer.setResolver(cast {resolveEnum: Type.resolveEnum, resolveClass: __resolveClass});
-					sharedObject.data = unserializer.unserialize();
-				}
-				catch (e:Dynamic) {}
-			}
 
 			__sharedObjects.set(id, sharedObject);
 		}
@@ -929,6 +989,64 @@ class SharedObject extends EventDispatcher
 		}
 	}
 
+	/**
+		The data in what is stored, or `null` if it is no shared object of that
+		name. For one that is damaged, it throws an error.
+	**/
+	@:noCompletion private static function __decode(name:String, encodedData:Bytes):Dynamic
+	{
+		if (encodedData.length > 0 && encodedData.get(0) == 0)
+		{
+			return AMFSharedObject.decode(name, ByteArray.fromBytes(encodedData));
+		}
+
+		var unserializer = new Unserializer(encodedData.toString());
+		unserializer.setResolver(cast {resolveEnum: Type.resolveEnum, resolveClass: __resolveClass});
+		var data:Dynamic = unserializer.unserialize();
+		// other values are not what flush() writes
+		return Type.typeof(data) == TObject ? data : null;
+	}
+
+	#if !(js && html5)
+	@:noCompletion private static function __deleteFile(path:String):Void
+	{
+		try
+		{
+			if (FileSystem.exists(path)) FileSystem.deleteFile(path);
+		}
+		catch (e:Dynamic) {}
+	}
+
+	/**
+		The data in a file, or `null` if there is none that can be read.
+	**/
+	@:noCompletion private static function __readFile(name:String, path:String):Dynamic
+	{
+		try
+		{
+			if (FileSystem.exists(path)) return __decode(name, File.getBytes(path));
+		}
+		// Flash throws the error of a damaged file, and here nothing is read from it
+		catch (e:Dynamic) {}
+		return null;
+	}
+	#end
+
+	/**
+		A name for what could not be read and has to make place for new data.
+	**/
+	@:noCompletion private static function __getUnusedName(name:String, exists:String->Bool):String
+	{
+		name += ".unreadable";
+		var result = name;
+		var count = 1;
+		while (exists(result))
+		{
+			result = name + (++count);
+		}
+		return result;
+	}
+
 	@:noCompletion private static function __getPath(localPath:String, name:String):String
 	{
 		#if lime
@@ -1061,10 +1179,24 @@ class SharedObject extends EventDispatcher
 	// Event Handlers
 	@:noCompletion private static function application_onExit(_):Void
 	{
+		var hasError = false;
+		var error:Dynamic = null;
+
 		for (sharedObject in __sharedObjects)
 		{
-			sharedObject.flush();
+			try
+			{
+				sharedObject.flush();
+			}
+			catch (e:Dynamic)
+			{
+				// one that cannot be written is no reason to lose the others
+				hasError = true;
+				error = e;
+			}
 		}
+
+		if (hasError) throw error;
 	}
 
 	/**
@@ -1099,11 +1231,10 @@ class SharedObject extends EventDispatcher
 			}
 			#else
 			var path = __getPath(__localPath, __name);
-
-			if (FileSystem.exists(path))
-			{
-				FileSystem.deleteFile(path);
-			}
+			// The copy first, since it stands for a file that is not there
+			__deleteFile(path + COPY);
+			__hasCopy = false;
+			__deleteFile(path);
 			#end
 		}
 		catch (e:Dynamic) {}

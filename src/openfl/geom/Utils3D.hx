@@ -81,6 +81,16 @@ class Utils3D
 			throw new TypeError("Error #2007: Parameter target must be non-null.", 2007);
 		}
 
+		var frame = mat.__getPointAtFrame(pos, at, up);
+
+		if (frame == null)
+		{
+			// Nothing to turn toward: a copy of `mat`, with its scale
+			if (output == null) return mat.clone();
+			output.copyFrom(mat);
+			return output;
+		}
+
 		// As AIR 32 gives it: the rotation of `mat` turned toward the one Matrix3D.pointAt() sets, by
 		// `percent` (from 0 to 1) of the shortest turn between their quaternions, at the position of
 		// `mat`, with no scale
@@ -89,16 +99,10 @@ class Utils3D
 		var scale = new Vector3D();
 		mat.__decompose(Orientation3D.QUATERNION, position, from, scale);
 
-		var to = from;
-		var frame = mat.__getPointAtFrame(pos, at, up);
-
-		if (frame != null)
-		{
-			var target = new Matrix3D();
-			target.__setPointAtFrame(frame, 1, 1, 1);
-			to = new Vector3D();
-			target.__decompose(Orientation3D.QUATERNION, new Vector3D(), to, scale);
-		}
+		var target = new Matrix3D();
+		target.__setPointAtFrame(frame, 1, 1, 1);
+		var to = new Vector3D();
+		target.__decompose(Orientation3D.QUATERNION, new Vector3D(), to, scale);
 
 		if (output == null) output = new Matrix3D();
 		output.__setInterpolated(from, to, percent < 0 ? 0 : (percent > 1 ? 1 : percent), position);
