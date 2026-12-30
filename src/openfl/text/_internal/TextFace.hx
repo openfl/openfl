@@ -340,6 +340,10 @@ class TextFace
 	private static function __isOfSystem(font:Font):Bool
 	{
 		#if (lime_cffi && !macro)
+		#if mac
+		// Lime names the folder for fonts that were added. Those that come with macOS are in another
+		if (font.__fontPath != null && StringTools.startsWith(font.__fontPath, "/System/Library/Fonts/")) return true;
+		#end
 		var directory = System.fontsDirectory;
 		return directory != null && directory != "" && font.__fontPath != null && StringTools.startsWith(font.__fontPath, directory);
 		#else
