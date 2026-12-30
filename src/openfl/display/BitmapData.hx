@@ -28,6 +28,7 @@ import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.filters.GradientBevelFilter;
 import openfl.filters.GradientGlowFilter;
+import openfl.filters.ShaderFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -376,6 +377,13 @@ class BitmapData implements IBitmapDrawable
 		parameter are the same object, the application uses a temporary copy of the object to
 		perform the filter. For best performance, avoid this situation.
 
+		A `ShaderFilter` needs OpenGL or WebGL, and does nothing without it. As in Flash Player and
+		Adobe AIR, its shader gets the whole source, whatever the `sourceRect` is, and its position
+		counts from the upper-left corner of the destination image and not from `destPoint`: the
+		same pixels of the source come out wherever `destPoint` is, which only says where the result
+		starts. The `x` and `y` of the `sourceRect` move that start back, by twice their value. To
+		filter a part of an image, copy it to a BitmapData object of its own first.
+
 		@param	sourceBitmapData		The input bitmap image to use. The source image can be a different BitmapData object or it can refer to the current BitmapData instance.
 		@param	sourceRect		A rectangle that defines the area of the source image to use as input.
 		@param	destPoint		The point within the destination image (the current BitmapData instance) that corresponds to the upper-left corner of the source rectangle.
@@ -396,6 +404,12 @@ class BitmapData implements IBitmapDrawable
 		if (filter == null)
 		{
 			throw new TypeError("Error #2007: Parameter filterObject must be non-null.", 2007);
+		}
+
+		if ((filter is ShaderFilter))
+		{
+			__applyShaderFilter(sourceBitmapData, sourceRect, destPoint, cast filter);
+			return;
 		}
 
 		// In an image without transparency, what a filter leaves out shows the color that is there
@@ -524,6 +538,105 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		copyPixels(result, changed, new Point(Std.int(destPoint.x) - left + changed.x, Std.int(destPoint.y) - top + changed.y));
+		#end
+	}
+
+	// Everything about the places here is what AIR 32 does: it filters the whole source, takes the start of sourceRect off
+	// twice, and gives the shader the position in this bitmap, less what the filter adds on the left and at the top
+	@:noCompletion private function __applyShaderFilter(sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point, filter:ShaderFilter):Void
+	{
+		#if lime
+		if (filter.shader == null || !Context3DShaderRunner.hasProgram(filter.shader)) return;
+
+		var stage = Lib.current.stage;
+		var context = stage != null ? stage.context3D : null;
+		if (context == null) return;
+
+		var left = filter.__leftExtension;
+		var top = filter.__topExtension;
+		var area = sourceBitmapData.generateFilterRect(sourceRect, filter);
+		var inputWidth = Std.int(area.width);
+		var inputHeight = Std.int(area.height);
+		area.offset(Std.int(destPoint.x) - 2 * Math.round(sourceRect.x), Std.int(destPoint.y) - 2 * Math.round(sourceRect.y));
+		area = area.intersection(rect);
+		if (area.width <= 0 || area.height <= 0) return;
+
+		var shader = Context3DShaderRunner.copy(filter.shader);
+		if (shader.__inputBitmapData.length == 0 || shader.__resultChannels < 3) return;
+
+		// There is nothing around the source, but a texture goes on with the pixels at its edge
+		if (area.right > inputWidth) inputWidth++;
+		if (area.bottom > inputHeight) inputHeight++;
+
+		var input = sourceBitmapData;
+
+		#if (js && html5)
+		ImageCanvasUtil.convertToData(input.image);
+
+		if (input.image.transparent && !input.image.premultiplied)
+		{
+			// A browser rounds half transparent colors down as it uploads them, where Flash takes the nearest
+			var colors = input.image.data;
+			var data = new UInt8Array(inputWidth * inputHeight * 4);
+
+			for (y in 0...input.height)
+			{
+				var from = y * input.width * 4;
+				var to = ((y + top) * inputWidth + left) * 4;
+
+				for (x in 0...input.width)
+				{
+					var alpha = colors[from + 3];
+					data[to] = Std.int((colors[from] * alpha + 127) / 255);
+					data[to + 1] = Std.int((colors[from + 1] * alpha + 127) / 255);
+					data[to + 2] = Std.int((colors[from + 2] * alpha + 127) / 255);
+					data[to + 3] = alpha;
+					from += 4;
+					to += 4;
+				}
+			}
+
+			var buffer = new ImageBuffer(data, inputWidth, inputHeight, 32, RGBA32);
+			buffer.premultiplied = true;
+			input = BitmapData.fromImage(new Image(buffer, 0, 0, inputWidth, inputHeight, null, DATA));
+			context.gl.pixelStorei(context.gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+			input.getTexture(context);
+		}
+		else
+		#end
+		if (inputWidth != input.width || inputHeight != input.height)
+		{
+			input = new BitmapData(inputWidth, inputHeight, true, 0);
+			input.copyPixels(sourceBitmapData, sourceBitmapData.rect, new Point(left, top));
+		}
+
+		// The same inputs as on the display list. The position is measured in the first one's pixels.
+		var first = shader.__bitmap != null ? shader.__bitmap : shader.__texture != null ? shader.__texture : shader.__inputBitmapData[0];
+		shader.__inputBitmapData.remove(first);
+		shader.__inputBitmapData.unshift(first);
+
+		for (each in [first, shader.__texture])
+		{
+			if (each == null) continue;
+			each.input = input;
+			each.filter = filter.__smooth ? LINEAR : NEAREST;
+			each.mipFilter = MIPNONE;
+			each.wrap = CLAMP;
+		}
+
+		if (shader.__filterArea != null) shader.__filterArea.value = [left, top, area.right, area.bottom];
+		if (Context3DShaderRunner.getInputError(shader) != null || !Context3DShaderRunner.createProgram(context, shader)) return;
+
+		var contextStage = context.__stage.__beginContext();
+		var resultWidth = Std.int(area.width);
+		var resultHeight = Std.int(area.height);
+		var texture = context.createRectangleTexture(resultWidth, resultHeight, BGRA, false);
+		Context3DShaderRunner.run(context, shader, texture, resultWidth, resultHeight, new Matrix(1, 0, 0, 1, area.x, area.y));
+		var result = Context3DShaderRunner.readImage(context, texture, resultWidth, resultHeight, transparent);
+		texture.dispose();
+		Stage.__endContext(contextStage);
+
+		image.copyPixels(result, result.rect, new Vector2(area.x, area.y));
 		#end
 	}
 
@@ -1893,6 +2006,9 @@ class BitmapData implements IBitmapDrawable
 		used as the source bounds and not the source `rect`
 		parameter.
 
+		A `ShaderFilter` affects the size of the whole BitmapData object and its
+		extensions, whatever the `sourceRect` is.
+
 		@param sourceRect A rectangle defining the area of the source image to use
 						  as input.
 		@param filter     A filter object that you use to calculate the
@@ -1906,6 +2022,12 @@ class BitmapData implements IBitmapDrawable
 		if (sourceRect == null)
 		{
 			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
+		}
+
+		if ((filter is ShaderFilter))
+		{
+			return new Rectangle(-filter.__leftExtension, -filter.__topExtension, width + filter.__leftExtension + filter.__rightExtension,
+				height + filter.__topExtension + filter.__bottomExtension);
 		}
 
 		var result = new Rectangle();
