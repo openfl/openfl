@@ -2454,6 +2454,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		__worldTransformInvalid = true;
 	}
 
+	@:noCompletion private function __restartMovieClips():Void {}
+
 	@:noCompletion private function __stopAllMovieClips():Void {}
 
 	@:noCompletion private function __update(transformOnly:Bool, updateChildren:Bool):Void
