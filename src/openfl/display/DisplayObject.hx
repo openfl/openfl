@@ -536,9 +536,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		content (such as an empty sprite) has a height of 0, even if you try to
 		set `height` to a different value.
 
-		If the display object is turned or skewed, both `scaleX` and `scaleY`
-		are adjusted, as in Flash, and the `height` afterwards may not be the
-		value that was set.
+		Only `scaleY` changes, as if the display object weren't turned or
+		skewed, and a negative value mirrors it. With the `openfl_flash_strict`
+		define, it is like in Flash Player and AIR: both scales of a turned or
+		skewed display object change, and its height afterwards may not be the
+		value that was set. A mirrored one is no longer mirrored, and a negative
+		value is ignored.
 
 		@see [Manipulating size and scaling objects](https://books.openfl.org/openfl-developers-guide/display-programming/manipulating-display-objects/manipulating-size-and-scaling-objects.html)
 	**/
@@ -977,9 +980,12 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		content (such as an empty sprite) has a width of 0, even if you try to set
 		`width` to a different value.
 
-		If the display object is turned or skewed, both `scaleX` and `scaleY`
-		are adjusted, as in Flash, and the `width` afterwards may not be the
-		value that was set.
+		Only `scaleX` changes, as if the display object weren't turned or
+		skewed, and a negative value mirrors it. With the `openfl_flash_strict`
+		define, it is like in Flash Player and AIR: both scales of a turned or
+		skewed display object change, and its width afterwards may not be the
+		value that was set. A mirrored one is no longer mirrored, and a negative
+		value is ignored.
 
 		@see [Manipulating size and scaling objects](https://books.openfl.org/openfl-developers-guide/display-programming/manipulating-display-objects/manipulating-size-and-scaling-objects.html)
 	**/
@@ -3272,38 +3278,41 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		__setTransformDirty();
 	}
 
-	// Whether width and height are set as Flash does it, by both scales. An object that is neither turned nor skewed keeps its
-	// other scale as it is, and its mirrors, which Flash takes away.
-	@:noCompletion private function __isTurned():Bool
+	// The scale that makes something `size` wide or high `value`. What has no width or no height gets 0, as in Flash. The
+	// cosine of 90 degrees isn't quite 0, so a line in a turned child may be a little wide.
+	@:noCompletion private static inline function __getScaleOfSize(value:Float, size:Float):Float
 	{
-		return __rotation != 0 || __skew != 0;
+		return size > 1e-6 ? value / size : 0;
 	}
 
-	// Sets the width (axis 0) or the height (axis 1) of an object that is turned or skewed as Flash does: each scale is the
-	// size over the size that the object has in its parent when both of its scales are 1. So the other scale changes too,
-	// mirrors are taken away, and the object only comes near `value`.
-	@:noCompletion private function __setTurnedSize(axis:Int, value:Float):Void
+	#if openfl_flash_strict
+	// Sets the width (axis 0) or the height (axis 1) as Flash does: each scale is the size over the size that the object has
+	// in its parent when both of its scales are 1. So the other scale of a turned or skewed object changes too, mirrors are
+	// taken away, and the object only comes near `value`.
+	@:noCompletion private function __setSizeStrict(axis:Int, value:Float):Void
 	{
 		var size = Rectangle.__pool.get();
 		var unscaledSize = Rectangle.__pool.get();
 		var unscaled = Matrix.__pool.get();
-		unscaled.a = __rotationCosine;
-		unscaled.b = __rotationSine;
-		__setYAxis(unscaled, 1);
+
+		var c = __transform.c;
+		var d = __transform.d;
+		__setYAxis(1);
+		unscaled.setTo(__rotationCosine, __rotationSine, __transform.c, __transform.d, 0, 0);
+		__transform.c = c;
+		__transform.d = d;
 
 		__getBounds(size, __transform);
 		__getBounds(unscaledSize, unscaled);
 
-		var width = axis == 0 ? value : size.width;
-		var height = axis == 1 ? value : size.height;
-		// The cosine of 90 degrees isn't quite 0, and a line may be a little wide
-		scaleX = unscaledSize.width > 1e-6 ? width / unscaledSize.width : 0;
-		scaleY = unscaledSize.height > 1e-6 ? height / unscaledSize.height : 0;
+		scaleX = __getScaleOfSize(axis == 0 ? value : size.width, unscaledSize.width);
+		scaleY = __getScaleOfSize(axis == 1 ? value : size.height, unscaledSize.height);
 
 		Rectangle.__pool.release(size);
 		Rectangle.__pool.release(unscaledSize);
 		Matrix.__pool.release(unscaled);
 	}
+	#end
 
 	@:noCompletion private function __setMask(value:DisplayObject):Void
 	{
@@ -3541,12 +3550,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		if (Math.isNaN(value)) return value;
 
-		if (value >= 0 && __isTurned())
-		{
-			__setTurnedSize(1, value);
-			return value;
-		}
-
+		#if openfl_flash_strict
+		if (value >= 0) __setSizeStrict(1, value);
+		#else
 		var rect = Rectangle.__pool.get();
 		var matrix = Matrix.__pool.get();
 		matrix.identity();
@@ -3555,7 +3561,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		if (value != rect.height)
 		{
-			scaleY = value / rect.height;
+			scaleY = __getScaleOfSize(value, rect.height);
 		}
 		else
 		{
@@ -3564,6 +3570,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		Rectangle.__pool.release(rect);
 		Matrix.__pool.release(matrix);
+		#end
 
 		return value;
 	}
@@ -3756,7 +3763,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			var scaleY = Math.isNaN(__scaleY) ? 0 : __scaleY;
 			__transform.a = __rotationCosine * scaleX;
 			__transform.b = __rotationSine * scaleX;
-			__setYAxis(__transform, scaleY);
+			__setYAxis(scaleY);
 
 			__setTransformDirty();
 		}
@@ -3934,7 +3941,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 	}
 
 	// As in Flash, the angle between the axes of a skewed matrix stays when the rotation or a scale is set
-	@:noCompletion private function __setYAxis(matrix:Matrix, scale:Float):Void
+	@:noCompletion private function __setYAxis(scale:Float):Void
 	{
 		var sine = __rotationSine;
 		var cosine = __rotationCosine;
@@ -3946,8 +3953,8 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			cosine = __rotationCosine * skewCosine - __rotationSine * skewSine;
 		}
 
-		matrix.c = -sine * scale;
-		matrix.d = cosine * scale;
+		__transform.c = -sine * scale;
+		__transform.d = cosine * scale;
 	}
 
 	@:keep @:noCompletion private function get_scaleY():Float
@@ -3980,7 +3987,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			{
 				var c = __transform.c;
 				var d = __transform.d;
-				__setYAxis(__transform, scale);
+				__setYAxis(scale);
 
 				if (__transform.d != d || __transform.c != c)
 				{
@@ -4175,12 +4182,9 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		if (Math.isNaN(value)) return value;
 
-		if (value >= 0 && __isTurned())
-		{
-			__setTurnedSize(0, value);
-			return value;
-		}
-
+		#if openfl_flash_strict
+		if (value >= 0) __setSizeStrict(0, value);
+		#else
 		var rect = Rectangle.__pool.get();
 		var matrix = Matrix.__pool.get();
 		matrix.identity();
@@ -4189,7 +4193,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		if (value != rect.width)
 		{
-			scaleX = value / rect.width;
+			scaleX = __getScaleOfSize(value, rect.width);
 		}
 		else
 		{
@@ -4198,6 +4202,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		Rectangle.__pool.release(rect);
 		Matrix.__pool.release(matrix);
+		#end
 
 		return value;
 	}

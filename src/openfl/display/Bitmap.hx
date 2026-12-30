@@ -236,13 +236,14 @@ class Bitmap extends DisplayObject
 		return __bitmapData;
 	}
 
+	#if !openfl_flash_strict
 	@:noCompletion private override function set_height(value:Float):Float
 	{
-		if (__transform3D != null || (value >= 0 && __isTurned())) return super.set_height(value);
+		if (__transform3D != null) return super.set_height(value);
 
 		if (__bitmapData != null)
 		{
-			scaleY = value / __bitmapData.height; // get_height();
+			scaleY = DisplayObject.__getScaleOfSize(value, __bitmapData.height); // get_height();
 		}
 		else
 		{
@@ -253,11 +254,11 @@ class Bitmap extends DisplayObject
 
 	@:noCompletion private override function set_width(value:Float):Float
 	{
-		if (__transform3D != null || (value >= 0 && __isTurned())) return super.set_width(value);
+		if (__transform3D != null) return super.set_width(value);
 
 		if (__bitmapData != null)
 		{
-			scaleX = value / __bitmapData.width; // get_width();
+			scaleX = DisplayObject.__getScaleOfSize(value, __bitmapData.width); // get_width();
 		}
 		else
 		{
@@ -265,6 +266,7 @@ class Bitmap extends DisplayObject
 		}
 		return value;
 	}
+	#end
 }
 #else
 typedef Bitmap = flash.display.Bitmap;

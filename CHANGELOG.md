@@ -81,7 +81,7 @@ Changelog
 - Added `openfl.text.engine` package with `TextBlock`, `TextLine`, `TextElement`, `ElementFormat`, `FontDescription`, and related classes, to make single lines of text like the Flash Text Engine, including bidirectional text, justification, and tab stops.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `colorDepth` to `ScreenMode`, and the `mode` and `modes` properties of `Screen` when targeting AIR.
-- Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, and to let `load()` on `URLLoader` end a load that is still in progress.
+- Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, to let `load()` on `URLLoader` end a load that is still in progress, and to set the `width` and `height` of a `DisplayObject` like Flash: both scales of a turned or skewed object change, mirrored objects are no longer mirrored afterwards, and negative values are ignored.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
 - Added `@:glFragmentSourceFile` and `@:glVertexSourceFile` metadata to `Shader` to read the source code from a file when compiling.
 - Added `openfl_max_sound_channels` define to set how many sounds can play at once. The default is still 32, as in Flash.
@@ -207,7 +207,7 @@ Changelog
 - Fixed `GlowFilter` and `DropShadowFilter` with a color and an `alpha` below `1.0` being too bright when rendered in hardware.
 - Fixed `DropShadowFilter` without a blur drawing the object again instead of its shadow, and `inner` having no effect when it is set after the constructor, when rendered in hardware.
 - Fixed `NaN` as the `rotation`, `scaleX`, `scaleY`, `width`, or `height` of `DisplayObject`, like Flash.
-- Fixed `width` and `height` of a `DisplayObject` that is turned or skewed, which set both `scaleX` and `scaleY` now, like Flash. The object gets another size than before, a mirrored one is no longer mirrored afterwards, and an empty one gets scales of `0.0`. Objects that are neither turned nor skewed, and negative values, work as before.
+- Fixed infinite `scaleX` and `scaleY` after setting the `width` or `height` of a `DisplayObject` that has none, like an empty `Sprite`. The scale is `0.0` now, like in Flash, so set it again after adding content.
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
