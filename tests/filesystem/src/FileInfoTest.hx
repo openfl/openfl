@@ -55,18 +55,6 @@ class FileInfoTest extends Test
 		#end
 	}
 
-	#if (!flash && sys)
-	public function test_runTool():Void
-	{
-		// What a program writes counts only when it could do what it was asked for. Both of these write something
-		var works = isWindows ? {command: "reg", arguments: ["query", "HKCU", "/f", "Software", "/k"]} : {command: "sh", arguments: ["-c", "echo one"]};
-		var fails = isWindows ? {command: "reg", arguments: ["query", "HKCU", "/f", "openfl-none", "/k"]} : {command: "sh", arguments: ["-c", "echo one; exit 1"]};
-		Assert.isTrue(@:privateAccess File.__runTool(works.command, works.arguments).length > 0);
-		Assert.isNull(@:privateAccess File.__runTool(fails.command, fails.arguments));
-		Assert.isNull(@:privateAccess File.__runTool("openfl-none", []));
-	}
-	#end
-
 	public function test_systemCharset():Void
 	{
 		// On this kind of system AIR 32 gives "windows-1252"

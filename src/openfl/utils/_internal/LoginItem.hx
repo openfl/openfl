@@ -4,7 +4,6 @@ package openfl.utils._internal;
 import haxe.io.Path;
 import sys.FileSystem;
 import sys.io.File;
-import sys.io.Process;
 #if lime
 import lime.app.Application as LimeApplication;
 #end
@@ -28,7 +27,7 @@ class LoginItem
 
 	public static function exists():Bool
 	{
-		if (systemName == "Windows") return runRegistryTool(["query", location, "/v", getName()]);
+		if (systemName == "Windows") return SystemTool.run("reg", ["query", location, "/v", getName()]) != null;
 		return FileSystem.exists(getPath());
 	}
 
@@ -47,7 +46,7 @@ class LoginItem
 	{
 		if (systemName == "Windows")
 		{
-			runRegistryTool(["add", location, "/v", getName(), "/t", "REG_SZ", "/d", '"' + Sys.programPath() + '"', "/f"]);
+			SystemTool.run("reg", ["add", location, "/v", getName(), "/t", "REG_SZ", "/d", '"' + Sys.programPath() + '"', "/f"]);
 			return;
 		}
 
@@ -58,7 +57,7 @@ class LoginItem
 
 	public static function remove():Void
 	{
-		if (systemName == "Windows") runRegistryTool(["delete", location, "/v", getName(), "/f"]);
+		if (systemName == "Windows") SystemTool.run("reg", ["delete", location, "/v", getName(), "/f"]);
 		else if (exists()) FileSystem.deleteFile(getPath());
 	}
 
@@ -106,22 +105,6 @@ class LoginItem
 	private static function getPath():String
 	{
 		return location + "/" + getName() + (systemName == "Mac" ? ".plist" : ".desktop");
-	}
-
-	private static function runRegistryTool(arguments:Array<String>):Bool
-	{
-		try
-		{
-			var process = new Process("reg", arguments);
-			process.stdout.readAll();
-			var exitCode = process.exitCode();
-			process.close();
-			return exitCode == 0;
-		}
-		catch (e:Dynamic)
-		{
-			return false;
-		}
 	}
 }
 #end
