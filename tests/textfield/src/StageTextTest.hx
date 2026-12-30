@@ -17,7 +17,12 @@ class StageTextTest extends Test
 	public function test_defaults()
 	{
 		var text = new StageText();
-		Assert.equals("Times New Roman", text.fontFamily);
+		var family = "Times New Roman";
+		#if air
+		// AIR has the Mac's own font there
+		if (openfl.system.Capabilities.os.indexOf("Mac") == 0) family = "Times Roman";
+		#end
+		Assert.equals(family, text.fontFamily);
 		Assert.equals(12, text.fontSize);
 		Assert.equals(0, text.color);
 		Assert.equals("", text.text);
