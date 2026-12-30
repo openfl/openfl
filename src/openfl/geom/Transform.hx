@@ -423,40 +423,7 @@ class Transform
 				return;
 			}
 
-			var scaleX = 0.0;
-			var scaleY = 0.0;
-
-			if (b == 0)
-			{
-				scaleX = a;
-			}
-			else
-			{
-				scaleX = Math.sqrt(a * a + b * b);
-			}
-
-			if (c == 0)
-			{
-				scaleY = d;
-			}
-			else
-			{
-				scaleY = Math.sqrt(c * c + d * d);
-			}
-
-			__displayObject.__scaleX = scaleX;
-			__displayObject.__scaleY = scaleY;
-
-			var rotation = (180 / Math.PI) * Math.atan2(d, c) - 90;
-
-			// The setters of a 3D object leave the sine and cosine alone, so leaving 3D recomputes them
-			if (force || rotation != __displayObject.__rotation)
-			{
-				__displayObject.__rotation = rotation;
-				var radians = rotation * (Math.PI / 180);
-				__displayObject.__rotationSine = Math.sin(radians);
-				__displayObject.__rotationCosine = Math.cos(radians);
-			}
+			__displayObject.__setAxes(a, b, c, d);
 
 			transform.a = a;
 			transform.b = b;

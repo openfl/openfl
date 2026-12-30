@@ -44,6 +44,7 @@ import openfl.Vector;
 @:noDebug
 #end
 @:access(openfl.display.Graphics)
+@:access(openfl.display.SimpleButton)
 @:access(openfl.errors.Error)
 @:access(openfl.events.Event)
 @:access(openfl.geom.Point)
@@ -283,6 +284,10 @@ class DisplayObjectContainer extends InteractiveObject
 			if (child.parent != null)
 			{
 				child.parent.__removeChild(child);
+			}
+			else
+			{
+				SimpleButton.__releaseState(child);
 			}
 
 			__children.insert(index, child);
@@ -1103,6 +1108,14 @@ class DisplayObjectContainer extends InteractiveObject
 					child.__setWorldTransformInvalid();
 				}
 			}
+		}
+	}
+
+	@:noCompletion private override function __restartMovieClips():Void
+	{
+		for (child in __children)
+		{
+			child.__restartMovieClips();
 		}
 	}
 
