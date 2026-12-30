@@ -12,6 +12,9 @@ import utest.Test;
 // What Adobe's player makes of HTML, and the HTML that it writes
 class TextFieldHTMLTest extends Test
 {
+	// The font of a text without one, for which AIR has the Mac's own
+	private static var DEFAULT_FONT:String = #if air openfl.system.Capabilities.os.indexOf("Mac") == 0 ? "Times Roman" : #end "Times New Roman";
+
 	private function assertRuns(expected:String, html:String, css:String = null, singleLine:Bool = false, ?pos:haxe.PosInfos):Void
 	{
 		Assert.equals(expected, getRuns(createTextField(html, css, singleLine)), null, pos);
@@ -50,7 +53,7 @@ class TextFieldHTMLTest extends Test
 	private function getFormat(format:TextFormat):String
 	{
 		var result = "";
-		if (format.font != "Times New Roman") result += " " + format.font;
+		if (format.font != DEFAULT_FONT) result += " " + format.font;
 		if (format.size != 12) result += " " + format.size;
 		if (format.color != 0) result += " #" + StringTools.hex(format.color, 6);
 		if (format.bold) result += " b";
@@ -323,7 +326,7 @@ class TextFieldHTMLTest extends Test
 		Assert.equals("<p>a</p>b", textField.htmlText);
 	}
 
-	private static inline var FONT:String = '<FONT FACE="Times New Roman" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">';
+	private static var FONT:String = '<FONT FACE="$DEFAULT_FONT" SIZE="12" COLOR="#000000" LETTERSPACING="0" KERNING="0">';
 
 	private function assertHTML(expected:String, html:String, ?pos:haxe.PosInfos):Void
 	{
@@ -347,7 +350,7 @@ class TextFieldHTMLTest extends Test
 	{
 		// Only what is new is written for a font within another one
 		assertHTML('<P ALIGN="LEFT">${FONT}a<FONT SIZE="20">b</FONT>c</FONT></P>', "a<font size='20'>b</font>c");
-		assertHTML('<P ALIGN="LEFT">${FONT}a<FONT COLOR="#FF0000">b<FONT FACE="Arial">c<FONT FACE="Times New Roman" COLOR="#00FF00">d</FONT></FONT>e</FONT>f</FONT></P>',
+		assertHTML('<P ALIGN="LEFT">${FONT}a<FONT COLOR="#FF0000">b<FONT FACE="Arial">c<FONT FACE="$DEFAULT_FONT" COLOR="#00FF00">d</FONT></FONT>e</FONT>f</FONT></P>',
 			"a<font color='#ff0000'>b<font face='Arial'>c</font></font><font color='#00ff00'>d</font><font color='#ff0000'>e</font>f");
 		// One that is open is used again only for a run that looks as the one it was opened for
 		assertHTML('<P ALIGN="LEFT">${FONT}a<B>b</B><FONT COLOR="#FF0000"><B>c</B><FONT COLOR="#000000"><B>d</B>e</FONT></FONT></FONT></P>',
