@@ -153,6 +153,8 @@ class StageTest extends Test
 
 		stage.scaleMode = scaleMode;
 		stage.showDefaultContextMenu = showDefaultContextMenu;
+		#else
+		Assert.pass();
 		#end
 	}
 
