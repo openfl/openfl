@@ -412,6 +412,15 @@ class ShaderByteCodeTest extends Test
 		shape.graphics.drawRect(0, 0, 2, 1);
 		TestDrawing.equalPixels("ff804000 ff804000", TestDrawing.draw(shape, 2, 1), 0, 0);
 
+		// A line is filled the same way
+		shader.data.amount.value = [1];
+		shape.graphics.clear();
+		shape.graphics.lineStyle(4);
+		shape.graphics.lineShaderStyle(shader);
+		shape.graphics.moveTo(0, 2);
+		shape.graphics.lineTo(8, 2);
+		TestDrawing.equalPixels("ff8040ff ff8040ff", TestDrawing.draw(shape, 8, 4), 4, 1);
+
 		// Without a picture there is no size
 		source = HEAD + "void main(void) { gl_FragColor = vec4(size.x > 0.0 ? 1.0 : 0.0, 0.5, 0.0, 1.0); }";
 		shape.graphics.clear();
