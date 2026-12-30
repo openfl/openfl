@@ -93,6 +93,7 @@ import js.html.CanvasRenderingContext2D;
 	@:noCompletion private static var __withoutLines:Bool = false;
 	@:noCompletion private var __logicalStrokePadding:Float;
 	@:noCompletion private var __managed:Bool;
+	@:noCompletion private var __isBitmapUpright:Bool = false;
 	@:noCompletion private var __positionX:Float;
 	@:noCompletion private var __positionY:Float;
 	@:noCompletion private var __quadBuffer:Context3DBuffer;
@@ -2406,6 +2407,13 @@ import js.html.CanvasRenderingContext2D;
 		if (in3D != __bitmapIn3D)
 		{
 			__bitmapIn3D = in3D;
+			__dirty = true;
+		}
+
+		// A turn or a mirrored scale leaves the size as it is, but switches the scale9Grid on and off
+		if (__owner.__worldScale9Grid != null && __isBitmapUpright != __owner.__isUpright())
+		{
+			__isBitmapUpright = !__isBitmapUpright;
 			__dirty = true;
 		}
 
