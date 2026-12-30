@@ -9,6 +9,7 @@ import openfl.display.GradientType;
 import openfl.display.Graphics;
 import openfl.display.InterpolationMethod;
 import openfl.display.SpreadMethod;
+import openfl.display.TriangleCulling;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
@@ -816,6 +817,11 @@ class CairoGraphics
 		{
 			hitTesting = true;
 
+			var pointX = x;
+			var pointY = y;
+			var isFilling = false;
+			var isColorFill = false;
+
 			x -= bounds.x;
 			y -= bounds.y;
 
@@ -915,6 +921,7 @@ class CairoGraphics
 
 					case END_FILL:
 						data.readEndFill();
+						isFilling = false;
 						endFill();
 
 						if (hasFill && cairo.inFill(x, y))
@@ -938,6 +945,8 @@ class CairoGraphics
 						bitmapFillMatrix = null;
 
 					case BEGIN_BITMAP_FILL, BEGIN_FILL, BEGIN_GRADIENT_FILL, BEGIN_SHADER_FILL:
+						isFilling = true;
+						isColorFill = type == BEGIN_FILL;
 						endFill();
 
 						if (hasFill && cairo.inFill(x, y))
@@ -1003,13 +1012,25 @@ class CairoGraphics
 						fillCommands.drawRoundRect(c.x, c.y, c.width, c.height, c.ellipseWidth, c.ellipseHeight);
 						strokeCommands.drawRoundRect(c.x, c.y, c.width, c.height, c.ellipseWidth, c.ellipseHeight);
 
+					case DRAW_TRIANGLES:
+						var c = data.readDrawTriangles();
+						// Nothing is drawn for a color with uvtData
+						if (isFilling && !(isColorFill && c.uvtData != null) && isInTriangles(c.vertices, c.indices, c.culling, pointX, pointY))
+						{
+							data.destroy();
+							fillCommands.clear();
+							strokeCommands.clear();
+							CairoGraphics.graphics = null;
+							return true;
+						}
+
 					case WINDING_EVEN_ODD:
 						data.readWindingEvenOdd();
-						cairo.fillRule = EVEN_ODD;
+						fillCommands.windingEvenOdd();
 
 					case WINDING_NON_ZERO:
 						data.readWindingNonZero();
-						cairo.fillRule = WINDING;
+						fillCommands.windingNonZero();
 
 					default:
 						data.skip(type);
@@ -1055,6 +1076,33 @@ class CairoGraphics
 	private static inline function isCCW(x1:Float, y1:Float, x2:Float, y2:Float, x3:Float, y3:Float):Bool
 	{
 		return ((x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)) < 0;
+	}
+
+	private static function isInTriangles(vertices:Vector<Float>, indices:Vector<Int>, culling:TriangleCulling, x:Float, y:Float):Bool
+	{
+		for (i in 0...Std.int(indices.length / 3))
+		{
+			var a = indices[i * 3] * 2;
+			var b = indices[i * 3 + 1] * 2;
+			var c = indices[i * 3 + 2] * 2;
+			var x1 = vertices[a], y1 = vertices[a + 1];
+			var x2 = vertices[b], y2 = vertices[b + 1];
+			var x3 = vertices[c], y3 = vertices[c + 1];
+			if (isCulled(x1, y1, x2, y2, x3, y3, culling)) continue;
+			// A point or a line has no inside
+			if ((x2 - x1) * (y3 - y1) == (y2 - y1) * (x3 - x1)) continue;
+
+			// The point is on one side of all three edges
+			var isLeft = isCCW(x1, y1, x2, y2, x, y);
+			if (isLeft == isCCW(x2, y2, x3, y3, x, y) && isLeft == isCCW(x3, y3, x1, y1, x, y)) return true;
+		}
+		return false;
+	}
+
+	private static inline function isCulled(x1:Float, y1:Float, x2:Float, y2:Float, x3:Float, y3:Float, culling:TriangleCulling):Bool
+	{
+		return (culling == TriangleCulling.POSITIVE && !isCCW(x1, y1, x2, y2, x3, y3))
+			|| (culling == TriangleCulling.NEGATIVE && isCCW(x1, y1, x2, y2, x3, y3));
 	}
 
 	private static function normalizeUVT(uvt:Vector<Float>, skipT:Bool = false):NormalizedUVT

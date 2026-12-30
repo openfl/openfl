@@ -145,6 +145,7 @@ Changelog
 - Fixed place and size of a `DisplayObject` with `cacheAsBitmapMatrix` when it or its parents are scaled or rotated.
 - Fixed `BitmapData.fromBytes()` and `BitmapData.loadFromBytes()` crashing with Lime versions before 8.2.3 when the `ByteArray` is empty.
 - Fixed `drawTriangles()`, `drawQuads()`, and `beginShaderFill()` on `Graphics` being rendered in software, without perspective or shader, after `draw()` on `BitmapData` until the graphics change.
+- Fixed shapes drawn with `drawTriangles()` never being hit by `hitTestPoint()` or the mouse, and paths drawn with `GraphicsPathWinding.NON_ZERO` not being hit where they overlap themselves.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `resolvePath()` on `File` appending a path that is absolute already: `app:/`, `app-storage:/`, and `file:/` URLs, and on Windows paths with a drive letter and network paths.
