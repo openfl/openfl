@@ -15,10 +15,18 @@ import openfl.errors.ArgumentError;
 import openfl.errors.EOFError;
 import openfl.errors.RangeError;
 import openfl.errors.TypeError;
+import openfl.filters.BevelFilter;
 import openfl.filters.BitmapFilter;
+import openfl.filters.BitmapFilterType;
 import openfl.filters.BlurFilter;
+import openfl.filters.BoxBlur;
 import openfl.filters.ConvolutionFilter;
 import openfl.filters.DisplacementMapFilter;
+import openfl.filters.DisplacementMapFilterMode;
+import openfl.filters.DropShadowFilter;
+import openfl.filters.GlowFilter;
+import openfl.filters.GradientBevelFilter;
+import openfl.filters.GradientGlowFilter;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
@@ -151,6 +159,11 @@ class BitmapData implements IBitmapDrawable
 	#if lime
 	@:noCompletion private static var __tempVector:Vector2 = new Vector2();
 	@:noCompletion private static var __fillRectRectangle:Rectangle = new Rectangle();
+	// What the shift register of pixelDissolve() is changed with, for 2 to 30 bits
+	@:noCompletion private static var __dissolveMasks:Array<Int> = [
+		0, 0, 0x3, 0x6, 0xC, 0x14, 0x30, 0x60, 0xB8, 0x110, 0x240, 0x500, 0xCA0, 0x1B00, 0x3500, 0x6000, 0xB400, 0x12000, 0x20400, 0x72000, 0x90000, 0x140000,
+		0x300000, 0x420000, 0xD80000, 0x1200000, 0x3880000, 0x7200000, 0x9000000, 0x14000000, 0x32800000
+	];
 	#end
 
 	/**
@@ -441,10 +454,12 @@ class BitmapData implements IBitmapDrawable
 	@:noCompletion private function __applyFilterTo(sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point, filter:BitmapFilter):Void
 	{
 		#if lime
-		var x = Math.floor(sourceRect.x);
-		var y = Math.floor(sourceRect.y);
-		var sourceWidth = Math.ceil(sourceRect.right) - x;
-		var sourceHeight = Math.ceil(sourceRect.bottom) - y;
+		var area = new Rectangle();
+		area.__setToPixels(sourceRect);
+		var x = Std.int(area.x);
+		var y = Std.int(area.y);
+		var sourceWidth = Std.int(area.width);
+		var sourceHeight = Std.int(area.height);
 
 		if ((filter is BlurFilter))
 		{
@@ -454,7 +469,9 @@ class BitmapData implements IBitmapDrawable
 			return;
 		}
 
-		if (sourceWidth <= 0 || sourceHeight <= 0) return;
+		var changed = area.clone();
+		var isInside = __growFilterRect(changed, filter);
+		if (sourceWidth < 0 || sourceHeight < 0 || changed.isEmpty() || (isInside && area.isEmpty())) return;
 
 		if ((filter is DisplacementMapFilter))
 		{
@@ -472,9 +489,15 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		// what lies around the rect counts for the filter too
-		var left = filter.__leftExtension;
-		var top = filter.__topExtension;
-		var part = new BitmapData(sourceWidth + left + filter.__rightExtension, sourceHeight + top + filter.__bottomExtension, true, 0);
+		var left = Std.int(Math.max(filter.__leftExtension, area.x - changed.x));
+		var top = Std.int(Math.max(filter.__topExtension, area.y - changed.y));
+		var right = Std.int(Math.max(filter.__rightExtension, changed.right - area.right));
+		var bottom = Std.int(Math.max(filter.__bottomExtension, changed.bottom - area.bottom));
+
+		// What is as far away on the one side as the filter reaches to the other one shows in the area too
+		left = right = left + right;
+		top = bottom = top + bottom;
+		var part = new BitmapData(sourceWidth + left + right, sourceHeight + top + bottom, true, 0);
 		if (!part.__isValid) return;
 		// only what lies in the source: Lime before 8.4 puts the pixels of a rect that starts outside in the wrong place
 		var inside = new Rectangle(x - left, y - top, part.width, part.height).intersection(sourceBitmapData.rect);
@@ -490,8 +513,15 @@ class BitmapData implements IBitmapDrawable
 
 		if (original != null) result.draw(original);
 
-		var changed = result.getColorBoundsRect(0xFF000000, 0, false).union(new Rectangle(left, top, sourceWidth, sourceHeight));
-		copyPixels(result, changed, new Point(destPoint.x - left + changed.x, destPoint.y - top + changed.y));
+		// Flash writes all of it, also where nothing is drawn, but not for a filter that stays inside of what is there
+		changed.offset(left - area.x, top - area.y);
+
+		if (isInside)
+		{
+			changed = changed.intersection(result.getColorBoundsRect(0xFF000000, 0, false)).union(new Rectangle(left, top, sourceWidth, sourceHeight));
+		}
+
+		copyPixels(result, changed, new Point(Std.int(destPoint.x) - left + changed.x, Std.int(destPoint.y) - top + changed.y));
 		#end
 	}
 
@@ -560,6 +590,9 @@ class BitmapData implements IBitmapDrawable
 
 		#if lime
 		image.colorTransform(rect.__toLimeRectangle(), colorTransform.__toLimeColorMatrix());
+		#if (js && html5)
+		__removeColorsWithoutAlpha(rect.x, rect.y, rect.width, rect.height);
+		#end
 		#end
 	}
 
@@ -762,7 +795,7 @@ class BitmapData implements IBitmapDrawable
 			case 2: ImageChannel.GREEN;
 			case 4: ImageChannel.BLUE;
 			case 8: ImageChannel.ALPHA;
-			default: return;
+			default: null;
 		}
 
 		var destChannel = switch (destChannel)
@@ -774,7 +807,47 @@ class BitmapData implements IBitmapDrawable
 			default: return;
 		}
 
-		image.copyChannel(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(), sourceChannel, destChannel);
+		// Lime before 8.4.0 puts the pixels in the wrong place where the rectangle goes past an edge
+		var from = Rectangle.__pool.get();
+		var to = Rectangle.__pool.get();
+
+		if (!__clip(sourceBitmapData, sourceRect, destPoint, from, to))
+		{
+			Rectangle.__pool.release(from);
+			Rectangle.__pool.release(to);
+			return;
+		}
+
+		if (sourceChannel == null)
+		{
+			// A channel that there is not has nothing in it
+			var mask = switch (destChannel)
+			{
+				case RED: 0xFF00FFFF;
+				case GREEN: 0xFFFF00FF;
+				case BLUE: 0xFFFFFF00;
+				default: 0x00FFFFFF;
+			}
+
+			for (y in Std.int(to.y)...Std.int(to.bottom))
+			{
+				for (x in Std.int(to.x)...Std.int(to.right))
+				{
+					setPixel32(x, y, getPixel32(x, y) & mask);
+				}
+			}
+		}
+		else
+		{
+			var point = new Vector2(to.x, to.y);
+			image.copyChannel(sourceBitmapData.image, from.__toLimeRectangle(), point, sourceChannel, destChannel);
+			#if (js && html5)
+			__removeColorsWithoutAlpha(to.x, to.y, to.width, to.height);
+			#end
+		}
+
+		Rectangle.__pool.release(from);
+		Rectangle.__pool.release(to);
 		#end
 	}
 
@@ -836,8 +909,9 @@ class BitmapData implements IBitmapDrawable
 		#if lime
 		if (alphaPoint != null)
 		{
-			__tempVector.x = alphaPoint.x;
-			__tempVector.y = alphaPoint.y;
+			// Flash cuts the fraction, as it does with that of destPoint
+			__tempVector.x = Std.int(alphaPoint.x);
+			__tempVector.y = Std.int(alphaPoint.y);
 		}
 
 		// Lime does so by itself, but before 8.4.0 not where the whole of an image is copied
@@ -1127,6 +1201,15 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (source == null) return;
 
+		if (clipRect != null)
+		{
+			var clipPixels = new Rectangle();
+			clipPixels.__setToPixels(clipRect);
+			clipRect = clipPixels;
+			// not a number is no size either
+			if (!(clipRect.width > 0 && clipRect.height > 0)) return;
+		}
+
 		if (blendMode == null || blendMode == SHADER) blendMode = NORMAL;
 
 		if (blendMode != NORMAL)
@@ -1337,10 +1420,10 @@ class BitmapData implements IBitmapDrawable
 
 		if (clipRect != null)
 		{
-			left = Math.max(left, Math.ffloor(clipRect.x));
-			top = Math.max(top, Math.ffloor(clipRect.y));
-			right = Math.min(right, Math.fceil(clipRect.right));
-			bottom = Math.min(bottom, Math.fceil(clipRect.bottom));
+			left = Math.max(left, clipRect.x);
+			top = Math.max(top, clipRect.y);
+			right = Math.min(right, clipRect.right);
+			bottom = Math.min(bottom, clipRect.bottom);
 		}
 
 		sourceMatrix.identity();
@@ -1618,7 +1701,12 @@ class BitmapData implements IBitmapDrawable
 	{
 		#if lime
 		if (!readable) return;
+		if (x < 0 || y < 0 || x >= width || y >= height) return;
+
+		color = __withoutColorIfClear(color);
 		image.floodFill(x, y, color, ARGB32);
+		// Lime before 8.4.0 leaves out a pixel that has none of its color beside it
+		image.setPixel32(x, y, color, ARGB32);
 		#end
 	}
 
@@ -1812,8 +1900,14 @@ class BitmapData implements IBitmapDrawable
 			throw new TypeError("Error #2007: Parameter sourceRect must be non-null.", 2007);
 		}
 
-		return sourceRect.clone();
+		var result = new Rectangle();
+		result.__setToPixels(sourceRect);
+		result = result.intersection(rect);
+
+		var inside = __growFilterRect(result, filter);
+		return inside ? result.intersection(rect) : result;
 	}
+
 
 	/**
 		**BETA**
@@ -2587,7 +2681,14 @@ class BitmapData implements IBitmapDrawable
 		#if lime
 		if (!readable) return null;
 		if (rect == null) rect = this.rect;
-		var byteArray = ByteArray.fromBytes(image.getPixels(rect.__toLimeRectangle(), ARGB32));
+
+		// Lime before 8.4.0 gives pixels for what lies outside of the image as well
+		var area = Rectangle.__pool.get();
+		area.__setToPixels(rect);
+		area.__contract(0, 0, width, height);
+		var byteArray = ByteArray.fromBytes(area.isEmpty() ? haxe.io.Bytes.alloc(0) : image.getPixels(area.__toLimeRectangle(), ARGB32));
+		Rectangle.__pool.release(area);
+
 		// TODO: System endian order
 		byteArray.endian = Endian.BIG_ENDIAN;
 		return byteArray;
@@ -2749,7 +2850,8 @@ class BitmapData implements IBitmapDrawable
 
 		for (i in 0...pixels.length)
 		{
-			++result[i % 4][pixels.readUnsignedByte()];
+			// the alpha comes first in the pixels
+			++result[(i + 3) % 4][pixels.readUnsignedByte()];
 		}
 
 		return result;
@@ -3083,54 +3185,58 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable) return;
 
-		// Seeded Random Number Generator
-		var rand:Void->Int =
-			{
-				function func():Int
-				{
-					randomSeed = randomSeed * 1103515245 + 12345;
-					return Std.int(Math.abs(randomSeed / 65536)) % 32768;
-				}
-			};
-		rand();
+		// a number that is no color is the largest one
+		if (low < 0 || low > 255) low = 255;
+		if (high < 0 || high > 255) high = 255;
+		var range = high > low ? high - low + 1 : 1;
 
-		// Range of values to value to.
-		var range:Int = high - low;
+		var redChannel = (channelOptions & BitmapDataChannel.RED) != 0;
+		var greenChannel = (channelOptions & BitmapDataChannel.GREEN) != 0;
+		var blueChannel = (channelOptions & BitmapDataChannel.BLUE) != 0;
+		var alphaChannel = transparent && (channelOptions & BitmapDataChannel.ALPHA) != 0;
 
-		var redChannel:Bool = ((channelOptions & (1 << 0)) >> 0) == 1;
-		var greenChannel:Bool = ((channelOptions & (1 << 1)) >> 1) == 1;
-		var blueChannel:Bool = ((channelOptions & (1 << 2)) >> 2) == 1;
-		var alphaChannel:Bool = ((channelOptions & (1 << 3)) >> 3) == 1;
+		var seed = PerlinNoise.firstSeed(randomSeed);
 
 		for (y in 0...height)
 		{
 			for (x in 0...width)
 			{
-				// Default channel colours if all channel options are false.
-				var red:Int = 0;
-				var blue:Int = 0;
-				var green:Int = 0;
-				var alpha:Int = 255;
+				var red = 0;
+				var green = 0;
+				var blue = 0;
+				var alpha = 255;
 
 				if (grayScale)
 				{
-					red = green = blue = low + (rand() % range);
-					alpha = 255;
+					seed = PerlinNoise.nextSeed(seed);
+					red = green = blue = low + seed % range;
 				}
 				else
 				{
-					if (redChannel) red = low + (rand() % range);
-					if (greenChannel) green = low + (rand() % range);
-					if (blueChannel) blue = low + (rand() % range);
-					if (alphaChannel) alpha = low + (rand() % range);
+					if (redChannel)
+					{
+						seed = PerlinNoise.nextSeed(seed);
+						red = low + seed % range;
+					}
+					if (greenChannel)
+					{
+						seed = PerlinNoise.nextSeed(seed);
+						green = low + seed % range;
+					}
+					if (blueChannel)
+					{
+						seed = PerlinNoise.nextSeed(seed);
+						blue = low + seed % range;
+					}
 				}
 
-				var rgb:Int = alpha;
-				rgb = (rgb << 8) + red;
-				rgb = (rgb << 8) + green;
-				rgb = (rgb << 8) + blue;
+				if (alphaChannel)
+				{
+					seed = PerlinNoise.nextSeed(seed);
+					alpha = low + seed % range;
+				}
 
-				setPixel32(x, y, rgb);
+				setPixel32(x, y, (alpha << 24) | (red << 16) | (green << 8) | blue);
 			}
 		}
 	}
@@ -3193,33 +3299,36 @@ class BitmapData implements IBitmapDrawable
 			throw new TypeError("Error #2007: Parameter destPoint must be non-null.", 2007);
 		}
 
-		var sw:Int = Std.int(sourceRect.width);
-		var sh:Int = Std.int(sourceRect.height);
+		var from = Rectangle.__pool.get();
+		var to = Rectangle.__pool.get();
 
-		var pixels = sourceBitmapData.getPixels(sourceRect);
-
-		var pixelValue:Int, r:Int, g:Int, b:Int, a:Int, color:Int;
-
-		for (i in 0...(sh * sw))
+		if (__clip(sourceBitmapData, sourceRect, destPoint, from, to))
 		{
-			pixelValue = pixels.readUnsignedInt();
+			var pixels = sourceBitmapData.getPixels(from);
 
-			a = (alphaArray == null) ? pixelValue & 0xFF000000 : alphaArray[(pixelValue >> 24) & 0xFF];
-			r = (redArray == null) ? pixelValue & 0x00FF0000 : redArray[(pixelValue >> 16) & 0xFF];
-			g = (greenArray == null) ? pixelValue & 0x0000FF00 : greenArray[(pixelValue >> 8) & 0xFF];
-			b = (blueArray == null) ? pixelValue & 0x000000FF : blueArray[(pixelValue) & 0xFF];
+			var pixelValue:Int, r:Int, g:Int, b:Int, a:Int, color:Int;
 
-			color = a + r + g + b;
+			for (i in 0...Std.int(from.width * from.height))
+			{
+				pixelValue = pixels.readUnsignedInt();
 
-			pixels.position = i * 4;
-			pixels.writeUnsignedInt(color);
+				a = (alphaArray == null) ? pixelValue & 0xFF000000 : alphaArray[(pixelValue >> 24) & 0xFF];
+				r = (redArray == null) ? pixelValue & 0x00FF0000 : redArray[(pixelValue >> 16) & 0xFF];
+				g = (greenArray == null) ? pixelValue & 0x0000FF00 : greenArray[(pixelValue >> 8) & 0xFF];
+				b = (blueArray == null) ? pixelValue & 0x000000FF : blueArray[(pixelValue) & 0xFF];
+
+				color = a + r + g + b;
+
+				pixels.position = i * 4;
+				pixels.writeUnsignedInt(color);
+			}
+
+			pixels.position = 0;
+			setPixels(to, pixels);
 		}
 
-		pixels.position = 0;
-		var destRect = Rectangle.__pool.get();
-		destRect.setTo(destPoint.x, destPoint.y, sw, sh);
-		setPixels(destRect, pixels);
-		Rectangle.__pool.release(destRect);
+		Rectangle.__pool.release(from);
+		Rectangle.__pool.release(to);
 	}
 
 	/**
@@ -3294,8 +3403,48 @@ class BitmapData implements IBitmapDrawable
 			grayScale:Bool = false, offsets:Array<Point> = null):Void
 	{
 		if (!readable) return;
-		var noise = new PerlinNoise(randomSeed, numOctaves, channelOptions, grayScale, 0.5, stitch, 0.15);
-		noise.fill(this, baseX, baseY, 0);
+
+		var redChannel = (channelOptions & BitmapDataChannel.RED) != 0;
+		var greenChannel = (channelOptions & BitmapDataChannel.GREEN) != 0;
+		var blueChannel = (channelOptions & BitmapDataChannel.BLUE) != 0;
+		var alphaChannel = transparent && (channelOptions & BitmapDataChannel.ALPHA) != 0;
+
+		var noise = new PerlinNoise(randomSeed, numOctaves, fractalNoise);
+		noise.setSize(width, height, baseX, baseY, stitch, offsets);
+
+		for (y in 0...height)
+		{
+			for (x in 0...width)
+			{
+				var red = 0;
+				var green = 0;
+				var blue = 0;
+				var alpha = 255;
+				var channel = 0;
+
+				if (grayScale)
+				{
+					red = green = blue = noise.getColor(channel++, x, y);
+				}
+				else
+				{
+					if (redChannel) red = noise.getColor(channel++, x, y);
+					if (greenChannel) green = noise.getColor(channel++, x, y);
+					if (blueChannel) blue = noise.getColor(channel++, x, y);
+				}
+
+				if (alphaChannel)
+				{
+					// Flash takes the other colors as ones that are multiplied with the alpha already
+					alpha = noise.getColor(channel, x, y);
+					red = __unmultiply(red, alpha);
+					green = __unmultiply(green, alpha);
+					blue = __unmultiply(blue, alpha);
+				}
+
+				setPixel32(x, y, (alpha << 24) | (red << 16) | (green << 8) | blue);
+			}
+		}
 	}
 
 	/**
@@ -3305,20 +3454,18 @@ class BitmapData implements IBitmapDrawable
 		until it is finished.
 
 		If the source image does not equal the destination image, pixels are
-		copied from the source to the destination. Pixels whose source value
-		equals the destination value are filled with `fillColor`. This
-		process allows dissolving from a blank image into a fully populated
-		image.
+		copied from the source to the destination. This process allows
+		dissolving from a blank image into a fully populated image.
 
 		If the source and destination images are equal, pixels are filled with
 		the `fillColor` parameter. This process allows dissolving away from a
-		fully populated image. In this mode, the destination `point` parameter
-		is ignored.
+		fully populated image.
 
-		Each pixel of the source rectangle is changed exactly once before the
-		dissolve repeats. The order of the pixels for a given seed is
-		deterministic and the same on every target, but it is not the same
-		order as Flash Player.
+		The order of the pixels is the one of Flash Player. Each call changes
+		the first pixel of the source rectangle, and `numPixels` more. With the
+		value that was returned as the seed of the next call, each of these is
+		changed once before the dissolve repeats. An area of a single row or
+		column is not changed.
 
 		@param sourceBitmapData The input bitmap image to use. The source image
 								can be a different BitmapData object, or it can
@@ -3331,10 +3478,11 @@ class BitmapData implements IBitmapDrawable
 								rectangle.
 		@param randomSeed       The random seed to use to start the pixel
 								dissolve.
-		@param numPixels        The default is 1/30 of the source area (width x
-								height).
-		@param fillColor        An ARGB color value that you use to fill pixels
-								whose source value equals its destination value.
+		@param numPixels        How many pixels to change, besides the first
+								one of the source rectangle. A common value is
+								1/30 of the source area (width x height).
+		@param fillColor        An ARGB color value to fill pixels with, if the
+								source and destination images are equal.
 		@return The new random seed value to use for subsequent calls.
 		@throws TypeError The sourceBitmapData is null.
 		@throws TypeError The numPixels value is negative.
@@ -3355,95 +3503,55 @@ class BitmapData implements IBitmapDrawable
 		if (!readable || !sourceBitmapData.readable || sourceRect == null) return randomSeed;
 
 		var sameImage = (sourceBitmapData == this);
+		var from = Rectangle.__pool.get();
+		var to = Rectangle.__pool.get();
+		__clip(sourceBitmapData, sourceRect, destPoint, from, to);
 
-		var sourceX = Std.int(sourceRect.x);
-		var sourceY = Std.int(sourceRect.y);
-		var destX = sameImage || destPoint == null ? sourceX : Std.int(destPoint.x);
-		var destY = sameImage || destPoint == null ? sourceY : Std.int(destPoint.y);
-		var areaWidth = Std.int(sourceRect.width);
-		var areaHeight = Std.int(sourceRect.height);
+		var sourceX = Std.int(from.x);
+		var sourceY = Std.int(from.y);
+		var destX = sameImage ? sourceX : Std.int(to.x);
+		var destY = sameImage ? sourceY : Std.int(to.y);
+		var areaWidth = Std.int(from.width);
+		var areaHeight = Std.int(from.height);
+		Rectangle.__pool.release(from);
+		Rectangle.__pool.release(to);
 
-		// Clip the area to both images
-		if (sourceX < 0)
+		// Flash does nothing for a single row or column either
+		if (areaWidth < 2 || areaHeight < 2) return randomSeed;
+
+		// "A Digital Dissolve Effect" (Graphics Gems): a shift register goes through all numbers but 0 that
+		// have its number of bits. The low bits are the column and the others the row, and the number is the seed.
+		var columnBits = 0;
+		while ((areaWidth - 1) >> columnBits != 0) columnBits++;
+		var bits = columnBits;
+		while ((areaHeight - 1) >> (bits - columnBits) != 0) bits++;
+
+		var columnMask = (1 << columnBits) - 1;
+		var mask = __dissolveMasks[bits];
+		var sequence = randomSeed == 0 ? mask : randomSeed;
+		var column = 0;
+		var row = 0;
+
+		for (i in 0...numPixels + 1)
 		{
-			destX -= sourceX;
-			areaWidth += sourceX;
-			sourceX = 0;
-		}
-		if (sourceY < 0)
-		{
-			destY -= sourceY;
-			areaHeight += sourceY;
-			sourceY = 0;
-		}
-		if (destX < 0)
-		{
-			sourceX -= destX;
-			areaWidth += destX;
-			destX = 0;
-		}
-		if (destY < 0)
-		{
-			sourceY -= destY;
-			areaHeight += destY;
-			destY = 0;
-		}
-		if (sourceX + areaWidth > sourceBitmapData.width) areaWidth = sourceBitmapData.width - sourceX;
-		if (sourceY + areaHeight > sourceBitmapData.height) areaHeight = sourceBitmapData.height - sourceY;
-		if (destX + areaWidth > width) areaWidth = width - destX;
-		if (destY + areaHeight > height) areaHeight = height - destY;
-
-		if (areaWidth <= 0 || areaHeight <= 0) return randomSeed;
-
-		var area = areaWidth * areaHeight;
-		if (numPixels == 0) numPixels = Std.int(Math.max(1, area / 30));
-		if (numPixels > area) numPixels = area;
-
-		// Walk a full-period linear congruential sequence over a power of two
-		// range, scrambled with a bijection, and skip values outside the area.
-		// Every pixel is visited once per period, and the state is the seed.
-		var bits = 2;
-		while ((1 << bits) < area)
-		{
-			bits++;
-		}
-		var mask = (1 << bits) - 1;
-		var shift = (bits + 1) >> 1;
-		var state = randomSeed & mask;
-		var fill:Int = fillColor;
-		var count = 0;
-
-		while (count < numPixels)
-		{
-			state = (state * 5 + 0x3B) & mask;
-
-			var index = state;
-			index ^= index >>> shift;
-			index = (index * 0x9E5) & mask;
-			index ^= index >>> shift;
-			index = (index * 0x5BD) & mask;
-			index ^= index >>> shift;
-
-			if (index >= area) continue;
-
-			var offsetX = index % areaWidth;
-			var offsetY = Std.int(index / areaWidth);
-
-			if (sameImage)
+			// The first pixel has no number, and is always there
+			if (i > 0)
 			{
-				image.setPixel32(sourceX + offsetX, sourceY + offsetY, fill, ARGB32);
-			}
-			else
-			{
-				var sourceColor = sourceBitmapData.image.getPixel32(sourceX + offsetX, sourceY + offsetY, ARGB32);
-				var destColor = image.getPixel32(destX + offsetX, destY + offsetY, ARGB32);
-				image.setPixel32(destX + offsetX, destY + offsetY, sourceColor == destColor ? fill : sourceColor, ARGB32);
+				do
+				{
+					if (sequence == 0) return 0;
+					column = sequence & columnMask;
+					row = sequence >>> columnBits;
+					sequence = (sequence & 1) != 0 ? (sequence >>> 1) ^ mask : sequence >>> 1;
+				}
+				while (column >= areaWidth || row >= areaHeight || row < 0);
 			}
 
-			count++;
+			var color:Int = sameImage ? fillColor : sourceBitmapData.image.getPixel32(sourceX + column, sourceY + row, ARGB32);
+			image.setPixel32(destX + column, destY + row, color, ARGB32);
 		}
 
-		return state;
+		return sequence;
 		#else
 		return randomSeed;
 		#end
@@ -3487,6 +3595,10 @@ class BitmapData implements IBitmapDrawable
 	{
 		if (!readable) return;
 		#if lime
+		#if (js && html5)
+		// what has no alpha takes no color
+		if (transparent && (image.getPixel32(x, y, ARGB32) >>> 24) == 0) return;
+		#end
 		image.setPixel(x, y, color, ARGB32);
 		#end
 	}
@@ -3527,10 +3639,8 @@ class BitmapData implements IBitmapDrawable
 	public function setPixel32(x:Int, y:Int, color:Int):Void
 	{
 		if (!readable) return;
-		// a pixel without alpha has no color. The image of a canvas is not premultiplied, and would keep it
-		if (transparent && (color >>> 24) == 0) color = 0;
 		#if lime
-		image.setPixel32(x, y, color, ARGB32);
+		image.setPixel32(x, y, __withoutColorIfClear(color), ARGB32);
 		#end
 	}
 
@@ -3566,6 +3676,9 @@ class BitmapData implements IBitmapDrawable
 
 		#if lime
 		image.setPixels(rect.__toLimeRectangle(), byteArray, ARGB32, byteArray.endian);
+		#if (js && html5)
+		__removeColorsWithoutAlpha(rect.x, rect.y, rect.width, rect.height);
+		#end
 		#end
 	}
 
@@ -3596,8 +3709,7 @@ class BitmapData implements IBitmapDrawable
 
 		for (color in inputVector)
 		{
-			var argb:Int = color;
-			byteArray.writeUnsignedInt(transparent && (argb >>> 24) == 0 ? 0 : argb);
+			byteArray.writeUnsignedInt(color);
 		}
 
 		byteArray.position = 0;
@@ -3667,8 +3779,8 @@ class BitmapData implements IBitmapDrawable
 		}
 
 		#if lime
-		return image.threshold(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(), operation, threshold, color, mask,
-			copySource, ARGB32);
+		return image.threshold(sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(), operation, threshold,
+			__withoutColorIfClear(color), mask, copySource, ARGB32);
 		#else
 		return 0;
 		#end
@@ -3715,8 +3827,11 @@ class BitmapData implements IBitmapDrawable
 	**/
 	@:noCompletion private function __countPixels(rect:Rectangle):Int
 	{
-		var pixelsWide = Std.int(Math.min(rect.right, width) - Math.max(rect.x, 0));
-		var pixelsHigh = Std.int(Math.min(rect.bottom, height) - Math.max(rect.y, 0));
+		var area = Rectangle.__pool.get();
+		area.__setToPixels(rect);
+		var pixelsWide = Std.int(Math.min(area.right, width) - Math.max(area.x, 0));
+		var pixelsHigh = Std.int(Math.min(area.bottom, height) - Math.max(area.y, 0));
+		Rectangle.__pool.release(area);
 
 		return pixelsWide > 0 && pixelsHigh > 0 ? pixelsWide * pixelsHigh : 0;
 	}
@@ -3822,6 +3937,125 @@ class BitmapData implements IBitmapDrawable
 		return false;
 	}
 
+	// Adds what the pixels of a rect reach with a filter. Returns whether Flash writes only the rect with it, or another part.
+	@:noCompletion private function __growFilterRect(rectangle:Rectangle, filter:BitmapFilter):Bool
+	{
+		var left = 0;
+		var top = 0;
+		var right = 0;
+		var bottom = 0;
+		var inside = true;
+
+		if ((filter is BlurFilter))
+		{
+			var blur:BlurFilter = cast filter;
+			left = right = __getBlurReach(blur.blurX, blur.quality, false);
+			top = bottom = __getBlurReach(blur.blurY, blur.quality, false);
+			inside = false;
+		}
+		else if ((filter is GlowFilter))
+		{
+			var glow:GlowFilter = cast filter;
+			left = right = __getBlurReach(glow.blurX, glow.quality, true);
+			top = bottom = __getBlurReach(glow.blurY, glow.quality, true);
+			inside = glow.inner;
+		}
+		else if ((filter is ConvolutionFilter))
+		{
+			var convolution:ConvolutionFilter = cast filter;
+			left = right = convolution.matrixX >> 1;
+			top = bottom = convolution.matrixY >> 1;
+			inside = false;
+		}
+		else if ((filter is DisplacementMapFilter))
+		{
+			var displacement:DisplacementMapFilter = cast filter;
+			left = right = displacement.__getReach(displacement.componentX, displacement.scaleX);
+			top = bottom = displacement.__getReach(displacement.componentY, displacement.scaleY);
+			// only the color can come out around the source
+			inside = displacement.mode != DisplacementMapFilterMode.COLOR;
+		}
+		else if ((filter is DropShadowFilter))
+		{
+			var shadow:DropShadowFilter = cast filter;
+			var offset = Point.polar(shadow.distance, shadow.angle * Math.PI / 180);
+			left = right = __getBlurReach(shadow.blurX, shadow.quality, true);
+			top = bottom = __getBlurReach(shadow.blurY, shadow.quality, true);
+			// The shadow moves, and the object stays
+			left = Std.int(Math.max(0, left - __floorOffset(offset.x)));
+			top = Std.int(Math.max(0, top - __floorOffset(offset.y)));
+			right = Std.int(Math.max(0, right + __floorOffset(offset.x)));
+			bottom = Std.int(Math.max(0, bottom + __floorOffset(offset.y)));
+			inside = shadow.inner;
+		}
+		else if ((filter is GradientGlowFilter))
+		{
+			var glow:GradientGlowFilter = cast filter;
+			var offset = Point.polar(glow.distance, glow.angle * Math.PI / 180);
+			left = right = __getBlurReach(glow.blurX, glow.quality, true);
+			top = bottom = __getBlurReach(glow.blurY, glow.quality, true);
+			left = Std.int(Math.max(0, left - __floorOffset(offset.x)));
+			top = Std.int(Math.max(0, top - __floorOffset(offset.y)));
+			right = Std.int(Math.max(0, right + __floorOffset(offset.x)));
+			bottom = Std.int(Math.max(0, bottom + __floorOffset(offset.y)));
+			inside = glow.type == BitmapFilterType.INNER;
+		}
+		else if ((filter is BevelFilter))
+		{
+			var bevel:BevelFilter = cast filter;
+			var offset = Point.polar(bevel.distance, bevel.angle * Math.PI / 180);
+			left = right = __getBlurReach(bevel.blurX, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.x)));
+			top = bottom = __getBlurReach(bevel.blurY, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.y)));
+			inside = bevel.type == BitmapFilterType.INNER;
+		}
+		else if ((filter is GradientBevelFilter))
+		{
+			var bevel:GradientBevelFilter = cast filter;
+			var offset = Point.polar(bevel.distance, bevel.angle * Math.PI / 180);
+			left = right = __getBlurReach(bevel.blurX, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.x)));
+			top = bottom = __getBlurReach(bevel.blurY, bevel.quality, true) + Std.int(Math.abs(__floorOffset(offset.y)));
+			inside = bevel.type == BitmapFilterType.INNER;
+		}
+
+		rectangle.setTo(rectangle.x - left, rectangle.y - top, rectangle.width + left + right, rectangle.height + top + bottom);
+		return inside;
+	}
+
+	// How far a blur goes, for generateFilterRect(). The filters with a shadow round it in their own way.
+	@:noCompletion private static function __getBlurReach(blur:Float, quality:Int, isShadow:Bool):Int
+	{
+		if (quality <= 0) return 0;
+
+		return isShadow ? Std.int(Rectangle.__roundEdge(BoxBlur.getExactReach(blur, quality) + 0.5)) : BoxBlur.getReach(blur, quality);
+	}
+
+	@:noCompletion private static function __floorOffset(value:Float):Int
+	{
+		// what cos() and sin() give for a right angle is not quite whole
+		return Math.floor(value + 1e-6);
+	}
+
+	@:noCompletion private static function __unmultiply(color:Int, alpha:Int):Int
+	{
+		return color >= alpha ? (alpha == 0 ? 0 : 255) : Math.round(color * 255 / alpha);
+	}
+
+	// Sets the parts of the source and of this image that a call is for, and tells if there are any
+	@:noCompletion private function __clip(source:BitmapData, sourceRect:Rectangle, destPoint:Point, from:Rectangle, to:Rectangle):Bool
+	{
+		from.__setToPixels(sourceRect);
+		to.setTo(destPoint == null ? from.x : Std.int(destPoint.x), destPoint == null ? from.y : Std.int(destPoint.y), from.width, from.height);
+
+		var left = Math.max(0, Math.max(-from.x, -to.x));
+		var top = Math.max(0, Math.max(-from.y, -to.y));
+		var width = Math.min(from.width, Math.min(source.width - from.x, this.width - to.x)) - left;
+		var height = Math.min(from.height, Math.min(source.height - from.y, this.height - to.y)) - top;
+
+		from.setTo(from.x + left, from.y + top, Math.max(0, width), Math.max(0, height));
+		to.setTo(to.x + left, to.y + top, from.width, from.height);
+		return width > 0 && height > 0;
+	}
+
 	@:noCompletion private function __fillRect(rect:Rectangle, color:Int, allowFramebuffer:Bool):Void
 	{
 		#if lime
@@ -3849,20 +4083,25 @@ class BitmapData implements IBitmapDrawable
 
 			if (useScissor)
 			{
-				var x = Math.floor(rect.x);
-				var y = Math.floor(rect.y);
-				var width = (rect.width > 0 ? Math.ceil(rect.right) - x : 0);
-				var height = (rect.height > 0 ? Math.ceil(rect.bottom) - y : 0);
+				var area = Rectangle.__pool.get();
+				area.__setToPixels(rect);
+				var x = Std.int(area.x);
+				var y = Std.int(area.y);
+				var width = Std.int(area.width);
+				var height = Std.int(area.height);
+				Rectangle.__pool.release(area);
 				#if !openfl_dpi_aware
 				if (context.__backBufferWantsBestResolution)
 				{
-					x = Math.floor(rect.x / context.__stage.window.scale);
-					y = Math.floor(rect.y / context.__stage.window.scale);
-					width = (rect.width > 0 ? Math.ceil(rect.right / context.__stage.window.scale) - x : 0);
-					height = (rect.height > 0 ? Math.ceil(rect.bottom / context.__stage.window.scale) - y : 0);
+					// The context multiplies it by the scale of the window and cuts the fraction, which may be just below 1
+					var scale = context.__stage.window.scale;
+					__fillRectRectangle.setTo((x + 0.01) / scale, (y + 0.01) / scale, (width + 0.01) / scale, (height + 0.01) / scale);
 				}
+				else
 				#end
-				__fillRectRectangle.setTo(x, y, width, height);
+				{
+					__fillRectRectangle.setTo(x, y, width, height);
+				}
 				context.setScissorRectangle(__fillRectRectangle);
 			}
 
@@ -3983,6 +4222,40 @@ class BitmapData implements IBitmapDrawable
 	// 	}
 	// 	return __framebuffer;
 	// }
+	// A pixel without alpha has no color in Flash. The pixels of a canvas are not multiplied by their alpha, and would keep it.
+	@:noCompletion private inline function __withoutColorIfClear(color:Int):Int
+	{
+		return transparent && (color >>> 24) == 0 ? 0 : color;
+	}
+
+	#if (lime && js && html5)
+	@:noCompletion private function __removeColorsWithoutAlpha(x:Float, y:Float, width:Float, height:Float):Void
+	{
+		var buffer = image.buffer;
+		var data = buffer.data;
+
+		if (!transparent || data == null || buffer.premultiplied || buffer.format != RGBA32) return;
+
+		var left = Std.int(Math.max(x, 0));
+		var top = Std.int(Math.max(y, 0));
+		var right = Std.int(Math.min(Math.ceil(x + width), this.width));
+		var bottom = Std.int(Math.min(Math.ceil(y + height), this.height));
+		if (right <= left) return;
+
+		var pixels = new lime.utils.Int32Array(data.buffer, data.byteOffset, buffer.width * buffer.height);
+
+		for (row in top...bottom)
+		{
+			var start = (row + image.offsetY) * buffer.width + image.offsetX;
+
+			for (i in start + left...start + right)
+			{
+				if (pixels[i] >>> 24 == 0) pixels[i] = 0;
+			}
+		}
+	}
+	#end
+
 	// dispose() leaves the texture to the garbage collector, as a program may have given it with fromTexture()
 	@:noCompletion private function __disposeWithTexture():Void
 	{
