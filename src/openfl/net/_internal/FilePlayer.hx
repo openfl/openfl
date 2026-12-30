@@ -21,6 +21,7 @@ class FilePlayer extends StreamPlayer
 	private var __isSeeking:Bool = false;
 	private var __loaded:VideoSource;
 	private var __needsFrame:Bool = false;
+	private var __seekCount:Int = 0;
 
 	public function new(stream:NetStream, url:String)
 	{
@@ -53,31 +54,52 @@ class FilePlayer extends StreamPlayer
 	private override function __play():Void
 	{
 		// At its end, a video plays on only after a seek
-		if (!__isEnded) super.__play();
+		if (__isEnded) return;
+
+		// Lime plays a video that was moved to its end from the beginning. One that plays already ends by itself.
+		if (__source != null && !__source.playing && __source.length > 0 && __source.currentTime >= __source.length)
+		{
+			source_onComplete();
+			return;
+		}
+
+		super.__play();
 	}
 
 	private override function __seek(time:Float):Void
 	{
 		if (__source == null) return;
 
-		if (__source.length > 0 && time * 1000 > __source.length)
+		// In whole milliseconds, as the duration from onMetaData times 1000 can be a little more than the length
+		var position = Math.fround(time * 1000);
+		if (__source.length > 0 && position > __source.length)
 		{
 			__stream.__sendStatus({code: "NetStream.Seek.InvalidTime", level: "error", details: __source.length / 1000});
 			return;
 		}
 
-		var position = Std.int(time * 1000);
-		__source.currentTime = position;
+		var wasEnded = __isEnded;
+		var wasSeeking = __isSeeking;
+		var neededFrame = __needsFrame;
+		var count = ++__seekCount;
+		__isEnded = false;
+		__isSeeking = true;
+		__needsFrame = false;
+
+		__source.currentTime = Std.int(position);
+		// A video that plays can end within that, and those who hear of it may close the stream or seek again
+		if (__isDisposed || __isEnded || count != __seekCount) return;
+
 		if (Math.abs(__source.currentTime - position) > 100)
 		{
 			// It stays where it is when it cannot seek
+			__isEnded = wasEnded;
+			__isSeeking = wasSeeking;
+			__needsFrame = neededFrame;
 			__stream.__sendStatus({code: "NetStream.Seek.Failed", level: "status"});
 			return;
 		}
 
-		__isEnded = false;
-		__isSeeking = true;
-		__needsFrame = false;
 		if (!isPaused) __play();
 	}
 

@@ -1,6 +1,8 @@
 package openfl.geom;
 
 #if !flash
+import openfl.utils._internal.AS3Number;
+
 /**
 	The Vector3D class represents a point or a location in the three-dimensional space using
 	the Cartesian coordinates x, y, and z. As in a two-dimensional space, the `x` property
@@ -556,7 +558,7 @@ class Vector3D
 	**/
 	public function toString():String
 	{
-		return 'Vector3D($x, $y, $z)';
+		return "Vector3D(" + AS3Number.toString(x) + ", " + AS3Number.toString(y) + ", " + AS3Number.toString(z) + ")";
 	}
 
 	// Getters & Setters

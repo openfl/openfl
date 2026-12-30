@@ -7,17 +7,21 @@ import haxe.Timer;
 import haxe.io.Bytes;
 import haxe.io.Eof;
 import haxe.io.Output;
+import openfl.errors.ArgumentError;
 import openfl.errors.Error;
+import openfl.errors.IllegalOperationError;
 import openfl.errors.IOError;
+import openfl.errors.RangeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventType;
-import openfl.events.IEventDispatcher;
 import openfl.events.IOErrorEvent;
 import openfl.events.NativeProcessExitEvent;
 import openfl.events.ProgressEvent;
+import openfl.filesystem.File;
 import openfl.net.ObjectEncoding;
 import openfl.utils._internal.AMFWriter;
+import openfl.utils._internal.FrameLoop;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils.IDataInput;
@@ -287,10 +291,19 @@ class NativeProcess extends EventDispatcher
 		object throws an exception. The message property of the Error object
 		contains the string "Error #3219: The NativeProcess could not be
 		started."
+
+		_OpenFL target support:_ Except when targeting AIR, .bat and .cmd files
+		can be started on Windows, but error 3219 is thrown when one of their
+		arguments contains a character that cmd.exe may read as more than text:
+		`"`, `%`, `&`, `|`, `<`, `>`, `^`, or the end of a line.
 	**/
 	public function start(info:NativeProcessStartupInfo):Void
 	{
-		var cmd = info.executable.nativePath;
+		if (__process != null)
+		{
+			throw new IllegalOperationError("Error #3213: Cannot perform operation while NativeProcess is running.", 3213);
+		}
+
 		var args:Array<String> = [];
 		var vectorArgs = info.arguments;
 		if (vectorArgs != null)
@@ -300,25 +313,26 @@ class NativeProcess extends EventDispatcher
 				args.push(vectorArgs[i]);
 			}
 		}
-		var cwdToRestore:String = null;
 		var workingDirectory = info.workingDirectory;
-		if (workingDirectory != null)
+		if (workingDirectory != null && !workingDirectory.isDirectory)
 		{
-			cwdToRestore = Sys.getCwd();
-			Sys.setCwd(info.workingDirectory.nativePath);
+			throw new ArgumentError("Error #3215: NativeProcessStartupInfo.workingDirectory does not specify a valid directory.", 3215);
 		}
+		if (info.executable != null && __isUnsafe(info.executable.nativePath, args))
+		{
+			throw new Error("Error #3219: The NativeProcess could not be started. 'An argument contains a character that cmd.exe may run as a command.'",
+				3219);
+		}
+		var newProcess = __createProcess(info.executable, args, workingDirectory);
 		__processKilled = false;
 		__inputClosed = false;
-		__process = new Process(cmd, args, false);
+		__process = newProcess;
 		var process = __process;
 		var standardOutput = __standardOutput.buffer = new PipeBuffer();
 		var standardError = __standardError.buffer = new PipeBuffer();
 		__standardInput.output = #if hl new HashLinkStdin(__process) #else __process.stdin #end;
 		__standardInput.forgetWrites();
-		if (cwdToRestore != null)
-		{
-			Sys.setCwd(cwdToRestore);
-		}
+		__standardInput.takeFailure();
 
 		var pendingExitCode:Null<Float> = null;
 		var pendingExitCodeMutex = new Mutex();
@@ -363,9 +377,14 @@ class NativeProcess extends EventDispatcher
 			if (error != null) dispatchEvent(new IOErrorEvent(type, false, false, error.message, error.errorID));
 		}
 
-		function onEnterFrame(event:Event):Void
+		function update():Void
 		{
 			__dispatchInputProgress();
+			if (__standardInput.takeFailure())
+			{
+				dispatchEvent(new IOErrorEvent(IOErrorEvent.STANDARD_INPUT_IO_ERROR, false, false,
+					"Error #3218: Error while writing data to NativeProcess.standardInput.", 3218));
+			}
 
 			// Asked first: when there is one, all that the process has written is there too, and is dispatched before it
 			pendingExitCodeMutex.acquire();
@@ -379,7 +398,7 @@ class NativeProcess extends EventDispatcher
 
 			if (exitCode != null)
 			{
-				cast(event.currentTarget, IEventDispatcher).removeEventListener(Event.ENTER_FRAME, onEnterFrame);
+				FrameLoop.remove(update);
 				if (!__processKilled)
 				{
 					dispatchEvent(new Event(Event.STANDARD_OUTPUT_CLOSE));
@@ -393,7 +412,7 @@ class NativeProcess extends EventDispatcher
 				if (__standardError.buffer == standardError) __standardError.buffer = null;
 			}
 		}
-		Lib.current.addEventListener(Event.ENTER_FRAME, onEnterFrame);
+		FrameLoop.add(update);
 
 		var readersDone = new Lock();
 		function createReaderThread(buffer:PipeBuffer, read:Bytes->Int):Void
@@ -459,6 +478,59 @@ class NativeProcess extends EventDispatcher
 			return #if hl HashLinkProcess.readStderr(process, bytes) #else process.stderr.readBytes(bytes, 0, bytes.length) #end;
 		});
 		createExitThread();
+	}
+
+	/**
+		Whether an argument could start another program. Windows runs batch files
+		with cmd.exe, which looks for commands and variables in what they are
+		given, and no way to quote them holds in every batch file.
+	**/
+	@:noCompletion private static function __isUnsafe(path:String, args:Array<String>):Bool
+	{
+		// Windows leaves out dots and spaces at the end of a name
+		if (Sys.systemName() != "Windows" || !~/\.(bat|cmd)[. ]*$/i.match(path)) return false;
+
+		for (arg in args)
+		{
+			if (~/["%&|<>^\r\n]/.match(arg)) return true;
+		}
+		return false;
+	}
+
+	@:noCompletion private function __createProcess(executable:File, args:Array<String>, workingDirectory:File):Process
+	{
+		var process:Process = null;
+		var error:Dynamic = null;
+		var folder:String = null;
+
+		try
+		{
+			if (workingDirectory != null)
+			{
+				folder = Sys.getCwd();
+				Sys.setCwd(workingDirectory.nativePath);
+			}
+			process = new Process(executable.nativePath, args, false);
+		}
+		catch (e:Dynamic)
+		{
+			error = e;
+		}
+
+		// The new process has it, and this one goes on in its own, whatever happened
+		if (folder != null) Sys.setCwd(folder);
+
+		if (process == null)
+		{
+			// Asked only now, as the system also finds programs by their name alone
+			if (executable == null || !executable.exists || executable.isDirectory)
+			{
+				throw new ArgumentError("Error #3214: NativeProcessStartupInfo.executable does not specify a valid executable file.", 3214);
+			}
+			throw new Error("Error #3219: The NativeProcess could not be started. '" + error + "'", 3219);
+		}
+
+		return process;
 	}
 }
 
@@ -963,6 +1035,50 @@ private class OutboundPipe implements IDataOutput
 		writesMutex.release();
 	}
 
+	// Whether a write has failed since it was last asked. It is told in an event, as nobody can know before a write that the
+	// process has ended
+	public function takeFailure():Bool
+	{
+		var result = hasFailed;
+		hasFailed = false;
+		return result;
+	}
+
+	private var hasFailed:Bool = false;
+
+	private function getOutput():Output
+	{
+		// The thread that waits for the end of the process takes it away
+		var output = this.output;
+		if (output == null)
+		{
+			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+		}
+		return output;
+	}
+
+	private function send(write:Output->Void, length:Int):Void
+	{
+		var output = getOutput();
+
+		try
+		{
+			write(output);
+		}
+		catch (e:Dynamic)
+		{
+			hasFailed = true;
+			return;
+		}
+
+		addWrite(length);
+	}
+
+	private function sendBytes(bytes:ByteArray, offset:Int, length:Int):Void
+	{
+		send(function(output) output.writeFullBytes(bytes, offset, length), length);
+	}
+
 	public var endian(get, set):Endian;
 
 	private function get_endian():Endian
@@ -988,137 +1104,84 @@ private class OutboundPipe implements IDataOutput
 
 	public function writeBoolean(value:Bool):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeByte(value ? 1 : 0);
-		addWrite(1);
+		send(function(output) output.writeByte(value ? 1 : 0), 1);
 	}
 
 	public function writeByte(value:Int):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeByte(value);
-		addWrite(1);
+		send(function(output) output.writeByte(value), 1);
 	}
 
 	public function writeDouble(value:Float):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeDouble(value);
-		addWrite(8);
+		send(function(output) output.writeDouble(value), 8);
 	}
 
 	public function writeFloat(value:Float):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeFloat(value);
-		addWrite(4);
+		send(function(output) output.writeFloat(value), 4);
 	}
 
 	public function writeInt(value:Int):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeInt32(value);
-		addWrite(4);
+		send(function(output) output.writeInt32(value), 4);
 	}
 
 	public function writeShort(value:Int):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
 		// writeInt16() refuses the values that need more than 15 bits
-		output.writeUInt16(value & 0xFFFF);
-		addWrite(2);
+		send(function(output) output.writeUInt16(value & 0xFFFF), 2);
 	}
 
 	public function writeUnsignedInt(value:UInt):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeInt32(value);
-		addWrite(4);
+		send(function(output) output.writeInt32(value), 4);
 	}
 
 	public function writeBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
 	{
-		if (output == null)
+		getOutput();
+		var available:Int = bytes.length;
+		if (offset < 0 || offset > available || length < 0 || length > available - offset)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 		if (length == 0)
 		{
-			length = bytes.length - offset;
+			length = available - offset;
 		}
-		output.writeBytes(bytes, offset, length);
-		addWrite(length);
+		sendBytes(bytes, offset, length);
 	}
 
 	public function writeUTF(value:String):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
 		// a string that is too long throws here, before anything is written
 		var bytes = new ByteArray();
 		bytes.endian = endian;
 		bytes.writeUTF(value);
-		output.writeFullBytes(bytes, 0, bytes.length);
-		addWrite(bytes.length);
+		sendBytes(bytes, 0, bytes.length);
 	}
 
 	public function writeUTFBytes(value:String):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.writeString(value);
-		addWrite(Bytes.ofString(value).length);
+		send(function(output) output.writeString(value), Bytes.ofString(value).length);
 	}
 
 	public function writeMultiByte(value:String, charSet:String):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
 		var bytes = new ByteArray();
 		bytes.writeMultiByte(value, charSet);
-		output.writeBytes(bytes, 0, bytes.length);
-		addWrite(bytes.length);
+		sendBytes(bytes, 0, bytes.length);
 	}
 
 	public function writeObject(object:Dynamic):Void
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
+		getOutput();
 		switch (objectEncoding)
 		{
 			case AMF0, AMF3:
 				var bytes = AMFWriter.encode(objectEncoding, object);
-				output.writeBytes(bytes, 0, bytes.length);
-				addWrite(bytes.length);
+				sendBytes(bytes, 0, bytes.length);
 
 			case HXSF:
 				var value = Serializer.run(object);

@@ -11,6 +11,7 @@ import openfl.events.EventPhase;
 import openfl.events.MouseEvent;
 import openfl.events.TouchEvent;
 import openfl.geom.Rectangle;
+import openfl.text.SoftKeyboardType;
 import utest.Assert;
 import utest.Test;
 
@@ -19,6 +20,19 @@ import utest.Test;
 class InteractiveObjectTest extends Test
 {
 	private var __touch:Touch = new Touch(0.0, 0.0, 0, 0.0, 0.0, 0.0, 0);
+
+	#if !flash
+	// Haxe has no name for it in Flash
+	public function test_softKeyboard()
+	{
+		var sprite = new Sprite();
+		Assert.equals(SoftKeyboardType.DEFAULT, sprite.softKeyboard);
+
+		// AIR 32 keeps the default on a desktop too
+		sprite.softKeyboard = SoftKeyboardType.EMAIL;
+		Assert.equals(SoftKeyboardType.DEFAULT, sprite.softKeyboard);
+	}
+	#end
 
 	public function test_new_()
 	{
@@ -193,6 +207,8 @@ class InteractiveObjectTest extends Test
 		}
 
 		var stage = Lib.current.stage;
+		// ensure that the mouse is not over an object of an earlier test
+		stage.application.onUpdate.dispatch(0);
 
 		var sprite = new Sprite();
 		sprite.graphics.beginFill(0xff0000);
@@ -499,7 +515,7 @@ class InteractiveObjectTest extends Test
 			Assert.isFalse(event.ctrlKey);
 			Assert.isFalse(event.controlKey);
 			Assert.isFalse(event.commandKey);
-			Assert.isNull(event.relatedObject);
+			Assert.equals(Lib.current, event.relatedObject);
 			Assert.equals(0, event.delta);
 			Assert.equals(0, event.clickCount);
 		});
@@ -830,7 +846,7 @@ class InteractiveObjectTest extends Test
 			Assert.isFalse(event.ctrlKey);
 			Assert.isFalse(event.controlKey);
 			Assert.isFalse(event.commandKey);
-			Assert.isNull(event.relatedObject);
+			Assert.equals(spriteParent, event.relatedObject);
 			Assert.equals(0, event.delta);
 			Assert.equals(0, event.clickCount);
 		});
@@ -1368,6 +1384,8 @@ class InteractiveObjectTest extends Test
 		}
 
 		var stage = Lib.current.stage;
+		// ensure that the mouse is not over an object of an earlier test
+		stage.application.onUpdate.dispatch(0);
 
 		var sprite = new Sprite();
 		sprite.graphics.beginFill(0xff0000);
@@ -1606,7 +1624,7 @@ class InteractiveObjectTest extends Test
 			Assert.isFalse(event.ctrlKey);
 			Assert.isFalse(event.controlKey);
 			Assert.isFalse(event.commandKey);
-			Assert.isNull(event.relatedObject);
+			Assert.equals(Lib.current, event.relatedObject);
 			Assert.equals(0, event.delta);
 			Assert.equals(0, event.clickCount);
 		});
@@ -1943,7 +1961,7 @@ class InteractiveObjectTest extends Test
 			Assert.isFalse(event.ctrlKey);
 			Assert.isFalse(event.controlKey);
 			Assert.isFalse(event.commandKey);
-			Assert.isNull(event.relatedObject);
+			Assert.equals(spriteParent, event.relatedObject);
 			Assert.equals(0, event.delta);
 			Assert.equals(0, event.clickCount);
 		});

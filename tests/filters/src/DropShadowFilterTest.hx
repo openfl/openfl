@@ -124,6 +124,23 @@ class DropShadowFilterTest extends Test
 
 		Assert.notNull(exists);
 	}
+	public function test_limits()
+	{
+		var filter = new DropShadowFilter(4, 405, 0x80FF8040, 1.5, -1, 300, -2, 20);
+		Assert.equals(0xFF8040, filter.color);
+		Assert.equals("1 0 255 0 15", filter.alpha + " " + filter.blurX + " " + filter.blurY + " " + filter.strength + " " + filter.quality);
+		Assert.equals(45, filter.angle);
+
+		filter.color = 0x01000002;
+		filter.alpha = -1;
+		filter.blurX = 300;
+		filter.blurY = -1;
+		filter.strength = 2.5;
+		filter.quality = -1;
+		Assert.equals(2, filter.color);
+		Assert.equals("0 255 0 2.5 0", filter.alpha + " " + filter.blurX + " " + filter.blurY + " " + filter.strength + " " + filter.quality);
+	}
+
 
 	public function test_strength()
 	{

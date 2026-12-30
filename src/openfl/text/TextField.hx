@@ -2395,8 +2395,9 @@ class TextField extends InteractiveObject
 	@:noCompletion private override function __hitTest(x:Float, y:Float, shapeFlag:Bool, stack:Array<DisplayObject>, interactiveOnly:Bool,
 			hitObject:DisplayObject):Bool
 	{
-		if (!hitObject.visible || __isMask || (interactiveOnly && !mouseEnabled)) return false;
+		if (hitObject.__isHiddenFromHitTest() || __isMask) return false;
 		if (mask != null && !mask.__hitTestMask(x, y)) return false;
+		if (__isClippedAt(x, y)) return false;
 
 		__getRenderTransform();
 		__updateLayout();
@@ -2406,9 +2407,9 @@ class TextField extends InteractiveObject
 		var px = point.x;
 		var py = point.y;
 
-		if (__textEngine.bounds.contains(px, py))
+		if (__isInBox(px, py))
 		{
-			if (stack != null)
+			if (stack != null && (!interactiveOnly || mouseEnabled))
 			{
 				stack.push(hitObject);
 			}
@@ -2429,12 +2430,19 @@ class TextField extends InteractiveObject
 		var px = point.x;
 		var py = point.y;
 
-		if (__textEngine.bounds.contains(px, py))
+		if (__isInBox(px, py))
 		{
 			return true;
 		}
 
 		return false;
+	}
+
+	// All four edges are in, as in Flash
+	@:noCompletion private function __isInBox(x:Float, y:Float):Bool
+	{
+		var box = __textEngine.bounds;
+		return x >= box.x && x <= box.right && y >= box.y && y <= box.bottom;
 	}
 
 	// Whether the unit of the text at the index goes with the one before it
