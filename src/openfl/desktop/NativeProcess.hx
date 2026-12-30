@@ -279,9 +279,13 @@ class NativeProcess extends EventDispatcher
 	}
 
 	// What the system gives for a program that was ended is no code of the program's: -1 on Windows, which C++ may take
-	// for a number without a sign, and 128 and the number of the signal elsewhere. Neko throws an error there.
+	// for a number without a sign, and 128 and the number of the signal elsewhere. Neko throws an error there. HashLink
+	// ends a program on Windows with 0xCDCDCDCD, and gives 0x40000000 and the number of the signal elsewhere.
 	@:noCompletion private static function __isCodeOfKill(exitCode:Float):Bool
 	{
+		#if hl
+		if (exitCode == (0xCDCDCDCD : Int) || exitCode == 0x40000000 + 9 || exitCode == 0x40000000 + 15) return true;
+		#end
 		return exitCode == -1 || exitCode == 4294967295. || exitCode == 128 + 9 || exitCode == 128 + 15;
 	}
 
