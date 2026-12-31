@@ -190,6 +190,25 @@ Changelog
 - Fixed `SharedObject` instances not being saved on exit when another one has a value that cannot be saved.
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
+- Fixed `setScissorRectangle()` on `Context3D` being scaled like the back buffer inside a render texture, with `wantsBestResolution` on a screen with a high resolution.
+- Fixed `uploadFromByteArray()` on `Texture`, `RectangleTexture`, and `CubeTexture`, and `setProgramConstantsFromByteArray()` on `Context3D`, reading past the end of a `ByteArray` that is too short. They give a warning now, and take what is there.
+- Fixed `setProgramConstantsFromByteArray()` on `Context3D` setting too many registers when `numRegisters` is `-1`, writing past the last register, and setting none when no program is set yet.
+- Fixed exception from `setProgramConstantsFromByteArray()` on `Context3D` for a `ByteArray` with a length that is not a multiple of 4, and for many others on HTML5.
+- Fixed exception from `dispose()` on `Texture`, `RectangleTexture`, `CubeTexture`, `IndexBuffer3D`, `VertexBuffer3D`, and `Program3D` after `dispose()` on their `Context3D`.
+- Fixed a second `dispose()` on `IndexBuffer3D` or `VertexBuffer3D` deleting another buffer on native targets.
+- Fixed `upload()` on `Program3D` drawing with the old shaders when the program is already set on its `Context3D`.
+- Fixed `setSamplerStateAt()` on `Context3D` having no effect on a texture after the first change, when an AGAL program with `ignoresampler` was the first to use its sampler.
+- Fixed `width` and `height` on `Tilemap` not drawing it again.
+- Fixed `alpha` on `Tilemap` having no effect in Canvas and Cairo when `tileAlphaEnabled` is `false`.
+- Fixed crashes after `addTile()` on `TileContainer` with the container itself or one that it is in, which now gives a warning, and after `swapTilesAt()` with an index that has no tile.
+- Fixed `clone()` on `TileContainer` losing the position, scale, rotation, origin, alpha, blend mode, color transform, shader and tileset of the container.
+- Fixed `getBounds()`, `hitTestTile()`, `width` and `height` of `Tile` and `TileContainer` for tiles with an origin or a `rect` of their own, and for containers with an empty container inside.
+- Fixed `setStencilActions()` on `Context3D` for the front and the back of triangles, where only the last call before `drawTriangles()` had an effect.
+- Fixed exception from `upload()` on `Program3D` when an AGAL program reads the same constant as a vector and as a matrix or an array.
+- Fixed new values of constants not reaching AGAL programs that also read them through an array, like `vc[va0.x+4]` beside `vc6`.
+- Fixed AGAL programs that use `m34` with a matrix in constants, or `m44` with less than all four components of the destination, which drew nothing.
+- Fixed exception from `upload()` on `Program3D` when an AGAL program uses `clamp_u_repeat_v` or `repeat_u_clamp_v`.
+- Fixed the last mip levels of ATF textures that are not square, which made them black on HTML5 and mobile targets with `mipnearest` and `miplinear`.
 - Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
 - Fixed `present()` on `Context3D` showing an empty picture when nothing was drawn since the last call.
 - Fixed `drawToBitmapData()` on `Context3D` giving colors that are too dark where the back buffer is not opaque, and mixing them with the old pixels of an opaque `BitmapData`.
@@ -238,6 +257,9 @@ Changelog
 - Fixed `download()` on `FileReference` to begin when the user has chosen where to save the file, instead of dispatching `Event.COMPLETE` before that, or after the user has canceled, and then a second time. On HTML5, it no longer dispatches `Event.CANCEL`.
 - Fixed `charCode` of the enter, minus, period, and slash keys of the number pad.
 - Fixed `Stage3D` ignoring `preserveDrawingBuffer` of the window when rendered with the DOM renderer.
+- Fixed `setTiles()` on `Tilemap` leaving every second one of the old tiles in place.
+- Fixed `removeTile()`, `removeTileAt()` and `removeTiles()` on `TileContainer` and `Tilemap` for a `Tile` that was added to another one since: it could not be removed from the first, or lost its new parent.
+- Fixed color transforms of the tiles in a `TileContainer` with a `colorTransform` adding up from one tile to the next, and `alphaMultiplier` of a tile's `colorTransform` having no effect, when rendered in hardware.
 - Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.
 - Fixed touch and gamepad events being dispatched twice in the npm version.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.

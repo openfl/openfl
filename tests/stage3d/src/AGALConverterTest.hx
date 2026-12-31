@@ -102,6 +102,135 @@ class AGALConverterTest extends Test
 		#end
 	}
 
+	#if !flash
+	// The first line of the program for each of its instructions, without the comment
+	private function getLines(glsl:String):Array<String>
+	{
+		return [
+			for (line in glsl.split("\n")) if (line.indexOf("; // ") > -1) StringTools.trim(line.substring(0, line.indexOf("; // ")))
+		];
+	}
+
+	private function getUniforms(glsl:String):Array<String>
+	{
+		return [
+			for (line in glsl.split("\n")) if (line.indexOf("uniform ") == 0 && line.indexOf("PositionScale") == -1) line.substring(8, line.length - 1)
+		];
+	}
+	#end
+
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_matrixWithWriteMask()
+	{
+		#if !flash
+		// the product is a vec4, whatever is written of it. AIR 32 takes each mask for m44, and .xyz alone for the others
+		var glsl = convertVertex("m34 vt0.xyz, va0, vc0\nm44 vt0.x, va0, vc0\nm44 vt0, va0.xyzz, vc0\nm44 op, va0, vc0");
+		Assert.same([
+			"vt0.xyz = (va0 * vc0).xyz",
+			"vt0.x = (va0 * vc0).x",
+			"vt0 = va0.xyzz * vc0",
+			"gl_Position = va0 * vc0"
+		], getLines(glsl).slice(0, 4));
+
+		glsl = convertVertex("m44 vt0.yz, va0, vc[va1.x+4]\nmov op, vt0");
+		Assert.isTrue(getLines(glsl)[0].indexOf("vt0.yz = vec4(dot(") == 0);
+		Assert.isTrue(StringTools.endsWith(getLines(glsl)[0], ").yz"));
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_constantAsMatrixAndVector()
+	{
+		#if !flash
+		var product = "vec4(dot(va0,vc0), dot(va0,vc1), dot(va0,vc2), dot(va0,vc3))";
+		var vectors = ["vec4 vc0", "vec4 vc1", "vec4 vc2", "vec4 vc3"];
+
+		var glsl = convertVertex("m44 op, va0, vc0\nmov v0, vc0");
+		Assert.same(vectors, getUniforms(glsl));
+		Assert.equals("gl_Position = " + product, getLines(glsl)[0]);
+
+		glsl = convertVertex("mov v0, vc0\nm44 op, va0, vc0");
+		Assert.same(vectors, getUniforms(glsl));
+		Assert.equals("gl_Position = " + product, getLines(glsl)[1]);
+
+		// the names of the others are not that of the matrix
+		Assert.same(["mat4 vc0", "vec4 vc1"], getUniforms(convertVertex("m44 op, va0, vc0\nmov v0, vc1")));
+		Assert.same(["mat4 vc0", "vec4 vc4"], getUniforms(convertVertex("m44 op, va0, vc0\nmov v0, vc4")));
+
+		// a matrix that shares a row with one that is made of vectors
+		Assert.same(["vec4 vc0", "vec4 vc1", "vec4 vc2", "vec4 vc3", "vec4 vc4", "vec4 vc5", "vec4 vc6"],
+			getUniforms(convertVertex("m44 vt0, va0, vc3\nm44 op, vt0, vc0\nmov v0, vc0")));
+
+		for (op in ["m33", "m34"])
+		{
+			glsl = convertVertex(op + " vt0.xyz, va0, vc0\nmov vt0.w, vc0.w\nmov op, vt0");
+			Assert.same(["vec4 vc0", "vec4 vc1", "vec4 vc2"], getUniforms(glsl), op);
+		}
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_constantAsArrayAndVector()
+	{
+		#if !flash
+		for (source in ["mov vt0, vc[va0.x+4]\nadd op, vt0, vc4.xxyy", "mov vt0, vc4.xxyy\nadd op, vt0, vc[va0.x+4]"])
+		{
+			var glsl = convertVertex(source);
+			Assert.same(["vec4 vc4[128]"], getUniforms(glsl));
+			Assert.isTrue(glsl.indexOf("vc4[0].xxyy") > -1);
+			Assert.isTrue(glsl.indexOf("vc4[ int(va0.x) +0]") > -1);
+		}
+
+		var glsl = convertVertex("m44 vt0, va0, vc4\nadd op, vt0, vc[va1.x+4]");
+		Assert.same(["vec4 vc4[128]", "vec4 vc5", "vec4 vc6", "vec4 vc7"], getUniforms(glsl));
+		Assert.equals("vt0 = vec4(dot(va0,vc4[0]), dot(va0,vc5), dot(va0,vc6), dot(va0,vc7))", getLines(glsl)[0]);
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_constantAsIndexAndMatrix()
+	{
+		#if !flash
+		for (source in ["mov vt0, vc[vc0.x+4]\nm44 op, va0, vc0\nmov v0, vt0", "m44 op, va0, vc0\nmov vt0, vc[vc0.x+4]\nmov v0, vt0"])
+		{
+			var glsl = convertVertex(source);
+			var uniforms = getUniforms(glsl);
+			uniforms.sort(Reflect.compare);
+			Assert.same(["vec4 vc0", "vec4 vc1", "vec4 vc2", "vec4 vc3", "vec4 vc4[128]"], uniforms);
+			Assert.isTrue(getLines(glsl).indexOf("gl_Position = vec4(dot(va0,vc0), dot(va0,vc1), dot(va0,vc2), dot(va0,vc3))") > -1);
+			Assert.isTrue(getLines(glsl).indexOf("vt0 = vc4[ int(vc0.x) +0]") > -1);
+		}
+
+		// one that is the index alone has nothing to do with the matrix
+		var uniforms = getUniforms(convertVertex("mov vt0, vc[vc9.x+4]\nm44 op, va0, vc0\nmov v0, vt0"));
+		uniforms.sort(Reflect.compare);
+		Assert.same(["mat4 vc0", "vec4 vc4[128]", "vec4 vc9"], uniforms);
+		#end
+	}
+
+	#if flash
+	@Ignored
+	#end
+	public function test_convertToGLSL_wrap()
+	{
+		#if !flash
+		for (wrap in ["clamp", "repeat", "clamp_u_repeat_v", "repeat_u_clamp_v"])
+		{
+			var samplerStates = new Array<SamplerState>();
+			convertFragment("tex oc, v0, fs0 <2d, linear, " + wrap + ">", false, samplerStates);
+			Assert.equals(wrap, (samplerStates[0].wrap : String));
+		}
+		#end
+	}
+
 	#if flash
 	@Ignored
 	#end

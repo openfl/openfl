@@ -425,6 +425,9 @@ import lime.utils.BytePointer;
 		__uploadFromGLSL(glslVertex, glslFragment);
 		__buildAGALUniformList();
 
+		// If this program is set, the next draw has to put its new shaders in use, as in Flash
+		if (__context.__contextState.program == this) __context.__contextState.program = null;
+
 		for (i in 0...samplerStates.length)
 		{
 			__samplerStates[i] = samplerStates[i];
@@ -627,6 +630,7 @@ import lime.utils.BytePointer;
 
 	@:noCompletion private function __deleteShaders():Void
 	{
+		// There is none after dispose() on the context
 		var gl = __context.gl;
 
 		if (__glProgram != null)
@@ -636,13 +640,13 @@ import lime.utils.BytePointer;
 
 		if (__glVertexShader != null)
 		{
-			gl.deleteShader(__glVertexShader);
+			if (gl != null) gl.deleteShader(__glVertexShader);
 			__glVertexShader = null;
 		}
 
 		if (__glFragmentShader != null)
 		{
-			gl.deleteShader(__glFragmentShader);
+			if (gl != null) gl.deleteShader(__glFragmentShader);
 			__glFragmentShader = null;
 		}
 	}
@@ -1216,7 +1220,6 @@ import lime.utils.BytePointer;
 	// TODO: it would be better to use a bitmask with a dirty bit per uniform, but not super important now
 	@:noCompletion private var __allDirty:Bool;
 	@:noCompletion private var __anyDirty:Bool;
-	@:noCompletion private var __registerLookup:Array<Uniform>;
 	@:noCompletion private var __uniforms:Array<Uniform>;
 
 	public function new(list:Array<Uniform>)
@@ -1227,29 +1230,6 @@ import lime.utils.BytePointer;
 		{
 			return Reflect.compare(a.regIndex, b.regIndex);
 		});
-
-		var total = 0;
-
-		for (uniform in __uniforms)
-		{
-			if (uniform.regIndex + uniform.regCount > total)
-			{
-				total = uniform.regIndex + uniform.regCount;
-			}
-		}
-
-		__registerLookup = [];
-		#if haxe4
-		__registerLookup.resize(total);
-		#end
-
-		for (uniform in __uniforms)
-		{
-			for (i in 0...uniform.regCount)
-			{
-				__registerLookup[uniform.regIndex + i] = uniform;
-			}
-		}
 
 		__anyDirty = __allDirty = true;
 	}
@@ -1286,27 +1266,15 @@ import lime.utils.BytePointer;
 
 		var end = start + count;
 
-		if (end > __registerLookup.length)
+		// They are in the order of their first register, but one may lie inside of another, which is an array
+		for (uniform in __uniforms)
 		{
-			end = __registerLookup.length;
-		}
+			if (uniform.regIndex >= end) break;
 
-		var index = start;
-
-		while (index < end)
-		{
-			var uniform = __registerLookup[index];
-
-			if (uniform != null)
+			if (uniform.regIndex + uniform.regCount > start)
 			{
 				uniform.isDirty = true;
 				__anyDirty = true;
-
-				index = uniform.regIndex + uniform.regCount;
-			}
-			else
-			{
-				index++;
 			}
 		}
 	}

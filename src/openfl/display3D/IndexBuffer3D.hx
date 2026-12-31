@@ -37,6 +37,7 @@ import openfl.Vector;
 	@:noCompletion private var __glBufferSize:Int = -1;
 	@:noCompletion private var __glType:Int;
 	@:noCompletion private var __id:GLBuffer;
+	@:noCompletion private var __isDisposed:Bool = false;
 	@:noCompletion private var __memoryUsage:Int;
 	@:noCompletion private var __numIndices:Int;
 	@:noCompletion private var __tempUInt16Array:UInt16Array;
@@ -68,7 +69,10 @@ import openfl.Vector;
 	public function dispose():Void
 	{
 		var gl = __context.gl;
-		gl.deleteBuffer(__id);
+		// After dispose() on the context there is no gl. OpenGL may have given the number to another buffer since the
+		// first dispose().
+		if (gl != null && !__isDisposed) gl.deleteBuffer(__id);
+		__isDisposed = true;
 
 		__context.__changeMemoryUsage(-__memoryUsage);
 		__memoryUsage = 0;
