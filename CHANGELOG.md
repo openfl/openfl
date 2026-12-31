@@ -7,7 +7,7 @@ Changelog
 - Added real 3D transforms to `DisplayObject` with the `z`, `scaleZ`, `rotationX`, `rotationY`, and `rotationZ` properties, and the `local3DToGlobal()` and `globalToLocal3D()` methods. All renderers draw with perspective. A subclass that already declares a member with one of these names must rename it.
 - Added `matrix3D` with perspective, `perspectiveProjection`, and `getRelativeMatrix3D()` to `Transform`.
 - Added `openfl.net.LocalConnection`. Calling another application requires Lime 8.4, and works on desktop and HTML5 targets.
-- Added `openfl.data` package with `SQLConnection`, `SQLStatement`, and related classes for local SQLite databases on C++ and Neko targets.
+- Added `openfl.data` package with `SQLConnection`, `SQLStatement`, and related classes for local SQLite databases on C++ and Neko targets. Databases that AIR has written can be used, unless they are encrypted.
 - Added `openfl.data.EncryptedLocalStore`. Requires Lime 8.4.
 - Added `openfl.net.WebSocket` and `openfl.net.ServerWebSocket`. Requires Lime 8.4.
 - Added `openfl.media.StageWebView` and `LocationChangeEvent`. Requires Lime 8.4.
@@ -119,6 +119,10 @@ Changelog
 - Fixed `start()` on `NativeProcess` leaving the application in `workingDirectory` when the process could not be started, and throwing a `String`. It throws an `ArgumentError` or an `Error` now, like AIR.
 - Fixed writes to `standardInput` of `NativeProcess` throwing an error when the process has ended just before. They dispatch `IOErrorEvent.STANDARD_INPUT_IO_ERROR` now. `writeBytes()` throws a `RangeError` for more bytes than there are.
 - Fixed arguments of .bat and .cmd files in `NativeProcess` being able to run other programs on Windows. `start()` throws error 3219 when one of them contains `"`, `%`, `&`, `|`, `<`, `>`, `^`, or the end of a line.
+- Fixed exception from `endian` and `bytesAvailable` on the streams of a `NativeProcess` that is not running, and data that has not been read being lost after `NativeProcessExitEvent.EXIT`.
+- Fixed `exitCode` on `NativeProcessExitEvent` for a program that `exit()` ended. It is `NaN`, as documented. One that had ended by itself before keeps its own.
+- Fixed `NativeProcess` to run the commands of `cmd.exe` on Windows, such as `type` or `dir /b` after `/c`, which `cmd.exe` did not find.
+- Fixed `arguments` on `NativeProcessStartupInfo` being `null` instead of an empty `Vector`.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.
@@ -270,6 +274,7 @@ Changelog
 - Changed the errors of `File` and `FileStream` to have the classes and the `errorID` values of AIR, like `IOError` with `3003` for a missing file. Previously, many were an `Error` without a number. The end of a file is an `openfl.errors.EOFError`, where `open()` had a `haxe.io.Eof`.
 - Changed `clone()` on `File` to no longer copy the event listeners and the `data` of the original, like in AIR.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
+- Changed `OPEN_URL` on `InvokeEventReason` to `"openUrl"`, like AIR.
 - Changed default `PerspectiveProjection` values to a `fieldOfView` of `55.0` degrees, like Flash. Reading `fieldOfView` now returns degrees instead of radians.
 - Changed `appendText()` and `htmlText +=` on `TextField` to no longer scroll a field without focus, like Flash. Set `scrollV` to `maxScrollV` to show the text that was added.
 - Changed `hitTest()` on `BitmapData` to include fully transparent pixels when the threshold is `0`, like Flash. Use a threshold of `1` to ignore them.

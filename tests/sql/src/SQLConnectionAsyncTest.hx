@@ -571,6 +571,32 @@ class SQLConnectionAsyncTest extends SQLTest
 		});
 	}
 
+	/**
+		Each call has an event, which comes when the connection is closed.
+	**/
+	@:timeout(10000)
+	public function test_close_twice(async:Async):Void
+	{
+		var connected = [];
+		connection.openAsync();
+		connection.addEventListener(SQLEvent.CLOSE, function(_) connected.push(connection.connected));
+		__once(SQLEvent.OPEN, function()
+		{
+			connection.close();
+			connection.close();
+			Assert.equals("open", log.join(", "));
+		});
+		__once(SQLEvent.CLOSE, function()
+		{
+			haxe.Timer.delay(function()
+			{
+				Assert.equals("open, close, close", log.join(", "));
+				Assert.equals("false, false", connected.join(", "));
+				async.done();
+			}, 200);
+		});
+	}
+
 	@:timeout(10000)
 	public function test_open_synchronously_after_close(async:Async):Void
 	{

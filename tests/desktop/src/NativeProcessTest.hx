@@ -17,6 +17,7 @@ import openfl.events.ProgressEvent;
 import openfl.filesystem.File;
 import openfl.system.System;
 import openfl.utils.ByteArray;
+import openfl.utils.Endian;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -41,6 +42,21 @@ class NativeProcessTest extends Test
 		Assert.equals("standardInputClose", Event.STANDARD_INPUT_CLOSE);
 		Assert.equals("standardOutputClose", Event.STANDARD_OUTPUT_CLOSE);
 		Assert.equals("standardInputProgress", ProgressEvent.STANDARD_INPUT_PROGRESS);
+	}
+
+	public function test_startupInfo():Void
+	{
+		// Where AIR has no processes, nor does it take what is set here
+		if (!NativeProcess.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+		var info = new NativeProcessStartupInfo();
+		Assert.equals(0, info.arguments.length);
+		info.arguments.push("a");
+		Assert.equals("a", info.arguments.join(","));
+		Assert.equals(0, new NativeProcessStartupInfo().arguments.length);
 	}
 
 	@:timeout(20000)
@@ -102,6 +118,50 @@ class NativeProcessTest extends Test
 	}
 	#end
 
+	public function test_start_failures():Void
+	{
+		if (!NativeProcess.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+		var process = new NativeProcess();
+		var info = function(executable:String, workingDirectory:String = null)
+		{
+			var result = new NativeProcessStartupInfo();
+			if (executable != null) result.executable = new File(executable);
+			if (workingDirectory != null) result.workingDirectory = new File(workingDirectory);
+			return result;
+		}
+		var getError = function(method:Void->Void)
+		{
+			try
+			{
+				method();
+			}
+			catch (e:Error)
+			{
+				return Type.getClassName(Type.getClass(e)).split(".").pop() + " " + e.errorID;
+			}
+			return "no error";
+		}
+		var program = programPath("hostname", "/bin/ls");
+		Assert.equals("TypeError 1009", getError(function() process.start(null)));
+		Assert.equals("ArgumentError 3214", getError(function() process.start(info(null))));
+		Assert.equals("ArgumentError 3215", getError(function() process.start(info(program, program + "nosuch"))));
+		#if !flash
+		if (Sys.systemName() != "Windows") return;
+		var folder = Sys.getCwd();
+		#end
+		Assert.equals("ArgumentError 3214", getError(function() process.start(info(program + "nosuch"))));
+		Assert.equals("ArgumentError 3214", getError(function() process.start(info(program + "nosuch", "C:\\Windows"))));
+		#if !flash
+		// The folder of the application is what it was
+		Assert.equals(folder, Sys.getCwd());
+		#end
+		Assert.isFalse(process.running);
+	}
+
 	@:timeout(20000)
 	public function test_exitByItself(async:Async):Void
 	{
@@ -109,12 +169,232 @@ class NativeProcessTest extends Test
 		wait(async, function() Assert.equals("standardOutputClose,standardErrorClose,standardInputClose,exit", events()));
 	}
 
+	// cmd.exe doesn't know its own commands in quotes, so there are none round an argument that needs none
+	@:timeout(20000)
+	public function test_cmd_echo(async:Async):Void
+	{
+		checkCommand(["/c", "echo", "a", "/b", "http://c/d", "e f"], 'a /b http://c/d "e f"', async);
+	}
+
+	@:timeout(20000)
+	public function test_cmd_quotes(async:Async):Void
+	{
+		checkCommand(["/C", "echo", 'a"b', 'c "d', "", "e\\", "f g\\"], 'a\\"b "c \\"d" "" e\\ "f g\\\\"', async);
+	}
+
+	@:timeout(20000)
+	public function test_cmd_type(async:Async):Void
+	{
+		var file = File.createTempFile(), renamed = file.parent.resolvePath("openfl " + file.name);
+		var stream = new openfl.filesystem.FileStream();
+		stream.open(renamed, openfl.filesystem.FileMode.WRITE);
+		stream.writeUTFBytes("text of a file");
+		stream.close();
+		file.deleteFile();
+		checkCommand(["/c", "type", renamed.nativePath.split("/").join("\\")], "text of a file", async, renamed.deleteFile);
+	}
+
+	@:timeout(20000)
+	public function test_cmd_operators(async:Async):Void
+	{
+		checkCommand(["/c", "echo", "one", "&&", "echo", "two", "2>nul", "&", "echo", "3"], "one  two   3", async);
+	}
+
+	// The whole command as one argument
+	@:timeout(20000)
+	public function test_cmd_oneArgument(async:Async):Void
+	{
+		checkCommands([
+			{arguments: ["/c", "echo a b"], expected: "a b"},
+			{arguments: ["/c", "echo one && echo two"], expected: "one  two"},
+			{arguments: ["/c", "dir /b C:\\Windows\\System32\\cmd.exe"], expected: "cmd.exe"},
+			{arguments: ["/c", "dir /b", "C:\\Windows\\System32\\cmd.exe"], expected: "cmd.exe"}
+		], async);
+	}
+
+	@:timeout(20000)
+	public function test_cmd_program(async:Async):Void
+	{
+		var folder = File.createTempDirectory(), path = folder.nativePath.split("/").join("\\") + "\\";
+		var cases = [
+			{arguments: ["/c", path + "x y.bat"], expected: "[] []"},
+			{arguments: ["/c", path + "x y"], expected: "[] []"},
+			{arguments: ["/c", path + "x y.bat", "1"], expected: "[1] []"}
+		];
+		#if !flash
+		// These don't run in AIR, but OpenFL has always run them
+		for (name in ["a&b.bat", "x y", "f (x86)\\x y.bat", "f (x86)\\x y"])
+		{
+			cases.push({arguments: ["/c", path + name], expected: "[] []"});
+			cases.push({arguments: ["/c", path + name, "1 2", "3"], expected: '["1 2"] [3]'});
+		}
+		#end
+		if (isWindows())
+		{
+			for (name in ["x y.bat", "a&b.bat", "f (x86)/x y.bat"])
+			{
+				var stream = new openfl.filesystem.FileStream();
+				stream.open(folder.resolvePath(name), openfl.filesystem.FileMode.WRITE);
+				stream.writeUTFBytes("@echo [%1] [%2]\r\n");
+				stream.close();
+			}
+		}
+		checkCommands(cases, async, function() folder.deleteDirectory(true));
+	}
+
+	#if !flash
+	// More than AIR runs, where the quotes of a command within the argument are lost
+	@:timeout(20000)
+	public function test_cmd_oneArgument_quotes(async:Async):Void
+	{
+		checkCommands([
+			{arguments: ["/c", 'echo "q" r'], expected: '"q" r'},
+			{arguments: ["/c", 'dir /b "C:\\Windows\\System32\\cmd.exe"'], expected: "cmd.exe"},
+			{arguments: ["/c", "echo a", "b c"], expected: 'a "b c"'}
+		], async);
+	}
+
+	// AIR runs a program b here. The names of files have such signs too
+	@:timeout(20000)
+	public function test_cmd_signsInAnArgument(async:Async):Void
+	{
+		checkCommand(["/c", "echo", "a&b", "c^d", "e|f\\"], '"a&b" "c^d" "e|f\\\\"', async);
+	}
+	#end
+
+	private function checkCommand(arguments:Array<String>, expected:String, async:Async, done:Void->Void = null):Void
+	{
+		checkCommands([{arguments: arguments, expected: expected}], async, done);
+	}
+
+	// What cmd.exe writes, with one space for each end of a line
+	private function checkCommands(cases:Array<{arguments:Array<String>, expected:String}>, async:Async, done:Void->Void = null, index:Int = 0):Void
+	{
+		if (!isWindows())
+		{
+			if (done != null) done();
+			Assert.pass();
+			async.done();
+			return;
+		}
+		var text = "";
+		var isStarted = start("cmd", "", async, cases[index].arguments, function(process:NativeProcess)
+		{
+			process.addEventListener(ProgressEvent.STANDARD_OUTPUT_DATA, function(_) text += process.standardOutput.readUTFBytes(process.standardOutput.bytesAvailable));
+			process.addEventListener(ProgressEvent.STANDARD_ERROR_DATA, function(_) text += process.standardError.readUTFBytes(process.standardError.bytesAvailable));
+		});
+		if (!isStarted) return;
+		waitForEnd(function()
+		{
+			Assert.equals(cases[index].expected, StringTools.trim(text.split("\r\n").join(" ")), cases[index].arguments + ": " + text);
+			if (index + 1 < cases.length)
+			{
+				checkCommands(cases, async, done, index + 1);
+				return;
+			}
+			if (done != null) done();
+			async.done();
+		});
+	}
+
 	@:timeout(20000)
 	public function test_exit(async:Async):Void
 	{
 		if (!start("sort", "/usr/bin/sort", async)) return;
+		var exitCode = 0.0;
+		process.addEventListener(NativeProcessExitEvent.EXIT, function(event:NativeProcessExitEvent) exitCode = event.exitCode);
 		process.exit(true);
-		wait(async, function() Assert.equals("standardInputClose,exit", log.join(",")));
+		wait(async, function()
+		{
+			Assert.equals("standardInputClose,exit", log.join(","));
+			Assert.isTrue(Math.isNaN(exitCode));
+		});
+	}
+
+	@:timeout(20000)
+	public function test_exit_afterTheEnd(async:Async):Void
+	{
+		checkExitAfterTheEnd(0, "hostname", "/bin/ls", null, async);
+	}
+
+	@:timeout(20000)
+	public function test_exit_afterTheEnd_withAnError(async:Async):Void
+	{
+		checkExitAfterTheEnd(1, "where", "/bin/sh", isWindows() ? ["nosuch"] : ["-c", "exit 1"], async);
+	}
+
+	// A program that has ended by itself has its own code, whatever exit() does afterwards
+	private function checkExitAfterTheEnd(code:Int, windowsProgram:String, program:String, arguments:Array<String>, async:Async):Void
+	{
+		if (!start(windowsProgram, program, async, arguments)) return;
+		var exitCode = -2.0;
+		process.addEventListener(NativeProcessExitEvent.EXIT, function(event:NativeProcessExitEvent) exitCode = event.exitCode);
+		#if flash
+		var end = openfl.Lib.getTimer() + 1000;
+		while (openfl.Lib.getTimer() < end) {}
+		process.exit();
+		#else
+		var end = Sys.time() + 15;
+		while (@:privateAccess process.__process != null && Sys.time() < end)
+			Sys.sleep(0.01);
+		// As exit() leaves it when it comes a moment before it is known that the program has ended
+		@:privateAccess process.__processKilled = true;
+		#end
+		wait(async, function() Assert.equals(code, exitCode));
+	}
+
+	public function test_streams_beforeStart():Void
+	{
+		if (!NativeProcess.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+		var process = new NativeProcess();
+		Assert.equals(0, process.standardOutput.bytesAvailable);
+		Assert.equals(0, process.standardError.bytesAvailable);
+		for (endian in [Endian.BIG_ENDIAN, Endian.LITTLE_ENDIAN])
+		{
+			process.standardOutput.endian = endian;
+			process.standardInput.endian = endian;
+			Assert.equals(endian, process.standardOutput.endian);
+			Assert.equals(endian, process.standardInput.endian);
+		}
+		for (method in [
+			function() process.standardOutput.readByte(),
+			function() process.standardError.readUTFBytes(0),
+			function() process.standardInput.writeByte(1)
+		])
+		{
+			try
+			{
+				method();
+				Assert.fail("no error");
+			}
+			catch (e:IllegalOperationError)
+			{
+				Assert.equals(3212, e.errorID);
+			}
+		}
+	}
+
+	@:timeout(20000)
+	public function test_streams_afterExit(async:Async):Void
+	{
+		process = null;
+		var endian = Endian.BIG_ENDIAN;
+		if (!start("hostname", "/bin/ls", async, null, function(process) process.standardOutput.endian = endian)) return;
+		wait(async, function()
+		{
+			// What was not read is still there
+			Assert.isFalse(process.running);
+			Assert.equals(endian, process.standardOutput.endian);
+			var length:Int = process.standardOutput.bytesAvailable;
+			Assert.isTrue(length > 0);
+			Assert.equals(length, process.standardOutput.readUTFBytes(length).length);
+			Assert.equals(0, process.standardOutput.bytesAvailable);
+			Assert.raises(function() process.standardOutput.readByte(), IllegalOperationError);
+		});
 	}
 
 	@:timeout(20000)
@@ -1011,7 +1291,8 @@ class NativeProcessTest extends Test
 		return log.filter(function(line) return line != "standardOutputData").join(",");
 	}
 
-	private function start(windowsProgram:String, program:String, async:Async):Bool
+	private function start(windowsProgram:String, program:String, async:Async, arguments:Array<String> = null,
+			prepare:NativeProcess->Void = null):Bool
 	{
 		log = [];
 		if (!NativeProcess.isSupported)
@@ -1040,24 +1321,39 @@ class NativeProcessTest extends Test
 
 		var info = new NativeProcessStartupInfo();
 		info.executable = new File(programPath(windowsProgram, program));
+		if (arguments != null)
+		{
+			for (argument in arguments)
+				info.arguments.push(argument);
+		}
+		if (prepare != null) prepare(process);
 		process.start(info);
 		return true;
 	}
 
+	private function isWindows():Bool
+	{
+		return #if flash File.separator == "\\" #else Sys.systemName() == "Windows" #end;
+	}
+
 	private function programPath(windowsProgram:String, program:String):String
 	{
-		var isWindows = #if flash File.separator == "\\" #else Sys.systemName() == "Windows" #end;
-		return isWindows ? "C:\\Windows\\System32\\" + windowsProgram + ".exe" : program;
+		return isWindows() ? "C:\\Windows\\System32\\" + windowsProgram + ".exe" : program;
 	}
 
 	private function wait(async:Async, check:Void->Void):Void
 	{
-		#if flash
-		process.addEventListener(NativeProcessExitEvent.EXIT, function(_) haxe.Timer.delay(function()
+		waitForEnd(function()
 		{
 			check();
 			async.done();
-		}, 100));
+		});
+	}
+
+	private function waitForEnd(check:Void->Void):Void
+	{
+		#if flash
+		process.addEventListener(NativeProcessExitEvent.EXIT, function(_) haxe.Timer.delay(check, 100));
 		#else
 		// Without an application, there are no frames
 		for (i in 0...150)
@@ -1067,7 +1363,6 @@ class NativeProcessTest extends Test
 			Sys.sleep(0.1);
 		}
 		check();
-		async.done();
 		#end
 	}
 }

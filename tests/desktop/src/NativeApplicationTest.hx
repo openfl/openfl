@@ -5,6 +5,7 @@ import openfl.desktop.Clipboard;
 import openfl.desktop.ClipboardFormats;
 import openfl.desktop.DockIcon;
 import openfl.desktop.InteractiveIcon;
+import openfl.desktop.InvokeEventReason;
 import openfl.desktop.NativeApplication;
 import openfl.desktop.SystemIdleMode;
 import openfl.desktop.SystemTrayIcon;
@@ -553,6 +554,19 @@ class NativeApplicationTest extends Test
 			Assert.equals(0, icon.height);
 			#end
 		}
+	}
+
+	public function test_InvokeEventReason():Void
+	{
+		Assert.equals("login", "" + InvokeEventReason.LOGIN);
+		Assert.equals("notification", "" + InvokeEventReason.NOTIFICATION);
+		Assert.equals("openUrl", "" + InvokeEventReason.OPEN_URL);
+		Assert.equals("standard", "" + InvokeEventReason.STANDARD);
+		#if !flash
+		// The text of OpenFL 9.6 is still taken
+		var reason:InvokeEventReason = "openURL";
+		Assert.isTrue(reason == InvokeEventReason.OPEN_URL);
+		#end
 	}
 
 	public function test_eventConstants():Void
