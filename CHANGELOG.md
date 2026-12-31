@@ -81,7 +81,7 @@ Changelog
 - Added `openfl.text.engine` package with `TextBlock`, `TextLine`, `TextElement`, `ElementFormat`, `FontDescription`, and related classes, to make single lines of text like the Flash Text Engine, including bidirectional text, justification, and tab stops.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `colorDepth` to `ScreenMode`, and the `mode` and `modes` properties of `Screen` when targeting AIR.
-- Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, and to let `load()` on `URLLoader` end a load that is still in progress.
+- Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, to let `load()` on `URLLoader` end a load that is still in progress, and to set the `width` and `height` of a `DisplayObject` like Flash: both scales of a turned or skewed object change, mirrored objects are no longer mirrored afterwards, and negative values are ignored.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
 - Added `@:glFragmentSourceFile` and `@:glVertexSourceFile` metadata to `Shader` to read the source code from a file when compiling.
 - Added `openfl_max_sound_channels` define to set how many sounds can play at once. The default is still 32, as in Flash.
@@ -149,6 +149,7 @@ Changelog
 - Fixed place and size of a `DisplayObject` with `cacheAsBitmapMatrix` when it or its parents are scaled or rotated.
 - Fixed `BitmapData.fromBytes()` and `BitmapData.loadFromBytes()` crashing with Lime versions before 8.2.3 when the `ByteArray` is empty.
 - Fixed `drawTriangles()`, `drawQuads()`, and `beginShaderFill()` on `Graphics` being rendered in software, without perspective or shader, after `draw()` on `BitmapData` until the graphics change.
+- Fixed shapes drawn with `drawTriangles()` never being hit by `hitTestPoint()` or the mouse, and paths drawn with `GraphicsPathWinding.NON_ZERO` not being hit where they overlap themselves.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `resolvePath()` on `File` appending a path that is absolute already: `app:/`, `app-storage:/`, and `file:/` URLs, and on Windows paths with a drive letter and network paths.
@@ -182,6 +183,7 @@ Changelog
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed `readUTFBytes()` and `readUTF()` on `ByteArray` for characters that were encoded as surrogates, like Flash.
 - Fixed cached bitmaps, `Tilemap`, and `Video` not being drawn after the context of the window is lost.
+- Fixed `colorTransform` of `Tile` and `TileContainer` being ignored when rendered with Cairo or canvas, and by `draw()` on `BitmapData`.
 - Fixed wrong shader when `draw()` on `BitmapData` is called while the stage is being rendered in hardware.
 - Fixed `Shader` losing its parameters and inputs, or still drawing with the old source, when `glFragmentSource` or `glVertexSource` is changed after it was used. Those that the new source has too, with the same type, keep their values.
 - Fixed `draw()` on `BitmapData` with a `Matrix` that scales blurring children with `filters` or `cacheAsBitmap`.
@@ -225,10 +227,12 @@ Changelog
 - Fixed the bitmap of an object with filters staying on the page after everything in it is removed, when rendered with the DOM renderer.
 - Fixed `Graphics` triangles with a shader fill ignoring the `alpha` and the color transform of the object, when rendered in hardware.
 - Fixed `beginShaderFill()` on `Graphics` drawing nothing but triangles and quads.
+- Fixed `InterpolationMethod.LINEAR_RGB` being ignored in gradients. The colors are mixed as light, like in Flash.
 - Fixed blurs, glows, and shadows of objects drawn with `draw()` on `BitmapData` being uneven when rendered in hardware, and the edge of a shadow being repeated beside it.
 - Fixed `GlowFilter` and `DropShadowFilter` with a color and an `alpha` below `1.0` being too bright when rendered in hardware.
 - Fixed `DropShadowFilter` without a blur drawing the object again instead of its shadow, and `inner` having no effect when it is set after the constructor, when rendered in hardware.
 - Fixed `NaN` as the `rotation`, `scaleX`, `scaleY`, `width`, or `height` of `DisplayObject`, like Flash.
+- Fixed infinite `scaleX` and `scaleY` after setting the `width` or `height` of a `DisplayObject` that has none, like an empty `Sprite`. The scale is `0.0` now, like in Flash, so set it again after adding content.
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
@@ -253,6 +257,7 @@ Changelog
 - Fixed `seek()` and `appendBytesAction()` on `NetStream` being undone when `onSeekPoint` calls them. Calls of `appendBytes()` from there are ignored, as in Flash.
 - Fixed `appendBytes()` on `NetStream` writing its files to `/tmp` on Linux, where other users can read them, and on Android, where there may be no such folder. Files of an application that crashed are deleted a day later.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
+- Fixed `filters` on an object with a `scrollRect` being made from all of the object, instead of what the `scrollRect` shows, when rendered in hardware.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.
 - Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.

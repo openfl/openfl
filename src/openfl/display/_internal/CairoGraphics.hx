@@ -9,6 +9,7 @@ import openfl.display.GradientType;
 import openfl.display.Graphics;
 import openfl.display.InterpolationMethod;
 import openfl.display.SpreadMethod;
+import openfl.display.TriangleCulling;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
@@ -252,6 +253,7 @@ class CairoGraphics
 			point2:Point = null,
 			releaseMatrix = false,
 			inverse:Matrix = null;
+		var stops = new GradientStops(colors, alphas, ratios, interpolationMethod, graphics.__renderTransform);
 
 		if (matrix == null)
 		{
@@ -292,6 +294,9 @@ class CairoGraphics
 					toScale9Point(point2, scale9Grid);
 					toScale9Point(point3, scale9Grid);
 				}
+				point.offset(stops.offsetX, stops.offsetY);
+				point2.offset(stops.offsetX, stops.offsetY);
+				point3.offset(stops.offsetX, stops.offsetY);
 
 				// As in Flash, the gradient is drawn in its own space, where it is a circle: the pattern's matrix takes a
 				// point of the shape back to that space, so a matrix scaled more on one axis gives an ellipse. With a
@@ -317,12 +322,12 @@ class CairoGraphics
 
 					// the gradient ends with the first stop at ratio 255
 					var last = 0;
-					while (last < colors.length - 1 && ratios[last] < 0xFF)
+					while (last < stops.colors.length - 1 && stops.ratios[last] < 0xFF)
 					{
 						last++;
 					}
-					return CairoPattern.createRGBA(((colors[last] & 0xFF0000) >>> 16) / 0xFF, ((colors[last] & 0x00FF00) >>> 8) / 0xFF,
-						(colors[last] & 0x0000FF) / 0xFF, alphas[last]);
+					return CairoPattern.createRGBA(((stops.colors[last] & 0xFF0000) >>> 16) / 0xFF, ((stops.colors[last] & 0x00FF00) >>> 8) / 0xFF,
+						(stops.colors[last] & 0x0000FF) / 0xFF, stops.alphas[last]);
 				}
 
 			case LINEAR:
@@ -366,6 +371,8 @@ class CairoGraphics
 					point2.y = bounds.y
 						+ toScale9Position(point2.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
 				}
+				point.offset(stops.offsetX, stops.offsetY);
+				point2.offset(stops.offsetX, stops.offsetY);
 
 				point.x += bounds.x;
 				point2.x += bounds.x;
@@ -378,17 +385,15 @@ class CairoGraphics
 		var rgb:Int, alpha:Float, r:Float, g:Float, b:Float, ratio:Float;
 		var ended = false;
 
-		for (i in 0...colors.length)
+		for (i in 0...stops.colors.length)
 		{
-			rgb = colors[i];
-			alpha = alphas[i];
+			rgb = stops.colors[i];
+			alpha = stops.alphas[i];
 			r = ((rgb & 0xFF0000) >>> 16) / 0xFF;
 			g = ((rgb & 0x00FF00) >>> 8) / 0xFF;
 			b = (rgb & 0x0000FF) / 0xFF;
 
-			ratio = ratios[i] / 0xFF;
-			if (ratio < 0) ratio = 0;
-			else if (ratio > 1) ratio = 1;
+			ratio = stops.ratios[i] / 0xFF;
 
 			// In Flash, a gradient ends with the first stop at ratio 255: the ones after it never show,
 			// while Cairo would pad with the last one
@@ -816,6 +821,11 @@ class CairoGraphics
 		{
 			hitTesting = true;
 
+			var pointX = x;
+			var pointY = y;
+			var isFilling = false;
+			var isColorFill = false;
+
 			x -= bounds.x;
 			y -= bounds.y;
 
@@ -915,6 +925,7 @@ class CairoGraphics
 
 					case END_FILL:
 						data.readEndFill();
+						isFilling = false;
 						endFill();
 
 						if (hasFill && cairo.inFill(x, y))
@@ -938,6 +949,8 @@ class CairoGraphics
 						bitmapFillMatrix = null;
 
 					case BEGIN_BITMAP_FILL, BEGIN_FILL, BEGIN_GRADIENT_FILL, BEGIN_SHADER_FILL:
+						isFilling = true;
+						isColorFill = type == BEGIN_FILL;
 						endFill();
 
 						if (hasFill && cairo.inFill(x, y))
@@ -1003,13 +1016,25 @@ class CairoGraphics
 						fillCommands.drawRoundRect(c.x, c.y, c.width, c.height, c.ellipseWidth, c.ellipseHeight);
 						strokeCommands.drawRoundRect(c.x, c.y, c.width, c.height, c.ellipseWidth, c.ellipseHeight);
 
+					case DRAW_TRIANGLES:
+						var c = data.readDrawTriangles();
+						// Nothing is drawn for a color with uvtData
+						if (isFilling && !(isColorFill && c.uvtData != null) && isInTriangles(c.vertices, c.indices, c.culling, pointX, pointY))
+						{
+							data.destroy();
+							fillCommands.clear();
+							strokeCommands.clear();
+							CairoGraphics.graphics = null;
+							return true;
+						}
+
 					case WINDING_EVEN_ODD:
 						data.readWindingEvenOdd();
-						cairo.fillRule = EVEN_ODD;
+						fillCommands.windingEvenOdd();
 
 					case WINDING_NON_ZERO:
 						data.readWindingNonZero();
-						cairo.fillRule = WINDING;
+						fillCommands.windingNonZero();
 
 					default:
 						data.skip(type);
@@ -1055,6 +1080,33 @@ class CairoGraphics
 	private static inline function isCCW(x1:Float, y1:Float, x2:Float, y2:Float, x3:Float, y3:Float):Bool
 	{
 		return ((x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)) < 0;
+	}
+
+	private static function isInTriangles(vertices:Vector<Float>, indices:Vector<Int>, culling:TriangleCulling, x:Float, y:Float):Bool
+	{
+		for (i in 0...Std.int(indices.length / 3))
+		{
+			var a = indices[i * 3] * 2;
+			var b = indices[i * 3 + 1] * 2;
+			var c = indices[i * 3 + 2] * 2;
+			var x1 = vertices[a], y1 = vertices[a + 1];
+			var x2 = vertices[b], y2 = vertices[b + 1];
+			var x3 = vertices[c], y3 = vertices[c + 1];
+			if (isCulled(x1, y1, x2, y2, x3, y3, culling)) continue;
+			// A point or a line has no inside
+			if ((x2 - x1) * (y3 - y1) == (y2 - y1) * (x3 - x1)) continue;
+
+			// The point is on one side of all three edges
+			var isLeft = isCCW(x1, y1, x2, y2, x, y);
+			if (isLeft == isCCW(x2, y2, x3, y3, x, y) && isLeft == isCCW(x3, y3, x1, y1, x, y)) return true;
+		}
+		return false;
+	}
+
+	private static inline function isCulled(x1:Float, y1:Float, x2:Float, y2:Float, x3:Float, y3:Float, culling:TriangleCulling):Bool
+	{
+		return (culling == TriangleCulling.POSITIVE && !isCCW(x1, y1, x2, y2, x3, y3))
+			|| (culling == TriangleCulling.NEGATIVE && isCCW(x1, y1, x2, y2, x3, y3));
 	}
 
 	private static function normalizeUVT(uvt:Vector<Float>, skipT:Bool = false):NormalizedUVT

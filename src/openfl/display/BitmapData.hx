@@ -4,6 +4,7 @@ package openfl.display;
 import openfl.display._internal.Context3DShaderRunner;
 import openfl.display._internal.IBitmapDrawableType;
 import openfl.display._internal.PerlinNoise;
+import openfl.display._internal.TileTints;
 import openfl.display3D._internal.GLFramebuffer;
 import openfl.display3D._internal.GLRenderbuffer;
 import openfl.display3D.textures.TextureBase;
@@ -242,6 +243,7 @@ class BitmapData implements IBitmapDrawable
 	@:noCompletion private var __textureHeight:Int;
 	@:noCompletion private var __textureVersion:Int;
 	@:noCompletion private var __textureWidth:Int;
+	@:noCompletion private var __tileTints:TileTints;
 	@:noCompletion private var __transform:Matrix;
 	@:noCompletion private var __uvRect:Rectangle;
 	@:noCompletion private var __vertexBuffer:VertexBuffer3D;
@@ -1015,6 +1017,12 @@ class BitmapData implements IBitmapDrawable
 		readable = false;
 
 		__surface = null;
+
+		if (__tileTints != null)
+		{
+			__tileTints.clear();
+			__tileTints = null;
+		}
 
 		__vertexBuffer = null;
 		__framebuffer = null;

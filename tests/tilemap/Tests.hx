@@ -12,6 +12,7 @@ class Tests
 		runner.addCase(new TilemapTest());
 		runner.addCase(new TilesetTest());
 		runner.addCase(new TileTest());
+		runner.addCase(new TileColorTransformTest());
 		Report.create(runner);
 		runner.run();
 	}

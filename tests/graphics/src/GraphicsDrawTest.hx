@@ -940,4 +940,59 @@ class GraphicsDrawTest extends Test
 			}
 		}
 	}
+
+	#if (js && html5)
+	// Half a pixel beside a triangle that is nearly on edge is far outside of its bitmap, and in another place for each
+	public function test_bitmapFill_trianglesOnEdge()
+	{
+		var bitmapData = new BitmapData(256, 256, false, 0xFF0000);
+		var shape = new Shape();
+		var made = countCopies(bitmapData);
+
+		for (i in 0...300)
+		{
+			var angle = i * 0.7, thin = 0.0005 + (i % 7) * 0.0003;
+			var x = Math.cos(angle) * 0.3, y = Math.sin(angle) * 0.3;
+			var matrix = new Matrix(x, y, x - y * thin, y + x * thin, 100, 100);
+			shape.graphics.beginBitmapFill(bitmapData, matrix, false, true);
+			shape.graphics.moveTo(100, 100);
+			shape.graphics.lineTo(100 + matrix.a * 256, 100 + matrix.b * 256);
+			shape.graphics.lineTo(100 + matrix.c * 256, 100 + matrix.d * 256);
+			shape.graphics.endFill();
+		}
+
+		new BitmapData(200, 200, true, 0).draw(shape);
+		var pixels = made();
+		Assert.isTrue(pixels < 2000000, 'copies of $pixels pixels for a bitmap of 65536');
+	}
+
+	public function test_bitmapFill_takingTurns()
+	{
+		var bitmapData = new BitmapData(3000, 1000, false, 0xFF0000);
+		var target = new BitmapData(10, 10, true, 0);
+		var made = countCopies(bitmapData);
+
+		// One needs what is left of the bitmap and one what is right of it, and both together are too large to keep
+		for (i in 0...60)
+		{
+			var shape = new Shape();
+			var x = i % 2 == 0 ? -3000 : 3000;
+			shape.graphics.beginBitmapFill(bitmapData, null, false, true);
+			shape.graphics.drawRect(x, 0, 3000, 1000);
+			shape.graphics.endFill();
+			target.draw(shape, new Matrix(0.003, 0, 0, 0.01));
+		}
+
+		var pixels = made();
+		Assert.isTrue(pixels < 60000000, 'copies of $pixels pixels');
+	}
+
+	// How many pixels all patterns have together that aren't the bitmap itself
+	private static function countCopies(bitmapData:BitmapData):Void->Float
+	{
+		return js.Syntax.code("(function(width) { var made = 0, type = CanvasRenderingContext2D.prototype, create = type.createPattern;
+			type.createPattern = function(image, repeat) { if (image.width != width) made += image.width * image.height; return create.call(this, image, repeat); };
+			return function() { type.createPattern = create; return made; }; })({0})", bitmapData.width);
+	}
+	#end
 }

@@ -4,13 +4,17 @@ import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
 import openfl.display.DisplayObjectContainer;
+import openfl.display.Graphics;
+import openfl.display.GraphicsPathWinding;
 import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
+import openfl.display.TriangleCulling;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.text.TextField;
 import openfl.Lib;
+import openfl.Vector;
 import utest.Assert;
 import utest.Async;
 import utest.Test;
@@ -229,6 +233,105 @@ class HitTestPointTest extends Test
 			}
 
 			root.removeChild(object);
+		}
+	}
+
+	public function test_triangles()
+	{
+		var vertices = Vector.ofArray(([5, 5, 25, 5, 5, 55] : Array<Float>));
+		var uvtData = Vector.ofArray(([0, 0, 1, 0, 0, 1] : Array<Float>));
+
+		function add(name:String, draw:Graphics->Void):Shape
+		{
+			var shape = new Shape();
+			shape.name = name;
+			draw(shape.graphics);
+			root.addChild(shape);
+			return shape;
+		}
+
+		var object = add("triangle", function(graphics)
+		{
+			graphics.beginFill(0, 0);
+			graphics.drawTriangles(vertices);
+		});
+		check(true, true, object, 10, 20);
+		check(true, false, object, 22, 50);
+
+		// Points and lines are no triangles, and have no inside
+		object = add("collapsed triangles", function(graphics)
+		{
+			graphics.beginFill(0);
+			graphics.drawTriangles(Vector.ofArray(([5, 5, 25, 5, 5, 55, 50, 50, 50, 50, 50, 50, 0, 30, 60, 30, 30, 30] : Array<Float>)));
+		});
+		check(true, true, object, 10, 20);
+		check(true, false, object, 40, 40);
+		check(true, false, object, 40, 30);
+
+		object = add("triangle without a fill", function(graphics) graphics.drawTriangles(vertices));
+		check(true, false, object, 10, 20);
+
+		for (culling in [TriangleCulling.POSITIVE, TriangleCulling.NEGATIVE])
+		{
+			object = add("culled triangle, " + culling, function(graphics)
+			{
+				graphics.beginFill(0);
+				graphics.drawTriangles(vertices, null, null, culling);
+			});
+			check(true, culling == TriangleCulling.NEGATIVE, object, 10, 20);
+		}
+
+		object = add("triangle of a bitmap", function(graphics)
+		{
+			graphics.beginBitmapFill(new BitmapData(8, 8, true, 0));
+			graphics.drawTriangles(vertices, null, uvtData);
+		});
+		check(true, true, object, 10, 20);
+		check(true, false, object, 22, 50);
+
+		// Nothing is drawn of this
+		object = add("triangle of a color with uvtData", function(graphics)
+		{
+			graphics.beginFill(0);
+			graphics.drawTriangles(vertices, null, uvtData);
+		});
+		check(true, false, object, 10, 20);
+
+		object = add("triangle and rectangle", function(graphics)
+		{
+			graphics.beginFill(0);
+			graphics.drawRect(0, 0, 60, 60);
+			graphics.drawTriangles(vertices);
+		});
+		check(true, true, object, 10, 20);
+		check(true, true, object, 40, 40);
+
+		// A shape that has been hit takes nothing along that the next one is hit with
+		#if !flash
+		@:privateAccess object.__cleanup();
+		#end
+		object = add("circle", function(graphics)
+		{
+			graphics.beginFill(0);
+			graphics.drawCircle(30, 30, 25);
+		});
+		check(true, true, object, 30, 30);
+		check(true, false, object, 7, 7);
+	}
+
+	public function test_winding()
+	{
+		// A square in a square, both clockwise
+		for (winding in [GraphicsPathWinding.EVEN_ODD, GraphicsPathWinding.NON_ZERO])
+		{
+			var object = new Shape();
+			object.name = "path, " + winding;
+			object.graphics.beginFill(0);
+			object.graphics.drawPath(Vector.ofArray([1, 2, 2, 2, 2, 1, 2, 2, 2, 2]),
+				Vector.ofArray(([5, 5, 55, 5, 55, 55, 5, 55, 5, 5, 20, 20, 40, 20, 40, 40, 20, 40, 20, 20] : Array<Float>)), winding);
+			root.addChild(object);
+			check(true, winding == GraphicsPathWinding.NON_ZERO, object, 30, 30);
+			check(true, true, object, 10, 30);
 		}
 	}
 
