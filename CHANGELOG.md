@@ -281,6 +281,7 @@ Changelog
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
 - Changed `OPEN_URL` on `InvokeEventReason` to `"openUrl"`, like AIR.
 - Changed default `PerspectiveProjection` values to a `fieldOfView` of `55.0` degrees, like Flash. Reading `fieldOfView` now returns degrees instead of radians.
+- Changed a number that is set for a `Bool` parameter of a `Shader` to count as in Flash, where the fraction is dropped: `1` is true on every target, and `0.5` is false.
 - Changed `appendText()` and `htmlText +=` on `TextField` to no longer scroll a field without focus, like Flash. Set `scrollV` to `maxScrollV` to show the text that was added.
 - Changed `hitTest()` on `BitmapData` to include fully transparent pixels when the threshold is `0`, like Flash. Use a threshold of `1` to ignore them.
 - Changed `getDefinition()` and `hasDefinition()` on `ApplicationDomain` to find no classes in a domain that the program creates, like Flash. Use `ApplicationDomain.currentDomain` instead.

@@ -219,7 +219,7 @@ class Context3DGraphics
 					{
 						for (i in 0...shaderBuffer.inputCount)
 						{
-							if (shaderBuffer.inputRefs[i].name == "bitmap")
+							if (shaderBuffer.inputRefs[i] == shaderBuffer.shader.__bitmap)
 							{
 								bitmap = shaderBuffer.inputs[i];
 								break;

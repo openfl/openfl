@@ -866,6 +866,7 @@ class DisplayObjectRenderer extends EventDispatcher
 
 			var bitmapWidth = 0, bitmapHeight = 0;
 			var filterWidth = 0, filterHeight = 0;
+			var areaWidth = 0, areaHeight = 0;
 			var offsetX = 0., offsetY = 0.;
 
 			#if (openfl_disable_hdpi || openfl_disable_hdpi_cacheasbitmap)
@@ -891,6 +892,8 @@ class DisplayObjectRenderer extends EventDispatcher
 
 				offsetX = Math.floor(rect.x);
 				offsetY = Math.floor(rect.y);
+				areaWidth = Math.ceil((rect.right - offsetX) * pixelRatio);
+				areaHeight = Math.ceil((rect.bottom - offsetY) * pixelRatio);
 
 				// A shader is given the size of the whole texture, which has to be the size of what is drawn then
 				if (hasShaderFilter
@@ -1248,6 +1251,21 @@ class DisplayObjectRenderer extends EventDispatcher
 						childRenderer.__worldTransform.identity();
 						childRenderer.__worldColorTransform.__identity();
 
+						var shaderArea:Array<Float> = null;
+
+						if (hasShaderFilter)
+						{
+							shaderArea = [0, 0, areaWidth, areaHeight];
+
+							for (filter in displayObject.__filters)
+							{
+								shaderArea[0] += filter.__leftExtension * pixelRatio;
+								shaderArea[1] += filter.__topExtension * pixelRatio;
+							}
+
+							childRenderer.__filterArea = shaderArea;
+						}
+
 						// var sourceRect = bitmap.rect;
 						// if (__tempPoint == null) __tempPoint = new Point ();
 						// var destPoint = __tempPoint;
@@ -1282,6 +1300,13 @@ class DisplayObjectRenderer extends EventDispatcher
 							filter.__pixelRatio = 1;
 							__extendFilterArea(area, filter, pixelRatio);
 							filter.__renderDirty = false;
+
+							if (shaderArea != null)
+							{
+								// What this one adds at the left and the top belongs to the picture of the next
+								shaderArea[0] -= filter.__leftExtension * pixelRatio;
+								shaderArea[1] -= filter.__topExtension * pixelRatio;
+							}
 						}
 
 						if (displayObject.__cacheBitmapData != bitmap)

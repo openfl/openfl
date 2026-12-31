@@ -542,17 +542,6 @@ class ShaderTest extends Test
 	#end
 
 	@Ignored
-	public function test_byteCode()
-	{
-		// TODO: Confirm functionality
-
-		var shader = new Shader();
-		#if !flash
-		shader.byteCode = new ByteArray();
-		#end
-	}
-
-	@Ignored
 	public function test_data()
 	{
 		// TODO: Confirm functionality
