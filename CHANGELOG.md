@@ -40,6 +40,7 @@ Changelog
 - Added `movementX` and `movementY` to `MouseEvent`, `direction` to `FocusEvent`, and `timestamp`, `touchIntent`, `isTouchPointCanceled`, and `getSamples()` to `TouchEvent`.
 - Added `blendShader` to `DisplayObject` and `lineShaderStyle()` to `Graphics`. `BlendMode.SHADER` requires hardware rendering.
 - Added working implementation of `ShaderJob` with `ShaderEvent`, which runs a shader with OpenGL into `BitmapData`, `ByteArray`, or `Vector`.
+- Added support for `ShaderFilter` to `applyFilter()` and `generateFilterRect()` on `BitmapData`. `applyFilter()` requires OpenGL or WebGL for it.
 - Added `setFillMode()` to `Context3D` to render wireframes.
 - Added `uploadFromBitmapDataAsync()` and `uploadFromByteArrayAsync()` to `Texture` and `RectangleTexture`.
 - Added instanced drawing with `createVertexBufferForInstances()` and `drawTrianglesInstanced()` to `Context3D`, and support for the `iid` register in AGAL. Requires OpenGL 3.3, OpenGL ES 3.0, or WebGL. `profile` on `Context3D` is now `STANDARD_EXTENDED` if a program requests that profile, and the GPU supports it.
@@ -154,6 +155,7 @@ Changelog
 - Fixed `BitmapData.fromBytes()` and `BitmapData.loadFromBytes()` crashing with Lime versions before 8.2.3 when the `ByteArray` is empty.
 - Fixed `drawTriangles()`, `drawQuads()`, and `beginShaderFill()` on `Graphics` being rendered in software, without perspective or shader, after `draw()` on `BitmapData` until the graphics change.
 - Fixed shapes drawn with `drawTriangles()` never being hit by `hitTestPoint()` or the mouse, and paths drawn with `GraphicsPathWinding.NON_ZERO` not being hit where they overlap themselves.
+- Fixed `matrix` of `beginShaderFill()` on `Graphics` being ignored.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `resolvePath()` on `File` appending a path that is absolute already: `app:/`, `app-storage:/`, and `file:/` URLs, and on Windows paths with a drive letter and network paths.

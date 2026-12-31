@@ -986,8 +986,8 @@ class CairoGraphics
 						else if (type == BEGIN_SHADER_FILL)
 						{
 							var c = data.readBeginShaderFill();
-							fillCommands.beginShaderFill(c.shaderBuffer);
-							strokeCommands.beginShaderFill(c.shaderBuffer);
+							fillCommands.beginShaderFill(c.shaderBuffer, c.matrix);
+							strokeCommands.beginShaderFill(c.shaderBuffer, c.matrix);
 						}
 						else
 						{
@@ -1723,7 +1723,7 @@ class CairoGraphics
 						}
 						hasFill = true;
 
-						bitmapFillMatrix = null;
+						bitmapFillMatrix = copyMatrix(c.matrix, bitmapFillMatrixCopy);
 						bitmapRepeat = false;
 					}
 
@@ -2601,8 +2601,8 @@ class CairoGraphics
 						else if (type == BEGIN_SHADER_FILL)
 						{
 							var c = data.readBeginShaderFill();
-							fillCommands.beginShaderFill(c.shaderBuffer);
-							strokeCommands.beginShaderFill(c.shaderBuffer);
+							fillCommands.beginShaderFill(c.shaderBuffer, c.matrix);
+							strokeCommands.beginShaderFill(c.shaderBuffer, c.matrix);
 						}
 						else
 						{

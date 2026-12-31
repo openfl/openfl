@@ -3,6 +3,7 @@ package;
 import openfl.display.Bitmap;
 import openfl.display.BitmapData;
 import openfl.display.DisplayObject;
+import openfl.display.Shader;
 import openfl.display.Shape;
 import openfl.display.SimpleButton;
 import openfl.display.Sprite;
@@ -16,6 +17,7 @@ import openfl.filters.DropShadowFilter;
 import openfl.filters.GlowFilter;
 import openfl.filters.GradientBevelFilter;
 import openfl.filters.GradientGlowFilter;
+import openfl.filters.ShaderFilter;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
@@ -563,4 +565,167 @@ class FilterDrawingTest extends Test
 		}
 	}
 	#end
+
+	// The column and the row are in red and green, and the pixel in the middle is half transparent
+	private static function createSource():BitmapData
+	{
+		var source = new BitmapData(5, 5, true, 0);
+		for (i in 0...25)
+		{
+			source.setPixel32(i % 5, Std.int(i / 5), getColor(i % 5, Std.int(i / 5)));
+		}
+		return source;
+	}
+
+	private static function getColor(x:Int, y:Int):Int
+	{
+		return ((x == 2 && y == 2) ? 0x80000080 : 0xFF000080) | (x * 40 + 20) << 16 | (y * 40 + 20) << 8;
+	}
+
+	// Each pixel is the column and the row of one of the source, `--` for none, or `##` for one that was there before
+	private static function equalPlaces(expected:Array<String>, bitmapData:BitmapData, ?pos:haxe.PosInfos):Void
+	{
+		for (y in 0...expected.length)
+		{
+			var colors = [
+				for (place in expected[y].split(" ")) StringTools.hex(place == "--" ? 0 : place == "##" ? BEHIND : getColor(Std.parseInt(place.charAt(0)),
+					Std.parseInt(place.charAt(1))), 8)
+			];
+			TestDrawing.equalPixels(colors.join(" "), bitmapData, 0, y, false, 1.5, pos);
+		}
+	}
+
+	private static inline var BEHIND:Int = 0xFF00FF00;
+
+	private static function apply(shader:Shader, sourceRect:Rectangle, destPoint:Point, extension:Int = 0):BitmapData
+	{
+		var target = new BitmapData(7, 7, true, BEHIND);
+		var filter = new ShaderFilter(shader);
+		filter.leftExtension = filter.topExtension = filter.rightExtension = filter.bottomExtension = extension;
+		target.applyFilter(createSource(), sourceRect, destPoint, filter);
+		return target;
+	}
+
+	// AIR filters the whole source, from the start of the target, and takes the start of the rect off the point twice
+	public function test_applyFilter_shader()
+	{
+		if (TestDrawing.skip()) return;
+
+		var shaders = [TestShaders.make("src")];
+		#if !flash
+		// With the inputs and the uniforms that OpenFL's own sources declare
+		shaders.push(new openfl.display.DisplayObjectShader());
+		#end
+
+		for (shader in shaders)
+		{
+			equalPlaces([
+				"00 10 20 30 40 ## ##",
+				"01 11 21 31 41 ## ##",
+				"02 12 22 32 42 ## ##",
+				"03 13 23 33 43 ## ##",
+				"04 14 24 34 44 ## ##",
+				"## ## ## ## ## ## ##",
+				"## ## ## ## ## ## ##"
+			], apply(shader, new Rectangle(0, 0, 5, 5), new Point()));
+
+			equalPlaces([
+				"00 10 20 30 40 ## ##",
+				"01 11 21 31 41 ## ##",
+				"## ## ## ## ## ## ##",
+				"## ## ## ## ## ## ##"
+			], apply(shader, new Rectangle(1, 2, 3, 2), new Point(2, 1)));
+
+			equalPlaces([
+				"## ## ## ## ## ## ##",
+				"## ## 21 31 41 -- --",
+				"## ## 22 32 42 -- --",
+				"## ## 23 33 43 -- --",
+				"## ## 24 34 44 -- --",
+				"## ## -- -- -- -- --",
+				"## ## ## ## ## ## ##"
+			], apply(shader, new Rectangle(0, 0, 5, 5), new Point(2, 1)));
+
+			equalPlaces([
+				"-- -- -- -- -- ## ##",
+				"-- 00 10 20 30 ## ##",
+				"-- 01 11 21 31 ## ##",
+				"## ## ## ## ## ## ##"
+			], apply(shader, new Rectangle(1, 1, 2, 2), new Point(1, -1), 1));
+		}
+	}
+
+	public function test_applyFilter_shader_position()
+	{
+		if (TestDrawing.skip()) return;
+
+		var shader = TestShaders.make("coord2");
+		shader.data.front.input = createSource();
+
+		// The position is that in the target, wherever the result starts
+		var target = apply(shader, new Rectangle(0, 0, 5, 5), new Point(3, 2));
+		TestDrawing.equalPixels("ff00ff00 ff00ff00 ff00ff00 ff0e0a00 ff120a00 ff160a00 ff1a0a00", target, 0, 2);
+		TestDrawing.equalPixels("ff00ff00 ff00ff00 ff0e0a00 ff0e0e00 ff0e1200 ff0e1600 ff0e1a00", target, 3, 0, true);
+
+		target = apply(shader, new Rectangle(0, 0, 5, 5), new Point(3, 2), 1);
+		#if flash
+		TestDrawing.equalPixels("ff00ff00 ff00ff00 ff060200 ff0a0200 ff0e0200 ff120200 ff160200", target, 0, 1);
+		#else
+		// GLSL counts from the first pixel that the filter adds, as on the display list
+		TestDrawing.equalPixels("ff00ff00 ff00ff00 ff0a0600 ff0e0600 ff120600 ff160600 ff1a0600", target, 0, 1);
+		#end
+	}
+
+	public function test_applyFilter_shader_self()
+	{
+		if (TestDrawing.skip()) return;
+
+		var filter = new ShaderFilter(TestShaders.make("src"));
+		filter.leftExtension = 1;
+		filter.topExtension = 2;
+
+		var bitmapData = createSource();
+		bitmapData.applyFilter(bitmapData, bitmapData.rect, new Point(), filter);
+		equalPlaces([
+			"-- -- -- -- --",
+			"-- -- -- -- --",
+			"-- 00 10 20 30",
+			"-- 01 11 21 31",
+			"-- 02 12 22 32"
+		], bitmapData);
+
+		bitmapData = createSource();
+		bitmapData.applyFilter(bitmapData, new Rectangle(1, 1, 3, 3), new Point(5, 1), filter);
+		equalPlaces([
+			"00 10 -- -- --",
+			"01 11 -- -- --",
+			"02 12 10 20 30",
+			"03 13 11 21 31",
+			"04 14 24 34 44"
+		], bitmapData);
+	}
+
+	public function test_applyFilter_shader_opaque()
+	{
+		if (TestDrawing.skip()) return;
+
+		var target = new BitmapData(7, 7, false, 0xFF0000);
+		target.applyFilter(createSource(), new Rectangle(0, 0, 5, 5), new Point(1, 1), new ShaderFilter(TestShaders.make("src")));
+		Assert.equals(0xFF0000, target.getPixel(0, 0));
+		Assert.equals(0x3C3C80, target.getPixel(1, 1));
+		Assert.equals(0xFF0000, target.getPixel(6, 6));
+	}
+
+	public function test_generateFilterRect_shader()
+	{
+		var bitmapData = new BitmapData(20, 10);
+		var filter = new ShaderFilter(TestShaders.make("src"));
+		Assert.isTrue(new Rectangle(0, 0, 20, 10).equals(bitmapData.generateFilterRect(new Rectangle(3, 4, 5, 6), filter)));
+
+		filter.leftExtension = 1;
+		filter.topExtension = 2;
+		filter.rightExtension = 3;
+		filter.bottomExtension = 4;
+		Assert.isTrue(new Rectangle(-1, -2, 24, 16).equals(bitmapData.generateFilterRect(new Rectangle(3, 4, 5, 6), filter)));
+	}
 }

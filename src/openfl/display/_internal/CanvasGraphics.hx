@@ -1369,8 +1369,8 @@ class CanvasGraphics
 						else if (type == BEGIN_SHADER_FILL)
 						{
 							var c = data.readBeginShaderFill();
-							fillCommands.beginShaderFill(c.shaderBuffer);
-							strokeCommands.beginShaderFill(c.shaderBuffer);
+							fillCommands.beginShaderFill(c.shaderBuffer, c.matrix);
+							strokeCommands.beginShaderFill(c.shaderBuffer, c.matrix);
 						}
 						else
 						{
@@ -2154,8 +2154,17 @@ class CanvasGraphics
 						}
 						hasFill = true;
 
-						pendingMatrix = null;
-						inversePendingMatrix = null;
+						if (c.matrix != null)
+						{
+							pendingMatrix = copyMatrix(c.matrix, pendingMatrixCopy);
+							inversePendingMatrix = pendingMatrix.clone();
+							inversePendingMatrix.invert();
+						}
+						else
+						{
+							pendingMatrix = null;
+							inversePendingMatrix = null;
+						}
 					}
 
 					if (fillScale9Bounds != null)
@@ -3003,8 +3012,8 @@ class CanvasGraphics
 						else if (type == BEGIN_SHADER_FILL)
 						{
 							var c = data.readBeginShaderFill();
-							fillCommands.beginShaderFill(c.shaderBuffer);
-							strokeCommands.beginShaderFill(c.shaderBuffer);
+							fillCommands.beginShaderFill(c.shaderBuffer, c.matrix);
+							strokeCommands.beginShaderFill(c.shaderBuffer, c.matrix);
 						}
 						else
 						{

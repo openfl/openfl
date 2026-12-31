@@ -72,6 +72,9 @@ class Context3DGraphics
 		var bitmap:BitmapData = null;
 		var hasShaderFill = false;
 		var bitmapMatrix:Matrix = null;
+		// Leads from the shape to the coordinates of a shader whose fill has a matrix
+		var shaderInverse:Matrix = null;
+		var shaderBitmap:BitmapData = null;
 
 		var scale9Grid:Rectangle = graphics.__owner.__scale9Grid;
 		// no scale9Grid for masks
@@ -117,7 +120,12 @@ class Context3DGraphics
 				vertices = tempScale9VerticesVector;
 			}
 
-			if (bitmap != null && uvtData == null)
+			if (shaderInverse != null && uvtData == null)
+			{
+				uvtData = tempUvtVector;
+				populateShaderUvtVector(vertices, shaderInverse, shaderBitmap, uvtData);
+			}
+			else if (bitmap != null && uvtData == null)
 			{
 				uvtData = tempUvtVector;
 				populateUvtVector(vertices, bitmap, uvtData);
@@ -193,17 +201,20 @@ class Context3DGraphics
 					var c = data.readBeginBitmapFill();
 					bitmap = c.bitmap;
 					bitmapMatrix = c.matrix;
+					shaderInverse = null;
 					hasShaderFill = false;
 
 				case BEGIN_GRADIENT_FILL:
 					bitmap = null;
 					bitmapMatrix = null;
+					shaderInverse = null;
 					hasShaderFill = false;
 					data.skip(type);
 
 				case BEGIN_FILL:
 					bitmap = null;
 					bitmapMatrix = null;
+					shaderInverse = null;
 					hasShaderFill = false;
 					data.skip(type);
 
@@ -212,7 +223,8 @@ class Context3DGraphics
 					var shaderBuffer = c.shaderBuffer;
 
 					bitmap = null;
-					bitmapMatrix = null;
+					bitmapMatrix = c.matrix;
+					shaderInverse = null;
 					hasShaderFill = (shaderBuffer != null);
 
 					if (shaderBuffer != null)
@@ -224,6 +236,13 @@ class Context3DGraphics
 								bitmap = shaderBuffer.inputs[i];
 								break;
 							}
+						}
+
+						if (bitmapMatrix != null)
+						{
+							shaderInverse = bitmapMatrix.clone();
+							shaderInverse.invert();
+							shaderBitmap = getShaderBitmap(shaderBuffer, bitmap);
 						}
 					}
 
@@ -414,6 +433,29 @@ class Context3DGraphics
 						vertexBufferData[vertexOffset + (dataPerVertex * 3) + 1] = y4;
 						vertexBufferData[vertexOffset + (dataPerVertex * 3) + 2] = uvWidth;
 						vertexBufferData[vertexOffset + (dataPerVertex * 3) + 3] = uvHeight;
+
+						if (shaderInverse != null)
+						{
+							var width = shaderBitmap != null ? shaderBitmap.width : 1;
+							var height = shaderBitmap != null ? shaderBitmap.height : 1;
+
+							for (corner in 0...4)
+							{
+								var offset = vertexOffset + (dataPerVertex * corner);
+								var shaderX:Float = vertexBufferData[offset];
+								var shaderY:Float = vertexBufferData[offset + 1];
+
+								// With a picture, the coordinates are those of the tile
+								if (bitmap != null)
+								{
+									shaderX = (corner & 1) == 0 ? tileRect.x : tileRect.right;
+									shaderY = corner < 2 ? tileRect.y : tileRect.bottom;
+								}
+
+								vertexBufferData[offset + 2] = shaderInverse.__transformX(shaderX, shaderY) / width;
+								vertexBufferData[offset + 3] = shaderInverse.__transformY(shaderX, shaderY) / height;
+							}
+						}
 					}
 
 					quadBufferPosition += length;
@@ -500,6 +542,7 @@ class Context3DGraphics
 				case END_FILL:
 					bitmap = null;
 					bitmapMatrix = null;
+					shaderInverse = null;
 					hasShaderFill = false;
 
 				default:
@@ -903,6 +946,8 @@ class Context3DGraphics
 
 				inline function renderDrawTriangles(verticesLength:Int, indicesLength:Int, uvDataLength:Int, culling:TriangleCulling):Void
 				{
+					var hasShaderMatrix = shaderBuffer != null && bitmapMatrix != null && uvDataLength == 0;
+
 					if (bitmap != null && uvDataLength == 0)
 					{
 						uvDataLength = verticesLength;
@@ -930,7 +975,9 @@ class Context3DGraphics
 
 							renderer.__setShaderBuffer(shaderBuffer);
 							renderer.applyMatrix(uMatrix);
-							renderer.applyBitmapData(bitmap, false, repeat);
+							if (hasShaderMatrix) applyShaderBitmap(shaderBuffer, bitmap, renderer, repeat);
+							else
+								renderer.applyBitmapData(bitmap, false, repeat);
 							renderer.applyAlpha(graphics.__owner.__worldAlpha);
 							renderer.applyColorTransform(graphics.__owner.__worldColorTransform);
 							renderer.__updateShaderBuffer(shaderBufferOffset);
@@ -1069,7 +1116,7 @@ class Context3DGraphics
 							}
 
 							fill = null;
-							bitmapMatrix = null;
+							bitmapMatrix = c.matrix;
 
 						case DRAW_QUADS:
 							if (bitmap == null && shaderBuffer == null && fill == null)
@@ -1101,7 +1148,9 @@ class Context3DGraphics
 
 									renderer.__setShaderBuffer(shaderBuffer);
 									renderer.applyMatrix(uMatrix);
-									renderer.applyBitmapData(bitmap, false /* ignored */, repeat);
+									if (bitmapMatrix != null) applyShaderBitmap(shaderBuffer, bitmap, renderer, repeat);
+									else
+										renderer.applyBitmapData(bitmap, false /* ignored */, repeat);
 									renderer.applyAlpha(graphics.__owner.__worldAlpha);
 									renderer.applyColorTransform(graphics.__owner.__worldColorTransform);
 									// renderer.__updateShaderBuffer ();
@@ -1421,6 +1470,49 @@ class Context3DGraphics
 		if (newBuffer != null)
 		{
 			hasUVTData ? graphics.__vertexBufferDataUVT = newBuffer : graphics.__vertexBufferData = newBuffer;
+		}
+	}
+
+	/**
+		The bitmap whose pixels a shader's coordinates are measured in where its
+		fill has a matrix: the bitmap of the fill, or else the first input, as
+		for a line. It is null for a shader that has none.
+	**/
+	private static function getShaderBitmap(shaderBuffer:ShaderBuffer, bitmap:BitmapData):BitmapData
+	{
+		return bitmap == null && shaderBuffer.inputCount > 0 ? shaderBuffer.inputs[0] : bitmap;
+	}
+
+	/**
+		Tells the shader the size that its coordinates were divided by.
+	**/
+	private static function applyShaderBitmap(shaderBuffer:ShaderBuffer, bitmap:BitmapData, renderer:OpenGLRenderer, repeat:Bool):Void
+	{
+		bitmap = getShaderBitmap(shaderBuffer, bitmap);
+
+		if (bitmap != null)
+		{
+			renderer.applyBitmapData(bitmap, false, repeat);
+		}
+		else
+		{
+			shaderBuffer.addFloatOverride("openfl_TextureSize", [1, 1]);
+		}
+	}
+
+	private static function populateShaderUvtVector(vertices:Vector<Float>, inverse:Matrix, bitmap:BitmapData, result:Vector<Float>):Void
+	{
+		var width = bitmap != null ? bitmap.width : 1;
+		var height = bitmap != null ? bitmap.height : 1;
+		var length = vertices.length;
+		result.length = length;
+
+		var i = 0;
+		while (i + 1 < length)
+		{
+			result[i] = inverse.__transformX(vertices[i], vertices[i + 1]) / width;
+			result[i + 1] = inverse.__transformY(vertices[i], vertices[i + 1]) / height;
+			i += 2;
 		}
 	}
 

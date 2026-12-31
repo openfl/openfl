@@ -646,7 +646,7 @@ private class CoverageCommands extends DrawCommandBuffer
 		super.beginFill(0, 1);
 	}
 
-	public override function beginShaderFill(shaderBuffer:ShaderBuffer):Void
+	public override function beginShaderFill(shaderBuffer:ShaderBuffer, matrix:Matrix = null):Void
 	{
 		isVisible = true;
 		super.beginFill(0, 1);

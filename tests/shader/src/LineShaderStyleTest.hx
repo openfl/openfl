@@ -482,6 +482,31 @@ class LineShaderStyleTest extends Test
 		TestDrawing.equalPixels("ffff00ff ffff00ff", drawLine(shader), 5, 10);
 	}
 
+	public function test_software_fill()
+	{
+		if (!canDrawSoftware())
+		{
+			Assert.pass();
+			return;
+		}
+
+		var source = new BitmapData(2, 1, false, 0xFF0000);
+		source.setPixel(1, 0, 0x0000FF);
+		var shader = TestShaders.make("src");
+		shader.data.src.input = source;
+		shader.data.src.filter = openfl.display3D.Context3DTextureFilter.NEAREST;
+		shader.data.src.wrap = openfl.display3D.Context3DWrapMode.REPEAT;
+		var shape = new Shape();
+		shape.graphics.beginShaderFill(shader, new Matrix(2, 0, 0, 2, 1, 0));
+		shape.graphics.drawRect(0, 0, 8, 4);
+		TestDrawing.equalPixels("ff0000ff ffff0000 ffff0000 ff0000ff ff0000ff ffff0000", drawSoftware(shape, 8, 4), 0, 1);
+
+		shape.graphics.clear();
+		shape.graphics.beginShaderFill(shader);
+		shape.graphics.drawRect(0, 0, 8, 4);
+		TestDrawing.equalPixels("ffff0000 ff0000ff ffff0000 ff0000ff", drawSoftware(shape, 8, 4), 0, 1);
+	}
+
 	private static function drawLine(shader:Shader, ?matrix:Matrix):BitmapData
 	{
 		var shape = new Shape();

@@ -10,6 +10,7 @@ import openfl.display.Shape;
 import openfl.display.Sprite;
 import openfl.errors.ArgumentError;
 import openfl.filters.ShaderFilter;
+import openfl.geom.Matrix;
 import openfl.utils.ByteArray;
 import openfl.Lib;
 import openfl.Vector;
@@ -427,6 +428,81 @@ class ShaderByteCodeTest extends Test
 		shape.graphics.beginShaderFill(new Shader(getBytes(PROGRAM)));
 		shape.graphics.drawRect(0, 0, 2, 1);
 		TestDrawing.equalPixels("ff008000", TestDrawing.draw(shape, 2, 1), 0, 0);
+	}
+
+	// The numbers are those of AIR 32: the place / 64 in red and green. Blue says that there is a size.
+	public function test_fillMatrix():Void
+	{
+		if (TestDrawing.skip()) return;
+
+		register();
+		source = HEAD + "void main(void) { gl_FragColor = vec4(place / 64.0, size.x > 0.0 ? 1.0 : 0.0, 1.0); }";
+		var shader = new Shader(getBytes(PROGRAM));
+		var matrix = new Matrix(2, 0, 0, 2, 1, 0);
+		var shape = new Shape();
+		var graphics = shape.graphics;
+		graphics.beginShaderFill(shader, matrix);
+		// The matrix is the one of the call
+		matrix.identity();
+		graphics.drawRect(0, 0, 5, 5);
+		graphics.beginShaderFill(shader);
+		graphics.drawRect(5, 0, 5, 5);
+		graphics.beginShaderFill(shader, new Matrix(0, 1, -1, 0, 5, 1));
+		graphics.drawRect(0, 5, 5, 5);
+		// Without an inverse it is as if there were none
+		graphics.beginShaderFill(shader, new Matrix(1, 1, 1, 1, 2, 1));
+		graphics.drawRect(5, 5, 5, 5);
+		var bitmapData = TestDrawing.draw(shape, 10, 10);
+		TestDrawing.equalPixels("ff0001ff ff0101ff ff0301ff ff0501ff ff0701ff ff000000 ff000000", bitmapData, 0, 0);
+		TestDrawing.equalPixels("ff0009ff ff0109ff ff0309ff ff0509ff ff0709ff ff000000 ff000000", bitmapData, 0, 4);
+		// The place down is counted from the top of the shape, which is 5 further up
+		TestDrawing.equalPixels("ff1212ff ff120eff ff120aff ff1206ff ff1202ff ff000000 ff000000", bitmapData, 0, 5);
+
+		// With a picture, and the same without a matrix after it
+		source = HEAD + "uniform sampler2D first;
+			void main(void) { gl_FragColor = vec4(texture2D(first, place / size).rg, size.x / 255.0, 1.0); }";
+		shader = new Shader(getBytes(PROGRAM));
+		var picture = new BitmapData(2, 1, false, 0xFF0000);
+		picture.setPixel(1, 0, 0x00FF00);
+		shader.data.first.input = picture;
+		graphics.clear();
+		graphics.beginShaderFill(shader, new Matrix(2, 0, 0, 2, 1, 0));
+		graphics.drawRect(0, 0, 5, 1);
+		graphics.beginShaderFill(shader);
+		graphics.drawRect(0, 1, 5, 1);
+		bitmapData = TestDrawing.draw(shape, 5, 2);
+		TestDrawing.equalPixels("ffff0002 ffff0002 ffff0002 ff00ff02 ff00ff02", bitmapData, 0, 0);
+		TestDrawing.equalPixels("ffff0002 ff00ff02 ff00ff02 ff00ff02 ff00ff02", bitmapData, 0, 1);
+	}
+
+	public function test_fillMatrix_quadsAndTriangles():Void
+	{
+		if (TestDrawing.skip()) return;
+
+		register();
+		source = HEAD + "void main(void) { gl_FragColor = vec4(place / 64.0, size.x > 0.0 ? 1.0 : 0.0, 1.0); }";
+		var shader = new Shader(getBytes(PROGRAM));
+		var matrix = new Matrix(2, 0, 0, 2, 1, 0);
+		var expected = "ff0001ff ff0101ff ff0301ff ff0501ff ff0701ff";
+		var shape = new Shape();
+		var graphics = shape.graphics;
+		var corners = Vector.ofArray([0.0, 0, 5, 0, 0, 5, 5, 5]);
+		var indices = Vector.ofArray([0, 1, 2, 1, 2, 3]);
+
+		graphics.beginShaderFill(shader, matrix);
+		graphics.drawTriangles(corners, indices);
+		TestDrawing.equalPixels(expected, TestDrawing.draw(shape, 5, 5), 0, 0);
+
+		graphics.clear();
+		graphics.beginShaderFill(shader, matrix);
+		graphics.drawQuads(Vector.ofArray([0.0, 0, 5, 5]));
+		TestDrawing.equalPixels(expected, TestDrawing.draw(shape, 5, 5), 0, 0);
+
+		// Coordinates that are given take the place of the matrix
+		graphics.clear();
+		graphics.beginShaderFill(shader, matrix);
+		graphics.drawTriangles(corners, indices, Vector.ofArray([0.0, 0, 1, 0, 0, 1, 1, 1]));
+		TestDrawing.equalPixels("ff000000 ff000000", TestDrawing.draw(shape, 5, 5), 0, 0);
 	}
 }
 #else

@@ -505,6 +505,39 @@ class ShaderTest extends Test
 		TestDrawing.equalPixels("ff808000", TestDrawing.draw(shape, 8, 8), 4, 4);
 	}
 
+	// What AIR 32 draws: the matrix means the same as for lineShaderStyle()
+	public function test_beginShaderFill_matrix()
+	{
+		if (TestDrawing.skip()) return;
+
+		var slanted = new openfl.geom.Matrix(1.5, 0.5, -0.75, 1.25, 2, -1);
+		var coord2 = TestShaders.make("coord2");
+		coord2.data.back.input = new BitmapData(3, 7, false, 0);
+		coord2.data.front.input = new BitmapData(4, 4, false, 0);
+
+		for (shader in [TestShaders.make("coord"), coord2])
+		{
+			var shape = new openfl.display.Shape();
+			shape.graphics.beginShaderFill(shader, slanted);
+			shape.graphics.drawRect(0, 0, 5, 5);
+			var bitmapData = TestDrawing.draw(shape, 5, 5);
+			TestDrawing.equalPixels("ff000500 ff000400 ff030300 ff050200 ff070100", bitmapData, 0, 0);
+			TestDrawing.equalPixels("ff041000 ff060f00 ff080e00 ff0a0d00 ff0c0c00", bitmapData, 0, 4);
+		}
+
+		var picture = new BitmapData(2, 2, false, 0x0000FF);
+		picture.setPixel(0, 0, 0xFF0000);
+		picture.setPixel(1, 0, 0x00FF00);
+		var shader = TestShaders.make("src");
+		shader.data.src.input = picture;
+		var shape = new openfl.display.Shape();
+		shape.graphics.beginShaderFill(shader, new openfl.geom.Matrix(2, 0, 0, 2, 1, 0));
+		shape.graphics.drawRect(1, 0, 4, 4);
+		var bitmapData = TestDrawing.draw(shape, 5, 4);
+		TestDrawing.equalPixels("0 ffff0000 ffff0000 ff00ff00 ff00ff00", bitmapData, 0, 0);
+		TestDrawing.equalPixels("0 ff0000ff ff0000ff", bitmapData, 0, 2);
+	}
+
 	public function test_newSource_ofBitmap()
 	{
 		if (TestDrawing.skip()) return;
