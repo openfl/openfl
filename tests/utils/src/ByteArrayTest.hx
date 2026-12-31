@@ -12,6 +12,7 @@ import haxe.Int64;
 import openfl.errors.IOError;
 import openfl.net.ObjectEncoding;
 import openfl.errors.EOFError;
+import openfl.errors.Error;
 import openfl.errors.RangeError;
 import openfl.utils.ByteArray;
 import openfl.utils.Endian;
@@ -1770,6 +1771,150 @@ class ByteArrayTest extends Test
 
 		Assert.equals(0, destination.length);
 		Assert.equals(5, source.position);
+	}
+
+	private function errorOf(call:Void->Void):String
+	{
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			return Type.getClassName(Type.getClass(error)).split(".").pop() + " " + error.message;
+		}
+		return "none";
+	}
+
+	private static inline var BOUNDS:String = "RangeError Error #2006: The supplied index is out of bounds.";
+	private static inline var MEMORY:String = "MemoryError Error #1000: The system is out of memory.";
+
+	public function test_readBytes_errors()
+	{
+		// AIR 32 looks at the length first, then at the place in the other one
+		var source = bytesOf([1, 2, 3, 4]);
+		var destination = bytesOf([9]);
+		var minusOne:UInt = 0xFFFFFFFF;
+		var high:UInt = 0x80FF8040;
+		Assert.equals("TypeError Error #2007: Parameter bytes must be non-null.", errorOf(function() source.readBytes(null)));
+		Assert.equals("TypeError Error #2007: Parameter bytes must be non-null.", errorOf(function() source.readBytes(null, 1, 9)));
+		Assert.equals(BOUNDS, errorOf(function() source.readBytes(destination, minusOne)));
+		Assert.equals(BOUNDS, errorOf(function() source.readBytes(destination, minusOne, 1)));
+		Assert.equals(MEMORY, errorOf(function() source.readBytes(destination, high, 1)));
+		Assert.raises(function() source.readBytes(destination, minusOne, 5), EOFError);
+		Assert.raises(function() source.readBytes(destination, 0, minusOne), EOFError);
+		Assert.equals(0, source.position);
+		assertBytes([9], destination);
+
+		// into itself
+		source.readBytes(source, 2, 4);
+		assertBytes([1, 2, 1, 2, 3, 4], source);
+	}
+
+	public function test_writeBytes_errors()
+	{
+		var destination = bytesOf([1, 2]);
+		var source = bytesOf([7, 8, 9]);
+		#if neko
+		// A byte array may hold more than its length there, and has always given it
+		destination.writeBytes(bytesOf([7, 8, 9, 10]), 3, 2);
+		assertBytes([10, 0], destination);
+		destination = bytesOf([1, 2]);
+		source = ByteArray.fromBytes(haxe.io.Bytes.ofHex("070809"));
+		#end
+		var minusOne:UInt = 0xFFFFFFFF;
+		var high:UInt = 0x80FF8040;
+		var wrong:Array<Array<UInt>> = [[0, 4], [1, 3], [3, 1], [4, 0], [minusOne, 0], [minusOne, 1], [high, 1], [0, minusOne], [1, minusOne], [0, high]];
+		for (values in wrong)
+		{
+			Assert.equals(BOUNDS, errorOf(function() destination.writeBytes(source, values[0], values[1])), values.join(","));
+		}
+		Assert.equals(0, destination.position);
+		assertBytes([1, 2], destination);
+
+		// nothing is left there
+		destination.writeBytes(source, 3);
+		Assert.equals(0, destination.position);
+		destination.writeBytes(source, 1, 2);
+		assertBytes([8, 9], destination);
+	}
+
+	public function test_writeUTF_errors()
+	{
+		var byteArray = new ByteArray();
+		Assert.equals(BOUNDS, errorOf(function() byteArray.writeUTF(StringTools.rpad("", "a", 65536))));
+		Assert.equals(0, byteArray.length);
+		#if cpp
+		// Null has always been an empty text there
+		byteArray.writeUTFBytes(null);
+		Assert.equals(0, byteArray.length);
+		byteArray.writeUTF(null);
+		assertBytes([0, 0], byteArray);
+		#else
+		Assert.equals("TypeError Error #2007: Parameter value must be non-null.", errorOf(function() byteArray.writeUTF(null)));
+		Assert.equals("TypeError Error #2007: Parameter value must be non-null.", errorOf(function() byteArray.writeUTFBytes(null)));
+		Assert.equals(0, byteArray.length);
+		#end
+	}
+
+	public function test_compress_nothing()
+	{
+		for (algorithm in [CompressionAlgorithm.ZLIB, CompressionAlgorithm.DEFLATE, CompressionAlgorithm.LZMA])
+		{
+			var byteArray = new ByteArray();
+			byteArray.position = 3;
+			byteArray.compress(algorithm);
+			Assert.equals(0, byteArray.length);
+			Assert.equals(3, byteArray.position);
+			byteArray.uncompress(algorithm);
+			Assert.equals(0, byteArray.length);
+		}
+	}
+
+	public function test_mark()
+	{
+		// The mark that says a text is UTF-8 is no part of it, but only the first
+		Assert.equals("A", bytesOf([0xEF, 0xBB, 0xBF, 0x41]).readUTFBytes(4));
+		Assert.equals("\uFEFFA", bytesOf([0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF, 0x41]).readUTFBytes(7));
+		Assert.equals("A\uFEFF", bytesOf([0x41, 0xEF, 0xBB, 0xBF]).readUTFBytes(4));
+		Assert.equals("", bytesOf([0xEF, 0xBB, 0xBF]).readUTFBytes(3));
+		var byteArray = bytesOf([0, 4, 0xEF, 0xBB, 0xBF, 0x41]);
+		byteArray.endian = BIG_ENDIAN;
+		Assert.equals("A", byteArray.readUTF());
+		Assert.equals(6, byteArray.position);
+		// readMultiByte() keeps it
+		Assert.equals("\uFEFFA", bytesOf([0xEF, 0xBB, 0xBF, 0x41]).readMultiByte(4, "utf-8"));
+	}
+
+	public function test_toString()
+	{
+		Assert.equals("", new ByteArray().toString());
+		var byteArray = bytesOf([0x41, 0xC3, 0xA9]);
+		byteArray.position = 2;
+		Assert.equals("A\u00E9", byteArray.toString());
+		Assert.equals(2, byteArray.position);
+		Assert.equals("A\u00E9", Std.string(byteArray));
+
+		// After a mark it is UTF-8, or UTF-16 in either order of bytes
+		Assert.equals("A", bytesOf([0xEF, 0xBB, 0xBF, 0x41]).toString());
+		Assert.equals("A\u0416", bytesOf([0xFF, 0xFE, 0x41, 0, 0x16, 0x04]).toString());
+		Assert.equals("A\u0416", bytesOf([0xFE, 0xFF, 0, 0x41, 0x04, 0x16]).toString());
+		Assert.equals("\u{1F600}", bytesOf([0xFF, 0xFE, 0x3D, 0xD8, 0, 0xDE]).toString());
+		Assert.equals("\uFEFFA", bytesOf([0xFF, 0xFE, 0xFF, 0xFE, 0x41, 0]).toString());
+		// without a byte that is left at the end
+		Assert.equals("A", bytesOf([0xFE, 0xFF, 0, 0x41, 0x42]).toString());
+		Assert.equals("", bytesOf([0xFF, 0xFE, 0x41]).toString());
+
+		#if !hl
+		// Zeros are kept, unlike in readUTFBytes()
+		Assert.equals(3, bytesOf([0x41, 0, 0x42]).toString().length);
+		Assert.equals(3, bytesOf([0xFF, 0xFE, 0x41, 0, 0, 0, 0x42, 0]).toString().length);
+		#end
+		#if !neko
+		// Neko's strings hold the bytes themselves
+		Assert.equals("\u00FF\u00FE", bytesOf([0xFF, 0xFE]).toString());
+		Assert.equals("A\u00E9B", bytesOf([0x41, 0xE9, 0x42]).toString());
+		#end
 	}
 
 	public function test_readUTFBytes_end()

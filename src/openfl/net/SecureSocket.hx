@@ -154,7 +154,7 @@ class SecureSocket extends Socket
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 		if (__peerCertificate == null)
 		{
@@ -276,7 +276,7 @@ class SecureSocket extends Socket
 
 		if (port < 0 || port > 65535)
 		{
-			throw new SecurityError("Invalid socket port number specified.");
+			throw new SecurityError("Error #2003: Invalid socket port number specified.", 2003);
 		}
 
 		#if sys
@@ -288,9 +288,9 @@ class SecureSocket extends Socket
 		}
 		catch (e:Dynamic)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, "Invalid host"));
-			return;
+			// The next frame says it, when a program has its listeners
 		}
+		__isUnknownHost = h == null;
 
 		__timestamp = Sys.time();
 		#end
@@ -311,13 +311,13 @@ class SecureSocket extends Socket
 		}
 		catch (e:Dynamic)
 		{
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, "Connection failed"));
+			__dispatchIOError();
 			return;
 		}
 		try
 		{
 			__socket.setBlocking(false);
-			__socket.connect(h, port);
+			if (!__isUnknownHost) __socket.connect(h, port);
 			__socket.setFastSend(true);
 		}
 		catch (e:Dynamic) {}
@@ -332,16 +332,20 @@ class SecureSocket extends Socket
 		var doConnect = false;
 		var doClose = false;
 
-		if (!connected)
+		if (!connected && __isUnknownHost)
+		{
+			doClose = true;
+		}
+		else if (!connected)
 		{
 			try
 			{
-				var r = SysSocket.select(null, [__socket], null, 0);
+				var r = SysSocket.select(null, [__socket], [__socket], 0);
 				if (r.write[0] == __socket)
 				{
 					doConnect = true;
 				}
-				else if (__isTimedOut())
+				else if (r.others[0] == __socket || __isTimedOut())
 				{
 					doClose = true;
 				}
@@ -357,11 +361,14 @@ class SecureSocket extends Socket
 			}
 		}
 
+		// As in Socket, there is nobody to shake hands with
+		if (doConnect && Socket.__getPeer(__socket) == null) doClose = true;
+
 		if (doClose)
 		{
 			__cleanSocket();
 
-			dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, "Connection failed"));
+			__dispatchIOError();
 			return;
 		}
 		else if (doConnect)
@@ -383,7 +390,7 @@ class SecureSocket extends Socket
 					default:
 						__serverCertificateStatus = INVALID;
 						__cleanSocket();
-						dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, Std.string(e)));
+						dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, Std.string(e), 2031));
 						return;
 				}
 			}
@@ -391,7 +398,7 @@ class SecureSocket extends Socket
 			{
 				__serverCertificateStatus = INVALID;
 				__cleanSocket();
-				dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, Std.string(e)));
+				dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, Std.string(e), 2031));
 				return;
 			}
 			if (blocked)
@@ -411,7 +418,7 @@ class SecureSocket extends Socket
 			{
 				__serverCertificateStatus = INVALID;
 				__cleanSocket();
-				dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, true, false, "Invalid certificate"));
+				dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, "Invalid certificate", 2031));
 				return;
 			}
 		}

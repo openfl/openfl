@@ -6,6 +6,7 @@ import haxe.ds.StringMap;
 import haxe.ds.IntMap;
 import haxe.ds.ObjectMap;
 import haxe.ds.EnumValueMap;
+import haxe.Constraints.Function;
 import haxe.Constraints.IMap;
 import openfl.utils._internal.AS3Number;
 #if cpp
@@ -153,6 +154,17 @@ abstract Dictionary<K, V>(IMap<K, V>)
 		return new AnyKeyMap<Object, V>(weakKeys);
 	}
 
+	// Neko takes no function and no Bool for a key of an ObjectMap, and elsewhere it does not find a method again
+	@:to private static function toFunctionMap<K:Function, V>(t:IMap<K, V>, weakKeys:Bool):IMap<K, V>
+	{
+		return new AnyKeyMap<K, V>(weakKeys);
+	}
+
+	@:to private static function toBoolMap<K:Bool, V>(t:IMap<K, V>, weakKeys:Bool):IMap<K, V>
+	{
+		return new AnyKeyMap<K, V>(weakKeys, true);
+	}
+
 	@:to private static function toStringMap<K:String, V>(t:IMap<K, V>, weakKeys:Bool):StringMap<V>
 	{
 		return new StringMap<V>();
@@ -237,7 +249,8 @@ abstract Dictionary<K, V>(IMap<K, V>)
 
 	A key that is not an object comes back as the Int or the String it was set
 	with first. In Flash Player it is the Int for "1" too, on which a program that
-	uses its own key as a String would fail here.
+	uses its own key as a String would fail here. A Bool comes back as its text, as
+	in Flash Player, unless `hasBools` says that all the keys are Bools.
 
 	A function is not held weakly, unlike in Flash Player: a method that is read
 	for a key is an object that nothing else holds, and would go at once.
@@ -254,16 +267,18 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	// the functions, and the value of each at the same index
 	@:noCompletion private var functions:Array<Dynamic>;
 	@:noCompletion private var functionValues:Array<V>;
+	@:noCompletion private var hasBools:Bool;
 	// the keys of `texts` that were set as an Int
 	@:noCompletion private var ints:StringMap<Int>;
 	@:noCompletion private var objects:UtilsObjectMap<Dynamic, V>;
 	@:noCompletion private var texts:StringMap<V>;
 
-	public function new(weakKeys:Bool)
+	public function new(weakKeys:Bool, hasBools:Bool = false)
 	{
 		enums = new EnumValueMap<Dynamic, V>();
 		functions = [];
 		functionValues = [];
+		this.hasBools = hasBools;
 		ints = new StringMap<Int>();
 		objects = new UtilsObjectMap<Dynamic, V>(weakKeys);
 		texts = new StringMap<V>();
@@ -314,7 +329,7 @@ abstract Dictionary<K, V>(IMap<K, V>)
 
 	public function copy():AnyKeyMap<K, V>
 	{
-		var copied = new AnyKeyMap<K, V>(#if cpp @:privateAccess objects.weakMap != null #else false #end);
+		var copied = new AnyKeyMap<K, V>(#if cpp @:privateAccess objects.weakMap != null #else false #end, hasBools);
 		for (key in keys())
 			copied.set(key, get(key));
 		return copied;
@@ -360,7 +375,10 @@ abstract Dictionary<K, V>(IMap<K, V>)
 		// a list, so that a loop may remove the keys it comes to
 		var keys:Array<Dynamic> = [];
 		for (text in texts.keys())
-			keys.push(ints.exists(text) ? ints.get(text) : text);
+		{
+			if (hasBools && text != "null") keys.push(text == "true");
+			else keys.push(ints.exists(text) ? ints.get(text) : text);
+		}
 		for (key in enums.keys())
 			keys.push(key);
 		for (key in functions)
@@ -613,13 +631,22 @@ abstract Dictionary<K, V>(IMap<K, V>)
 		insertSorted(key, value);
 	}
 
+	// NaN is no less and no more than another key, so it comes last, behind those that are sorted
+	@:noCompletion private function getSortedLength():Int
+	{
+		var len = floatKeys.length;
+		return len > 0 && Math.isNaN(floatKeys[len - 1]) ? len - 1 : len;
+	}
+
 	/**
 		Binary search through floatKeys array, which is sorted, to find an index of a given key. If the array
 		doesn't contain such key -1 is returned.
 	**/
 	@:noCompletion private function indexOf(key:K):Int
 	{
-		var len:Int = floatKeys.length;
+		var len:Int = getSortedLength();
+		if (Math.isNaN(key)) return len < floatKeys.length ? len : -1;
+
 		var startIndex:Int = 0;
 		var endIndex:Int = len - 1;
 
@@ -664,14 +691,21 @@ abstract Dictionary<K, V>(IMap<K, V>)
 	**/
 	@:noCompletion private function insertSorted(key:K, value:V):Void
 	{
-		var len:Int = floatKeys.length;
+		var len:Int = getSortedLength();
+		if (Math.isNaN(key))
+		{
+			floatKeys[len] = key;
+			values[len] = value;
+			return;
+		}
+
 		var startIndex:Int = 0;
 		var endIndex:Int = len - 1;
 
 		if (len == 0)
 		{
-			floatKeys.push(key);
-			values.push(value);
+			floatKeys.insert(0, key);
+			values.insert(0, value);
 			return;
 		}
 

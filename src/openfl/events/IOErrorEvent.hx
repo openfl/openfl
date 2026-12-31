@@ -178,6 +178,8 @@ class IOErrorEvent extends ErrorEvent
 	public override function clone():IOErrorEvent
 	{
 		var event = new IOErrorEvent(type, bubbles, cancelable, text, errorID);
+		// Given to the constructor, null would become the default
+		event.text = text;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;

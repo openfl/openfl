@@ -154,12 +154,12 @@ class ScreenMouseEvent extends MouseEvent
 	**/
 	public var screenY(default, null):Float;
 
-	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, screenX:Float = 0, screenY:Float = 0, ctrlKey:Bool = false,
-			altKey:Bool = false, shiftKey:Bool = false, buttonDown:Bool = false, commandKey:Bool = false, controlKey:Bool = false)
+	public function new(type:String, bubbles:Bool = false, cancelable:Bool = false, screenX:Null<Float> = null, screenY:Null<Float> = null,
+			ctrlKey:Bool = false, altKey:Bool = false, shiftKey:Bool = false, buttonDown:Bool = false, commandKey:Bool = false, controlKey:Bool = false)
 	{
 		super(type, bubbles, cancelable, 0, 0, null, ctrlKey, altKey, shiftKey, buttonDown, 0, commandKey, controlKey, 0);
-		this.screenX = screenX;
-		this.screenY = screenY;
+		this.screenX = screenX != null ? screenX : Math.NaN;
+		this.screenY = screenY != null ? screenY : Math.NaN;
 	}
 
 	public override function clone():ScreenMouseEvent

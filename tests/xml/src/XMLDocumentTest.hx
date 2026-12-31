@@ -452,6 +452,11 @@ class XMLDocumentTest extends Test
 				]
 			},
 			{id: 2070, texts: ["</a>", "text</a>", "<a/></a>", "<a><b/></a></c>"]},
+			// What comes after an end tag in the wrong place counts too, and the last error is the one that is thrown
+			{id: 2070, texts: ["<a></b></a>", "<a></b></b></a>", "<a></a><b></c></b>"]},
+			{id: 1096, texts: ["</a><b>", "</a><b></c>", "<a></a></c><b></a>"]},
+			{id: 1090, texts: ["</a><b", "<a></b><c d>"]},
+			{id: 1094, texts: ["</a><!--"]},
 			{id: 2071, texts: ["<?", "<?>", "<?x y", "<?xml", "<?xml\ta"]}
 		];
 

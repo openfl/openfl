@@ -1,11 +1,13 @@
 package;
 
+import openfl.errors.Error;
 import openfl.events.Event;
 #if (sys || air)
 import openfl.events.ProgressEvent;
 import openfl.events.ServerSocketConnectEvent;
 import openfl.net.ServerSocket;
 import openfl.net.Socket;
+import openfl.utils.ByteArray;
 #end
 import utest.Assert;
 import utest.Async;
@@ -44,6 +46,76 @@ class ServerSocketTest extends Test
 		Assert.isFalse(serverSocket.bound);
 	}
 
+	public function test_new():Void
+	{
+		var server = new ServerSocket();
+		Assert.isFalse(server.bound);
+		Assert.isFalse(server.listening);
+		Assert.isNull(server.localAddress);
+		Assert.equals(0, server.localPort);
+
+		server.bind(0, "127.0.0.1");
+		Assert.equals("127.0.0.1", server.localAddress);
+		Assert.isTrue(server.localPort > 0);
+		server.close();
+		Assert.isFalse(server.bound);
+		Assert.isNull(server.localAddress);
+		Assert.equals(0, server.localPort);
+	}
+
+	#if !flash
+	/**
+		A socket that nobody is connected to is what is left when who connects
+		breaks off at once.
+	**/
+	@:timeout(10000)
+	public function test_connect_brokenOff(async:Async):Void
+	{
+		serverSocket = new ServerSocket();
+		var socket = @:privateAccess serverSocket.__fromSocket(new sys.net.Socket());
+		Assert.isNull(socket.remoteAddress);
+		Assert.equals(0, socket.remotePort);
+		socket.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			Assert.isFalse(socket.connected);
+			async.done();
+		});
+	}
+	#end
+
+	public function test_errors():Void
+	{
+		var port = "RangeError 2003 Error #2003: Invalid socket port number specified.";
+		var invalid = "IOError 2002 Error #2002: Operation attempted on invalid socket.";
+		Assert.equals(port, errorOf(function() new ServerSocket().bind(-1)));
+		Assert.equals(port, errorOf(function() new ServerSocket().bind(65536)));
+
+		// Linux and macOS take the next free port for it
+		#if sys
+		if (Sys.systemName() == "Windows")
+		#end
+		Assert.equals(invalid, errorOf(function() new ServerSocket().listen()));
+
+		serverSocket = new ServerSocket();
+		serverSocket.bind(0, "127.0.0.1");
+		Assert.equals("RangeError 2006 Error #2006: The supplied index is out of bounds.", errorOf(function() serverSocket.listen(-1)));
+		serverSocket.close();
+		Assert.equals(invalid, errorOf(function() serverSocket.listen()));
+	}
+
+	private function errorOf(call:Void->Void):String
+	{
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			return Type.getClassName(Type.getClass(error)).split(".").pop() + " " + error.errorID + " " + error.message;
+		}
+		return null;
+	}
+
 	public function test_listen():Void
 	{
 		serverSocket = new ServerSocket();
@@ -56,6 +128,49 @@ class ServerSocketTest extends Test
 		serverSocket.listen();
 		serverSocket.close();
 		Assert.isFalse(serverSocket.bound);
+	}
+
+	/**
+		The data fills the buffer of a socket to its end, so that the end of the
+		connection is read together with it.
+	**/
+	@:timeout(10000)
+	public function test_dataBeforeClose(async:Async):Void
+	{
+		var log = [];
+		var length = 0;
+		serverSocket = new ServerSocket();
+		serverSocket.bind(0, "127.0.0.1");
+		serverSocket.addEventListener(ServerSocketConnectEvent.CONNECT, function(event:ServerSocketConnectEvent):Void
+		{
+			var bytes = new ByteArray();
+			for (i in 0...2048)
+				bytes.writeInt(i);
+			event.socket.writeBytes(bytes);
+			event.socket.flush();
+			event.socket.close();
+		});
+		serverSocket.listen();
+		clientSocket = new Socket();
+		clientSocket.addEventListener(ProgressEvent.SOCKET_DATA, function(event:ProgressEvent):Void
+		{
+			if (log[log.length - 1] != "data") log.push("data");
+			var bytes = new ByteArray();
+			clientSocket.readBytes(bytes);
+			length += bytes.length;
+		});
+		clientSocket.addEventListener(Event.CLOSE, function(event:Event):Void
+		{
+			log.push("close");
+			if (async.timedOut) return;
+			haxe.Timer.delay(function()
+			{
+				Assert.equals("data, close", log.join(", "));
+				Assert.equals(8192, length);
+				async.done();
+			}, 100);
+		});
+		clientSocket.connect("127.0.0.1", serverSocket.localPort);
 	}
 
 	@:timeout(4000)

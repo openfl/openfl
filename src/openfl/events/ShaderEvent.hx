@@ -16,7 +16,7 @@ import openfl.Vector;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class ShaderEvent extends Event
+class ShaderEvent extends Event
 {
 	/**
 		The `ShaderEvent.COMPLETE` constant defines the value of the `type`

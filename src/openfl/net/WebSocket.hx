@@ -104,7 +104,7 @@ class WebSocket extends Socket
 
 		if (port < 0 || port > 65535)
 		{
-			throw new SecurityError("Invalid socket port number specified.");
+			throw new SecurityError("Error #2003: Invalid socket port number specified.", 2003);
 		}
 
 		#if (!openfl_doc_gen && lime >= "8.4.0")
@@ -141,7 +141,7 @@ class WebSocket extends Socket
 	{
 		if (__socket == null)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		#if (!openfl_doc_gen && lime >= "8.4.0")
@@ -164,7 +164,7 @@ class WebSocket extends Socket
 	{
 		if (!__connected)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 
 		#if (!openfl_doc_gen && lime >= "8.4.0")

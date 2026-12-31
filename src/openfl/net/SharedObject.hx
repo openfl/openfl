@@ -689,7 +689,7 @@ class SharedObject extends EventDispatcher
 						 slashes(`/`); for example,
 						 `work/addresses` is a legal name. Spaces are
 						 not allowed in a shared object name, nor are the
-						 following characters: `~ % & \
+						 following characters: `~ & \
 						 ; : " ' , < > ? #`
 		@param localPath The full or partial path to the SWF file that created the
 						 shared object, and that determines where the shared
@@ -741,10 +741,16 @@ class SharedObject extends EventDispatcher
 	**/
 	public static function getLocal(name:String, localPath:String = null, secure:Bool = false /* note: unsupported**/):SharedObject
 	{
-		var illegalValues = [" ", "~", "%", "&", "\\", ";", ":", "\"", "'", ",", "<", ">", "?", "#"];
+		if (name == null)
+		{
+			throw new TypeError("Error #2007: Parameter name must be non-null.", 2007);
+		}
+
+		// The documentation of Flash has the percent sign here as well, but Flash takes it
+		var illegalValues = [" ", "~", "&", "\\", ";", ":", "\"", "'", ",", "<", ">", "?", "#"];
 		var allowed = true;
 
-		if (name == null || name == "")
+		if (name == "")
 		{
 			allowed = false;
 		}

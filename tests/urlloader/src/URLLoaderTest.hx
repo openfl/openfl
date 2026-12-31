@@ -1,11 +1,14 @@
 package;
 
+import openfl.Lib;
+import openfl.errors.TypeError;
+import openfl.net.FileReference;
 import openfl.net.URLLoader;
 import openfl.net.URLLoaderDataFormat;
+import openfl.net.URLStream;
 import utest.Assert;
 import utest.Test;
 #if !flash
-import openfl.Lib;
 import openfl.events.Event;
 import openfl.events.HTTPStatusEvent;
 import openfl.events.IOErrorEvent;
@@ -162,5 +165,29 @@ class URLLoaderTest extends Test
 		var exists = urlLoader.load;
 
 		Assert.notNull(exists);
+	}
+
+	public function test_noRequest()
+	{
+		var calls:Array<Void->Void> = [
+			function() new URLLoader().load(null),
+			function() new URLStream().load(null),
+			function() new FileReference().download(null),
+			function() Lib.navigateToURL(null),
+			function() Lib.sendToURL(null)
+		];
+		for (i in 0...calls.length)
+		{
+			var text = null;
+			try
+			{
+				calls[i]();
+			}
+			catch (error:TypeError)
+			{
+				text = error.errorID + " " + error.message;
+			}
+			Assert.equals("2007 Error #2007: Parameter request must be non-null.", text, "call " + i);
+		}
 	}
 }

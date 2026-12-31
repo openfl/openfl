@@ -233,6 +233,9 @@ import openfl.errors.TypeError;
 		`idleTimeout` property.
 
 		The default value is initialized from the `URLRequestDefaults.idleTimeout` property.
+		If that is 0, as it is by default, this is 30000, or what the `lime-default-timeout`
+		define says, where it is 0 in Flash. A request whose `idleTimeout` is set to 0 waits
+		for as long as it takes.
 	**/
 	public var idleTimeout:Float;
 

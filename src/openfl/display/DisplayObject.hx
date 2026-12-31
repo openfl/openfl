@@ -1347,6 +1347,19 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 		super.addEventListener(type, listener, useCapture, priority, useWeakReference);
 	}
 
+	public override function willTrigger(type:String):Bool
+	{
+		var object:DisplayObject = this;
+
+		while (object != null)
+		{
+			if (object.hasEventListener(type)) return true;
+			object = object.parent;
+		}
+
+		return false;
+	}
+
 	public override function dispatchEvent(event:Event):Bool
 	{
 		if (event.__dispatching)
@@ -1357,6 +1370,10 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 			// remaining original listeners, we need to create a clone that has
 			// its own distinct state.
 			event = event.__cloneToRedispatch();
+		}
+		else
+		{
+			event.__startAnew();
 		}
 		event.__dispatching = true;
 
@@ -1377,6 +1394,7 @@ class DisplayObject extends EventDispatcher implements IBitmapDrawable #if (open
 
 		var result = __dispatchWithCapture(event);
 		event.__dispatching = false;
+		event.__wasDispatched = true;
 		return result;
 	}
 

@@ -168,6 +168,8 @@ class XMLDocumentParser
 	{
 		var nodes:Array<XMLNode> = [];
 		var parents:Array<XMLNode> = [];
+		// AIR reads on after an end tag in the wrong place, and says what it finds last
+		var error:Error = null;
 
 		while (true)
 		{
@@ -211,9 +213,12 @@ class XMLDocumentParser
 				if (parents.length == 0)
 				{
 					// AIR's number for this is that of another error
-					throw __error(2070, "Security sandbox violation: caller  cannot access Stage owned by .");
+					error = __error(2070, "Security sandbox violation: caller  cannot access Stage owned by .");
 				}
-				if (parents.pop().nodeName != name) throw __unterminatedElement();
+				else if (parents.pop().nodeName != name)
+				{
+					error = __unterminatedElement();
+				}
 			}
 			else
 			{
@@ -234,7 +239,8 @@ class XMLDocumentParser
 			}
 		}
 
-		if (parents.length != 0) throw __unterminatedElement();
+		if (parents.length != 0) error = __unterminatedElement();
+		if (error != null) throw error;
 		return nodes;
 	}
 

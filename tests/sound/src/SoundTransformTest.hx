@@ -4,73 +4,135 @@ import openfl.media.SoundTransform;
 import utest.Assert;
 import utest.Test;
 
+/**
+	The expected values are those of AIR 32. `pan` is worked out from
+	`leftToLeft` there, so it is a little beside the number that was set.
+**/
 class SoundTransformTest extends Test
 {
-	public function test_leftToLeft()
+	// NaN is written differently from target to target
+	private function levels(expected:Array<Float>, transform:SoundTransform):Void
 	{
-		// TODO: Confirm functionality
-
-		var soundTransform = new SoundTransform();
-		var exists = soundTransform.leftToLeft;
-
-		Assert.notNull(exists);
-	}
-
-	public function test_leftToRight()
-	{
-		// TODO: Confirm functionality
-
-		var soundTransform = new SoundTransform();
-		var exists = soundTransform.leftToRight;
-
-		Assert.notNull(exists);
-	}
-
-	public function test_pan()
-	{
-		// TODO: Confirm functionality
-
-		var soundTransform = new SoundTransform();
-		var exists = soundTransform.pan;
-
-		Assert.notNull(exists);
-	}
-
-	public function test_rightToLeft()
-	{
-		// TODO: Confirm functionality
-
-		var soundTransform = new SoundTransform();
-		var exists = soundTransform.rightToLeft;
-
-		Assert.notNull(exists);
-	}
-
-	public function test_rightToRight()
-	{
-		// TODO: Confirm functionality
-
-		var soundTransform = new SoundTransform();
-		var exists = soundTransform.rightToRight;
-
-		Assert.notNull(exists);
-	}
-
-	public function test_volume()
-	{
-		// TODO: Confirm functionality
-
-		var soundTransform = new SoundTransform();
-		var exists = soundTransform.volume;
-
-		Assert.notNull(exists);
+		var given = [transform.leftToLeft, transform.leftToRight, transform.rightToRight, transform.rightToLeft];
+		for (i in 0...4)
+		{
+			var isSame = Math.isNaN(expected[i]) ? Math.isNaN(given[i]) : expected[i] == given[i] || Math.abs(expected[i] - given[i]) < 1e-12;
+			Assert.isTrue(isSame, "expected " + expected + " but it is " + given);
+		}
 	}
 
 	public function test_new_()
 	{
-		// TODO: Confirm functionality
+		var transform = new SoundTransform();
+		Assert.equals(1, transform.volume);
+		Assert.equals(0, transform.pan);
+		levels([1, 0, 1, 0], transform);
 
-		var soundTransform = new SoundTransform();
-		Assert.notNull(soundTransform);
+		transform = new SoundTransform(0.5, -1);
+		Assert.equals(0.5, transform.volume);
+		Assert.floatEquals(-1, transform.pan, 1e-12);
+		levels([Math.sqrt(2), 0, 0, 0], transform);
+		levels([0, 0, Math.sqrt(2), 0], new SoundTransform(0, 1));
+	}
+
+	public function test_pan()
+	{
+		var transform = new SoundTransform(0.3);
+		for (pan in [-1, -0.75, -0.5, -0.1, 0, 0.25, 0.9, 1])
+		{
+			transform.pan = pan;
+			levels([Math.sqrt(1 - pan), 0, Math.sqrt(1 + pan), 0], transform);
+			Assert.floatEquals(pan, transform.pan, #if flash 1e-12 #else 0 #end);
+			Assert.floatEquals(pan, transform.clone().pan, #if flash 1e-12 #else 0 #end);
+			Assert.equals(0.3, transform.volume);
+		}
+
+		// These come back as they are
+		transform.pan = 1;
+		Assert.equals(1, transform.pan);
+		transform.pan = 0;
+		Assert.equals(0, transform.pan);
+	}
+
+	public function test_pan_beyond()
+	{
+		var none = #if flash Math.NaN #else 0 #end;
+		var transform = new SoundTransform(1, 1.5);
+		levels([none, 0, Math.sqrt(2.5), 0], transform);
+		#if flash
+		Assert.isTrue(Math.isNaN(transform.pan));
+		#else
+		Assert.equals(1.5, transform.pan);
+		// As a program does that turns it further and further
+		transform.pan = 0.95;
+		transform.pan += 0.1;
+		if (transform.pan > 1) transform.pan = 1;
+		Assert.equals(1, transform.pan);
+		levels([0, 0, Math.sqrt(2), 0], transform);
+		#end
+		transform.pan = -3;
+		levels([2, 0, none, 0], transform);
+		Assert.equals(-3, transform.pan);
+		transform.pan = Math.NaN;
+		levels([Math.NaN, 0, Math.NaN, 0], transform);
+		Assert.isTrue(Math.isNaN(transform.pan));
+		transform.pan = Math.POSITIVE_INFINITY;
+		levels([none, 0, Math.POSITIVE_INFINITY, 0], transform);
+	}
+
+	public function test_pan_takesCrossedLevelsBack()
+	{
+		var transform = new SoundTransform();
+		transform.leftToRight = 0.5;
+		transform.rightToLeft = 0.3;
+		transform.pan = 0.5;
+		levels([Math.sqrt(0.5), 0, Math.sqrt(1.5), 0], transform);
+	}
+
+	public function test_leftToLeft()
+	{
+		var transform = new SoundTransform();
+		var pans = [];
+		for (level in [0, 0.25, 0.5, 1, 1.5, 2, -1])
+		{
+			transform.leftToLeft = level;
+			pans.push(transform.pan);
+		}
+		Assert.same([1, 0.9375, 0.75, 0, -1.25, -3, 0], pans);
+		// The other side stays as it is
+		Assert.equals(1, transform.rightToRight);
+	}
+
+	public function test_rightToRight()
+	{
+		var transform = new SoundTransform();
+		transform.rightToRight = 0.25;
+		Assert.equals(0, transform.pan);
+		levels([1, 0, 0.25, 0], transform);
+	}
+
+	public function test_crossedLevels()
+	{
+		// With one side on the other there is no pan
+		for (level in [0.25, -1, Math.NaN])
+		{
+			var transform = new SoundTransform(1, 0.75);
+			transform.leftToRight = level;
+			Assert.equals(0, transform.pan);
+			levels([0.5, level, Math.sqrt(1.75), 0], transform);
+			transform.leftToRight = 0;
+			Assert.equals(0.75, transform.pan);
+			transform.rightToLeft = level;
+			Assert.equals(0, transform.pan);
+			levels([0.5, 0, Math.sqrt(1.75), level], transform);
+		}
+	}
+
+	public function test_volume()
+	{
+		var transform = new SoundTransform(1, 0.75);
+		transform.volume = 0.25;
+		Assert.equals(0.25, transform.volume);
+		Assert.equals(0.75, transform.pan);
 	}
 }

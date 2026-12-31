@@ -184,6 +184,8 @@ class FocusEvent extends Event
 	public override function clone():FocusEvent
 	{
 		var event = new FocusEvent(type, bubbles, cancelable, relatedObject, shiftKey, keyCode, direction);
+		// Given to the constructor, null would become the default
+		event.direction = direction;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;

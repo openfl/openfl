@@ -109,6 +109,8 @@ import lime.utils.Int16Array;
 	@:noCompletion private var __playedSamples:Float = 0;
 	// Whether listeners gave their last samples, which may still have to play
 	@:noCompletion private var __hasEnded:Bool = false;
+	// What the listeners write to, emptied each time
+	@:noCompletion private var __sampleData:ByteArray;
 	#end
 
 	#if (js && html5)
@@ -227,7 +229,6 @@ import lime.utils.Int16Array;
 		var webAudioContext = __sound.__webAudioContext;
 		if (webAudioContext != null)
 		{
-			__sampleDataEvent = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
 			var hasSampleData = __requestSamples();
 
 			// A listener may have stopped it
@@ -269,7 +270,6 @@ import lime.utils.Int16Array;
 		var alAudioContext = __sound.__alAudioContext;
 		if (alAudioContext != null)
 		{
-			__sampleDataEvent = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA);
 			var hasSampleData = __requestSamples();
 
 			// A listener may have stopped it
@@ -308,12 +308,24 @@ import lime.utils.Int16Array;
 	}
 
 	#if (lime_openal || (js && html5))
+	@:noCompletion private static function __createSampleData():ByteArray
+	{
+		var data = new ByteArray();
+		data.endian = LITTLE_ENDIAN;
+		return data;
+	}
+
 	// Asks the listeners for the next samples. A listener may stop the sound.
 	@:noCompletion private function __requestSamples():Bool
 	{
-		__sampleDataEvent.data.length = 0;
-		__sampleDataEvent.position = __givenSamples;
+		if (__sampleData == null) __sampleData = __createSampleData();
+		__sampleData.length = 0;
+		// A new event each time: one that was dispatched before is copied, and
+		// data that a listener puts in the copy would not be seen
+		__sampleDataEvent = new SampleDataEvent(SampleDataEvent.SAMPLE_DATA, false, false, __givenSamples, __sampleData);
 		__sound.dispatchEvent(__sampleDataEvent);
+		// A listener that takes the data away gives no samples
+		if (__sampleDataEvent.data == null) __sampleDataEvent.data = __createSampleData();
 
 		#if lime_openal
 		var count = __sampleDataEvent.getBufferSize();
@@ -451,8 +463,7 @@ import lime.utils.Int16Array;
 	#if (lime_openal || (js && html5))
 	@:noCompletion private function __keepSampleData():Void
 	{
-		var data = new ByteArray();
-		data.endian = LITTLE_ENDIAN;
+		var data = __createSampleData();
 		data.writeBytes(__sampleDataEvent.data);
 		__playingData.push(data);
 	}
@@ -642,8 +653,7 @@ import lime.utils.Int16Array;
 	{
 		if (value != null)
 		{
-			__soundTransform.pan = value.pan;
-			__soundTransform.volume = value.volume;
+			__soundTransform = value.clone();
 
 			if (__isValid)
 			{

@@ -1404,6 +1404,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function compress(algorithm:CompressionAlgorithm = ZLIB):Void
 	{
+		// As in Flash, nothing stays nothing
+		if (__length == 0) return;
+
 		#if lime
 		#if js
 		if (__allocated > __length)
@@ -1493,8 +1496,16 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function readBytes(bytes:ByteArray, offset:Int = 0, length:Int = 0):Void
 	{
+		if (bytes == null) throw new TypeError("Error #2007: Parameter bytes must be non-null.", 2007);
 		if (length == 0) length = bytesAvailable;
 		__checkAvailable(length);
+
+		if (length > 0 && (offset < 0 || offset + length < 0))
+		{
+			// Flash takes them as unsigned numbers, whose sum may be too high for one
+			if (offset < 0 && offset + length >= 0) throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+			throw new MemoryError("Error #1000: The system is out of memory.", 1000);
+		}
 
 		if ((bytes : ByteArrayData).__length < offset + length)
 		{
@@ -1705,9 +1716,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		#if (js || hl)
 		// As in Flash, the text ends at a zero byte. Other targets have always kept what follows
 		var end = text.indexOf("\x00");
-		if (end != -1) return text.substr(0, end);
+		if (end != -1) text = text.substr(0, end);
 		#end
-		return text;
+		return CharacterSet.withoutMark(text);
 	}
 
 	@:noCompletion private function __readText(length:Int):String
@@ -1766,6 +1777,17 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	}
 	#end
 
+	override public function toString():String
+	{
+		// As in Flash, a mark at the start says that the text is written in UTF-16, or in UTF-8
+		if (__length > 2)
+		{
+			var mark = get(0) << 8 | get(1);
+			if (mark == 0xFFFE || mark == 0xFEFF) return CharacterSet.decodeUTF16(this, 2, __length, mark == 0xFEFF);
+		}
+		return CharacterSet.withoutMark(#if js __decodeUTF8(0, __length) #else __getUTFString(0, __length) #end);
+	}
+
 	public function uncompress(algorithm:CompressionAlgorithm = ZLIB):Void
 	{
 		// as in Flash, there is no error without data
@@ -1822,12 +1844,25 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	public function writeBytes(bytes:ByteArray, offset:UInt = 0, length:UInt = 0):Void
 	{
 		if (bytes.length == 0) return;
-		if (length == 0) length = bytes.length - offset;
 
-		__resize(position + length);
-		blit(position, (bytes : ByteArrayData), offset, length);
+		var first:Int = offset;
+		var count:Int = length;
+		var available:Int = (bytes : ByteArrayData).__length - first;
+		var limit = available;
+		#if neko
+		// It has always given what the buffer holds behind the end as well
+		if (count != 0) limit = (bytes : ByteArrayData).__allocated - first;
+		#end
+		if (first < 0 || limit < 0 || count < 0 || count > limit)
+		{
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
+		}
+		if (count == 0) count = available;
 
-		position += length;
+		__resize(position + count);
+		blit(position, (bytes : ByteArrayData), first, count);
+
+		position += count;
 	}
 
 	public function writeDouble(value:Float):Void
@@ -1955,11 +1990,15 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function writeUTF(value:String):Void
 	{
+		// On C++, null has always been written as an empty text
+		#if !cpp
+		if (value == null) throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
+		#end
 		var bytes:Bytes = Bytes.ofString(value);
 
 		if (bytes.length > 65535)
 		{
-			throw new RangeError("Length is out of range");
+			throw new RangeError("Error #2006: The supplied index is out of bounds.", 2006);
 		}
 
 		writeShort(bytes.length);
@@ -1976,6 +2015,9 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	public function writeUTFBytes(value:String):Void
 	{
+		#if !cpp
+		if (value == null) throw new TypeError("Error #2007: Parameter value must be non-null.", 2007);
+		#end
 		var bytes:Bytes = Bytes.ofString(value);
 		writeBytes(bytes);
 	}

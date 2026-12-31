@@ -31,7 +31,7 @@ import openfl.permissions.PermissionStatus;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class CameraRoll extends EventDispatcher
+class CameraRoll extends EventDispatcher
 {
 	/**
 		Whether the user allowed the application to use the pictures.

@@ -12,7 +12,7 @@ package openfl.net;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class InterfaceAddress
+class InterfaceAddress
 {
 	/**
 		The Internet Protocol (IP) address, such as `"192.168.1.20"`.

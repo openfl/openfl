@@ -7,6 +7,7 @@ import openfl.errors.Error;
 import openfl.errors.ArgumentError;
 import openfl.display.Loader;
 import openfl.net.URLRequest;
+import openfl.net.URLRequestDefaults;
 import utest.Assert;
 import utest.Test;
 
@@ -99,6 +100,59 @@ class URLRequestTest extends Test
 		}
 		return 0;
 	}
+
+	public function test_idleTimeout()
+	{
+		Assert.equals(0, URLRequestDefaults.idleTimeout);
+		var request = new URLRequest();
+		Assert.equals(#if flash 0 #elseif lime_default_timeout Std.parseInt(haxe.macro.Compiler.getDefine("lime-default-timeout")) #else 30000 #end,
+			request.idleTimeout);
+		request.idleTimeout = 1.5;
+		Assert.equals(1.5, request.idleTimeout);
+		request.idleTimeout = 0;
+		Assert.equals(0, request.idleTimeout);
+
+		// It counts for the requests that are made from then on
+		URLRequestDefaults.idleTimeout = 500;
+		Assert.equals(0, request.idleTimeout);
+		request = new URLRequest();
+		URLRequestDefaults.idleTimeout = 0;
+		Assert.equals(500, request.idleTimeout);
+	}
+
+	#if (!flash && !lime_default_timeout)
+	/**
+		In Flash it reads 0 until it is set, and 0 is the limit of the system.
+		OpenFL has always told its own limit, and taken 0 for no limit.
+	**/
+	public function test_idleTimeout_isUsed()
+	{
+		function used(request:URLRequest):Int
+		{
+			var loader = new openfl.net.URLLoader();
+			loader.addEventListener(openfl.events.IOErrorEvent.IO_ERROR, function(_) {});
+			loader.addEventListener(openfl.events.SecurityErrorEvent.SECURITY_ERROR, function(_) {});
+			loader.load(request);
+			var timeout = @:privateAccess loader.__httpRequest.timeout;
+			loader.close();
+			return timeout;
+		}
+		var request = new URLRequest("http://127.0.0.1:1/");
+		Assert.equals(30000, used(request));
+
+		// A request that a program or upload() has copied waits as long as the first
+		var copy = new URLRequest(request.url);
+		copy.idleTimeout = request.idleTimeout;
+		Assert.equals(30000, used(copy));
+		Assert.equals(30000, used(@:privateAccess openfl.net.FileReference.__copyRequest(request)));
+
+		request.idleTimeout = 0;
+		Assert.equals(0, used(request));
+		Assert.equals(0, used(@:privateAccess openfl.net.FileReference.__copyRequest(request)));
+		request.idleTimeout = 1234;
+		Assert.equals(1234, used(request));
+	}
+	#end
 
 	public function test_digest()
 	{

@@ -133,6 +133,10 @@ class LibTest extends Test
 	public function test_unescapeMultiByte_zero()
 	{
 		Assert.equals("ab", Lib.unescapeMultiByte("a%00b"));
+		// It ends the escapes that are together
+		Assert.equals("a", Lib.unescapeMultiByte("a%00%41"));
+		Assert.equals("AcC", Lib.unescapeMultiByte("%41%00%42c%43"));
+		Assert.equals("ab", Lib.unescapeMultiByte("a%00%00%41b"));
 		Assert.equals("a", Lib.unescapeMultiByte("a" + String.fromCharCode(0) + "b"));
 	}
 

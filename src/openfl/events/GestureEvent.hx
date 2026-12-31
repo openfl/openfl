@@ -218,6 +218,7 @@ class GestureEvent extends Event
 	@:noCompletion private function __localToStage(x:Float, y:Float):Point
 	{
 		// Asked for each time, as in AIR, where changing localX moves stageX
+		if (Math.isNaN(x) || Math.isNaN(y)) return new Point(Math.NaN, Math.NaN);
 		return (target is DisplayObject) ? cast(target, DisplayObject).localToGlobal(new Point(x, y)) : new Point();
 	}
 

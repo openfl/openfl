@@ -60,7 +60,7 @@ class PermissionEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("PermissionEvent", ["type", "bubbles", "cancelable", "status"]);
+		return __formatToString("PermissionEvent", ["type", "bubbles", "cancelable", "status"], [status]);
 	}
 
 	@:noCompletion private override function __init():Void

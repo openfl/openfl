@@ -25,7 +25,7 @@ import openfl.utils.IDataInput;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class MediaPromise extends EventDispatcher
+class MediaPromise extends EventDispatcher
 {
 	/**
 		The file that holds the picture or the video, or `null` when there is

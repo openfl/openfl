@@ -64,7 +64,11 @@ import hl.Gc;
 		lower than the memory used by the whole process.
 	**/
 	public static var privateMemory(get, never):Float;
-	// @:noCompletion @:dox(hide) @:require(flash11) public static var processCPUUsage (default, null):Float;
+
+	/**
+		This is 0, as it is in AIR.
+	**/
+	@:noCompletion @:dox(hide) public static var processCPUUsage(get, never):Float;
 
 	/**
 		The amount of memory (in bytes) currently in use that has been directly
@@ -172,10 +176,22 @@ import hl.Gc;
 					return System.get_privateMemory();
 				}
 			},
+			"processCPUUsage": {
+				get: function()
+				{
+					return System.get_processCPUUsage();
+				}
+			},
 			"totalMemory": {
 				get: function()
 				{
 					return System.get_totalMemory();
+				}
+			},
+			"totalMemoryNumber": {
+				get: function()
+				{
+					return System.get_totalMemoryNumber();
 				}
 			},
 			"vmVersion": {
@@ -398,6 +414,11 @@ import hl.Gc;
 		#else
 		return 0;
 		#end
+	}
+
+	@:noCompletion private static function get_processCPUUsage():Float
+	{
+		return 0;
 	}
 
 	@:noCompletion private static function get_totalMemory():Int

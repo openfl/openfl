@@ -320,7 +320,8 @@ class DictionaryTest extends Test
 	// what AIR 32 does: a method is one key each time it is read, for each object
 	public function test_anyKey_methods()
 	{
-		for (weakKeys in [false, true])
+		// Flash makes a function of a method anew, so that a weak key of one may be gone at any time
+		for (weakKeys in #if flash [false] #else [false, true] #end)
 		{
 			var first = new DictionaryTestKey();
 			var second = new DictionaryTestKey();
@@ -404,6 +405,98 @@ class DictionaryTest extends Test
 	private function createFunction(value:Int):Void->Int
 	{
 		return function():Int return value;
+	}
+
+	public function test_functions_as_keys()
+	{
+		var dictionary = new Dictionary<Void->Int, String>();
+		var one = createFunction(1);
+		dictionary[one] = "one";
+		dictionary[createFunction(2)] = "two";
+		dictionary[getTen] = "ten";
+		Assert.equals("one", dictionary[one]);
+		Assert.isFalse(dictionary.exists(createFunction(1)));
+		// The method is another closure each time it is read
+		Assert.equals("ten", dictionary[getTen]);
+		dictionary[getTen] = "10";
+		Assert.equals("10", dictionary[getTen]);
+		var sum = 0;
+		for (key in dictionary) sum += key();
+		Assert.equals(13, sum);
+		Assert.isTrue(dictionary.remove(getTen));
+		Assert.isFalse(dictionary.remove(getTen));
+		Assert.isFalse(dictionary.exists(getTen));
+	}
+
+	private function getTen():Int
+	{
+		return 10;
+	}
+
+	public function test_bools_as_keys()
+	{
+		var dictionary = new Dictionary<Bool, String>();
+		dictionary[true] = "yes";
+		Assert.equals("yes", dictionary[true]);
+		Assert.isFalse(dictionary.exists(false));
+		dictionary[false] = "no";
+		Assert.equals("yes", dictionary[true]);
+		Assert.equals("no", dictionary[false]);
+		Assert.isTrue(dictionary.remove(true));
+		Assert.isFalse(dictionary.exists(true));
+	}
+
+	#if !flash
+	/**
+		Flash gives the texts "true" and "false", which are both true here.
+	**/
+	public function test_bools_as_keys_iteration()
+	{
+		var dictionary = new Dictionary<Bool, String>();
+		dictionary[true] = "yes";
+		dictionary[false] = "no";
+		var log = [];
+		for (key in dictionary)
+		{
+			Assert.isTrue((key is Bool));
+			log.push((key ? "on " : "off ") + dictionary[key]);
+		}
+		log.sort(Reflect.compare);
+		Assert.equals("off no, on yes", log.join(", "));
+
+		#if (haxe_ver >= "4.0.0")
+		log = [];
+		for (key => value in dictionary)
+			log.push((key ? "on " : "off ") + value);
+		log.sort(Reflect.compare);
+		Assert.equals("off no, on yes", log.join(", "));
+		#end
+
+		for (key in dictionary)
+			if (key) dictionary.remove(key);
+		Assert.isFalse(dictionary.exists(true));
+		Assert.equals("no", dictionary[false]);
+	}
+	#end
+
+	public function test_NaN_as_key()
+	{
+		var dictionary = new Dictionary<Float, String>();
+		Assert.isFalse(dictionary.exists(Math.NaN));
+		dictionary[Math.NaN] = "NaN";
+		dictionary[2.5] = "b";
+		dictionary[1.5] = "a";
+		dictionary[3] = "c";
+		Assert.equals("NaN a b c", [dictionary[Math.NaN], dictionary[1.5], dictionary[2.5], dictionary[3]].join(" "));
+		dictionary[Math.NaN] = "again";
+		Assert.equals("again a b c", [dictionary[Math.NaN], dictionary[1.5], dictionary[2.5], dictionary[3]].join(" "));
+		var count = 0;
+		for (key in dictionary) count++;
+		Assert.equals(4, count);
+		Assert.isFalse(dictionary.exists(1.75));
+		Assert.isTrue(dictionary.remove(Math.NaN));
+		Assert.isFalse(dictionary.exists(Math.NaN));
+		Assert.isTrue(dictionary.exists(3));
 	}
 
 	public function test_anyKey_functions_iteration()

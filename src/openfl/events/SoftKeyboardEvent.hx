@@ -113,7 +113,7 @@ class SoftKeyboardEvent extends Event
 
 	public override function toString():String
 	{
-		return __formatToString("SoftKeyboardEvent", ["type", "bubbles", "cancelable", "relatedObject", "triggerType"]);
+		return __formatToString("SoftKeyboardEvent", ["type", "bubbles", "cancelable", "relatedObject", "triggerType"], [triggerType]);
 	}
 
 	@:noCompletion private override function __init():Void

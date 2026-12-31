@@ -15,6 +15,14 @@ class SystemTest extends Test
 		Assert.notNull(exists);
 	}
 
+	#if !flash
+	// 0 in AIR 32 as well, and null in later ones
+	public function test_processCPUUsage()
+	{
+		Assert.equals(0, System.processCPUUsage);
+	}
+	#end
+
 	public function test_exit()
 	{
 		// TODO: Confirm functionality

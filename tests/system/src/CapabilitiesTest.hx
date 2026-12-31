@@ -10,6 +10,16 @@ import sys.FileSystem;
 
 class CapabilitiesTest extends Test
 {
+	public function test_avHardwareDisable()
+	{
+		Assert.equals(#if (flash || lime >= "8.4.0") false #else true #end, Capabilities.avHardwareDisable);
+	}
+
+	public function test_hasMP3()
+	{
+		Assert.equals(#if (flash || js || lime >= "8.4.0") true #else false #end, Capabilities.hasMP3);
+	}
+
 	public function test_language()
 	{
 		// TODO: Confirm functionality
@@ -105,6 +115,37 @@ class CapabilitiesTest extends Test
 		var exists = Capabilities.screenResolutionY;
 
 		Assert.notNull(exists);
+	}
+
+	public function test_serverString()
+	{
+		var names = [];
+		var values = new Map<String, String>();
+		for (pair in Capabilities.serverString.split("&"))
+		{
+			var index = pair.indexOf("=");
+			names.push(pair.substr(0, index));
+			values.set(pair.substr(0, index), pair.substr(index + 1));
+		}
+
+		var expected = "A,SA,SV,EV,MP3,AE,VE,ACC,PR,SP,SB,DEB,V,M,R,COL,AR,OS,ARCH,L,IME,PR32,PR64,CAS,LS,PT,AVD,LFD,WD,TLS,ML,DP";
+		#if air
+		// AIR leaves it out on a Mac
+		if (Capabilities.os.indexOf("Mac") == 0) expected = StringTools.replace(expected, "IME,", "");
+		#end
+		Assert.equals(expected, names.join(","));
+		Assert.equals(Capabilities.hasAudio ? "t" : "f", values.get("A"));
+		Assert.equals(Capabilities.isDebugger ? "t" : "f", values.get("DEB"));
+		Assert.equals(Capabilities.localFileReadDisable ? "t" : "f", values.get("LFD"));
+		Assert.equals(StringTools.urlEncode(Capabilities.version), values.get("V"));
+		Assert.isTrue(values.get("V").indexOf("%20") > 0);
+		Assert.isTrue(values.get("V").indexOf("%2C") > 0);
+		Assert.equals(StringTools.urlEncode(Capabilities.os), values.get("OS"));
+		Assert.equals(Capabilities.screenResolutionX + "x" + Capabilities.screenResolutionY, values.get("R"));
+		Assert.equals(Capabilities.pixelAspectRatio, Std.parseFloat(values.get("AR")));
+		Assert.isTrue(values.get("AR").indexOf(".") > 0);
+		Assert.equals(Std.string(Capabilities.screenDPI), values.get("DP"));
+		Assert.equals(Capabilities.playerType, values.get("PT"));
 	}
 
 	#if (linux && sys)

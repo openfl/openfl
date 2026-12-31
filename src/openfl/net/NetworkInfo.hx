@@ -34,7 +34,7 @@ import lime.net.NetworkInterface as LimeNetworkInterface;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class NetworkInfo extends EventDispatcher
+class NetworkInfo extends EventDispatcher
 {
 	/**
 		Whether the interfaces of this device can be listed.

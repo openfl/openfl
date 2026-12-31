@@ -71,6 +71,8 @@ class SecurityErrorEvent extends ErrorEvent
 	public override function clone():SecurityErrorEvent
 	{
 		var event = new SecurityErrorEvent(type, bubbles, cancelable, text, errorID);
+		// Given to the constructor, null would become the default
+		event.text = text;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;

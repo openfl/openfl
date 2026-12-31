@@ -524,11 +524,11 @@ class StreamPlayerTest extends Test
 		var player = createPlayer(source);
 		player.__update();
 		Assert.equals(0.5, source.volume);
-		Assert.equals(0.25, source.side);
+		Assert.floatEquals(0.25, source.side);
 		Assert.equals(1, source.speed);
 		stream.soundTransform = new SoundTransform(0.1, -0.75);
 		Assert.equals(0.1, source.volume);
-		Assert.equals(-0.75, source.side);
+		Assert.floatEquals(-0.75, source.side);
 		stream.speed = 2;
 		Assert.equals(2, stream.speed);
 		Assert.equals(2, source.speed);

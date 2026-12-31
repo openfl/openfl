@@ -83,6 +83,8 @@ class DataEvent extends TextEvent
 	public override function clone():DataEvent
 	{
 		var event = new DataEvent(type, bubbles, cancelable, data);
+		// Given to the constructor, null would become the default
+		event.data = data;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;

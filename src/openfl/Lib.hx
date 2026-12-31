@@ -10,12 +10,21 @@ import openfl.errors.TypeError;
 import openfl.utils._internal.Log;
 import openfl.utils._internal.Lib as InternalLib;
 #if !flash
+import openfl.net.URLVariables;
 import openfl.utils._internal.PercentEncoding;
 import openfl.utils._internal.SecureRandom;
+import openfl.utils._internal.XMLName;
 import openfl.xml._internal.IE4XObject;
 #end
 import openfl.display.Application;
 import openfl.display.MovieClip;
+#if (!flash && !html5)
+import openfl.display.StageDisplayState;
+import openfl.display.StageScaleMode;
+#end
+#if (js && html5)
+import openfl.external.ExternalInterface;
+#end
 import openfl.net.URLLoader;
 import openfl.net.URLRequest;
 import openfl.utils.ByteArray;
@@ -125,12 +134,65 @@ class Lib
 	}
 	#end
 
-	#if flash
-	public static function fscommand(cmd:String, ?param:String)
+	/**
+		Tells the program that the content runs in to do something. In a browser,
+		this is a function of the page, whose name is that of the element with the
+		content followed by `_DoFSCommand`. It gets `cmd` and `param`. If the page
+		has no such function, nothing happens.
+
+		Elsewhere the commands are those of the Flash Player that runs without a
+		browser:
+
+		| Command | Parameter | Purpose |
+		| --- | --- | --- |
+		| `quit` | None | Closes the application |
+		| `fullscreen` | `true` or `false` | Fills the screen, or goes back to the window |
+		| `allowscale` | `true` or `false` | Scales the content to the size of the window, or keeps its own size |
+		| `showmenu` | `true` or `false` | Shows the whole context menu, or a short one |
+
+		Other commands do nothing.
+
+		@param	cmd	The name of the command.
+		@param	param	A string that goes with the command.
+	**/
+	public static function fscommand(cmd:String, param:String = ""):Void
 	{
-		return flash.Lib.fscommand(cmd, param);
+		#if flash
+		flash.Lib.fscommand(cmd, param);
+		#elseif (js && html5)
+		var name = ExternalInterface.objectID + "_DoFSCommand";
+		var listener:Dynamic = Reflect.field(Browser.window, name);
+
+		if (Reflect.isFunction(listener))
+		{
+			Reflect.callMethod(Browser.window, listener, [cmd, param]);
+		}
+		#else
+		if (cmd == null) return;
+
+		var command = cmd.toLowerCase();
+		if (command == "quit")
+		{
+			openfl.system.System.exit(0);
+			return;
+		}
+
+		var stage = current != null ? current.stage : null;
+		if (stage == null || param == null) return;
+
+		var on = param.toLowerCase() == "true";
+		switch (command)
+		{
+			case "fullscreen":
+				stage.displayState = on ? StageDisplayState.FULL_SCREEN : StageDisplayState.NORMAL;
+			case "allowscale":
+				stage.scaleMode = on ? StageScaleMode.SHOW_ALL : StageScaleMode.NO_SCALE;
+			case "showmenu":
+				stage.showDefaultContextMenu = on;
+			default:
+		}
+		#end
 	}
-	#end
 
 	/**
 		Returns a reference to the class object of the class specified by the `name`
@@ -150,6 +212,14 @@ class Lib
 		{
 			var value = Type.resolveClass(name);
 			if (value == null) value = Type.resolveClass(StringTools.replace(name, "openfl.", "flash."));
+			return value;
+		}
+		#else
+		// The names that ActionScript has for the classes
+		if (StringTools.startsWith(name, "flash."))
+		{
+			var value = Type.resolveClass(name);
+			if (value == null) value = Type.resolveClass("openfl." + name.substr(6));
 			return value;
 		}
 		#end
@@ -478,6 +548,11 @@ class Lib
 	**/
 	public static function navigateToURL(request:URLRequest, window:String = null):Void
 	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
 		if (window == null)
 		{
 			window = "_blank";
@@ -486,32 +561,27 @@ class Lib
 		#if flash
 		return flash.Lib.getURL(request, window);
 		#elseif lime
-		var uri = request.url;
-
-		if (Type.typeof(request.data) == Type.ValueType.TObject)
-		{
-			var query = "";
-			var fields = Reflect.fields(request.data);
-
-			for (field in fields)
-			{
-				if (query.length > 0) query += "&";
-				query += StringTools.urlEncode(field) + "=" + StringTools.urlEncode(Std.string(Reflect.field(request.data, field)));
-			}
-
-			if (uri.indexOf("?") > -1)
-			{
-				uri += "&" + query;
-			}
-			else
-			{
-				uri += "?" + query;
-			}
-		}
-
-		System.openURL(uri, window);
+		System.openURL(__getAddress(request), window);
 		#end
 	}
+
+	#if !flash
+	@:noCompletion private static function __getAddress(request:URLRequest):String
+	{
+		var query = "";
+		if (Type.typeof(request.data) == Type.ValueType.TObject)
+		{
+			query = (request.data : URLVariables).toString();
+		}
+		else if ((request.data is String))
+		{
+			query = @:privateAccess URLLoader.__escapeAddress(request.data);
+		}
+
+		if (query == "") return request.url;
+		return request.url + (request.url.indexOf("?") > -1 ? "&" : "?") + query;
+	}
+	#end
 
 	/**
 		Encodes a string into a valid URI component. Converts a substring of a
@@ -521,7 +591,16 @@ class Lib
 	**/
 	public static function encodeURIComponent(value:String):String
 	{
-		return StringTools.urlEncode(value);
+		var result = StringTools.urlEncode(value);
+		#if !(flash || js)
+		if (result == null) return null;
+		// As the function has it in JavaScript and Flash. Haxe escapes these on other targets
+		for (character in ["!", "'", "(", ")", "*", "~"])
+		{
+			result = StringTools.replace(result, "%" + StringTools.hex(StringTools.fastCodeAt(character, 0)), character);
+		}
+		#end
+		return result;
 	}
 
 	/**
@@ -670,6 +749,11 @@ class Lib
 	**/
 	public static function sendToURL(request:URLRequest):Void
 	{
+		if (request == null)
+		{
+			throw new TypeError("Error #2007: Parameter request must be non-null.", 2007);
+		}
+
 		var urlLoader = new URLLoader();
 		#if !flash
 		request.__checkDigest();
@@ -795,26 +879,7 @@ class Lib
 		#if flash
 		return untyped __global__["isXMLName"](name);
 		#else
-		if (name == null)
-		{
-			return false;
-		}
-		// can't start with invalid characters
-		if (!~/^[a-zA-Z_]/.match(name))
-		{
-			return false;
-		}
-		// can't start with the string "xml" (case insensitive)
-		if (~/^[xX][mM][lL]/.match(name))
-		{
-			return false;
-		}
-		// can't contain invalid characters
-		if (!~/^[a-zA-Z0-9_\-\.]+$/.match(name))
-		{
-			return false;
-		}
-		return true;
+		return XMLName.isValid(name);
 		#end
 	}
 

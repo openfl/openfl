@@ -1,6 +1,8 @@
 package openfl.events;
 
 #if !flash
+import openfl.errors.TypeError;
+
 /**
 	The EventDispatcher class is the base class for all classes that dispatch
 	events. The EventDispatcher class implements the IEventDispatcher interface
@@ -243,6 +245,14 @@ class EventDispatcher implements IEventDispatcher
 	**/
 	public function dispatchEvent(event:Event):Bool
 	{
+		if (event == null)
+		{
+			throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
+		}
+
+		// an event that nobody listens for stays as it is
+		if (__eventMap == null || !__eventMap.exists(event.type)) return true;
+
 		if (event.__dispatching)
 		{
 			// if the event is already dispatching, it may still need to be
@@ -250,22 +260,15 @@ class EventDispatcher implements IEventDispatcher
 			// affecting the state of the event object that is passed those
 			// remaining original listeners, we need to create a clone that has
 			// its own distinct state.
-			event = event.__cloneToRedispatch();
-		}
-		event.__dispatching = true;
-
-		if (__targetDispatcher != null)
-		{
-			event.target = __targetDispatcher;
-		}
-		else
-		{
-			event.target = this;
+			var clone = event.__cloneToRedispatch();
+			return clone == event ? __redispatchEvent(event) : __dispatchEventToTarget(clone);
 		}
 
-		var result = __dispatchEvent(event);
-		event.__dispatching = false;
-		return result;
+		// One of OpenFL's own, such as that of a key, on its way through the display list
+		if (event.__isHeard) return __redispatchEvent(event);
+
+		event.__startAnew();
+		return __dispatchEventToTarget(event);
 	}
 
 	/**
@@ -375,6 +378,44 @@ class EventDispatcher implements IEventDispatcher
 		return hasEventListener(type);
 	}
 
+	@:noCompletion private function __dispatchEventToTarget(event:Event):Bool
+	{
+		event.__dispatching = true;
+		event.target = __targetDispatcher != null ? __targetDispatcher : this;
+		// a clone has the phase of the original
+		event.eventPhase = EventPhase.AT_TARGET;
+
+		var result = __dispatchEvent(event);
+		event.__dispatching = false;
+		event.__wasDispatched = true;
+		return result;
+	}
+
+	// For an event that has listeners to come, and is dispatched to others itself. Whether it was stopped is no matter to
+	// them, but what they stop or prevent has always counted for the event.
+	@:noCompletion private function __redispatchEvent(event:Event):Bool
+	{
+		var target = event.target;
+		var currentTarget = event.currentTarget;
+		var eventPhase = event.eventPhase;
+		var isCanceled = event.__isCanceled;
+		var isCanceledNow = event.__isCanceledNow;
+		var dispatching = event.__dispatching;
+
+		event.__isCanceled = false;
+		event.__isCanceledNow = false;
+
+		var result = __dispatchEventToTarget(event);
+
+		event.target = target;
+		event.currentTarget = currentTarget;
+		event.eventPhase = eventPhase;
+		if (isCanceled) event.__isCanceled = true;
+		if (isCanceledNow) event.__isCanceledNow = true;
+		event.__dispatching = dispatching;
+		return result;
+	}
+
 	@:noCompletion private function __dispatchEvent(event:Event):Bool
 	{
 		if (__eventMap == null || event == null) return true;
@@ -417,6 +458,8 @@ class EventDispatcher implements IEventDispatcher
 		}
 
 		iterator.start();
+		var wasHeard = event.__isHeard;
+		event.__isHeard = true;
 
 		for (listener in iterator)
 		{
@@ -500,6 +543,7 @@ class EventDispatcher implements IEventDispatcher
 			}
 		}
 
+		event.__isHeard = wasHeard;
 		iterator.stop();
 
 		if (iterator != iterators[0])

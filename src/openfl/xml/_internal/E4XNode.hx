@@ -2,6 +2,7 @@ package openfl.xml._internal;
 
 #if !flash
 import openfl.errors.TypeError;
+import openfl.utils.Function;
 import openfl.utils.Namespace;
 import openfl.utils.QName;
 import openfl.utils._internal.AS3Number;
@@ -72,12 +73,17 @@ class E4XNode implements IE4XObject
 
 	// the namespaces this element declares, in the order they were declared
 	@:noCompletion private var __namespaces:Array<Namespace>;
+	@:noCompletion private var __notification:Function;
 	@:noCompletion private var __parent:E4XNode;
 
 	// null when the name has no prefix of its own, so one is looked up or made
 	@:noCompletion private var __prefix:String;
 	@:noCompletion private var __uri:String;
 	@:noCompletion private var __value:String;
+
+	// whether a program has ever called setNotification(), so that the others
+	// don't look for functions at every change
+	@:noCompletion private static var __watched:Bool = false;
 
 	@:noCompletion private function new(kind:Int)
 	{
@@ -343,13 +349,16 @@ class E4XNode implements IE4XObject
 
 	public function addNamespace(ns:Dynamic):E4XNode
 	{
-		__addInScopeNamespace(__toNamespace(ns));
+		var value = __toNamespace(ns);
+		__addInScopeNamespace(value);
+		if (__watched) __notify("namespaceAdded", value);
 		return this;
 	}
 
 	public function appendChild(child:Dynamic):E4XNode
 	{
 		if (__kind != ELEMENT) return this;
+		__takeAway(child);
 
 		if ((child is E4XNode))
 		{
@@ -360,6 +369,7 @@ class E4XNode implements IE4XObject
 				child = node.toString();
 			}
 			__insert(__children.length, child);
+			__notifyAdded(__children[__children.length - 1]);
 			return this;
 		}
 
@@ -369,7 +379,22 @@ class E4XNode implements IE4XObject
 			var single = list.__nodes.length == 1 ? list.__nodes[0] : null;
 			if (single == null || (single.__kind != TEXT && single.__kind != ATTRIBUTE))
 			{
-				__insert(__children.length, child);
+				var index = __children.length;
+				var last = index > 0 ? __children[index - 1] : null;
+				__insert(index, child);
+				if (__watched)
+				{
+					// Flash Player puts the list in place of an empty element
+					// that it makes first, named after the last child
+					var added = __children.slice(index);
+					var empty = last != null
+						&& last.__kind == ELEMENT ? __createElement(last.__uri, last.__localName, last.__prefix) : __createText("");
+					for (i in 0...added.length)
+					{
+						if (i == 0) __notify("nodeChanged", added[i], empty);
+						else __notify("nodeAdded", added[i]);
+					}
+				}
 				return this;
 			}
 			child = single.toString();
@@ -557,28 +582,30 @@ class E4XNode implements IE4XObject
 	public function insertChildAfter(child1:Dynamic, child2:Dynamic):Dynamic
 	{
 		if (__kind != ELEMENT) return null;
+		__takeAway(child2);
 		if (child1 == null)
 		{
-			__insert(0, child2);
+			__insertChild(0, child2);
 			return this;
 		}
 		var index = __indexOfChild(child1);
 		if (index == -1) return null;
-		__insert(index + 1, child2);
+		__insertChild(index + 1, child2);
 		return this;
 	}
 
 	public function insertChildBefore(child1:Dynamic, child2:Dynamic):Dynamic
 	{
 		if (__kind != ELEMENT) return null;
+		__takeAway(child2);
 		if (child1 == null)
 		{
-			__insert(__children.length, child2);
+			__insertChild(__children.length, child2);
 			return this;
 		}
 		var index = __indexOfChild(child1);
 		if (index == -1) return null;
-		__insert(index, child2);
+		__insertChild(index, child2);
 		return this;
 	}
 
@@ -662,18 +689,23 @@ class E4XNode implements IE4XObject
 			}
 			else if (child.__kind == TEXT)
 			{
+				var old = child.__value;
 				while (i + 1 < __children.length && __children[i + 1].__kind == TEXT)
 				{
-					child.__value += __children[i + 1].__value;
+					var next = __children[i + 1];
+					child.__value += next.__value;
 					__deleteByIndex(i + 1);
+					if (__watched) __notify("nodeRemoved", next);
 				}
 				// Flash Player removes white space too, which E4X does not say
 				if (__isWhitespace(child.__value))
 				{
 					__deleteByIndex(i);
+					if (__watched) __notify("nodeRemoved", child);
 				}
 				else
 				{
+					if (__watched && child.__value != old) child.__notify("textSet", child.__value, old);
 					i++;
 				}
 			}
@@ -685,6 +717,11 @@ class E4XNode implements IE4XObject
 		return this;
 	}
 
+	public function notification():Function
+	{
+		return __notification;
+	}
+
 	public function parent():E4XNode
 	{
 		return __parent;
@@ -692,7 +729,9 @@ class E4XNode implements IE4XObject
 
 	public function prependChild(value:Dynamic):E4XNode
 	{
-		__insert(0, value);
+		if (__kind != ELEMENT) return this;
+		__takeAway(value);
+		__insertChild(0, value);
 		return this;
 	}
 
@@ -736,7 +775,7 @@ class E4XNode implements IE4XObject
 		var index = E4XName.toIndex(propertyName);
 		if (index >= 0)
 		{
-			__replace(index, content);
+			__replaceChild(index, content);
 			return this;
 		}
 
@@ -751,14 +790,14 @@ class E4XNode implements IE4XObject
 		{
 			if (name.matchesChild(__children[k]))
 			{
-				if (found != -1) __deleteByIndex(found);
+				if (found != -1) __removeChild(found);
 				found = k;
 			}
 			k--;
 		}
 		if (found != -1)
 		{
-			__replace(found, content);
+			__replaceChild(found, content);
 		}
 		return this;
 	}
@@ -772,6 +811,7 @@ class E4XNode implements IE4XObject
 	public function setLocalName(name:Dynamic):Void
 	{
 		if (__kind == TEXT || __kind == COMMENT) return;
+		var old = __localName;
 		if ((name is QName))
 		{
 			var qname:QName = cast name;
@@ -781,12 +821,14 @@ class E4XNode implements IE4XObject
 		{
 			__localName = Std.string(name);
 		}
+		if (__watched) __notify("nameSet", __localName, old);
 	}
 
 	public function setName(name:Dynamic):Void
 	{
 		if (__kind == TEXT || __kind == COMMENT) return;
 
+		var old = __localName;
 		var uri = "";
 		if ((name is QName))
 		{
@@ -804,6 +846,11 @@ class E4XNode implements IE4XObject
 
 		__uri = uri;
 		__prefix = uri == "" ? "" : null;
+		if (__watched)
+		{
+			// Flash Player gives the new name for the old one if it has a namespace
+			__notify("nameSet", (name is QName) ? new QName(uri, __localName) : __localName, uri == "" ? old : __localName);
+		}
 	}
 
 	public function setNamespace(ns:Dynamic):Void
@@ -821,6 +868,16 @@ class E4XNode implements IE4XObject
 		{
 			__parent.__addInScopeNamespace(value);
 		}
+		if (__watched) __notify("namespaceSet", value);
+	}
+
+	public function setNotification(f:Function):Dynamic
+	{
+		// only an element keeps one
+		if (__kind != ELEMENT) return null;
+		__notification = f;
+		if (f != null) __watched = true;
+		return null;
 	}
 
 	public function setProperty(name:Dynamic, value:Dynamic, attribute:Bool = false):Void
@@ -1107,6 +1164,7 @@ class E4XNode implements IE4XObject
 		if (last == null || last.__kind != ELEMENT)
 		{
 			__insert(__children.length, value);
+			__notifyAdded(__children[__children.length - 1]);
 			return;
 		}
 
@@ -1114,6 +1172,7 @@ class E4XNode implements IE4XObject
 		element.__insert(0, value);
 		element.__parent = this;
 		__children.push(element);
+		element.__notifyAdded(element.__children[0]);
 	}
 
 	@:noCompletion private function __checkCycle(node:E4XNode):Void
@@ -1273,19 +1332,28 @@ class E4XNode implements IE4XObject
 
 		if (name.attribute)
 		{
-			var i = __attributes.length - 1;
-			while (i >= 0)
+			var i = 0;
+			while (i < __attributes.length)
 			{
-				if (name.matchesAttribute(__attributes[i]))
-				{
-					__attributes[i].__parent = null;
-					__attributes.splice(i, 1);
-				}
-				i--;
+				if (name.matchesAttribute(__attributes[i])) __removeAttribute(i);
+				else i++;
 			}
 			return;
 		}
 
+		if (__watched)
+		{
+			// Flash Player tells of the first one first
+			var i = 0;
+			while (i < __children.length)
+			{
+				if (name.matchesChild(__children[i])) __removeChild(i);
+				else i++;
+			}
+			return;
+		}
+
+		// From the end, where the fewest have to move up
 		var i = __children.length - 1;
 		while (i >= 0)
 		{
@@ -1461,6 +1529,25 @@ class E4XNode implements IE4XObject
 	}
 
 	/**
+		[[Insert]] for prependChild(), insertChildAfter() and
+		insertChildBefore().
+	**/
+	@:noCompletion private function __insertChild(index:Int, value:Dynamic):Void
+	{
+		__insert(index, value);
+		if (!__watched) return;
+		if ((value is E4XList))
+		{
+			__notify("nodeAdded", value);
+			return;
+		}
+		var node = __children[index];
+		var isXML = (value is E4XNode);
+		if (!isXML || node != value) node.__notifyText(null);
+		if (isXML) __notify("nodeAdded", node);
+	}
+
+	/**
 		The namespace a prefix stands for here, or null when it is not bound.
 	**/
 	@:noCompletion private function __lookupPrefix(prefix:String, defaultURI:String = ""):String
@@ -1481,6 +1568,46 @@ class E4XNode implements IE4XObject
 			node = node.__parent;
 		}
 		return prefix == "" ? defaultURI : null;
+	}
+
+	/**
+		Calls the functions that a program gave to setNotification(), here
+		first and then above, for a change of this node. A function that
+		throws an error keeps the ones above from being called, and one that
+		takes the node out of its parent does too.
+	**/
+	@:noCompletion private function __notify(kind:String, value:Dynamic, detail:Dynamic = null):Void
+	{
+		var node = this;
+		while (node != null)
+		{
+			if (node.__notification != null)
+			{
+				var f:Dynamic = node.__notification;
+				f(node, kind, this, value, detail);
+			}
+			node = node.__parent;
+		}
+	}
+
+	/**
+		A node was added at the end. Flash Player says of a text first that
+		its value was set.
+	**/
+	@:noCompletion private function __notifyAdded(node:E4XNode):Void
+	{
+		if (!__watched) return;
+		if (node.__kind == TEXT) node.__notifyText(null);
+		__notify("nodeAdded", node);
+	}
+
+	/**
+		This text node stands in place of `old`, whose value counts if it was
+		a text too.
+	**/
+	@:noCompletion private function __notifyText(old:E4XNode):Void
+	{
+		__notify("textSet", __value, old != null && old.__kind == TEXT ? old.__value : null);
 	}
 
 	/**
@@ -1508,8 +1635,17 @@ class E4XNode implements IE4XObject
 		else if ((value is E4XList))
 		{
 			var list:E4XList = cast value;
-			content = list.copy();
-			isXML = true;
+			var single = list.__nodes.length == 1 ? list.__nodes[0] : null;
+			if (single != null && (single.__kind == TEXT || single.__kind == ATTRIBUTE))
+			{
+				// as the node itself: x.b = y.@c puts the text in b
+				content = single.toString();
+			}
+			else
+			{
+				content = list.copy();
+				isXML = true;
+			}
 		}
 		else
 		{
@@ -1549,13 +1685,13 @@ class E4XNode implements IE4XObject
 					}
 					else
 					{
-						attribute.__parent = null;
-						__attributes.splice(i, 1);
+						__removeAttribute(i);
 						continue;
 					}
 				}
 				i++;
 			}
+			var old = target == null ? null : target.__value;
 			if (target == null)
 			{
 				target = new E4XNode(ATTRIBUTE);
@@ -1566,6 +1702,12 @@ class E4XNode implements IE4XObject
 				__attributes.push(target);
 			}
 			target.__value = string;
+			if (__watched)
+			{
+				var changed = name.localName == "*" ? null : name.localName;
+				if (old == null) __notify("attributeAdded", changed, string);
+				else __notify("attributeChanged", changed, old);
+			}
 			return;
 		}
 
@@ -1578,7 +1720,7 @@ class E4XNode implements IE4XObject
 		{
 			if (name.matchesChild(__children[k]))
 			{
-				if (found != -1) __deleteByIndex(found);
+				if (found != -1) __removeChild(found);
 				found = k;
 			}
 			k--;
@@ -1604,18 +1746,56 @@ class E4XNode implements IE4XObject
 			var element = __children[found];
 			if (element.__kind == ELEMENT)
 			{
+				var old = element.__children.length > 0 ? element.__children[0] : null;
+				if (__watched)
+				{
+					for (child in element.__children.copy())
+					{
+						if (child.__kind == ELEMENT) element.__notify("nodeRemoved", child);
+					}
+				}
 				while (element.__children.length > 0)
 				{
 					element.__deleteByIndex(element.__children.length - 1);
 				}
 				var string:String = cast content;
-				if (string != "") element.__replace(0, string);
+				if (string != "")
+				{
+					element.__replace(0, string);
+					if (__watched) element.__children[0].__notify("textSet", string, old);
+				}
 			}
 		}
 		else
 		{
+			var old = __children[found];
 			__replace(found, content);
+			if (!__watched || found >= __children.length) return;
+			if ((content is E4XList) && (cast content : E4XList).__nodes.length == 0) return;
+			var node = __children[found];
+			if (!isXML) node.__notifyText(old);
+			if (old == null) __notify("nodeAdded", node);
+			else __notify("nodeChanged", node, old);
 		}
+	}
+
+	@:noCompletion private function __removeAttribute(index:Int):Void
+	{
+		var attribute = __attributes[index];
+		attribute.__parent = null;
+		__attributes.splice(index, 1);
+		if (__watched) __notify("attributeRemoved", attribute.__localName, attribute.__value);
+	}
+
+	/**
+		Deletes a child, and says so if it is an element, as Flash Player
+		does.
+	**/
+	@:noCompletion private function __removeChild(index:Int):Void
+	{
+		var child = __children[index];
+		__deleteByIndex(index);
+		if (__watched && child != null && child.__kind == ELEMENT) __notify("nodeRemoved", child);
 	}
 
 	@:noCompletion private function __removeNamespace(ns:Namespace):Void
@@ -1646,6 +1826,7 @@ class E4XNode implements IE4XObject
 		{
 			if (child.__kind == ELEMENT) child.__removeNamespace(ns);
 		}
+		if (__watched) __notify("namespaceRemoved", ns);
 	}
 
 	/**
@@ -1694,6 +1875,42 @@ class E4XNode implements IE4XObject
 		{
 			__children.push(node);
 		}
+	}
+
+	/**
+		[[Replace]] for replace().
+	**/
+	@:noCompletion private function __replaceChild(index:Int, value:Dynamic):Void
+	{
+		if (index > __children.length) index = __children.length;
+		var old = __children[index];
+		__replace(index, value);
+		if (!__watched) return;
+		if ((value is E4XList))
+		{
+			__notify("nodeChanged", value, old);
+			return;
+		}
+		var node = __children[index];
+		var isXML = (value is E4XNode);
+		if (!isXML || node != value) node.__notifyText(old);
+		if (isXML) __notify("nodeChanged", node, old);
+	}
+
+	/**
+		Takes a node that a program gives to appendChild(), prependChild(),
+		insertChildAfter() or insertChildBefore() from the parent it has. In
+		E4X it would be a child of both, but Flash Player moves it, even if it
+		finds no place for it afterwards. The nodes of a list, and an
+		attribute, stay where they are.
+	**/
+	@:noCompletion private static function __takeAway(value:Dynamic):Void
+	{
+		if (!(value is E4XNode)) return;
+		var node:E4XNode = cast value;
+		if (node.__kind == ATTRIBUTE || node.__parent == null) return;
+		node.__parent.__children.remove(node);
+		node.__parent = null;
 	}
 
 	/**

@@ -14,6 +14,7 @@ class Tests
 		#if (!flash || haxe_ver >= 4.0)
 		runner.addCase(new IMEEventTest());
 		#end
+		runner.addCase(new ExtendedClassesTest());
 		runner.addCase(new NetDataEventTest());
 		runner.addCase(new NetFilterEventTest());
 		runner.addCase(new ProgressEventTest());

@@ -1,11 +1,16 @@
 package;
 
+import openfl.errors.Error;
 import openfl.events.Event;
 import openfl.events.IOErrorEvent;
+#if (sys || air)
+import openfl.net.SecureSocket;
+#end
 import openfl.net.Socket;
 #if (sys || air)
 import openfl.net.ServerSocket;
 #end
+import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import utest.Assert;
 import utest.Async;
@@ -75,6 +80,127 @@ class SocketTest extends Test
 	#end
 
 	#if (sys && !flash)
+	public function test_notConnected_errors():Void
+	{
+		var bytes = new ByteArray();
+		var socket = new Socket();
+		var calls:Array<Void->Void> = [
+			function() socket.bytesAvailable,
+			function() socket.bytesPending,
+			function() socket.close(),
+			function() socket.flush(),
+			function() socket.readBoolean(),
+			function() socket.readByte(),
+			function() socket.readBytes(bytes),
+			function() socket.readDouble(),
+			function() socket.readFloat(),
+			function() socket.readInt(),
+			function() socket.readMultiByte(1, "utf-8"),
+			function() socket.readShort(),
+			function() socket.readUnsignedByte(),
+			function() socket.readUnsignedInt(),
+			function() socket.readUnsignedShort(),
+			function() socket.readUTF(),
+			function() socket.readUTFBytes(1),
+			function() socket.writeBoolean(true),
+			function() socket.writeByte(1),
+			function() socket.writeBytes(bytes),
+			function() socket.writeDouble(1),
+			function() socket.writeFloat(1),
+			function() socket.writeInt(1),
+			function() socket.writeMultiByte("a", "utf-8"),
+			function() socket.writeShort(1),
+			function() socket.writeUnsignedInt(1),
+			function() socket.writeUTF("a"),
+			function() socket.writeUTFBytes("a")
+		];
+		for (i in 0...calls.length)
+		{
+			Assert.equals("IOError 2002 Error #2002: Operation attempted on invalid socket.", errorOf(calls[i]), "call " + i);
+		}
+	}
+
+	public function test_connect_errors():Void
+	{
+		for (port in [-1, 65536])
+		{
+			Assert.equals("SecurityError 2003 Error #2003: Invalid socket port number specified.",
+				errorOf(function() new Socket().connect("127.0.0.1", port)), "port " + port);
+		}
+	}
+
+	/**
+		A computer that takes no connection at a port says so, long before the
+		`timeout` of 20 seconds. If a program does listen there, that will do too.
+	**/
+	@:timeout(15000)
+	public function test_connect_refused(async:Async):Void
+	{
+		var socket = new Socket();
+		expectEnd(socket, async);
+		socket.connect("127.0.0.1", 65534);
+	}
+
+	@:timeout(15000)
+	public function test_new_highestPort(async:Async):Void
+	{
+		expectEnd(new Socket("127.0.0.1", 65535), async);
+	}
+
+	private function expectEnd(socket:Socket, async:Async):Void
+	{
+		var ended = false;
+		function onEnd(event:Event):Void
+		{
+			if (ended || async.timedOut) return;
+			ended = true;
+			Assert.notNull(event);
+			async.done();
+		}
+		socket.addEventListener(Event.CONNECT, onEnd);
+		socket.addEventListener(IOErrorEvent.IO_ERROR, onEnd);
+	}
+
+	private function errorOf(call:Void->Void):String
+	{
+		try
+		{
+			call();
+		}
+		catch (error:Error)
+		{
+			return Type.getClassName(Type.getClass(error)).split(".").pop() + " " + error.errorID + " " + error.message;
+		}
+		return null;
+	}
+
+	/**
+		Where a system says of a refused connection only that it can be written
+		to, this tells it from one that is still being made.
+	**/
+	public function test_isRefused():Void
+	{
+		var server = new sys.net.Socket();
+		server.bind(new sys.net.Host("127.0.0.1"), 0);
+		server.listen(1);
+		var socket = new Socket();
+		socket.__socket = new sys.net.Socket();
+		Assert.isNull(Socket.__getPeer(socket.__socket));
+		socket.__socket.setBlocking(false);
+		Assert.isTrue(socket.__isRefused());
+		socket.__socket.close();
+
+		socket.__socket = new sys.net.Socket();
+		socket.__socket.connect(new sys.net.Host("127.0.0.1"), server.host().port);
+		socket.__socket.setBlocking(false);
+		Assert.notNull(Socket.__getPeer(socket.__socket));
+		// It blocks, as nothing was sent
+		Assert.isFalse(socket.__isRefused());
+		socket.__socket.close();
+		socket.__socket = null;
+		server.close();
+	}
+
 	public function test_isTimedOut():Void
 	{
 		var socket = new Socket();
@@ -103,7 +229,53 @@ class SocketTest extends Test
 	}
 	#end
 
+	#if (js && html5)
+	public function test_onError():Void
+	{
+		// what a browser calls when there is no connection
+		var log = [];
+		var socket = new Socket();
+		socket.__host = "localhost";
+		socket.addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent) log.push(event.text + " " + event.errorID));
+		socket.socket_onError(null);
+		Assert.equals("Error #2031: Socket Error. URL: localhost 2031", log.join(", "));
+	}
+	#end
+
 	#if (sys || air)
+	/**
+		The text and the number are the same whatever the reason is. A host that is
+		not found is said after the call, so that a program that gives it to the
+		constructor hears of it too.
+	**/
+	@:timeout(30000)
+	public function test_connect_ioError(async:Async):Void
+	{
+		var server = new ServerSocket();
+		server.bind(0, "127.0.0.1");
+		var port = server.localPort;
+		server.close();
+
+		var hosts = ["no host", "no host", "127.0.0.1", "no host", "127.0.0.1"];
+		var sockets = [new Socket("no host", 80), new Socket(), new Socket(), new SecureSocket(), new SecureSocket()];
+		var log = [];
+		for (i in 0...hosts.length)
+		{
+			if (i > 0) sockets[i].connect(hosts[i], hosts[i] == "no host" ? 80 : port);
+			Assert.isFalse(sockets[i].connected);
+			Assert.equals(0, (sockets[i].bytesAvailable : Int));
+			sockets[i].addEventListener(IOErrorEvent.IO_ERROR, function(event:IOErrorEvent)
+			{
+				if (async.timedOut) return;
+				Assert.equals("[IOErrorEvent type=\"ioError\" bubbles=false cancelable=false eventPhase=2 text=\"Error #2031: Socket Error. URL: "
+					+ hosts[i] + "\" errorID=2031]", event.toString());
+				log.push(i);
+				if (log.length == hosts.length) async.done();
+			});
+		}
+		Assert.equals(0, log.length);
+	}
+
 	/**
 		Nothing listens at the port, which a system may say at once, after a
 		while or not at all: the socket gives up in any case.

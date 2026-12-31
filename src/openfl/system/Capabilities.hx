@@ -104,7 +104,7 @@ import sys.io.File;
 		the application security sandbox can always access the user's camera and
 		microphone.
 	**/
-	public static var avHardwareDisable(default, null) = true;
+	public static var avHardwareDisable(default, null) = #if (lime >= "8.4.0") false #else true #end;
 
 	/**
 		Specifies the current CPU architecture. The `cpuArchitecture`
@@ -168,7 +168,7 @@ import sys.io.File;
 		(`false`) have an MP3 decoder. The server string is
 		`MP3`.
 	**/
-	public static var hasMP3(default, null) = false;
+	public static var hasMP3(default, null) = #if (html5 || (lime >= "8.4.0")) true #else false #end;
 
 	/**
 		Specifies whether the system does (`true`) or does not
@@ -463,7 +463,7 @@ import sys.io.File;
 		R=1600x1200&DP=72&COL=color&AR=1.0&OS=Windows%20XP&
 		L=en&PT=External&AVD=f&LFD=f&WD=f</pre>
 	**/
-	public static var serverString(default, null) = ""; // TODO
+	public static var serverString(get, never):String;
 
 	/**
 		Specifies whether the system supports running 32-bit processes. The server
@@ -586,6 +586,12 @@ import sys.io.File;
 				get: function()
 				{
 					return Capabilities.get_screenResolutionY();
+				}
+			},
+			"serverString": {
+				get: function()
+				{
+					return Capabilities.get_serverString();
 				}
 			},
 			"version": {
@@ -907,6 +913,27 @@ import sys.io.File;
 		#else
 		return 0;
 		#end
+	}
+
+	@:noCompletion private static function get_serverString():String
+	{
+		var aspectRatio = Std.string(pixelAspectRatio);
+		if (aspectRatio.indexOf(".") == -1) aspectRatio += ".0";
+
+		// The names and the order are those of AIR
+		var values:Array<Array<Dynamic>> = [
+			["A", hasAudio], ["SA", hasStreamingAudio], ["SV", hasStreamingVideo], ["EV", hasEmbeddedVideo], ["MP3", hasMP3], ["AE", hasAudioEncoder],
+			["VE", hasVideoEncoder], ["ACC", hasAccessibility], ["PR", hasPrinting], ["SP", hasScreenPlayback], ["SB", hasScreenBroadcast],
+			["DEB", isDebugger], ["V", version], ["M", manufacturer], ["R", screenResolutionX + "x" + screenResolutionY], ["COL", screenColor],
+			["AR", aspectRatio], ["OS", os], ["ARCH", cpuArchitecture], ["L", language], ["IME", hasIME], ["PR32", supports32BitProcesses],
+			["PR64", supports64BitProcesses], ["CAS", cpuAddressSize], ["LS", languages.join(",")], ["PT", playerType], ["AVD", avHardwareDisable],
+			["LFD", localFileReadDisable], ["WD", false], ["TLS", hasTLS], ["ML", maxLevelIDC], ["DP", screenDPI]
+		];
+
+		return [
+			for (pair in values)
+				pair[0] + "=" + ((pair[1] is Bool) ? (pair[1] ? "t" : "f") : StringTools.urlEncode(Std.string(pair[1])))
+		].join("&");
 	}
 
 	@:noCompletion private static function get_version():String

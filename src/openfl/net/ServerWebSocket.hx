@@ -103,7 +103,7 @@ class ServerWebSocket extends EventDispatcher
 	{
 		if (localPort < 0 || localPort > 65535)
 		{
-			throw new RangeError("Invalid socket port number specified.");
+			throw new RangeError("Error #2003: Invalid socket port number specified.", 2003);
 		}
 		#if (!openfl_doc_gen && lime >= "8.4.0")
 		if (!__isClosed && !bound)
@@ -120,7 +120,7 @@ class ServerWebSocket extends EventDispatcher
 			}
 		}
 		#end
-		throw new IOError("Operation attempted on invalid socket.");
+		throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 	}
 
 	/**
@@ -150,7 +150,7 @@ class ServerWebSocket extends EventDispatcher
 	{
 		if (!bound)
 		{
-			throw new IOError("Operation attempted on invalid socket.");
+			throw new IOError("Error #2002: Operation attempted on invalid socket.", 2002);
 		}
 		listening = true;
 	}

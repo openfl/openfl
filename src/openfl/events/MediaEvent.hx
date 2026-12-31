@@ -14,7 +14,7 @@ import openfl.media.MediaPromise;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class MediaEvent extends Event
+class MediaEvent extends Event
 {
 	/**
 		The `MediaEvent.COMPLETE` constant defines the value of the `type`

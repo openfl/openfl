@@ -152,7 +152,8 @@ class GeneratedSoundTest extends Test
 	{
 		output.hasDevice = false;
 		var channel = play(generate(10, 0.1, 0.1), new SoundTransform(0.5, -0.25));
-		Assert.equals("0.5 -0.25", channel.soundTransform.volume + " " + channel.soundTransform.pan);
+		Assert.equals(0.5, channel.soundTransform.volume);
+		Assert.floatEquals(-0.25, channel.soundTransform.pan, 1e-12);
 		channel.soundTransform = new SoundTransform(0.25, 1);
 		SoundMixer.soundTransform = new SoundTransform(0.5);
 		Assert.equals("0.25 1", channel.soundTransform.volume + " " + channel.soundTransform.pan);
@@ -184,6 +185,35 @@ class GeneratedSoundTest extends Test
 		Assert.equals("566 0", heard(new SoundTransform(1, -3)));
 		Assert.equals("0 141", heard(new SoundTransform(0.5, 1)));
 		Assert.equals("0 0", heard(new SoundTransform(0, 1)));
+	}
+
+	// Set one by one, they do the same as a volume and a pan
+	public function test_levels()
+	{
+		function levels(leftToLeft:Float, leftToRight:Float, rightToRight:Float, rightToLeft:Float, volume:Float = 1):SoundTransform
+		{
+			var transform = new SoundTransform(volume);
+			transform.leftToLeft = leftToLeft;
+			transform.leftToRight = leftToRight;
+			transform.rightToRight = rightToRight;
+			transform.rightToLeft = rightToLeft;
+			return transform;
+		}
+
+		Assert.equals("400 0", heard(levels(1, 0, 0, 0)));
+		Assert.equals("0 200", heard(levels(0, 0, 1, 0)));
+		Assert.equals("200 150", heard(levels(0.5, 0, 0.75, 0)));
+		Assert.equals("100 75", heard(levels(0.5, 0, 0.75, 0, 0.5)));
+		Assert.equals("0 0", heard(levels(0, 0, 0, 0)));
+		// All of it on the right
+		Assert.equals("0", heard(levels(0, 1, 1, 0)).split(" ")[0]);
+		// A sound that is the same on both sides stays as it is when they change places, or are mixed
+		Assert.equals("400 400", heard(levels(0, 1, 0, 1), 0.4, 0.4));
+		Assert.equals("400 400", heard(levels(0.5, 0.5, 0.5, 0.5), 0.4, 0.4));
+
+		SoundMixer.soundTransform = levels(1, 0, 0, 0);
+		Assert.equals("400 0", heard(new SoundTransform()));
+		Assert.equals("0 0", heard(new SoundTransform(1, 1)));
 	}
 
 	/**

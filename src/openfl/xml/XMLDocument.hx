@@ -136,11 +136,7 @@ class XMLDocument extends XMLNode
 		lastChild = null;
 		xmlDecl = null;
 		docTypeDecl = null;
-		#if haxe4
-		__childNodes.resize(0);
-		#else
-		__childNodes = [];
-		#end
+		__childNodes = null;
 
 		if (source == null)
 		{
@@ -167,19 +163,7 @@ class XMLDocument extends XMLNode
 		{
 			result += docTypeDecl;
 		}
-		if (firstChild == null && __childNodes.length == 0)
-		{
-			return result + "<>";
-		}
-		for (xmlNode in __childNodes)
-		{
-			result += xmlNode.toString();
-		}
-		if (firstChild == null)
-		{
-			return result + "<>";
-		}
-		return result;
+		return result + (firstChild != null ? __childrenToString() : "<>");
 	}
 }
 #else

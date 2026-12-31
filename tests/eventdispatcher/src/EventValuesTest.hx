@@ -1,5 +1,6 @@
 package;
 
+import openfl.display.Sprite;
 import openfl.errors.Error;
 import openfl.events.ActivityEvent;
 import openfl.events.AsyncErrorEvent;
@@ -9,24 +10,41 @@ import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.FocusEvent;
 import openfl.events.FullScreenEvent;
+import openfl.events.GestureEvent;
 import openfl.events.HTTPStatusEvent;
 import openfl.events.IOErrorEvent;
 import openfl.events.KeyboardEvent;
 import openfl.events.MouseEvent;
 import openfl.events.NetStatusEvent;
+import openfl.events.PressAndTapGestureEvent;
 import openfl.events.ProgressEvent;
 import openfl.events.SampleDataEvent;
 import openfl.events.SecurityErrorEvent;
+import openfl.events.SoftKeyboardEvent;
+import openfl.events.SoftKeyboardTrigger;
 import openfl.events.TextEvent;
 import openfl.events.TimerEvent;
+import openfl.events.TouchEvent;
 import openfl.events.UncaughtErrorEvent;
 import openfl.net.URLRequestHeader;
+import openfl.utils.ByteArray;
 import utest.Assert;
 import utest.Test;
+#if (!flash || air)
+import openfl.display.StageOrientation;
+import openfl.events.StageOrientationEvent;
+#end
+#if !flash
+import openfl.events.PermissionEvent;
+import openfl.permissions.PermissionStatus;
+#end
 #if (sys || air)
 import openfl.events.DNSResolverEvent;
 import openfl.events.DatagramSocketDataEvent;
 import openfl.events.DeviceRotationEvent;
+import openfl.events.FileListEvent;
+import openfl.display.NativeWindowDisplayState;
+import openfl.events.NativeWindowDisplayStateEvent;
 import openfl.events.OutputProgressEvent;
 import openfl.events.ScreenMouseEvent;
 import openfl.events.ServerSocketConnectEvent;
@@ -151,7 +169,212 @@ class EventValuesTest extends Test
 		Assert.equals(5, event.screenX);
 		Assert.equals(6, event.screenY);
 	}
+
+	public function test_ScreenMouseEvent_noPosition()
+	{
+		// All of the arguments must be given to Haxe's type for AIR, and HashLink can't make an object with so many this way
+		var event = #if flash Type.createInstance(ScreenMouseEvent, [ScreenMouseEvent.CLICK]) #else new ScreenMouseEvent(ScreenMouseEvent.CLICK) #end;
+		notNumbers([event.screenX, event.screenY]);
+		Assert.equals(0, event.localX);
+		Assert.equals(0, event.localY);
+	}
 	#end
+
+	public function test_toString_words()
+	{
+		text('[SoftKeyboardEvent type="a" bubbles=true cancelable=false relatedObject=null triggerType="userTriggered"]',
+			new SoftKeyboardEvent("a", true, false, null, SoftKeyboardTrigger.USER_TRIGGERED));
+		text('[SoftKeyboardEvent type="a" bubbles=true cancelable=false relatedObject=null triggerType="contentTriggered"]',
+			new SoftKeyboardEvent("a", true, false, null, SoftKeyboardTrigger.CONTENT_TRIGGERED));
+		text('[SoftKeyboardEvent type="a" bubbles=true cancelable=false relatedObject=null triggerType=null]',
+			new SoftKeyboardEvent("a", true, false, null, null));
+		#if (!flash || air)
+		text('[StageOrientationEvent type="a" bubbles=true cancelable=false beforeOrientation="default" afterOrientation="rotatedLeft"]',
+			new StageOrientationEvent("a", true, false, StageOrientation.DEFAULT, StageOrientation.ROTATED_LEFT));
+		text('[StageOrientationEvent type="a" bubbles=false cancelable=false beforeOrientation="default" afterOrientation=null]',
+			new StageOrientationEvent("a", false, false, StageOrientation.DEFAULT));
+		#end
+		#if !flash
+		// AIR's own can't be made into text: it throws error 1069
+		text('[PermissionEvent type="a" bubbles=false cancelable=false status="denied"]', new PermissionEvent("a"));
+		text('[PermissionEvent type="a" bubbles=false cancelable=false status="onlyWhenInUse"]',
+			new PermissionEvent("a", false, false, PermissionStatus.ONLY_WHEN_IN_USE));
+		var permission = new PermissionEvent("a");
+		permission.status = null;
+		text('[PermissionEvent type="a" bubbles=false cancelable=false status=null]', permission);
+		#end
+	}
+
+	#if (sys || air)
+	public function test_toString_words_desktop()
+	{
+		text('[NativeWindowDisplayStateEvent type="a" bubbles=true cancelable=false beforeDisplayState="normal" afterDisplayState="minimized"]',
+			new NativeWindowDisplayStateEvent("a", true, false, cast NativeWindowDisplayState.NORMAL, cast NativeWindowDisplayState.MINIMIZED));
+	}
+	#end
+
+	public function test_clone_keepsNull()
+	{
+		var data = new DataEvent(DataEvent.DATA, false, false, "x");
+		data.data = null;
+		Assert.isNull(cast(data.clone(), DataEvent).data);
+		var events:Array<TextEvent> = [
+			new TextEvent(TextEvent.LINK), new ErrorEvent(ErrorEvent.ERROR), new IOErrorEvent(IOErrorEvent.IO_ERROR),
+			new SecurityErrorEvent(SecurityErrorEvent.SECURITY_ERROR), new AsyncErrorEvent(AsyncErrorEvent.ASYNC_ERROR)
+		];
+		for (event in events)
+		{
+			event.text = null;
+			Assert.isNull(cast(event.clone(), TextEvent).text, "clone of " + event);
+			event.text = "t";
+			Assert.equals("t", cast(event.clone(), TextEvent).text);
+		}
+
+		// Haxe's types for Flash don't have this one
+		var focus:Dynamic = new FocusEvent(FocusEvent.FOCUS_IN);
+		focus.direction = null;
+		Assert.isNull(focus.clone().direction);
+		focus.direction = "bottom";
+		Assert.equals("bottom", focus.clone().direction);
+	}
+
+	#if (sys || air)
+	public function test_clone_keepsNull_desktop()
+	{
+		var event = new DNSResolverEvent(DNSResolverEvent.LOOKUP);
+		event.host = null;
+		Assert.isNull(cast(event.clone(), DNSResolverEvent).host);
+	}
+	#end
+
+	#if (sys || air)
+	public function test_DatagramSocketDataEvent_canBeChanged()
+	{
+		var event = new DatagramSocketDataEvent(DatagramSocketDataEvent.DATA);
+		Assert.isNull(event.data);
+		var data = new ByteArray();
+		event.data = data;
+		event.srcAddress = "1.2.3.4";
+		event.srcPort = 70000;
+		event.dstAddress = null;
+		event.dstPort = -1;
+		Assert.isTrue(event.data == data);
+		Assert.equals("1.2.3.4", event.srcAddress);
+		Assert.equals(70000, event.srcPort);
+		Assert.isNull(event.dstAddress);
+		Assert.equals(-1, event.dstPort);
+
+		var copy:DatagramSocketDataEvent = cast event.clone();
+		Assert.isTrue(copy.data == data);
+		Assert.equals("1.2.3.4", copy.srcAddress);
+		Assert.equals(70000, copy.srcPort);
+		Assert.isNull(copy.dstAddress);
+		Assert.equals(-1, copy.dstPort);
+	}
+
+	public function test_FileListEvent_withoutFiles()
+	{
+		var event = new FileListEvent("ab");
+		Assert.isNull(event.files);
+		Assert.isFalse(event.bubbles);
+		Assert.equals("ab", event.clone().type);
+		#if !flash
+		// the copy that AIR makes is an Event
+		var copy:FileListEvent = cast event.clone();
+		Assert.isNull(copy.files);
+		#end
+	}
+	#end
+
+	private function notNumbers(values:Array<Float>):Void
+	{
+		for (i in 0...values.length)
+			Assert.isTrue(Math.isNaN(values[i]), "value " + i + " is " + values[i]);
+	}
+
+	// Where an event is that a program makes without a place. In OpenFL it has always been that of the object that gets it.
+	private function noPlace(values:Array<Float>):Void
+	{
+		#if flash
+		notNumbers(values);
+		#else
+		Assert.same([for (value in values) 0.0], values);
+		#end
+	}
+
+	public function test_noPosition()
+	{
+		var mouse = new MouseEvent(MouseEvent.CLICK);
+		noPlace([mouse.localX, mouse.localY]);
+		notNumbers([mouse.stageX, mouse.stageY]);
+		mouse = cast mouse.clone();
+		noPlace([mouse.localX, mouse.localY]);
+
+		var touch = new TouchEvent(TouchEvent.TOUCH_BEGIN);
+		noPlace([touch.localX, touch.localY]);
+		notNumbers([touch.sizeX, touch.sizeY, touch.pressure, touch.stageX, touch.stageY]);
+		touch = cast touch.clone();
+		noPlace([touch.localX, touch.localY]);
+		notNumbers([touch.sizeX, touch.sizeY, touch.pressure]);
+		// Haxe's types for Flash don't have this one
+		notNumbers([Reflect.getProperty(touch, "timestamp")]);
+	}
+
+	public function test_position_given()
+	{
+		var mouse = new MouseEvent(MouseEvent.CLICK, true, false, 0, -2.5);
+		Assert.equals(0, mouse.localX);
+		Assert.equals(-2.5, mouse.localY);
+		mouse = new MouseEvent(MouseEvent.CLICK, true, false, 3);
+		Assert.equals(3, mouse.localX);
+		noPlace([mouse.localY]);
+
+		var touch = new TouchEvent(TouchEvent.TOUCH_BEGIN, true, false, 1, false, 0, 1, 2, 0, 0.5);
+		Assert.same([0, 1, 2, 0, 0.5], [touch.localX, touch.localY, touch.sizeX, touch.sizeY, touch.pressure]);
+	}
+
+	public function test_noPosition_sent()
+	{
+		var sprite = new Sprite();
+		sprite.x = 10;
+		sprite.y = 20;
+		sprite.scaleX = 2;
+		var places:Array<Float> = [];
+		sprite.addEventListener(MouseEvent.CLICK, function(event:MouseEvent) places = [event.stageX, event.stageY]);
+		sprite.addEventListener(TouchEvent.TOUCH_TAP, function(event:TouchEvent) places = [event.stageX, event.stageY]);
+		for (event in ([new MouseEvent(MouseEvent.CLICK), new TouchEvent(TouchEvent.TOUCH_TAP)] : Array<Event>))
+		{
+			places = [];
+			sprite.dispatchEvent(event);
+			#if flash
+			notNumbers(places);
+			Assert.equals(2, places.length);
+			#else
+			Assert.same([10, 20], places);
+			#end
+		}
+		sprite.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true, false, 3, 4));
+		Assert.same([16, 24], places);
+	}
+
+	public function test_GestureEvent_noPosition()
+	{
+		var event = new GestureEvent(GestureEvent.GESTURE_TWO_FINGER_TAP, true, false, null, 1, 2);
+		Assert.equals(0, event.stageX);
+		Assert.equals(0, event.stageY);
+		event.localX = Math.NaN;
+		notNumbers([event.stageX, event.stageY]);
+		event.localX = 1;
+		event.localY = Math.NaN;
+		notNumbers([event.stageX, event.stageY]);
+		event.localY = Math.POSITIVE_INFINITY;
+		Assert.equals(0, event.stageX);
+		Assert.equals(0, event.stageY);
+
+		var tap = new PressAndTapGestureEvent(PressAndTapGestureEvent.GESTURE_PRESS_AND_TAP, true, false, null, 1, 2, Math.NaN, 4);
+		Assert.equals(0, tap.stageX);
+		notNumbers([tap.tapStageX, tap.tapStageY]);
+	}
 
 	public function test_DataEvent_dataIsTheText()
 	{

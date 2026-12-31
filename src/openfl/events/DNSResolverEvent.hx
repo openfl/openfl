@@ -49,7 +49,10 @@ class DNSResolverEvent extends Event
 
 	public override function clone():DNSResolverEvent
 	{
-		return new DNSResolverEvent(type, bubbles, cancelable, host, resourceRecords);
+		var event = new DNSResolverEvent(type, bubbles, cancelable, host, resourceRecords);
+		// Given to the constructor, null would become the default
+		event.host = host;
+		return event;
 	}
 
 	public override function toString():String

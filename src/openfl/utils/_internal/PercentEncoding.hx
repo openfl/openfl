@@ -9,7 +9,8 @@ import haxe.io.BytesBuffer;
 **/
 @:noCompletion class PercentEncoding
 {
-	public static function escape(value:String):String
+	// Flash escapes `-`, `.` and `_` too
+	public static function escape(value:String, keepsMarks:Bool = false):String
 	{
 		// Flash Player turns null into the text "null"
 		var bytes = Bytes.ofString(value == null ? "null" : value);
@@ -19,7 +20,8 @@ import haxe.io.BytesBuffer;
 			var code = bytes.get(i);
 			// and takes the text to end at a zero
 			if (code == 0) break;
-			if ((code >= "0".code && code <= "9".code) || (code >= "A".code && code <= "Z".code) || (code >= "a".code && code <= "z".code))
+			if ((code >= "0".code && code <= "9".code) || (code >= "A".code && code <= "Z".code) || (code >= "a".code && code <= "z".code)
+				|| (keepsMarks && (code == "-".code || code == ".".code || code == "_".code)))
 			{
 				result.addChar(code);
 			}
@@ -49,7 +51,15 @@ import haxe.io.BytesBuffer;
 				var low = i < length ? __digit(bytes.get(i++)) : -1;
 				if (low == -1) continue;
 				code = high << 4 | low;
-				if (code == 0) continue;
+				if (code == 0)
+				{
+					// it ends the bytes that are written with a percent sign up to the next one that is not
+					while (i < length && bytes.get(i) == "%".code)
+					{
+						i += 3;
+					}
+					continue;
+				}
 			}
 			result.addByte(code);
 		}

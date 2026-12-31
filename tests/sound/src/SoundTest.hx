@@ -178,6 +178,16 @@ class SoundTest extends Test
 		Assert.notNull(exists);
 	}
 
+	public function test_load_null()
+	{
+		var sound = new Sound();
+		var opened = false;
+		sound.addEventListener(Event.OPEN, function(_) opened = true);
+		sound.load(null);
+		Assert.isFalse(opened);
+		Assert.isNull(sound.url);
+	}
+
 	public function test_loadCompressedDataFromByteArray()
 	{
 		// TODO: Confirm functionality

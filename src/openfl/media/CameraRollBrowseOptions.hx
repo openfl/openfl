@@ -11,7 +11,7 @@ import openfl.geom.Rectangle;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
-@:final class CameraRollBrowseOptions
+class CameraRollBrowseOptions
 {
 	/**
 		The height of the window, in pixels of the stage.

@@ -570,6 +570,8 @@ class Sound extends EventDispatcher
 	**/
 	public function load(stream:URLRequest, context:SoundLoaderContext = null):Void
 	{
+		if (stream == null) return;
+
 		stream.__checkDigest();
 		url = stream.url;
 		__urlLoading = true;

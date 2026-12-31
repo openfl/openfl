@@ -87,6 +87,9 @@ Changelog
 - Added `openfl_max_sound_channels` define to set how many sounds can play at once. The default is still 32, as in Flash.
 - Added `openfl_stage3d_skip_idle` define to skip frames in which neither a `Stage3D` nor the display list has changed, instead of drawing both again.
 - Added code completion for the metadata of `Shader`, such as `@:glFragmentSource`, with Haxe 4.3 or newer.
+- Added `fscommand()` on `Lib` for targets other than Flash.
+- Added `CharCodeStrings` to `Keyboard`, and `processCPUUsage` to `System`.
+- Added `setNotification()` and `notification()` to `XML`, which call a function for each change of an XML object and of what is below it.
 - Improved performance of `filters` by keeping the bitmaps they use, and of `GlowFilter` and `DropShadowFilter` when rendered in software.
 - Improved performance of `DisplayObjectContainer` without anything to draw, and of `draw()` on `BitmapData` without masks, when rendered in hardware.
 - Improved performance of `Graphics` by reducing allocations.
@@ -272,6 +275,51 @@ Changelog
 - Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.
 - Fixed touch and gamepad events being dispatched twice in the npm version.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
+- Fixed `navigateToURL()` leaving out `data` that is a `String`, and writing a list in `URLVariables` as Haxe prints it.
+- Fixed `getLocal()` on `SharedObject` refusing a name with a percent sign, and the error for a name that is `null`.
+- Fixed `capsLock` and `numLock` on `Keyboard` being `null` or undefined on dynamic targets.
+- Fixed `avHardwareDisable` and `hasMP3` on `Capabilities`, which said that there is no microphone and no MP3 decoder where there are.
+- Fixed `serverString` on `Capabilities`, which was always empty.
+- Fixed `bind()` and `send()` on `DatagramSocket` throwing an `IOError`, or an error of the system, for a parameter that is wrong.
+- Fixed crash when `bytesAvailable` or `bytesPending` is read on a `Socket` that is not connected, and `listen()` on `ServerSocket` throwing an error of the system.
+- Fixed `ioError` of a `Socket` whose connection is refused coming only after the `timeout` of 20 seconds.
+- Fixed `socketData` of a `Socket` coming after `close` when the last data and the end of the connection arrive together, so that the data could not be read.
+- Fixed `Socket` never dispatching `close` on C++ target when the connection is broken off instead of closed.
+- Fixed exception in `ServerSocket` when who connects breaks off at once, and from `remoteAddress` and `remotePort` on such a `Socket`.
+- Fixed `send()` on `DatagramSocket` throwing an `IOError` when `offset` is past the end and `length` is omitted.
+- Fixed `new Socket()` not connecting to port 65535.
+- Fixed `data` of `DatagramSocketDataEvent` being emptied after the event, and datagrams of more than 4096 bytes being lost.
+- Fixed exception in `load()` on `Sound` when the request is `null`.
+- Fixed `muted` on `Accelerometer` being `false` where there is no accelerometer, and the `ArgumentError` of `setRequestedUpdateInterval()` having no message.
+- Fixed `localAddress` and `localPort` of a `DatagramSocket` that connects or sends without `bind()`, and of one or a `ServerSocket` that is closed.
+- Fixed `screenX`, `screenY`, `sizeX`, `sizeY`, `pressure`, and `timestamp` of mouse and touch events being `0` when they are not given. They are `NaN`, like Flash.
+- Fixed `toString()` on `PermissionEvent`, `SoftKeyboardEvent`, `NativeWindowDisplayStateEvent`, and `StageOrientationEvent` writing a number for a word, and on `PermissionError` leaving out the quotes.
+- Fixed `clone()` on events replacing a text that is `null` with an empty one.
+- Fixed `pan`, `leftToLeft`, `leftToRight`, `rightToLeft`, and `rightToRight` on `SoundTransform` not following each other.
+- Fixed `parseXML()` on `XMLDocument` leaving out what follows an end tag in the wrong place.
+- Fixed `localName`, `prefix`, `attributes`, `childNodes`, and the siblings of an `XMLNode` that a program changes.
+- Fixed `URLVariables` not reading or writing several values of one name, and throwing an error for damaged escapes on HTML5 target.
+- Fixed `URLLoader` not sending `data` that is a `String` or a number with `GET`, not escaping spaces and characters above ASCII in an address, and not setting a `Content-Type` for some data.
+- Fixed `readBytes()`, `writeBytes()`, `writeUTF()`, and `writeUTFBytes()` on `ByteArray` throwing errors of Haxe or of the target instead of `RangeError`, `MemoryError`, and `TypeError`.
+- Fixed the byte order mark at the start of a text not being left out by `readUTF()`, `readUTFBytes()`, and `toString()` on `ByteArray`, and by `URLLoader`.
+- Fixed `Timer` not running any more when its last `TIMER` event is dispatched, so that a listener could not raise `repeatCount`.
+- Fixed `willTrigger()` of a `DisplayObject` not asking its parents.
+- Fixed `isAccessible()` on `Keyboard` returning `false`.
+- Fixed `dispatchEvent()` keeping what listeners stopped or prevented when an event is dispatched a second time.
+- Fixed `isXMLName()` on `Lib` not knowing letters beyond ASCII and names that start with `xml`.
+- Fixed `encodeURIComponent()` on `Lib` encoding `!`, `'`, `(`, `)`, `*`, and `~` on native targets.
+- Fixed `getDefinitionByName()` on `Lib`, and `getDefinition()` and `hasDefinition()` on `ApplicationDomain`, not finding a class by its name in ActionScript, such as `flash.display::Sprite`.
+- Fixed `Dictionary` with functions or `Bool` values as keys, and with a key that is `NaN`.
+- Fixed `appendChild()`, `prependChild()`, `insertChildAfter()`, and `insertChildBefore()` on `XML` leaving a node in the parent it had. Like Flash, they move it.
+- Fixed ActionScript code such as `x.b = y.@k` on `XML` replacing the element with the text instead of setting its text.
+- Fixed a `QName` whose name starts with `@` not finding attributes in `XML`.
+- Fixed the constructor of `SampleDataEvent` not taking the position and the data.
+- Fixed `data`, `srcAddress`, `srcPort`, `dstAddress`, and `dstPort` on `DatagramSocketDataEvent` being read only.
+- Fixed `FileListEvent` not being possible to make without `files`.
+- Fixed `load()` on `URLLoader`, `upload()` and `download()` on `FileReference`, and `sendToURL()` and `navigateToURL()` on `Lib` throwing an error of the target for a request that is `null`. They throw a `TypeError`, like Flash.
+- Fixed `upload()` on `FileReference` changing the request it is given, leaving out its headers, and sending a list in `URLVariables`, or variables given as a text, in another way than Flash.
+- Fixed `ioError` of `Socket` and `SecureSocket`: a host that is not found is said after `connect()`, so that the constructor can say it too, and the event has the text and the `errorID` that Flash gives (`2031`). On HTML5 it is an `IOErrorEvent` now, not an `Event`.
+- Fixed `SecureSocket` waiting for its `timeout` when a connection is refused.
 - Changed `ByteArray` methods that read past the end to leave `position` where Flash does, and `EOFError` to have an `errorID` of `2030`.
 - Changed `uncompress()` on `ByteArray` to throw `IOError` when the data is not valid, as documented.
 - Fixed `FileStream` taking an error while a file is read for the end of the file. `openAsync()` dispatches `IOErrorEvent.IO_ERROR`, and `copyTo()` and `moveTo()` on `File` throw an `IOError`.
@@ -287,6 +335,8 @@ Changelog
 - Changed `getDefinition()` and `hasDefinition()` on `ApplicationDomain` to find no classes in a domain that the program creates, like Flash. Use `ApplicationDomain.currentDomain` instead.
 - Changed `renderMode` on `NativeWindowInitOptions` to default to `AUTO` instead of `null`, like AIR.
 - Changed `MouseEvent`, `KeyboardEvent`, and `TouchEvent` constructors in the Flash externs to omit parameters that are available in AIR only.
+- Changed `AudioOutputChangeEvent`, `MediaEvent`, `ShaderEvent`, `CameraRoll`, `CameraRollBrowseOptions`, `CameraUI`, `MediaPromise`, `InterfaceAddress`, `NetworkInfo`, `NetworkInterface`, and `Geolocation` to no longer be final, like Flash.
+- Changed the error that `new Timer()` throws for a negative `delay` to a `RangeError`, like Flash.
 - Fixed `StyleSheet` to read CSS like Flash: comments, selectors with commas, at-rules, and the first value when a property has several. `styleNames` keeps the order of the styles, `getStyle()` returns a copy that can be changed without changing the style, `transform()` returns the same formats, and a subclass that overrides `transform()` changes the text of a `TextField`.
 - Fixed `htmlText` on `TextField` to read HTML like Flash: tags that are not closed or not closed in order, attributes, entities, line breaks, lists, tabs, margins, comments, and `condenseWhite`. The bullet of a list item is no longer a character of `text`.
 - Fixed `htmlText` on `TextField` to return HTML for the formats that the text has now, like Flash, instead of the text that it was last set to, which it still returns when there is a `styleSheet`.

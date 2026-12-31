@@ -87,6 +87,8 @@ class TextEvent extends Event
 	public override function clone():TextEvent
 	{
 		var event = new TextEvent(type, bubbles, cancelable, text);
+		// Given to the constructor, null would become the default
+		event.text = text;
 		event.target = target;
 		event.currentTarget = currentTarget;
 		event.eventPhase = eventPhase;

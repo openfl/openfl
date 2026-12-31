@@ -78,7 +78,11 @@ class DatagramSocketDataEvent extends Event
 	**/
 	public override function clone():Event
 	{
-		return new DatagramSocketDataEvent(type, bubbles, cancelable, srcAddress, srcPort, dstAddress, dstPort, data);
+		var event = new DatagramSocketDataEvent(type, bubbles, cancelable, srcAddress, srcPort, dstAddress, dstPort, data);
+		// null is not given to the constructor, which has a default for it
+		event.srcAddress = srcAddress;
+		event.dstAddress = dstAddress;
+		return event;
 	}
 
 	/**
