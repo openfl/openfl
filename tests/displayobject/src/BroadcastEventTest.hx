@@ -56,7 +56,7 @@ class BroadcastEventTest extends Test
 	{
 		for (letter in names.split("")) add(letter);
 		parts.get(name).action = action;
-		frames(function()
+		frames(async, function()
 		{
 			Assert.equals(expected, log, null, pos);
 			async.done();
@@ -70,9 +70,10 @@ class BroadcastEventTest extends Test
 		part.start();
 	}
 
-	private function frames(done:Void->Void):Void
+	private function frames(async:Async, done:Void->Void):Void
 	{
 		#if flash
+		async.setTimeout(DisplayObject3DTest.FRAMES_LIMIT);
 		var count = 0;
 		var onExitFrame:Event->Void = null;
 		onExitFrame = function(_)
@@ -87,7 +88,7 @@ class BroadcastEventTest extends Test
 			}
 
 			Lib.current.removeEventListener(Event.EXIT_FRAME, onExitFrame);
-			done();
+			if (!async.timedOut) done();
 		}
 		Lib.current.addEventListener(Event.EXIT_FRAME, onExitFrame);
 		#elseif lime
@@ -179,7 +180,7 @@ class BroadcastEventTest extends Test
 			};
 		}
 
-		frames(function()
+		frames(async, function()
 		{
 			Assert.equals("a true true 2 false, b true true 2 false", seen.join(", "));
 			async.done();
@@ -194,7 +195,7 @@ class BroadcastEventTest extends Test
 		add("a");
 		stage.addEventListener(Event.ENTER_FRAME, onEnterFrame);
 
-		frames(function()
+		frames(async, function()
 		{
 			stage.removeEventListener(Event.ENTER_FRAME, onEnterFrame);
 			Assert.equals("true true", seen[0]);

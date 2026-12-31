@@ -8,7 +8,7 @@ import lime.system.Locale;
 import lime.system.System;
 #end
 #if linux
-import sys.io.Process;
+import sys.io.File;
 #end
 
 /**
@@ -784,11 +784,10 @@ import sys.io.Process;
 			var kernelVersion = "";
 			try
 			{
-				var process = new Process("uname", ["-r"]);
-				kernelVersion = StringTools.trim(process.stdout.readAll().toString());
-				// wait for uname to exit, or it remains as a zombie process
-				process.exitCode();
-				process.close();
+				// what uname -r writes
+				var file = File.read("/proc/sys/kernel/osrelease");
+				kernelVersion = StringTools.trim(file.readLine());
+				file.close();
 			}
 			catch (e:Dynamic) {}
 			__os = (kernelVersion != "") ? "Linux " + kernelVersion : "Linux";

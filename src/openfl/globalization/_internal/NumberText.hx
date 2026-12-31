@@ -102,7 +102,8 @@ import openfl.globalization.LastOperationStatus;
 
 	public function setFractionalDigits(value:Int):Void
 	{
-		if (__check(value >= 0)) fractionalDigits = value;
+		// AIR keeps 16 bits of it, so that a large number can become one below 0, or a small one
+		if (__check(value >= 0)) fractionalDigits = (value & 0x7FFF) - (value & 0x8000);
 	}
 
 	public function setGroupingPattern(value:String):Void
@@ -164,7 +165,8 @@ import openfl.globalization.LastOperationStatus;
 		if (!Math.isFinite(value)) return (value < 0 ? "-" : "") + CodePoints.toString(0x221E);
 
 		var digits = __getDigits(value);
-		if (fractionalDigits > FRACTION_DIGITS
+		if (fractionalDigits < 0
+			|| fractionalDigits > FRACTION_DIGITS
 			|| (useGrouping && TOO_MANY_SIZES.match(groupingPattern))
 			|| DIGIT.match(decimalSeparator + groupingSeparator + currency))
 		{

@@ -210,16 +210,44 @@ class StreamPlayerTest extends Test
 		Assert.equals(2, infos[infos.length - 1].details);
 		Assert.equals(2000, source.at);
 
-		// Until the video has moved, its pictures are old ones
 		source.hasFrame = true;
 		player.__update();
 		Assert.equals("", news());
 		source.onSeek.dispatch();
 		player.__update();
+		#if (js && html5)
+		// Until the video has moved, a browser has old pictures
 		Assert.equals("Seek.Notify", news());
 		source.hasFrame = true;
 		player.__update();
 		Assert.equals("Buffer.Full Buffer.Flush Seek.Complete", news());
+		#else
+		// Elsewhere Lime has moved before it says so, and that was the new one
+		Assert.equals("Seek.Notify Buffer.Full Buffer.Flush Seek.Complete", news());
+
+		// The one before the next seek is not
+		source.hasFrame = true;
+		player.__update();
+		player.seek(1);
+		source.onSeek.dispatch();
+		player.__update();
+		Assert.equals("SeekStart.Notify Seek.Notify", news());
+		source.hasFrame = true;
+		player.__update();
+		Assert.equals("Buffer.Full Buffer.Flush Seek.Complete", news());
+
+		// Nor is the one between two seeks
+		player.seek(1.5);
+		source.hasFrame = true;
+		player.__update();
+		player.seek(2);
+		source.onSeek.dispatch();
+		player.__update();
+		Assert.equals("SeekStart.Notify SeekStart.Notify Seek.Notify", news());
+		source.hasFrame = true;
+		player.__update();
+		Assert.equals("Buffer.Full Buffer.Flush Seek.Complete", news());
+		#end
 		source.hasFrame = true;
 		player.__update();
 		Assert.equals("", news());

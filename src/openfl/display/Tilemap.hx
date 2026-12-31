@@ -233,7 +233,10 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 	**/
 	public function getTiles():TileContainer
 	{
-		return __group.clone();
+		var tiles = __group.clone();
+		// That is the one of this Tilemap, and the tiles may be for another
+		tiles.tileset = null;
+		return tiles;
 	}
 
 	/**
@@ -317,13 +320,12 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 	**/
 	public function setTiles(group:TileContainer):Void
 	{
-		for (tile in __group.__tiles)
-		{
-			removeTile(tile);
-		}
+		removeTiles();
 
 		for (tile in group.__tiles)
 		{
+			// The container keeps its list. Without a parent, addTile() doesn't look for the tile in this one, which is new.
+			if (tile.parent != __group) tile.parent = null;
 			addTile(tile);
 		}
 	}
@@ -445,7 +447,13 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 	#if !flash
 	@:noCompletion private override function set_height(value:Float):Float
 	{
-		__height = Std.int(value);
+		var size = Std.int(value);
+		if (size != __height)
+		{
+			__height = size;
+			__setRenderDirty();
+		}
+
 		return __height * Math.abs(scaleY);
 	}
 	#else
@@ -499,7 +507,13 @@ class Tilemap extends #if !flash DisplayObject #else Bitmap implements IDisplayO
 	#if !flash
 	@:noCompletion private override function set_width(value:Float):Float
 	{
-		__width = Std.int(value);
+		var size = Std.int(value);
+		if (size != __width)
+		{
+			__width = size;
+			__setRenderDirty();
+		}
+
 		return __width * Math.abs(__scaleX);
 	}
 	#else

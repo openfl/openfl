@@ -14,6 +14,9 @@ class Tests
 		runner.addCase(new CapabilitiesTest());
 		runner.addCase(new IMETest());
 		runner.addCase(new SystemTest());
+		#if (!flash && sys)
+		runner.addCase(new SystemToolTest());
+		#end
 		Report.create(runner);
 		runner.run();
 	}

@@ -1,6 +1,7 @@
 package openfl.display;
 
 import openfl.geom.Rectangle;
+import openfl.utils._internal.Log;
 
 /**
 	The TileContainer type is a special kind of Tile that can hold
@@ -52,13 +53,10 @@ class TileContainer extends Tile implements ITileContainer
 	**/
 	public function addTile(tile:Tile):Tile
 	{
-		if (tile == null) return null;
+		if (tile == null || __isInside(tile)) return tile;
 
-		if (tile.parent == this)
-		{
-			__tiles.remove(tile);
-			__length--;
-		}
+		// It may still be in this list with another container as its parent. That one keeps the tile in its own list.
+		if (tile.parent != null && __tiles.remove(tile)) __length--;
 
 		__tiles[numTiles] = tile;
 		tile.parent = this;
@@ -88,13 +86,10 @@ class TileContainer extends Tile implements ITileContainer
 	**/
 	public function addTileAt(tile:Tile, index:Int):Tile
 	{
-		if (tile == null) return null;
+		if (tile == null || __isInside(tile)) return tile;
 
-		if (tile.parent == this)
-		{
-			__tiles.remove(tile);
-			__length--;
-		}
+		// It may still be in this list with another container as its parent. That one keeps the tile in its own list.
+		if (tile.parent != null && __tiles.remove(tile)) __length--;
 
 		__tiles.insert(index, tile);
 		tile.parent = this;
@@ -126,6 +121,8 @@ class TileContainer extends Tile implements ITileContainer
 	public override function clone():TileContainer
 	{
 		var group = new TileContainer();
+		__copyTo(group);
+
 		for (tile in __tiles)
 		{
 			group.addTile(tile.clone());
@@ -164,6 +161,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(targetCoordinateSpace);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);
@@ -217,10 +215,10 @@ class TileContainer extends Tile implements ITileContainer
 	**/
 	public function removeTile(tile:Tile):Tile
 	{
-		if (tile != null && tile.parent == this)
+		if (tile != null && __tiles.remove(tile))
 		{
-			tile.parent = null;
-			__tiles.remove(tile);
+			// The parent is the container that the tile was added to last
+			if (tile.parent == this) tile.parent = null;
 			__length--;
 			__setRenderDirty();
 		}
@@ -260,7 +258,7 @@ class TileContainer extends Tile implements ITileContainer
 		var removed = __tiles.splice(beginIndex, endIndex - beginIndex + 1);
 		for (tile in removed)
 		{
-			tile.parent = null;
+			if (tile.parent == this) tile.parent = null;
 		}
 		__length = __tiles.length;
 
@@ -362,12 +360,33 @@ class TileContainer extends Tile implements ITileContainer
 	**/
 	public function swapTilesAt(index1:Int, index2:Int):Void
 	{
+		if (index1 < 0 || index2 < 0 || index1 >= __length || index2 >= __length) return;
+
 		var swap = __tiles[index1];
 		__tiles[index1] = __tiles[index2];
 		__tiles[index2] = swap;
 		swap = null;
 
 		__setRenderDirty();
+	}
+
+	// A container inside of itself would have no end when it is drawn
+	@:noCompletion private function __isInside(tile:Tile):Bool
+	{
+		var ancestor:Tile = this;
+
+		while (ancestor != null)
+		{
+			if (ancestor == tile)
+			{
+				Log.warn("A TileContainer cannot be added to itself, or to a container that is inside of it");
+				return true;
+			}
+
+			ancestor = ancestor.parent;
+		}
+
+		return false;
 	}
 
 	// Event Handlers
@@ -385,6 +404,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(this);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);
@@ -412,6 +432,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(this);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);
@@ -441,6 +462,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(this);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);
@@ -468,6 +490,7 @@ class TileContainer extends Tile implements ITileContainer
 		{
 			// TODO: Generate less Rectangle objects? Could be done with __getBounds but need a initial rectangle and the stack of transformations
 			rect = tile.getBounds(this);
+			if (rect.width == 0 && rect.height == 0) continue;
 
 			#if flash
 			result = result.union(rect);

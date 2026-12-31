@@ -285,6 +285,20 @@ class SQLStatementTest extends SQLTest
 	}
 	#end
 
+	public function test_text_while_executing():Void
+	{
+		var statement = __create("select 1 as a union all select 2");
+		statement.execute(1);
+		Assert.isTrue(statement.executing);
+		// the text that it has is no change
+		statement.text = "select 1 as a union all select 2";
+		Assert.equals("IllegalOperationError Error #3106: Property cannot be changed while SQLStatement.executing is true.",
+			__getError(function() statement.text = "select 1"));
+		statement.cancel();
+		statement.text = "select 1";
+		Assert.equals("select 1", statement.text);
+	}
+
 	public function test_close_ends_statement():Void
 	{
 		var statement = __create("select 1 as a union all select 2");
@@ -414,6 +428,8 @@ class SQLStatementTest extends SQLTest
 			["select cast", "SQLError 3115 2003 near 'cast': syntax error [cast]"],
 			["select cast(1 as text", "SQLError 3115 2003 near 'text': syntax error [text]"],
 			["select cast(1)", "SQLError 3115 2003 near ')': syntax error [)]"],
+			// Newer versions of SQLite take it
+			["select cast(1 as)", #if flash "SQLError 3115 2003 near ')': syntax error [)]" #else "[{cast(1 as): 1}] 0 0" #end],
 			["select 1)", "SQLError 3115 2003 near ')': syntax error [)]"],
 			["select x'41''42' as a", "SQLError 3115 2003 near 'as': syntax error [as]"],
 			["select X'0403' as a", "[{a: 3}] 0 0"],
@@ -572,6 +588,115 @@ class SQLStatementTest extends SQLTest
 			["select hex(cast(cast(x'0102' as blob) as bytearray)) as h", "[{h: '0C050102'}] 0 0"],
 			["select hex(cast(cast(x'0102' as bytearray) as bytearray)) as h", "[{h: '0C090C050102'}] 0 0"]
 		]);
+	}
+
+	/**
+		All the rows have the types of the first `SELECT`, unless they are sorted
+		or compared.
+	**/
+	public function test_types_of_union():Void
+	{
+		__checkAll([
+			["create table t(d date, b boolean, x xml, s string)", "null 0 0"],
+			["insert into t values('2020-01-02', 1, '<a/>', '007')", "null 1 1"],
+			[
+				"select d, b, x, s from t union all select d, b, x, s from t",
+				"[{b: true, d: Date(2020-01-02 00:00:00), s: '007', x: XML(<a/>)}, {b: true, d: Date(2020-01-02 00:00:00), s: '007', x: XML(<a/>)}] 0 0"
+			],
+			["select b from t union all select 5 union all select 0", "[{b: true}, {b: true}, {b: false}] 0 0"],
+			["select b from t union all select b from t limit 1", "[{b: true}] 0 0"],
+			["select b from (select b from t union all select b from t)", "[{b: true}, {b: true}] 0 0"],
+			["select 5 as b union all select b from t", "[{b: 5}, {b: 1}] 0 0"],
+			["select b from t union select 5", "[{b: 1}, {b: 5}] 0 0"],
+			["select b from t union all select 5 order by 1", "[{b: 1}, {b: 5}] 0 0"],
+			["select b from t intersect select 1", "[{b: 1}] 0 0"],
+			["select b from t except select 5", "[{b: 1}] 0 0"],
+			["select b from t union all select 5 union select 0", "[{b: 0}, {b: 1}, {b: 5}] 0 0"],
+			["select b from t order by b", "[{b: true}] 0 0"]
+		]);
+	}
+
+	/**
+		What a row gets for a column that it is given no value for is stored as
+		a value would be, so that it is found again.
+	**/
+	public function test_defaults():Void
+	{
+		var date = "Date(2020-01-02 00:00:00)";
+		__checkAll([
+			["create table t(id integer primary key, d date default '2020-01-02', b boolean default 'x', n integer default 5)", "null 0 0"],
+			["insert into t(id) values(1)", "null 1 1"],
+			["insert into t default values", "null 1 2"],
+			["insert into t(id) select 3", "null 1 3"],
+			["insert into t(b) values(0)", "null 1 4"],
+			["insert into t(id, d) values(5, null)", "null 1 5"],
+			[
+				"select d, typeof(d) as t from t",
+				"[{d: " + [for (i in 0...4) date + ", t: 'real'"].join("}, {d: ") + "}, {d: null, t: 'null'}] 0 0"
+			],
+			["select b, typeof(b) as t, n from t where id > 2", "[{b: true, n: 5, t: 'integer'}, {b: false, n: 5, t: 'integer'}, {b: true, n: 5, t: 'integer'}] 0 0"],
+			["select id from t where d = ?", "[{id: 1}, {id: 2}, {id: 3}, {id: 4}] 0 0", [new Date(2020, 0, 2, 0, 0, 0)]],
+			["select id from t where b = ?", "[{id: 1}, {id: 2}, {id: 3}, {id: 5}] 0 0", [true]],
+			["create table u(a, d date default current_timestamp, e date default (date('2020-01-02')), f boolean default current_date)", "null 0 0"],
+			["insert into u(a) values(1)", "null 1 1"],
+			["select typeof(d) as d, e, typeof(f) as f from u", "[{d: 'real', e: " + date + ", f: 'integer'}] 0 0"],
+			["select abs(julianday('now') - d) < 1 as c from u", "[{c: 1}] 0 0"],
+			["create table w(a, d date default 5, e date default null, b boolean default 0, c boolean default 1.5, x xml default '<a/>', s string default 5)", "null 0 0"],
+			["insert into w(a) values('v')", "null 1 1"],
+			[
+				"select typeof(d) as d, e, b, c, x, s from w",
+				"[{b: false, c: true, d: 'integer', e: null, s: '5', x: XML(<a/>)}] 0 0"
+			]
+		]);
+	}
+
+	/**
+		The rows that a table has get the default of a new column at once.
+	**/
+	public function test_defaults_of_added_columns():Void
+	{
+		__checkAll([
+			["create table t(a)", "null 0 0"],
+			["insert into t values(1)", "null 1 1"],
+			["alter table t add d date default '2020-01-02 03:04:05'", "null 0 0"],
+			["alter table t add column b boolean default 'x' not null", "null 0 0"],
+			["insert into t(a) values(2)", "null 1 2"],
+			[
+				"select d, b, typeof(d) as t, typeof(b) as u from t",
+				"[{b: true, d: Date(2020-01-02 03:04:05), t: 'real', u: 'integer'}, {b: true, d: Date(2020-01-02 03:04:05), t: 'real', u: 'integer'}] 0 0"
+			],
+			["alter table t add e date default current_date", "SQLError 3115 2049 Cannot add a column with non-constant default []"],
+			["alter table t add e default (1 + 1)", "SQLError 3115 2049 Cannot add a column with non-constant default []"],
+			["select count(*) as n from t", "[{n: 2}] 0 0"],
+			// types with a length
+			["create table t2(a)", "null 0 0"],
+			["insert into t2 values(1)", "null 1 1"],
+			["alter table t2 add d DATE(10) default '2020-01-02'", "null 0 0"],
+			["alter table t2 add b BOOLEAN(1) default 'x'", "null 0 0"],
+			["select d, b, typeof(d) as t, typeof(b) as u from t2", "[{b: true, d: Date(2020-01-02 00:00:00), t: 'real', u: 'integer'}] 0 0"]
+		]);
+	}
+
+	/**
+		Two names that differ in upper and lower case only are two properties.
+	**/
+	public function test_names_that_differ_in_case():Void
+	{
+		__checkAll([
+			["create table t(id integer primary key, a)", "null 0 0"],
+			["insert into t values(1, 'x')", "null 1 1"],
+			["select 1 as a, 2 as A", "[{A: 2, a: 1}] 0 0"],
+			["select id, a as Id from t", "[{Id: 'x', id: 1}] 0 0"],
+			["select a, a as A, id as a from t", "[{A: 'x', a: 1}] 0 0"]
+		]);
+	}
+
+	public function test_endian_of_bytes():Void
+	{
+		var result = __query(connection, "select cast(x'00000001' as bytearray) as y");
+		var bytes:ByteArray = cast result.data[0].y;
+		Assert.equals("bigEndian", Std.string(bytes.endian));
+		Assert.equals(1, bytes.readInt());
 	}
 
 	public function test_schema_changes():Void
@@ -1080,6 +1205,17 @@ class SQLStatementTest extends SQLTest
 			__check(fresh, entry[1], null, entry[2]);
 			fresh.close();
 		}
+	}
+
+	public function test_constraints_of_unknown_columns():Void
+	{
+		__checkAll([
+			["create table s(a, primary key(b))", "SQLError 3115 2409 table 's' has no column named 'b' [s, b]"],
+			["create table s(a, constraint c unique(a, nosuch))", "SQLError 3115 2409 table 's' has no column named 'nosuch' [s, nosuch]"],
+			["create temp table if not exists \"s t\"(a, unique(b))", "SQLError 3115 2409 table 's t' has no column named 'b' [s t, b]"],
+			["create table s as select b", "SQLError 3115 2036 no such column: 'b' [b]"],
+			["create table s(a, primary key(a), unique(a))", "null 0 0"]
+		]);
 	}
 
 	public function test_first_statement_of_text():Void

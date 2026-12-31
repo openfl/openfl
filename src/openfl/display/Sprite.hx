@@ -1,6 +1,8 @@
 package openfl.display;
 
 #if !flash
+import openfl.Lib;
+import openfl.errors.TypeError;
 import openfl.geom.Rectangle;
 import openfl.media.SoundTransform;
 import openfl.ui.MouseCursor;
@@ -262,9 +264,12 @@ class Sprite extends DisplayObjectContainer
 	**/
 	public function stopDrag():Void
 	{
+		// Any object ends the drag, also one that is not on the stage
+		var stage = this.stage != null ? this.stage : (Lib.current != null ? Lib.current.stage : null);
+
 		if (stage != null)
 		{
-			stage.__stopDrag(this);
+			stage.__stopDrag();
 		}
 	}
 
@@ -272,9 +277,9 @@ class Sprite extends DisplayObjectContainer
 	{
 		if (this.stage != stage && this.stage != null)
 		{
-			if (this.stage.__dragObject == this)
+			if (this.stage.__drag != null && this.stage.__drag.object == this)
 			{
-				stopDrag();
+				this.stage.__drag = null;
 			}
 
 			this.stage.__stopAllTouchDrags(this);
@@ -387,6 +392,11 @@ class Sprite extends DisplayObjectContainer
 
 	@:noCompletion private function set_soundTransform(value:SoundTransform):SoundTransform
 	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter soundTransform must be non-null.", 2007);
+		}
+
 		__soundTransform = value.clone();
 		return value;
 	}

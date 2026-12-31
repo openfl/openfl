@@ -102,7 +102,8 @@ abstract ShaderData(Dynamic) from Dynamic to Dynamic
 	**/
 	public function new(byteArray:ByteArray)
 	{
-		this = {};
+		// Only a library that reads byte code knows what is in it
+		this = byteArray != null && @:privateAccess Shader.__byteCodeLoader != null ? new Shader(byteArray).data : {};
 	}
 }
 #else

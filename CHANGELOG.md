@@ -7,7 +7,7 @@ Changelog
 - Added real 3D transforms to `DisplayObject` with the `z`, `scaleZ`, `rotationX`, `rotationY`, and `rotationZ` properties, and the `local3DToGlobal()` and `globalToLocal3D()` methods. All renderers draw with perspective. A subclass that already declares a member with one of these names must rename it.
 - Added `matrix3D` with perspective, `perspectiveProjection`, and `getRelativeMatrix3D()` to `Transform`.
 - Added `openfl.net.LocalConnection`. Calling another application requires Lime 8.4, and works on desktop and HTML5 targets.
-- Added `openfl.data` package with `SQLConnection`, `SQLStatement`, and related classes for local SQLite databases on C++ and Neko targets.
+- Added `openfl.data` package with `SQLConnection`, `SQLStatement`, and related classes for local SQLite databases on C++ and Neko targets. Databases that AIR has written can be used, unless they are encrypted.
 - Added `openfl.data.EncryptedLocalStore`. Requires Lime 8.4.
 - Added `openfl.net.WebSocket` and `openfl.net.ServerWebSocket`. Requires Lime 8.4.
 - Added `openfl.media.StageWebView` and `LocationChangeEvent`. Requires Lime 8.4.
@@ -73,13 +73,15 @@ Changelog
 - Added `IME`, `IMEConversionMode`, `IMEEvent`, `System.ime`, and the `openfl.text.ime` package, so that a component may show what the user composes with an input method editor in its own text. On native targets, `Capabilities.hasIME` is now `true`. HTML5 does not support them, because the browser shows the composition itself.
 - Added `TextSnapshot`, and the `textSnapshot` property of `DisplayObjectContainer`, to search the text of `StaticText` children.
 - Added `alwaysShowSelection` and `selectedText` to `TextField`.
+- Added `TextRenderer`, `CSMSettings`, `TextDisplayMode`, and `TextColorType` for source compatibility with Flash. They do not change how text is drawn.
+- Added `hasGlyphs()` to `Font`. On HTML5 it is `true` for every font that has a name, because the browser does not tell.
 - Added `getTextRuns()`, `getRawText()`, `getXMLText()`, `insertXMLText()`, and `useRichTextClipboard` to `TextField`, with `TextRun`.
 - Added `isFontCompatible()`, `getImageReference()`, and `textInteractionMode` to `TextField`, with `TextInteractionMode` and `Event.TEXT_INTERACTION_MODE_CHANGE`. The mode is always `NORMAL`, and there are no images to return yet.
 - Added `display` to `TextFormat`, with `TextFormatDisplay`.
 - Added `openfl.text.engine` package with `TextBlock`, `TextLine`, `TextElement`, `ElementFormat`, `FontDescription`, and related classes, to make single lines of text like the Flash Text Engine, including bidirectional text, justification, and tab stops.
 - Added `cpuAddressSize` and `languages` to `Capabilities`, and `freeMemory` and `privateMemory` to `System`.
 - Added `colorDepth` to `ScreenMode`, and the `mode` and `modes` properties of `Screen` when targeting AIR.
-- Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, and to let `load()` on `URLLoader` end a load that is still in progress.
+- Added `openfl_flash_strict` define to start with the same `align` and `scaleMode` values on `Stage` as Flash, to let `load()` on `URLLoader` end a load that is still in progress, and to set the `width` and `height` of a `DisplayObject` like Flash: both scales of a turned or skewed object change, mirrored objects are no longer mirrored afterwards, and negative values are ignored.
 - Added `openfl_vector_range_errors` define to throw a `RangeError` when an index is out of range on `Vector`, or when the length of a fixed `Vector` changes, like Flash does.
 - Added `@:glFragmentSourceFile` and `@:glVertexSourceFile` metadata to `Shader` to read the source code from a file when compiling.
 - Added `openfl_max_sound_channels` define to set how many sounds can play at once. The default is still 32, as in Flash.
@@ -120,6 +122,10 @@ Changelog
 - Fixed `start()` on `NativeProcess` leaving the application in `workingDirectory` when the process could not be started, and throwing a `String`. It throws an `ArgumentError` or an `Error` now, like AIR.
 - Fixed writes to `standardInput` of `NativeProcess` throwing an error when the process has ended just before. They dispatch `IOErrorEvent.STANDARD_INPUT_IO_ERROR` now. `writeBytes()` throws a `RangeError` for more bytes than there are.
 - Fixed arguments of .bat and .cmd files in `NativeProcess` being able to run other programs on Windows. `start()` throws error 3219 when one of them contains `"`, `%`, `&`, `|`, `<`, `>`, `^`, or the end of a line.
+- Fixed exception from `endian` and `bytesAvailable` on the streams of a `NativeProcess` that is not running, and data that has not been read being lost after `NativeProcessExitEvent.EXIT`.
+- Fixed `exitCode` on `NativeProcessExitEvent` for a program that `exit()` ended. It is `NaN`, as documented. One that had ended by itself before keeps its own.
+- Fixed `NativeProcess` to run the commands of `cmd.exe` on Windows, such as `type` or `dir /b` after `/c`, which `cmd.exe` did not find.
+- Fixed `arguments` on `NativeProcessStartupInfo` being `null` instead of an empty `Vector`.
 - Fixed `decompose()`, `interpolate()`, `interpolateTo()`, and `pointAt()` on `Matrix3D` to return the same results as Flash.
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.
@@ -147,6 +153,7 @@ Changelog
 - Fixed place and size of a `DisplayObject` with `cacheAsBitmapMatrix` when it or its parents are scaled or rotated.
 - Fixed `BitmapData.fromBytes()` and `BitmapData.loadFromBytes()` crashing with Lime versions before 8.2.3 when the `ByteArray` is empty.
 - Fixed `drawTriangles()`, `drawQuads()`, and `beginShaderFill()` on `Graphics` being rendered in software, without perspective or shader, after `draw()` on `BitmapData` until the graphics change.
+- Fixed shapes drawn with `drawTriangles()` never being hit by `hitTestPoint()` or the mouse, and paths drawn with `GraphicsPathWinding.NON_ZERO` not being hit where they overlap themselves.
 - Fixed `beginShaderFill()` on `Graphics` throwing an error on HashLink when the shader is not a `GraphicsShader`.
 - Fixed `size`, `creationDate`, and `modificationDate` on `File` keeping old values when the file was changed by another `File` object or another program, like after `moveTo()`.
 - Fixed `resolvePath()` on `File` appending a path that is absolute already: `app:/`, `app-storage:/`, and `file:/` URLs, and on Windows paths with a drive letter and network paths.
@@ -174,9 +181,14 @@ Changelog
 - Fixed `Shader` detecting uniforms and attributes in GLSL comments.
 - Fixed `#version` and `#extension` in the GLSL sources of `Shader` and `Program3D`. The precision that OpenFL adds is placed after them.
 - Fixed `TextFormat` losing the font name when merged with a format with an empty font name.
+- Fixed `fontType` on `Font`, which is `EMBEDDED` for a registered font, like in Flash.
+- Fixed `enumerateFonts()` on `Font` listing a font twice, and listing fonts of the system that were used already when only embedded fonts are asked for. It returns a new array, so that changing it does not change the registered fonts.
+- Fixed `registerFont()` on `Font` registering a class twice. It throws the errors that Flash does for `null`, and for a value that is not a font.
+- Fixed `StageText` to start with the same font and size as in AIR, 12 pixels in Times New Roman. Its `viewPort` is copied when it is set and read, wrong values throw the errors that AIR does, and using it after `dispose()` throws error `3694`. A listener of `focusOut` or `complete` may call `dispose()`.
 - Fixed `Capabilities.os` starting more than one process on Linux.
 - Fixed `readUTFBytes()` and `readUTF()` on `ByteArray` for characters that were encoded as surrogates, like Flash.
 - Fixed cached bitmaps, `Tilemap`, and `Video` not being drawn after the context of the window is lost.
+- Fixed `colorTransform` of `Tile` and `TileContainer` being ignored when rendered with Cairo or canvas, and by `draw()` on `BitmapData`.
 - Fixed wrong shader when `draw()` on `BitmapData` is called while the stage is being rendered in hardware.
 - Fixed `Shader` losing its parameters and inputs, or still drawing with the old source, when `glFragmentSource` or `glVertexSource` is changed after it was used. Those that the new source has too, with the same type, keep their values.
 - Fixed `draw()` on `BitmapData` with a `Matrix` that scales blurring children with `filters` or `cacheAsBitmap`.
@@ -189,6 +201,25 @@ Changelog
 - Fixed `SharedObject` instances not being saved on exit when another one has a value that cannot be saved.
 - Fixed anisotropic texture filters on HTML5 target when the browser supports the extension without a prefix.
 - Fixed `setRenderToTexture()` on `Context3D` being ignored when the texture is the same as before and only the depth buffer or the anti-aliasing is another.
+- Fixed `setScissorRectangle()` on `Context3D` being scaled like the back buffer inside a render texture, with `wantsBestResolution` on a screen with a high resolution.
+- Fixed `uploadFromByteArray()` on `Texture`, `RectangleTexture`, and `CubeTexture`, and `setProgramConstantsFromByteArray()` on `Context3D`, reading past the end of a `ByteArray` that is too short. They give a warning now, and take what is there.
+- Fixed `setProgramConstantsFromByteArray()` on `Context3D` setting too many registers when `numRegisters` is `-1`, writing past the last register, and setting none when no program is set yet.
+- Fixed exception from `setProgramConstantsFromByteArray()` on `Context3D` for a `ByteArray` with a length that is not a multiple of 4, and for many others on HTML5.
+- Fixed exception from `dispose()` on `Texture`, `RectangleTexture`, `CubeTexture`, `IndexBuffer3D`, `VertexBuffer3D`, and `Program3D` after `dispose()` on their `Context3D`.
+- Fixed a second `dispose()` on `IndexBuffer3D` or `VertexBuffer3D` deleting another buffer on native targets.
+- Fixed `upload()` on `Program3D` drawing with the old shaders when the program is already set on its `Context3D`.
+- Fixed `setSamplerStateAt()` on `Context3D` having no effect on a texture after the first change, when an AGAL program with `ignoresampler` was the first to use its sampler.
+- Fixed `width` and `height` on `Tilemap` not drawing it again.
+- Fixed `alpha` on `Tilemap` having no effect in Canvas and Cairo when `tileAlphaEnabled` is `false`.
+- Fixed crashes after `addTile()` on `TileContainer` with the container itself or one that it is in, which now gives a warning, and after `swapTilesAt()` with an index that has no tile.
+- Fixed `clone()` on `TileContainer` losing the position, scale, rotation, origin, alpha, blend mode, color transform, shader and tileset of the container.
+- Fixed `getBounds()`, `hitTestTile()`, `width` and `height` of `Tile` and `TileContainer` for tiles with an origin or a `rect` of their own, and for containers with an empty container inside.
+- Fixed `setStencilActions()` on `Context3D` for the front and the back of triangles, where only the last call before `drawTriangles()` had an effect.
+- Fixed exception from `upload()` on `Program3D` when an AGAL program reads the same constant as a vector and as a matrix or an array.
+- Fixed new values of constants not reaching AGAL programs that also read them through an array, like `vc[va0.x+4]` beside `vc6`.
+- Fixed AGAL programs that use `m34` with a matrix in constants, or `m44` with less than all four components of the destination, which drew nothing.
+- Fixed exception from `upload()` on `Program3D` when an AGAL program uses `clamp_u_repeat_v` or `repeat_u_clamp_v`.
+- Fixed the last mip levels of ATF textures that are not square, which made them black on HTML5 and mobile targets with `mipnearest` and `miplinear`.
 - Fixed OpenGL reporting an error on macOS each time something with a texture is drawn, and for textures after the first ones in a `Stage3D`.
 - Fixed `present()` on `Context3D` showing an empty picture when nothing was drawn since the last call.
 - Fixed `drawToBitmapData()` on `Context3D` giving colors that are too dark where the back buffer is not opaque, and mixing them with the old pixels of an opaque `BitmapData`.
@@ -201,10 +232,12 @@ Changelog
 - Fixed the bitmap of an object with filters staying on the page after everything in it is removed, when rendered with the DOM renderer.
 - Fixed `Graphics` triangles with a shader fill ignoring the `alpha` and the color transform of the object, when rendered in hardware.
 - Fixed `beginShaderFill()` on `Graphics` drawing nothing but triangles and quads.
+- Fixed `InterpolationMethod.LINEAR_RGB` being ignored in gradients. The colors are mixed as light, like in Flash.
 - Fixed blurs, glows, and shadows of objects drawn with `draw()` on `BitmapData` being uneven when rendered in hardware, and the edge of a shadow being repeated beside it.
 - Fixed `GlowFilter` and `DropShadowFilter` with a color and an `alpha` below `1.0` being too bright when rendered in hardware.
 - Fixed `DropShadowFilter` without a blur drawing the object again instead of its shadow, and `inner` having no effect when it is set after the constructor, when rendered in hardware.
 - Fixed `NaN` as the `rotation`, `scaleX`, `scaleY`, `width`, or `height` of `DisplayObject`, like Flash.
+- Fixed infinite `scaleX` and `scaleY` after setting the `width` or `height` of a `DisplayObject` that has none, like an empty `Sprite`. The scale is `0.0` now, like in Flash, so set it again after adding content.
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
 - Fixed `Event.SOUND_COMPLETE` never being dispatched on native targets for a sound that is played from its end, or whose `position` is set to it.
@@ -233,6 +266,7 @@ Changelog
 - Fixed `seek()` and `appendBytesAction()` on `NetStream` being undone when `onSeekPoint` calls them. Calls of `appendBytes()` from there are ignored, as in Flash.
 - Fixed `appendBytes()` on `NetStream` writing its files to `/tmp` on Linux, where other users can read them, and on Android, where there may be no such folder. Files of an application that crashed are deleted a day later.
 - Fixed `Video` not being moved by its own or a parent's `scrollRect` when rendered with canvas.
+- Fixed `filters` on an object with a `scrollRect` being made from all of the object, instead of what the `scrollRect` shows, when rendered in hardware.
 - Fixed `TextField` scrolling a hundred lines for one step of the mouse wheel on HTML5 target, where many browsers count the wheel in pixels.
 - Fixed the status, headers, and error data that `URLLoader` reports when `load()` is called again before the earlier load has finished.
 - Fixed `FileReferenceList` not loading or filtering files, and `upload()` on `FileReference` not sending the file, on HTML5 target.
@@ -241,6 +275,9 @@ Changelog
 - Fixed `download()` on `FileReference` to begin when the user has chosen where to save the file, instead of dispatching `Event.COMPLETE` before that, or after the user has canceled, and then a second time. On HTML5, it no longer dispatches `Event.CANCEL`.
 - Fixed `charCode` of the enter, minus, period, and slash keys of the number pad.
 - Fixed `Stage3D` ignoring `preserveDrawingBuffer` of the window when rendered with the DOM renderer.
+- Fixed `setTiles()` on `Tilemap` leaving every second one of the old tiles in place.
+- Fixed `removeTile()`, `removeTileAt()` and `removeTiles()` on `TileContainer` and `Tilemap` for a `Tile` that was added to another one since: it could not be removed from the first, or lost its new parent.
+- Fixed color transforms of the tiles in a `TileContainer` with a `colorTransform` adding up from one tile to the next, and `alphaMultiplier` of a tile's `colorTransform` having no effect, when rendered in hardware.
 - Fixed exception with a `ShaderFilter` whose `Shader` has no source, and endless loop when a name in its source starts with `gl_`. A mistyped `#pragma header` or `#pragma body` gives a warning.
 - Fixed touch and gamepad events being dispatched twice in the npm version.
 - Fixed Flash and AIR externs to match the signatures in _playerglobal.swc_ and _airglobal.swc_.
@@ -298,7 +335,9 @@ Changelog
 - Changed the errors of `File` and `FileStream` to have the classes and the `errorID` values of AIR, like `IOError` with `3003` for a missing file. Previously, many were an `Error` without a number. The end of a file is an `openfl.errors.EOFError`, where `open()` had a `haxe.io.Eof`.
 - Changed `clone()` on `File` to no longer copy the event listeners and the `data` of the original, like in AIR.
 - Changed `Clipboard` to keep each format separately. Previously, all formats shared the same text, so `getData()` with `HTML_FORMAT` could return plain text.
+- Changed `OPEN_URL` on `InvokeEventReason` to `"openUrl"`, like AIR.
 - Changed default `PerspectiveProjection` values to a `fieldOfView` of `55.0` degrees, like Flash. Reading `fieldOfView` now returns degrees instead of radians.
+- Changed a number that is set for a `Bool` parameter of a `Shader` to count as in Flash, where the fraction is dropped: `1` is true on every target, and `0.5` is false.
 - Changed `appendText()` and `htmlText +=` on `TextField` to no longer scroll a field without focus, like Flash. Set `scrollV` to `maxScrollV` to show the text that was added.
 - Changed `hitTest()` on `BitmapData` to include fully transparent pixels when the threshold is `0`, like Flash. Use a threshold of `1` to ignore them.
 - Changed `getDefinition()` and `hasDefinition()` on `ApplicationDomain` to find no classes in a domain that the program creates, like Flash. Use `ApplicationDomain.currentDomain` instead.
@@ -306,6 +345,14 @@ Changelog
 - Changed `MouseEvent`, `KeyboardEvent`, and `TouchEvent` constructors in the Flash externs to omit parameters that are available in AIR only.
 - Changed `AudioOutputChangeEvent`, `MediaEvent`, `ShaderEvent`, `CameraRoll`, `CameraRollBrowseOptions`, `CameraUI`, `MediaPromise`, `InterfaceAddress`, `NetworkInfo`, `NetworkInterface`, and `Geolocation` to no longer be final, like Flash.
 - Changed the error that `new Timer()` throws for a negative `delay` to a `RangeError`, like Flash.
+- Fixed `StyleSheet` to read CSS like Flash: comments, selectors with commas, at-rules, and the first value when a property has several. `styleNames` keeps the order of the styles, `getStyle()` returns a copy that can be changed without changing the style, `transform()` returns the same formats, and a subclass that overrides `transform()` changes the text of a `TextField`.
+- Fixed `htmlText` on `TextField` to read HTML like Flash: tags that are not closed or not closed in order, attributes, entities, line breaks, lists, tabs, margins, comments, and `condenseWhite`. The bullet of a list item is no longer a character of `text`.
+- Fixed `htmlText` on `TextField` to return HTML for the formats that the text has now, like Flash, instead of the text that it was last set to, which it still returns when there is a `styleSheet`.
+- Fixed `bullet` on `TextFormat` having no effect. The bullet is drawn beside the first line of the paragraph, which is 36 pixels further in, like in Flash.
+- Fixed `setTextFormat()` on `TextField` changing the `defaultTextFormat`, and `defaultTextFormat` changing text that is there already. Like in Flash, it is for text that is set or added to an empty `TextField` later.
+- Fixed `getTextFormat()` and `setTextFormat()` on `TextField` when the range spans more than one format, or has only one of its indices.
+- Fixed `appendText()` and `replaceText()` on `TextField` losing the selection.
+- Fixed `textColor`, `backgroundColor`, and `borderColor` on `TextField` keeping more than 24 bits, `sharpness` keeping values that are not between `-400` and `400`, and `antiAliasType` being `ADVANCED` by default, instead of `NORMAL`, like in Flash.
 
 9.6.0 (??/??/2026)
 ------------------

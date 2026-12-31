@@ -135,7 +135,14 @@ class TextParagraph
 	/** Whether an atom only shows where something follows it on the line. **/
 	public inline function isWhite(atom:Int):Bool
 	{
-		return atomKinds[atom] == SPACE || atomKinds[atom] == WHITE || atomKinds[atom] == LINE_END || units[atomBegins[atom]] == 0xA0;
+		return atomKinds[atom] == SPACE || atomKinds[atom] == WHITE || atomKinds[atom] == LINE_END || isNoBreakSpace(atom);
+	}
+
+	/** Whether an atom is a space that keeps what stands on both sides of it on one line. A TextField knows only one of them. **/
+	public function isNoBreakSpace(atom:Int):Bool
+	{
+		var unit = units[atomBegins[atom]];
+		return unit == 0xA0 || ((unit == 0x2007 || unit == 0x202F) && !styles[atomStyles[atom]].field);
 	}
 
 	/** Whether an atom does not show and takes the level of the paragraph at the end of a line. Soft hyphens and the marks of a direction do not. **/

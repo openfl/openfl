@@ -58,9 +58,9 @@ import openfl.text.engine._internal.EngineFont;
 		Whether the font is italic: a constant of the FontPosture class.
 
 		@default FontPosture.NORMAL
+		@throws ArgumentError         The value is no constant of FontPosture (#2008).
 		@throws IllegalOperationError The description is locked (#2185).
-		@throws TypeError             The value is `null` or no constant of FontPosture
-		                              (#2007).
+		@throws TypeError             The value is `null` (#2007).
 	**/
 	public var fontPosture(get, set):FontPosture;
 
@@ -68,9 +68,9 @@ import openfl.text.engine._internal.EngineFont;
 		Whether the font is bold: a constant of the FontWeight class.
 
 		@default FontWeight.NORMAL
+		@throws ArgumentError         The value is no constant of FontWeight (#2008).
 		@throws IllegalOperationError The description is locked (#2185).
-		@throws TypeError             The value is `null` or no constant of FontWeight
-		                              (#2007).
+		@throws TypeError             The value is `null` (#2007).
 	**/
 	public var fontWeight(get, set):FontWeight;
 
@@ -183,7 +183,8 @@ import openfl.text.engine._internal.EngineFont;
 		@param fontWeight  A constant of the FontWeight class.
 		@param fontPosture A constant of the FontPosture class.
 
-		@throws TypeError A parameter is `null` (#2007).
+		@throws ArgumentError `fontWeight` or `fontPosture` is no constant of its class (#2008).
+		@throws TypeError     A parameter is `null` (#2007).
 	**/
 	public static function isDeviceFontCompatible(fontName:String, fontWeight:FontWeight, fontPosture:FontPosture):Bool
 	{
@@ -196,20 +197,25 @@ import openfl.text.engine._internal.EngineFont;
 		Whether a font that the program brings with it and has registered has this name, weight
 		and posture.
 
-		@param fontName    The name of one font.
+		@param fontName    The name of one font. No font has an empty name or `null`.
 		@param fontWeight  A constant of the FontWeight class.
 		@param fontPosture A constant of the FontPosture class.
 
-		@throws TypeError `fontWeight` or `fontPosture` is `null` (#2007).
+		@throws ArgumentError `fontWeight` or `fontPosture` is no constant of its class (#2008).
+		@throws TypeError     `fontWeight` or `fontPosture` is `null` (#2007).
 	**/
 	public static function isFontCompatible(fontName:String, fontWeight:FontWeight, fontPosture:FontPosture):Bool
 	{
+		// AIR 32 does not look at the style then
+		if (fontName == null || fontName == "") return false;
 		__checkStyle(fontWeight, fontPosture);
 		return EngineFont.hasEmbedded(fontName, fontWeight == FontWeight.BOLD, fontPosture == FontPosture.ITALIC);
 	}
 
 	@:noCompletion private static function __checkStyle(fontWeight:FontWeight, fontPosture:FontPosture):Void
 	{
+		if (fontWeight == null) throw EngineError.missing("fontWeight");
+		if (fontPosture == null) throw EngineError.missing("fontPosture");
 		if (fontWeight != FontWeight.BOLD && fontWeight != FontWeight.NORMAL) throw EngineError.constant("fontWeight", fontWeight);
 		if (fontPosture != FontPosture.ITALIC && fontPosture != FontPosture.NORMAL) throw EngineError.constant("fontPosture", fontPosture);
 	}

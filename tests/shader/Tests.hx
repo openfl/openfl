@@ -9,6 +9,7 @@ class Tests
 		runner.addCase(new BlendShaderTest());
 		runner.addCase(new FilterDrawingTest());
 		runner.addCase(new LineShaderStyleTest());
+		runner.addCase(new ShaderByteCodeTest());
 		runner.addCase(new ShaderDataTest());
 		runner.addCase(new ShaderInputTest());
 		runner.addCase(new ShaderJobTest());

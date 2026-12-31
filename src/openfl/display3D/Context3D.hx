@@ -24,6 +24,7 @@ import openfl.geom.Matrix3D;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.utils._internal.Float32Array;
+import openfl.utils._internal.Log;
 import openfl.utils._internal.UInt16Array;
 import openfl.utils._internal.UInt8Array;
 import openfl.utils.AGALMiniAssembler;
@@ -1649,8 +1650,10 @@ import lime.math.Vector2;
 				if (__state.samplerStates[i] == null)
 				{
 					__state.samplerStates[i] = programSamplerState.clone();
+					// The program keeps its flag, or a texture would not follow this state
+					__state.samplerStates[i].ignoreSampler = false;
 				}
-				else
+				else if (!programSamplerState.ignoreSampler)
 				{
 					__state.samplerStates[i].copyFrom(programSamplerState);
 				}
@@ -1680,7 +1683,7 @@ import lime.math.Vector2;
 			byteArrayOffset:UInt):Void
 	{
 		#if lime
-		if (numRegisters == 0 || __state.program == null) return;
+		if (numRegisters == 0 || (data == null && __state.program == null)) return;
 
 		if (__state.program != null && __state.program.__format == GLSL)
 		{
@@ -1690,19 +1693,32 @@ import lime.math.Vector2;
 		{
 			// TODO: Cleanup?
 
+			var available:Int = data.length - byteArrayOffset;
+			var count = available > 0 ? available >> 2 : 0;
+
 			if (numRegisters == -1)
 			{
-				numRegisters = ((data.length >> 2) - byteArrayOffset);
+				numRegisters = (count + 3) >> 2;
+			}
+			else if (numRegisters * 4 > count)
+			{
+				// TODO: Throw RangeError 3669 in OpenFL 10, like Flash
+				Log.warn('setProgramConstantsFromByteArray() needs ${numRegisters * 16} bytes behind byteArrayOffset, and there are not as many');
 			}
 
 			var isVertex = (programType == VERTEX);
 			var dest = isVertex ? __vertexConstants : __fragmentConstants;
 
-			var floatData = Float32Array.fromBytes(data, 0);
+			// Without a length it refuses bytes that aren't whole numbers. On HTML5 those are of the buffer, which is longer.
+			var floatData = Float32Array.fromBytes(data, 0, data.length >> 2);
 			var outOffset = firstRegister * 4;
 			var inOffset = Std.int(byteArrayOffset / 4);
 
-			for (i in 0...(numRegisters * 4))
+			// No more than there are in the data, and than there are registers
+			if (count > numRegisters * 4) count = numRegisters * 4;
+			if (count > dest.length - outOffset) count = dest.length - outOffset;
+
+			for (i in 0...count)
 			{
 				dest[outOffset + i] = floatData[inOffset + i];
 			}
@@ -2092,11 +2108,24 @@ import lime.math.Vector2;
 			actionOnBothPass:Context3DStencilAction = KEEP, actionOnDepthFail:Context3DStencilAction = KEEP,
 			actionOnDepthPassStencilFail:Context3DStencilAction = KEEP):Void
 	{
-		__state.stencilTriangleFace = triangleFace;
-		__state.stencilCompareMode = compareMode;
-		__state.stencilPass = actionOnBothPass;
-		__state.stencilDepthFail = actionOnDepthFail;
-		__state.stencilFail = actionOnDepthPassStencilFail;
+		// Each face keeps what was set for it, until it is set again. NONE has no actions, but its comparison counts for
+		// both, although Flash ignores it: programs may take their comparison back like that.
+		if (triangleFace != BACK) __state.stencilCompareMode = compareMode;
+		if (triangleFace != FRONT) __state.stencilBackCompareMode = compareMode;
+
+		if (triangleFace != BACK && triangleFace != NONE)
+		{
+			__state.stencilPass = actionOnBothPass;
+			__state.stencilDepthFail = actionOnDepthFail;
+			__state.stencilFail = actionOnDepthPassStencilFail;
+		}
+
+		if (triangleFace != FRONT && triangleFace != NONE)
+		{
+			__state.stencilBackPass = actionOnBothPass;
+			__state.stencilBackDepthFail = actionOnDepthFail;
+			__state.stencilBackFail = actionOnDepthPassStencilFail;
+		}
 	}
 
 	/**
@@ -2699,7 +2728,9 @@ import lime.math.Vector2;
 			var scissorWidth = Std.int(__state.scissorRectangle.width);
 			var scissorHeight = Std.int(__state.scissorRectangle.height);
 			#if !openfl_dpi_aware
-			if (__backBufferWantsBestResolution)
+			// A texture that a Stage3D draws to has no pixels of the screen. The display list has divided by the scale
+			// before, also for a texture.
+			if (__backBufferWantsBestResolution && (__stage3D == null || __state.renderToTexture == null))
 			{
 				scissorX = Std.int(__state.scissorRectangle.x * __stage.window.scale);
 				scissorY = Std.int(__state.scissorRectangle.y * __stage.window.scale);
@@ -2727,17 +2758,32 @@ import lime.math.Vector2;
 
 	@:noCompletion private function __flushGLStencil():Void
 	{
-		if (#if openfl_disable_context_cache true #else __contextState.stencilTriangleFace != __state.stencilTriangleFace
-			|| __contextState.stencilPass != __state.stencilPass
+		if (#if openfl_disable_context_cache true #else __contextState.stencilPass != __state.stencilPass
 			|| __contextState.stencilDepthFail != __state.stencilDepthFail
-			|| __contextState.stencilFail != __state.stencilFail #end)
+			|| __contextState.stencilFail != __state.stencilFail
+			|| __contextState.stencilBackPass != __state.stencilBackPass
+			|| __contextState.stencilBackDepthFail != __state.stencilBackDepthFail
+			|| __contextState.stencilBackFail != __state.stencilBackFail #end)
 		{
-			gl.stencilOpSeparate(__getGLTriangleFace(__state.stencilTriangleFace), __getGLStencilAction(__state.stencilFail),
+			var isSame = __state.stencilPass == __state.stencilBackPass
+				&& __state.stencilDepthFail == __state.stencilBackDepthFail
+				&& __state.stencilFail == __state.stencilBackFail;
+
+			gl.stencilOpSeparate(isSame ? gl.FRONT_AND_BACK : gl.FRONT, __getGLStencilAction(__state.stencilFail),
 				__getGLStencilAction(__state.stencilDepthFail), __getGLStencilAction(__state.stencilPass));
-			__contextState.stencilTriangleFace = __state.stencilTriangleFace;
+
+			if (!isSame)
+			{
+				gl.stencilOpSeparate(gl.BACK, __getGLStencilAction(__state.stencilBackFail), __getGLStencilAction(__state.stencilBackDepthFail),
+					__getGLStencilAction(__state.stencilBackPass));
+			}
+
 			__contextState.stencilPass = __state.stencilPass;
 			__contextState.stencilDepthFail = __state.stencilDepthFail;
 			__contextState.stencilFail = __state.stencilFail;
+			__contextState.stencilBackPass = __state.stencilBackPass;
+			__contextState.stencilBackDepthFail = __state.stencilBackDepthFail;
+			__contextState.stencilBackFail = __state.stencilBackFail;
 		}
 
 		if (#if openfl_disable_context_cache true #else __contextState.stencilWriteMask != __state.stencilWriteMask #end)
@@ -2747,12 +2793,23 @@ import lime.math.Vector2;
 		}
 
 		if (#if openfl_disable_context_cache true #else __contextState.stencilCompareMode != __state.stencilCompareMode
+			|| __contextState.stencilBackCompareMode != __state.stencilBackCompareMode
 			|| __contextState.stencilReferenceValue != __state.stencilReferenceValue
 			|| __contextState.stencilReadMask != __state.stencilReadMask #end
 		)
 		{
-			gl.stencilFunc(__getGLCompareMode(__state.stencilCompareMode), __state.stencilReferenceValue, __state.stencilReadMask);
+			if (__state.stencilCompareMode == __state.stencilBackCompareMode)
+			{
+				gl.stencilFunc(__getGLCompareMode(__state.stencilCompareMode), __state.stencilReferenceValue, __state.stencilReadMask);
+			}
+			else
+			{
+				gl.stencilFuncSeparate(gl.FRONT, __getGLCompareMode(__state.stencilCompareMode), __state.stencilReferenceValue, __state.stencilReadMask);
+				gl.stencilFuncSeparate(gl.BACK, __getGLCompareMode(__state.stencilBackCompareMode), __state.stencilReferenceValue, __state.stencilReadMask);
+			}
+
 			__contextState.stencilCompareMode = __state.stencilCompareMode;
+			__contextState.stencilBackCompareMode = __state.stencilBackCompareMode;
 			__contextState.stencilReferenceValue = __state.stencilReferenceValue;
 			__contextState.stencilReadMask = __state.stencilReadMask;
 		}
@@ -2999,18 +3056,6 @@ import lime.math.Vector2;
 			case SET: gl.REPLACE;
 			case ZERO: gl.ZERO;
 			default: gl.KEEP;
-		}
-	}
-
-	@:noCompletion private function __getGLTriangleFace(face:Context3DTriangleFace):Int
-	{
-		return switch (face)
-		{
-			case FRONT: gl.FRONT;
-			case BACK: gl.BACK;
-			case FRONT_AND_BACK: gl.FRONT_AND_BACK;
-			case NONE: gl.NONE;
-			default: gl.FRONT_AND_BACK;
 		}
 	}
 

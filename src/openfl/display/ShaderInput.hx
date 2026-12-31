@@ -49,7 +49,9 @@ import openfl.display3D.Context3D;
 	A ShaderInput instance is created for each of a shader's inputs when the
 	Shader instance is created.
 **/
+@:access(openfl.display.BitmapData)
 @:access(openfl.display3D.Context3D)
+@:access(openfl.display3D.Program3D)
 #if !openfl_debug
 @:fileXml('tags="haxe,release"') @:noDebug
 #end
@@ -126,7 +128,12 @@ import openfl.display3D.Context3D;
 	**/
 	public var wrap:Context3DWrapMode;
 
+	// Set while a texture of numbers, which may be any, takes the place of the ByteArray or Vector
+	@:noCompletion private var __hasNumbers:Bool;
 	@:noCompletion private var __isUniform:Bool;
+	// The uniform that gets the size of the input, and 1 divided by that of its texture, below 0 for one of numbers. A
+	// program from byte code has one for each input, as it reads by pixels.
+	@:noCompletion private var __sizeName:String;
 
 	/**
 		Creates a ShaderInput instance. Developer code does not call the
@@ -138,6 +145,7 @@ import openfl.display3D.Context3D;
 		channels = 0;
 		filter = NEAREST;
 		height = 0;
+		__hasNumbers = false;
 		index = 0;
 		mipFilter = MIPNONE;
 		width = 0;
@@ -168,6 +176,12 @@ import openfl.display3D.Context3D;
 			var bitmapData:BitmapData = cast input;
 			context.setTextureAt(id, bitmapData.getTexture(context));
 			context.setSamplerStateAt(id, wrap, filter, mipFilter);
+
+			if (__sizeName != null)
+			{
+				gl.uniform4f(gl.getUniformLocation(context.__state.program.__glProgram, __sizeName), bitmapData.width, bitmapData.height,
+					(__hasNumbers ? -1 : 1) / bitmapData.__textureWidth, 1 / bitmapData.__textureHeight);
+			}
 		}
 		else
 		{

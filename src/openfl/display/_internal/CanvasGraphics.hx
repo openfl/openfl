@@ -11,6 +11,7 @@ import openfl.display.Graphics;
 import openfl.display.InterpolationMethod;
 import openfl.display.LineScaleMode;
 import openfl.display.SpreadMethod;
+import openfl.display.TriangleCulling;
 import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
@@ -93,6 +94,12 @@ class CanvasGraphics
 	private static var fillBoundsReader:DrawCommandReader = new DrawCommandReader(null);
 	// how many pixels the copy of a bitmap with more of its edges may have, and all that are kept together
 	private static inline var MAX_EXTENDED_SIZE:Int = 8388608;
+	// how far a fill looks beside its shape at most, in pixels of the bitmap. One that needs more is far smaller than its
+	// bitmap, or a triangle that is nearly on edge, and shows nothing of it
+	private static inline var MAX_EXTENDED_MARGIN:Int = 64;
+	// how many pixels of copies were made since when, in milliseconds
+	private static var extendedFillsMade:Float = 0;
+	private static var extendedFillsSince:Float = 0;
 	#end
 
 	#if (js && html5)
@@ -283,8 +290,8 @@ class CanvasGraphics
 		var transform = graphics.__renderTransform;
 		var pixelWidth = transform.a != 0 ? Math.abs(1 / transform.a) : 1;
 		var pixelHeight = transform.d != 0 ? Math.abs(1 / transform.d) : 1;
-		var marginX = 0.5 + (Math.abs(inverse.a) * pixelWidth + Math.abs(inverse.c) * pixelHeight) / 2;
-		var marginY = 0.5 + (Math.abs(inverse.b) * pixelWidth + Math.abs(inverse.d) * pixelHeight) / 2;
+		var marginX = Math.min(0.5 + (Math.abs(inverse.a) * pixelWidth + Math.abs(inverse.c) * pixelHeight) / 2, MAX_EXTENDED_MARGIN);
+		var marginY = Math.min(0.5 + (Math.abs(inverse.b) * pixelWidth + Math.abs(inverse.d) * pixelHeight) / 2, MAX_EXTENDED_MARGIN);
 		Matrix.__pool.release(inverse);
 
 		var left = Math.max(0, Math.ceil(marginX - area.x));
@@ -338,6 +345,20 @@ class CanvasGraphics
 			extendedFillsSize -= fill.size;
 			break;
 		}
+
+		// Fills that take turns in needing more than can be kept would fill the memory of the browser within seconds, as it
+		// frees the copies late. They do without the edges until the second is over.
+		var now = Browser.window.performance.now();
+
+		if (now - extendedFillsSince > 1000)
+		{
+			extendedFillsSince = now;
+			extendedFillsMade = 0;
+		}
+
+		if (extendedFillsMade > MAX_EXTENDED_SIZE * 4) return context.createPattern(image.src, "no-repeat");
+
+		extendedFillsMade += (width + left + right) * (height + top + bottom);
 
 		var source = image.src;
 
@@ -505,15 +526,13 @@ class CanvasGraphics
 		return bounds;
 	}
 
-	private static function addColorStops(gradient:CanvasGradient, colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>):Void
+	private static function addColorStops(gradient:CanvasGradient, stops:GradientStops):Void
 	{
 		var ended = false;
 
-		for (i in 0...colors.length)
+		for (i in 0...stops.colors.length)
 		{
-			var ratio = ratios[i] / 0xFF;
-			if (ratio < 0) ratio = 0;
-			else if (ratio > 1) ratio = 1;
+			var ratio = stops.ratios[i] / 0xFF;
 
 			// In Flash, a gradient ends with the first stop at ratio 255: the ones after it never show,
 			// while a canvas would pad with the last one
@@ -523,31 +542,28 @@ class CanvasGraphics
 				ended = true;
 			}
 
-			gradient.addColorStop(ratio, getRGBA(colors[i], alphas[i]));
+			gradient.addColorStop(ratio, getRGBA(stops.colors[i], stops.alphas[i]));
 		}
 	}
 
 	// For a gradient as long as `count` of them, the first of which is that many away from the one of the matrix
-	private static function addRepeatedColorStops(gradient:CanvasGradient, colors:Array<Int>, alphas:Array<Float>, ratios:Array<Int>, reflect:Bool,
-			first:Int, count:Int):Void
+	private static function addRepeatedColorStops(gradient:CanvasGradient, stops:GradientStops, reflect:Bool, first:Int, count:Int):Void
 	{
-		var last = colors.length - 1;
+		var last = stops.colors.length - 1;
 
 		for (i in 0...count)
 		{
 			// the colours between the ends of one and its first and last stop are those of the stops
 			var backwards = reflect && (first + i) & 1 != 0;
-			var start = getRGBA(colors[0], alphas[0]);
-			var end = getRGBA(colors[last], alphas[last]);
+			var start = getRGBA(stops.colors[0], stops.alphas[0]);
+			var end = getRGBA(stops.colors[last], stops.alphas[last]);
 			gradient.addColorStop(i / count, backwards ? end : start);
 
 			for (j in 0...last + 1)
 			{
 				var stop = backwards ? last - j : j;
-				var ratio = ratios[stop] / 0xFF;
-				if (ratio < 0) ratio = 0;
-				else if (ratio > 1) ratio = 1;
-				gradient.addColorStop((i + (backwards ? 1 - ratio : ratio)) / count, getRGBA(colors[stop], alphas[stop]));
+				var ratio = stops.ratios[stop] / 0xFF;
+				gradient.addColorStop((i + (backwards ? 1 - ratio : ratio)) / count, getRGBA(stops.colors[stop], stops.alphas[stop]));
 			}
 
 			gradient.addColorStop((i + 1) / count, backwards ? start : end);
@@ -578,6 +594,7 @@ class CanvasGraphics
 			point:Point = null,
 			point2:Point = null,
 			releaseMatrix = false;
+		var stops = new GradientStops(colors, alphas, ratios, interpolationMethod, graphics.__renderTransform);
 
 		if (matrix == null)
 		{
@@ -618,6 +635,9 @@ class CanvasGraphics
 					toScale9Point(point2, scale9Grid);
 					toScale9Point(point3, scale9Grid);
 				}
+				point.offset(stops.offsetX, stops.offsetY);
+				point2.offset(stops.offsetX, stops.offsetY);
+				point3.offset(stops.offsetX, stops.offsetY);
 
 				var dx = point2.x - point.x;
 				var dy = point2.y - point.y;
@@ -657,8 +677,8 @@ class CanvasGraphics
 					inversePendingMatrix = null;
 				}
 
-				if (turns > 1) addRepeatedColorStops(gradientFill, colors, alphas, ratios, spreadMethod == REFLECT, 0, turns);
-				else addColorStops(gradientFill, colors, alphas, ratios);
+				if (turns > 1) addRepeatedColorStops(gradientFill, stops, spreadMethod == REFLECT, 0, turns);
+				else addColorStops(gradientFill, stops);
 
 				Point.__pool.release(point);
 				Point.__pool.release(point2);
@@ -708,6 +728,8 @@ class CanvasGraphics
 					point2.y = bounds.y
 						+ toScale9Position(point2.y - bounds.y, scale9Grid.y - bounds.y, scale9Grid.height, bounds.height, graphics.__owner.scaleY);
 				}
+				point.offset(stops.offsetX, stops.offsetY);
+				point2.offset(stops.offsetX, stops.offsetY);
 
 				var dx = point2.x - point.x;
 				var dy = point2.y - point.y;
@@ -727,12 +749,12 @@ class CanvasGraphics
 
 					gradientFill = context.createLinearGradient(point.x + dx * start, point.y + dy * start, point.x + dx * (start + count),
 						point.y + dy * (start + count));
-					addRepeatedColorStops(gradientFill, colors, alphas, ratios, spreadMethod == REFLECT, start, count);
+					addRepeatedColorStops(gradientFill, stops, spreadMethod == REFLECT, start, count);
 				}
 				else
 				{
 					gradientFill = context.createLinearGradient(point.x, point.y, point2.x, point2.y);
-					addColorStops(gradientFill, colors, alphas, ratios);
+					addColorStops(gradientFill, stops);
 				}
 
 				pendingMatrix = null;
@@ -1173,6 +1195,11 @@ class CanvasGraphics
 		{
 			hitTesting = true;
 
+			var pointX = x;
+			var pointY = y;
+			var isFilling = false;
+			var isColorFill = false;
+
 			x -= bounds.x;
 			y -= bounds.y;
 
@@ -1274,6 +1301,7 @@ class CanvasGraphics
 
 					case END_FILL:
 						data.readEndFill();
+						isFilling = false;
 						endFill();
 
 						if (hasFill && context.isPointInPath(x, y, windingRule))
@@ -1300,6 +1328,8 @@ class CanvasGraphics
 						bitmapFill = null;
 
 					case BEGIN_BITMAP_FILL, BEGIN_FILL, BEGIN_GRADIENT_FILL, BEGIN_SHADER_FILL:
+						isFilling = true;
+						isColorFill = type == BEGIN_FILL;
 						endFill();
 
 						if (hasFill && context.isPointInPath(x, y, windingRule))
@@ -1369,11 +1399,27 @@ class CanvasGraphics
 						fillCommands.drawRoundRect(c.x, c.y, c.width, c.height, c.ellipseWidth, c.ellipseHeight);
 						strokeCommands.drawRoundRect(c.x, c.y, c.width, c.height, c.ellipseWidth, c.ellipseHeight);
 
+					case DRAW_TRIANGLES:
+						var c = data.readDrawTriangles();
+						// Nothing is drawn for a color with uvtData
+						if (isFilling && !(isColorFill && c.uvtData != null) && isInTriangles(c.vertices, c.indices, c.culling, pointX, pointY))
+						{
+							data.destroy();
+							fillCommands.clear();
+							strokeCommands.clear();
+							graphics.__canvas = cacheCanvas;
+							graphics.__context = cacheContext;
+							CanvasGraphics.graphics = null;
+							return true;
+						}
+
 					case WINDING_EVEN_ODD:
-						windingRule = CanvasWindingRule.EVENODD;
+						data.readWindingEvenOdd();
+						fillCommands.windingEvenOdd();
 
 					case WINDING_NON_ZERO:
-						windingRule = CanvasWindingRule.NONZERO;
+						data.readWindingNonZero();
+						fillCommands.windingNonZero();
 
 					default:
 						data.skip(type);
@@ -1420,6 +1466,33 @@ class CanvasGraphics
 	private static inline function isCCW(x1:Float, y1:Float, x2:Float, y2:Float, x3:Float, y3:Float):Bool
 	{
 		return ((x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)) < 0;
+	}
+
+	private static function isInTriangles(vertices:Vector<Float>, indices:Vector<Int>, culling:TriangleCulling, x:Float, y:Float):Bool
+	{
+		for (i in 0...Std.int(indices.length / 3))
+		{
+			var a = indices[i * 3] * 2;
+			var b = indices[i * 3 + 1] * 2;
+			var c = indices[i * 3 + 2] * 2;
+			var x1 = vertices[a], y1 = vertices[a + 1];
+			var x2 = vertices[b], y2 = vertices[b + 1];
+			var x3 = vertices[c], y3 = vertices[c + 1];
+			if (isCulled(x1, y1, x2, y2, x3, y3, culling)) continue;
+			// A point or a line has no inside
+			if ((x2 - x1) * (y3 - y1) == (y2 - y1) * (x3 - x1)) continue;
+
+			// The point is on one side of all three edges
+			var isLeft = isCCW(x1, y1, x2, y2, x, y);
+			if (isLeft == isCCW(x2, y2, x3, y3, x, y) && isLeft == isCCW(x3, y3, x1, y1, x, y)) return true;
+		}
+		return false;
+	}
+
+	private static inline function isCulled(x1:Float, y1:Float, x2:Float, y2:Float, x3:Float, y3:Float, culling:TriangleCulling):Bool
+	{
+		return (culling == TriangleCulling.POSITIVE && !isCCW(x1, y1, x2, y2, x3, y3))
+			|| (culling == TriangleCulling.NEGATIVE && isCCW(x1, y1, x2, y2, x3, y3));
 	}
 
 	private static function normalizeUVT(uvt:Vector<Float>, skipT:Bool = false):NormalizedUVT
@@ -2677,7 +2750,7 @@ class CanvasGraphics
 		{
 			graphics.__canvas = null;
 			graphics.__context = null;
-			graphics.__bitmap = null;
+			graphics.__disposeBitmap();
 		}
 		else
 		{
@@ -3048,11 +3121,7 @@ class CanvasGraphics
 			}
 			else if (graphics.__bitmap.width != graphics.__canvas.width || graphics.__bitmap.height != graphics.__canvas.height)
 			{
-				var texture = graphics.__bitmap.__texture;
-				if (texture != null)
-				{
-					texture.dispose();
-				}
+				graphics.__disposeBitmap();
 				graphics.__bitmap = BitmapData.fromCanvas(graphics.__canvas);
 			}
 			else

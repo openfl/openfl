@@ -80,7 +80,7 @@ class XMLName
 
 	private static function __parse(text:String):Array<Int>
 	{
-		var ranges = [];
+		var ranges:Array<Int> = [];
 		for (range in text.split(" "))
 		{
 			var ends = range.split("-");

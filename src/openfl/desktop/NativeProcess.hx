@@ -12,6 +12,7 @@ import openfl.errors.Error;
 import openfl.errors.IllegalOperationError;
 import openfl.errors.IOError;
 import openfl.errors.RangeError;
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventDispatcher;
 import openfl.events.EventType;
@@ -26,6 +27,7 @@ import openfl.utils.ByteArray;
 import openfl.utils.Endian;
 import openfl.utils.IDataInput;
 import openfl.utils.IDataOutput;
+import sys.FileSystem;
 import sys.io.Process;
 import sys.thread.Lock;
 import sys.thread.Mutex;
@@ -196,6 +198,11 @@ class NativeProcess extends EventDispatcher
 		dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
 	}
 
+	@:noCompletion private static function __getExecutableError():ArgumentError
+	{
+		return new ArgumentError("Error #3214: NativeProcessStartupInfo.executable does not specify a valid executable file.", 3214);
+	}
+
 	// Data is sent while it is written, which may be in the middle of something else, or in another thread
 	@:noCompletion private function __dispatchInputProgress():Void
 	{
@@ -230,6 +237,56 @@ class NativeProcess extends EventDispatcher
 		__standardOutput.buffer.stopWaiting();
 		__standardError.buffer.stopWaiting();
 		__process.kill();
+	}
+
+	/**
+		The line that comes after `cmd.exe /c`, or `null` for another program. Process puts each argument in quotes, and
+		cmd.exe finds none of its own commands, such as `type`, in quotes. A line without arguments is one that Process
+		gives to cmd.exe as it is.
+	**/
+	@:noCompletion private static function __getLineForInterpreter(program:String, arguments:Array<String>):String
+	{
+		if (Sys.systemName() != "Windows" || arguments.length < 2 || arguments[0].toLowerCase() != "/c") return null;
+		var interpreter = Sys.getEnv("COMSPEC");
+		if (interpreter == null || interpreter.toLowerCase() != program.split("/").join("\\").toLowerCase()) return null;
+		var line = [for (argument in arguments.slice(1)) __quoteForInterpreter(argument)];
+		// The first one can be a whole command, such as "dir /b", which has no quotes when it gets to run in AIR either
+		if (!__isProgram(arguments[1])) line[0] = arguments[1];
+		return line.join(" ");
+	}
+
+	@:noCompletion private static function __isProgram(path:String):Bool
+	{
+		// It may be there without its ending
+		var endings = Sys.getEnv("PATHEXT");
+		for (ending in [""].concat(endings != null ? endings.split(";") : []))
+		{
+			if (FileSystem.exists(path + ending) && !FileSystem.isDirectory(path + ending)) return true;
+		}
+		return false;
+	}
+
+	@:noCompletion private static function __quoteForInterpreter(argument:String):String
+	{
+		var result = ~/(\\*)"/g.replace(argument, "$1$1\\\"");
+		// AIR has quotes for the first two only. With a sign that joins commands in the middle, as in "a&b", it would run a
+		// program b. An argument that starts with one, such as "&&" or "2>nul", is meant for cmd.exe
+		if (argument == "" || ~/[ \t]/.match(argument) || ~/^(?![0-9]?[<>]|[&|]).*[&|<>^]/.match(argument))
+		{
+			result = '"' + ~/(\\+)$/.replace(result, "$1$1") + '"';
+		}
+		return result;
+	}
+
+	// What the system gives for a program that was ended is no code of the program's: -1 on Windows, which C++ may take
+	// for a number without a sign, and 128 and the number of the signal elsewhere. Neko throws an error there. HashLink
+	// ends a program on Windows with 0xCDCDCDCD, and gives 0x40000000 and the number of the signal elsewhere.
+	@:noCompletion private static function __isCodeOfKill(exitCode:Float):Bool
+	{
+		#if hl
+		if (exitCode == (0xCDCDCDCD : Int) || exitCode == 0x40000000 + 9 || exitCode == 0x40000000 + 15) return true;
+		#end
+		return exitCode == -1 || exitCode == 4294967295. || exitCode == 128 + 9 || exitCode == 128 + 15;
 	}
 
 	/**
@@ -299,10 +356,12 @@ class NativeProcess extends EventDispatcher
 	**/
 	public function start(info:NativeProcessStartupInfo):Void
 	{
+		if (info == null) throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
 		if (__process != null)
 		{
 			throw new IllegalOperationError("Error #3213: Cannot perform operation while NativeProcess is running.", 3213);
 		}
+		if (info.executable == null) throw __getExecutableError();
 
 		var args:Array<String> = [];
 		var vectorArgs = info.arguments;
@@ -318,7 +377,7 @@ class NativeProcess extends EventDispatcher
 		{
 			throw new ArgumentError("Error #3215: NativeProcessStartupInfo.workingDirectory does not specify a valid directory.", 3215);
 		}
-		if (info.executable != null && __isUnsafe(info.executable.nativePath, args))
+		if (__isUnsafe(info.executable.nativePath, args))
 		{
 			throw new Error("Error #3219: The NativeProcess could not be started. 'An argument contains a character that cmd.exe may run as a command.'",
 				3219);
@@ -328,9 +387,9 @@ class NativeProcess extends EventDispatcher
 		__inputClosed = false;
 		__process = newProcess;
 		var process = __process;
-		var standardOutput = __standardOutput.buffer = new PipeBuffer();
-		var standardError = __standardError.buffer = new PipeBuffer();
-		__standardInput.output = #if hl new HashLinkStdin(__process) #else __process.stdin #end;
+		var standardOutput = __standardOutput.open();
+		var standardError = __standardError.open();
+		__standardInput.open(#if hl new HashLinkStdin(__process) #else __process.stdin #end);
 		__standardInput.forgetWrites();
 		__standardInput.takeFailure();
 
@@ -405,11 +464,13 @@ class NativeProcess extends EventDispatcher
 					dispatchEvent(new Event(Event.STANDARD_ERROR_CLOSE));
 				}
 				if (!__inputClosed) dispatchEvent(new Event(Event.STANDARD_INPUT_CLOSE));
+				// One that had ended by itself before exit() keeps its own
+				if (__processKilled && __isCodeOfKill(exitCode)) exitCode = Math.NaN;
 				dispatchEvent(new NativeProcessExitEvent(NativeProcessExitEvent.EXIT, false, false, exitCode));
 
-				// What was not read may still be read by the listeners of these events, one of which may have called start() again
-				if (__standardOutput.buffer == standardOutput) __standardOutput.buffer = null;
-				if (__standardError.buffer == standardError) __standardError.buffer = null;
+				// One of the listeners of these events may have called start() again
+				if (__standardOutput.buffer == standardOutput) __standardOutput.ended = true;
+				if (__standardError.buffer == standardError) __standardError.ended = true;
 			}
 		}
 		FrameLoop.add(update);
@@ -510,7 +571,10 @@ class NativeProcess extends EventDispatcher
 				folder = Sys.getCwd();
 				Sys.setCwd(workingDirectory.nativePath);
 			}
-			process = new Process(executable.nativePath, args, false);
+
+			var program = executable.nativePath;
+			var line = __getLineForInterpreter(program, args);
+			process = line != null ? new Process(line) : new Process(program, args, false);
 		}
 		catch (e:Dynamic)
 		{
@@ -523,10 +587,7 @@ class NativeProcess extends EventDispatcher
 		if (process == null)
 		{
 			// Asked only now, as the system also finds programs by their name alone
-			if (executable == null || !executable.exists || executable.isDirectory)
-			{
-				throw new ArgumentError("Error #3214: NativeProcessStartupInfo.executable does not specify a valid executable file.", 3214);
-			}
+			if (!executable.exists || executable.isDirectory) throw __getExecutableError();
 			throw new Error("Error #3219: The NativeProcess could not be started. '" + error + "'", 3219);
 		}
 
@@ -645,14 +706,6 @@ private class PipeBuffer
 		#else
 		throw error;
 		#end
-	}
-
-	public function getEndian():Endian
-	{
-		inputMutex.acquire();
-		var result = input.endian;
-		inputMutex.release();
-		return result;
 	}
 
 	public function setEndian(value:Endian):Void
@@ -878,15 +931,26 @@ private class InboundPipe implements IDataInput
 {
 	public function new() {}
 
-	// Null while no process runs
+	// Null before the first process runs
 	public var buffer:PipeBuffer;
+	// Whether the process has ended. What it wrote may still be read.
+	public var ended:Bool = true;
+	private var chosenEndian:Endian = new ByteArray().endian;
+
+	public function open():PipeBuffer
+	{
+		buffer = new PipeBuffer();
+		buffer.setEndian(chosenEndian);
+		ended = false;
+		return buffer;
+	}
 
 	private function getBuffer():PipeBuffer
 	{
 		var buffer = this.buffer;
-		if (buffer == null)
+		if (buffer == null || (ended && bytesAvailable == 0))
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		return buffer;
 	}
@@ -895,20 +959,22 @@ private class InboundPipe implements IDataInput
 
 	private function get_bytesAvailable():Int
 	{
-		return getBuffer().read(function(input) return input.bytesAvailable);
+		var buffer = this.buffer;
+		return buffer == null ? 0 : buffer.read(function(input) return input.bytesAvailable);
 	}
 
 	public var endian(get, set):Endian;
 
 	private function get_endian():Endian
 	{
-		return getBuffer().getEndian();
+		return chosenEndian;
 	}
 
 	private function set_endian(value:Endian):Endian
 	{
-		getBuffer().setEndian(value);
-		return value;
+		var buffer = this.buffer;
+		if (buffer != null) buffer.setEndian(value);
+		return chosenEndian = value;
 	}
 
 	public var objectEncoding:ObjectEncoding = ObjectEncoding.DEFAULT;
@@ -998,9 +1064,16 @@ private class OutboundPipe implements IDataOutput
 
 	public var output:Output;
 
+	private var chosenEndian:Endian = LITTLE_ENDIAN;
 	// How many bytes each write sent that no event has told of
 	private var writes:List<Int> = new List();
 	private var writesMutex:Mutex = new Mutex();
+
+	public function open(output:Output):Void
+	{
+		output.bigEndian = chosenEndian == BIG_ENDIAN;
+		this.output = output;
+	}
 
 	/**
 		Takes the length of the oldest write, or -1 if there is none.
@@ -1052,7 +1125,7 @@ private class OutboundPipe implements IDataOutput
 		var output = this.output;
 		if (output == null)
 		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
+			throw new IllegalOperationError("Cannot perform operation on a NativeProcess that is not running.", 3212);
 		}
 		return output;
 	}
@@ -1083,21 +1156,15 @@ private class OutboundPipe implements IDataOutput
 
 	private function get_endian():Endian
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		return output.bigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+		return chosenEndian;
 	}
 
 	private function set_endian(value:Endian):Endian
 	{
-		if (output == null)
-		{
-			throw new Error("Cannot perform operation on a NativeProcess that is not running.", 3212);
-		}
-		output.bigEndian = value == BIG_ENDIAN;
-		return value;
+		// Another thread takes it away when the process has ended
+		var output = this.output;
+		if (output != null) output.bigEndian = value == BIG_ENDIAN;
+		return chosenEndian = value;
 	}
 
 	public var objectEncoding:ObjectEncoding = ObjectEncoding.DEFAULT;

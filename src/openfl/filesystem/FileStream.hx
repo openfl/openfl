@@ -163,6 +163,8 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 	// The position in a file with more bytes than an Int holds, from there on
 	@:noCompletion private static inline var __MAX_POSITION:Int = 0x7FFFFFFF;
 
+	// Where the next bytes go in a file that is appended to
+	@:noCompletion private var __appendPosition:Int;
 	@:noCompletion private var __bufferEndian:Endian;
 	@:noCompletion private var __endian:Endian;
 	@:noCompletion private var __fileMode:FileMode;
@@ -849,7 +851,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 
 	/**
 	 * Writes an object to the file stream, byte stream, or byte array, in AMF, HXSF, or JSON serialized
-	 * format. The format library from haxelib is required to enable AMF on non-AIR targets.
+	 * format.
 	 *
 	 * @param		object The object to be serialized.
 	 * @event 		ioError  You cannot write to the file (for example, because the file is missing).
@@ -1157,6 +1159,7 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 		{
 			var size = __getSize();
 			__position = size < 0 ? __MAX_POSITION : size;
+			__appendPosition = __position;
 		}
 
 		__isOpen = true;
@@ -1403,21 +1406,11 @@ class FileStream extends EventDispatcher implements IDataInput implements IDataO
 			throw __getFileError();
 		}
 
-		if (__fileMode != APPEND)
-		{
-			__advance(length);
-			return;
-		}
-
-		// what is appended goes to the end wherever the position is
-		try
-		{
-			__position = __output.tell();
-		}
-		catch (e:Dynamic)
-		{
-			__position = __MAX_POSITION;
-		}
+		// What is appended goes to the end wherever the position is. It is counted here, since tell() on macOS leaves
+		// out what the file had before until the bytes are written out
+		if (__fileMode == APPEND) __position = __appendPosition;
+		__advance(length);
+		if (__fileMode == APPEND) __appendPosition = __position;
 	}
 
 	@:noCompletion private function get_endian():Endian

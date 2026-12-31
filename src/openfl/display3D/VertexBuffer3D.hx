@@ -88,8 +88,13 @@ class VertexBuffer3D
 	public function dispose():Void
 	{
 		var gl = __context.gl;
-		__context.__removeGLVertexBuffer(this);
-		gl.deleteBuffer(__id);
+		// After dispose() on the context there is no gl. OpenGL may have given the number to another buffer since the
+		// first dispose().
+		if (gl != null && !__isDisposed)
+		{
+			__context.__removeGLVertexBuffer(this);
+			gl.deleteBuffer(__id);
+		}
 		__glBufferSize = -1;
 		__isDisposed = true;
 

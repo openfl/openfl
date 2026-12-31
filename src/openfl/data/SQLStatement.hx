@@ -306,7 +306,7 @@ class SQLStatement extends EventDispatcher
 	@:noCompletion private function set_text(value:String):String
 	{
 		if (value == null) throw new TypeError("Error #1009: Cannot access a property or method of a null object reference.", 1009);
-		if (executing) throw new IllegalOperationError("Error #3106: Property cannot be changed while SQLStatement.executing is true.", 3106);
+		if (executing && value != __text) throw new IllegalOperationError("Error #3106: Property cannot be changed while SQLStatement.executing is true.", 3106);
 		return __text = value;
 	}
 }

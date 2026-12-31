@@ -1,5 +1,6 @@
 package;
 
+import openfl.Vector;
 import openfl.desktop.Clipboard;
 import openfl.desktop.ClipboardFormats;
 import openfl.desktop.ClipboardTransferMode;
@@ -9,6 +10,7 @@ import openfl.errors.Error;
 import openfl.events.ErrorEvent;
 import openfl.utils.ByteArray;
 import openfl.utils.IDataInput;
+import openfl.xml.XML;
 import utest.Assert;
 import utest.Test;
 #if (js && html5 && lime >= "8.4.0")
@@ -433,6 +435,66 @@ class ClipboardDataTest extends Test
 		Assert.equals(3, array.length);
 		Assert.isNull(array[1]);
 		Assert.equals(3, array[2][1].number);
+	}
+
+	public function test_ownFormats_clonesOfVectorsAndXML()
+	{
+		var clipboard = newClipboard();
+		var numbers = new Vector<Int>(2, true);
+		numbers[0] = 5;
+		var texts = Vector.ofArray(["a", "b"]);
+		var object = {number: 1};
+		// Haxe 3 has no ofArray() for objects without a class
+		var objects = new Vector<{number:Int}>();
+		objects.push(object);
+		var data:Dynamic = {numbers: numbers, texts: texts, objects: objects, xml: new XML("<a b='1'><c/></a>")};
+		Assert.isTrue(clipboard.setData("com.example.own", data));
+		numbers[0] = 6;
+		texts.push("c");
+		object.number = 2;
+
+		for (mode in [ClipboardTransferMode.CLONE_PREFERRED, ClipboardTransferMode.CLONE_ONLY])
+		{
+			var clone:Dynamic = clipboard.getData("com.example.own", mode);
+			Assert.isFalse(clone == data);
+			var numbers:Vector<Int> = clone.numbers;
+			Assert.equals(2, numbers.length);
+			Assert.equals(5, numbers[0]);
+			Assert.isTrue(numbers.fixed);
+			// AIR makes it a Vector of objects
+			var texts:Vector<Dynamic> = clone.texts;
+			Assert.equals("a,b", texts.join(","));
+			var objects:Vector<Dynamic> = clone.objects;
+			Assert.equals(1, objects[0].number);
+			var xml:XML = clone.xml;
+			Assert.equals("1", Std.string(xml.attribute("b")));
+			Assert.equals(1, xml.children().length());
+		}
+	}
+
+	public function test_ownFormats_clonesOfVectorsOfEachKind()
+	{
+		var clipboard = newClipboard();
+		var numbers = Vector.ofArray([0.5, 2]);
+		var data:Dynamic = {numbers: numbers, again: numbers};
+		clipboard.setData("com.example.own", data);
+		numbers[0] = 7;
+		var clone:Dynamic = clipboard.getData("com.example.own", ClipboardTransferMode.CLONE_ONLY);
+		var copy:Vector<Float> = clone.numbers;
+		Assert.equals("0.5,2", copy.join(","));
+		Assert.isFalse(copy.fixed);
+		Assert.isTrue(clone.again == clone.numbers);
+
+		#if !flash
+		// AIR makes it a Vector of objects
+		var flags = Vector.ofArray([true, false]);
+		clipboard.setData("com.example.own", flags);
+		flags[0] = false;
+		var flagsCopy:Vector<Bool> = clipboard.getData("com.example.own", ClipboardTransferMode.CLONE_ONLY);
+		Assert.isTrue(flagsCopy[0]);
+		Assert.isFalse(flagsCopy[1]);
+		Assert.equals(2, flagsCopy.length);
+		#end
 	}
 
 	public function test_ownFormats_cloneOfAnObjectThatRefersToItself()

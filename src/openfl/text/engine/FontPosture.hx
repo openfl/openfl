@@ -27,7 +27,9 @@ package openfl.text.engine;
 		{
 			case "italic": ITALIC;
 			case "normal": NORMAL;
-			default: null;
+			case null: null;
+			// so that a word of no meaning is refused as one, and not as a missing value
+			default: cast -1;
 		}
 	}
 

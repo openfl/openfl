@@ -45,6 +45,9 @@ package openfl.permissions;
 
 	@:to private function toString():String
 	{
+		// HashLink takes null for 0 in a switch
+		if (this == null) return null;
+
 		return switch (cast this : PermissionStatus)
 		{
 			case PermissionStatus.DENIED: "denied";

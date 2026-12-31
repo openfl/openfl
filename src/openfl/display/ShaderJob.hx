@@ -265,11 +265,14 @@ class ShaderJob extends EventDispatcher
 		var copy = Context3DShaderRunner.copy(shader);
 		if (Context3DShaderRunner.getInputError(copy) != null) return;
 
+		// One number or two are no color, and a program that reads an input it does not have gives none
+		if (copy.__resultChannels < (bitmapData != null ? 3 : 1)) return;
+
 		if (bitmapData == null && !(target is ByteArrayData))
 		{
 			var vector:Vector<Float> = target;
 
-			if (vector.fixed && vector.length != width * height * 4) return;
+			if (vector.fixed && vector.length != width * height * copy.__resultChannels) return;
 		}
 
 		var stage = Lib.current.stage;
@@ -365,12 +368,15 @@ class ShaderJob extends EventDispatcher
 	@:noCompletion private function __runToNumbers():Void
 	{
 		#if lime
+		if (__runningShader.__hasNumbers != null) __runningShader.__hasNumbers.value = [true];
 		var texture = Context3DShaderRunner.createNumberTexture(__context, __runningWidth, __runningHeight, null);
 		Context3DShaderRunner.run(__context, __runningShader, texture, __runningWidth, __runningHeight);
 		var numbers = Context3DShaderRunner.readNumberTexture(__context, texture, __runningWidth, __runningHeight);
 		texture.dispose();
 
-		var length = __runningWidth * __runningHeight * 4;
+		// The texture has four numbers for each pixel
+		var channels = __runningShader.__resultChannels;
+		var length = __runningWidth * __runningHeight * channels;
 
 		if ((__runningTarget is ByteArrayData))
 		{
@@ -380,7 +386,7 @@ class ShaderJob extends EventDispatcher
 
 			for (i in 0...length)
 			{
-				byteArray.writeFloat(numbers[i]);
+				byteArray.writeFloat(numbers[Std.int(i / channels) * 4 + i % channels]);
 			}
 		}
 		else
@@ -390,7 +396,7 @@ class ShaderJob extends EventDispatcher
 
 			for (i in 0...length)
 			{
-				vector[i] = numbers[i];
+				vector[i] = numbers[Std.int(i / channels) * 4 + i % channels];
 			}
 		}
 		#end

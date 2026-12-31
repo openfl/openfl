@@ -94,6 +94,8 @@ class OpenGLRenderer extends DisplayObjectRenderer
 	@:noCompletion private var __defaultShader:Shader;
 	@:noCompletion private var __displayHeight:Int;
 	@:noCompletion private var __displayWidth:Int;
+	// For a shader from byte code, while the filters of an object are drawn
+	@:noCompletion private var __filterArea:Array<Float>;
 	@:noCompletion private var __flipped:Bool;
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion private var __gl:#if lime WebGLRenderContext #else Dynamic #end;
 	@:noCompletion private var __height:Int;
@@ -504,6 +506,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 			if (__currentShader.__texture != null) __currentShader.__texture.input = null;
 			if (__currentShader.__textureSize != null) __currentShader.__textureSize.value = null;
+			if (__currentShader.__filterArea != null) __currentShader.__filterArea.value = null;
 			if (__currentShader.__hasColorTransform != null) __currentShader.__hasColorTransform.value = null;
 			if (__currentShader.__position != null) __currentShader.__position.value = null;
 			if (__currentShader.__matrix != null) __currentShader.__matrix.value = null;
@@ -969,13 +972,9 @@ class OpenGLRenderer extends DisplayObjectRenderer
 
 			// __upscaled = (__worldTransform.a != 1 || __worldTransform.d != 1);
 
-			// The bitmap of an object is no larger than its scrollRect
-			var cacheScrollRect = object.__scrollRect;
-			if (object.__drawableType != BITMAP_DATA && (cast object : DisplayObject).__isCacheBitmapRender) object.__scrollRect = null;
-
+			// An object drawn into its own bitmap is clipped by its scrollRect there too: the bitmap is larger than that by
+			// the reach of the filters, which see only what the scrollRect leaves
 			__renderDrawable(object);
-
-			object.__scrollRect = cacheScrollRect;
 		}
 
 		__context3D.present();
@@ -1076,6 +1075,7 @@ class OpenGLRenderer extends DisplayObjectRenderer
 		__allowSmoothing = allowSmoothing;
 		applyColorTransform(null);
 		applyMatrix(__getMatrix(source.__renderTransform, AUTO));
+		if (shader.__filterArea != null) shader.__filterArea.value = __filterArea;
 		updateShader();
 
 		var vertexBuffer = source.getVertexBuffer(__context3D);

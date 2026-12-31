@@ -121,11 +121,18 @@ class ATFReader
 		{
 			for (level in 0...mipCount)
 			{
+				var levelWidth = width >> level;
+				var levelHeight = height >> level;
+				// The shorter side of a texture that is not square stays at 1 in the last levels
+				if (levelWidth == 0) levelWidth = 1;
+				if (levelHeight == 0) levelHeight = 1;
+
 				for (gpuFormat in 0...gpuFormats)
 				{
 					var blockLength = (version == 0) ? __readUInt24(data) : __readUInt32(data);
 
-					if ((data.position + blockLength) > data.length)
+					// The sum with the position could be too big for an Int
+					if (blockLength > data.length - data.position)
 					{
 						throw new IllegalOperationError("Block length exceeds ATF file length");
 					}
@@ -135,7 +142,7 @@ class ATFReader
 						var bytes = Bytes.alloc(blockLength);
 						data.readBytes(bytes, 0, blockLength);
 
-						uploadCallback(side, level, gpuFormat, width >> level, height >> level, blockLength, bytes);
+						uploadCallback(side, level, gpuFormat, levelWidth, levelHeight, blockLength, bytes);
 					}
 				}
 			}

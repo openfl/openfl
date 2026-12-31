@@ -312,28 +312,7 @@ class Tile
 	public function clone():Tile
 	{
 		var tile = new Tile(__id);
-		tile.__alpha = __alpha;
-		tile.__blendMode = __blendMode;
-		tile.__originX = __originX;
-		tile.__originY = __originY;
-
-		if (__rect != null) tile.__rect = __rect.clone();
-
-		tile.matrix = __matrix.clone();
-		tile.__shader = __shader;
-		tile.tileset = __tileset;
-
-		if (__colorTransform != null)
-		{
-			#if flash
-			tile.__colorTransform = new ColorTransform(__colorTransform.redMultiplier, __colorTransform.greenMultiplier, __colorTransform.blueMultiplier,
-				__colorTransform.alphaMultiplier, __colorTransform.redOffset, __colorTransform.greenOffset, __colorTransform.blueOffset,
-				__colorTransform.alphaOffset);
-			#else
-			tile.__colorTransform = __colorTransform.__clone();
-			#end
-		}
-
+		__copyTo(tile);
 		return tile;
 	}
 
@@ -458,41 +437,45 @@ class Tile
 		__setRenderDirty();
 	}
 
+	@:noCompletion private function __copyTo(tile:Tile):Void
+	{
+		tile.__alpha = __alpha;
+		tile.__blendMode = __blendMode;
+		tile.__originX = __originX;
+		tile.__originY = __originY;
+
+		if (__rect != null) tile.__rect = __rect.clone();
+
+		tile.matrix = __matrix.clone();
+		tile.__shader = __shader;
+		tile.tileset = __tileset;
+
+		if (__colorTransform != null)
+		{
+			#if flash
+			tile.__colorTransform = new ColorTransform(__colorTransform.redMultiplier, __colorTransform.greenMultiplier, __colorTransform.blueMultiplier,
+				__colorTransform.alphaMultiplier, __colorTransform.redOffset, __colorTransform.greenOffset, __colorTransform.blueOffset,
+				__colorTransform.alphaOffset);
+			#else
+			tile.__colorTransform = __colorTransform.__clone();
+			#end
+		}
+	}
+
 	@:noCompletion private function __findTileRect(result:Rectangle):Void
 	{
-		if (tileset == null)
+		var currentTileset = __findTileset();
+		var tileRect:Rectangle = null;
+		if (currentTileset != null) tileRect = __id == -1 ? __rect : currentTileset.getRect(__id);
+
+		if (tileRect == null)
 		{
-			if (parent != null)
-			{
-				var parentTileset:Tileset = parent.__findTileset();
-				if (parentTileset == null)
-				{
-					result.setTo(0, 0, 0, 0);
-				}
-				else
-				{
-					// ? Is this a way to call getRect once without making extra vars? I don't fully grasp haxe pattern matching. Could be done with an if?
-					switch parentTileset.getRect(id)
-					{
-						case null:
-							result.setTo(0, 0, 0, 0);
-						case not_null:
-							result.copyFrom(not_null);
-					}
-				}
-			}
-			else
-			{
-				result.setTo(0, 0, 0, 0);
-			}
+			result.setTo(0, 0, 0, 0);
 		}
 		else
 		{
-			result.copyFrom(tileset.getRect(id));
+			result.setTo(0, 0, tileRect.width, tileRect.height);
 		}
-
-		result.x = 0;
-		result.y = 0;
 	}
 
 	@:noCompletion private function __findTileset():Tileset
@@ -512,7 +495,9 @@ class Tile
 	**/
 	@:noCompletion private function __getWorldTransform():Matrix
 	{
-		var retval = matrix.clone();
+		// The tile, or what is in the container, is drawn with its origin at the position
+		var retval = new Matrix(1, 0, 0, 1, -__originX, -__originY);
+		retval.concat(matrix);
 
 		if (parent != null)
 		{

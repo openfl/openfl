@@ -180,8 +180,7 @@ package openfl.data._internal;
 	}
 
 	/**
-		Whether the statement joins the rows of several `SELECT`s, whose
-		columns have no declared type.
+		Whether the statement joins the rows of several `SELECT`s.
 	**/
 	public function isCompound():Bool
 	{
@@ -190,6 +189,23 @@ package openfl.data._internal;
 			if (token.depth == 0 && (token.word == "UNION" || token.word == "INTERSECT" || token.word == "EXCEPT")) return true;
 		}
 		return false;
+	}
+
+	/**
+		Whether the columns have the types that the first `SELECT` gives them.
+		AIR loses these when it has to put the rows of several `SELECT`s aside,
+		to sort or to compare them.
+	**/
+	public function keepsTypes():Bool
+	{
+		if (!isCompound()) return true;
+		for (i in 0...tokens.length)
+		{
+			if (tokens[i].depth != 0) continue;
+			if (tokens[i].word == "INTERSECT" || tokens[i].word == "EXCEPT" || tokens[i].word == "ORDER") return false;
+			if (tokens[i].word == "UNION" && !__is(i + 1, "ALL")) return false;
+		}
+		return true;
 	}
 
 	/**
@@ -261,7 +277,8 @@ package openfl.data._internal;
 			{
 				if (tokens[j].word == "AS") valueEnd = j;
 			}
-			if (valueEnd == -1) continue;
+			// Without a type, it is SQLite that tells of the error
+			if (valueEnd == -1 || valueEnd == end - 1) continue;
 			casts.push({
 				start: i,
 				value: i + 2,
@@ -297,12 +314,25 @@ package openfl.data._internal;
 	}
 
 	/**
-		The table of a `CREATE INDEX` statement, or `null` for another one.
+		The table whose index, primary key or unique columns are to have the
+		column, or `null` if the statement makes none with it.
 	**/
-	public function getIndexedTable():String
+	public function getIndexedTable(column:String):String
 	{
-		if (kind != "CREATE" || !(__is(1, "INDEX") || __is(2, "INDEX"))) return null;
-		return tokens[__find("ON", 0) + 1].getName();
+		if (kind != "CREATE") return null;
+		if (__is(1, "INDEX") || __is(2, "INDEX")) return tokens[__find("ON", 0) + 1].getName();
+		if (!(__is(1, "TABLE") || __is(2, "TABLE")) || __find("SELECT", 0) != -1) return null;
+		var open = __find("(", 0);
+		for (part in __split(open + 1, __findClose(open)))
+		{
+			var start = tokens[part.start].word == "CONSTRAINT" ? part.start + 2 : part.start;
+			if (!__is(start, "PRIMARY") && !__is(start, "UNIQUE")) continue;
+			for (i in start...part.end)
+			{
+				if (tokens[i].depth > tokens[start].depth && tokens[i].getName() == column) return tokens[open - 1].getName();
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -438,6 +468,14 @@ package openfl.data._internal;
 			if (tokens[i].word == "AUTOINCREMENT") isAutoIncrement = true;
 			if (tokens[i - 1].word == "COLLATE") collation = tokens[i].getName();
 		}
+		var defaultValue:SQLSpan = null;
+		for (i in end...to - 1)
+		{
+			if (tokens[i].word != "DEFAULT" || tokens[i].depth != tokens[from].depth) continue;
+			var last = tokens[i + 1].text == "(" ? __findClose(i + 1) : tokens[i + 1].text == "-" || tokens[i + 1].text == "+" ? i + 2 : i + 1;
+			defaultValue = {start: i + 1, end: last + 1};
+			break;
+		}
 		var type = "";
 		var typeToken = -1;
 		var lengthToken = -1;
@@ -467,7 +505,8 @@ package openfl.data._internal;
 			lengthToken: lengthToken,
 			isTypeQuoted: isTypeQuoted,
 			isAutoIncrement: isAutoIncrement,
-			collation: collation
+			collation: collation,
+			defaultValue: defaultValue
 		};
 	}
 
@@ -486,6 +525,11 @@ package openfl.data._internal;
 		if (__is(i, "SELECT") || __is(i, "WITH"))
 		{
 			result.isSelect = true;
+			return result;
+		}
+		if (__is(i, "DEFAULT"))
+		{
+			result.columns = [];
 			return result;
 		}
 		if (!__is(i, "VALUES")) return null;
@@ -782,6 +826,11 @@ package openfl.data._internal;
 
 	var isAutoIncrement:Bool;
 	var collation:String;
+
+	/**
+		What the column holds in a row that is given no value for it, or `null`.
+	**/
+	var defaultValue:SQLSpan;
 }
 
 @:noCompletion typedef SQLResultColumnText =

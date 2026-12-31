@@ -1,6 +1,7 @@
 package openfl.display;
 
 #if !flash
+import openfl.errors.TypeError;
 import openfl.events.Event;
 import openfl.events.EventPhase;
 import openfl.events.MouseEvent;
@@ -449,6 +450,11 @@ class SimpleButton extends InteractiveObject
 
 	@:noCompletion private function set_soundTransform(value:SoundTransform):SoundTransform
 	{
+		if (value == null)
+		{
+			throw new TypeError("Error #2007: Parameter sndTransform must be non-null.", 2007);
+		}
+
 		__soundTransform = value.clone();
 		return value;
 	}

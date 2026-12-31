@@ -1,6 +1,5 @@
 package openfl.filters;
 
-import haxe.Timer;
 #if !flash
 import openfl.display.BitmapData;
 import openfl.display.DisplayObjectRenderer;
@@ -9,9 +8,6 @@ import openfl.display.ShaderInput;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import openfl.filters.BitmapFilterType;
-#if lime
-import lime._internal.graphics.ImageDataUtil;
-#end
 
 /**
 	@see `openfl.display.DisplayObject.filters`
@@ -24,6 +20,7 @@ import lime._internal.graphics.ImageDataUtil;
 @:access(openfl.geom.Point)
 @:access(openfl.geom.Rectangle)
 @:access(openfl.filters.BlurFilter)
+@:access(openfl.filters.DropShadowFilter)
 @:final class BevelFilter extends BitmapFilter
 {
 	@:noCompletion private var __bevelShader:BevelShader = new BevelShader();
@@ -142,6 +139,7 @@ import lime._internal.graphics.ImageDataUtil;
 
 		__updateSize();
 
+		__drawsObject = true;
 		__needSecondBitmapData = true;
 		__preserveObject = true;
 		__renderDirty = true;
@@ -155,17 +153,19 @@ import lime._internal.graphics.ImageDataUtil;
 
 	@:noCompletion private override function __applyFilter(bitmapData:BitmapData, sourceBitmapData:BitmapData, sourceRect:Rectangle, destPoint:Point):BitmapData
 	{
-		if (__quality < 1) return sourceBitmapData;
-
 		#if lime
-		var time = Timer.stamp();
-		var finalImage = ImageDataUtil.gaussianBlur(bitmapData.image, sourceBitmapData.image, sourceRect.__toLimeRectangle(), destPoint.__toLimeVector2(),
-			__blurX, __blurY, __quality);
-		var elapsed = Timer.stamp() - time;
-		// trace("blurX: " + __blurX + " blurY: " + __blurY + " quality: " + __quality + " elapsed: " + elapsed * 1000 + "ms");
-		if (finalImage == bitmapData.image) return bitmapData;
-		#end
+		var radians = __angle * Math.PI / 180;
+		var place = __type == "inner" ? AlphaFilterRenderer.INNER : __type == "outer" ? AlphaFilterRenderer.OUTER : AlphaFilterRenderer.FULL;
+
+		AlphaFilterRenderer.draw(bitmapData.image, sourceBitmapData.image,
+			AlphaFilterRenderer.getBevelRamp(__shadowColor, __shadowAlpha, __highlightColor, __highlightAlpha), AlphaFilterRenderer.BEVEL, __scaleBlur(__blurX),
+			__scaleBlur(__blurY), __quality, __strength, DropShadowFilter.__getOffset(__distance * __pixelRatio * Math.cos(radians)),
+			DropShadowFilter.__getOffset(__distance * __pixelRatio * Math.sin(radians)), place, __knockout);
+
+		return bitmapData;
+		#else
 		return sourceBitmapData;
+		#end
 	}
 
 	@:noCompletion private override function __initShader(renderer:DisplayObjectRenderer, pass:Int, sourceBitmapData:BitmapData):Shader
@@ -176,10 +176,11 @@ import lime._internal.graphics.ImageDataUtil;
 		if (blurPass < numBlurPasses)
 		{
 			var shader = BlurFilter.__blurShader;
-			shader.setBlur(pass < __horizontalPasses, pass < __horizontalPasses ? blurX : blurY);
+			shader.setBlur(pass < __horizontalPasses, __scaleBlur(pass < __horizontalPasses ? __blurX : __blurY));
 			return shader;
 		}
 
+		__updateTransform();
 		__bevelShader.sourceBitmap.input = sourceBitmapData;
 		#end
 
@@ -383,6 +384,7 @@ import lime._internal.graphics.ImageDataUtil;
 			}
 			#end
 			__type = value;
+			__updateSize();
 			__renderDirty = true;
 		}
 		return value;
@@ -411,8 +413,8 @@ import lime._internal.graphics.ImageDataUtil;
 	{
 		#if !macro
 		var rad:Float = __angle * Math.PI / 180;
-		__bevelShader.uTransformX.value[0] = (__distance * Math.cos(rad));
-		__bevelShader.uTransformY.value[0] = (__distance * Math.sin(rad));
+		__bevelShader.uTransformX.value[0] = __distance * __pixelRatio * Math.cos(rad);
+		__bevelShader.uTransformY.value[0] = __distance * __pixelRatio * Math.sin(rad);
 		#end
 	}
 

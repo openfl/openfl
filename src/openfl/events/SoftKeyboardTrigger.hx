@@ -43,6 +43,9 @@ package openfl.events;
 
 	@:to private function toString():String
 	{
+		// HashLink takes null for 0 in a switch
+		if (this == null) return null;
+
 		return switch (cast this : SoftKeyboardTrigger)
 		{
 			case SoftKeyboardTrigger.CONTENT_TRIGGERED: "contentTriggered";

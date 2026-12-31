@@ -176,6 +176,8 @@ import StringTools;
 		{
 			if (before) to--; else from++;
 			if (from == to) return false;
+			// after a sign and a space, more spaces are the currency's own
+			if (signInside) spaces = true;
 		}
 		var edge = __codes[before ? from : to - 1];
 		if (!signAtEdge && __isSign(edge)) return false;

@@ -61,6 +61,70 @@ class AGALConverter
 		return Int64.make(high, low);
 	}
 
+	// A constant can be read as a vector, as the first row of a matrix, and as the start of an array, but GLSL has one
+	// type for each name: which ones the program needs as an array, and which as a vector. Those can't be a mat4.
+	private static function getConstantUsage(agal:ByteArray, programType:ProgramType):Map<Int, RegisterUsage>
+	{
+		var usage = new Map<Int, RegisterUsage>();
+		var matrices:Array<Int> = [];
+		var start = agal.position;
+
+		while (agal.position < agal.length)
+		{
+			var opcode = agal.readInt();
+			agal.readUnsignedInt();
+			var sr1 = SourceRegister.parse(readUInt64(agal), programType, 0xF);
+			var sr2 = SourceRegister.parse(readUInt64(agal), programType, 0xF);
+
+			for (sr in [sr1, sr2])
+			{
+				if (sr.type != RegisterType.CONSTANT) continue;
+
+				if (sr.d != 0)
+				{
+					usage[sr.o] = RegisterUsage.VECTOR_4_ARRAY;
+
+					// The index is a vector
+					if (sr.itype == RegisterType.CONSTANT && !usage.exists(sr.n)) usage[sr.n] = RegisterUsage.VECTOR_4;
+				}
+				else if (sr == sr2 && opcode >= 0x17 && opcode <= 0x19) // m33, m44, m34
+				{
+					matrices.push(sr.n);
+					matrices.push(opcode == 0x18 ? 4 : 3);
+				}
+				else if (!usage.exists(sr.n))
+				{
+					usage[sr.n] = RegisterUsage.VECTOR_4;
+				}
+			}
+		}
+
+		agal.position = start;
+
+		// The rows of a matrix that is made of vectors are vectors too, and may be the first row of another one
+		var isChanged = true;
+
+		while (isChanged)
+		{
+			isChanged = false;
+
+			for (i in 0...matrices.length >> 1)
+			{
+				var first = matrices[i * 2];
+				if (!usage.exists(first)) continue;
+
+				for (row in first...first + matrices[i * 2 + 1])
+				{
+					if (usage.exists(row)) continue;
+					usage[row] = RegisterUsage.VECTOR_4;
+					isChanged = true;
+				}
+			}
+		}
+
+		return usage;
+	}
+
 	// With 'separateAlphaTextures', samplers flagged "dxt5" also read an optional alpha texture
 	// (for ETC1, which has no alpha channel), from an extra sampler '<name>_alpha'.
 	// 'maxConstants' is the number of vec4 that the GPU has for the uniforms of the program.
@@ -94,6 +158,7 @@ class AGALConverter
 
 		var map = new RegisterMap();
 		var sb = new StringBuf();
+		var constants = getConstantUsage(agal, programType);
 
 		while (agal.position < agal.length)
 		{
@@ -107,6 +172,7 @@ class AGALConverter
 			var dr = DestRegister.parse(dest, programType);
 			var sr1 = SourceRegister.parse(source1, programType, dr.mask);
 			var sr2 = SourceRegister.parse(source2, programType, dr.mask);
+			sr1.constants = sr2.constants = constants;
 
 			if (dr.type == RegisterType.INSTANCE_ID)
 			{
@@ -288,12 +354,8 @@ class AGALConverter
 					// destination.y = (source1.x * source2[1].x) + (source1.y * source2[1].y) + (source1.z * source2[1].z)
 					// destination.z = (source1.x * source2[2].x) + (source1.y * source2[2].y) + (source1.z * source2[2].z)
 
-					var existingUsage = map.getRegisterUsage(sr2);
-
 					// only a constant can be declared as a matrix: other registers are vec4s declared elsewhere
-					if (sr2.type == RegisterType.CONSTANT
-						&& existingUsage != RegisterUsage.VECTOR_4
-						&& existingUsage != RegisterUsage.VECTOR_4_ARRAY)
+					if (sr2.type == RegisterType.CONSTANT && sr2.d == 0 && !constants.exists(sr2.n))
 					{
 						sb.add(dr.toGLSL() + " = " + sr1.toGLSL() + " * mat3(" + sr2.toGLSL(false) + "); // m33");
 						map.addDR(dr, RegisterUsage.VECTOR_4);
@@ -322,14 +384,13 @@ class AGALConverter
 					// destination.z = (source1.x * source2[2].x) + (source1.y * source2[2].y) + (source1.z * source2[2].z)+ (source1.w * source2[2].w)
 					// destination.w = (source1.x * source2[3].x) + (source1.y * source2[3].y) + (source1.z * source2[3].z)+ (source1.w * source2[3].w)
 
-					var existingUsage = map.getRegisterUsage(sr2);
-
 					// only a constant can be declared as a matrix: other registers are vec4s declared elsewhere
-					if (sr2.type == RegisterType.CONSTANT
-						&& existingUsage != RegisterUsage.VECTOR_4
-						&& existingUsage != RegisterUsage.VECTOR_4_ARRAY)
+					if (sr2.type == RegisterType.CONSTANT && sr2.d == 0 && !constants.exists(sr2.n))
 					{
-						sb.add(dr.toGLSL() + " = " + sr1.toGLSL() + " * " + sr2.toGLSL(false) + "; // m44");
+						// the product has all four components, whatever is written of it
+						sr1.sourceMask = 0xF;
+						var product = sr1.toGLSL() + " * " + sr2.toGLSL(false);
+						sb.add(dr.toGLSL() + " = " + (dr.mask == 0xF ? product : "(" + product + ")" + dr.getWriteMask()) + "; // m44");
 						map.addDR(dr, RegisterUsage.VECTOR_4);
 						map.addSR(sr1, RegisterUsage.VECTOR_4);
 						map.addSR(sr2, RegisterUsage.MATRIX_4_4);
@@ -340,7 +401,7 @@ class AGALConverter
 						sr1.sourceMask = sr2.sourceMask = 0xF;
 						sb.add(dr.toGLSL() + " = vec4(" + "dot(" + sr1.toGLSL(true) + "," + sr2.toGLSL(true, 0) + "), " + "dot(" + sr1.toGLSL(true) + ","
 							+ sr2.toGLSL(true, 1) + "), " + "dot(" + sr1.toGLSL(true) + "," + sr2.toGLSL(true, 2) + "), " + "dot(" + sr1.toGLSL(true) + ","
-							+ sr2.toGLSL(true, 3) + ")); // m44");
+							+ sr2.toGLSL(true, 3) + "))" + (dr.mask == 0xF ? "" : dr.getWriteMask()) + "; // m44");
 
 						map.addDR(dr, RegisterUsage.VECTOR_4);
 						map.addSR(sr1, RegisterUsage.VECTOR_4);
@@ -360,14 +421,13 @@ class AGALConverter
 					// prevent w from being written for a m34
 					dr.mask &= 7;
 
-					var existingUsage = map.getRegisterUsage(sr2);
-
 					// only a constant can be declared as a matrix: other registers are vec4s declared elsewhere
-					if (sr2.type == RegisterType.CONSTANT
-						&& existingUsage != RegisterUsage.VECTOR_4
-						&& existingUsage != RegisterUsage.VECTOR_4_ARRAY)
+					if (sr2.type == RegisterType.CONSTANT && sr2.d == 0 && !constants.exists(sr2.n))
 					{
-						sb.add(dr.toGLSL() + " = " + sr1.toGLSL() + " * " + sr2.toGLSL(false) + "; // m34");
+						// the product has all four components, whatever is written of it
+						sr1.sourceMask = 0xF;
+						var product = sr1.toGLSL() + " * " + sr2.toGLSL(false);
+						sb.add(dr.toGLSL() + " = " + (dr.mask == 0xF ? product : "(" + product + ")" + dr.getWriteMask()) + "; // m34");
 						map.addDR(dr, RegisterUsage.VECTOR_4);
 						map.addSR(sr1, RegisterUsage.VECTOR_4);
 						map.addSR(sr2, RegisterUsage.MATRIX_4_4);
@@ -748,6 +808,12 @@ class RegisterMap
 			return;
 		}
 
+		if (sr.isArrayStart(offset))
+		{
+			add(sr.type, AGALConverter.prefixFromType(sr.type, sr.programType) + (sr.n + offset), sr.n + offset, RegisterUsage.VECTOR_4_ARRAY);
+			return;
+		}
+
 		add(sr.type, sr.toGLSL(false, offset), sr.n + offset, usage);
 	}
 
@@ -986,7 +1052,7 @@ private class SamplerRegister
 	public var s:Int; // special flags bit
 	public var t:Int; // texture format (0=none, dxt1=1, dxt5=2)
 	public var type:RegisterType;
-	public var w:Int; // wrap (0=clamp 1=repeat)
+	public var w:Int; // wrap (0=clamp 1=repeat 2=clamp u, repeat v 3=repeat u, clamp v)
 
 	public function new() {}
 
@@ -1053,8 +1119,6 @@ private class SamplerRegister
 				throw new IllegalOperationError();
 		}
 
-		// TODO: Clamp + repeat modes?
-
 		// translate wrapping mode
 		switch (w)
 		{
@@ -1062,6 +1126,10 @@ private class SamplerRegister
 				wrap = CLAMP;
 			case 1:
 				wrap = REPEAT;
+			case 2:
+				wrap = CLAMP_U_REPEAT_V;
+			case 3:
+				wrap = REPEAT_U_CLAMP_V;
 			default:
 				throw new IllegalOperationError();
 		}
@@ -1084,6 +1152,7 @@ private class SamplerRegister
 @SuppressWarnings("checkstyle:FieldDocComment")
 private class SourceRegister
 {
+	public var constants:Map<Int, RegisterUsage>;
 	public var d:Int;
 	public var itype:RegisterType;
 	public var n:Int;
@@ -1111,6 +1180,12 @@ private class SourceRegister
 		if ((sr.d == 0 ? sr.type : sr.itype) == RegisterType.INSTANCE_ID) sr.n = 0;
 		sr.sourceMask = sourceMask;
 		return sr;
+	}
+
+	// Whether the program has an array that starts at this constant, and with its name
+	public function isArrayStart(offset:Int):Bool
+	{
+		return d == 0 && type == RegisterType.CONSTANT && constants != null && constants[n + offset] == RegisterUsage.VECTOR_4_ARRAY;
 	}
 
 	public function toGLSL(emitSwizzle:Bool = true, offset:Int = 0):String
@@ -1151,6 +1226,7 @@ private class SourceRegister
 		{
 			// direct register
 			str += (n + offset);
+			if (isArrayStart(offset)) str += "[0]";
 		}
 		else
 		{

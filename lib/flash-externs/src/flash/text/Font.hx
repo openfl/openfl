@@ -20,9 +20,7 @@ extern class Font extends LimeFont
 	public static function enumerateFonts(enumerateDeviceFonts:Bool = false):Array<Font>;
 	public static function fromBytes(bytes:ByteArray):Font;
 	public static function fromFile(path:String):Font;
-	#if (flash && !display)
 	public function hasGlyphs(str:String):Bool;
-	#end
 	@:native("registerFont") @:noCompletion private static function __registerFont(font:Class<Dynamic>):Void;
 	public static inline function registerFont(font:Dynamic):Void
 	{

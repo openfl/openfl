@@ -231,6 +231,82 @@ class SQLConnectionTest extends SQLTest
 	}
 
 	/**
+		Temporary tables are not in the file, so that they can be changed.
+	**/
+	public function test_temporary_tables_for_reading():Void
+	{
+		__openFolder();
+		var file = folder.resolvePath("a.db");
+		connection.open(file);
+		__run(connection, "create table t(a string)");
+		__run(connection, "insert into t values('007')");
+		connection.close();
+		var size = __getSize("a.db");
+
+		connection.open(file, SQLMode.READ);
+		__log(connection);
+		var readOnly = "SQLError 3122 -1  []";
+		var cases:Array<Array<String>> = [
+			["create temp table u(a string, d date)", "null 0 0"],
+			["insert into u select a, '2020-01-02' from t", "null 1 1"],
+			["insert into u values(8, null)", "null 1 2"],
+			["update u set a = '009' where a = '8'", "null 1 0"],
+			["select * from u", "[{a: '007', d: Date(2020-01-02 00:00:00)}, {a: '009', d: null}] 0 0"],
+			["delete from u where a = '009'", "null 1 0"],
+			["create temp view v as select a from t", "null 0 0"],
+			["select * from v", "[{a: '007'}] 0 0"],
+			["insert into t values(8)", readOnly],
+			["update t set a = 9", readOnly],
+			["create table w(a)", readOnly],
+			// the one that hides the table of the file
+			["create temp table t(a)", "null 0 0"],
+			["insert into t values(8)", "null 1 1"],
+			["insert into main.t values(8)", readOnly],
+			["select count(*) as n from main.t", "[{n: 1}] 0 0"],
+			["drop table u", "null 0 0"],
+			["insert into nosuch values(8)", "SQLError 3115 2013 no such table: 'nosuch' [nosuch]"]
+		];
+		for (entry in cases)
+		{
+			#if flash
+			// AIR's error has the detailID and the text of the one before
+			if (entry[1] == readOnly)
+			{
+				Assert.equals("SQLError 3122", __run(connection, entry[0]).substr(0, 13), entry[0]);
+				continue;
+			}
+			#end
+			__check(connection, entry[0], null, entry[1]);
+		}
+		Assert.equals("insert u 1, insert u 2, update u 2, delete u 2, insert t 1", log.join(", "));
+		connection.close();
+		Assert.equals(size, __getSize("a.db"));
+	}
+
+	/**
+		An empty file is no database yet, and is not changed when it is opened.
+	**/
+	public function test_open_empty_file():Void
+	{
+		__openFolder();
+		for (openMode in [SQLMode.READ, SQLMode.UPDATE, SQLMode.CREATE])
+		{
+			var file = folder.resolvePath("a.db");
+			__writeFile(file, "");
+			connection.open(file, openMode, false, openMode == SQLMode.READ ? 1024 : 2048);
+			__check(connection, "select 1 as n", null, "[{n: 1}] 0 0");
+			Assert.equals(0, __getSize("a.db"));
+			if (openMode != SQLMode.READ)
+			{
+				__check(connection, "create table t(a string)", null, "null 0 0");
+				Assert.isTrue(__getSize("a.db") > 0);
+				Assert.equals(2048, connection.pageSize);
+			}
+			connection.close();
+		}
+	}
+
+	/**
 		An attached file is made only if the connection may make its own.
 	**/
 	public function test_attach_in_modes():Void
@@ -1019,6 +1095,24 @@ class SQLConnectionTest extends SQLTest
 		other.cancel();
 		Assert.isTrue(connection.inTransaction);
 		statement.cancel();
+		Assert.isFalse(connection.inTransaction);
+	}
+
+	/**
+		It writes, as a statement does that changes something.
+	**/
+	public function test_inTransaction_after_analyze():Void
+	{
+		connection.open();
+		__run(connection, "create table t(a)");
+		__run(connection, "create index i on t(a)");
+		connection.begin();
+		Assert.isFalse(connection.inTransaction);
+		connection.analyze();
+		Assert.isTrue(connection.inTransaction);
+		connection.commit();
+		Assert.isFalse(connection.inTransaction);
+		connection.analyze();
 		Assert.isFalse(connection.inTransaction);
 	}
 

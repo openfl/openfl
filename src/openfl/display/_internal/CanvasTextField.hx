@@ -1,7 +1,6 @@
 package openfl.display._internal;
 
 #if !flash
-import openfl.text._internal.HTMLParser;
 import openfl.text._internal.TextEngine;
 import openfl.display.BitmapData;
 import openfl.display.CanvasRenderer;
@@ -124,7 +123,7 @@ class CanvasTextField
 			{
 				textField.__graphics.__canvas = null;
 				textField.__graphics.__context = null;
-				textField.__graphics.__bitmap = null;
+				textField.__graphics.__disposeBitmap();
 				textField.__graphics.__softwareDirty = false;
 				textField.__graphics.__dirty = false;
 				textField.__dirty = false;
@@ -226,6 +225,16 @@ class CanvasTextField
 					}
 
 					var advance:Float;
+
+					for (bullet in textEngine.bullets)
+					{
+						if (bullet.lineIndex < textField.scrollV - 1) continue;
+						if (bullet.lineIndex > textEngine.bottomScrollV - 1) break;
+
+						context.font = TextEngine.getFont(bullet.format);
+						context.fillStyle = "#" + StringTools.hex(bullet.format.color & 0xFFFFFF, 6);
+						context.fillText(TextEngine.BULLET, bullet.offsetX + scrollX - bounds.x, bullet.offsetY + bullet.ascent + scrollY - bounds.y);
+					}
 
 					for (group in textEngine.layoutGroups)
 					{
@@ -429,11 +438,7 @@ class CanvasTextField
 				}
 				else if (graphics.__bitmap.width != graphics.__canvas.width || graphics.__bitmap.height != graphics.__canvas.height)
 				{
-					var texture = graphics.__bitmap.__texture;
-					if (texture != null)
-					{
-						texture.dispose();
-					}
+					graphics.__disposeBitmap();
 					graphics.__bitmap = BitmapData.fromCanvas(graphics.__canvas);
 				}
 				else
@@ -467,12 +472,6 @@ class CanvasTextField
 			if (textField.type == TextFieldType.INPUT)
 			{
 				textField.replaceText(0, textField.__text.length, textField.__text);
-			}
-
-			if (textField.__isHTML)
-			{
-				textField.__updateText(HTMLParser.parse(textField.__text, textField.multiline, textField.__styleSheet, textField.__textFormat,
-					textField.__textEngine.textFormatRanges));
 			}
 
 			textField.__dirty = true;

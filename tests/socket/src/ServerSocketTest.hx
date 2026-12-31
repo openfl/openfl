@@ -90,10 +90,11 @@ class ServerSocketTest extends Test
 		Assert.equals(port, errorOf(function() new ServerSocket().bind(-1)));
 		Assert.equals(port, errorOf(function() new ServerSocket().bind(65536)));
 
-		// Linux takes the next free port for it
-		#if !linux
-		Assert.equals(invalid, errorOf(function() new ServerSocket().listen()));
+		// Linux and macOS take the next free port for it
+		#if sys
+		if (Sys.systemName() == "Windows")
 		#end
+		Assert.equals(invalid, errorOf(function() new ServerSocket().listen()));
 
 		serverSocket = new ServerSocket();
 		serverSocket.bind(0, "127.0.0.1");

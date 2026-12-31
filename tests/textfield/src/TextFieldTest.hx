@@ -227,12 +227,8 @@ class TextFieldTest extends Test
 
 		Assert.equals("", textField.htmlText);
 
-		#if flash
 		textField.text = "<b>Hello</b> <i>World</i>";
 		Assert.isTrue(textField.htmlText.indexOf("&lt;b&gt;Hello&lt;/b&gt; &lt;i&gt;World&lt;/i&gt;") != -1);
-		#else
-		// TODO: fix me
-		#end
 	}
 
 	public function test_maxChars()
@@ -971,7 +967,7 @@ class TextFieldTest extends Test
 		textField.text += " world";
 	}
 
-	public function test_clearSelectionOnAppendText()
+	public function test_keepSelectionOnAppendText()
 	{
 		var textField = new TextField();
 		textField.text = "hello";
@@ -979,15 +975,9 @@ class TextFieldTest extends Test
 		Assert.equals(1, textField.selectionBeginIndex);
 		Assert.equals(3, textField.selectionEndIndex);
 		textField.appendText(" world");
-		#if flash
-		// for some reason, flash keeps the same selection, unless the
-		// TextField receives focus between setSelection() and appendText()
+		// The text that is selected stays so
 		Assert.equals(1, textField.selectionBeginIndex);
 		Assert.equals(3, textField.selectionEndIndex);
-		#else
-		Assert.equals(11, textField.selectionBeginIndex);
-		Assert.equals(11, textField.selectionEndIndex);
-		#end
 	}
 
 	public function test_clearSelectionOnSetHtmlText()

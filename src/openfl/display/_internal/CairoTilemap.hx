@@ -1,6 +1,7 @@
 package openfl.display._internal;
 
 #if !flash
+import openfl.display._internal.TileTints.TileTint;
 import openfl.display.BitmapData;
 import openfl.display.BlendMode;
 import openfl.display.CairoRenderer;
@@ -8,6 +9,7 @@ import openfl.display.TileContainer;
 import openfl.display.Tilemap;
 import openfl.display.Tileset;
 import openfl.display.Tileset.TileData;
+import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Rectangle;
 #if lime
@@ -27,6 +29,7 @@ import lime.math.Matrix3;
 @:access(openfl.display.TileContainer)
 @:access(openfl.display.Tilemap)
 @:access(openfl.display.Tileset)
+@:access(openfl.geom.ColorTransform)
 @:access(openfl.geom.Matrix)
 @:access(openfl.geom.Rectangle)
 @SuppressWarnings("checkstyle:FieldDocComment")
@@ -47,7 +50,8 @@ class CairoTilemap
 		renderer.__pushMaskRect(rect, tilemap.__renderTransform);
 
 		renderTileContainer(tilemap.__group, renderer, tilemap.__renderTransform, tilemap.__tileset, (renderer.__allowSmoothing && tilemap.smoothing),
-			tilemap.tileAlphaEnabled, alpha, tilemap.tileBlendModeEnabled, tilemap.__worldBlendMode, null, null, null, rect,
+			tilemap.tileAlphaEnabled, alpha, tilemap.tileColorTransformEnabled, null,
+			tilemap.tileBlendModeEnabled, tilemap.__worldBlendMode, null, null, null, rect,
 			#if lime new Matrix3() #else null #end);
 
 		renderer.__popMaskRect();
@@ -58,7 +62,8 @@ class CairoTilemap
 
 	@SuppressWarnings("checkstyle:Dynamic")
 	private static function renderTileContainer(group:TileContainer, renderer:CairoRenderer, parentTransform:Matrix, defaultTileset:Tileset, smooth:Bool,
-			alphaEnabled:Bool, worldAlpha:Float, blendModeEnabled:Bool, defaultBlendMode:BlendMode, cacheBitmapData:BitmapData,
+			alphaEnabled:Bool, worldAlpha:Float, colorTransformEnabled:Bool, defaultColorTransform:ColorTransform,
+			blendModeEnabled:Bool, defaultBlendMode:BlendMode, cacheBitmapData:BitmapData,
 			surface:#if lime CairoSurface #else Dynamic #end, pattern:#if lime CairoPattern #else Dynamic #end, rect:Rectangle,
 			matrix:#if lime Matrix3 #else Dynamic #end):Void
 	{
@@ -72,6 +77,12 @@ class CairoTilemap
 		var tileset:Tileset;
 		var alpha:Float;
 		var visible:Bool;
+		var tileColorTransform:ColorTransform;
+		var colorTransform:ColorTransform = null;
+		var combinedColorTransform:ColorTransform = null;
+		var tint:TileTint;
+		var sourceX:Float;
+		var sourceY:Float;
 		var blendMode:BlendMode = null;
 		var id:Int;
 		var tileData:TileData;
@@ -90,7 +101,29 @@ class CairoTilemap
 			visible = tile.visible;
 			if (!visible || alpha <= 0) continue;
 
-			if (!alphaEnabled) alpha = 1;
+			// this is about the tiles: the Tilemap keeps its own
+			if (!alphaEnabled) alpha = worldAlpha;
+
+			if (colorTransformEnabled)
+			{
+				colorTransform = defaultColorTransform;
+				tileColorTransform = tile.colorTransform;
+
+				if (tileColorTransform != null && !tileColorTransform.__isDefault(false))
+				{
+					if (defaultColorTransform == null)
+					{
+						colorTransform = tileColorTransform;
+					}
+					else
+					{
+						// One for each container, as it is the default of the containers in this one
+						if (combinedColorTransform == null) combinedColorTransform = ColorTransform.__pool.get();
+						TileTints.combine(combinedColorTransform, defaultColorTransform, tileColorTransform);
+						colorTransform = combinedColorTransform;
+					}
+				}
+			}
 
 			if (blendModeEnabled)
 			{
@@ -99,7 +132,8 @@ class CairoTilemap
 
 			if (tile.__length > 0)
 			{
-				renderTileContainer(cast tile, renderer, tileTransform, tileset, smooth, alphaEnabled, alpha, blendModeEnabled, blendMode, cacheBitmapData,
+				renderTileContainer(cast tile, renderer, tileTransform, tileset, smooth, alphaEnabled, alpha, colorTransformEnabled, colorTransform,
+					blendModeEnabled, blendMode, cacheBitmapData,
 					surface, pattern, rect, matrix);
 			}
 			else
@@ -125,6 +159,25 @@ class CairoTilemap
 				bitmapData = tileset.__bitmapData;
 				if (bitmapData == null || bitmapData.image == null) continue;
 
+				sourceX = tileRect.x;
+				sourceY = tileRect.y;
+
+				if (colorTransform != null)
+				{
+					alpha = TileTints.getAlpha(colorTransform, alpha);
+					if (alpha <= 0) continue;
+
+					tint = TileTints.get(bitmapData, tileRect, colorTransform, alpha);
+					if (alpha > 1) alpha = 1;
+
+					if (tint != null)
+					{
+						bitmapData = tint.bitmapData;
+						sourceX -= tint.x;
+						sourceY -= tint.y;
+					}
+				}
+
 				if (bitmapData != cacheBitmapData)
 				{
 					surface = bitmapData.getSurface();
@@ -142,8 +195,8 @@ class CairoTilemap
 
 				renderer.applyMatrix(tileTransform, cairo);
 
-				matrix.tx = tileRect.x;
-				matrix.ty = tileRect.y;
+				matrix.tx = sourceX;
+				matrix.ty = sourceY;
 				pattern.matrix = matrix;
 				cairo.source = pattern;
 
@@ -166,6 +219,7 @@ class CairoTilemap
 			}
 		}
 
+		if (combinedColorTransform != null) ColorTransform.__pool.release(combinedColorTransform);
 		Matrix.__pool.release(tileTransform);
 		#end
 	}

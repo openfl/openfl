@@ -19,8 +19,8 @@ import openfl.net.FileReference;
 import openfl.permissions.PermissionStatus;
 import openfl.utils.ByteArray;
 import openfl.utils._internal.CharacterSet;
+import openfl.utils._internal.SystemTool;
 import sys.FileSystem;
-import sys.io.Process;
 #if (lime && !macro)
 import lime.ui.FileDialog;
 #end
@@ -1972,10 +1972,8 @@ class File extends FileReference
 	{
 		// TODO don't use the command line for this.... instead we should add support in Lime to use
 		// the win api.
-		var process:Process = new Process('attrib "$nativePath"');
-		var r:String = process.stdout.readLine();
-
-		process.close();
+		var r = SystemTool.run("attrib", [nativePath]);
+		if (r == null) return false;
 
 		var s:String = r.split(nativePath)[0];
 		var flag:Bool = s.indexOf(" H ") > -1;
@@ -2758,23 +2756,6 @@ class File extends FileReference
 		return parts;
 	}
 
-	// Runs a program of the system, and gives what it writes, or null when it could not do it
-	@:noCompletion private static function __runTool(command:String, arguments:Array<String>):String
-	{
-		try
-		{
-			var process = new Process(command, arguments);
-			var output = process.stdout.readAll().toString();
-			var exitCode = process.exitCode();
-			process.close();
-			return exitCode == 0 ? output : null;
-		}
-		catch (e:Dynamic)
-		{
-			return null;
-		}
-	}
-
 	@:noCompletion private static function get_applicationDirectory():File
 	{
 		return new File(Path.removeTrailingSlashes(System.applicationDirectory));
@@ -3011,7 +2992,7 @@ class File extends FileReference
 				return ~/^\[ZoneTransfer\][\s\S]*^ZoneId=[34]\s*$/m.match(zone);
 
 			case "Mac":
-				return __runTool("xattr", ["-p", "com.apple.quarantine", __path]) != null;
+				return SystemTool.run("xattr", ["-p", "com.apple.quarantine", __path]) != null;
 
 			default:
 				return false;
@@ -3038,8 +3019,8 @@ class File extends FileReference
 
 			case "Mac":
 				// The flags of a file that a program downloaded and the user has not opened yet, the time, and the program
-				if (value) __runTool("xattr", ["-w", "com.apple.quarantine", "0081;" + StringTools.hex(Std.int(Date.now().getTime() / 1000), 8).toLowerCase() + ";OpenFL;", __path]);
-				else __runTool("xattr", ["-d", "com.apple.quarantine", __path]);
+				if (value) SystemTool.run("xattr", ["-w", "com.apple.quarantine", "0081;" + StringTools.hex(Std.int(Date.now().getTime() / 1000), 8).toLowerCase() + ";OpenFL;", __path]);
+				else SystemTool.run("xattr", ["-d", "com.apple.quarantine", __path]);
 
 			default:
 		}
@@ -3052,7 +3033,7 @@ class File extends FileReference
 		__checkPath();
 		if (Sys.systemName() != "Mac" || !isDirectory) return false;
 
-		var types = __runTool("mdls", ["-name", "kMDItemContentTypeTree", __path]);
+		var types = SystemTool.run("mdls", ["-name", "kMDItemContentTypeTree", __path]);
 		return types != null && types.indexOf("com.apple.package") != -1;
 	}
 

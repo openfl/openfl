@@ -8,10 +8,9 @@ import lime.system.System;
 import lime.text.Font as LimeFont;
 #end
 #if (lime_cffi && !macro)
-import lime.text.harfbuzz.HBFTFont;
-#if (lime < "8.4.0")
 import lime._internal.backend.native.NativeCFFI;
-#end
+import lime.text.harfbuzz.HBBlob;
+import lime.text.harfbuzz.HBFTFont;
 #end
 #if lime_cairo
 import lime.graphics.cairo.CairoFontFace;
@@ -341,6 +340,10 @@ class TextFace
 	private static function __isOfSystem(font:Font):Bool
 	{
 		#if (lime_cffi && !macro)
+		#if mac
+		// Lime names the folder for fonts that were added. Those that come with macOS are in another
+		if (font.__fontPath != null && StringTools.startsWith(font.__fontPath, "/System/Library/Fonts/")) return true;
+		#end
 		var directory = System.fontsDirectory;
 		return directory != null && directory != "" && font.__fontPath != null && StringTools.startsWith(font.__fontPath, directory);
 		#else
@@ -462,12 +465,13 @@ class TextFace
 	{
 		#if sys
 		if (font == null) return;
-		var read:Int->Int->Bytes = null, close:Void->Void = null;
+		var read:Int->Int->Bytes = null, close:Void->Void = null, size = 0;
 		try
 		{
 			var bytes:Bytes = null;
 			if (font.__fontPath != null && sys.FileSystem.exists(font.__fontPath))
 			{
+				size = sys.FileSystem.stat(font.__fontPath).size;
 				var input = sys.io.File.read(font.__fontPath, true);
 				close = function() input.close();
 				read = function(position, length)
@@ -484,16 +488,36 @@ class TextFace
 					var resource = Reflect.field(Type.getClass(font), "resourceName");
 					if (resource != null) bytes = haxe.Resource.getBytes(resource);
 				}
-				if (bytes != null) read = function(position, length) return bytes.sub(position, length);
+				if (bytes != null)
+				{
+					size = bytes.length;
+					read = function(position, length) return bytes.sub(position, length);
+				}
+				#if (lime >= "8.4.0")
+				// A font that was made from bytes. Before Lime 8.4 the face of an HBFont was freed twice
+				else if (font.src != null)
+				{
+					var blob:HBBlob = NativeCFFI.lime_hb_face_reference_blob(new HBFTFont(font).face);
+					size = blob.length;
+					read = function(position, length)
+					{
+						if (position < 0 || length < 0 || position > size - length) throw "The font ends before its table";
+						var part = Bytes.alloc(length);
+						return NativeCFFI.lime_bytes_from_data_pointer(blob.data + position, length, part);
+					};
+					// This also keeps it from being collected until then
+					close = function() blob = null;
+				}
+				#end
 			}
-			if (read != null) __parseTables(read);
+			if (read != null) __parseTables(read, size);
 		}
 		catch (e:Dynamic) {}
 		if (close != null) close();
 		#end
 	}
 
-	private function __parseTables(read:Int->Int->Bytes):Void
+	private function __parseTables(read:Int->Int->Bytes, size:Int):Void
 	{
 		inline function u16(bytes:Bytes, position:Int):Int
 			return (bytes.get(position) << 8) | bytes.get(position + 1);
@@ -514,6 +538,8 @@ class TextFace
 		for (i in 0...count)
 		{
 			var position = u32(directory, i * 16 + 8), length = u32(directory, i * 16 + 12);
+			// FreeType leaves out a table that is not all in the file
+			if (position < 0 || length < 0 || position > size - length) continue;
 			switch (directory.sub(i * 16, 4).toString())
 			{
 				case "OS/2" if (length >= 78):
@@ -533,12 +559,12 @@ class TextFace
 
 				case "hdmx" if (length > 8 && !embedded):
 					var table = read(position, length);
-					var count = u16(table, 2), size = (table.get(4) << 24) | (table.get(5) << 16) | u16(table, 6);
-					if (size <= 2) continue;
+					var count = u16(table, 2), record = (table.get(4) << 24) | (table.get(5) << 16) | u16(table, 6);
+					if (record <= 2) continue;
 					for (i in 0...count)
 					{
-						var begin = 8 + i * size;
-						if (begin + size <= length) __deviceWidths.set(table.get(begin), table.sub(begin + 2, size - 2));
+						var begin = 8 + i * record;
+						if (begin + record <= length) __deviceWidths.set(table.get(begin), table.sub(begin + 2, record - 2));
 					}
 				case "VDMX" if (length > 6):
 					var table = read(position, length);

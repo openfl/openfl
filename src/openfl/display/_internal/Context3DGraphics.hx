@@ -219,7 +219,7 @@ class Context3DGraphics
 					{
 						for (i in 0...shaderBuffer.inputCount)
 						{
-							if (shaderBuffer.inputRefs[i].name == "bitmap")
+							if (shaderBuffer.inputRefs[i] == shaderBuffer.shader.__bitmap)
 							{
 								bitmap = shaderBuffer.inputs[i];
 								break;
@@ -762,7 +762,12 @@ class Context3DGraphics
 
 	public static function render(graphics:Graphics, renderer:OpenGLRenderer):Void
 	{
-		if (!graphics.__visible || graphics.__commands.length == 0) return;
+		if (!graphics.__visible || graphics.__commands.length == 0)
+		{
+			// The bitmap of a text field is drawn without any commands
+			if (!graphics.__managed) graphics.__disposeBitmap();
+			return;
+		}
 
 		// Content drawn in 3D is rasterized and drawn as a plane, as Flash draws it
 		if (!isDrawnInHardware(graphics))
@@ -826,7 +831,7 @@ class Context3DGraphics
 			// draw() on a BitmapData may have drawn the same commands in software. It gets its bitmap again the next time,
 			// unless they have changed since.
 			graphics.__isDrawnInHardware = true;
-			if (graphics.__softwareDirty) graphics.__bitmap = null;
+			if (graphics.__softwareDirty) graphics.__disposeBitmap();
 
 			#if (openfl_disable_hdpi || openfl_disable_hdpi_graphics)
 			var pixelRatio = 1;

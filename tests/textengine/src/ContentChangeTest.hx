@@ -74,6 +74,64 @@ class ContentChangeTest extends EngineTest
 		if (expected == NOTHING) Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.COMPLETE, "result", pos);
 		else
 			Assert.isNull(block.textLineCreationResult, pos);
+		#if !flash
+		// all of the text that is there now, and no other
+		line = block.createTextLine();
+		Assert.equals(openfl.text._internal.TextUnicode.getUnits(content.rawText).length, line == null ? 0 : line.rawTextLength, pos);
+		#end
+	}
+
+	private function getLines(block:TextBlock, line:TextLine):String
+	{
+		var result = [];
+		line = block.createTextLine(line);
+		while (line != null)
+		{
+			result.push(line.textBlockBeginIndex + "+" + line.rawTextLength);
+			line = block.createTextLine(line);
+		}
+		return result.join(" ") + " " + block.textLineCreationResult;
+	}
+
+	public function test_textRemoved()
+	{
+		var edits:Array<GroupElement->Void> = [function(group) group.setElements(list([text("")])), function(group) group.setElements(null)];
+		for (edit in edits)
+		{
+			var group = new GroupElement(list([text("mm ")]));
+			var block = new TextBlock(new GroupElement(list([text("mm mm "), group, text("mm mm")])));
+			var line = block.createTextLine(null, 60);
+			Assert.equals(6, line.rawTextLength);
+			edit(group);
+			Assert.isTrue(line.validity == "valid");
+			Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.SUCCESS);
+			Assert.equals(11, block.content.rawText.length);
+			// the text of the content
+			Assert.equals(8, block.findNextWordBoundary(6));
+			Assert.equals(11, block.findNextAtomBoundary(10));
+			assertError(openfl.errors.RangeError, 2006, function() block.findNextAtomBoundary(11));
+			assertError(openfl.errors.RangeError, 2006, function() block.findPreviousAtomBoundary(11));
+			// AIR 32 makes lines of the text that is gone, until something else changes
+			Assert.equals(#if flash "6+8 complete" #else "6+5 complete" #end, getLines(block, line));
+			Assert.equals(#if flash "0+14 complete" #else "0+11 complete" #end, getLines(block, null));
+
+			// a line that has the text itself is still followed by the end of the text
+			group = new GroupElement(list([text("mm mm ")]));
+			block = new TextBlock(new GroupElement(list([group, text("mm mm")])));
+			line = block.createTextLine(null, 60);
+			Assert.equals(6, line.rawTextLength);
+			edit(group);
+			Assert.equals("6+5 complete", getLines(block, line));
+
+			// all of it
+			group = new GroupElement(list([text("mm ")]));
+			block = new TextBlock(group);
+			line = block.createTextLine(null, 60);
+			edit(group);
+			Assert.isTrue(line.validity == "valid");
+			Assert.isTrue(block.textLineCreationResult == TextLineCreationResult.SUCCESS);
+			Assert.equals(#if flash "0+3 complete" #else " complete" #end, getLines(block, null));
+		}
 	}
 
 	public function test_properties()
@@ -90,12 +148,80 @@ class ContentChangeTest extends EngineTest
 		check(NOTHING, function() assertError(openfl.errors.ArgumentError, 2008, function() middle.textRotation = TextRotation.AUTO));
 	}
 
+	public function test_propertiesOfNoText()
+	{
+		var makers:Array<Void->ContentElement> = [
+			function() return text(""),
+			function() return text(null),
+			function() return new GroupElement(list([])),
+			function() return new GroupElement(list([text("")]))
+		];
+		var edits:Array<ContentElement->Void> = [
+			function(element) element.elementFormat = format,
+			function(element) element.elementFormat = null,
+			function(element) element.textRotation = TextRotation.ROTATE_90,
+			function(element) element.eventMirror = new EventDispatcher()
+		];
+		for (makeElement in makers)
+		{
+			for (edit in edits)
+			{
+				var element = makeElement();
+				checkBlock(new GroupElement(list([text("mm mm "), element, text("mm mm ")])), 4, NOTHING, function() edit(element), null);
+			}
+		}
+	}
+
+	public function test_elementsOfNoText()
+	{
+		var checkGroup = function(value:String, expected:Int, edit:GroupElement->Void, ?pos:haxe.PosInfos)
+		{
+			var group = new GroupElement(value == null ? list([]) : list([text(value)]));
+			checkBlock(new GroupElement(list([text("mm mm "), group, text("mm mm")])), value == "mm " ? 5 : 4, expected, function() edit(group), pos);
+		}
+		for (value in [null, "", "mm "])
+		{
+			checkGroup(value, value == null || value == "" ? NOTHING : 6, function(group) group.setElements(list([])));
+			checkGroup(value, NOTHING, function(group) group.setElements(list([text("")])));
+			checkGroup(value, 6, function(group) group.setElements(list([text("mm ")])));
+			checkGroup(value, value == null ? NOTHING : value == "" ? 6 : 9, function(group) group.replaceElements(0, 0, list([text("")])));
+		}
+		checkGroup(null, 6, function(group) group.replaceElements(0, 0, list([text("mm ")])));
+		checkGroup("", 6, function(group) group.replaceElements(0, 1, null));
+		checkGroup("", 6, function(group) group.replaceElements(0, 1, list([text("")])));
+	}
+
 	public function test_text()
 	{
 		check(0, function() (cast root.getElementAt(0) : TextElement).text = "m");
 		check(12, function() (cast middle.getElementAt(0) : TextElement).text = "mm mm ");
 		check(18, function() (cast middle.getElementAt(1) : TextElement).text = null);
 		check(42, function() (cast deep.getElementAt(0) : TextElement).text = "mm");
+	}
+
+	public function test_afterTheLastLine()
+	{
+		// the lines from 0 to 6, and an element from the index on
+		for (index in [5, 6, 7, 9])
+		{
+			var expected = index < 6 ? "invalid" : "valid";
+			for (edit in [
+				function(group:GroupElement, last:TextElement) last.elementFormat = format,
+				function(group:GroupElement, last:TextElement) last.text = "m",
+				function(group:GroupElement, last:TextElement) group.replaceElements(1, 2, list([text("m")]))
+			])
+			{
+				var last = text("mm mm mm mm ".substr(index));
+				var group = new GroupElement(list([text("mm mm mm mm ".substr(0, index)), last]));
+				var block = new TextBlock(group);
+				var first = block.createTextLine(null, 30), second = block.createTextLine(first, 30);
+				Assert.equals(3, second.textBlockBeginIndex);
+				edit(group, last);
+				Assert.equals(expected, (first.validity : String));
+				Assert.equals(expected, (second.validity : String));
+				Assert.isNull(block.textLineCreationResult);
+			}
+		}
 	}
 
 	public function test_noTextLeft()

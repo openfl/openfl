@@ -125,7 +125,12 @@ class URLLoaderServerTest extends Test
 			{
 				Assert.equals(Event.COMPLETE, event.type, sent.line);
 				Assert.equals(sent.line, server.requests.pop());
-				if (sent.body != null)
+				var hasBody = sent.body != null;
+				#if (!flash && !js && lime < "8.4.0")
+				// Lime before 8.4 sends a body with POST and PUT only
+				if (sent.method == "DELETE") hasBody = false;
+				#end
+				if (hasBody)
 				{
 					Assert.equals(sent.body, server.body, sent.line);
 					Assert.equals(sent.type, server.headers.get("content-type"), sent.line);

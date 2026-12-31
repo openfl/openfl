@@ -5,6 +5,7 @@ import haxe.io.Bytes;
 import openfl.errors.EOFError;
 import openfl.net.ObjectEncoding;
 import openfl.utils.ByteArray;
+import openfl.utils.Endian;
 import openfl.xml.XML;
 import openfl.xml.XMLList;
 import openfl.xml._internal.E4XList;
@@ -172,7 +173,12 @@ import openfl.xml._internal.E4XNode;
 		{
 			var bytes = ByteArray.fromBytes(value);
 			bytes.objectEncoding = ObjectEncoding.AMF3;
-			if (isRaw) return (bytes : ByteArrayData);
+			if (isRaw)
+			{
+				// as the bytes of any other ByteArray object that is read from AMF
+				bytes.endian = Endian.BIG_ENDIAN;
+				return (bytes : ByteArrayData);
+			}
 			try
 			{
 				return bytes.readObject();

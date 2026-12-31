@@ -937,6 +937,36 @@ class NetStreamTest extends Test
 	}
 
 	#if !flash
+	#if (flash || sys)
+	// The picture can be there before the player hears that it has moved
+	@:timeout(60000)
+	public function test_play_seekWithFastPicture(async:Async):Void
+	{
+		stream.play(createFile());
+
+		wait(function() return stream.time > 0.2, function()
+		{
+			stream.pause();
+			codes = [];
+			stream.seek(#if flash 0 #else 0.6 #end);
+			#if !flash
+			// Long enough for the picture, and only then the frame, before any timer
+			Sys.sleep(0.3);
+			Lib.current.dispatchEvent(new Event(Event.ENTER_FRAME));
+			#end
+
+			wait(function() return has("NetStream.Seek.Complete") && has("NetStream.Buffer.Full"), function()
+			{
+				Assert.isTrue(has("NetStream.Buffer.Full"));
+				Assert.equals("NetStream.SeekStart.Notify", codes[0]);
+				Assert.equals("NetStream.Seek.Notify", codes[1]);
+				Assert.isTrue(has("NetStream.Seek.Complete"));
+				async.done();
+			}, 5);
+		});
+	}
+	#end
+
 	@:timeout(60000)
 	public function test_play_seekToEnd(async:Async):Void
 	{
