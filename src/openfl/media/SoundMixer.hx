@@ -24,6 +24,7 @@ import lime.media.AudioManager;
 @:noDebug
 #end
 @:access(openfl.media.SoundChannel)
+@:access(openfl.media.SoundTransform)
 @:final class SoundMixer
 {
 	#if openfl_max_sound_channels
@@ -263,6 +264,10 @@ import lime.media.AudioManager;
 	**/
 	@:noCompletion private static function __applySoundTransform(transform:SoundTransform):{volume:Float, pan:Float}
 	{
+		// The levels follow a pan that was set by name once it is read
+		transform.get_pan();
+		__soundTransform.get_pan();
+
 		var left = __getLevel(transform.leftToLeft, transform.rightToLeft) * __getLevel(__soundTransform.leftToLeft, __soundTransform.rightToLeft);
 		var right = __getLevel(transform.rightToRight, transform.leftToRight) * __getLevel(__soundTransform.rightToRight, __soundTransform.leftToRight);
 		var sum = left * left + right * right;

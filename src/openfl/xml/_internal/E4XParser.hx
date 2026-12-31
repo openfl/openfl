@@ -62,7 +62,23 @@ class E4XParser
 			var end = value.indexOf(";", start);
 			if (end == -1) break;
 
-			var character = __decodeEntity(value.substring(start + 1, end));
+			var entity = value.substring(start + 1, end);
+			var character:String = null;
+			var code = __getNumber(entity);
+
+			// A character above U+FFFF can be written as two references, one for each half of it in UTF-16
+			if (code >= 0xD800 && code <= 0xDBFF && value.charAt(end + 1) == "&")
+			{
+				var nextEnd = value.indexOf(";", end + 1);
+				var next = nextEnd == -1 ? -1 : __getNumber(value.substring(end + 2, nextEnd));
+				if (next >= 0xDC00 && next <= 0xDFFF)
+				{
+					character = __fromCharCode(0x10000 + ((code - 0xD800) << 10) + next - 0xDC00);
+					end = nextEnd;
+				}
+			}
+
+			if (character == null) character = code == -1 ? __decodeEntity(entity) : __fromCharCode(code);
 			if (character != null)
 			{
 				result.add(value.substring(position, start));
@@ -88,12 +104,16 @@ class E4XParser
 			case "apos": "'";
 			// not U+00A0: Flash Player takes the byte A0 for a negative number
 			case "nbsp": __fromCharCode(0xFFA0);
-			default:
-				var code = -1;
-				if (StringTools.startsWith(entity, "#x")) code = __parseNumber(entity.substr(2), 16);
-				else if (StringTools.startsWith(entity, "#")) code = __parseNumber(entity.substr(1), 10);
-				code == -1 ? null : __fromCharCode(code);
+			default: null;
 		}
+	}
+
+	// The number that a reference gives, or -1 if it is none
+	@:noCompletion private static function __getNumber(entity:String):Int
+	{
+		if (StringTools.startsWith(entity, "#x")) return __parseNumber(entity.substr(2), 16);
+		if (StringTools.startsWith(entity, "#")) return __parseNumber(entity.substr(1), 10);
+		return -1;
 	}
 
 	@:noCompletion private static function __error(id:Int, message:String):TypeError
@@ -103,6 +123,10 @@ class E4XParser
 
 	@:noCompletion private static function __fromCharCode(code:Int):String
 	{
+		#if hl
+		// HashLink's strings throw an error for one half of a character without the other
+		if (code >= 0xD800 && code <= 0xDFFF) code = 0xFFFD;
+		#end
 		#if (haxe_ver >= 4.0)
 		var buffer = new StringBuf();
 		if (code < 0x80 || !__byteStrings)

@@ -411,6 +411,27 @@ class VectorTest extends Test
 		Assert.equals(5, vector.length);
 	}
 
+	#if (!flash && haxe_ver >= 4.2)
+	public function test_splice_newElements()
+	{
+		// What AIR 32 gives for a start from the end, within the Vector and before it, and for one beyond it
+		function check(removed:String, left:String, splice:Vector<Int>->Vector<Int>):Void
+		{
+			var vector = Vector.ofArray([1, 2, 3, 4]);
+			Assert.equals(removed, splice(vector).join(","));
+			Assert.equals(left, vector.join(","));
+		}
+
+		check("3", "1,2,9,4", function(vector) return vector.splice(-2, 1, 9));
+		check("3", "1,2,9,8,4", function(vector) return vector.splice(-2, 1, 9, 8));
+		check("", "1,2,3,9,8,4", function(vector) return vector.splice(-1, 0, 9, 8));
+		check("1,2", "9,3,4", function(vector) return vector.splice(-4, 2, 9));
+		check("1", "9,8,2,3,4", function(vector) return vector.splice(-10, 1, 9, 8));
+		check("", "1,2,3,4,9,8", function(vector) return vector.splice(10, 1, 9, 8));
+		check("3", "1,2,9,4", function(vector) return vector.splice(2, 1, 9));
+	}
+	#end
+
 	/*public function toString () {
 
 

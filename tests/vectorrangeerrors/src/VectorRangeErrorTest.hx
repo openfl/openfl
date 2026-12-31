@@ -241,6 +241,24 @@ class VectorRangeErrorTest extends Test
 		v.splice(0, 1);
 		Assert.equals(2, v.length);
 		Assert.equals(b, v[0]);
+
+		#if (!flash && haxe_ver >= 4.2)
+		// with new elements too, also where they make it longer
+		var removed = v.splice(0, 1, a);
+		Assert.equals(1, removed.length);
+		Assert.equals(b, removed[0]);
+		Assert.equals(2, v.length);
+		Assert.equals(a, v[0]);
+		v.splice(0, 0, b);
+		Assert.equals(3, v.length);
+		Assert.equals(b, v[0]);
+		v.splice(3, 0, b, a);
+		Assert.equals(5, v.length);
+		Assert.equals(b, v[3]);
+		Assert.equals(a, v[4]);
+		Assert.isTrue(v.fixed);
+		assertFixedError(function():Dynamic return v.push(a));
+		#end
 	}
 
 	@:generic private static function removeAtCases<T>(a:T, b:T):Void

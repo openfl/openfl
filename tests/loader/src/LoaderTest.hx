@@ -3,8 +3,14 @@ package;
 import haxe.Timer;
 import openfl.display.BitmapData;
 #if !flash
+import lime.utils.AssetLibrary as LimeAssetLibrary;
+import lime.utils.AssetManifest;
+import lime.utils.Assets as LimeAssets;
 import openfl.display.IDisplayObjectLoader;
 import openfl.display.LoaderInfo;
+import openfl.display.MovieClip;
+import openfl.net.URLLoader;
+import openfl.utils.AssetLibrary;
 import openfl.utils.Future;
 import openfl.utils.Promise;
 #end
@@ -629,6 +635,127 @@ class LoaderTest extends Test
 		Assert.equals(0, loader.numChildren);
 		Assert.isNull(loader.content);
 	}
+
+	// Begins to load a library and hands its manifest over. What it holds comes when the test says so.
+	private static function loadLibrary(loader:Loader, url:String):SlowLibrary
+	{
+		loader.load(new URLRequest(url));
+		var requests = @:privateAccess loader.contentLoaderInfo.__requests;
+		var request:URLLoader = requests[requests.length - 1];
+		// The real one finds nothing
+		request.close();
+
+		var manifest = new AssetManifest();
+		manifest.libraryType = Type.getClassName(SlowLibrary);
+		manifest.libraryArgs = [];
+		SlowLibrary.last = null;
+		request.data = manifest.serialize();
+		request.dispatchEvent(new Event(Event.COMPLETE));
+		return SlowLibrary.last;
+	}
+
+	// `f` runs with a library of the program itself, which has no name
+	private static function withOwnLibrary(f:SlowLibrary->Void):Void
+	{
+		var before = LimeAssets.getLibrary("default");
+		var own = new SlowLibrary();
+		var libraries = @:privateAccess LimeAssets.libraries;
+		libraries.set("default", own);
+		f(own);
+		if (before == null) libraries.remove("default");
+		else
+			libraries.set("default", before);
+	}
+
+	public function test_library()
+	{
+		withOwnLibrary(function(own)
+		{
+			var loader = new Loader();
+			var log = eventsOf(loader);
+			var library = loadLibrary(loader, "level1.bundle");
+			Assert.notNull(library);
+			Assert.isFalse(LimeAssets.hasLibrary("level1.bundle"));
+			library.finish();
+			Assert.equals("complete", log[log.length - 1]);
+			Assert.equals(library, LimeAssets.getLibrary("level1.bundle"));
+			Assert.equals(library, loader.contentLoaderInfo.assetLibrary);
+			Assert.equals(own, LimeAssets.getLibrary("default"));
+			LimeAssets.unloadLibrary("level1.bundle");
+		});
+	}
+
+	public function test_close_library()
+	{
+		withOwnLibrary(function(own)
+		{
+			var loader = new Loader();
+			var log = eventsOf(loader);
+			var library = loadLibrary(loader, "level2.bundle");
+			loader.close();
+			log.splice(0, log.length);
+			library.finish();
+
+			// as if nothing had been loaded
+			Assert.equals(own, LimeAssets.getLibrary("default"));
+			Assert.equals(0, own.unloads);
+			Assert.isFalse(LimeAssets.hasLibrary("level2.bundle"));
+			Assert.equals(1, library.unloads);
+			Assert.isNull(loader.contentLoaderInfo.assetLibrary);
+			Assert.equals("", log.join(","));
+			Assert.equals(0, loader.numChildren);
+		});
+	}
+
+	public function test_unload_library()
+	{
+		withOwnLibrary(function(own)
+		{
+			var loader = new Loader();
+			var library = loadLibrary(loader, "level3.bundle");
+			loader.unload();
+			library.finish();
+
+			// unload() ends no load, so the library comes, under its own name
+			Assert.equals(own, LimeAssets.getLibrary("default"));
+			Assert.equals(0, own.unloads);
+			Assert.equals(library, LimeAssets.getLibrary("level3.bundle"));
+			Assert.equals(1, loader.numChildren);
+			LimeAssets.unloadLibrary("level3.bundle");
+		});
+	}
+
+	public function test_load_library_again()
+	{
+		withOwnLibrary(function(own)
+		{
+			for (firstIsLast in [false, true])
+			{
+				var loader = new Loader();
+				var first = loadLibrary(loader, "level4.bundle");
+				var second = loadLibrary(loader, "level5.bundle");
+				if (firstIsLast)
+				{
+					second.finish();
+					first.finish();
+				}
+				else
+				{
+					first.finish();
+					second.finish();
+				}
+
+				Assert.equals(second, LimeAssets.getLibrary("level5.bundle"));
+				Assert.equals(second, loader.contentLoaderInfo.assetLibrary);
+				Assert.equals(0, second.unloads);
+				Assert.isFalse(LimeAssets.hasLibrary("level4.bundle"));
+				Assert.equals(1, first.unloads);
+				Assert.equals(1, loader.numChildren);
+				Assert.equals(own, LimeAssets.getLibrary("default"));
+				LimeAssets.unloadLibrary("level5.bundle");
+			}
+		});
+	}
 	#end
 
 	public function test_load()
@@ -673,6 +800,43 @@ private class SlowLoader implements IDisplayObjectLoader
 	public function loadBytes(buffer:ByteArray, context:LoaderContext, contentLoaderInfo:LoaderInfo):Future<DisplayObject>
 	{
 		return context == this.context ? promise.future : null;
+	}
+}
+#end
+
+#if !flash
+@:keep private class SlowLibrary extends AssetLibrary
+{
+	public static var last:SlowLibrary;
+
+	public var unloads:Int = 0;
+
+	private var loading:Promise<LimeAssetLibrary> = new Promise<LimeAssetLibrary>();
+
+	public function new()
+	{
+		super();
+		last = this;
+	}
+
+	public function finish():Void
+	{
+		loading.complete(this);
+	}
+
+	public override function load():Future<LimeAssetLibrary>
+	{
+		return loading.future;
+	}
+
+	public override function unload():Void
+	{
+		unloads++;
+	}
+
+	public override function getMovieClip(id:String):MovieClip
+	{
+		return new MovieClip();
 	}
 }
 #end

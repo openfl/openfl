@@ -227,6 +227,26 @@ class XMLMarkupTest extends Test
 		#end
 	}
 
+	public function test_halvesOfCharacter():Void
+	{
+		// As a text is written whose UTF-16 units are escaped one by one
+		for (reference in ["&#55357;&#56832;", "&#xD83D;&#xDE00;", "&#xD83D;&#56832;"])
+		{
+			var xml = new XML("<a b=\"" + reference + "\">x" + reference + "y</a>");
+			Assert.equals("x😀y", xml.toString(), reference);
+			Assert.equals("😀", xml.attribute("b").toString(), reference);
+		}
+		Assert.equals("😀😀", new XML("<a>&#55357;&#56832;&#55357;&#56832;</a>").toString());
+
+		// One without the other is no error, and what follows it stays
+		for (pair in [["&#55357;", ""], ["&#56832;", ""], ["&#56832;&#55357;", ""], ["&#55357;&#65;", "A"], ["&#55357;&amp;", "&"], ["&#55357;&what;", "&what;"], ["&#55357;x;", "x;"]])
+		{
+			var text = new XML("<a>" + pair[0] + "</a>").toString();
+			Assert.isTrue(text.length > pair[1].length, pair[0]);
+			Assert.equals(pair[1], text.substr(text.length - pair[1].length), pair[0]);
+		}
+	}
+
 	public function test_nul():Void
 	{
 		for (reference in ["&#0;", "&#00;", "&#x0;", "&#x00;"])

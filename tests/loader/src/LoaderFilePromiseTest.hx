@@ -201,6 +201,55 @@ class LoaderFilePromiseTest extends Test
 		other.loadBytes(bytes);
 	}
 
+	@:timeout(10000)
+	public function test_progress_loadsOther(async:Async):Void
+	{
+		// A listener loads something else at the first or at the second progress, of data that is read at once or later
+		var loaders:Array<Loader> = [];
+		var logs:Array<Array<String>> = [];
+		for (isAsync in [false, true])
+		{
+			for (progress in 1...3)
+			{
+				var loader = new Loader();
+				var count = 0;
+				logs.push(eventsOf(loader));
+				loaders.push(loader);
+				loader.contentLoaderInfo.addEventListener(ProgressEvent.PROGRESS, function(_)
+				{
+					count++;
+					if (count == progress) loader.loadBytes(image(6, 5));
+				});
+				if (isAsync)
+				{
+					var input = new SlowInput();
+					var bytes = image();
+					loader.loadFilePromise(new Promised(null, input));
+					input.add(bytes, 0, bytes.length);
+					input.dispatchEvent(new Event(Event.COMPLETE));
+				}
+				else
+				{
+					loader.loadFilePromise(new Promised(image()));
+				}
+			}
+		}
+
+		Timer.delay(function()
+		{
+			for (i in 0...loaders.length)
+			{
+				var loader = loaders[i];
+				Assert.equals(1, loader.numChildren);
+				Assert.equals(6, loader.contentLoaderInfo.width);
+				Assert.equals(1, logs[i].filter(function(event) return event.indexOf("complete") == 0).length);
+				loader.unload();
+				Assert.equals(0, loader.numChildren);
+			}
+			async.done();
+		}, 500);
+	}
+
 	private static function listeners(input:SlowInput):String
 	{
 		var types:Array<String> = [

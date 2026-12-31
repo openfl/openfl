@@ -391,13 +391,7 @@ class Scenes
 			name: "tile-color-transforms",
 			create: function() return new TileColorTransforms(),
 			share: 0.02,
-			patch: 1,
-			faults: [
-				{
-					renderers: ["OpenGL", "WebGL"],
-					what: "The alpha of a tile's color transform is ignored"
-				}
-			]
+			patch: 1
 		},
 		{
 			// Single pixels at edges, whose color is rounded in another way

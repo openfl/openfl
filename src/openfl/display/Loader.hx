@@ -704,6 +704,7 @@ class Loader extends DisplayObjectContainer
 		__makeWay(parameters);
 
 		var closeCount = __closeCount;
+		var bytesCount = __bytesCount;
 		__loadCount++;
 		contentLoaderInfo.dispatchEvent(new Event(Event.OPEN));
 
@@ -733,7 +734,10 @@ class Loader extends DisplayObjectContainer
 
 		function finish():Void
 		{
+			// A listener can load something else
+			if (bytesCount != __bytesCount) return;
 			Loader_onProgress(bytes.length, bytes.length);
+			if (bytesCount != __bytesCount) return;
 			bytes.position = 0;
 			__loadBytes(bytes, context, parent);
 		}

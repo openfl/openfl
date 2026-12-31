@@ -571,6 +571,8 @@ class URLLoader extends EventDispatcher
 
 				__dispatchResponseStatus(httpRequest);
 				__dispatchStatus(httpRequest);
+				// A listener for the status can load something else
+				if (__isReplaced(httpRequest)) return;
 				if (!__acceptData(request)) return;
 
 				this.data = data;
@@ -613,6 +615,8 @@ class URLLoader extends EventDispatcher
 
 				__dispatchResponseStatus(httpRequest);
 				__dispatchStatus(httpRequest);
+				// A listener for the status can load something else
+				if (__isReplaced(httpRequest)) return;
 				if (!__acceptData(request)) return;
 
 				// null for an empty file on some targets
@@ -650,13 +654,16 @@ class URLLoader extends EventDispatcher
 
 		__dispatchResponseStatus(httpRequest);
 		__dispatchStatus(httpRequest);
+		if (__isReplaced(httpRequest)) return;
 
 		#if (lime && !doc_gen)
 		// some targets won't allow us to cast to HTTPRequest<Dynamic>
 		if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (httpRequest, _HTTPRequest_Bytes))
 		{
 			var bytesRequest:_HTTPRequest_Bytes<Bytes> = cast httpRequest;
-			data = bytesRequest.responseData;
+			// Lime gives what comes with an error as it is
+			var bytes:Bytes = bytesRequest.responseData;
+			data = bytes != null ? ByteArray.fromBytes(bytes) : null;
 		}
 		else if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (httpRequest, _HTTPRequest_String))
 		{

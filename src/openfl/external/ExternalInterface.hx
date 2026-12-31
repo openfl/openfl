@@ -239,9 +239,16 @@ import openfl.utils._internal.Lib;
 	public static function call(functionName:String, p1:Dynamic = null, p2:Dynamic = null, p3:Dynamic = null, p4:Dynamic = null, p5:Dynamic = null):Dynamic
 	{
 		#if (js && html5)
-		var callResponse:Dynamic = null;
+		var text = StringTools.trim(functionName);
+		var fn:Dynamic = null;
 
-		if (!~/^\(.+\)$/.match(functionName))
+		if (~/^function[\s(]/.match(text))
+		{
+			// The text of a function. Without the brackets it would be a statement, and a comment at its end takes the rest
+			// of the line. Where more stands behind the function it can't be read like that, and is taken as it is below.
+			fn = __evaluate("(" + text + "\n)");
+		}
+		else if (!StringTools.startsWith(text, "(") || !StringTools.endsWith(text, ")"))
 		{
 			var thisArg = functionName.split(".").slice(0, -1).join(".");
 			if (thisArg.length > 0)
@@ -252,51 +259,40 @@ import openfl.utils._internal.Lib;
 
 		// Flash does not throw an error or attempt to execute
 		// if the function does not exist.
-		var fn:Dynamic;
-		try
-		{
-			fn = js.Lib.eval(functionName);
-		}
-		catch (e:Dynamic)
-		{
-			return null;
-		}
+		if (fn == null) fn = __evaluate(functionName);
 
 		if (Type.typeof(fn) != Type.ValueType.TFunction)
 		{
 			return null;
 		}
 
-		if (p1 == null)
+		// Those that were left out are null, as others may be that come before one that is not
+		var parameters:Array<Dynamic> = [p1, p2, p3, p4, p5];
+		while (parameters.length > 0 && parameters[parameters.length - 1] == null)
 		{
-			callResponse = fn();
-		}
-		else if (p2 == null)
-		{
-			callResponse = fn(p1);
-		}
-		else if (p3 == null)
-		{
-			callResponse = fn(p1, p2);
-		}
-		else if (p4 == null)
-		{
-			callResponse = fn(p1, p2, p3);
-		}
-		else if (p5 == null)
-		{
-			callResponse = fn(p1, p2, p3, p4);
-		}
-		else
-		{
-			callResponse = fn(p1, p2, p3, p4, p5);
+			parameters.pop();
 		}
 
-		return callResponse;
+		return Reflect.callMethod(null, fn, parameters);
 		#else
 		return null;
 		#end
 	}
+
+	#if (js && html5)
+	// Apart from call(), as a text finds the variables around it before those of the page
+	@:noCompletion private static function __evaluate(functionName:String):Dynamic
+	{
+		try
+		{
+			return js.Lib.eval(functionName);
+		}
+		catch (e:Dynamic)
+		{
+			return null;
+		}
+	}
+	#end
 
 	private static function get_objectID():String
 	{

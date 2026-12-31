@@ -56,6 +56,7 @@ import lime.media.AudioInputDevice;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(openfl.media.SoundMixer)
 @:final class Microphone extends EventDispatcher
 {
 	/**
@@ -297,7 +298,9 @@ import lime.media.AudioInputDevice;
 	**/
 	public function setLoopBack(state:Bool = true):Void
 	{
-		if (__loopBack == state) return;
+		// One whose channel was stopped, or that got none, begins again
+		var isPlaying = __loopBackChannel != null && SoundMixer.__soundChannels.indexOf(__loopBackChannel) != -1;
+		if (state ? isPlaying : !__loopBack) return;
 
 		__loopBack = state;
 
@@ -399,6 +402,9 @@ import lime.media.AudioInputDevice;
 			microphone.__enhancedOptions = new MicrophoneEnhancedOptions();
 		}
 
+		// One that was unplugged while it was open is there again
+		microphone.__startInput();
+
 		return microphone;
 		#else
 		return null;
@@ -415,6 +421,13 @@ import lime.media.AudioInputDevice;
 			case 44: 44100;
 			default: rate * 1000;
 		}
+	}
+
+	// A quarter of a second waits for the speakers at most
+	@:noCompletion private function __cutLoopBackData():Void
+	{
+		// splice() takes nothing out for a number below 0
+		__loopBackData.splice(0, __loopBackData.length - Std.int(__getSampleRate(__rate) / 4));
 	}
 
 	// Opens the microphone while something wants its samples, and closes it after
@@ -450,7 +463,14 @@ import lime.media.AudioInputDevice;
 	{
 		__input = new AudioInput(__device, __getSampleRate(__rate), 1, 16, BLOCK_SIZE * 4);
 		__setProcessing(__input);
+		__input.onDisconnect.add(input_onDisconnect);
 		__input.start();
+	}
+
+	// Starts the one that is open again, which does nothing while it runs. Without the permission, starting it asks for it.
+	@:noCompletion private function __startInput():Void
+	{
+		if (__input != null && !muted) __input.start();
 	}
 
 	// What the system or the browser does to the sound before it comes here, which Lime sets when the input starts
@@ -503,6 +523,8 @@ import lime.media.AudioInputDevice;
 			data.position = 0;
 			for (i in 0...count)
 				__loopBackData.push(data.readFloat());
+			// Nobody else does it when the channel has ended
+			__cutLoopBackData();
 		}
 
 		data.position = 0;
@@ -522,8 +544,16 @@ import lime.media.AudioInputDevice;
 
 	// Event Handlers
 	#if (lime >= "8.4.0")
+	@:noCompletion private function input_onDisconnect():Void
+	{
+		activityLevel = 0;
+		__setActive(false);
+	}
+
 	@:noCompletion private function input_onPermission(_):Void
 	{
+		// It could not start before the user allowed it. A refusal is told while it starts, so it must not start again then.
+		__startInput();
 		dispatchEvent(new StatusEvent(StatusEvent.STATUS, false, false, muted ? "Microphone.Muted" : "Microphone.Unmuted", "status"));
 	}
 
@@ -547,11 +577,9 @@ import lime.media.AudioInputDevice;
 	@:noCompletion private function loopBack_onSampleData(event:SampleDataEvent):Void
 	{
 		// Sound that came while the speakers were busy would be heard later and later
-		var rate = __getSampleRate(__rate);
-		// splice() takes nothing out for a number below 0
-		__loopBackData.splice(0, __loopBackData.length - Std.int(rate / 4));
+		__cutLoopBackData();
 
-		var step = rate / 44100;
+		var step = __getSampleRate(__rate) / 44100;
 		var length = __loopBackData.length;
 
 		for (i in 0...BLOCK_SIZE)

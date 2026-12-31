@@ -5,6 +5,7 @@ import openfl.errors.Error;
 import openfl.errors.IOError;
 import openfl.errors.TypeError;
 import openfl.events.Event;
+import openfl.events.HTTPStatusEvent;
 import openfl.events.IOErrorEvent;
 import openfl.events.ProgressEvent;
 import openfl.events.SecurityErrorEvent;
@@ -493,4 +494,56 @@ class URLStreamTest extends Test
 		});
 		loader.load(request);
 	}
+
+	#if !flash
+	public function test_load_inStatusListener()
+	{
+		// A URLLoader that has come to its end tells of the status and then goes on
+		for (last in ([Event.COMPLETE, IOErrorEvent.IO_ERROR] : Array<String>))
+		{
+			var stream = new URLStream();
+			var log = [];
+			var tried = false;
+			stream.addEventListener(HTTPStatusEvent.HTTP_STATUS, function(event:HTTPStatusEvent)
+			{
+				log.push("status " + event.status);
+				if (tried) return;
+				tried = true;
+				stream.load(new URLRequest("second.bin"));
+				// The real one finds nothing
+				loaderOf(stream).close();
+			});
+			stream.addEventListener(Event.COMPLETE, function(_) log.push("complete " + stream.bytesAvailable));
+			stream.addEventListener(IOErrorEvent.IO_ERROR, function(_) log.push("ioError"));
+
+			stream.load(new URLRequest("first.bin"));
+			if (log.length > 0)
+			{
+				// Without an Application, older Limes have ended both loads by now
+				Assert.equals("status 0, status 0, ioError", log.join(", "));
+				continue;
+			}
+			var first = loaderOf(stream);
+			first.close();
+			first.data = new ByteArray();
+			first.dispatchEvent(new HTTPStatusEvent(HTTPStatusEvent.HTTP_STATUS, false, false, 404));
+			first.dispatchEvent(new Event(last));
+			Assert.equals("status 404", log.join(", "));
+
+			var second = loaderOf(stream);
+			var data = createData();
+			data.position = 0;
+			second.data = data;
+			second.dispatchEvent(new HTTPStatusEvent(HTTPStatusEvent.HTTP_STATUS, false, false, 200));
+			second.dispatchEvent(new Event(Event.COMPLETE));
+			Assert.equals("status 404, status 200, complete " + createData().length, log.join(", "));
+			stream.close();
+		}
+	}
+
+	private static function loaderOf(stream:URLStream):URLLoader
+	{
+		return @:privateAccess stream.__loader;
+	}
+	#end
 }

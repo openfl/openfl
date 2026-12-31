@@ -99,6 +99,8 @@ import lime.utils.Int16Array;
 	@:noCompletion private var __soundTransform:SoundTransform;
 	#if lime
 	@:noCompletion private var __audioSource:AudioSource;
+	// What becomes the one above when the sound has loaded
+	@:noCompletion private var __pendingAudioSource:AudioSource;
 	#end
 
 	#if (lime_openal || (js && html5))
@@ -181,6 +183,12 @@ import lime.utils.Int16Array;
 	public function stop():Void
 	{
 		SoundMixer.__unregisterSoundChannel(this);
+
+		#if lime
+		// The sound still loads, and would play it at the end
+		if (__sound != null) __sound.__pendingSoundChannels.remove(this);
+		__pendingAudioSource = null;
+		#end
 
 		if (!__isValid) return;
 
@@ -549,8 +557,32 @@ import lime.utils.Int16Array;
 		// Not before, as a sound that was still loading had nothing to set them on
 		__updateAudioSource();
 		__audioSource.play();
+		__checkEnd();
 		#end
 	}
+
+	// Lime tells of the end of a sound, but not on native targets of one that has no time left when it is started or moved
+	@:noCompletion private function __checkEnd():Void
+	{
+		#if lime_openal
+		if (__isAtEnd())
+		{
+			// ensure that listeners can be added to the SoundChannel
+			// before dispatching this event
+			openfl.Lib.setTimeout(function():Void
+			{
+				if (__isValid && __isAtEnd()) audioSource_onComplete();
+			}, 1);
+		}
+		#end
+	}
+
+	#if lime_openal
+	@:noCompletion private function __isAtEnd():Bool
+	{
+		return __audioSource.__backend.completed;
+	}
+	#end
 
 	#if lime
 	// Gives the AudioSource the volume and the pan of the two transforms
@@ -640,6 +672,7 @@ import lime.utils.Int16Array;
 
 		#if lime
 		__audioSource.currentTime = Std.int(value) - __audioSource.offset;
+		__checkEnd();
 		#end
 		return value;
 	}

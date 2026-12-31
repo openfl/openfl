@@ -445,7 +445,7 @@ class SimpleButton extends InteractiveObject
 			__soundTransform = new SoundTransform();
 		}
 
-		return new SoundTransform(__soundTransform.volume, __soundTransform.pan);
+		return __soundTransform.clone();
 	}
 
 	@:noCompletion private function set_soundTransform(value:SoundTransform):SoundTransform
@@ -455,7 +455,7 @@ class SimpleButton extends InteractiveObject
 			throw new TypeError("Error #2007: Parameter sndTransform must be non-null.", 2007);
 		}
 
-		__soundTransform = new SoundTransform(value.volume, value.pan);
+		__soundTransform = value.clone();
 		return value;
 	}
 

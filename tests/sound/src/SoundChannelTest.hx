@@ -35,4 +35,16 @@ class SoundChannelTest extends Test
 	{
 		Assert.isTrue(true);
 	}
+
+	#if !flash
+	@:access(openfl.media.SoundChannel)
+	public function test_stop_withoutSound()
+	{
+		// What new SoundChannel() gives in ActionScript
+		var channel = new SoundChannel(null);
+		channel.stop();
+		channel.stop();
+		Assert.equals(1.0, channel.soundTransform.volume);
+	}
+	#end
 }

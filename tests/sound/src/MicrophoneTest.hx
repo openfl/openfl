@@ -481,7 +481,8 @@ class MicrophoneTest extends Test
 		function transformOf(microphone:Microphone):String
 		{
 			var transform = microphone.__loopBackChannel.soundTransform;
-			return transform.volume + " " + transform.pan;
+			// The pan is worked out of the levels, and C++ writes the last digits of it too
+			return transform.volume + " " + Math.round(transform.pan * 1e9) / 1e9;
 		}
 
 		var microphone = absent();
@@ -507,6 +508,105 @@ class MicrophoneTest extends Test
 		Assert.equals("0.75 0", transformOf(microphone));
 		microphone.setLoopBack(false);
 	}
+
+	public function test_loopBackWithoutChannelKeepsLittle()
+	{
+		// Nothing asks for the samples once the channel has ended, so a quarter of a second is all that is kept
+		var microphone = absent();
+		microphone.setSilenceLevel(0);
+		microphone.setLoopBack(true);
+		var channel = microphone.__loopBackChannel;
+		SoundMixer.stopAll();
+		hear(microphone, level(1, 1999));
+		Assert.equals(1999, microphone.__loopBackData.length);
+		hear(microphone, level(2, 1));
+		Assert.equals(2000, microphone.__loopBackData.length);
+		hear(microphone, level(3, 1));
+		Assert.equals(2000, microphone.__loopBackData.length);
+		for (i in 0...10)
+			hear(microphone, level(4, 1500));
+		Assert.equals(2000, microphone.__loopBackData.length);
+
+		// It is heard again when it is asked for again
+		microphone.setLoopBack(true);
+		Assert.notNull(microphone.__loopBackChannel);
+		Assert.isFalse(channel == microphone.__loopBackChannel);
+		Assert.isTrue(SoundMixer.__soundChannels.indexOf(microphone.__loopBackChannel) != -1);
+		Assert.equals(0, microphone.__loopBackData.length);
+		microphone.setLoopBack(false);
+		Assert.isNull(microphone.__input);
+	}
+
+	private function replaceInput(microphone:Microphone):FakeInput
+	{
+		var input = Type.createEmptyInstance(FakeInput);
+		microphone.__input.dispose();
+		microphone.__input = input;
+		input.available = 0;
+		input.reads = [];
+		input.starts = 0;
+		input.running = false;
+		return input;
+	}
+
+	#if (js || neko)
+	// Those of Lime's functions that a test needs in another way can't be replaced on the other targets
+	public function test_allowedLater()
+	{
+		var allowed = LimePermissionStatus.DENIED;
+		var saved = Reflect.field(AudioInput, "get_permissionStatus");
+		Reflect.setField(AudioInput, "get_permissionStatus", function() return allowed);
+
+		var microphone = absent();
+		function listener(_) {}
+		microphone.addEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+		var input = replaceInput(microphone);
+		var told = [];
+		microphone.addEventListener(StatusEvent.STATUS, function(event:StatusEvent) told.push(event.code + " " + input.starts));
+
+		// Lime tells of a refusal while it starts, so another start here would go on for ever
+		AudioInput.onPermission.dispatch(allowed);
+		allowed = LimePermissionStatus.GRANTED;
+		AudioInput.onPermission.dispatch(allowed);
+		Assert.same(["Microphone.Muted 0", "Microphone.Unmuted 1"], told);
+		microphone.removeEventListener(SampleDataEvent.SAMPLE_DATA, listener);
+		AudioInput.onPermission.dispatch(allowed);
+		Assert.equals(1, input.starts);
+		Reflect.setField(AudioInput, "get_permissionStatus", saved);
+	}
+
+	public function test_unplugged()
+	{
+		var device = new AudioInputDevice("a microphone for tests", "a microphone for tests");
+		var names = ["get_devices", "get_defaultDevice", "get_permissionStatus"];
+		var saved = [for (name in names) Reflect.field(AudioInput, name)];
+		Reflect.setField(AudioInput, "get_devices", function() return [device]);
+		Reflect.setField(AudioInput, "get_defaultDevice", function() return device);
+		Reflect.setField(AudioInput, "get_permissionStatus", function() return LimePermissionStatus.GRANTED);
+		var microphones = Microphone.__microphones;
+		Microphone.__microphones = [];
+
+		var microphone = Microphone.getMicrophone();
+		listen(microphone);
+		microphone.setSilenceLevel(10);
+		Assert.equals("activating true, samples 0 1000", hear(microphone, [32767]));
+		events = [];
+		microphone.__input.onDisconnect.dispatch();
+		Assert.equals("activating false", events.join(", "));
+		Assert.equals(0, microphone.activityLevel);
+
+		// Plugged in again, it starts once the program asks for it
+		var input = replaceInput(microphone);
+		Assert.isTrue(microphone == Microphone.getMicrophone());
+		Assert.equals(1, input.starts);
+
+		Microphone.__microphones = microphones;
+		for (i in 0...names.length)
+			Reflect.setField(AudioInput, names[i], saved[i]);
+		microphone.__device = null;
+		microphone.__updateInput();
+	}
+	#end
 
 	public function test_openingForLoopBackWithoutChannel()
 	{
@@ -799,8 +899,14 @@ private class FakeInput extends AudioInput
 	public var available:Int;
 	public var isStuck:Bool;
 	public var reads:Array<Int>;
+	public var starts:Int;
 
 	public override function dispose():Void {}
+
+	public override function start():Void
+	{
+		starts++;
+	}
 
 	public override function read(buffer:Bytes, samples:Int):Int
 	{

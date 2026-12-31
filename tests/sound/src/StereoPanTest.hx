@@ -1,6 +1,7 @@
 package;
 
 #if (!js && lime_openal)
+import haxe.Timer;
 import haxe.io.Bytes;
 import lime._internal.backend.native.NativeAudioSource;
 import lime.media.AudioBuffer;
@@ -11,11 +12,13 @@ import lime.media.OpenALAudioContext;
 import lime.media.openal.AL;
 import lime.media.openal.ALSource;
 import lime.utils.UInt8Array;
+import openfl.events.Event;
 import openfl.media.Sound;
 import openfl.media.SoundChannel;
 import openfl.media.SoundMixer;
 import openfl.media.SoundTransform;
 import utest.Assert;
+import utest.Async;
 import utest.Test;
 
 /**
@@ -46,6 +49,7 @@ class StereoPanTest extends Test
 		output = Type.createEmptyInstance(FakeOutput);
 		output.hasPanning = true;
 		output.hasLoudGain = true;
+		output.hasTimeLeft = true;
 		output.reset();
 		AudioManager.context = new AudioContext(CUSTOM);
 		AudioManager.context.openal = output;
@@ -260,7 +264,7 @@ class StereoPanTest extends Test
 				var transform = new SoundTransform(0.5, 1);
 				var channel = sound.play(0, 0, setLater ? null : transform);
 				if (setLater) channel.soundTransform = transform;
-				var source = sound.__pendingAudioSource;
+				var source = channel.__pendingAudioSource;
 				source.__backend = new FakeSource(source, output, true);
 				sound.AudioBuffer_onURLLoad(buffer(channels));
 				Assert.equals(channels == 2 ? "0 141" : "0 283", output.heardAtStart);
@@ -285,6 +289,50 @@ class StereoPanTest extends Test
 			Assert.floatEquals(-depth, position.z, "z of " + pan);
 			channel.stop();
 		}
+	}
+
+	/**
+		Lime plays nothing of a sound that has no time left, and says nothing
+		of its end.
+	**/
+	public function test_playedFromTheEnd(async:Async)
+	{
+		var before = SoundMixer.__soundChannels.length;
+		var ends = [];
+		function listen(channel:SoundChannel, name:String):SoundChannel
+		{
+			channel.addEventListener(Event.SOUND_COMPLETE, function(_) ends.push(name + " " + (SoundMixer.__soundChannels.indexOf(channel) == -1)));
+			return channel;
+		}
+
+		output.hasTimeLeft = false;
+		listen(play(2), "started");
+		listen(play(2), "stopped").stop();
+		var moved = listen(play(2), "moved");
+		output.hasTimeLeft = true;
+		var set = listen(play(2), "set");
+		var other = listen(play(2), "other");
+		moved.position = 0;
+		set.position = FakeSource.LENGTH;
+		set.position = FakeSource.LENGTH + 1;
+		other.position = FakeSource.LENGTH - 1;
+
+		// A listener that is added after play() hears of it too
+		Assert.same([], ends);
+		Timer.delay(function()
+		{
+			Assert.same(["set true", "started true"], sorted(ends));
+			Assert.equals(before + 2, SoundMixer.__soundChannels.length);
+			moved.stop();
+			other.stop();
+			async.done();
+		}, 100);
+	}
+
+	private function sorted(texts:Array<String>):Array<String>
+	{
+		texts.sort(Reflect.compare);
+		return texts;
 	}
 
 	public function test_transformAfterTheEnd()
@@ -319,6 +367,7 @@ private class FakeOutput extends OpenALAudioContext
 
 	public var hasPanning:Bool;
 	public var hasLoudGain:Bool;
+	public var hasTimeLeft:Bool = true;
 	public var channels:Int;
 	public var isPanned:Bool;
 	public var gain:Float;
@@ -392,6 +441,7 @@ private class FakeOutput extends OpenALAudioContext
 private class FakeSource extends NativeAudioSource
 {
 	public static inline var HANDLE:Int = 7;
+	public static inline var LENGTH:Int = 1000;
 
 	private var output:FakeOutput;
 	private var hasSource:Bool;
@@ -412,6 +462,14 @@ private class FakeSource extends NativeAudioSource
 	{
 		output.heardAtStart = output.heard();
 		output.positionAtStart = output.position();
+		completed = !output.hasTimeLeft;
+	}
+
+	// As Lime does for a sound that plays
+	public override function setCurrentTime(value:Int):Int
+	{
+		completed = value >= LENGTH;
+		return value;
 	}
 
 	public override function stop():Void {}

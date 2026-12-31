@@ -16,6 +16,7 @@ import openfl.events.Event;
 import openfl.events.KeyboardEvent;
 import openfl.events.MouseEvent;
 import openfl.geom.Matrix;
+import openfl.text.TextField;
 import utest.Assert;
 import utest.Test;
 
@@ -439,6 +440,36 @@ class ClickTest extends Test
 	{
 		#if (!flash && lime)
 		stage.__lastClickTime -= 1000;
+		#end
+	}
+
+	public function testScaleKeepsWholePixels():Void
+	{
+		#if (!flash && lime)
+		if (!isSupported()) return done();
+
+		var before = stage.__displayMatrix.clone();
+		// What a window has whose scale is a tiny bit more than 1
+		stage.__displayMatrix.setTo(1 + 1 / 600000000, 0, 0, 1 + 1 / 600000000, 0, 0);
+		var field = new TextField();
+		field.name = "field";
+		field.x = 294;
+		field.y = 210;
+		root.addChild(field);
+		stage.__onMouse(MouseEvent.MOUSE_DOWN, 294, 210, 0);
+		var x = stage.mouseX, y = stage.mouseY;
+		stage.__onMouse(MouseEvent.MOUSE_UP, 294, 210, 0);
+		var clicked = said();
+		stage.__onMouse(MouseEvent.MOUSE_MOVE, 294.25, 210.5, 0);
+		var between = stage.mouseX;
+		stage.__displayMatrix.copyFrom(before);
+
+		Assert.equals(294.0, x);
+		Assert.equals(210.0, y);
+		Assert.isTrue(clicked.indexOf("click field") >= 0, clicked);
+		Assert.floatEquals(294.25, between, 0.0001);
+		#else
+		done();
 		#end
 	}
 

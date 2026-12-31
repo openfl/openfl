@@ -387,7 +387,7 @@ class Sprite extends DisplayObjectContainer
 			__soundTransform = new SoundTransform();
 		}
 
-		return new SoundTransform(__soundTransform.volume, __soundTransform.pan);
+		return __soundTransform.clone();
 	}
 
 	@:noCompletion private function set_soundTransform(value:SoundTransform):SoundTransform
@@ -397,7 +397,7 @@ class Sprite extends DisplayObjectContainer
 			throw new TypeError("Error #2007: Parameter soundTransform must be non-null.", 2007);
 		}
 
-		__soundTransform = new SoundTransform(value.volume, value.pan);
+		__soundTransform = value.clone();
 		return value;
 	}
 }

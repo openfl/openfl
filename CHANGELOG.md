@@ -130,6 +130,7 @@ Changelog
 - Fixed `nearEquals()` on `Vector3D` ignoring `w` when the `allFour` parameter is `true`.
 - Fixed `Dictionary` treating different objects as the same key when the key type is `Dynamic`, `Object`, or `Any`. A key that was set as an `Int` is now an `Int` again when iterating over the keys, instead of a `String`.
 - Fixed the default element of `Vector` to be `null` when its type is `Object`, `Dynamic`, or `Any`.
+- Fixed `splice()` on `Vector` removing the wrong elements when the start is negative and new elements are given.
 - Fixed volume and pan of `SoundChannel` and `SoundMixer` to match Flash. Volumes above `1.0` now make sounds louder.
 - Fixed exception when a `SampleDataEvent.SAMPLE_DATA` listener provides fewer than 2048 samples. The sound ends after playing them, like in Flash.
 - Fixed `play()` on `Sound` throwing an error on HashLink when `SampleDataEvent.SAMPLE_DATA` generates the audio and there is no audio device.
@@ -166,6 +167,7 @@ Changelog
 - Fixed the methods of `File` that make directories failing on network paths on Windows.
 - Fixed exception when a second asynchronous method of a `File` is called before the first one has completed.
 - Fixed `URLLoader` and `URLStream` throwing an error on HashLink when the `url` of the request is `null`. They dispatch `IOErrorEvent.IO_ERROR`, like on other targets.
+- Fixed `data` on `URLLoader` not being a `ByteArray` when `dataFormat` is `BINARY` and the server answers with an error.
 - Fixed widths of letters in `TextField` when `embedFonts` is `true` on native targets. They are no longer rounded to whole pixels, like in Flash, so lines of embedded text may break in other places.
 - Fixed `TextField` losing its selection when it loses focus. The selection is no longer highlighted then, but it is still there, like in Flash.
 - Fixed arrow keys, backspace, and delete in `TextField` splitting characters that are stored as surrogate pairs, such as emoji.
@@ -238,9 +240,13 @@ Changelog
 - Fixed infinite `scaleX` and `scaleY` after setting the `width` or `height` of a `DisplayObject` that has none, like an empty `Sprite`. The scale is `0.0` now, like in Flash, so set it again after adding content.
 - Fixed frame script of a `MovieClip` with one frame that was never called.
 - Fixed exception when `TouchEvent.TOUCH_ROLL_OVER` is dispatched for the first touch.
+- Fixed `Event.SOUND_COMPLETE` never being dispatched on native targets for a sound that is played from its end, or whose `position` is set to it.
+- Fixed `soundTransform` on `Sprite` and `SimpleButton` losing `leftToLeft`, `leftToRight`, `rightToLeft`, and `rightToRight`.
 - Fixed `close()` on `Sound` not stopping a sound that is loading.
+- Fixed `play()` on a `Sound` that is still loading. Only the last channel played, one that was stopped played all the same, and when the load failed each kept its place among the 32 sounds that can play at once.
 - Fixed `Loader` never dispatching `Event.INIT` and `HTTPStatusEvent.HTTP_STATUS`, `loadBytes()` never dispatching `ProgressEvent.PROGRESS`, and `bytesLoaded` and `bytesTotal` on `LoaderInfo` staying at `0`.
 - Fixed `load()` and `loadBytes()` on `Loader` not ending an earlier load that is still in progress, so that the content was that of the one that finished last.
+- Fixed `unload()`, or another `load()`, on a `Loader` that is still loading a _.bundle_ or an asset manifest replacing the default asset library of the program.
 - Fixed `loadBytes()` on `Loader` dispatching `Event.COMPLETE` for data that is not an image on HTML5 target.
 - Fixed `contentType` on `LoaderInfo` for an image whose file name or request has the type of another one.
 - Fixed `bytesLoaded` and `bytesTotal` on `URLLoader`, which were always 0.
@@ -313,7 +319,9 @@ Changelog
 - Fixed `appendChild()`, `prependChild()`, `insertChildAfter()`, and `insertChildBefore()` on `XML` leaving a node in the parent it had. Like Flash, they move it.
 - Fixed ActionScript code such as `x.b = y.@k` on `XML` replacing the element with the text instead of setting its text.
 - Fixed a `QName` whose name starts with `@` not finding attributes in `XML`.
+- Fixed `XML` not taking two references such as `&#xD83D;&#xDE00;` as the one character that they are the halves of. HashLink threw an error for them.
 - Fixed the constructor of `SampleDataEvent` not taking the position and the data.
+- Fixed `call()` on `ExternalInterface` leaving out all arguments after one that is `null`, and taking the text of a function only in brackets and on one line.
 - Fixed `data`, `srcAddress`, `srcPort`, `dstAddress`, and `dstPort` on `DatagramSocketDataEvent` being read only.
 - Fixed `FileListEvent` not being possible to make without `files`.
 - Fixed `load()` on `URLLoader`, `upload()` and `download()` on `FileReference`, and `sendToURL()` and `navigateToURL()` on `Lib` throwing an error of the target for a request that is `null`. They throw a `TypeError`, like Flash.

@@ -135,4 +135,55 @@ class SoundTransformTest extends Test
 		Assert.equals(0.25, transform.volume);
 		Assert.equals(0.75, transform.pan);
 	}
+
+	#if !flash
+	public function test_pan_byName()
+	{
+		// As Actuate sets it, which ran with the variable that OpenFL 9.6 had
+		var transform = new SoundTransform(0.3, -0.5);
+		Assert.equals(-0.5, Reflect.field(transform, "pan"));
+		Reflect.setField(transform, "pan", 0.75);
+		Assert.equals(0.75, Reflect.field(transform, "pan"));
+		var copy = transform.clone();
+		levels([0.5, 0, Math.sqrt(1.75), 0], copy);
+		Assert.equals(0.75, copy.pan);
+		Assert.equals(0.75, Reflect.field(copy, "pan"));
+		Assert.equals(0.75, transform.pan);
+		levels([0.5, 0, Math.sqrt(1.75), 0], transform);
+
+		Reflect.setProperty(transform, "pan", 0.25);
+		Assert.floatEquals(0.25, transform.pan, 1e-12);
+		Assert.floatEquals(0.25, Reflect.field(transform, "pan"), 1e-12);
+		Assert.floatEquals(0.25, Reflect.getProperty(transform, "pan"), 1e-12);
+		Reflect.setField(transform, "pan", Math.NaN);
+		Assert.isTrue(Math.isNaN(transform.clone().pan));
+	}
+
+	public function test_pan_byName_isHeard()
+	{
+		var transform = new SoundTransform();
+		Reflect.setField(transform, "pan", -1);
+		var heard = @:privateAccess openfl.media.SoundMixer.__applySoundTransform(transform);
+		Assert.floatEquals(-1, heard.pan, 1e-12);
+		Assert.floatEquals(1, heard.volume, 1e-12);
+	}
+
+	public function test_levels_byName()
+	{
+		// They hold until the next pan, also one that is no number
+		for (pan in [0.5, Math.NaN])
+		{
+			var transform = new SoundTransform(1, pan);
+			for (name in ["leftToLeft", "leftToRight", "rightToLeft", "rightToRight", "volume"])
+			{
+				Reflect.setField(transform, name, 0.25);
+				Assert.equals(0.25, Reflect.field(transform, name));
+			}
+			var copy = transform.clone();
+			levels([0.25, 0.25, 0.25, 0.25], copy);
+			Assert.equals(0.25, copy.volume);
+			Assert.equals(0, copy.pan);
+		}
+	}
+	#end
 }
